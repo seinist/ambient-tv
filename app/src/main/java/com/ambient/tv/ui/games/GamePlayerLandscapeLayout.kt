@@ -147,18 +147,10 @@ internal fun gamePlayerLandscapeLayout(
         val area = gamePictureBounds(width - gutter * 2f, height, aspect).translate(Offset(gutter, 0f))
         Choice(columns, scale, gutter, area, maximum >= 1f)
     }
+    val compactHeight = maxOf(100f, (presentation.faceGrid.values.maxOfOrNull { it.second }?.plus(1) ?: 0) * 48f + 4f)
     val ordinary = choices(156f)
-    // A very short multi-window/landscape area cannot stack the full diamond and two
-    // utility rows. Keep every key at 48 dp and use a compact local thumb row instead.
-    // The normal phone layout and the Companion's separate controller are unaffected.
-    val compact = touchEnabled && (ordinary.none { it.fits } ||
-        (width < 700f && (mode == GameTouchMode.DUAL || mode == GameTouchMode.HYBRID)))
-    val candidates = if (compact) choices(100f) else ordinary
-    val fitted = candidates.filter { it.fits }.ifEmpty { candidates }
-    val choice = fitted.maxWithOrNull(compareBy<Choice> { it.picture.height }
-        .thenBy { it.scale }.thenBy { -it.gutter })
-        ?: Choice(1, 1f, minOf(72f, (width - 1f) / 2f),
-            gamePictureBounds(1f, height, aspect).translate(Offset((width - 1f) / 2f, 0f)), false)
+    val compactChoices = choices(compactHeight)
+    fun build(choice: Choice, compact: Boolean): GamePlayerLandscapeLayout {
     val cellWidth = maxOf(56f, 48f * choice.scale)
     val cellHeight = 48f * choice.scale
     fun slot(side: Int, index: Int, w: Float = cellHeight, h: Float = cellHeight): Rect {
@@ -219,7 +211,34 @@ internal fun gamePlayerLandscapeLayout(
         else -> Rect(safeLeft, 0f, safeRight, height)
     }
     return GamePlayerLandscapeLayout(surface, controls, menu, showTouch)
+    }
+
+    fun usable(plan: GamePlayerLandscapeLayout): Boolean {
+        if (plan.surface.width < 1f || plan.surface.height < 1f) return false
+        val controls = plan.controls
+        val receivers = if (touchEnabled) listOfNotNull(controls.dpad, controls.leftStick,
+            controls.rightStick, controls.faceButtonsBounds) +
+            controls.buttons.filterKeys { it !in controls.faces }.values + plan.menu else listOf(plan.menu)
+        if ((receivers + plan.showTouch).any { it.left < -.01f || it.top < -.01f ||
+                it.right > width + .01f || it.bottom > height + .01f || it.overlaps(plan.surface) }) return false
+        return receivers.indices.all { i -> receivers.drop(i + 1).none { it.overlaps(receivers[i]) } }
+    }
+    // A compact plan is a fallback, not a way of sacrificing the original pad on a large display.
+    val ordinaryPlans = ordinary.filter { it.fits }.map { build(it, false) }.filter(::usable)
+    val compactPlans = compactChoices.filter { it.fits }.map { build(it, true) }.filter(::usable)
+    val plans = ordinaryPlans.ifEmpty { compactPlans }
+    val best = plans.maxWithOrNull(compareBy<GamePlayerLandscapeLayout> { it.surface.height }
+        .thenBy { it.surface.width }.thenBy { it.controls.buttons.values.firstOrNull()?.width ?: 0f })
+    if (best != null) return best
+    // A dense original pad on a short screen can be physically impossible at the desired size.
+    // Uniformly fit a larger logical canvas instead of returning overlapping or inaccessible controls.
+    val scale = .8f
+    val fallback = gamePlayerLandscapeLayout(mode, width / scale, height / scale, aspect, touchEnabled,
+        safeStyle.copy(scalePercent = 100), presentation, fitSurface)
+    return GamePlayerLandscapeLayout(fallback.surface.gameTouchScaled(scale), fallback.controls.scaledBy(scale),
+        fallback.menu.gameTouchScaled(scale), fallback.showTouch.gameTouchScaled(scale))
 }
+
 
 /** Only used when the usual thumb clusters cannot fit below the side utility grid. */
 private fun compactLandscapeThumbs(mode: GameTouchMode, width: Float, height: Float, scale: Float,
@@ -232,8 +251,7 @@ private fun compactLandscapeThumbs(mode: GameTouchMode, width: Float, height: Fl
     val order = if (presentation.shape == GameTouchFaceShape.DIAMOND)
         listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A)
             .filter { it in presentation.faces } else presentation.faces
-    val originalGrid = presentation.faceGrid.takeIf { grid -> grid.isNotEmpty() &&
-        grid.values.maxOf { it.second } < 2 }.orEmpty()
+    val originalGrid = presentation.faceGrid
     val columns = if (originalGrid.isNotEmpty()) originalGrid.values.maxOf { it.first } + 1
         else when (order.size) { 4 -> 2; else -> minOf(3, order.size).coerceAtLeast(1) }
     val rows = if (originalGrid.isNotEmpty()) originalGrid.values.maxOf { it.second } + 1
