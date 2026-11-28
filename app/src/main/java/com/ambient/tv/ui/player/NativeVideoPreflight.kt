@@ -15,3 +15,18 @@ internal fun nativeVideoPreflightBackend(
     requested == "auto" && resolved !in setOf("mpv", "vlc") &&
     platformVideoFallbackRecommended && mpvAvailable && mpvPermitted
 ) "mpv" else resolved
+
+internal enum class NativeFailureRecovery { AUTH_REQUIRED, SERVER_OFFLINE, STREAM_FAILURE }
+
+/** A failed protected-item probe alone does not establish that the server is offline. */
+internal fun nativeFailureRecovery(
+    accessAllowed: Boolean,
+    authRequired: Boolean,
+    hasNetwork: Boolean,
+    serverOffline: Boolean,
+): NativeFailureRecovery = when {
+    accessAllowed -> NativeFailureRecovery.STREAM_FAILURE
+    authRequired -> NativeFailureRecovery.AUTH_REQUIRED
+    !hasNetwork || serverOffline -> NativeFailureRecovery.SERVER_OFFLINE
+    else -> NativeFailureRecovery.STREAM_FAILURE
+}
