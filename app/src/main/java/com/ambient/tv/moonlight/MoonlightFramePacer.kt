@@ -48,6 +48,7 @@ internal class MoonlightLatencyHistogram {
         }
         counts.incrementAndGet(low)
     }
+    fun snapshot(): List<Long> = List(limits.size) { counts.get(it) }
     fun p95Ms(): Int? {
         val snapshot = LongArray(limits.size) { counts.get(it) }
         val total = snapshot.sum()

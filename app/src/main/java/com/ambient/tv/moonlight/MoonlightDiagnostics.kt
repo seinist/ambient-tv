@@ -23,14 +23,16 @@ internal fun moonlightDiagnosticReport(metrics: MoonlightStreamMetrics, displayH
     buildString {
         val video = metrics.video
         val audio = metrics.audio
-        appendLine("Moonlight diagnostics v1")
-        appendLine("session_generation=$generation sample_ns=${metrics.sampledAtNanos}")
+        appendLine("Moonlight diagnostics v2")
+        appendLine("session_generation=$generation measurement_id=${metrics.measurementId} sample_ns=${metrics.sampledAtNanos} decoder_generation=${video.decoderGeneration} audio_generation=${audio.audioGeneration}")
         appendLine("display_mode=$displayMode display_hdr10_capable=$displayHdr10")
         appendLine("decoder=${video.decoder} mime=${video.mime} size=${video.width}x${video.height} fps=${video.fps}")
-        appendLine("hdr_signaled=${video.hdr} decoder_hdr_evidence=${video.hdrOutputEvidence} color_standard=${video.outputColorStandard} color_transfer=${video.outputColorTransfer} color_range=${video.outputColorRange} hdr_static_bytes=${video.outputHdrStaticBytes}")
+        appendLine("hdr_signaled=${video.hdrSignaled} hdr_negotiated=${video.hdrNegotiated} hdr_configured=${video.hdr} hdr_pending=${video.hdrTransitionPending} decoder_hdr_evidence=${video.hdrOutputEvidence} color_standard=${video.outputColorStandard} color_transfer=${video.outputColorTransfer} color_range=${video.outputColorRange} hdr_static_bytes=${video.outputHdrStaticBytes}")
         appendLine("received=${video.received} missing=${video.missing} released=${video.rendered} dropped=${video.dropped} presented=${video.presented}")
         appendLine("output_fps=${metrics.outputFps} presented_fps=${metrics.presentedFps} assembly_p95_ms=${video.assemblyP95Ms} release_p95_ms=${video.releaseP95Ms} presentation_p95_ms=${video.presentationP95Ms}")
         appendLine("rtt_ms=${metrics.rttMs} rtt_variance_ms=${metrics.rttVarianceMs} pending_video=${metrics.pendingVideoFrames} input_dispatch_p95_ms=${metrics.inputDispatchP95Ms} pending_inputs=${metrics.pendingInputs}")
         appendLine("audio_rate=${audio.rate} channels=${audio.channels} underruns=${audio.underruns} dropped_samples=${audio.droppedSamples} queue_ms=${audio.estimatedQueuedMs} av_queue_difference_ms=${metrics.avQueueDifferenceMs}")
+        appendLine("assembly_hist=${video.assemblyHistogram.joinToString(",")} release_hist=${video.releaseHistogram.joinToString(",")} presentation_hist=${video.presentationHistogram.joinToString(",")}")
+        appendLine("input_oldest_hist=${metrics.inputOldestHistogram.joinToString(",")} input_latest_hist=${metrics.inputLatestHistogram.joinToString(",")} input_operation_hist=${metrics.inputOperationHistogram.joinToString(",")}")
         appendLine("Decoder/Surface observations only; not physical display or input-to-photon measurements.")
     }

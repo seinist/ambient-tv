@@ -398,7 +398,10 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
         } catch (_: Exception) { onError("Moonlight audio focus recovery failed") }
     }
 
+    private var audioGeneration = 0L
+
     private fun resetQueue() {
+        audioGeneration++
         writtenFrames = 0L
         lastHead = 0L
         headEpoch = 0L
@@ -418,7 +421,7 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
         runCatching {
             snapshot = MoonlightAudioMetrics(outputChannels, rate, t.bufferSizeInFrames,
                 t.underrunCount, lostSamples.get(), localQueuedMs, nativeQueuedMs, recovering,
-                sampledAt, timestampBacked, queueReductionMs)
+                sampledAt, timestampBacked, queueReductionMs, audioGeneration)
         }
     }
 

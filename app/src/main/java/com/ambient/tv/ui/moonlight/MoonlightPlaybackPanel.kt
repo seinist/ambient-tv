@@ -232,7 +232,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                     val context = LocalContext.current
                     TvActionButton(
                         text = stringResource(R.string.moonlight_copy_diagnostics),
-                        enabled = video.width > 0 && metrics.sampledAtNanos > 0 &&
+                        enabled = video.width > 0 && metrics.sampledAtNanos > 0 && metrics.measurementId.isNotBlank() &&
                             status.phase == com.ambient.tv.moonlight.MoonlightStreamPhase.STREAMING,
                         onClick = {
                             // Explicit local export: no host names, IDs, pairing data or text.

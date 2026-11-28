@@ -21,6 +21,7 @@ class MoonlightDiagnosticTest {
         val hdr = MoonlightVideoMetrics(hdr = true)
         assertEquals("unknown", hdr.copy(outputColorStandard = 6).hdrOutputEvidence)
         assertEquals("confirmed", hdr.copy(outputColorStandard = 6, outputColorTransfer = 6).hdrOutputEvidence)
+        assertEquals("unknown", hdr.copy(outputColorStandard = 6, outputColorTransfer = 6, hdrTransitionPending = true).hdrOutputEvidence)
         assertEquals("mismatch", hdr.copy(outputColorStandard = 1, outputColorTransfer = 6).hdrOutputEvidence)
         assertEquals("unknown", hdr.copy(hdr = false, outputColorStandard = 6, outputColorTransfer = 6).hdrOutputEvidence)
     }

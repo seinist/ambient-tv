@@ -71,6 +71,9 @@ class MoonlightStreamEngine @Inject constructor(
         var trustJob: Job? = null,
         val inputMailbox: MoonlightInputMailbox = MoonlightInputMailbox(),
         val inputLatency: MoonlightLatencyHistogram = MoonlightLatencyHistogram(),
+        val inputLatestLatency: MoonlightLatencyHistogram = MoonlightLatencyHistogram(),
+        val inputOperationLatency: MoonlightLatencyHistogram = MoonlightLatencyHistogram(),
+        val measurementId: String = java.util.UUID.randomUUID().toString(),
     )
 
     private val lock = Any()
@@ -334,8 +337,10 @@ class MoonlightStreamEngine @Inject constructor(
         val offer = session.inputMailbox.offerTimed(key, offeredAt) { queuedAt ->
             synchronized(inputGate) {
                 if (isOwned(session)) {
-                    session.inputLatency.recordUs((System.nanoTime() - queuedAt) / 1000L)
-                    operation()
+                    val started = System.nanoTime()
+                    session.inputLatency.recordUs((started - queuedAt) / 1000L)
+                    session.inputLatestLatency.recordUs((started - offeredAt) / 1000L)
+                    try { operation() } finally { session.inputOperationLatency.recordUs((System.nanoTime() - started) / 1000L) }
                 }
             }
         }
@@ -762,6 +767,7 @@ class MoonlightStreamEngine @Inject constructor(
                 var backlogSeconds = 0
                 var noPresentationSeconds = 0
                 var poorNetworkSeconds = 0
+                var requiredHdrMissingSeconds = 0
                 var lastMissing = 0L
                 val avPolicy = MoonlightAvQueuePolicy()
                 val networkBuffers = MoonlightNetworkBufferPolicy(session.profile.pacing)
@@ -772,6 +778,13 @@ class MoonlightStreamEngine @Inject constructor(
                     if (!isOwned(session)) break
                     val video = session.video?.metrics() ?: continue
                     val audio = runCatching { session.audio?.metrics() }.getOrNull() ?: MoonlightAudioMetrics()
+                    requiredHdrMissingSeconds = if (session.profile.hdrMode == "on" &&
+                        (video.hdrSignaled != true || !video.hdr || video.hdrTransitionPending || video.hdrOutputEvidence == "mismatch"))
+                        requiredHdrMissingSeconds + 1 else 0
+                    if (requiredHdrMissingSeconds >= 5) {
+                        fail(session, "Required HDR10 signal or decoder output not established", retryable = false)
+                        break
+                    }
                     val rtt = synchronized(inputGate) {
                         if (isOwned(session)) runCatching { MoonBridge.getEstimatedRttInfo() }.getOrNull() else null
                     }
@@ -831,7 +844,9 @@ class MoonlightStreamEngine @Inject constructor(
                                 rtt?.let { it.toInt().takeIf { n -> n >= 0 } }, fps.coerceAtLeast(0.0),
                                 presentedFps.coerceAtLeast(0.0), pendingVideo.coerceAtLeast(0), session.networkPoor,
                                 session.inputLatency.p95Ms(), session.inputMailbox.depth(),
-                                queueBalance.differenceMs, queueBalance.reductionMs, sampledAtNanos = now))
+                                queueBalance.differenceMs, queueBalance.reductionMs, sampledAtNanos = now,
+                                measurementId = session.measurementId, inputOldestHistogram = session.inputLatency.snapshot(),
+                                inputLatestHistogram = session.inputLatestLatency.snapshot(), inputOperationHistogram = session.inputOperationLatency.snapshot()))
                     }
                 }
             }

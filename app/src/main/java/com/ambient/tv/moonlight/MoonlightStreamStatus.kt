@@ -34,11 +34,18 @@ data class MoonlightVideoMetrics(
     val outputColorTransfer: Int? = null,
     val outputColorRange: Int? = null,
     val outputHdrStaticBytes: Int? = null,
+    val hdrSignaled: Boolean? = null,
+    val hdrNegotiated: Boolean = false,
+    val hdrTransitionPending: Boolean = false,
+    val decoderGeneration: Long = 0,
+    val assemblyHistogram: List<Long> = emptyList(),
+    val releaseHistogram: List<Long> = emptyList(),
+    val presentationHistogram: List<Long> = emptyList(),
 ) {
     // Android COLOR_STANDARD_BT2020=6, COLOR_TRANSFER_ST2084=6.
     // Decoder metadata is evidence only, not a physical HDMI/panel measurement.
     val hdrOutputEvidence: String get() = when {
-        !hdr || outputColorStandard == null || outputColorTransfer == null -> "unknown"
+        hdrTransitionPending || !hdr || outputColorStandard == null || outputColorTransfer == null -> "unknown"
         outputColorStandard == 6 && outputColorTransfer == 6 -> "confirmed"
         else -> "mismatch"
     }
@@ -52,6 +59,7 @@ data class MoonlightAudioMetrics(
     val sampledAtNanos: Long = 0L,
     val timestampBacked: Boolean = false,
     val queueReductionMs: Int = 0,
+    val audioGeneration: Long = 0,
 )
 data class MoonlightStreamMetrics(
     val video: MoonlightVideoMetrics = MoonlightVideoMetrics(),
@@ -66,4 +74,8 @@ data class MoonlightStreamMetrics(
     val avQueueDifferenceMs: Double? = null,
     val audioQueueReductionMs: Int = 0,
     val sampledAtNanos: Long = 0L,
+    val measurementId: String = "",
+    val inputOldestHistogram: List<Long> = emptyList(),
+    val inputLatestHistogram: List<Long> = emptyList(),
+    val inputOperationHistogram: List<Long> = emptyList(),
 )

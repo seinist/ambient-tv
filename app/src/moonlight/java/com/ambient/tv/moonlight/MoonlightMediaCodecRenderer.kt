@@ -39,19 +39,24 @@ class MoonlightMediaCodecRenderer(
     private val presented = AtomicLong()
     private var presentationThread: android.os.HandlerThread? = null
     @Volatile private var activeHdr = false
-    private data class OutputColor(val standard: Int? = null, val transfer: Int? = null,
+    private data class OutputColor(val generation: Long = 0, val hdr: Boolean = false,
+                                   val pending: Boolean = true, val standard: Int? = null, val transfer: Int? = null,
                                    val range: Int? = null, val hdrStaticBytes: Int? = null)
-    @Volatile private var outputColor = OutputColor()
+    private val outputColor = java.util.concurrent.atomic.AtomicReference(OutputColor())
 
     private fun captureOutputColor(decoder: MediaCodec) {
+        val prior = outputColor.get()
+        if (prior.pending || codec !== decoder) return
         val format = runCatching { decoder.outputFormat }.getOrNull() ?: return
         fun integer(key: String) = runCatching { format.getInteger(key) }.getOrNull()
-        outputColor = OutputColor(integer(MediaFormat.KEY_COLOR_STANDARD), integer(MediaFormat.KEY_COLOR_TRANSFER),
-            integer(MediaFormat.KEY_COLOR_RANGE),
-            runCatching { format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.remaining() }.getOrNull())
+        // A concurrent HDR callback invalidates this exact generation before publishing.
+        outputColor.compareAndSet(prior, prior.copy(
+            standard = integer(MediaFormat.KEY_COLOR_STANDARD), transfer = integer(MediaFormat.KEY_COLOR_TRANSFER),
+            range = integer(MediaFormat.KEY_COLOR_RANGE),
+            hdrStaticBytes = runCatching { format.getByteBuffer(MediaFormat.KEY_HDR_STATIC_INFO)?.remaining() }.getOrNull()))
     }
     private var hdrMasteringInfo: ByteArray? = null
-    private var hdrReconfigure = false
+    @Volatile private var hdrReconfigure = false
     private var lastFrame: Int? = null
     private var lastCsdFrame: Int? = null
     private val vps = ArrayList<ByteArray>(2)
@@ -126,7 +131,8 @@ class MoonlightMediaCodecRenderer(
                     decoder.start()
                     codecStarted = true
                     decoderName = info.name
-                    outputColor = OutputColor()
+                    outputColor.set(OutputColor(outputColor.get().generation + 1, activeHdr, pending = false))
+                    presentationSample = PresentationSample()
                     val handlerThread = presentationThread ?: android.os.HandlerThread("moonlight-frame-presented").also {
                         it.start()
                         presentationThread = it
@@ -202,6 +208,7 @@ class MoonlightMediaCodecRenderer(
             reportFailure("Moonlight previous decoder could not be released")
             return false
         }
+        activeHdr = negotiatedHdr10 && hdrSignal == true
         val next = newConfiguredDecoder() ?: run {
             reportFailure("Moonlight HDR decoder reconfiguration failed", negotiatedFormat)
             return false
@@ -263,6 +270,8 @@ class MoonlightMediaCodecRenderer(
         if (closing || failed.get() || !playing || codec == null) return@synchronized MoonBridge.DR_NEED_IDR
         if (length <= 0 || (data != null && length > data.size) || length > MAX_NAL_BYTES)
             return@synchronized MoonBridge.DR_NEED_IDR
+        // Explicit HDR never renders a frame before the host actually signals HDR.
+        if (requested.hdrMode == "on" && hdrSignal != true) return@synchronized MoonBridge.DR_NEED_IDR
         val idr = frameType == MoonBridge.FRAME_TYPE_IDR
         val newFrame = lastFrame != frameNumber
         if (hdrReconfigure || forceRecovery) {
@@ -405,14 +414,16 @@ class MoonlightMediaCodecRenderer(
 
     internal fun metrics(): MoonlightVideoMetrics {
         val timing = presentationSample
-        val color = outputColor
+        val color = outputColor.get()
         return MoonlightVideoMetrics(
-        currentMime, decoderName, decodedWidth, decodedHeight, decodedFps, activeHdr,
+        currentMime, decoderName, decodedWidth, decodedHeight, decodedFps, color.hdr,
         received.get(), missing.get(), rendered.get(), dropped.get(), decodeMicros.get(),
         hostTenthsMs.get(), hostSamples.get(), presented.get(),
         assemblyLatency.p95Ms(), releaseLatency.p95Ms(), presentationLatency.p95Ms(),
         timing.delayUs.takeIf { timing.sampledAt != 0L }?.div(1000.0), timing.sampledAt,
         color.standard, color.transfer, color.range, color.hdrStaticBytes,
+        hdrSignal, negotiatedHdr10, color.pending, color.generation,
+        assemblyLatency.snapshot(), releaseLatency.snapshot(), presentationLatency.snapshot(),
         )
     }
 
@@ -429,6 +440,7 @@ class MoonlightMediaCodecRenderer(
     override fun setHdrMode(enabled: Boolean, hdrMetadata: ByteArray?) {
         synchronized(inputLock) {
             if (closing || failed.get()) return
+            val previousSignal = hdrSignal
             hdrSignal = enabled
             val newMetadata = if (enabled) moonlightCanonicalHdrMetadata(hdrMetadata) else null
             if (negotiatedFormat == 0) {
@@ -440,10 +452,15 @@ class MoonlightMediaCodecRenderer(
                 return
             }
             val sameMetadata = hdrMasteringInfo?.contentEquals(newMetadata ?: byteArrayOf()) ?: (newMetadata == null)
-            if (activeHdr == enabled && sameMetadata) return
-            activeHdr = enabled
+            val old = outputColor.get()
+            if (!old.pending && activeHdr == enabled && sameMetadata) return
+            if (old.pending && previousSignal == enabled && sameMetadata && hdrReconfigure) return
             hdrMasteringInfo = newMetadata
             hdrReconfigure = codec != null
+            if (hdrReconfigure) {
+                outputColor.set(OutputColor(old.generation, old.hdr, pending = true))
+                presentationSample = PresentationSample()
+            }
         }
     }
 
