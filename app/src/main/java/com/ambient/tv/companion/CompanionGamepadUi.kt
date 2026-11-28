@@ -140,7 +140,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     }
     var touchOptionsOpen by remember { mutableStateOf(false) }
     val touchStyle = RetroInputSettings.config.touchStyle
-    val touchVariant = RetroInputSettings.config.touchVariants[info?.systemId].orEmpty()
+    val touchVariant = RetroInputSettings.config.touchVariant(info?.systemId)
     val touchPresentation = remember(info?.systemId, touchVariant) { gameTouchPresentation(info?.systemId, touchVariant) }
     val coreActions = remember(info?.sessionId, info?.inputDescriptions, port) {
         com.ambient.tv.games.GameInputDescriptions.forPort(
