@@ -482,6 +482,81 @@ class GameLibraryRepositoryQueryTest {
         } finally { metadata.closeForTests() }
     }
 
+    @Test fun missingPreferredProviderFallsBackToConfiguredExactMatchAndCachesBothResults() = runBlocking {
+        val title = "Fallback Game (Europe)"
+        seed("fallback", filename = "opaque.sfc", title = "INTERNAL NAME", verified = title)
+        val library = repository()
+        val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        settings.update(com.ambient.tv.games.metadata.GameMetadataOptions(provider = "libretro"))
+        settings.saveCredentials(com.ambient.tv.games.metadata.GameMetadataCredentials(theGamesDbApiKey = "test-key"))
+        val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            val request = chain.request()
+            val host = request.url.host
+            val endpoint = request.url.pathSegments.last()
+            requests += "$host/$endpoint"
+            val json = when {
+                host == "api.thegamesdb.net" && endpoint == "Platforms" ->
+                    """{"code":200,"data":{"platforms":[{"id":6,"name":"Super Nintendo (SNES)"}]}}"""
+                host == "api.thegamesdb.net" && endpoint == "ByGameHash" ->
+                    """{"code":200,"data":{"games":[{"id":42,"platform":6,"game_title":"Fallback Game (Europe)","overview":"Fallback details"}]}}"""
+                host == "api.thegamesdb.net" && endpoint == "Images" ->
+                    """{"code":200,"data":{"base_url":{"large":"https://cdn.thegamesdb.net/images/large/"},"images":{"42":[{"type":"boxart","side":"front","filename":"fallback.png"}]}}}"""
+                else -> null
+            }
+            val image = host == "cdn.thegamesdb.net"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (json != null || image) 200 else 404)
+                .message(if (json != null || image) "OK" else "Not Found")
+                .body(when {
+                    json != null -> json.toResponseBody("application/json".toMediaType())
+                    image -> imageBytes().toResponseBody("image/png".toMediaType())
+                    else -> byteArrayOf().toResponseBody()
+                }).build()
+        })
+        try {
+            assertTrue(withTimeout(15_000) { metadata.refresh(library.game("fallback")!!) })
+            val stored = library.metadata("fallback")!!
+            assertEquals("thegamesdb", stored.provider)
+            assertEquals("42", stored.providerGameId)
+            assertEquals("Fallback details", stored.summary)
+            assertEquals("Fallback Game", library.game("fallback")!!.title)
+            assertEquals(library.game("fallback")!!.title,
+                library.games(GameLibraryQuery(section = "snes")).single().title)
+            assertNotNull(library.artworkPath("fallback", GameArtworkKind.COVER))
+            assertTrue(requests.first().startsWith("thumbnails.libretro.com/"))
+            assertTrue(requests.any { it == "api.thegamesdb.net/ByGameHash" })
+            assertFalse(requests.any { it.startsWith("api.screenscraper.fr/") })
+            val count = requests.size
+            assertTrue(withTimeout(15_000) { metadata.refresh(library.game("fallback")!!) })
+            assertEquals("A cached miss must not block a cached fallback success or repeat network work", count, requests.size)
+        } finally { metadata.closeForTests() }
+    }
+
+    @Test fun manuallyLockedProviderDoesNotSwitchToOtherConfiguredServices() = runBlocking {
+        val title = "Locked Game (Europe)"
+        seed("locked", verified = title)
+        val library = repository()
+        val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        settings.saveCredentials(com.ambient.tv.games.metadata.GameMetadataCredentials(theGamesDbApiKey = "test-key"))
+        val ticket = library.metadataTicket("locked")!!
+        assertTrue(library.saveMetadata(ticket, GameMetadata(title = title, canonicalTitle = title,
+            provider = "libretro", providerGameId = "Nintendo - Super Nintendo Entertainment System|$title",
+            matchLocked = true), manual = true))
+        val hosts = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            hosts += chain.request().url.host
+            okhttp3.Response.Builder().request(chain.request()).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(404).message("Not Found").body(byteArrayOf().toResponseBody()).build()
+        })
+        try {
+            withTimeout(15_000) { metadata.refresh(library.game("locked")!!, force = true) }
+            assertTrue(library.metadata("locked")!!.matchLocked)
+            assertEquals("libretro", library.metadata("locked")!!.provider)
+            assertFalse(hosts.any { it == "api.thegamesdb.net" })
+        } finally { metadata.closeForTests() }
+    }
+
     @Test fun manuallySelectingACatalogNamePersistsItWhenAllArtworkReturnsNotFound() = runBlocking {
         seed("one", title = "INTERNAL NAME")
         val library = repository()
