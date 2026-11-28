@@ -471,15 +471,21 @@ internal class MpvPlaybackEngine(
             val path = it.analysisPath()
             current != path && current != "file://$path"
         }
-        retiredHdrScenes.removeAll(safe.toSet())
         safe.forEach { scene ->
-            // Cleanup may close a proxy descriptor or delete a large file.
-            // Keep its ownership registered until the asynchronous work ends.
-            imageScope.launchHdrAnalysis { withContext(Dispatchers.IO) { scene.cleanupAndAwait() } }
+            if (!reclaimingHdrScenes.add(scene)) return@forEach
+            // Do not remove the scene from the release list until cleanup
+            // actually ran. Cancellation before dispatch must not orphan it.
+            imageScope.launchHdrAnalysis {
+                try {
+                    withContext(Dispatchers.IO) { scene.cleanupAndAwait() }
+                    retiredHdrScenes.remove(scene)
+                } finally { reclaimingHdrScenes.remove(scene) }
+            }
         }
     }
     private var hdrSceneSession: HdrSceneSession? = null
     private val retiredHdrScenes = mutableListOf<HdrSceneSession>()
+    private val reclaimingHdrScenes = mutableSetOf<HdrSceneSession>()
     private var hdrSceneAttempted = false
     private var hdrSceneBaseFilter: String? = null
     var imageOptions by mutableStateOf(initialImageOptions.normalized())

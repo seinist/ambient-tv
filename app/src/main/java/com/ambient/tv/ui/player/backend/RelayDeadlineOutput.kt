@@ -20,10 +20,8 @@ internal class RelayDeadlineOutput(
     }
     private fun guarded(action: () -> Unit) {
         val settled = AtomicBoolean(false)
-        val timeout = AtomicBoolean(false)
         val alarm = timer.schedule({
             if (settled.compareAndSet(false,true)) {
-                timeout.set(true)
                 abort()
             }
         },timeoutMs,TimeUnit.MILLISECONDS)

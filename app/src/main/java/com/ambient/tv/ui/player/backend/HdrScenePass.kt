@@ -414,7 +414,7 @@ internal object HdrScenePlanner {
             manifest.writeText(buildString {
                 appendLine(if(reused.third)"AMBIENTSVP_SCENE_PLAN_2" else "AMBIENTSVP_SCENE_PLAN_1");appendLine(key);reused.second.ends.forEach { appendLine(it) }
             })
-            return HdrSceneSession(file,length,modified,key,reused.second,manifest,File(run,"cache"),true,reused.first,reuse,reuseKey,range,reused.third)
+            return HdrSceneSession(file,length,modified,key,reused.second,manifest,File(run,"cache"),true,reused.first,reuse,reuseKey,range,reused.third,managedStorage=true)
         }
         val samples = ArrayList<Sample>()
         val known = HashMap<String,String>()
@@ -451,7 +451,7 @@ internal object HdrScenePlanner {
             })
             HdrSceneReuse.store(reuse,"$reuseKey.plan",planCopy,2_000_000L)
             planCopy.delete()
-            HdrSceneSession(file,length,modified,key,plan,manifest,File(run,"cache"),true,version.toInt(),reuse,reuseKey,range,dynamic)
+            HdrSceneSession(file,length,modified,key,plan,manifest,File(run,"cache"),true,version.toInt(),reuse,reuseKey,range,dynamic,managedStorage=true)
         } catch (e: Exception) { HdrSceneStorage.discard(run);throw e }
     }
 }
@@ -470,6 +470,7 @@ internal class HdrSceneSession(
     private val reuseKey: String? = null,
     private val range: HdrRangeSource? = null,
     private val dynamic: Boolean = false,
+    private val managedStorage: Boolean = false,
 ) {
     // Native retirement uncertainty retains the file/range and scene plan until process exit.
     private companion object {
@@ -558,5 +559,13 @@ internal class HdrSceneSession(
     fun mpvOptions(): String = ":hdr-pass=$mode:hdr-plan=${manifest.path}:hdr-cache=${cache.path}:hdr-key=$key"
     fun vlcOptions(): List<String> = listOf("hdr-pass=$mode","hdr-plan=${manifest.path}","hdr-cache=${cache.path}","hdr-key=$key")
     fun abort() { mode = 0 }
-    @Synchronized fun cleanup() { abort(); if (!retainedByNative) { range?.close(); manifest.parentFile?.let(HdrSceneStorage::discard) } }
+    @Synchronized fun cleanup() {
+        abort()
+        if (!retainedByNative) {
+            range?.close()
+            manifest.parentFile?.let { dir ->
+                if (managedStorage) HdrSceneStorage.discard(dir) else dir.deleteRecursively()
+            }
+        }
+    }
 }

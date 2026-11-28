@@ -54,18 +54,22 @@ internal object HdrOffscreenAnalysis {
 
     suspend fun mpv(session: HdrSceneSession, filter: String, hwdec: String, device: String): Boolean =
         withContext(Dispatchers.IO) {
-            val sink = Sink()
+            val progress = HdrNativeProgress("MPV HDR offscreen")
+            progress.track(session)
+            val sink = try { Sink() } catch(failure:Throwable) { progress.finish();throw failure }
+            progress.track(sink)
             val api = MpvNativeBridge
             val retirement = nativeAudioReleases.beginRelease()
             val handle = try { api.nativeCreate() } catch (failure: Throwable) {
                 retirement.completeExceptionally(NativeOutputReleaseUncertain(failure))
                 session.quarantine()
                 MpvRetainedOwners.retain(sink)
-                throw NativeOutputReleaseUncertain(failure)
+                progress.fail(failure)
             }
             if (handle == 0L) {
                 retirement.complete(Unit)
                 runCatching { sink.close() }
+                progress.finish()
                 return@withContext false
             }
             try {
@@ -80,7 +84,9 @@ internal object HdrOffscreenAnalysis {
                     )
                     if (options.any { (name,value) -> api.nativeSetOptionString(handle,name,value)<0 })
                         return@withContext false
+                    progress.checkpoint()
                     if (api.nativeInitialize(handle)<0) return@withContext false
+                    progress.checkpoint()
                     api.nativeAttachSurface(handle,sink.reader.surface)
                     if (api.nativeSetPropertyString(handle,"android-surface-size","320x180")<0 ||
                         api.nativeSetPropertyString(handle,"force-window","yes")<0 ||
@@ -90,6 +96,7 @@ internal object HdrOffscreenAnalysis {
                     var last = start
                     var position = -1.0
                     while (true) {
+                        progress.checkpoint()
                         currentCoroutineContext().ensureActive()
                         if (!session.valid()) return@withContext false
                         for (i in 0 until 128) {
@@ -113,14 +120,16 @@ internal object HdrOffscreenAnalysis {
                 // the surface and stream shutdown; do not race a second stop.
                 withContext(NonCancellable) {
                     try {
+                        progress.cleanupStarted()
                         boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { api.nativeDestroy(handle) }
                         retirement.complete(Unit)
                         runCatching { sink.close() }.onFailure { timber.log.Timber.w(it, "MPV analysis sink cleanup failed") }
+                        progress.finish()
                     } catch (failure: Throwable) {
                         session.quarantine()
                         MpvRetainedOwners.retain(sink)
                         retirement.completeExceptionally(NativeOutputReleaseUncertain(failure))
-                        throw NativeOutputReleaseUncertain(failure)
+                        progress.fail(failure)
                     }
                 }
             }
@@ -129,7 +138,10 @@ internal object HdrOffscreenAnalysis {
     suspend fun vlc(context: Context, session: HdrSceneSession, options: List<String>): Boolean =
         withContext(Dispatchers.Main.immediate) {
             VlcNativeRetirement.ensureAvailable()
-            val sink = Sink()
+            val progress = HdrNativeProgress("VLC HDR offscreen",timeoutMs=60_000L)
+            progress.track(session)
+            val sink = try { Sink() } catch(failure:Throwable) { progress.finish();throw failure }
+            progress.track(sink)
             val retirement = nativeAudioReleases.beginRelease()
             var library: LibVLC? = null
             var player: MediaPlayer? = null
@@ -137,8 +149,12 @@ internal object HdrOffscreenAnalysis {
                 val lib = LibVLC(context, ArrayList(options + listOf("--no-audio", "--no-spu",
                     "--no-drop-late-frames", "--no-skip-frames", "--clock-jitter=0")))
                 library = lib
+                progress.track(lib)
+                progress.checkpoint()
                 val p = MediaPlayer(lib)
                 player = p
+                progress.track(p)
+                progress.checkpoint()
                 var terminal = false
                 var error = false
                 p.setEventListener { event ->
@@ -157,6 +173,7 @@ internal object HdrOffscreenAnalysis {
                 var position = -1L
                 var rateSet = false
                 while (!terminal) {
+                    progress.checkpoint()
                     currentCoroutineContext().ensureActive()
                     if (!session.valid() || VlcNativeRetirement.isQuarantined) return@withContext false
                     if (!rateSet && p.isPlaying) { p.setRate(4f); rateSet = true }
@@ -173,6 +190,7 @@ internal object HdrOffscreenAnalysis {
                     val lib = library
                     val p = player
                     try {
+                        progress.cleanupStarted()
                         if (lib != null) {
                             if (p != null) {
                                 VlcNativeRetirement.ensureAvailable()
@@ -180,7 +198,9 @@ internal object HdrOffscreenAnalysis {
                                 p.vlcVout.detachViews()
                                 withContext(Dispatchers.IO) {
                                     VlcNativeRetirement.stop(p, lib)
+                                    progress.cleanupStarted()
                                     VlcNativeRetirement.release(p, lib)
+                                    progress.cleanupStarted()
                                     VlcNativeRetirement.releaseLibrary(p, lib) { lib.release() }
                                 }
                             } else withContext(Dispatchers.IO) {
@@ -189,12 +209,13 @@ internal object HdrOffscreenAnalysis {
                                 VlcNativeRetirement.ensureAvailable()
                             }
                         }
+                        progress.finish()
                         retirement.complete(Unit)
                     } catch (failure: Throwable) {
                         session.quarantine()
                         if (lib != null) VlcNativeRetirement.quarantineAnalysis(p, lib, sink, failure)
                         retirement.completeExceptionally(NativeOutputReleaseUncertain(failure))
-                        throw NativeOutputReleaseUncertain(failure)
+                        progress.fail(failure)
                     } finally {
                         if (!retirement.isCompletedExceptionally)
                             runCatching { sink.close() }.onFailure { timber.log.Timber.w(it, "VLC analysis sink cleanup failed") }

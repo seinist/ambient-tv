@@ -6,9 +6,12 @@ import java.nio.channels.FileLock
 
 /** The root lock is held for the life of this process. A second process
  * falls back to one-pass rather than deleting another owner's private files. */
-internal object HdrSceneStorage {
-    private const val TOTAL_BYTES = 64L * 1024 * 1024 * 1024
-    private const val FREE_RESERVE = 512L * 1024 * 1024
+internal object HdrSceneStorage : HdrSceneStorageOwner()
+
+internal open class HdrSceneStorageOwner(
+    private val TOTAL_BYTES: Long = 64L * 1024 * 1024 * 1024,
+    private val FREE_RESERVE: Long = 512L * 1024 * 1024,
+) : AutoCloseable {
     private var root: File? = null
     private var lockFile: RandomAccessFile? = null
     private var owner: FileLock? = null
@@ -55,6 +58,14 @@ internal object HdrSceneStorage {
         if (bytes > available || bytes > run.usableSpace-FREE_RESERVE-pendingDisk) return false
         reserved[run] = bytes
         return true
+    }
+
+    @Synchronized override fun close() {
+        // Used by tests; production holds the root for process lifetime.
+        check(reserved.isEmpty()) { "Active HDR storage owners" }
+        owner?.release()
+        lockFile?.close()
+        owner=null;lockFile=null;root=null
     }
 
     @Synchronized fun discard(run: File) {

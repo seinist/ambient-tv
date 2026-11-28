@@ -102,9 +102,14 @@ internal object HdrContentSceneDetector {
     // V1 GPU-driven scene planning still needs the exact compressed
     // presentation timeline and metadata runs, but no decoded pictures.
     suspend fun scanCompressed(file: File,range: HdrRangeSource?,onSample:(Long,ByteArray)->Boolean):Boolean {
-        val ex=MediaExtractor()
+        val progress = HdrNativeProgress("HDR compressed scan")
+        progress.track(range)
+        val ex=try { MediaExtractor() } catch (failure:Throwable) { progress.finish();throw failure }
+        progress.track(ex)
         try {
+            progress.checkpoint()
             if(range!=null)ex.setDataSource(range.fd,0,range.length) else ex.setDataSource(file.path)
+            progress.checkpoint()
             val index=(0 until ex.trackCount).singleOrNull {
                 ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/")==true
             }?:return false
@@ -116,6 +121,7 @@ internal object HdrContentSceneDetector {
             val buffer=java.nio.ByteBuffer.allocateDirect(16*1024*1024)
             val seen=HashSet<Long>()
             while(ex.sampleTrackIndex>=0){
+                progress.checkpoint()
                 currentCoroutineContext().ensureActive()
                 val pts=ex.sampleTime
                 val size=ex.sampleSize
@@ -130,7 +136,12 @@ internal object HdrContentSceneDetector {
                 if(!ex.advance())break
             }
             return seen.size>=2
-        }finally{ex.release()}
+        } finally {
+            progress.cleanupStarted()
+            try { boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { ex.release() } }
+            catch(failure:Throwable) { progress.fail(failure) }
+            progress.finish()
+        }
     }
 
     suspend fun analyze(file: File, expectedPts: Set<Long>): Set<Long>? {
@@ -149,12 +160,17 @@ internal object HdrContentSceneDetector {
 
     private suspend fun scanInternal(file: File, range: HdrRangeSource? = null, onSample: (Long, java.nio.ByteBuffer) -> Boolean): Set<Long>? {
         val expectedPts = HashSet<Long>()
-        val ex = MediaExtractor()
+        val progressWatch = HdrNativeProgress("HDR decoded scan")
+        progressWatch.track(range)
+        val ex = try { MediaExtractor() } catch (failure:Throwable) { progressWatch.finish();throw failure }
+        progressWatch.track(ex)
         var codec: MediaCodec? = null
         var started = false
         var ownership: java.util.concurrent.CompletableFuture<Unit>? = null
         try {
+            progressWatch.checkpoint()
             if(range!=null) ex.setDataSource(range.fd,0,range.length) else ex.setDataSource(file.path)
+            progressWatch.checkpoint()
             val index = (0 until ex.trackCount).singleOrNull {
                 ex.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("video/") == true
             } ?: return null
@@ -165,11 +181,16 @@ internal object HdrContentSceneDetector {
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             ex.selectTrack(index)
             ownership = nativeAudioReleases.beginRelease()
+            progressWatch.checkpoint()
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
+            progressWatch.track(decoder)
+            progressWatch.checkpoint()
             decoder.configure(format,null,null,0)
+            progressWatch.checkpoint()
             decoder.start()
             started = true
+            progressWatch.checkpoint()
             val info = MediaCodec.BufferInfo()
             val tracker = CutTracker()
             var decoded = 0
@@ -177,6 +198,7 @@ internal object HdrContentSceneDetector {
             var outputEnded = false
             var lastProgress = android.os.SystemClock.elapsedRealtime()
             while (!outputEnded) {
+                progressWatch.checkpoint()
                 currentCoroutineContext().ensureActive()
                 var progress = false
                 if (!inputEnded) {
@@ -225,22 +247,29 @@ internal object HdrContentSceneDetector {
         } finally {
             try {
                 val native = codec
+                progressWatch.cleanupStarted()
                 if (native != null) {
                     retireHdrAnalysisCodec(
-                        stop = if (started) ({ boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.stop() } }) else null,
-                        release = { boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.release() } },
+                        stop = if (started) ({
+                            progressWatch.cleanupStarted()
+                            boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.stop() }
+                        }) else null,
+                        release = {
+                            progressWatch.cleanupStarted()
+                            boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.release() }
+                        },
                         onStopFailure = { timber.log.Timber.w(it, "HDR analysis codec stop failed") },
                     )
                 }
+                progressWatch.cleanupStarted()
+                boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { ex.release() }
+                progressWatch.finish()
                 ownership?.complete(Unit)
             } catch (failure: Throwable) {
                 codec?.let(MpvRetainedOwners::retain)
                 MpvRetainedOwners.retain(ex)
                 ownership?.completeExceptionally(NativeOutputReleaseUncertain(failure))
-                throw NativeOutputReleaseUncertain(failure)
-            } finally {
-                if (ownership?.isCompletedExceptionally != true)
-                    runCatching { ex.release() }.onFailure { timber.log.Timber.w(it, "HDR extractor cleanup failed") }
+                progressWatch.fail(failure)
             }
         }
     }
