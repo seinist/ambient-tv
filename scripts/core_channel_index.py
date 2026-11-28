@@ -36,6 +36,11 @@ def publish(release, profile):
         git("fetch","--no-tags","--depth=1","origin",ref)
         if git("rev-parse","FETCH_HEAD")!=old:
             raise ValueError("Channel index advanced concurrently")
+        previous=json.loads(git("show",old+":index.json"))
+        prior=json.loads(base64.b64decode(previous["manifest"]))
+        incoming=json.loads((release/"manifest.json").read_bytes())
+        if prior.get("profile")!=profile or (prior["tag"]!=incoming["tag"] and prior.get("created","")>=incoming.get("created","")):
+            raise ValueError("Refusing to roll the channel index backward")
     blob = git("hash-object","-w","--stdin",input=payload)
     tree = git("mktree",input=f"100644 blob {blob}\tindex.json\n".encode())
     parent = ["-p",old] if old else []

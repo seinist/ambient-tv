@@ -449,7 +449,7 @@ jobs:
             mv out/build.json reports/build.json
           fi
           # Package the exact patched checkout for any distributable build.
-          if [[ -n "$CORE_FINGERPRINT" || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$PROFILE" == *-arm64-jit || "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ) ]]; then
+          if [[ -n "$CORE_FINGERPRINT" || ( "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main && ( "$PROFILE" == *-arm64-jit || "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ) || ( "$GITHUB_EVENT_NAME" == pull_request && "$CORE" == mgba && "$ABI" == arm64-v8a && "$PROFILE" == baseline ) ]]; then
             python3 scripts/core_source_package.py --output out/source.tar.gz --report reports/build.json
           fi
           cp reports/build.json out/build.json
@@ -552,7 +552,7 @@ jobs:
                 .github/workflows/cores.yml scripts/core_build_policy.py scripts/core_acceleration_audit.py \
                 scripts/core_link_evidence.py scripts/check_elf_pages.py scripts/core_release_incremental.py \
                 scripts/core_hotpath_patches.py scripts/core_hotpath_remaining.py scripts/core_citra_arm64.py \
-                scripts/core_yabause_arm64.py scripts/core_source_package.py scripts/native_core_candidates | tar -xf - -C "$current"
+                scripts/core_yabause_arm64.py scripts/core_source_package.py scripts/core_channel_index.py scripts/core_verified_candidates.py scripts/native_core_candidates | tar -xf - -C "$current"
             if ! python3 scripts/core_release_incremental.py assert-current \
                 --profile "$PROFILE" --ndk "$NDK_VERSION" --current-root "$current"; then
               rm -rf "$current"

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Usage: bash scripts/test_core_app_device.sh SERIAL CORE_SO FIXTURE_DIR ROM RENDERER [citra|yabause|none]
-# The app and test APK must be built from the same checkout using the command in the docs.
+# The non-debuggable coreAudit APK and test APK must be built from the same checkout.
 set -euo pipefail
 serial="$1"; binary="$(realpath "$2")"; fixture="$(realpath "$3")"
 rom="$4"; renderer="$5"; jit="${6:-none}"
@@ -24,6 +24,19 @@ cp -R "$content" "$work/content"
 cp -R "$bios" "$work/bios"
 cp "$options" "$work/options.txt"
 cp "$input" "$work/input.txt"
+# Guard against fixture mutation while constructing the staged archive.
+python3 - "$content" "$bios" "$options" "$input" "$work" <<'PY'
+from pathlib import Path
+import hashlib,sys
+def sha(p):
+    with p.open("rb") as stream:
+        return hashlib.file_digest(stream,"sha256").hexdigest()
+def tree(p):
+    return {str(f.relative_to(p)):sha(f) for f in p.rglob("*") if f.is_file()}
+content,bios,options,inputs,work=map(Path,sys.argv[1:])
+assert tree(content)==tree(work/"content") and tree(bios)==tree(work/"bios")
+assert sha(options)==sha(work/"options.txt") and sha(inputs)==sha(work/"input.txt")
+PY
 rom64=$(printf '%s' "$rom" | base64 -w0)
 sha=$(sha256sum "$binary" | cut -d ' ' -f1)
 app="app/build/outputs/apk/coreAudit/app-$abi-coreAudit.apk"

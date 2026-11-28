@@ -74,3 +74,13 @@ class DeviceValidationTests(unittest.TestCase):
         comparison["page_size"]=16384
         with self.assertRaisesRegex(ValueError,"active JIT"):
             jit_release_proof(summary,"a"*40,"1",profile)
+
+    def test_app_fixture_digest_changes_on_any_input_or_device(self):
+        from validate_core_device_matrix import app_fixture_digest
+        identity = dict(content_sha256="a"*64,input_sha256="b"*64,settings_sha256="c"*64)
+        digest = app_fixture_digest({"game.rom":"a"*64},{"bios.bin":"d"*64},identity,"device-a")
+        for changed in ("content_sha256","input_sha256","settings_sha256"):
+            self.assertNotEqual(digest,app_fixture_digest({"game.rom":"a"*64},{"bios.bin":"d"*64},
+                                                         dict(identity,**{changed:"e"*64}),"device-a"))
+        self.assertNotEqual(digest,app_fixture_digest({"game.rom":"a"*64},{"bios.bin":"d"*64},identity,"device-b"))
+        self.assertNotEqual(digest,app_fixture_digest({"game.rom":"a"*64},{"bios.bin":"e"*64},identity,"device-a"))

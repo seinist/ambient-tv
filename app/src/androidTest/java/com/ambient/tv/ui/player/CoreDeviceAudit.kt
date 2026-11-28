@@ -174,7 +174,7 @@ internal class CoreDeviceAudit(
             } while (!replay.isFile)
             await("nonzero PCM after exact input replay", 30_000L) {
                 val proof = runCatching { org.json.JSONObject(replay.readText()) }.getOrNull()
-                proof?.optInt("input_frames") == expectedInputFrames &&
+                proof != null && proof.optInt("input_frames") == expectedInputFrames &&
                     proof.optLong("input_queries") > 0 && proof.optLong("nonzero_audio_frames") > 0
             }
             val replayProof = org.json.JSONObject(replay.readText())

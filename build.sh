@@ -1471,7 +1471,7 @@ Libretro cores on GitHub Actions (main):
                       Build artifacts by default. --publish-experimental signs optimized, optimized-a57 or validated ARM64 JIT profiles on main.
   cores-key [--manual] Generate signing keys. Upload the secret in the browser if gh is unavailable.
                        Commit and push cores/signing-public.pem and rebuild the app to embed it.
-  cores-release [--force]  Build/publish baseline, optimized and optimized-a57 in one run; --force rebuilds all.
+  cores-release [--force]  Publish baseline and promote exact device-tested optimized/optimized-a57 candidates; --force rebuilds baseline and requires fresh optimized evidence.
   cores-status        Show recent Core workflow runs using gh or the public API (Python 3).
   cores-rename-releases [--apply]  Preview or update only core release titles (gh).
   Release workflow    https://github.com/seinist/ambient-tv/actions/workflows/cores-all.yml

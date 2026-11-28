@@ -425,7 +425,8 @@ Prepare the normal native dependencies for the selected ABI (including the
 pinned LibretroDroid checkout), then build an isolated debug installation:
 
 ```bash
-./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PAPK_ABI=arm64-v8a -PAUDIT_APP_SUFFIX=.coreaudit --no-daemon
+CORE_APP_AUDIT=1 ./scripts/fetch_libretrodroid.sh
+./gradlew :app:assembleCoreAudit :app:assembleCoreAuditAndroidTest -PAPK_ABI=arm64-v8a -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon
 bash scripts/test_core_app_device.sh SERIAL CORE_SO FIXTURE_DIR ROM gles citra
 bash scripts/test_core_app_device.sh SERIAL CORE_SO FIXTURE_DIR ROM vulkan none
 ```
@@ -471,6 +472,7 @@ The app-process audit now uses the explicitly enabled coreAudit build type
 (non-debuggable, release native dependency variant, no R8 so instrumentation
 can access fixture classes). Build with:
 
+    CORE_APP_AUDIT=1 ./scripts/fetch_libretrodroid.sh
     ./gradlew :app:assembleCoreAudit :app:assembleCoreAuditAndroidTest -PAPK_ABI=arm64-v8a -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon
 
 The same fixture bytes are copied into the app using a digest-checked ZIP.

@@ -17,7 +17,7 @@ class SourcePackageTests(unittest.TestCase):
             (root/"src/core.c").write_text("patched")
             (root/"src/core.o").write_bytes(b"compiled")
             report, output = root/"build.json", root/"source.tar.gz"
-            report.write_text("{}")
+            report.write_text(json.dumps({"linked_source_files":["src/core.c"]}))
             package(root, output, report)
             with tarfile.open(output) as archive:
                 self.assertIn("src/LICENSE", archive.getnames())
@@ -28,6 +28,13 @@ class SourcePackageTests(unittest.TestCase):
             data = json.loads(report.read_text())
             self.assertEqual(data["source_sha256"], digest(output))
             self.assertEqual(data["source_size"], output.stat().st_size)
+            first = digest(output)
+            package(root,output,report)
+            self.assertEqual(first,digest(output))
+            report.write_text(json.dumps({"linked_source_files":["src/missing.h"]}))
+            with self.assertRaisesRegex(ValueError,"Linked source files"):
+                package(root,output,report)
+            report.write_text("{}")
             (root/"src/LICENSE").unlink()
             with self.assertRaisesRegex(ValueError, "license"):
                 package(root, output, report)

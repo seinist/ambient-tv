@@ -116,8 +116,6 @@ def package(root, destination, report):
                 archive.add(script, arcname="recipe/scripts/"+script.name, filter=include)
             archive.add(root/"scripts/native_core_candidates",
                         arcname="recipe/scripts/native_core_candidates", filter=include)
-            if (root/"reports/build.log").is_file():
-                archive.add(root/"reports/build.log",arcname="recipe/build.log",filter=include)
             import io
             payload = json.dumps({"external_archives":inventory,"checkouts":checkouts,"linked_sources":data.get("linked_source_files",[])},sort_keys=True,indent=2).encode()
             entry = tarfile.TarInfo("recipe/source-inventory.json")

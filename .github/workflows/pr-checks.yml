@@ -122,6 +122,20 @@ jobs:
           python3 scripts/import_game_system_icons.py --check
           python3 scripts/import_input_controller_artwork.py --check
 
+      - name: Detect core audit source changes
+        id: core-audit-changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          changed=true
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            files=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER/files?per_page=100" --paginate --jq '.[].filename')
+            if ! grep -Eq '^(app/(build.gradle.kts|src/androidTest/.*/CoreDeviceAudit.kt)|libretrodroid_wrapper/|scripts/(prepare_core_app_audit.py|fetch_libretrodroid.sh|native_core_candidates/core_app_replay.h|native_core_candidates/core_benchmark_input.h|patches/libretrodroid/)|.github/workflows/pr-checks.yml)' <<< "$files"; then changed=false; fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
       - name: Fetch LibretroDroid
         # The games frontend (pinned Argosy fork plus scripts/patches/libretrodroid).
         run: ./scripts/fetch_libretrodroid.sh
@@ -187,6 +201,13 @@ jobs:
               | sed 's/%/%25/g; s/^/::error title=gradle::/'
             exit 1
           fi
+
+      - name: Compile isolated non-debuggable core audit variant
+        if: steps.core-audit-changes.outputs.changed == 'true'
+        run: |
+          CORE_APP_AUDIT=1 ./scripts/fetch_libretrodroid.sh
+          ./gradlew :app:compileCoreAuditKotlin :app:compileCoreAuditAndroidTestKotlin :libretrodroid:assembleRelease \
+            -PAPK_ABI=arm64 -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon --console=plain
 
       - name: Upload input artwork previews
         if: always()

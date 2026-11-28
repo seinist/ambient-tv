@@ -25,6 +25,8 @@ on:
       - scripts/core_link_evidence.py
       - scripts/core_source_package.py
       - scripts/core_verified_candidates.py
+      - scripts/core_channel_index.py
+      - scripts/test_core_channel_index.py
       - scripts/test_core_source_package.py
       - scripts/test_core_verified_candidates.py
       - scripts/core_hotpath_patches.py

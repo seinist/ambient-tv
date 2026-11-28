@@ -402,11 +402,6 @@ android {
                 isShrinkResources = false
                 matchingFallbacks += listOf("release")
             }
-            sourceSets.getByName("coreAudit").apply {
-                java.directories.add("src/debug/java")
-                kotlin.directories.add("src/debug/java")
-                manifest.srcFile("src/debug/AndroidManifest.xml")
-            }
         }
         // Baseline profile capture (scripts/capture_baseline_profile.sh): release code, but not
         // obfuscated so recorded rules name the real classes (R8 maps them for release), and not
@@ -419,6 +414,14 @@ android {
             applicationIdSuffix = if (libretroNativeExperiment) ".profilecapture.nativeperf." + libretroNativeProfile.replace("-", "") else ".profilecapture"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+        }
+    }
+
+    if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+        sourceSets.getByName("coreAudit").apply {
+            java.directories.add("src/debug/java")
+            kotlin.directories.add("src/debug/java")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
 

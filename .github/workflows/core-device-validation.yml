@@ -150,6 +150,7 @@ jobs:
           # Prepare all pinned native dependencies using the normal app build.
           # The audit APK has its own UID and never touches a user's production data.
           ./build.sh debug
+          CORE_APP_AUDIT=1 ./scripts/fetch_libretrodroid.sh
           ./gradlew :app:assembleCoreAudit :app:assembleCoreAuditAndroidTest -PAPK_ABI="$ABI" \
             -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon --console=plain
           python3 scripts/validate_core_device_matrix.py --abi "$ABI" --include-jit \
