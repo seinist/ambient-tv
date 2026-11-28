@@ -1683,8 +1683,8 @@ class PlayerViewModel @Inject constructor(
                 when (nativeFailureRecovery(access?.allowed == true, access?.authRequired == true,
                     sourceAvailability.hasNetwork(), sourceAvailability.mediaState(current.sourceRatingKey) ==
                         com.ambient.tv.data.browse.SourceHealth.OFFLINE)) {
-                    NativeFailureRecovery.AUTH_REQUIRED -> if (access != null) {
-                        _uiState.value = PlayerUiState.Error(accessFailureMessage(access))
+                    NativeFailureRecovery.AUTH_REQUIRED -> access?.let {
+                        _uiState.value = PlayerUiState.Error(accessFailureMessage(it))
                     }
                     NativeFailureRecovery.SERVER_OFFLINE -> handleServerUnreachable(message)
                     NativeFailureRecovery.STREAM_FAILURE -> switchToVlcOrError(message)
