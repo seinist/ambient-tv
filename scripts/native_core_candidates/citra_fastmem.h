@@ -117,12 +117,15 @@ public:
     // Before backing storage is freed or reallocated, revoke all its aliases,
     // including aliases in inactive guest page tables.
     void revoke_allocation(uintptr_t address, size_t bytes) {
+        bool changed = false;
         for (auto it = mapped.begin(); it != mapped.end();) {
             if (it->second >= address && it->second - address < bytes) {
                 revoke(it->first);
                 it = mapped.erase(it);
+                changed = true;
             } else ++it;
         }
+        if (changed) mapping_changed();
     }
 
 private:
@@ -135,6 +138,7 @@ private:
 
     template<class Pointers>
     void sync_locked(const Pointers& pointers, uint32_t first, uint32_t count, Registry& r) {
+        bool changed = false;
         const uint64_t start = uint64_t(first) * GuestPage / page * page;
         const uint64_t end = std::min(AddressSpace,
             (uint64_t(first + uint64_t(count)) * GuestPage + page - 1) / page * page);
@@ -162,6 +166,7 @@ private:
             if (old != mapped.end()) {
                 revoke(guest);
                 mapped.erase(old);
+                changed = true;
             }
             if (!valid) continue;
             // Coalesce contiguous, newly mapped host pages from the same
@@ -187,12 +192,14 @@ private:
                            MAP_FIXED | MAP_SHARED, allocation->second.fd,
                            static_cast<off_t>(canonical - allocation->first));
             if (p != MAP_FAILED) {
+                changed = true;
                 for (uint64_t offset = 0; offset < length; offset += page)
                     mapped.emplace(guest + offset, canonical + offset);
                 guest += length - page;
             }
             // Otherwise the reservation remains inaccessible: Dynarmic falls back.
         }
+        if (changed) mapping_changed();
     }
 
     inline static std::atomic<uint64_t> next_generation{1};

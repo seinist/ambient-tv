@@ -61,6 +61,12 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
         return if (includeInstalledBuildbot && this in publicExperiments) signed + BUILDBOT else signed
     }
 
+    /** Settings must not advertise an ARM64-only profile on a 32-bit process. */
+    fun supportsSelectionAbi(abi: String?): Boolean = when (this) {
+        OPTIMIZED_A57, CITRA_ARM64_JIT, YABAUSE_ARM64_JIT -> abi == "arm64-v8a"
+        else -> true
+    }
+
     fun supportsExperiment(core: GameCore, abi: String): Boolean =
         (core.supportedAbis.isEmpty() || abi in core.supportedAbis) && when (this) {
             PICODRIVE_SH2 -> core.id == "picodrive" && abi == "arm64-v8a"
@@ -140,18 +146,15 @@ class GameCoreChannel @Inject constructor() {
         if (!available) return@withLock null
         withContext(Dispatchers.IO) {
             if (cachedAt == 0L || System.currentTimeMillis() - cachedAt !in 0L until CACHE_MS) {
-                val releases = mutableListOf<Release>()
-                // Experiments must not push the production release outside the first page.
-                // A page of 100 complete core catalogs can exceed the metadata cap.
-                // Never silently fall back because a fixed history window was exhausted.
-                for (page in 1..100) {
-                    val batch = json.decodeFromString(ListSerializer(Release.serializer()),
-                        get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=10&page=$page").decodeToString())
-                    releases += batch
-                    if (batch.size < 10) break
-                    if (page == 100) throw IOException("Core release history exceeds supported search limit")
+                // Request larger pages when possible; restart with smaller pages if
+                // release assets make a response exceed the strict metadata budget.
+                // Keep complete history and published-at ordering; never infer absence
+                // from an arbitrary page or a failed request.
+                cachedReleases = try {
+                    fetchReleaseHistory(30)
+                } catch (_: MetadataLimitException) {
+                    fetchReleaseHistory(10)
                 }
-                cachedReleases = releases
                 cachedAt = System.currentTimeMillis()
                 verified.clear()
             }
@@ -190,6 +193,19 @@ class GameCoreChannel @Inject constructor() {
         }
     }
 
+    private fun fetchReleaseHistory(pageSize: Int): List<Release> {
+        val releases = mutableListOf<Release>()
+        for (page in 1..100) {
+            val batch = json.decodeFromString(ListSerializer(Release.serializer()),
+                get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page").decodeToString())
+            releases += batch
+            if (batch.size < pageSize) return releases
+        }
+        throw IOException("Core release history exceeds supported search limit")
+    }
+
+    private class MetadataLimitException : IOException("Core channel metadata exceeds limit")
+
     /** Release-list and signature files are untrusted until the manifest signature is verified. */
     private fun get(url: String): ByteArray {
         val request = Request.Builder().url(url).header("Accept", "application/octet-stream, application/json").build()
@@ -197,7 +213,7 @@ class GameCoreChannel @Inject constructor() {
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val body = response.body
             if (body.contentLength() > MAX_METADATA_BYTES)
-                throw IOException("Core channel metadata exceeds limit")
+                throw MetadataLimitException()
             val result = java.io.ByteArrayOutputStream()
             body.byteStream().use { input ->
                 val buffer = ByteArray(16 * 1024)
@@ -205,7 +221,7 @@ class GameCoreChannel @Inject constructor() {
                     val n = input.read(buffer)
                     if (n < 0) break
                     if (result.size().toLong() + n > MAX_METADATA_BYTES)
-                        throw IOException("Core channel metadata exceeds limit")
+                        throw MetadataLimitException()
                     result.write(buffer, 0, n)
                 }
             }

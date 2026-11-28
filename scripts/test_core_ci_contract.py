@@ -36,3 +36,18 @@ class CoreCIContract(unittest.TestCase):
         self.assertIn('check_run "$JIT_RUN" core-jit-candidates.yml', device)
         self.assertIn('gh run download "$JIT_RUN" -n citra-arm64-jit-native-tests', device)
         self.assertIn("./tests --reporter compact", device)
+
+    def test_release_device_and_pgo_isolation_contract(self):
+        single = (WORKFLOWS / "cores.yml").read_text()
+        device = (WORKFLOWS / "core-device-validation.yml").read_text()
+        pgo = (WORKFLOWS / "core-pgo-train.yml").read_text()
+        native = (WORKFLOWS / "libretro-native-profiles.yml").read_text()
+        self.assertIn("jit_release_proof", single)
+        self.assertIn('gh run download "$jit_run" -n "$artifact"', single)
+        self.assertIn("device_validation:$device[0]", single)
+        self.assertIn("source_sha:$sha,jit_run_id:$jit,device_run_id:$run", device)
+        self.assertIn("group: trusted-core-device-validation", pgo)
+        self.assertIn("group: trusted-core-device-validation", device)
+        self.assertIn('rm -rf -- "$CORE_PGO_WORK"', pgo)
+        self.assertIn("test_game_rewind.py --native-dir third_party/libretrodroid/src/main/cpp", native)
+        self.assertIn('.profile != "baseline" and .profile != "optimized" and .profile != "optimized-a57"', single)

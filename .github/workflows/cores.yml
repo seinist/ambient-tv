@@ -163,12 +163,17 @@ jobs:
           matrix=$(python3 scripts/core_build_policy.py plan --catalog cores/cores.json \
             --event "$plan_event" --ref "$GITHUB_REF" --publish "$PUBLISH" \
             --cores "$ONLY" --abis "$ABIS" --profile "$PROFILE" --comparison "$COMPARISON")
+          # Full catalog shards cover every public profile/ABI. Keep only the
+          # specialized diagnostic profiles in this standalone PR workflow.
+          if [[ "$GITHUB_EVENT_NAME" == pull_request && -z "$ABIS" && "$PROFILE" == baseline ]]; then
+            matrix=$(jq -c '.include |= map(select(.profile != "baseline" and .profile != "optimized" and .profile != "optimized-a57"))' <<< "$matrix")
+          fi
           reuse='[]'
           publish=false
           total=$(jq '.include | length' <<< "$matrix")
           if [[ "$GITHUB_EVENT_NAME" == push || "$PUBLISH" == true || "$PUBLISH_EXPERIMENTAL" == true ]]; then
             force=()
-            if [[ "$FORCE_REBUILD" == true ]]; then force+=(--force); fi
+            if [[ "$FORCE_REBUILD" == true || "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then force+=(--force); fi
             result=$(python3 scripts/core_release_incremental.py plan --repo "$GITHUB_REPOSITORY" \
               --profile "$PROFILE" --ndk "$NDK_VERSION" --matrix "$matrix" "${force[@]}")
             matrix=$(jq -c '.matrix' <<< "$result")
@@ -356,7 +361,7 @@ jobs:
           pgo_args=()
           source_recipe=""
           if [[ "$PROFILE" == pgo-generate || "$PROFILE" == pgo-use ]]; then
-            source_recipe=$(python3 scripts/core_pgo.py recipe --root "$PWD" --core "$CORE")
+            source_recipe=$(python3 scripts/core_pgo.py recipe --root "$PWD" --core "$CORE" --abi "$ABI" --ndk "$NDK_VERSION")
           fi
           if [[ "$PROFILE" == pgo-use ]]; then
             python3 scripts/core_pgo.py verify --directory pgo-input --core "$CORE" --abi "$ABI" --commit "$CORE_COMMIT" --ndk "$NDK_VERSION" --sha256 "$PGO_SHA256" --source-recipe "$source_recipe"
@@ -532,12 +537,56 @@ jobs:
             rm -rf "$current"
           }
           assert_current_recipe
+          proof_file="$RUNNER_TEMP/core-device-proof.json"
+          printf 'null\n' > "$proof_file"
           if [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
-            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/core-jit-candidates.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
-              jq -e --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
-                any(.workflow_runs[]; .event=="workflow_dispatch" and .head_branch=="main" and
-                    .head_sha==$sha and .head_repository.full_name==$repo and .conclusion=="success")' >/dev/null ||
-              { echo "::error::JIT publication requires successful dedicated main-commit validation"; exit 1; }
+            # Find a trusted successful same-commit device run with complete proof.
+            # Sign its exact tested binary, not a separately compiled approximation.
+            work=$(mktemp -d "$RUNNER_TEMP/core-jit-proof.XXXXXX")
+            trusted_runs() {
+              gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
+                jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
+                  .workflow_runs[] | select(.event=="workflow_dispatch" and .head_branch=="main" and
+                    .head_sha==$sha and .head_repository.full_name==$repo and .conclusion=="success") | .id'
+            }
+            trusted_runs core-device-validation.yml > "$work/device-runs"
+            trusted_runs core-jit-candidates.yml > "$work/jit-runs"
+            found=false
+            while IFS= read -r run; do
+              [[ "$run" =~ ^[0-9]+$ ]] || exit 1
+              mkdir "$work/$run"
+              if ! gh run download "$run" -n core-device-validation-summary-arm64-v8a -D "$work/$run"; then continue; fi
+              if ! python3 - "$work/$run/summary.json" "$GITHUB_SHA" "$run" "$PROFILE" > "$proof_file" <<'PY'
+          import json, sys
+          sys.path.insert(0, "scripts")
+          from validate_core_device_matrix import jit_release_proof
+          with open(sys.argv[1]) as stream:
+              print(json.dumps(jit_release_proof(json.load(stream), *sys.argv[2:])))
+          PY
+              then continue; fi
+              jit_run=$(jq -r '.jit_run_id' "$proof_file")
+              if ! grep -Fxq "$jit_run" "$work/jit-runs"; then continue; fi
+              core=$(jq -r '.core' "$proof_file")
+              artifact="candidate-$PROFILE-$core-arm64-v8a"
+              mkdir "$work/$run/candidate"
+              if ! gh run download "$jit_run" -n "$artifact" -D "$work/$run/candidate"; then continue; fi
+              binary="$work/$run/candidate/${core}_libretro_android.so"
+              report="$work/$run/candidate/build.json"
+              test -s "$binary" && test -s "$report" || continue
+              expected_sha=$(jq -r '.binary_sha256' "$proof_file")
+              [[ "$(sha256sum "$binary" | cut -d' ' -f1)" == "$expected_sha" ]] || continue
+              jq -e --arg sha "$expected_sha" '.binary_sha256==$sha' "$report" >/dev/null || continue
+              fp=$(jq -er --arg a "$artifact" '.include[] | select(.artifact==$a) | .fingerprint' <<< "$EXPECTED_MATRIX")
+              # The validated artifact was built on the identical source SHA.
+              # Bind it to the release recipe, then run the ordinary ELF/report gate.
+              mkdir -p "artifacts/$artifact"
+              cp "$binary" "artifacts/$artifact/"
+              jq --arg fp "$fp" '.fingerprint=$fp' "$report" > "artifacts/$artifact/build.json"
+              found=true
+              break
+            done < "$work/device-runs"
+            rm -rf "$work"
+            [[ "$found" == true ]] || { echo "::error::JIT publication requires successful same-commit Android device and exact artifact validation"; exit 1; }
           fi
           # Require every planned artifact, and ensure the profile cannot cross channels.
           if [ "$EXPERIMENT" = true ]; then
@@ -565,8 +614,8 @@ jobs:
           # The evidence bundle remains available even after CI artifacts expire.
           python3 scripts/core_release_incremental.py verify-artifacts --matrix "$EXPECTED_MATRIX" \
             --directory artifacts --ndk "$NDK_VERSION" > "$RUNNER_TEMP/core-build-evidence.json"
-          jq -n --slurpfile builds "$RUNNER_TEMP/core-build-evidence.json" --argjson reuse "$REUSE" \
-            '{version:1, builds:$builds[0], reused:[$reuse[] | {tag,entry}]}' > release/build-evidence.json
+          jq -n --slurpfile builds "$RUNNER_TEMP/core-build-evidence.json" --argjson reuse "$REUSE" --slurpfile device "$proof_file" \
+            '{version:1, builds:$builds[0], reused:[$reuse[] | {tag,entry}], device_validation:$device[0]}' > release/build-evidence.json
           entries=$(python3 scripts/core_release_incremental.py reuse --repo "$GITHUB_REPOSITORY" --records "$REUSE" --destination release)
           for dir in artifacts/"$prefix"*; do
             name=${dir#artifacts/"$prefix"}

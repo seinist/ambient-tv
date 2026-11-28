@@ -111,6 +111,7 @@ int main() {
     auto first = arena.ensure(pointers);
     assert(first);
     auto* guest = reinterpret_cast<uint8_t*>(*first);
+    uint64_t before_free = 0;
     {
         MemoryBlock memory(page * 3, 0);
         // File-backed allocation is required for this host regression test.
@@ -122,7 +123,12 @@ int main() {
             pointers[2*page/GuestPage+i] = memory.data()+page+i*GuestPage;
             pointers[3*page/GuestPage+i] = memory.data()+2*page+i*GuestPage;
         }
+        const auto before_sync = arena.mapping_id();
         arena.sync(pointers, 0, 4*page/GuestPage);
+        assert(arena.mapping_id() != before_sync);
+        const auto stable = arena.mapping_id();
+        arena.sync(pointers, 0, 4*page/GuestPage);
+        assert(arena.mapping_id() == stable);
         guest[3*page+9] = 42;
         assert(memory[2*page+9] == 42);
         guest[17] = 123;
@@ -144,7 +150,9 @@ int main() {
         inaccessible(guest+page+17);
         arena.sync(pointers,0,4*page/GuestPage);
         assert(guest[17]==77 && guest[page+17]==77);
+        before_free = arena.mapping_id();
     }
+    assert(arena.mapping_id() != before_free);
     // Backing destruction revokes both aliases, even before a page table refresh.
     inaccessible(guest+17);
     inaccessible(guest+page+17);

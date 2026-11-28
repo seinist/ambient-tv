@@ -236,6 +236,9 @@ class GameCoreChannelTest {
         for ((source, matching, other) in listOf(
             Triple(GameCoreSource.CITRA_ARM64_JIT, citra, yabause),
             Triple(GameCoreSource.YABAUSE_ARM64_JIT, yabause, citra))) {
+            org.junit.Assert.assertTrue(source.supportsSelectionAbi("arm64-v8a"))
+            org.junit.Assert.assertFalse(source.supportsSelectionAbi("x86_64"))
+            org.junit.Assert.assertFalse(source.supportsSelectionAbi(null))
             org.junit.Assert.assertTrue(source.supportsExperiment(matching, "arm64-v8a"))
             org.junit.Assert.assertFalse(source.supportsExperiment(other, "arm64-v8a"))
             org.junit.Assert.assertFalse(source.supportsExperiment(matching, "x86_64"))

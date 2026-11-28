@@ -24,6 +24,9 @@ on:
 permissions:
   contents: read
   actions: read
+concurrency:
+  group: trusted-core-device-validation
+  cancel-in-progress: false
 jobs:
   train:
     # Never run arbitrary pull-request code or untrusted fork artifacts on a
@@ -59,22 +62,25 @@ jobs:
                 .head_repository.full_name==$repo and .repository.full_name==$repo and
                 .path==(".github/workflows/"+$workflow)'
           done
+          work="$RUNNER_TEMP/ambient-core-pgo-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          mkdir "$work"
+          echo "CORE_PGO_WORK=$work" >> "$GITHUB_ENV"
       - uses: actions/download-artifact@v7
         with:
           name: candidate-pgo-generate-${{ inputs.core }}-${{ inputs.abi }}
-          path: candidate
+          path: ${{ env.CORE_PGO_WORK }}/candidate
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v7
         with:
           name: report-candidate-pgo-generate-${{ inputs.core }}-${{ inputs.abi }}
-          path: report
+          path: ${{ env.CORE_PGO_WORK }}/report
           run-id: ${{ inputs.build_run_id }}
           github-token: ${{ github.token }}
       - uses: actions/download-artifact@v7
         with:
           name: core-benchmark-runner-${{ inputs.abi }}
-          path: runner
+          path: ${{ env.CORE_PGO_WORK }}/runner
           run-id: ${{ inputs.runner_run_id }}
           github-token: ${{ github.token }}
       - name: Train on connected device
@@ -85,11 +91,12 @@ jobs:
           FRAMES: ${{ inputs.frames }}
         run: |
           set -euo pipefail
-          fixture="$AMBIENT_BENCHMARK_FIXTURES/$FIXTURE"
+          fixture="$(realpath "$AMBIENT_BENCHMARK_FIXTURES")/$FIXTURE"
+          work="${CORE_PGO_WORK:?}"
           rom=$(cat "$fixture/rom.txt")
           [[ "$FRAMES" =~ ^[0-9]+$ ]]
-          jq -e --arg c "$CORE" --arg a "$ABI" '.core==$c and .abi==$a and .profile=="pgo-generate" and .ndk=="30.0.16248370"' report/build.json
-          jq -e --arg recipe "$(python3 scripts/core_pgo.py recipe --root "$PWD" --core "$CORE")" '.source_recipe==$recipe' report/build.json
+          jq -e --arg c "$CORE" --arg a "$ABI" '.core==$c and .abi==$a and .profile=="pgo-generate" and .ndk=="30.0.16248370"' "$work/report/build.json"
+          jq -e --arg recipe "$(python3 scripts/core_pgo.py recipe --root "$PWD" --core "$CORE" --abi "$ABI" --ndk 30.0.16248370)" '.source_recipe==$recipe' "$work/report/build.json"
           ndk="${ANDROID_NDK_HOME:?}"
           grep -Eq '^Pkg.Revision[[:space:]]*=[[:space:]]*30\.0\.16248370[[:space:]]*$' "$ndk/source.properties"
           bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
@@ -100,16 +107,23 @@ jobs:
             x86) triple=i686-linux-android ;;
           esac
           runtime="$ndk/toolchains/llvm/prebuilt/linux-x86_64/sysroot/usr/lib/$triple/libc++_shared.so"
-          python3 scripts/run_core_benchmark.py --runner runner/core-benchmark-runner \
-            --binary "candidate/${CORE}_libretro_android.so" --report report/build.json \
+          python3 scripts/run_core_benchmark.py --runner "$work/runner/core-benchmark-runner" \
+            --binary "$work/candidate/${CORE}_libretro_android.so" --report "$work/report/build.json" \
             --content "$fixture/content" --system "$fixture/bios" --rom "$rom" \
             --input "$fixture/input.txt" --options "$fixture/options.txt" \
-            --runtime "$runtime" --frames "$FRAMES" --output training --training
+            --runtime "$runtime" --frames "$FRAMES" --output "$work/training" --training
           python3 scripts/core_pgo.py merge --llvm-profdata "$bin/llvm-profdata" \
-            --directory trained --report report/build.json training/*.profraw
+            --directory "$work/trained" --report "$work/report/build.json" "$work"/training/*.profraw
       - uses: actions/upload-artifact@v7
         with:
           name: pgo-${{ inputs.core }}-${{ inputs.abi }}
-          path: trained/
+          path: ${{ env.CORE_PGO_WORK }}/trained/
           if-no-files-found: error
           retention-days: 14
+      - name: Remove isolated training files
+        if: always() && env.CORE_PGO_WORK != ''
+        run: |
+          case "$CORE_PGO_WORK" in
+            "$RUNNER_TEMP"/ambient-core-pgo-*) rm -rf -- "$CORE_PGO_WORK" ;;
+            *) exit 1 ;;
+          esac

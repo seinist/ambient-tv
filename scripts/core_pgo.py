@@ -10,19 +10,16 @@ def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
-def recipe_digest(root, core):
-    """Fingerprint source/build inputs shared by training and optimized use."""
+def recipe_digest(root, core, abi, ndk):
+    """Use the per-core release recipe, normalized to the training profile."""
+    from core_build_policy import plan
+    from core_release_incremental import fingerprint
     catalog = json.loads((root / "cores/cores.json").read_text())
-    entries = [item for item in catalog["cores"] if item["core"] == core]
-    if len(entries) != 1:
-        raise ValueError("Expected one catalog entry")
-    paths = sorted((root / "scripts").glob("core_*.py"))
-    paths += sorted((root / "scripts/native_core_candidates").glob("*.h"))
-    paths += [root / "scripts/check_elf_pages.py", root / ".github/workflows/cores.yml"]
-    payload = {"recipe": entries[0], "inputs": {
-        str(path.relative_to(root)): digest(path) for path in paths if path.is_file()
-    }}
-    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+    jobs = plan(catalog, "workflow_dispatch", "refs/heads/main", False,
+                cores=core, abis=abi, profile="pgo-generate")["include"]
+    if len(jobs) != 1:
+        raise ValueError("Expected one PGO build recipe")
+    return fingerprint(jobs[0], ndk, root)
 
 def verify(directory, core, abi, commit, ndk, sha256, source_recipe):
     if not re.fullmatch(r"[0-9a-f]{64}", sha256):
@@ -68,6 +65,8 @@ def main():
     p = sub.add_parser("recipe")
     p.add_argument("--root", type=Path, default=Path.cwd())
     p.add_argument("--core", required=True)
+    p.add_argument("--abi", required=True)
+    p.add_argument("--ndk", required=True)
     p = sub.add_parser("merge")
     p.add_argument("--llvm-profdata", required=True)
     p.add_argument("--directory", type=Path, required=True)

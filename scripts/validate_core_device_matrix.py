@@ -5,6 +5,7 @@ No content, BIOS or save state is published. A failure is never treated as a ski
 import argparse
 import json
 import hashlib
+import re
 from pathlib import Path
 import subprocess
 from types import SimpleNamespace
@@ -126,6 +127,31 @@ def validate(args):
                                                             for r in result["results"].values())
     (args.output/"summary.json").write_text(json.dumps(result,indent=2)+"\n")
     return 0 if result["complete"] else 1
+
+
+def jit_release_proof(summary, source_sha, device_run_id, profile):
+    """Fail closed unless a trusted device run validated the exact JIT candidate."""
+    if profile not in JITS.values():
+        raise ValueError("Unknown JIT profile")
+    core = next(core for core, candidate in JITS.items() if candidate == profile)
+    if (summary.get("source_sha") != source_sha or summary.get("device_run_id") != device_run_id
+            or summary.get("abi") != "arm64-v8a" or summary.get("complete") is not True):
+        raise ValueError("Device run identity or completion mismatch")
+    jit_run_id = summary.get("jit_run_id", "")
+    if not re.fullmatch(r"[0-9]+", jit_run_id):
+        raise ValueError("Missing validated JIT artifact run")
+    record = summary["results"][core]
+    comparison = record["comparison"]
+    identity = comparison["identity"]
+    if (record.get("status") != "pass" or record.get("state_validation") != "verified"
+            or profile not in record["profiles"] or comparison.get("correctness_verified") is not True
+            or identity.get("core") != core or identity.get("abi") != "arm64-v8a"):
+        raise ValueError("Incomplete JIT functional and state validation")
+    binary = comparison["profiles"][profile]["binary_sha256"]
+    if not re.fullmatch(r"[0-9a-f]{64}", binary):
+        raise ValueError("Invalid validated binary digest")
+    return {"core": core, "profile": profile, "abi": "arm64-v8a", "source_sha": source_sha,
+            "device_run_id": device_run_id, "jit_run_id": jit_run_id, "binary_sha256": binary}
 
 
 def main():

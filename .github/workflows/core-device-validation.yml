@@ -126,6 +126,11 @@ jobs:
             --fixture-root "$fixture_root" --artifacts "$CORE_DEVICE_WORK/builds" \
             --runner "$CORE_DEVICE_WORK/runner/core-benchmark-runner" --runtime "$runtime" \
             --output "$CORE_DEVICE_WORK/results"
+          # Bind the successful summary to the exact candidate artifact run and source.
+          summary="$CORE_DEVICE_WORK/results/summary.json"
+          jq --arg sha "$GITHUB_SHA" --arg jit "$JIT_RUN" --arg run "$GITHUB_RUN_ID" \
+            '. + {source_sha:$sha,jit_run_id:$jit,device_run_id:$run}' "$summary" > "$summary.tmp"
+          mv "$summary.tmp" "$summary"
       - uses: actions/upload-artifact@v7
         if: always() && env.CORE_DEVICE_WORK != ''
         with:

@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 import unittest
-from validate_core_device_matrix import selection, artifact_name
+from validate_core_device_matrix import selection, artifact_name, jit_release_proof
 
 class DeviceValidationTests(unittest.TestCase):
     def setUp(self):
@@ -20,3 +20,25 @@ class DeviceValidationTests(unittest.TestCase):
         for value in ("mgba,mgba","unknown","mgba,"):
             with self.assertRaises(ValueError):
                 selection(self.catalog,"arm64-v8a",value)
+
+    def test_jit_publication_requires_exact_complete_device_proof(self):
+        from copy import deepcopy
+        profile = "citra-arm64-jit"
+        summary = dict(source_sha="a"*40, device_run_id="123", jit_run_id="456",
+                       abi="arm64-v8a", complete=True, results={"citra2018": {
+                           "status":"pass", "state_validation":"verified", "profiles":[profile],
+                           "comparison":{"identity":{"core":"citra2018","abi":"arm64-v8a"},
+                                         "correctness_verified":True,
+                                         "profiles":{profile:{"binary_sha256":"b"*64}}}}})
+        proof = jit_release_proof(summary, "a"*40, "123", profile)
+        self.assertEqual(proof["binary_sha256"], "b"*64)
+        self.assertEqual(proof["jit_run_id"], "456")
+        for key, value in (("complete", False), ("jit_run_id", ""), ("source_sha", "c"*40)):
+            broken = deepcopy(summary)
+            broken[key] = value
+            with self.assertRaises(ValueError):
+                jit_release_proof(broken, "a"*40, "123", profile)
+        broken = deepcopy(summary)
+        broken["results"]["citra2018"]["state_validation"] = "limited"
+        with self.assertRaises(ValueError):
+            jit_release_proof(broken, "a"*40, "123", profile)

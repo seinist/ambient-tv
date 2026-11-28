@@ -81,7 +81,8 @@ internal fun GameCoreSourceOverrideSelect(
     inherited: GameCoreSource,
     onSelect: (GameCoreSource?) -> Unit,
 ) {
-    val channelAvailable = gamesEntryPoint().channel().available
+    val entry = gamesEntryPoint()
+    val channelAvailable = entry.channel().available
     SettingsSelect(
         label = stringResource(R.string.games_core_source_default),
         options = listOf(SettingsSelectOption(
@@ -92,7 +93,8 @@ internal fun GameCoreSourceOverrideSelect(
             SettingsSelectOption(
                 text = stringResource(source.titleRes()),
                 selected = own == source,
-                enabled = source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || channelAvailable,
+                enabled = source.supportsSelectionAbi(entry.cores().abi) &&
+                    (source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || channelAvailable),
                 onClick = { onSelect(source) },
             )
         },
@@ -427,7 +429,8 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     SettingsSelectOption(
                         text = stringResource(option.titleRes()),
                         selected = option == source,
-                        enabled = option == GameCoreSource.AUTO || option == GameCoreSource.BUILDBOT || entry.channel().available,
+                        enabled = option.supportsSelectionAbi(cores.abi) &&
+                            (option == GameCoreSource.AUTO || option == GameCoreSource.BUILDBOT || entry.channel().available),
                         onClick = { GameSettings.update { it.withCoreSource(option) } },
                     )
                 },

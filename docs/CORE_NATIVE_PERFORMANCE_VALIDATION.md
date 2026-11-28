@@ -384,3 +384,19 @@ between frames and the final diagnostic sample. Legacy app trace captures
 remain distinguishable from standalone diagnostic GPU-synchronized timings.
 Device summary artifacts bind fixture identities by digest instead of
 publishing raw local filenames or ADB serial numbers.
+
+## Final audit hardening
+
+JIT signing now requires a successful protected, manual Android device validation
+on the exact main commit, with functional output and bidirectional state/rewind
+proof for the chosen core. The signed release uses the precise tested candidate
+artifact and binds its device proof in the signed build-evidence bundle. Expired
+or missing evidence blocks signing; rerun the device validation. The separate
+native candidate CI remains diagnostic. Public-profile PR builds are supplied
+by the full catalog shards rather than duplicated by the standalone smoke matrix.
+PGO training and device validation serialize access to the trusted runner;
+training files are isolated in a run-specific temporary directory and removed
+after upload. PGO source fingerprints are now scoped to the individual core/ABI
+and NDK, using the same semantic recipe as release caching. Existing broad PGO
+fingerprints require retraining once. The native LibretroDroid workflow runs
+rewind contracts against the prepared production source tree before compiling.

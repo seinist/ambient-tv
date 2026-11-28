@@ -22,26 +22,34 @@ class PgoTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 verify(path, **identity, sha256=metadata["sha256"])
 
-    def test_recipe_tracks_patch_and_workflow_changes(self):
+    def test_recipe_tracks_selected_core_and_ignores_unrelated_jit_headers(self):
+        import shutil
         from core_pgo import recipe_digest
+        source = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             (root/"cores").mkdir()
-            (root/"scripts").mkdir()
+            (root/"scripts/native_core_candidates").mkdir(parents=True)
             (root/".github/workflows").mkdir(parents=True)
-            (root/"cores/cores.json").write_text(json.dumps({"cores":[{"core":"mgba","commit":"a"*40}]}))
-            patch = root/"scripts/core_hotpath_patches.py"
-            patch.write_text("version = 1")
+            shutil.copyfile(source/"cores/cores.json", root/"cores/cores.json")
+            for path in (source/"scripts").glob("core_*.py"):
+                shutil.copyfile(path, root/"scripts"/path.name)
+            shutil.copyfile(source/"scripts/check_elf_pages.py", root/"scripts/check_elf_pages.py")
             workflow = root/".github/workflows/cores.yml"
-            workflow.write_text("ndk: 30")
-            original = recipe_digest(root, "mgba")
-            patch.write_text("version = 2")
-            self.assertNotEqual(original, recipe_digest(root, "mgba"))
-            patch.write_text("version = 1")
-            headers = root/"scripts/native_core_candidates"
-            headers.mkdir()
-            (headers/"candidate.h").write_text("new native source")
-            self.assertNotEqual(original, recipe_digest(root, "mgba"))
-            (headers/"candidate.h").unlink()
-            workflow.write_text("ndk: 31")
-            self.assertNotEqual(original, recipe_digest(root, "mgba"))
+            shutil.copyfile(source/".github/workflows/cores.yml", workflow)
+            def recipe(ndk="30"):
+                return recipe_digest(root, "mgba", "arm64-v8a", ndk)
+            original = recipe()
+            (root/"scripts/native_core_candidates/citra_fastmem.h").write_text("unrelated JIT")
+            self.assertEqual(original, recipe())
+            catalog = root/"cores/cores.json"
+            data = json.loads(catalog.read_text())
+            other = next(c for c in data["cores"] if c["core"] == "snes9x")
+            other["commit"] = "b"*40
+            catalog.write_text(json.dumps(data))
+            self.assertEqual(original, recipe())
+            selected = next(c for c in data["cores"] if c["core"] == "mgba")
+            selected["commit"] = "c"*40
+            catalog.write_text(json.dumps(data))
+            self.assertNotEqual(original, recipe())
+            self.assertNotEqual(recipe(), recipe("31"))
