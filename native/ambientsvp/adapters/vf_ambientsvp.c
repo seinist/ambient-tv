@@ -107,7 +107,15 @@ static bool eligible(struct mp_image *img) {
         && img->params.repr.sys != PL_COLOR_SYSTEM_DOLBYVISION && !img->enhancement_layer;
 }
 static bool supported(struct mp_image *img) {
-    return (img->imgfmt == IMGFMT_420P || img->imgfmt == IMGFMT_NV12) && eligible(img);
+    if ((img->imgfmt != IMGFMT_420P && img->imgfmt != IMGFMT_NV12) || !eligible(img))
+        return false;
+    bool nv12 = img->imgfmt == IMGFMT_NV12;
+    for (int plane = 0; plane < (nv12 ? 2 : 3); plane++) {
+        size_t width = plane == 0 || nv12 ? img->w : img->w / 2;
+        if (!img->planes[plane] || !svp_stride_covers(img->stride[plane], width))
+            return false;
+    }
+    return true;
 }
 /* Vulkan AVHWFramesContext exposes an actual transferable hardware image.
  * MPV's MediaCodec surface handle is NOT a hardware-buffer pointer and
@@ -176,6 +184,10 @@ static void visit_output(void *context, const uint8_t *data, size_t len) {
     struct svp_output_context *dst = context;
     struct mp_image *out = dst->out;
     if (!data || len != (size_t)out->w * out->h * 3 / 2) return;
+    for (int plane = 0; plane < 3; plane++) {
+        if (!out->planes[plane] || !svp_stride_covers(out->stride[plane], out->w >> (plane != 0)))
+            return;
+    }
     for (int plane = 0, offset = 0; plane < 3; plane++) {
         int w = out->w >> (plane != 0), h = out->h >> (plane != 0);
         svp_copy_plane(out->planes[plane], out->stride[plane], data + offset, w, w, h);
