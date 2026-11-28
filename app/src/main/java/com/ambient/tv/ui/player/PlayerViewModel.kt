@@ -1552,17 +1552,20 @@ class PlayerViewModel @Inject constructor(
 
     /** Leaving a server video fallback for a native renderer should reopen the original media,
      * not simply feed the same failed HLS transcode to another decoder. */
-    private fun restoreOriginalForNative(current: PlayerUiState.Ready, backend: String, positionMs: Long): Boolean {
+    private fun restoreOriginalForNative(current: PlayerUiState.Ready, backend: String, positionMs: Long,
+        allowCompatibleDolbyVision: Boolean = false): Boolean {
         if (current.playbackMode != PlaybackMode.TRANSCODE || backend !in setOf("mpv", "vlc")) return false
         if (!playbackAvailability.isMediaVerified(current.sourceRatingKey) ||
             requestSourceIdentity != playbackAvailability.mediaIdentity(ratingKey)) return false
         val version = current.item?.mediaVersions?.getOrNull(current.selectedVersionIndex) ?: return false
         if ((version.sourceRatingKey ?: ratingKey) != current.sourceRatingKey ||
             version.sourceMediaIndex != current.sourceMediaIndex) return false
-        if (RendererCapabilityPolicy.effectiveBackend(backend, version.videoCodec, version.videoDynamicRange,
-                version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.profile) != backend) return false
-        val original = PlaybackPlanner.directPlay(version) ?: return false
+        val profile = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.profile
         val assessment = codecCapabilities.assess(version)
+        val effective = RendererCapabilityPolicy.effectiveBackend(backend, version.videoCodec, version.videoDynamicRange, profile)
+        if (effective != backend && !(allowCompatibleDolbyVision && effective == "media3" &&
+                isDolbyVisionProfile10(version.videoCodec, version.videoDynamicRange, profile) && assessment.videoSupported)) return false
+        val original = PlaybackPlanner.directPlay(version) ?: return false
         val relativePosition = rendererSwitchPositionMs(BackgroundPlaybackSession.currentStatus()?.positionMs,
             positionMs, rendererZeroPositionReady(BackgroundPlaybackSession.activeHandle()))
         mediaRepository.preparePlayback(current.sourceRatingKey, current.sourceMediaIndex)
@@ -1570,7 +1573,7 @@ class PlayerViewModel @Inject constructor(
         videoFallbackAttempted = true // never loop between the same failed transcode and original
         _uiState.value = current.copy(
             streamUrl = original.url, playbackMode = original.mode, playbackReason = original.reason,
-            playbackBackendKey = backend, startPositionMs = (relativePosition + current.timelineOffsetMs).coerceAtLeast(0L),
+            playbackBackendKey = effective, startPositionMs = (relativePosition + current.timelineOffsetMs).coerceAtLeast(0L),
             timelineOffsetMs = 0L, runtimeHdrStandard = null, runtimeHdrKnown = false,
             audioCodec = assessment.audioCodec, serverAudioStreamId = null, serverAudioConversionCodec = null,
             hardwareVideoDecoder = assessment.hardwareVideoDecoder, hardwareAudioDecoder = assessment.hardwareAudioDecoder,
@@ -1637,7 +1640,7 @@ class PlayerViewModel @Inject constructor(
         if (changingItem) return
         val current = _uiState.value as? PlayerUiState.Ready
         if (current != null && message.trim() == "MPV: -13" &&
-            restoreOriginalForNative(current, "mpv", current.startPositionMs)) return
+            restoreOriginalForNative(current, "mpv", current.startPositionMs, allowCompatibleDolbyVision = true)) return
         if (PlaybackServerUnreachable.appliesToLocalMedia(ratingKey) &&
             PlaybackServerUnreachable.isNetworkish(cause, message)
         ) {
