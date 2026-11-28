@@ -6,7 +6,6 @@ import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.RetroInputConfig
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
-import com.ambient.tv.ui.settings.consoleArtworkVariants
 import com.ambient.tv.ui.settings.supportedConsoleArtworkIds
 import org.junit.Assert.*
 import org.junit.Test
@@ -72,7 +71,7 @@ class GameTouchCustomizationTest {
     @Test fun allConsoleTargetsRemainReachableAcrossSizeAndPositionExtremes() {
         var cases = 0
         for (system in supportedConsoleArtworkIds) {
-            for (variant in listOf("") + consoleArtworkVariants(system).map { it.first }) {
+            for (variant in listOf("") + gameTouchVariants(system).map { it.first }) {
                 for (mode in GameTouchMode.entries) {
                     for ((width, height) in listOf(320f to 380f, 393f to 520f, 480f to 700f,
                         568f to 212f, 780f to 340f, 980f to 480f)) {
@@ -252,5 +251,25 @@ class GameTouchCustomizationTest {
             }
         }
         assertFalse(gameTouchPresentation("gamecube", "retropad").dualDpad)
+    }
+
+    @Test fun variantDefaultsAndSpecialControllerButtonsFollowTheCoreContract() {
+        assertEquals("sms", gameTouchVariant("megadrive", "auto", "game.sms"))
+        assertEquals("gg", gameTouchVariant("megadrive", "auto", "game.gg"))
+        assertEquals("md6", gameTouchVariant("megadrive", "md6", "game.sms"))
+        assertEquals(GameTouchMode.DPAD, gameTouchPresentation("psx", "digital").preferredMode)
+        assertFalse(gameTouchPresentation("psx", "digital").dualDpad)
+        assertEquals(GameTouchMode.DUAL, gameTouchPresentation("n3ds", "new3ds").preferredMode)
+        assertEquals("ZL", gameTouchPresentation("n3ds", "new3ds").labels[RetroPadButton.L2])
+        assertEquals("Home", gameTouchPresentation("wii", "remote").labels[RetroPadButton.R3])
+        assertEquals("C", gameTouchPresentation("wii", "nunchuk").labels[RetroPadButton.X])
+        assertEquals("Keypad", gameTouchPresentation("a5200", "osk").labels[RetroPadButton.L])
+        assertEquals("9", gameTouchPresentation("a5200", "keymap").labels[RetroPadButton.L])
+        assertEquals("Fire 1", gameTouchPresentation("a5200").labels[RetroPadButton.A])
+        for (system in listOf("c64", "c128", "vic20", "plus4", "pet", "cbm2")) {
+            val p = gameTouchPresentation(system)
+            assertTrue(p.digitalJoystick)
+            assertEquals("Keyboard", p.labels[RetroPadButton.SELECT])
+        }
     }
 }
