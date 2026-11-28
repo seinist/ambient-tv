@@ -11,6 +11,10 @@ internal data class GameTouchPresentation(
     val labels: Map<RetroPadButton, String>,
     val faces: List<RetroPadButton>,
     val shape: GameTouchFaceShape,
+    /** Optional original-console positions in the three-by-three thumb grid. */
+    val faceGrid: Map<RetroPadButton, Pair<Int, Int>> = emptyMap(),
+    /** The N64 C buttons are logical controls, not additional RetroPad buttons. */
+    val n64: Boolean = false,
 ) {
     companion object {
         val Generic = GameTouchPresentation(
@@ -43,8 +47,38 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
             }
         }
     }
-    // Analog pad artwork does not draw the stick-click labels, but those buttons remain usable.
-    if (systemId in setOf("psx", "ps2", "n3ds", "wiiu")) {
+    // Original N64 uses A/B and a separate four-direction C cluster. Both registered
+    // N64 cores use RetroPad B/Y for A/B and right-stick axes for standard C input.
+    // L3/R3 here are visual slot identifiers only; the input projector consumes them.
+    if (systemId == "n64") {
+        labels.remove(RetroPadButton.A)
+        labels.remove(RetroPadButton.X)
+        labels.remove(RetroPadButton.Y)
+        labels[RetroPadButton.B] = "A"
+        labels[RetroPadButton.Y] = "B"
+        return directionalFacePresentation(labels, RetroPadButton.Y, RetroPadButton.B,
+            RetroPadButton.X, RetroPadButton.L3, RetroPadButton.R3, RetroPadButton.A, n64 = true)
+    }
+    // The pinned Beetle cores expose these second directional groups as digital inputs.
+    if (systemId == "vb") {
+        labels.remove(RetroPadButton.X)
+        labels.remove(RetroPadButton.Y)
+        return directionalFacePresentation(labels, RetroPadButton.B, RetroPadButton.A,
+            RetroPadButton.L2, RetroPadButton.R2, RetroPadButton.R3, RetroPadButton.L3)
+    }
+    if (systemId == "wswan") {
+        labels.remove(RetroPadButton.X)
+        labels.remove(RetroPadButton.Y)
+        labels[RetroPadButton.SELECT] = "Rotate"
+        return directionalFacePresentation(labels, RetroPadButton.B, RetroPadButton.A,
+            RetroPadButton.R2, RetroPadButton.L, RetroPadButton.R, RetroPadButton.L2)
+    }
+    if (systemId == "wiiu") {
+        labels[RetroPadButton.L2] = "ZL"
+        labels[RetroPadButton.R2] = "ZR"
+    }
+    // Only physical controllers with clickable sticks need L3/R3.
+    if (systemId in setOf("psx", "ps2", "wiiu")) {
         labels[RetroPadButton.L3] = "L3"
         labels[RetroPadButton.R3] = "R3"
     }
@@ -62,4 +96,24 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         6 -> GameTouchFaceShape.SIX
         else -> GameTouchFaceShape.DIAMOND
     })
+}
+
+/** Four directional keys and two action keys with explicit positions, rather than a generic diamond. */
+private fun directionalFacePresentation(
+    labels: MutableMap<RetroPadButton, String>,
+    leftAction: RetroPadButton,
+    rightAction: RetroPadButton,
+    up: RetroPadButton,
+    left: RetroPadButton,
+    right: RetroPadButton,
+    down: RetroPadButton,
+    n64: Boolean = false,
+): GameTouchPresentation {
+    labels[up] = "▲"
+    labels[left] = "◀"
+    labels[right] = "▶"
+    labels[down] = "▼"
+    val grid = linkedMapOf(up to (1 to 0), left to (0 to 1), right to (2 to 1),
+        leftAction to (0 to 2), down to (1 to 2), rightAction to (2 to 2))
+    return GameTouchPresentation(labels, grid.keys.toList(), GameTouchFaceShape.SIX, grid, n64)
 }
