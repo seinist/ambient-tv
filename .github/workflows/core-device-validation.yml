@@ -150,8 +150,8 @@ jobs:
           # Prepare all pinned native dependencies using the normal app build.
           # The audit APK has its own UID and never touches a user's production data.
           ./build.sh debug
-          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PAPK_ABI="$ABI" \
-            -PAUDIT_APP_SUFFIX=.coreaudit --no-daemon --console=plain
+          ./gradlew :app:assembleCoreAudit :app:assembleCoreAuditAndroidTest -PAPK_ABI="$ABI" \
+            -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon --console=plain
           python3 scripts/validate_core_device_matrix.py --abi "$ABI" --include-jit \
             --fixture-root "${AMBIENT_BENCHMARK_FIXTURES:?}" --artifacts "$CORE_DEVICE_WORK/builds" \
             --output "$CORE_DEVICE_WORK/results" --serial "$serial" --app-process

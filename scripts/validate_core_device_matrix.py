@@ -149,8 +149,8 @@ def validate_app_process(args):
     serial = args.serial
     if not serial:
         raise ValueError("Explicit Android device required")
-    app = ROOT/"app/build/outputs/apk/debug"/f"app-{args.abi}-debug.apk"
-    test = ROOT/"app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+    app = ROOT/"app/build/outputs/apk/coreAudit"/f"app-{args.abi}-coreAudit.apk"
+    test = ROOT/"app/build/outputs/apk/androidTest/coreAudit/app-coreAudit-androidTest.apk"
     apk_sha, test_sha = sha(app), sha(test)
     app_evidence = {}
     for core, record in summary["results"].items():
@@ -193,18 +193,22 @@ def validate_app_process(args):
             raise ValueError("App test device differs from measured device")
         result = subprocess.run(["bash",str(ROOT/"scripts/test_core_app_device.sh"),serial,str(binary),
                                  str(directory),config["rom"],renderer,"citra" if core=="citra2018" else "yabause"],
-                                env=env,check=True,text=True,capture_output=True,timeout=300)
+                                env=env,check=True,text=True,capture_output=True,timeout=900)
         pattern = (r"CORE APP EVIDENCE sha="+binary_sha+
-                   r" page_size=(\d+) renderer="+re.escape(renderer)+r" frames=([0-9]+) rewind=true state=true")
+                   r" page_size=(\d+) renderer="+re.escape(renderer)+r" frames=([0-9]+) rewind=true state=true input_frames=([0-9]+) audio_frames=([0-9]+) nonzero_audio_frames=([0-9]+)")
         match = re.search(pattern,result.stdout)
-        if not match or int(match[1]) != comparison["page_size"] or int(match[2]) < 10:
+        if (not match or int(match[1]) != comparison["page_size"] or int(match[2]) < 10 or
+                int(match[3]) != comparison["warmup_frames"] + comparison["measured_frames"] or
+                not 0 < int(match[5]) <= int(match[4])):
             raise ValueError("Missing or incompatible app-process proof")
         if fixture_digest()!=expected_fixture or sha(binary)!=binary_sha or sha(app)!=apk_sha or sha(test)!=test_sha:
             raise ValueError("App or candidate changed during test")
         app_evidence[core] = {"verified":True,"binary_sha256":binary_sha,
                               "page_size":int(match[1]),"renderer":renderer,"frames":int(match[2]),
                               "source_sha":summary["source_sha"],"apk_sha256":apk_sha,
-                              "test_apk_sha256":test_sha,"fixture_sha256":expected_fixture}
+                              "test_apk_sha256":test_sha,"fixture_sha256":expected_fixture,
+                              "input_frames":int(match[3]),"audio_frames":int(match[4]),"nonzero_audio_frames":int(match[5]),
+                              "non_debuggable":True}
         print(f"{core}: app-process state, rewind and rendered frame validation passed",flush=True)
     summary["app_process"] = app_evidence
     summary_path.write_text(json.dumps(summary,indent=2)+"\n")
@@ -244,6 +248,10 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
             app.get("binary_sha256") != binary or app.get("page_size") != comparison["page_size"] or
             not re.fullmatch(r"[0-9a-f]{64}", app.get("fixture_sha256", "")) or
             app.get("fixture_sha256") != comparison.get("app_fixture_sha256") or
+            app.get("non_debuggable") is not True or
+            type(app.get("input_frames")) is not int or app["input_frames"] != comparison.get("warmup_frames",0)+comparison.get("measured_frames",0) or
+            type(app.get("nonzero_audio_frames")) is not int or type(app.get("audio_frames")) is not int or
+            not 0 < app["nonzero_audio_frames"] <= app["audio_frames"] or
             type(app.get("frames")) is not int or app["frames"] < 10 or
             not all(re.fullmatch(r"[0-9a-f]{64}", app.get(k, "")) for k in ("apk_sha256","test_apk_sha256"))):
         raise ValueError("Missing matching app-process validation")

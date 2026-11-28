@@ -466,3 +466,18 @@ on an absent index (HTTP 404), not on invalid signatures or network failures.
 If index promotion fails after the release became visible, repair using the
 signed release's manifest and signature with core_channel_index.py publish
 before treating publication as complete.
+
+The app-process audit now uses the explicitly enabled coreAudit build type
+(non-debuggable, release native dependency variant, no R8 so instrumentation
+can access fixture classes). Build with:
+
+    ./gradlew :app:assembleCoreAudit :app:assembleCoreAuditAndroidTest -PAPK_ABI=arm64-v8a -PCORE_APP_AUDIT=true -PtestBuildType=coreAudit --no-daemon
+
+The same fixture bytes are copied into the app using a digest-checked ZIP.
+An audit-only native compile define enables replay at the forward retro_run
+boundary with the shared benchmark input parser, controller overrides and
+keyboard callbacks. PCM is checked at the actual Oboe output callback.
+The production build contains no replay hook instructions. The signed proof
+requires complete input replay, nonzero output PCM and non-debuggable policy.
+Citra direct read/write instrumentation emits an atomic increment after each
+successful direct memory instruction only in diagnostic JIT sessions.

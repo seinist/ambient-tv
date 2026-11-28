@@ -11,7 +11,8 @@ abi=$(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')
 case "$abi" in arm64-v8a|armeabi-v7a|x86_64|x86) ;; *) exit 2 ;; esac
 pkg=com.ambient.tv.coreaudit
 work=$(mktemp -d)
-trap 'rm -rf "$work"; adb -s "$serial" shell run-as "$pkg" rm -rf cache/core-audit-input >/dev/null 2>&1 || true' EXIT
+remote="/data/local/tmp/ambient-core-app-$(basename "$work" | tr -cd 'a-zA-Z0-9_-').zip"
+trap 'rm -rf "$work"; adb -s "$serial" shell rm -f "$remote" >/dev/null 2>&1 || true' EXIT
 content="${CORE_AUDIT_CONTENT:-$fixture/content}"
 bios="${CORE_AUDIT_BIOS:-$fixture/bios}"
 options="${CORE_AUDIT_OPTIONS:-$fixture/options.txt}"
@@ -25,22 +26,19 @@ cp "$options" "$work/options.txt"
 cp "$input" "$work/input.txt"
 rom64=$(printf '%s' "$rom" | base64 -w0)
 sha=$(sha256sum "$binary" | cut -d ' ' -f1)
-adb -s "$serial" install -r "app/build/outputs/apk/debug/app-$abi-debug.apk"
-adb -s "$serial" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s "$serial" shell run-as "$pkg" rm -rf cache/core-audit-input
-adb -s "$serial" shell run-as "$pkg" mkdir -p cache/core-audit-input
-tar -C "$work" -cf - . | adb -s "$serial" shell -T run-as "$pkg" tar -xf - -C cache/core-audit-input
-# Compare every transferred file before loading executable code or content.
-while IFS= read -r -d '' file; do
-    relative="${file#"$work/"}"
-    expected=$(sha256sum "$file" | cut -d ' ' -f1)
-    # Pass arbitrary names as shell-escaped arguments, not executable fragments.
-    quoted=$(python3 -c 'import shlex,sys; print(shlex.quote(sys.argv[1]))' "cache/core-audit-input/$relative")
-    actual=$(adb -s "$serial" shell "run-as $pkg sha256sum $quoted" | cut -d ' ' -f1)
-    [[ "$expected" == "$actual" ]]
-done < <(find "$work" -type f -print0)
+app="app/build/outputs/apk/coreAudit/app-$abi-coreAudit.apk"
+test="app/build/outputs/apk/androidTest/coreAudit/app-coreAudit-androidTest.apk"
+adb -s "$serial" install -r "$app"
+adb -s "$serial" install -r "$test"
+# Instrumentation reads a shell-owned, digest-bound ZIP through UiAutomation.
+# Unlike run-as this works with a non-debuggable target.
+archive="$work/fixture.zip"
+(cd "$work" && zip -q -0 -r "$archive" core.so content bios options.txt input.txt)
+archive_sha=$(sha256sum "$archive" | cut -d ' ' -f1)
+adb -s "$serial" push "$archive" "$remote"
+adb -s "$serial" shell chmod 600 "$remote"
 adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
 result=$(adb -s "$serial" shell am instrument -w -e coreDevice true -e coreSha "$sha" -e rom64 "$rom64" \
-    -e renderer "$renderer" -e jit "$jit" "$pkg.test/com.ambient.tv.ui.player.PlaybackAuditInstrumentation")
+    -e renderer "$renderer" -e jit "$jit" -e fixturePath "$remote" -e fixtureArchiveSha "$archive_sha" "$pkg.test/com.ambient.tv.ui.player.PlaybackAuditInstrumentation")
 printf '%s\n' "$result"
 [[ "$result" == *"CORE APP PROCESS AUDIT PASSED"* && "$result" == *"CORE APP EVIDENCE sha=$sha"* && "$result" != *"FAIL:"* ]]
