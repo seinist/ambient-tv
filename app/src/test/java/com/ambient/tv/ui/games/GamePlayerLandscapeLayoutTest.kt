@@ -4,7 +4,6 @@ import androidx.compose.ui.geometry.Rect
 import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
 import com.ambient.tv.ui.settings.supportedConsoleArtworkIds
-import com.ambient.tv.ui.settings.consoleArtworkVariants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,11 +89,11 @@ class GamePlayerLandscapeLayoutTest {
     @Test fun allRegisteredConsoleVariantsReserveEveryTouchReceiverInBothScalingModes() {
         val presentations = listOf(GameTouchPresentation.Generic) +
             supportedConsoleArtworkIds.sorted().flatMap { system ->
-                (listOf("") + consoleArtworkVariants(system).map { it.first }).distinct()
+                (listOf("") + gameTouchVariants(system).map { it.first }).distinct()
                     .map { gameTouchPresentation(system, it) }
             }
         for (presentation in presentations) for (mode in GameTouchMode.entries) {
-            for ((width, height) in listOf(568f to 212f, 640f to 280f, 800f to 360f, 960f to 480f)) {
+            for ((width, height) in listOf(320f to 160f, 568f to 212f, 640f to 280f, 800f to 360f, 960f to 480f)) {
                 for (scale in listOf(100, 140)) for (position in listOf(0, 100)) {
                     for (fit in listOf(false, true)) {
                         val plan = gamePlayerLandscapeLayout(mode, width, height, 16f / 9f, true,
