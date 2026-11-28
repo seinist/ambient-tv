@@ -30,6 +30,7 @@
 struct opts { double fps, source; int preset, backend, threads, artifacts, scene, algo, block, overlap, pel, search, hwresident; int hdr_pass; char *hdr_plan,*hdr_cache,*hdr_key; };
 struct priv {
     struct opts *opts; SvpApi api; AmbientSvp *engine;
+    AmbientSvpPrepare *preparation;
     struct mp_image *reference; uint8_t *buffer; size_t bytes;
     struct mp_image_pool *output_pool;
     struct mp_image_pool *download_pool;
@@ -46,7 +47,7 @@ struct priv {
     /* Timing-gap cool-down; survives the internal engine reset, cleared on seek. */
     SvpRetry retry;
 };
-enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR };
+enum { PASS_NONE, PASS_FORMAT, PASS_UNAVAILABLE, PASS_TIMING, PASS_ERROR, PASS_STARTING };
 
 __attribute__((visibility("default"))) int mpv_ambient_svp_abi(void);
 int mpv_ambient_svp_abi(void) { return AMBIENTSVP_ABI; }
@@ -57,6 +58,7 @@ static void reset(struct mp_filter *f) {
     svp_vk_reset_history(p->vk);
     svp_fel_reset(&p->fel);
 #endif
+    svp_cancel_preparation(&p->api, &p->preparation);
     if (p->engine) p->api.destroy(p->engine);
     p->engine = NULL; mp_image_unrefp(&p->reference);
     free(p->buffer); p->buffer = NULL; p->bytes = 0;
@@ -274,12 +276,15 @@ static void process(struct mp_filter *f) {
     if (frame.type == MP_FRAME_EOF && p->engine) {
         p->eof = true; mp_filter_internal_mark_progress(f); return;
     }
-    if (frame.type != MP_FRAME_VIDEO) { mp_pin_in_write(f->ppins[1], frame); return; }
+    if (frame.type != MP_FRAME_VIDEO) {
+        if (frame.type == MP_FRAME_EOF) svp_cancel_preparation(&p->api, &p->preparation);
+        mp_pin_in_write(f->ppins[1], frame); return;
+    }
     struct mp_image *img = frame.data;
 #if SVP_MPV_RESIDENT
     if(p->opts->hwresident&&!p->bypass&&p->api.lib&&p->api.enabled()&&
         svp_fel_eligible(img)&&!(p->vk&&p->vk->previous)){
-        if(p->engine)reset(f);
+        if(p->engine || p->preparation)reset(f);
         AmbientSvpQuality quality={.preset=p->opts->preset,.block=p->opts->block,.overlap=p->opts->overlap,
             .pel=p->opts->pel,.search=p->opts->search,.artifacts=p->opts->artifacts,.scene=p->opts->scene,
             .algorithm=p->opts->algo};
@@ -298,7 +303,7 @@ static void process(struct mp_filter *f) {
     // here; only actual FFmpeg Vulkan frames with supported plane views.
     if (p->opts->hwresident && !p->vk_disabled && !p->bypass
         && p->api.lib && p->api.enabled() && svp_vk_eligible(img)) {
-        if (p->engine) reset(f);
+        if (p->engine || p->preparation) reset(f);
         if (p->vk && !svp_vk_matches(p->vk, img) && !p->vk->previous
             && !svp_vk_reap(p->vk, false)) {
             if (svp_vk_destroy_state(p->vk)) p->vk = NULL;
@@ -345,7 +350,7 @@ static void process(struct mp_filter *f) {
         p->vk_disabled=true;
     }
 #endif
-    if (p->engine && (img->w != p->width || img->h != p->height || !eligible(img))) reset(f);
+    if ((p->engine || p->preparation) && (img->w != p->width || img->h != p->height || !eligible(img))) reset(f);
     if (!p->bypass && p->passthrough == PASS_TIMING && svp_retry_waiting(&p->retry)) {
         mp_pin_in_write(f->ppins[1], frame); return;
     }
@@ -359,11 +364,11 @@ static void process(struct mp_filter *f) {
             img = sw;
         }
     }
-    if (p->engine && !supported(img)) reset(f);
+    if ((p->engine || p->preparation) && !supported(img)) reset(f);
     if (p->bypass || !supported(img) || !p->api.lib || !p->api.enabled()) {
         int reason = p->passthrough;
         if (!p->bypass) reason = !p->api.lib ? PASS_UNAVAILABLE : !supported(img) ? PASS_FORMAT : PASS_NONE;
-        if (p->engine) reset(f);
+        if (p->engine || p->preparation) reset(f);
         p->passthrough = reason;
         mp_pin_in_write(f->ppins[1], frame); return;
     }
@@ -371,8 +376,12 @@ static void process(struct mp_filter *f) {
         AVRational src = av_d2q(p->opts->source, 1001000), dst = av_d2q(p->opts->fps, 1001000);
         AmbientSvpConfig cfg = {AMBIENTSVP_ABI, img->w, img->h, src.num, src.den, dst.num, dst.den,
             p->opts->preset, p->opts->backend, p->opts->threads, p->opts->artifacts, p->opts->scene, p->opts->algo, p->opts->block, p->opts->overlap, p->opts->pel, p->opts->search};
-        p->engine = p->api.create(&cfg);
         p->width = img->w; p->height = img->h; p->bytes = (size_t)img->w * img->h * 3 / 2;
+        int prepared = svp_prepare_engine(&p->api, &cfg, &p->preparation, &p->engine);
+        if (prepared == 0) {
+            p->passthrough = PASS_STARTING;
+            mp_pin_in_write(f->ppins[1], frame); return;
+        }
         const bool legacy_buffer = !p->api.push_fill || !p->api.receive_visit;
         p->buffer = p->engine && legacy_buffer ? malloc(p->bytes) : NULL;
         if (!p->engine || (legacy_buffer && !p->buffer)) {
