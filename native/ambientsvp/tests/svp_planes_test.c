@@ -5,6 +5,14 @@
 
 int main(void)
 {
+    assert(svp_stride_covers(16, 16));
+    assert(svp_stride_covers(-16, 16));
+    assert(!svp_stride_covers(-15, 16));
+    assert(!svp_stride_covers(0, 1));
+    assert(svp_window_fits(1920, 1088, 0, 8, 1920, 1080));
+    assert(!svp_window_fits(1920, 1087, 0, 8, 1920, 1080));
+    assert(!svp_window_fits(1920, 1088, 2, 0, 1920, 1080));
+    assert(!svp_window_fits(1920, 1088, SIZE_MAX, 0, 1, 1));
     uint8_t uv[130], u[65], v[65], roundtrip[130];
     for (size_t i = 0; i < sizeof uv; ++i) uv[i] = (uint8_t)(i * 13 + 19);
     for (size_t n = 1; n <= 65; ++n) {
