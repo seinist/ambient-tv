@@ -148,4 +148,46 @@ class AuthenticatedStreamProxyTest {
         }
     }
 
+
+    @Test fun unknownCapabilityIsRejectedBeforeHeaderCompletion() {
+        val uri = java.net.URI(proxy.url)
+        java.net.Socket(uri.host, uri.port).use { socket ->
+            socket.soTimeout = 2_000
+            socket.getOutputStream().write("GET /unknown HTTP/1.1\r\n".toByteArray())
+            socket.getOutputStream().flush()
+            assertTrue(socket.getInputStream().bufferedReader().readLine().contains("404"))
+        }
+    }
+
+    @Test fun slowHeaderBytesCannotExtendTheAbsoluteDeadline() {
+        val upstream = "http://127.0.0.1:${server.address.port}/recording"
+        AuthenticatedStreamProxy(upstream, emptyMap(), headerTimeoutMs = 250).use { relay ->
+            val uri = java.net.URI(relay.url)
+            java.net.Socket(uri.host, uri.port).use { socket ->
+                socket.soTimeout = 2_000
+                val output = socket.getOutputStream()
+                output.write("GET ${uri.rawPath} HTTP/1.1\r\nX-Slow: ".toByteArray())
+                output.flush()
+                val running = java.util.concurrent.atomic.AtomicBoolean(true)
+                val writer = kotlin.concurrent.thread(isDaemon = true) {
+                    try {
+                        while (running.get()) {
+                            output.write('x'.code)
+                            output.flush()
+                            Thread.sleep(25)
+                        }
+                    } catch (_: Exception) { }
+                }
+                try {
+                    // There is no complete request. The relay must close even
+                    // though bytes keep arriving well within each read timeout.
+                    assertEquals(-1, socket.getInputStream().read())
+                } finally {
+                    running.set(false)
+                    socket.close()
+                    writer.join(1_000)
+                }
+            }
+        }
+    }
 }

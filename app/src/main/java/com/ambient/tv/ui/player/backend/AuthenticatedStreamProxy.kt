@@ -26,7 +26,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 internal class AuthenticatedStreamProxy(
     private val upstreamUrl: String,
     private val upstreamHeaders: Map<String, String>,
+    private val headerTimeoutMs: Long = 10_000L,
 ) : Closeable {
+    init { require(headerTimeoutMs in 1..10_000L) }
     private val origin = requireNotNull(upstreamUrl.toHttpUrlOrNull()) { "Invalid media relay URI" }
     private val token = UUID.randomUUID().toString() + UUID.randomUUID().toString()
     private val routes = HlsRelayRoutes(origin, "/$token")
@@ -89,7 +91,7 @@ internal class AuthenticatedStreamProxy(
         socket.tcpNoDelay = true
         val input = socket.getInputStream().buffered()
         val output = socket.getOutputStream()
-        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(headerTimeoutMs)
         val request = line(socket, input, deadline).split(' ')
         if (request.size != 3 || request[0] !in setOf("GET", "HEAD")) { status(output, 405, "Method Not Allowed"); return }
         if (request[2] !in setOf("HTTP/1.0", "HTTP/1.1")) { status(output, 400, "Bad Request"); return }
@@ -137,31 +139,31 @@ internal class AuthenticatedStreamProxy(
                     val rewritten = try {
                         val manifest = readManifest(response.body.byteStream())
                         routes.transaction {
-                        if (request[1].substringBefore('?') == "/$token") routes.markRootPlaylist()
-                        val localUri: (okhttp3.HttpUrl, Boolean) -> String = { child, isPlaylist ->
-                            requireVlcRelayTransport(response.request.url, child)
-                            localOrigin + routes.register(child, isPlaylist, opened.credentialed)
-                        }
-                        val rewrittenText = if (dash) rewriteVlcDashManifest(manifest, response.request.url,
-                            localUri, { template ->
-                                val sample = template.resolve(List(template.slots.size) { "0" })
-                                    ?: throw IOException("Invalid DASH template")
-                                requireVlcRelayTransport(response.request.url, sample)
-                                localOrigin + routes.registerTemplate(template, opened.credentialed)
-                            })
-                        else {
-                            // A foreign CDN playlist must not import variables (possibly a
-                            // signed ticket) supplied by a different parent origin.
-                            val inherited = resource.variables.takeIf {
-                                vlcRelayOriginAllowed(resource.url, response.request.url)
-                            }.orEmpty()
-                            rewriteVlcHlsManifest(manifest, response.request.url, inherited) { child, isPlaylist, vars ->
+                            if (request[1].substringBefore('?') == "/$token") routes.markRootPlaylist()
+                            val localUri: (okhttp3.HttpUrl, Boolean) -> String = { child, isPlaylist ->
                                 requireVlcRelayTransport(response.request.url, child)
-                                localOrigin + routes.register(child, isPlaylist, opened.credentialed,
-                                    if (vlcRelayOriginAllowed(response.request.url, child)) vars else emptyMap())
+                                localOrigin + routes.register(child, isPlaylist, opened.credentialed)
                             }
-                        }
-                        rewrittenText.toByteArray(Charsets.UTF_8)
+                            val rewrittenText = if (dash) rewriteVlcDashManifest(manifest, response.request.url,
+                                localUri, { template ->
+                                    val sample = template.resolve(List(template.slots.size) { "0" })
+                                        ?: throw IOException("Invalid DASH template")
+                                    requireVlcRelayTransport(response.request.url, sample)
+                                    localOrigin + routes.registerTemplate(template, opened.credentialed)
+                                })
+                            else {
+                                // A foreign CDN playlist must not import variables (possibly a
+                                // signed ticket) supplied by a different parent origin.
+                                val inherited = resource.variables.takeIf {
+                                    vlcRelayOriginAllowed(resource.url, response.request.url)
+                                }.orEmpty()
+                                rewriteVlcHlsManifest(manifest, response.request.url, inherited) { child, isPlaylist, vars ->
+                                    requireVlcRelayTransport(response.request.url, child)
+                                    localOrigin + routes.register(child, isPlaylist, opened.credentialed,
+                                        if (vlcRelayOriginAllowed(response.request.url, child)) vars else emptyMap())
+                                }
+                            }
+                            rewrittenText.toByteArray(Charsets.UTF_8)
                         }
                     } catch (_: IOException) {
                         status(output, 502, "Unsupported playlist")

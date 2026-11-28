@@ -190,7 +190,7 @@ class VlcAdaptiveRelayTest {
 
 
 class VlcRelayAuditBudgetTest {
-    private val origin = "https://media.example.org/master.mpd".toHttpUrl()
+    private val origin = "https://media.example.org/master".toHttpUrl()
 
     @Test fun failedManifestRestoresEvictedCapabilitiesAndRoot() {
         val routes = HlsRelayRoutes(origin, "/secret", capacity = 1)
