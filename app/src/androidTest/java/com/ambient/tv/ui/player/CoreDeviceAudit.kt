@@ -156,7 +156,9 @@ internal class CoreDeviceAudit(
                 check(counts.any { it.startsWith("native_ticks_events ") } &&
                       counts.any { it.startsWith("fastmem_mapped ") } &&
                       counts.any { it.startsWith("compiled_blocks ") } &&
-                      counts.any { it.startsWith("fastmem_blocks ") })
+                      counts.any { it.startsWith("fastmem_blocks ") } &&
+                      counts.any { it.startsWith("fastmem_direct_reads ") } &&
+                      counts.any { it.startsWith("fastmem_direct_writes ") })
             } else if (args.getString("jit") == "yabause") {
                 check(counts.any { it.startsWith("native_blocks ") })
             }

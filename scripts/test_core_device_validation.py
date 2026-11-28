@@ -30,7 +30,7 @@ class DeviceValidationTests(unittest.TestCase):
                            "comparison":{"identity":{"core":"citra2018","abi":"arm64-v8a"},
                                          "correctness_verified":True, "page_size":16384, "app_fixture_sha256":"e"*64,
                                          "performance_acceptance":{"verified":True},
-                                         "output_correctness":{profile:{"jit_counters":{"native_ticks_events":8,"jit_runs":8,"fastmem_mapped":1,"compiled_blocks":4,"fastmem_blocks":2}}},
+                                         "output_correctness":{profile:{"jit_counters":{"native_ticks_events":8,"jit_runs":8,"fastmem_mapped":1,"compiled_blocks":4,"fastmem_blocks":2,"fastmem_direct_reads":64,"fastmem_direct_writes":32}}},
                                          "profiles":{profile:{"binary_sha256":"b"*64,
                                                               "runs":[{"build_report_sha256":"d"*64} for _ in range(3)]}}}}})
         summary["app_process"] = {"citra2018":{"verified":True,"binary_sha256":"b"*64,

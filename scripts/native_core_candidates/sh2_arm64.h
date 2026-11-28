@@ -496,7 +496,7 @@ static void* ambient_sh2_install_code(unsigned cpu,AmbientSh2Block* block,const 
     const unsigned group=slot/ambient_sh2_code_per_page;
     void* page=ambient_sh2_code_pages[cpu][group];
     if(page) {
-        if(mprotect(page,ambient_sh2_code_page_size,PROT_READ|PROT_WRITE))return NULL;
+        if(mprotect(page,ambient_sh2_code_page_size,PROT_READ|PROT_WRITE)){ambient_sh2_note(4);return NULL;}
     } else {
         page=mmap(NULL,ambient_sh2_code_page_size,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
         if(page==MAP_FAILED)return NULL;
@@ -697,6 +697,7 @@ static AmbientSh2Block* ambient_sh2_lookup(unsigned cpu,u32 pc,int allocate)
     if(!allocate)return NULL;
     const unsigned way=empty<AMBIENT_SH2_WAYS?empty:ambient_sh2_victim[cpu][set];
     AmbientSh2Block* b=&ambient_sh2_cache[cpu][set+way*AMBIENT_SH2_SETS];
+    if(b->code)ambient_sh2_note(5);
     ambient_sh2_drop_code(b);
     memset(b,0,sizeof(*b));b->pc=pc;
     ambient_sh2_victim[cpu][set]=(uint8_t)(way^1u);
@@ -807,8 +808,10 @@ static int ambient_sh2_try_block_scoped(SH2_struct* context, u32 budget,
                 if (cost) context->cycles += cost;
                 else if (block->memory.mode) ambient_mem_execute(context, block->memory);
                 else if (block->complex_memory.mode) ambient_complex_execute(context, block->complex_memory);
-                else if (!ambient_sh2_native_one(context,block->terminal))
-                    block->terminal_handler(context); /* illegal opcode or W^X failure */
+                else if (!ambient_sh2_native_one(context,block->terminal)) {
+                    ambient_sh2_note(3);
+                    block->terminal_handler(context);
+                } /* illegal opcode or W^X failure */
             }
             *executed=block;
             return 1;
@@ -820,6 +823,7 @@ static int ambient_sh2_try_block_scoped(SH2_struct* context, u32 budget,
     }
     if (linked || ((block->code || block->has_terminal) && block->pc == pc)) return 0; /* insufficient cycle budget or invalidated link */
     if (block->pc != pc) {
+        if(block->code)ambient_sh2_note(5);
         ambient_sh2_drop_code(block);
         memset(block, 0, sizeof(*block));
         block->pc = pc;

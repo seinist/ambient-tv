@@ -212,6 +212,63 @@ void AmbientJitDiagnostic(unsigned metric) {
             "            ambient_fastmem_faults.fetch_add(1,std::memory_order_relaxed);\n"
             "        const auto fc = patch_entry->second.fc;")
 
+    # Count completed direct accesses, not merely emitted sites or mappings.
+    # This code is emitted only in diagnostic runs. Reserved scratch registers
+    # are used after the actual access; a fault branches to the existing deferred
+    # callback and never reaches the increment. Preserve NZCV using ADD/CBNZ.
+    memory_emit = "src/dynarmic/backend/arm64/emit_arm64_memory.cpp"
+    replace(dependency, memory_emit, "#include <optional>",
+            "#include <optional>\n#include <atomic>\n#include <cstdlib>\n#include <cstdio>")
+    replace(dependency, memory_emit, "namespace Dynarmic::Backend::Arm64 {\n", """namespace Dynarmic::Backend::Arm64 {
+namespace {
+alignas(8) std::atomic<uint64_t> ambient_direct_reads{0}, ambient_direct_writes{0};
+static_assert(std::atomic<uint64_t>::is_always_lock_free);
+const char* ambient_direct_path = nullptr;
+unsigned ambient_direct_frames = 0;
+void AmbientCountDirect(oaknut::CodeGenerator& code, bool write) {
+    if (!ambient_direct_path || !*ambient_direct_path) return;
+    auto* counter = write ? &ambient_direct_writes : &ambient_direct_reads;
+    oaknut::Label retry;
+    code.MOV(Xscratch0, reinterpret_cast<uint64_t>(counter));
+    code.l(retry);
+    code.LDXR(Xscratch1, Xscratch0);
+    code.ADD(Xscratch1, Xscratch1, 1);
+    code.STXR(Wscratch2, Xscratch1, Xscratch0);
+    code.CBNZ(Wscratch2, retry);
+}
+}
+extern "C" void ambient_fastmem_diagnostics_init() {
+    ambient_direct_path = std::getenv("AMBIENT_JIT_DIAGNOSTICS");
+    ambient_direct_reads.store(0,std::memory_order_relaxed);
+    ambient_direct_writes.store(0,std::memory_order_relaxed);
+    ambient_direct_frames = 0;
+}
+extern "C" void ambient_fastmem_diagnostics_flush(bool force) {
+    if (!ambient_direct_path || !*ambient_direct_path) return;
+    if (!force && (++ambient_direct_frames & 63) != 1) return;
+    if (auto* out = std::fopen(ambient_direct_path,"a")) {
+        const auto reads = ambient_direct_reads.load(std::memory_order_relaxed);
+        const auto writes = ambient_direct_writes.load(std::memory_order_relaxed);
+        if (reads) std::fprintf(out,"fastmem_direct_reads %llu\\n",static_cast<unsigned long long>(reads));
+        if (writes) std::fprintf(out,"fastmem_direct_writes %llu\\n",static_cast<unsigned long long>(writes));
+        std::fclose(out);
+    }
+}
+""")
+    for direction, write in (("Ldr", "false"), ("Str", "true")):
+        access = ("    const auto fastmem_location = EmitMemory"+direction+
+                  "<bitsize>(code, Rvalue->index(), Xbase, Xoffset, ordered, ShouldExt32(ctx));")
+        replace(dependency, memory_emit, access, access+"\n    AmbientCountDirect(code, "+write+");")
+    libretro = "src/citra_libretro/citra_libretro.cpp"
+    replace(root, libretro, "void retro_init() {", """extern "C" void ambient_fastmem_diagnostics_init();
+extern "C" void ambient_fastmem_diagnostics_flush(bool force);
+void retro_init() {
+    ambient_fastmem_diagnostics_init();""")
+    replace(root, libretro, "    Log::Destroy();\n}\n\nunsigned retro_api_version()",
+            "    ambient_fastmem_diagnostics_flush(true);\n    Log::Destroy();\n}\n\nunsigned retro_api_version()")
+    replace(root, libretro, "    }\n}\n\nvoid* load_opengl_func(",
+            "    }\n    ambient_fastmem_diagnostics_flush(false);\n}\n\nvoid* load_opengl_func(")
+
     # Keep Citra's old fmt target and ABI isolated from Dynarmic's newer headers.
     for path in ("CMakeLists.txt", "externals/CMakeLists.txt",
                  "src/dynarmic/CMakeLists.txt", "externals/mcl/CMakeLists.txt",
