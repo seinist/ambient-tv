@@ -185,8 +185,9 @@ class GameTouchCustomizationTest {
         assertEquals(Offset(1f, -1f), gameTouchOutputState(diagonal, n64, false).rightStick)
         assertEquals(GameTouchInputState(), gameTouchOutputState(GameTouchInputState(), n64, false))
         val alternate = GameTouchInputState(buttons = setOf(RetroPadButton.L3, RetroPadButton.L, RetroPadButton.R))
-        assertEquals(setOf(RetroPadButton.L, RetroPadButton.SELECT, RetroPadButton.R2),
-            gameTouchOutputState(alternate, n64, true).buttons)
+        val projectedAlternate = gameTouchOutputState(alternate, n64, true)
+        assertEquals(setOf(RetroPadButton.SELECT, RetroPadButton.R2), projectedAlternate.buttons)
+        assertEquals(Offset(-1f, 0f), projectedAlternate.rightStick)
         val generic = gameTouchPresentation("n64", "retropad")
         assertFalse(generic.n64)
         assertEquals(diagonal, gameTouchOutputState(diagonal, generic, false))
