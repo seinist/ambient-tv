@@ -176,20 +176,28 @@ class CoreUpdateTest(unittest.TestCase):
                 ("swanstation", ".", {"CMakeLists.txt"}, "prepare_cmake")):
             core = {"core": name, "jni": jni, "repo": "https://github.com/a/b", "commit": "a"*40}
             with mock.patch.object(updater, "get_bytes", return_value=b"source") as fetch, mock.patch(
-                    "core_hotpath_patches.prepare_hotpaths") as hotpaths, mock.patch(
+                    "core_hotpath_patches.prepare_hotpaths"), mock.patch(
                     "core_build_policy."+helper, side_effect=ValueError("incompatible build recipe")) as prepare:
                 self.assertFalse(updater.core_candidate_compatible(core, NEW))
                 self.assertTrue(required <= {call.args[0].split(NEW+"/", 1)[1] for call in fetch.call_args_list})
                 prepare.assert_called_once()
-                if name == "snes9x2010":
-                    hotpaths.assert_not_called()
-                else:
-                    hotpaths.assert_called_once()
+
+    def test_threaded_snes_preflight_has_no_hotpath_dependency(self):
+        core = {"core": "snes9x2010", "jni": ".", "repo": "https://github.com/a/b", "commit": "a"*40}
+        with mock.patch.object(updater, "get_bytes", return_value=b"source") as fetch, mock.patch(
+                "core_hotpath_patches.prepare_hotpaths") as hotpaths, mock.patch(
+                "core_build_policy.prepare_ndk") as prepare:
+            self.assertTrue(updater.core_candidate_compatible(core, NEW))
+            hotpaths.assert_not_called()
+            self.assertEqual(fetch.call_count, 2)
+            prepare.assert_called_once()
 
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
-        # Exercise an active single-anchor patch, not a removed PicoDrive recipe.
+        # PCS X ReARMed has exactly one reviewed patch in the current catalog.
+        # PicoDrive's separate SH2 build profile is not a hotpath patch.
         path, old, _ = PATCHES["pcsx_rearmed"][0]
+        self.assertEqual(len(PATCHES["pcsx_rearmed"]), 1)
         core = {"core": "pcsx_rearmed", "repo": "https://github.com/a/b", "commit": "a"*40}
         with mock.patch.object(updater, "get_bytes", return_value=old.encode()) as fetch:
             self.assertTrue(updater.core_candidate_compatible(core, NEW))
