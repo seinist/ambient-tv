@@ -385,6 +385,14 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
         onPauseOrDispose { resumed = false; LiveTvReminderPrompt.foreground = false }
     }
     val reminders by store.reminders.collectAsState()
+    val modules by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
+    val smartTubeReady = modules.getValue(com.ambient.tv.modules.SystemModule.SMARTTUBE).usable
+    val gamesReady = modules.getValue(com.ambient.tv.modules.SystemModule.LIBRETRODROID).usable
+    fun moduleReady(reminder: LiveTvReminder): Boolean = when {
+        reminder.youtube -> smartTubeReady
+        reminder.plan?.game == true -> gamesReady
+        else -> true
+    }
     val selectedId by LiveTvReminderPrompt.selectedId.collectAsState()
     val pendingRoute by LauncherIntents.requests.collectAsState()
     val pendingPlan by LiveTvReminderPrompt.plannedLaunch.collectAsState()
@@ -411,12 +419,14 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
         LiveTvReminderScheduler.rescheduleAll(context)
     }
     val nextProbe = reminders.filter { it.youtube && it.due && !it.ready }.minByOrNull { it.startEpochSeconds }
-    LaunchedEffect(resumed, nextProbe) {
-        if (!resumed || nextProbe == null) return@LaunchedEffect
+    LaunchedEffect(resumed, nextProbe, smartTubeReady) {
+        if (!resumed || nextProbe == null || !smartTubeReady) return@LaunchedEffect
         delay((nextProbe.startEpochSeconds * 1000 - System.currentTimeMillis()).coerceAtLeast(0L))
         try {
             val entry = EntryPointAccessors.fromApplication(context, ProgrammeReminderProbeEntryPoint::class.java)
-            check(entry.appPreferences().youtubeEnabled && entry.smartTubeEngine().available)
+            // A disabled or missing engine is not a failed network probe. Keep the
+            // reminder unchanged until the module is usable again.
+            if (!entry.appPreferences().youtubeEnabled || !entry.smartTubeEngine().available) return@LaunchedEffect
             val offline = entry.smartTubeEngine().probeProgrammeReminder(nextProbe.eventId)
             if (offline == null) store.markYoutubeReady(nextProbe)
             else store.deferYoutube(nextProbe, offline.scheduledStartMs)
@@ -437,7 +447,7 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
         .format(java.util.Date(reminder.startEpochSeconds * 1000))
     val competing = reminders.any { it.id != reminder.id && !it.sessionEnd && (it.due || reminder.overlaps(it)) }
     val automatic = selected == null && due.size == 1 && !competing && pendingRoute == null && pendingPlan == null && awaitingPlan == null &&
-        now - lastLaunchAt >= 60_000L && (!reminder.youtube || reminder.ready) &&
+        now - lastLaunchAt >= 60_000L && moduleReady(reminder) && (!reminder.youtube || reminder.ready) &&
         LiveTvReminderScheduler.shouldAutoSwitch(context, reminder) &&
         reminder.startEpochSeconds * 1000 <= now
     if (automatic) {
@@ -476,7 +486,7 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
                         if (reminder.youtube) store.snooze(reminder.id) else store.remove(reminder.id)
                         LauncherIntents.post(reminder.route())
                     }
-                }, selected = true)
+                }, selected = true, enabled = moduleReady(reminder))
                 TvActionButton(stringResource(R.string.programme_reminder_snooze), { closeSelection(); store.snooze(reminder.id) })
             }
             TvActionButton(stringResource(R.string.reminder_remove), { closeSelection(); store.remove(reminder.id) })

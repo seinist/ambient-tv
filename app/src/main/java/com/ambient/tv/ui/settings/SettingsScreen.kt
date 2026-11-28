@@ -344,9 +344,9 @@ fun SettingsScreen(
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 when (selectedCategory) {
                     SettingsCategory.VISUALIZER, SettingsCategory.SPOTIFY ->
-                        com.ambient.tv.ui.common.projectm.ProjectMAvailability.isAvailable
+                        com.ambient.tv.ui.common.projectm.ProjectMAvailability.probe()
                     SettingsCategory.PLAYBACK, SettingsCategory.TVHEADEND, SettingsCategory.IMAGE ->
-                        com.ambient.tv.ui.player.backend.MpvBackendAvailability.isAvailable
+                        com.ambient.tv.ui.player.backend.MpvBackendAvailability.probe()
                     else -> false
                 }
             }

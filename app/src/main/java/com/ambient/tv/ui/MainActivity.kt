@@ -1563,6 +1563,7 @@ private fun AmbientTvApp(
             lookup = { fileId -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 gameLibraryRepository.game(fileId)
             } },
+            playbackAvailable = { kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.ambient.tv.ui.games.LibretroFrontendAvailability.probe() } },
             needsWake = gameLibraryRepository::needsWakeForLaunch,
             wake = gameLibraryRepository::wakeSource,
             onNewSelection = { browseSelectionIntents.begin() },
@@ -1584,6 +1585,7 @@ private fun AmbientTvApp(
     }
     /** A RomM game opens the shared game player; its data are mirrored with the server there. */
     fun playRomm(fileId: String, systemId: String, title: String, fresh: Boolean) {
+        if (!com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) return
         browseSelectionIntents.begin()
         playOnSelectedTarget(Destinations.gamePlayer(fileId, systemId, fresh), title = title,
             navigate = { route -> navController.navigate(route) { launchSingleTop = true } })
@@ -2344,6 +2346,7 @@ private fun AmbientTvApp(
             val current = store.find(reminder.id)
             if (current == null || current.plan != plan || current.startEpochSeconds != reminder.startEpochSeconds ||
                 com.ambient.tv.livetv.scheduledPlaybackIdentity(scheduleContext, plan.provider, plan.targetId) != plan.sourceIdentity) return@LaunchedEffect
+            if (plan.game && !kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { com.ambient.tv.ui.games.LibretroFrontendAvailability.probe() }) return@LaunchedEffect
             if (plan.provider == "games") {
                 scheduledGame = reminder
                 gameSelections.playScheduled(plan.targetId, plan.restart)

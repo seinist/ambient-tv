@@ -59,7 +59,12 @@ object ProjectMAvailability {
     val canConfigure: Boolean
         get() = isAvailable
 
-    private val status: ProjectMRuntimeStatus by lazy {
+    @Volatile private var status: ProjectMRuntimeStatus? = null
+
+    /** Blocking cold-start probe: call from an IO worker, never from a UI getter. */
+    @Synchronized
+    internal fun probe(): Boolean {
+        status?.let { return it.available }
         var external = false
         val result = runCatching {
             val loaded = com.ambient.tv.modules.SystemModuleHost.loadSelected(com.ambient.tv.modules.SystemModule.PROJECTM)
@@ -78,6 +83,7 @@ object ProjectMAvailability {
             )
         }.getOrElse { ProjectMRuntimeStatus(false, error = it.javaClass.simpleName) }
         com.ambient.tv.modules.SystemModuleAvailability.reportProbe(com.ambient.tv.modules.SystemModule.PROJECTM, external, result.available)
+        status = result
         result.also { result ->
             if (result.available) {
                 timber.log.Timber.i("projectM native runtime %s (%s)",
@@ -88,9 +94,10 @@ object ProjectMAvailability {
                     result.error ?: "unknown error")
             }
         }
+        return result.available
     }
 
-    val isAvailable: Boolean get() = status.available
-    val version: String? get() = status.version
-    val unavailableReason: String? get() = status.error
+    val isAvailable: Boolean get() = status?.available == true
+    val version: String? get() = status?.version
+    val unavailableReason: String? get() = status?.error
 }

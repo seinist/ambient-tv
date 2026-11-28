@@ -59,7 +59,7 @@ object VideoAccelerationRuntime {
             mutableChecking.value = true
             try {
                 val device = probeDevice()
-                val mpv = if (MpvBackendAvailability.nativeRuntimeAvailable) {
+                val mpv = if (MpvBackendAvailability.probe()) {
                     runCatching { MpvNativeBridge.nativeVulkanSupport() }.getOrDefault(0)
                 } else 0
                 val vlcReady = VlcBackendAvailability.probe(context)

@@ -160,7 +160,7 @@ class SearchViewModel @Inject constructor(
             if (preferences.isEmbyConfigured) add("emby")
             addAll(liveTvRegistry.configured().map { it.source.system })
             if (preferences.trailersEnabled && trailerRepository.configured) add("trailers")
-            if (preferences.isRommConfigured) add("romm")
+            if (preferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("romm")
             if (preferences.youtubeEnabled) add("youtube")
             if (preferences.spotifyEnabled) add("spotify")
             if (preferences.radioEnabled) add("radio")
@@ -173,7 +173,7 @@ class SearchViewModel @Inject constructor(
             if (preferences.isJellyfinConfigured) add(SearchSource.JELLYFIN)
             if (preferences.isEmbyConfigured) add(SearchSource.EMBY)
             if (liveTvRegistry.configured().any { liveTvSearchSource(it.source.system) == SearchSource.LIVE_TV }) add(SearchSource.LIVE_TV)
-            if (preferences.isRommConfigured) add(SearchSource.ROMM)
+            if (preferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add(SearchSource.ROMM)
             if (preferences.trailersEnabled && trailerRepository.configured) add(SearchSource.TRAILERS)
             if (com.ambient.tv.data.telegram.telegramSearchAvailable(com.ambient.tv.modules.SystemModuleAvailability.monogramOffered,
                     preferences.telegramEnabled, telegramRepository.available)) add(SearchSource.TELEGRAM)

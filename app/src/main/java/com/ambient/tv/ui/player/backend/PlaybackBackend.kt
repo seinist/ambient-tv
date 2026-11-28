@@ -16,7 +16,13 @@ object MpvBackendAvailability {
         get() = NativeArmRuntime.selectedAbi
 
     /** True when the native libmpv payload and JNI shim can be loaded for this process ABI. */
-    val nativeRuntimeAvailable: Boolean by lazy {
+    @Volatile private var nativeStatus: Boolean? = null
+    val nativeRuntimeAvailable: Boolean get() = nativeStatus == true
+
+    /** Blocking probe: call on a worker; availability getters are snapshots. */
+    @Synchronized
+    internal fun probe(): Boolean {
+        nativeStatus?.let { return it }
         var externalLoaded = false
         val available = if (!NativeArmRuntime.isSupportedDevice) {
             false
@@ -35,8 +41,9 @@ object MpvBackendAvailability {
                 MpvNativeBridge.nativeVersion().isNotBlank()
             }.onFailure { timber.log.Timber.e(it, "MPV native runtime could not be loaded") }.getOrDefault(false)
         }
+        nativeStatus = available
         com.ambient.tv.modules.SystemModuleAvailability.reportProbe(com.ambient.tv.modules.SystemModule.MPV, externalLoaded, available && MpvNativeBridge.rendererImplemented)
-        available
+        return available
     }
 
     /**

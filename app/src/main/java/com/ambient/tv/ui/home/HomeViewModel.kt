@@ -2100,7 +2100,7 @@ class HomeViewModel @Inject constructor(
         val definitions = appPreferences.homeRows.filter {
             it.enabled && it.system == HomeRowDefinition.SYSTEM_GAMES
         }
-        if (definitions.isEmpty() || !gameLibrary.hasConfiguredFolders()) {
+        if (definitions.isEmpty() || !gameLibrary.hasConfiguredFolders() || !com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) {
             clearRows()
             return
         }
@@ -2141,7 +2141,7 @@ class HomeViewModel @Inject constructor(
         val definitions = appPreferences.homeRows.filter {
             it.enabled && it.system == HomeRowDefinition.SYSTEM_ROMM
         }
-        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !appPreferences.isRommConfigured) {
+        if (plexOnly || jellyfinOnly || embyOnly || definitions.isEmpty() || !appPreferences.isRommConfigured || !com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) {
             val changed = rommRows.isNotEmpty()
             rommRows = emptyList()
             if (changed && !_uiState.value.isFailurePage()) publishRows((_uiState.value as? HomeUiState.Loaded)?.rows.orEmpty())
@@ -2883,8 +2883,8 @@ class HomeViewModel @Inject constructor(
         youtubeReady = appPreferences.youtubeEnabled && smartTubeEngine.available,
         spotifyReady = appPreferences.spotifyEnabled && spotifyRepository.nativeAvailable && spotifyRepository.webAuthorized,
         radioReady = appPreferences.radioEnabled,
-        gamesReady = gameLibrary.hasConfiguredFolders(),
-        rommReady = appPreferences.isRommConfigured,
+        gamesReady = gameLibrary.hasConfiguredFolders() && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable,
+        rommReady = appPreferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable,
         telegramReady = appPreferences.telegramEnabled && telegramRepository.available,
         embyReady = embyOnly || appPreferences.isEmbyConfigured,
         photosReady = photoRepository.hasAnyPhotoSource(),

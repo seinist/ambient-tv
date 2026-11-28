@@ -219,7 +219,7 @@ class SidebarViewModel @Inject constructor(
             if (appPreferences.filesEnabled) add("files")
             if (gameLibrary.hasConfiguredFolders() && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("games")
             if (dlnaStore.servers().isNotEmpty()) add("dlna")
-            if (appPreferences.isRommConfigured) add("romm")
+            if (appPreferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("romm")
         }
 
     init {
@@ -229,7 +229,8 @@ class SidebarViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            combine(rommLibrary.state, rommAccounts.changes, appPreferences.changes().onStart { emit(Unit) }) { _, _, _ -> Unit }
+            combine(rommLibrary.state, rommAccounts.changes, appPreferences.changes().onStart { emit(Unit) },
+                com.ambient.tv.data.local.LoginStateSignal.generation) { _, _, _, _ -> Unit }
                 .collect { refreshRomm() }
         }
         viewModelScope.launch {
@@ -333,7 +334,7 @@ class SidebarViewModel @Inject constructor(
     private fun refreshRomm() {
         rommJob?.cancel()
         rommJob = viewModelScope.launch {
-            val enabled = rommAccounts.account() != null
+            val enabled = rommAccounts.account() != null && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable
             val platforms = if (!enabled) emptyList() else try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { rommLibrary.menuPlatforms() }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
@@ -351,7 +352,7 @@ class SidebarViewModel @Inject constructor(
             if (appPreferences.isJellyfinConfigured) add("jellyfin")
             if (appPreferences.isEmbyConfigured) add("emby")
             if (appPreferences.hasTvheadendEndpoint) add("tvheadend")
-            if (appPreferences.isRommConfigured) add("romm")
+            if (appPreferences.isRommConfigured && com.ambient.tv.ui.games.LibretroFrontendAvailability.isAvailable) add("romm")
             if (appPreferences.filesEnabled) addAll(networkFileSourcesFromStore().map { "files:${it.id}" })
             addAll(dlnaStore.servers().map { "dlna:${it.id}" })
         }

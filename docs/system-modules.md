@@ -44,7 +44,10 @@ SystemModuleRuntime activates a host-approved entrypoint. The caller must supply
 the pinned key, process ABI, host API, and module contracts. The first production paths now consult the loader; release discovery and
 process-lease garbage collection are implemented for the migrated modules.
 
-## Next implementation stages
+## Original migration roadmap (historical)
+
+The following checklist records the initial design, not the current release status.
+See the dated-by-commit implementation notes and final review gate at the end of this document.
 
 1. Extend the implemented bounded HTTPS transport and private ZIP store with
    release discovery, cancellable streaming/progress, a pinned-key host factory,
