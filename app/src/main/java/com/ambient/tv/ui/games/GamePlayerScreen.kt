@@ -384,7 +384,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val touchControls = settings.touchControls(system)
     val touchMode = settings.touchMode(system)
     val touchStyle = RetroInputSettings.config.touchStyle
-    val touchVariant = RetroInputSettings.config.touchVariants[system.id].orEmpty()
+    val touchVariant = RetroInputSettings.config.touchVariant(system.id, game.saveKey)
     val touchPresentation = remember(system.id, touchVariant) { gameTouchPresentation(system.id, touchVariant) }
     var hidingGamepadId by remember(game.saveKey) { mutableStateOf<Int?>(null) }
     val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
@@ -2297,7 +2297,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         onClick = { GameSettings.update { it.withTouchMode(system, choice) } },
                                     )
                                 }
-                                GameTouchOptions(system.id)
+                                GameTouchOptions(system.id, game.saveKey)
                             }
                             // The panel is already called "Players"; the heading only separates it from touch.
                             if (handheld) GamePanelHeading(stringResource(R.string.game_panel_controls))
@@ -2318,7 +2318,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (!handheld) {
                                 // On a TV these shape the touch pad of the companion phone.
                                 GamePanelHeading(stringResource(R.string.game_touch_companion))
-                                GameTouchOptions(system.id)
+                                GameTouchOptions(system.id, game.saveKey)
                             }
                         }
                         open == GamePanel.ACHIEVEMENTS -> GameAchievementsPanel(achievements)
