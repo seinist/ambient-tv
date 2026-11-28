@@ -1762,6 +1762,25 @@ internal class MpvPlaybackEngine(
         }
 
         onOutputTransition()
+        // SVP is normally the last filter. Preserve an unchanged prefix when
+        // toggling it so existing deinterlace/cleanup filters are not reopened.
+        // If deinterlace changes, keep the full rebuild path below.
+        if (explicitDeinterlaceFilter == desiredDeinterlaceFilter) {
+            val current = activeCpuImageFilters.toList()
+            val desired = orderedMpvCpuImageFilters(desiredFilters)
+            val prefix = current.zip(desired).takeWhile { (a, b) -> a == b }.size
+            for ((label, _) in current.drop(prefix).asReversed()) {
+                if (!optionalCommand("vf", "remove", "@$label")) return false
+                activeCpuImageFilters.remove(label)
+            }
+            if (!trySetProperty("deinterlace", if (desiredDeinterlaceFilter != null || !deinterlaceRequested) "no"
+                    else if (deinterlaceAutomatic) "auto" else "yes")) return false
+            for ((label, filter) in desired.drop(prefix)) {
+                if (!optionalCommand("vf", "add", "@$label:$filter")) return false
+                activeCpuImageFilters[label] = filter
+            }
+            return true
+        }
         var success = true
         activeCpuImageFilters.keys.toList().forEach { label ->
             if (optionalCommand("vf", "remove", "@$label")) activeCpuImageFilters.remove(label) else success = false
