@@ -277,15 +277,15 @@ internal object SystemModuleHost {
         processSelections[module]?.let { return it.getOrThrow() }
         return synchronized(moduleLocks.getValue(module)) {
             processSelections.getOrPut(module) {
-            runCatching {
-                val pkg = selectedPackage(module)
-                if (pkg == null) null
-                else if (!session.store.isHostCompatible(pkg.build) || !session.runtime.matchesHost(module, pkg.build)) {
-                    SystemModuleAvailability.reportIncompatibleSelection(module, pkg.build.version)
-                    if (SystemModuleAvailability.bundled(module)) null
-                    else throw SystemModuleTrustException("Downloaded module is incompatible with installed APK")
-                } else session.runtime.load(module, pkg)
-            }
+                runCatching {
+                    val pkg = selectedPackage(module)
+                    if (pkg == null) null
+                    else if (!session.store.isHostCompatible(pkg.build) || !session.runtime.matchesHost(module, pkg.build)) {
+                        SystemModuleAvailability.reportIncompatibleSelection(module, pkg.build.version)
+                        if (SystemModuleAvailability.bundled(module)) null
+                        else throw SystemModuleTrustException("Downloaded module is incompatible with installed APK")
+                    } else session.runtime.load(module, pkg)
+                }
             }.onFailure { SystemModuleAvailability.reportFailure(module) }.getOrThrow()
         }
     }
