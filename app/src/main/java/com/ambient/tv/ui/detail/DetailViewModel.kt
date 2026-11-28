@@ -119,7 +119,7 @@ class DetailViewModel @Inject constructor(
                 autoSelectDisplayVersion = appPreferences.autoSelectDisplayVersion,
                 offline = sourceOffline(),
                 connectionVerified = restoreConfirmedDetail(),
-                metadataRefreshing = playbackAvailability.isMediaVerified(ratingKey) && !connectionVerified(),
+                metadataRefreshing = sourceReachableForDetailRefresh() && !connectionVerified(),
             )
         } ?: DetailUiState.Loading,
     )
@@ -150,6 +150,11 @@ class DetailViewModel @Inject constructor(
         com.ambient.tv.data.browse.SourceHealth.OFFLINE,
         com.ambient.tv.data.browse.SourceHealth.AUTH_REQUIRED,
     )
+
+    // A successful browse already tells us this is metadata loading, not server recovery.
+    // It does not grant action/playback access; that still requires exact detail confirmation.
+    private fun sourceReachableForDetailRefresh(): Boolean = playbackAvailability.isMediaVerified(ratingKey) ||
+        availability.mediaState(ratingKey) == com.ambient.tv.data.browse.SourceHealth.ONLINE
 
     private fun connectionVerified(): Boolean = connectionPolicy.isVerified(
         playbackAvailability.mediaScope(ratingKey), playbackAvailability.isDetailVerified(ratingKey),
@@ -302,7 +307,7 @@ class DetailViewModel @Inject constructor(
             _fallbackBackdrop.value = null
             _uiState.value = DetailUiState.Loading
         }
-        val serviceVerified = playbackAvailability.isMediaVerified(ratingKey)
+        val serviceVerified = sourceReachableForDetailRefresh()
         updateLoaded {
             it.copy(connectionChecking = !serviceVerified, connectionVerified = connectionVerified(),
                 metadataRefreshing = serviceVerified && !connectionVerified())
@@ -321,9 +326,9 @@ class DetailViewModel @Inject constructor(
                         childrenLoading = detailChildrenKey(item, ratingKey) != null,
                         seasons = cachedSeasonStrip(item),
                         autoSelectDisplayVersion = appPreferences.autoSelectDisplayVersion,
-                        connectionChecking = !playbackAvailability.isMediaVerified(ratingKey),
+                        connectionChecking = !sourceReachableForDetailRefresh(),
                         connectionVerified = restoreConfirmedDetail(),
-                        metadataRefreshing = playbackAvailability.isMediaVerified(ratingKey) && !connectionVerified(),
+                        metadataRefreshing = sourceReachableForDetailRefresh() && !connectionVerified(),
                         offline = sourceOffline(),
                     )
                 }
