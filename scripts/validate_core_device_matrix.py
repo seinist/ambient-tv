@@ -152,7 +152,7 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
     if comparison.get("performance_acceptance", {}).get("verified") is not True:
         raise ValueError("Missing performance acceptance evidence")
     counters = comparison["output_correctness"][profile].get("jit_counters", {})
-    required = ("native_ticks_events", "jit_runs", "fastmem_mapped") if core == "citra2018" else ("native_blocks", "compiled_blocks")
+    required = ("native_ticks_events", "jit_runs", "fastmem_mapped", "compiled_blocks", "fastmem_blocks") if core == "citra2018" else ("native_blocks", "compiled_blocks")
     if any(type(counters.get(key)) is not int or counters[key] < 1 for key in required):
         raise ValueError("Missing active JIT execution evidence")
     measured = comparison["profiles"][profile]

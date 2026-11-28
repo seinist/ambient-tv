@@ -7,6 +7,12 @@ from run_core_benchmark import fixture_identity
 from compare_core_profiles import compare
 
 class BenchmarkTests(unittest.TestCase):
+    def test_correctness_is_not_requested_if_all_checks_disabled(self):
+        from benchmark_core_matrix import correctness_requested
+        self.assertFalse(correctness_requested(dict(verify_output=False,verify_states=False,verify_rewind=False)))
+        self.assertTrue(correctness_requested({}))
+        self.assertTrue(correctness_requested(dict(verify_output=False,verify_rewind=True)))
+
     def test_performance_acceptance_rejects_regressions(self):
         from benchmark_core_matrix import validate_performance
         base = dict(overruns=0)

@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -141,7 +142,9 @@ internal class CoreDeviceAudit(
             val counts = diagnostics.takeIf { it.isFile }?.readLines().orEmpty()
             if (args.getString("jit") == "citra") {
                 check(counts.any { it.startsWith("native_ticks_events ") } &&
-                      counts.any { it.startsWith("fastmem_mapped ") })
+                      counts.any { it.startsWith("fastmem_mapped ") } &&
+                      counts.any { it.startsWith("compiled_blocks ") } &&
+                      counts.any { it.startsWith("fastmem_blocks ") })
             } else if (args.getString("jit") == "yabause") {
                 check(counts.any { it.startsWith("native_blocks ") })
             }

@@ -59,6 +59,10 @@ def validate_output_proofs(proofs, require_video=False, state_loaded=False):
             raise ValueError("Core output differs from baseline")
 
 
+def correctness_requested(config):
+    return bool(config.get("verify_output", True) or config.get("verify_states") or config.get("verify_rewind"))
+
+
 def validate_performance(report):
     """Fixed conservative regression limits; never infer a speedup from missing data."""
     baseline = report["profiles"]["baseline"]["median"]
@@ -161,7 +165,7 @@ def matrix(args):
                                      "distinct_hashes":len(hashes)}
     # Optional strict deterministic correctness replay, outside the timed rounds.
     result["correctness_verified"]=False
-    if config.get("verify_output",True) or config.get("verify_states") or config.get("verify_rewind"):
+    if correctness_requested(config):
         def correctness(profile, target, state_input=None, export_state=False, verify_rewind=False):
             record=profiles[profile]
             run(SimpleNamespace(

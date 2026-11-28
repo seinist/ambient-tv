@@ -174,6 +174,43 @@ def prepare(root):
             raise ValueError(f"Dependency pin mismatch: {path}")
 
     prepare_fastmem(root, dependency)
+    # Runtime proof from the pinned Dynarmic dispatcher itself, not just
+    # compiler flags or entry into ARM_Dynarmic::Run. No file I/O in signals.
+    dispatcher = "src/dynarmic/backend/arm64/address_space.cpp"
+    replace(dependency, dispatcher, "#include <cstdio>",
+            "#include <cstdio>\n#include <cstdlib>\n#include <atomic>")
+    replace(dependency, dispatcher, "namespace Dynarmic::Backend::Arm64 {", """namespace Dynarmic::Backend::Arm64 {
+namespace {
+std::atomic<bool> ambient_fault_enabled{false};
+std::atomic<unsigned long long> ambient_fastmem_faults{0};
+void AmbientJitDiagnostic(unsigned metric) {
+    static const char* path = std::getenv("AMBIENT_JIT_DIAGNOSTICS");
+    if (!path || !*path) return;
+    ambient_fault_enabled.store(true, std::memory_order_relaxed);
+    static std::atomic<unsigned long long> counts[3]{};
+    static const char* names[] = {"compiled_blocks", "jit_cache_hits", "fastmem_blocks"};
+    auto n = counts[metric].fetch_add(1, std::memory_order_relaxed)+1;
+    auto faults = ambient_fastmem_faults.load(std::memory_order_relaxed);
+    if ((n & (n-1)) == 0) {
+        if (auto* out = std::fopen(path, "a")) {
+            std::fprintf(out, "%s %llu\\n", names[metric], n);
+            if (faults) std::fprintf(out, "fastmem_faults %llu\\n", faults);
+            std::fclose(out);
+        }
+    }
+}
+}
+""")
+    replace(dependency, dispatcher, "    if (CodePtr block_entry = Get(descriptor)) {\n        return block_entry;",
+            "    if (CodePtr block_entry = Get(descriptor)) {\n        AmbientJitDiagnostic(1);\n        return block_entry;")
+    replace(dependency, dispatcher, "    RegisterNewBasicBlock(block, block_info);",
+            "    RegisterNewBasicBlock(block, block_info);\n"
+            "    AmbientJitDiagnostic(0);\n"
+            "    if (!block_info.fastmem_patch_info.empty()) AmbientJitDiagnostic(2);")
+    replace(dependency, dispatcher, "        const auto fc = patch_entry->second.fc;",
+            "        if (ambient_fault_enabled.load(std::memory_order_relaxed))\n"
+            "            ambient_fastmem_faults.fetch_add(1,std::memory_order_relaxed);\n"
+            "        const auto fc = patch_entry->second.fc;")
 
     # Keep Citra's old fmt target and ABI isolated from Dynarmic's newer headers.
     for path in ("CMakeLists.txt", "externals/CMakeLists.txt",

@@ -30,7 +30,7 @@ class DeviceValidationTests(unittest.TestCase):
                            "comparison":{"identity":{"core":"citra2018","abi":"arm64-v8a"},
                                          "correctness_verified":True, "page_size":16384,
                                          "performance_acceptance":{"verified":True},
-                                         "output_correctness":{profile:{"jit_counters":{"native_ticks_events":8,"jit_runs":8,"fastmem_mapped":1}}},
+                                         "output_correctness":{profile:{"jit_counters":{"native_ticks_events":8,"jit_runs":8,"fastmem_mapped":1,"compiled_blocks":4,"fastmem_blocks":2}}},
                                          "profiles":{profile:{"binary_sha256":"b"*64,
                                                               "runs":[{"build_report_sha256":"d"*64} for _ in range(3)]}}}}})
         proof = jit_release_proof(summary, "a"*40, "123", profile)
