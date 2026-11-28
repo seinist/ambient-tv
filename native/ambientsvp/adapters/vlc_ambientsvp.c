@@ -54,8 +54,25 @@ typedef struct {
     vlc_tick_t rate_origin, rate_last;
 } filter_sys_t;
 // Lossless I420/NV12 packing; retain decoder padding/crop and output format.
-static void Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
+static bool Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
     const bool nv12 = pic->format.i_chroma == VLC_CODEC_NV12;
+    if (!data || (!nv12 && pic->format.i_chroma != VLC_CODEC_I420)
+        || w <= 0 || h <= 0 || pic->i_planes < (nv12 ? 2 : 3)
+        || (pic->format.i_x_offset | pic->format.i_y_offset) & 1
+        || pic->format.i_visible_width != (unsigned)w
+        || pic->format.i_visible_height != (unsigned)h)
+        return false;
+    // Validate all plane windows before writing any pixels.
+    for (int plane = 0; plane < (nv12 ? 2 : 3); plane++) {
+        int shift = plane != 0;
+        size_t factor = nv12 && shift ? 2 : 1;
+        size_t x = (pic->format.i_x_offset >> shift) * factor;
+        size_t y = pic->format.i_y_offset >> shift;
+        if (!pic->p[plane].p_pixels || pic->p[plane].i_pitch <= 0 || pic->p[plane].i_lines <= 0
+            || !svp_window_fits(pic->p[plane].i_pitch, pic->p[plane].i_lines,
+                x, y, (w >> shift) * factor, h >> shift))
+            return false;
+    }
     for (int plane = 0, offset = 0; plane < 3; plane++) {
         int shift = plane != 0, pw = w >> shift, ph = h >> shift;
         int ox = pic->format.i_x_offset >> shift;
@@ -75,6 +92,7 @@ static void Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
         else svp_copy_plane(pixels, pitch, data + offset, pw, pw, ph);
         offset += pw*ph;
     }
+    return true;
 }
 typedef struct {
     picture_t *picture;
@@ -84,8 +102,7 @@ typedef struct {
 static int FillInput(void *context, uint8_t *dst, size_t len) {
     SvpFillContext *src = context;
     if (len != (size_t)src->w * src->h * 3 / 2) return -1;
-    Transfer(src->picture, dst, src->w, src->h, true);
-    return 0;
+    return Transfer(src->picture, dst, src->w, src->h, true) ? 0 : -1;
 }
 static int PushPicture(filter_sys_t *s, picture_t *pic) {
     const int w = s->config.width, h = s->config.height;
@@ -94,7 +111,7 @@ static int PushPicture(filter_sys_t *s, picture_t *pic) {
         SvpFillContext context = {pic, w, h, false};
         return s->api.push_fill(s->engine, pts, &context, FillInput);
     }
-    Transfer(pic, s->buffer, w, h, true);
+    if (!Transfer(pic, s->buffer, w, h, true)) return -1;
     return s->api.push(s->engine, s->buffer, s->bytes, pts);
 }
 static void DropEngine(filter_t *f) {
@@ -131,8 +148,7 @@ static void VisitOutput(void *context, const uint8_t *data, size_t len) {
     SvpFillContext *dst = context;
     if (!data || len != (size_t)dst->w * dst->h * 3 / 2) return;
     // Transfer only reads data in the unpack direction.
-    Transfer(dst->picture, (uint8_t *)data, dst->w, dst->h, false);
-    dst->filled = true;
+    dst->filled = Transfer(dst->picture, (uint8_t *)data, dst->w, dst->h, false);
 }
 static picture_t *Drain(filter_t *f, bool eof) {
     filter_sys_t *s = f->p_sys; picture_t *head = NULL, **tail = &head;
