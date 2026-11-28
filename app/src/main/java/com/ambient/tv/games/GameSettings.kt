@@ -294,12 +294,15 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withTouchControls(system: GameSystem, on: Boolean): GameSettingsState =
         set("touch.${system.id}", "0".takeIf { !on })
 
-    fun touchMode(system: GameSystem): GameTouchMode =
+    fun touchModeOverride(system: GameSystem): GameTouchMode? =
         GameTouchMode.entries.firstOrNull { it.key == values["touchmode.${system.id}"] }
-            ?: GameTouchMode.defaultForSystem(system.id)
+
+    fun touchMode(system: GameSystem): GameTouchMode = touchModeOverride(system) ?: GameTouchMode.defaultForSystem(system.id)
+
+    fun withAutomaticTouchMode(system: GameSystem): GameSettingsState = set("touchmode.${system.id}", null)
 
     fun withTouchMode(system: GameSystem, mode: GameTouchMode): GameSettingsState =
-        set("touchmode.${system.id}", mode.key.takeIf { mode != GameTouchMode.defaultForSystem(system.id) })
+        set("touchmode.${system.id}", mode.key)
 
     /** Rewind keeps the last seconds of play in memory; on unless switched off. */
     val rewind: Boolean get() = values["rewind"] != "0"
