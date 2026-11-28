@@ -3,13 +3,9 @@ package com.ambient.tv.ui.player
 private val supportedRendererKeys = setOf("auto", "media3", "vlc", "mpv")
 
 /** The same restrictions govern playback routing and explicit choices in the player panel. */
-internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvailable: Boolean,
-    val mpvDolbyVisionBaseAllowed: Boolean = false) {
+internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvailable: Boolean) {
     val disabledKeys: Set<String> = buildSet {
-        if (dolbyVision) {
-            add("vlc")
-            if (!mpvDolbyVisionBaseAllowed) add("mpv")
-        }
+        if (dolbyVision) addAll(setOf("vlc", "mpv"))
         if (!mpvAvailable) add("mpv")
     }
 
@@ -32,11 +28,10 @@ object RendererCapabilityPolicy {
         videoProfile: String?,
         detectedDolbyVision: Boolean = false,
         videoTranscoded: Boolean = false,
-        mpvDolbyVisionBaseAllowed: Boolean = false,
     ): String {
         val normalized = requested?.takeIf(supportedRendererKeys::contains) ?: "auto"
         val dolbyVision = isDolbyVision(videoCodec, dynamicRange, videoProfile, detectedDolbyVision, videoTranscoded)
-        return if (dolbyVision && (normalized == "vlc" || normalized == "mpv" && !mpvDolbyVisionBaseAllowed)) "media3" else normalized
+        return if (dolbyVision && normalized in setOf("vlc", "mpv")) "media3" else normalized
     }
 
     /**
@@ -71,7 +66,7 @@ object RendererCapabilityPolicy {
         val descriptor = listOfNotNull(videoCodec, dynamicRange, videoProfile)
             .joinToString(" ")
             .lowercase().replace('_', ' ').replace('-', ' ')
-        return descriptor.contains("dolby vision") ||
+        return isDolbyVisionProfile10(videoCodec, dynamicRange, videoProfile) || descriptor.contains("dolby vision") ||
             descriptor.contains("dolbyvision") ||
             descriptor.contains("dovi") ||
             descriptor.contains("dvhe") || descriptor.contains("dvh1") ||
