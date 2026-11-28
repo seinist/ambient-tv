@@ -17,10 +17,13 @@ internal object MpvNativeFeatures {
     /** libmpv tags its EGL window surface BT2020_PQ (mpv-android-egl-hdr-surface.patch). */
     const val EGL_HDR_SURFACE = "mpv-egl-hdr-surface"
 
-    val current: Set<String> by lazy {
-        if (!MpvBackendAvailability.nativeRuntimeAvailable) return@lazy emptySet()
+    @Volatile private var features: Set<String> = emptySet()
+    val current: Set<String> get() = features
+
+    /** Read once during the native IO probe; an early UI read cannot freeze an empty result. */
+    internal fun probe() {
         // UnsatisfiedLinkError (an older libambientmpv) is caught: no features.
-        runCatching { parseMpvNativeFeatures(MpvNativeBridge.nativeFeatures()) }
+        features = runCatching { parseMpvNativeFeatures(MpvNativeBridge.nativeFeatures()) }
             .onFailure { timber.log.Timber.w("MPV native features unavailable (%s); old option set", it.javaClass.simpleName) }
             .getOrDefault(emptySet())
             .also { timber.log.Timber.i("MPV native features %s", it.sorted()) }

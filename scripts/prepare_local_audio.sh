@@ -15,7 +15,10 @@ ready() {
   if [[ "$ref" == "$(sed -n 's/^FFMPEG_REF=//p' "$root/gradle/external-versions.properties")" ]]; then
     grep -Fx "ffmpeg_commit=$commit" "$marker" >/dev/null || return 1
   fi
+  local built_abis
+  built_abis="$(sed -n 's/^abis=//p' "$marker")"
   for abi in "$@"; do
+    [[ " $built_abis " == *" $abi "* ]] || return 1
     case "$abi" in
       arm64-v8a) arch=arm64 ;;
       armeabi-v7a) arch=armv7l ;;
@@ -33,7 +36,7 @@ ready() {
 if ready "$@"; then exit 0; fi
 if (( check_only )); then exit 1; fi
 echo 'Missing or outdated local audio dependencies; downloading/building the MPV/FFmpeg runtime.'
-bash "$root/scripts/build_mpv_android.sh"
+MPV_ANDROID_ABIS="$*" bash "$root/scripts/build_mpv_android.sh"
 if ! ready "$@"; then
   echo 'MPV build finished without the required local audio headers/libraries.' >&2
   exit 1

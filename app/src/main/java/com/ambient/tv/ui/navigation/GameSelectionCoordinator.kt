@@ -85,6 +85,7 @@ internal class GameSelectionCoordinator(
     /** Like [launch], but the game starts over instead of continuing its automatic state. */
     private val launchFresh: ((game: LibraryGame, complete: (() -> Unit) -> Unit) -> Unit)? = null,
     private val launchExperiment: ((LibraryGame, GameCoreExperiment, (() -> Unit) -> Unit) -> Unit)? = null,
+    private val playbackAvailable: suspend () -> Boolean = { true },
 ) {
     private class Request(
         val fileId: String,
@@ -213,6 +214,8 @@ internal class GameSelectionCoordinator(
 
     private suspend fun prepare(request: Request, allowWake: Boolean, selected: LibraryGame? = null) {
         val game = selected ?: refresh(request) ?: return
+        if (!playbackAvailable()) { fail(request, GameSelectionFailure.UNAVAILABLE); return }
+        if (!current(request)) return
         if (request.source == null || request.source.source.id != game.sourceId) {
             fail(request, GameSelectionFailure.UNAVAILABLE)
             return

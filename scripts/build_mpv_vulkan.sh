@@ -30,6 +30,7 @@ sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigu
 # Meson find_library(static: true) does not search cpp_link_args. Add the explicit
 # SDK directory for glslang just as upstream already does for SPIRV.
 sed -i "s/find_library('glslang', required: required, static: static)/find_library('glslang', required: required, static: static, dirs: vulkan_lib_dirs)/" "$BUILD/deps/libplacebo/src/glsl/meson.build"
+built_abis=()
 for arch in $ABIS; do
     case "$arch" in
         arm64) abi=arm64-v8a; triple=aarch64-linux-android ;;
@@ -38,6 +39,7 @@ for arch in $ABIS; do
         x86_64) abi=x86_64; triple=x86_64-linux-android ;;
         *) echo "Unknown architecture: $arch" >&2; exit 1 ;;
     esac
+    built_abis+=("$abi")
     prefix="$BUILD/prefix/$arch"
     [[ -f "$prefix/lib/libmpv.so" ]] || { echo "Build ordinary MPV dependencies for $arch first" >&2; exit 1; }
     cmake -S "$GLSLANG" -B "$GLSLANG/build-$abi" -G Ninja \
@@ -71,8 +73,8 @@ for arch in $ABIS; do
     sha256sum "$ROOT/native/ambientmpv/ambientmpv.c" | cut -d ' ' -f1 > "$dest/.ambientmpv-src"
     touch "$dest/.projectm-pcm"
 done
-if [[ "$ABIS" == 'arm64 armv7l x86 x86_64' ]]; then
-    marker="$ROOT/app/src/main/jniLibs/.mpv-version"
+marker="$ROOT/app/src/main/jniLibs/.mpv-version"
+if [[ -f "$marker" ]] && grep -Fx "abis=${built_abis[*]}" "$marker" >/dev/null; then
     sed -i '/^vulkan_pipeline=/d' "$marker"
     printf 'vulkan_pipeline=1\n' >> "$marker"
 fi

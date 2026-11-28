@@ -44,7 +44,10 @@ class FFmpegCacheTest(unittest.TestCase):
             marker = libs.parent / '.mpv-version'
             for content, expected in [('', 1),
                     ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'b' * 40 + '\n', 1),
-                    ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'a' * 40 + '\n', 0)]:
+                    ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'a' * 40 + '\n', 1),
+                    ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'b' * 40 + '\nabis=arm64-v8a\n', 1),
+                    ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'a' * 40 + '\nabis=x86\n', 1),
+                    ('ffmpeg_ref=n9.0.2\nffmpeg_commit=' + 'a' * 40 + '\nabis=arm64-v8a\n', 0)]:
                 with self.subTest(marker=content):
                     marker.write_text(content)
                     import os

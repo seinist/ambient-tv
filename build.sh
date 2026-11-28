@@ -3,8 +3,10 @@
 #
 # Usage:
 #   ./build.sh debug          # MPV (if needed) + debug APK
-#   ./build.sh release        # release APKs for all ABIs, including Monogram
-#   ./build.sh release-arm    # release APKs for arm64-v8a and armeabi-v7a only
+#   ./build.sh release        # Full release APKs for all ABIs, including Monogram
+#   ./build.sh release-full   # same Full release
+#   ./build.sh release-arm    # Full release for arm64-v8a and armeabi-v7a only
+#   ./build.sh release-modular-preview # separate development APKs (ProjectM/Slang external)
 #   ./build.sh arm64          # arm64-v8a release APK only
 #   ./build.sh armv7          # armeabi-v7a release APK only
 #   ./build.sh x86            # x86 release APK only (emulator)
@@ -435,6 +437,11 @@ mpv_libs_ready() {
     expected_ref="${MPV_ANDROID_REF:-$(external_version MPV_ANDROID_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "mpv_android_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    local built_abis
+    built_abis="$(sed -n 's/^abis=//p' "$marker")"
+    for abi in "${SUPPORTED_ABIS[@]}"; do
+        [[ " $built_abis " == *" $abi "* ]] || return 1
+    done
     if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
         grep -Fx 'vulkan_pipeline=1' "$marker" >/dev/null || return 1
     fi
@@ -673,6 +680,11 @@ spotify_libs_ready() {
     expected_ref="${RUSTY_REF:-$(external_version SPOTIFY_RUSTY_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "rusty_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    local built_abis
+    built_abis="$(sed -n 's/^abis=//p' "$marker")"
+    for abi in "${SUPPORTED_ABIS[@]}"; do
+        [[ " $built_abis " == *" $abi "* ]] || return 1
+    done
     # A core built before the token sign-in patch is rebuilt where a source build is possible.
     if ! grep -Fx "token_login=4" "$marker" >/dev/null && command -v cargo-ndk >/dev/null 2>&1; then
         return 1
@@ -764,7 +776,12 @@ ensure_vlc_vulkan() {
             [[ -f "$ROOT_DIR/app/libs/.projectm-pcm-vlc-$abi" ]] || complete=0
             [[ -f "$ROOT_DIR/app/libs/.svp-vlc-$abi" && "$(<"$ROOT_DIR/app/libs/.svp-vlc-$abi")" == "$(svp_adapter_hash vlc)" ]] || complete=0
         done
-        [[ "$complete" == 1 ]] && return 0
+        if [[ "$complete" == 1 ]]; then
+            if [[ "${VLC_DEX_MODULE:-0}" != 1 ]] || python3 "$ROOT_DIR/scripts/check_vlc_shared_native.py" "$artifact" --abis "${SUPPORTED_ABIS[*]}"; then
+                return 0
+            fi
+            log "Cached VLC is missing required shared native exports; rebuilding"
+        fi
     fi
     log "Building Vulkan-enabled LibVLC for ${SUPPORTED_ABIS[*]}"
     bash "$ROOT_DIR/scripts/build_vlc_vulkan.sh"
@@ -1070,8 +1087,10 @@ package_release_variant_output() {
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"
-    local signed_dest="$DIST_DIR/ambient-tv-${suffix}-${label}.apk"
-    local unsigned_dest="$DIST_DIR/ambient-tv-${suffix}-unsigned-${label}.apk"
+    local prefix=ambient-tv
+    [[ "${MODULE_PACKAGING:-full}" != modular ]] || prefix=ambient-tv-modular
+    local signed_dest="$DIST_DIR/${prefix}-${suffix}-${label}.apk"
+    local unsigned_dest="$DIST_DIR/${prefix}-${suffix}-unsigned-${label}.apk"
 
     if [[ "$(basename "$src")" != *unsigned* ]]; then
         cp "$src" "$signed_dest"
@@ -1098,7 +1117,12 @@ UPDATE_APKS=()
 UPDATE_ABIS=()
 generate_release_update_manifest() {
     local output="$DIST_DIR/update.json"
+    [[ "${MODULE_PACKAGING:-full}" != modular ]] || output="$DIST_DIR/update-modular.json"
     rm -f "$output"
+    if [[ "${MODULE_PACKAGING:-full}" == modular-preview ]]; then
+        log "Preview build: do not generate a stable self-update manifest"
+        return 0
+    fi
     local apk
     for apk in "${UPDATE_APKS[@]}"; do
         if [[ "$apk" == *-unsigned-* ]]; then
@@ -1112,7 +1136,7 @@ generate_release_update_manifest() {
     [[ -n "$aapt2" && -n "$apksigner" ]] || fail "aapt2 and apksigner are required for the update manifest."
     expected="$(IFS=,; printf '%s' "${UPDATE_ABIS[*]}")"
     python3 "$ROOT_DIR/scripts/generate_update_manifest.py" --output "$output" \
-        --aapt2 "$aapt2" --apksigner "$apksigner" --expected-abis "$expected" "${UPDATE_APKS[@]}"
+        --aapt2 "$aapt2" --apksigner "$apksigner" --expected-abis "$expected" --packaging "${MODULE_PACKAGING:-full}" "${UPDATE_APKS[@]}"
 }
 
 build_release_variant() {
@@ -1242,6 +1266,17 @@ build_release() {
     if [[ "$abi_mode" == arm-only ]]; then
         variants=(ARM64 ARMV7)
         release_abis=(arm64-v8a armeabi-v7a)
+        # Bash locals are dynamically scoped: every preparation and cache check
+        # in this release sees the same ABI set. Environment overrides are also
+        # local to the function, so subsequent full builds remain unchanged.
+        local -a SUPPORTED_ABIS=("${release_abis[@]}")
+        local -x MPV_ANDROID_ABIS="${release_abis[*]}"
+        local -x MPV_VULKAN_ABIS="arm64 armv7l"
+        local -x PROJECTM_ABIS="arm64-v8a,armeabi-v7a"
+        local -x PROJECTM_CACHE_PARTIAL=1
+        local -x SPOTIFY_ABIS="${release_abis[*]}"
+        local -x SVP_ABIS="${release_abis[*]}"
+        local -x VLC_VULKAN_ABIS="${release_abis[*]}"
     fi
     # Full release APKs ship Monogram. Debug and single-ABI release stay opt-in.
     if [[ -z "${MONOGRAM_NATIVE+x}" ]]; then
@@ -1251,7 +1286,7 @@ build_release() {
     ensure_monogram_native "${release_abis[*]}"
     UPDATE_APKS=()
     UPDATE_ABIS=("${release_abis[@]}")
-    rm -f "$DIST_DIR/update.json"
+    rm -f "$DIST_DIR/update.json" "$DIST_DIR/update-modular.json"
     prepare_nnedi3_quality_ladder
     ensure_spotify
     ensure_libretrodroid
@@ -1271,6 +1306,19 @@ build_release() {
         package_release_variant_output "$variant" "$release_dir"
         UPDATE_APKS+=("$LAST_BUILT_APK")
     done
+    if [[ "${MODULE_PACKAGING:-full}" != full ]]; then
+        local -a module_audit_args=()
+        if [[ "${SKIP_VLC_VULKAN:-0}" != 1 ]]; then
+            module_audit_args+=(--expect-vlc-external)
+        fi
+        if [[ "${VLC_DEX_MODULE:-0}" == 1 ]]; then
+            module_audit_args+=(--expect-vlc-dex)
+        fi
+        if [[ "${LIBRETRO_DEX_MODULE:-0}" == 1 ]]; then
+            module_audit_args+=(--expect-libretro-dex)
+        fi
+        python3 "$ROOT_DIR/scripts/check_modular_preview_apk.py" "${module_audit_args[@]}" "${UPDATE_APKS[@]}"
+    fi
     generate_release_update_manifest
 }
 
@@ -1455,7 +1503,7 @@ print_usage() {
     cat <<EOT
 Usage: $0 <command> [args]
 
-Android: debug, release, release-arm, arm64, armv7, x86, x86_64, all, clean, gen-keystore
+Android: debug, release, release-full, release-arm, release-modular, release-modular-preview, arm64, armv7, x86, x86_64, all, clean, gen-keystore
 Deploy: arm64-adb, armv7-adb, x86-adb, x86_64-adb [adb-ip[:port]]
 Native: youtube-engine, spotify, clean-spotify, mpv, clean-mpv, svp,
         nnedi3-shaders, projectm, clean-projectm, monogram
@@ -1579,7 +1627,7 @@ fi
 # Reserve one version for the entire local invocation, including all APKs in "all".
 # The wrapper holds an inter-process lock and commits only after this script exits successfully.
 case "$MODE" in
-    debug|release|release-arm|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
+    debug|release|release-full|release-arm|release-modular-preview|arm64|arm64-v8a|armv7|armeabi-v7a|x86|x86_64|x86-64|arm64-adb|arm64-v8a-adb|armv7-adb|armeabi-v7a-adb|x86-adb|x86_64-adb|x86-64-adb|all)
         if [[ -z "${AMBIENT_TV_LOCAL_BUILD_CODE:-}" && -z "${CI:-}" && -z "${ORG_GRADLE_PROJECT_versionCode:-}" ]]; then
             exec python3 "$ROOT_DIR/scripts/local_build_version.py" "$ROOT_DIR" "$@"
         fi
@@ -1602,11 +1650,26 @@ case "$MODE" in
     debug)
         build_debug
         ;;
-    release)
+    release|release-full)
+        export MODULE_PACKAGING=full
         build_release
         ;;
     release-arm)
+        export MODULE_PACKAGING=full
         build_release arm-only
+        ;;
+    release-modular)
+        [[ "${REVIEWED_MODULAR_RELEASE:-0}" == 1 ]] || fail "Stable Modular requires reviewed release approval."
+        [[ -n "${ORG_GRADLE_PROJECT_versionCode:-}" && -n "${ORG_GRADLE_PROJECT_versionName:-}" ]] || fail "Use explicit release versionCode and versionName."
+        export MODULE_PACKAGING=modular MONOGRAM_NATIVE=0
+        DIST_DIR="$ROOT_DIR/dist/modular"
+        build_release
+        ;;
+    release-modular-preview)
+        export MODULE_PACKAGING=modular-preview
+        export MONOGRAM_NATIVE=0
+        DIST_DIR="$ROOT_DIR/dist/modular-preview"
+        build_release
         ;;
     arm64|arm64-v8a)
         build_release_variant "ARM64" "arm64-v8a"
