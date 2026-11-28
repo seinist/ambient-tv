@@ -56,12 +56,18 @@ internal object HdrOffscreenAnalysis {
         withContext(Dispatchers.IO) {
             val sink = Sink()
             val api = MpvNativeBridge
-            val handle = try { api.nativeCreate() } catch (failure: Throwable) {
-                sink.close()
-                throw failure
-            }
-            if (handle == 0L) { sink.close(); return@withContext false }
             val retirement = nativeAudioReleases.beginRelease()
+            val handle = try { api.nativeCreate() } catch (failure: Throwable) {
+                retirement.completeExceptionally(NativeOutputReleaseUncertain(failure))
+                session.quarantine()
+                MpvRetainedOwners.retain(sink)
+                throw NativeOutputReleaseUncertain(failure)
+            }
+            if (handle == 0L) {
+                retirement.complete(Unit)
+                runCatching { sink.close() }
+                return@withContext false
+            }
             try {
                     val options = linkedMapOf(
                         "vo" to "gpu-next", "gpu-api" to "vulkan", "gpu-context" to "androidvk",

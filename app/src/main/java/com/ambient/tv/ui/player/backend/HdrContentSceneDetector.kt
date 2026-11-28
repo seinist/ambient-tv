@@ -226,15 +226,11 @@ internal object HdrContentSceneDetector {
             try {
                 val native = codec
                 if (native != null) {
-                    // A completed release proves retirement even if stop threw.
-                    // A timed-out stop must never race a second native call.
-                    if (started) {
-                        try { boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.stop() } }
-                        catch (failure: java.util.concurrent.TimeoutException) { throw failure }
-                        catch (failure: InterruptedException) { throw failure }
-                        catch (failure: Exception) { timber.log.Timber.w(failure, "HDR analysis codec stop failed") }
-                    }
-                    boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.release() }
+                    retireHdrAnalysisCodec(
+                        stop = if (started) ({ boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.stop() } }) else null,
+                        release = { boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.release() } },
+                        onStopFailure = { timber.log.Timber.w(it, "HDR analysis codec stop failed") },
+                    )
                 }
                 ownership?.complete(Unit)
             } catch (failure: Throwable) {

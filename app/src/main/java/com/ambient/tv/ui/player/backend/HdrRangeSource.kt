@@ -103,6 +103,12 @@ internal class HdrRangeSource private constructor(
         cancelReads()
         runCatching { descriptor?.close() }
         worker.quitSafely()
+        // Descriptor callbacks must finish before the worker can disappear.
+        // Never join this thread on the player/UI dispatcher.
+        runCatching { kotlin.concurrent.thread(name="hdr-range-retire",isDaemon=true) {
+            worker.join(15_000L)
+            if (worker.isAlive) timber.log.Timber.w("HDR range worker still retiring")
+        } }
     }
     companion object {
         private const val BLOCK=1024L*1024

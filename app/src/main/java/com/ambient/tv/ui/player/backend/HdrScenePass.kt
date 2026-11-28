@@ -311,15 +311,21 @@ internal object HdrScenePlanner {
                 val cancellation = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion(
                     onCancelling = true, invokeImmediately = true
                 ) { cause -> if (cause != null) opened?.cancelReads() }
+                fun retainUncertain() {
+                    uncertain = true
+                    range?.let(MpvRetainedOwners::retain)
+                    created?.let(MpvRetainedOwners::retain)
+                }
                 val direct = try { opened?.let { scanLocal(context,url,headers,source,target,vlc,directory,it) { created = it } } }
                     catch(e:kotlinx.coroutines.CancellationException){throw e}
-                    catch(e:NativeOutputReleaseUncertain){throw e}
+                    catch(e:NativeOutputReleaseUncertain){retainUncertain();throw e}
                     catch(_:Exception){null}
                     finally { cancellation?.dispose() }
                 if (direct != null) direct else {
                     range?.close();range=null;created?.deleteRecursively();created=null
                     currentCoroutineContext().ensureActive()
-                    scanLocal(context,url,headers,source,target,vlc,directory,null) { created = it }
+                    try { scanLocal(context,url,headers,source,target,vlc,directory,null) { created = it } }
+                    catch(e:NativeOutputReleaseUncertain){retainUncertain();throw e}
                 }
             }
             delivered = result != null
