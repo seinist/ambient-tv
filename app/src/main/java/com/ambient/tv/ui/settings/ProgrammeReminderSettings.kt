@@ -8,6 +8,7 @@ import com.ambient.tv.R
 import com.ambient.tv.livetv.LiveTvReminderScheduler
 import com.ambient.tv.livetv.LiveTvReminderStore
 import com.ambient.tv.ui.common.AppDialog
+import com.ambient.tv.ui.common.SettingsSingleAction
 import com.ambient.tv.ui.common.TvActionButton
 import com.ambient.tv.ui.common.TvSettingRow
 import java.text.DateFormat
