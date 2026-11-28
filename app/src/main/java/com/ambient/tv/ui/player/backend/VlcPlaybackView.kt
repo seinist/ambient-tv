@@ -251,6 +251,15 @@ class VlcPlaybackController(
     private val hdrSceneScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val hdrSceneHold = HdrScenePlaybackHold()
     private var hdrSceneJob: Job? = null
+    private val hdrTransitions = HdrTransitionBarrier(
+        dispatch = { work -> android.os.Handler(android.os.Looper.getMainLooper()).post { work() } },
+        canRun = { !released && !restartStopFailed && !nativeAudioReleases.hasUncertainOwnership() },
+        onIdle = { if (!nativeCommandsBlocked() && prepared && !openingOrRestarting && !ended && desiredPlayWhenReady) player.play() },
+    )
+    private fun deferHdrTransition(key: String, action: () -> Unit): Boolean {
+        if (!hdrSceneRestartPending && hdrSceneSession == null && hdrSceneJob?.isCompleted == false) cancelHdrScenePass()
+        return hdrTransitions.defer(key,action)
+    }
     private var hdrSceneSession: HdrSceneSession? = null
     private val retiredHdrScenes = mutableListOf<HdrSceneSession>()
     private var hdrSceneAttempted = false
@@ -285,7 +294,7 @@ class VlcPlaybackController(
     }.getOrNull()
 
     private fun cancelHdrScenePass() {
-        hdrSceneJob?.cancel()
+        hdrTransitions.retire(hdrSceneJob)
         hdrSceneJob = null
         hdrSceneSession?.let { it.abort(); retiredHdrScenes += it }
         hdrSceneSession = null
@@ -354,7 +363,7 @@ class VlcPlaybackController(
                     val restoreVisiblePlayer = hdrSceneHold.active
                     hdrSceneHold.release()
                     // A cancelled analysis must never resume a replaced/released player.
-                    if (restoreVisiblePlayer && !adopted && !nativeCommandsBlocked() && !nativeAudioReleases.hasUncertainOwnership() && !ended && player === visiblePlayer && prepared &&
+                    if (restoreVisiblePlayer && !adopted && !hdrTransitions.waiting && !nativeCommandsBlocked() && !nativeAudioReleases.hasUncertainOwnership() && !ended && player === visiblePlayer && prepared &&
                         !openingOrRestarting && errorMessage == null && desiredPlayWhenReady) visiblePlayer.play()
                 } }
             }
@@ -1374,6 +1383,7 @@ class VlcPlaybackController(
         desiredPlayWhenReady = playing
         openingOrRestarting = true
         ended = false
+        if (deferHdrTransition("restart") { restartAfterStop(pendingRestorePositionMs ?: position,desiredPlayWhenReady) }) return
         if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
         if (!nativeMediaOpened) {
             dvSurfacePosition = null
@@ -1442,6 +1452,7 @@ class VlcPlaybackController(
         if (nativeAudioReleases.hasUncertainOwnership()) { errorMessage = context.getString(R.string.audio_output_release_failed); return }
         if (released || restartStopFailed || headerRelayFailed || vulkanFallbackPosted ||
             restartStop != null || dvRetirementPending) return
+        if (deferHdrTransition("prepare") { prepare(pendingRestorePositionMs ?: resumePositionMs,desiredPlayWhenReady) }) return
         if (runCatching { VlcNativeRetirement.verify(player, libVlc) }.isFailure) {
             restartStopFailed = true
             errorMessage = context.getString(R.string.audio_output_release_failed)
@@ -2029,7 +2040,7 @@ class VlcPlaybackController(
         if (!desiredPlayWhenReady) frameDropSamples.discontinuity()
         desiredPlayWhenReady = true
         // Keep the intent for replay/fallback; the separate analysis owns the hold.
-        if (hdrSceneHold.active) return
+        if (hdrSceneHold.active || hdrTransitions.waiting) return
         if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
         if (!dvPrimeActive) restorePausedSeekVolume()
         hdrOutput.discontinuity()
@@ -2095,6 +2106,7 @@ class VlcPlaybackController(
             errorMessage = context.getString(R.string.audio_output_release_failed)
             return PlaybackStatus(lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         }
+        if (hdrTransitions.waiting) return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs,restartDurationMs,false,false,errorMessage)
         if (hdrSceneSession?.valid() == false && !openingOrRestarting && restartStop == null) {
             cancelHdrScenePass()
             refreshEffectiveOverrides()
@@ -2160,6 +2172,7 @@ class VlcPlaybackController(
             return
         }
         if (imageOptions.svp.hdrTwoPass) hdrSceneAttempted = true
+        if (deferHdrTransition("seek") { seekTo(positionMs) }) return
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         val duration = player.length
         val length = duration.takeIf { it > 0L } ?: Long.MAX_VALUE

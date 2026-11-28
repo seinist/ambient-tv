@@ -69,6 +69,7 @@ struct svp_vk_mpv {
     int (*hdr_read_rectangles)(const AmbientSvpVkPair *,uint32_t,uint32_t (*)[4],uint32_t);
     AmbientSvpHdrPass *scene_pass;
     unsigned scene_mode,scene_version;
+    char scene_cache_path[4097];
     bool capture_failed,scene_dynamic,gpu_stalled;
     int (*scene_is_dynamic)(const AmbientSvpHdrPass *);
     int (*scene_enable_dynamic)(AmbientSvpVkPair *);
@@ -784,9 +785,22 @@ static unsigned svp_vk_reap(struct svp_vk_mpv *s,unsigned wait)
     }
     return outstanding;
 }
+static void svp_vk_scene_signal_abort(const char *cache)
+{
+    if(!cache||!*cache||strlen(cache)>4096)return;
+    char path[4103];
+    int n=snprintf(path,sizeof(path),"%s.abort",cache);
+    if(n<=0||(size_t)n>=sizeof(path))return;
+    FILE *f=fopen(path,"wb");
+    if(f)fclose(f);
+}
 static void svp_vk_scene_abort(struct svp_vk_mpv *s)
 {
-    if(s&&s->scene_pass){s->scene_destroy(s->scene_pass);s->scene_pass=NULL;s->scene_mode=0;}
+    if(s&&s->scene_pass){
+        svp_vk_scene_signal_abort(s->scene_cache_path);
+        s->scene_cache_path[0]=0;
+        s->scene_destroy(s->scene_pass);s->scene_pass=NULL;s->scene_mode=0;
+    }
     if(s)for(unsigned i=0;i<SVP_VK_JOBS;i++)if(s->jobs[i])s->jobs[i]->capture_count=0;
 }
 static bool svp_vk_scene_complete(struct svp_vk_mpv *s)
@@ -796,6 +810,7 @@ static bool svp_vk_scene_complete(struct svp_vk_mpv *s)
     bool ok=s->scene_pass&&!s->capture_failed;
     for(unsigned i=0;i<SVP_VK_JOBS;i++)if(s->jobs[i]&&s->jobs[i]->capture_count)ok=false;
     if(ok)ok=s->scene_finish(s->scene_pass)==1;
+    if(ok)s->scene_cache_path[0]=0; // successful EOF is not an abort
     svp_vk_scene_abort(s);return ok;
 }
 static void svp_vk_reset_history(struct svp_vk_mpv *s)
@@ -948,7 +963,8 @@ static bool svp_vk_scene_open(struct svp_vk_mpv *s,void *lib,const struct mp_ima
 {
     if(!s||!lib||!img||!q||!mode||!plan||!cache||!key||s->mode<1||s->mode>=4||
        img->params.color.transfer!=PL_COLOR_TRC_PQ||img->params.color.primaries!=PL_COLOR_PRIM_BT_2020)return false;
-    if(!svp_vk_scene_compatible(img))return false;
+    if(!svp_vk_scene_compatible(img)||strlen(cache)>=sizeof(s->scene_cache_path))return false;
+    memcpy(s->scene_cache_path,cache,strlen(cache)+1);
     s->scene_version=((const AVDynamicHDRPlus *)svp_vk_hdr10plus(img)->data)->application_version;
     AmbientSvpHdrPass *(*open)(uint32_t,uint32_t,const char *,const char *,const char *,const char *,uint32_t,uint32_t)=
         dlsym(lib,"ambient_svp_hdr_pass_open_version");

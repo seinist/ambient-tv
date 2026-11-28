@@ -310,6 +310,7 @@ static void process(struct mp_filter *f) {
             p->vk=svp_vk_new(p->api.lib,img,p->opts->source,p->opts->fps,&quality);
             if(p->vk&&p->opts->hdr_pass&&!svp_vk_scene_open(p->vk,p->api.lib,img,&quality,p->opts->hdr_pass,
                 p->opts->hdr_plan,p->opts->hdr_cache,p->opts->hdr_key)){
+                svp_vk_scene_signal_abort(p->opts->hdr_cache);
                 MP_WARN(f,"HDR scene pass unavailable; no scene cache used\n");
                 svp_vk_destroy_state(p->vk);p->vk=NULL;
             }
@@ -333,6 +334,14 @@ static void process(struct mp_filter *f) {
         mp_pin_out_unread(f->ppins[0], frame);
         mp_pin_in_write(f->ppins[1], MAKE_FRAME(MP_FRAME_VIDEO, previous));
         return;
+    }
+#endif
+#if SVP_MPV_RESIDENT
+    // A requested scene pass must never quietly become an unrelated CPU
+    // interpolation path. Kotlin will retire it and reopen in single pass.
+    if(p->opts->hdr_pass&&!p->vk_disabled){
+        svp_vk_scene_signal_abort(p->opts->hdr_cache);
+        p->vk_disabled=true;
     }
 #endif
     if (p->engine && (img->w != p->width || img->h != p->height || !eligible(img))) reset(f);
