@@ -19,6 +19,9 @@ class SvpStatusTest {
         assertEquals("23.976 → 60 fps · balanced", formatSvpStatus(state()))
         assertEquals("23.976 → 60 fps · custom · Vulkan", formatSvpStatus(state(custom = true, backend = 2)))
         assertTrue(state()!!.active)
+        assertEquals("23.976 → 60 fps · balanced · Vulkan · Copy-back", formatSvpStatus(state(backend = 2)!!.copy(transport = "host-i420")))
+        assertEquals("23.976 → 60 fps · balanced · Vulkan · Zero-Copy", formatSvpStatus(state(backend = 2)!!.copy(transport = "hardware-resident")))
+        assertNull(svpTransportLabel("unknown"))
     }
 
     @Test fun inactiveSaysWhyInPriorityOrder() {
