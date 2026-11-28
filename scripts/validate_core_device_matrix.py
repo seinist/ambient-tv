@@ -4,6 +4,7 @@ No content, BIOS or save state is published. A failure is never treated as a ski
 """
 import argparse
 import json
+import os
 import hashlib
 import re
 from pathlib import Path
@@ -129,6 +130,66 @@ def validate(args):
     return 0 if result["complete"] else 1
 
 
+def validate_app_process(args):
+    """Run the same tested JIT binary in the isolated app UID and bind its proof."""
+    summary_path = args.output / "summary.json"
+    summary = json.loads(summary_path.read_text())
+    if summary.get("abi") != args.abi or summary.get("complete") is not True:
+        raise ValueError("Incomplete shell-runner validation")
+    if summary.get("source_sha") != os.environ.get("GITHUB_SHA"):
+        raise ValueError("App validation source mismatch")
+    serial = args.serial
+    if not serial:
+        raise ValueError("Explicit Android device required")
+    app = ROOT/"app/build/outputs/apk/debug"/f"app-{args.abi}-debug.apk"
+    test = ROOT/"app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+    apk_sha, test_sha = sha(app), sha(test)
+    app_evidence = {}
+    for core, record in summary["results"].items():
+        profile = JITS.get(core)
+        if profile not in record["profiles"]:
+            continue
+        comparison = record["comparison"]
+        binary = args.artifacts/artifact_name(core,args.abi,profile)/(core+"_libretro_android.so")
+        binary_sha = comparison["profiles"][profile]["binary_sha256"]
+        if sha(binary) != binary_sha:
+            raise ValueError("App test candidate differs from measured binary")
+        directory = (args.fixture_root/core).resolve()
+        if directory.parent != args.fixture_root.resolve():
+            raise ValueError("Unsafe fixture directory")
+        config = json.loads((directory/"fixture.json").read_text())
+        paths = {}
+        for key in ("content","system","options"):
+            path = (directory/config[key]).resolve()
+            if not path.is_relative_to(directory) or not path.exists():
+                raise ValueError("Unsafe app fixture path")
+            paths[key] = str(path)
+        renderer = config.get("renderer","auto")
+        env = dict(os.environ, CORE_AUDIT_CONTENT=paths["content"], CORE_AUDIT_BIOS=paths["system"],
+                   CORE_AUDIT_OPTIONS=paths["options"])
+        fingerprint = subprocess.check_output(["adb","-s",serial,"shell","getprop","ro.build.fingerprint"],text=True).strip()
+        if fingerprint != comparison["identity"]["device_fingerprint"]:
+            raise ValueError("App test device differs from measured device")
+        result = subprocess.run(["bash",str(ROOT/"scripts/test_core_app_device.sh"),serial,str(binary),
+                                 str(directory),config["rom"],renderer,"citra" if core=="citra2018" else "yabause"],
+                                env=env,check=True,text=True,capture_output=True,timeout=300)
+        pattern = (r"CORE APP EVIDENCE sha="+binary_sha+
+                   r" page_size=(\d+) renderer="+re.escape(renderer)+r" frames=([0-9]+) rewind=true state=true")
+        match = re.search(pattern,result.stdout)
+        if not match or int(match[1]) != comparison["page_size"] or int(match[2]) < 10:
+            raise ValueError("Missing or incompatible app-process proof")
+        if sha(binary)!=binary_sha or sha(app)!=apk_sha or sha(test)!=test_sha:
+            raise ValueError("App or candidate changed during test")
+        app_evidence[core] = {"verified":True,"binary_sha256":binary_sha,
+                              "page_size":int(match[1]),"renderer":renderer,"frames":int(match[2]),
+                              "source_sha":summary["source_sha"],"apk_sha256":apk_sha,
+                              "test_apk_sha256":test_sha}
+        print(f"{core}: app-process state, rewind and rendered frame validation passed",flush=True)
+    summary["app_process"] = app_evidence
+    summary_path.write_text(json.dumps(summary,indent=2)+"\n")
+    return 0
+
+
 def jit_release_proof(summary, source_sha, device_run_id, profile):
     """Fail closed unless a trusted device run validated the exact JIT candidate."""
     if profile not in JITS.values():
@@ -157,6 +218,12 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
         raise ValueError("Missing active JIT execution evidence")
     measured = comparison["profiles"][profile]
     binary = measured["binary_sha256"]
+    app = summary.get("app_process", {}).get(core, {})
+    if (app.get("verified") is not True or app.get("source_sha") != source_sha or
+            app.get("binary_sha256") != binary or app.get("page_size") != comparison["page_size"] or
+            type(app.get("frames")) is not int or app["frames"] < 10 or
+            not all(re.fullmatch(r"[0-9a-f]{64}", app.get(k, "")) for k in ("apk_sha256","test_apk_sha256"))):
+        raise ValueError("Missing matching app-process validation")
     reports = {run["build_report_sha256"] for run in measured["runs"]}
     if (not re.fullmatch(r"[0-9a-f]{64}", binary) or len(measured["runs"]) < 3
             or len(reports) != 1 or not re.fullmatch(r"[0-9a-f]{64}", next(iter(reports)))):
@@ -164,7 +231,8 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
     return {"core": core, "profile": profile, "abi": "arm64-v8a", "source_sha": source_sha,
             "device_run_id": device_run_id, "jit_run_id": jit_run_id, "binary_sha256": binary,
             "build_report_sha256": next(iter(reports)), "page_size": comparison["page_size"],
-            "jit_counters": counters, "performance_acceptance": comparison["performance_acceptance"]}
+            "jit_counters": counters, "performance_acceptance": comparison["performance_acceptance"],
+            "app_process": app}
 
 
 def main():
@@ -174,6 +242,7 @@ def main():
     parser.add_argument("--cores",default="")
     parser.add_argument("--include-jit",action="store_true")
     parser.add_argument("--list-artifacts",action="store_true")
+    parser.add_argument("--app-process",action="store_true")
     parser.add_argument("--ndk",default="30.0.16248370")
     for key in ("fixture-root","artifacts","runner","runtime","output"):
         parser.add_argument("--"+key,type=Path)
@@ -186,6 +255,10 @@ def main():
             for profile in profiles:
                 print(artifact_name(core,args.abi,profile))
         return 0
+    if args.app_process:
+        if not all((args.fixture_root,args.artifacts,args.output,args.serial)):
+            parser.error("App validation requires fixture root, artifacts, output and serial")
+        return validate_app_process(args)
     if not all((args.fixture_root,args.artifacts,args.runner,args.output)):
         parser.error("Validation requires fixtures, artifacts, runner and output")
     if args.rounds<3 or args.cooldown<0:

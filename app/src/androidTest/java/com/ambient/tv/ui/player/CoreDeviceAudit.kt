@@ -66,7 +66,8 @@ internal class CoreDeviceAudit(
         check(expected.matches(Regex("[0-9a-f]{64}")) && sha(core) == expected)
         check(core.setReadOnly()) { "Core must not be writable when loaded" }
         val content = File(root, "content").canonicalFile
-        val rom = File(content, requireNotNull(args.getString("rom"))).canonicalFile
+        val romName = String(android.util.Base64.decode(requireNotNull(args.getString("rom64")), android.util.Base64.DEFAULT), Charsets.UTF_8)
+        val rom = File(content, romName).canonicalFile
         check(rom.toPath().startsWith(content.toPath()) && rom.isFile)
         val bios = File(root, "bios").canonicalFile
         check(bios.isDirectory && bios.parentFile == root)

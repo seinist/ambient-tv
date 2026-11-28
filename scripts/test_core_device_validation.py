@@ -33,7 +33,14 @@ class DeviceValidationTests(unittest.TestCase):
                                          "output_correctness":{profile:{"jit_counters":{"native_ticks_events":8,"jit_runs":8,"fastmem_mapped":1,"compiled_blocks":4,"fastmem_blocks":2}}},
                                          "profiles":{profile:{"binary_sha256":"b"*64,
                                                               "runs":[{"build_report_sha256":"d"*64} for _ in range(3)]}}}}})
+        summary["app_process"] = {"citra2018":{"verified":True,"binary_sha256":"b"*64,
+                                   "page_size":16384,"frames":20,"source_sha":"a"*40,
+                                   "apk_sha256":"f"*64,"test_apk_sha256":"1"*64}}
         proof = jit_release_proof(summary, "a"*40, "123", profile)
+        broken = deepcopy(summary)
+        broken["app_process"]["citra2018"]["binary_sha256"] = "0"*64
+        with self.assertRaisesRegex(ValueError,"app-process"):
+            jit_release_proof(broken, "a"*40, "123", profile)
         self.assertEqual(proof["binary_sha256"], "b"*64)
         self.assertEqual(proof["jit_run_id"], "456")
         self.assertEqual(proof["build_report_sha256"], "d"*64)

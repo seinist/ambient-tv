@@ -132,6 +132,28 @@ jobs:
           jq --arg sha "$GITHUB_SHA" --arg jit "$JIT_RUN" --arg run "$GITHUB_RUN_ID" \
             '. + {source_sha:$sha,jit_run_id:$jit,device_run_id:$run}' "$summary" > "$summary.tmp"
           mv "$summary.tmp" "$summary"
+      - name: Validate JIT candidates in the actual Android app process
+        if: inputs.jit_run_id != ''
+        timeout-minutes: 360
+        env:
+          ABI: ${{ inputs.abi }}
+        run: |
+          set -euo pipefail
+          summary="$CORE_DEVICE_WORK/results/summary.json"
+          # A selected subset without either JIT core has no JIT app work.
+          if ! jq -e 'any(.results[]; any(.profiles[]; endswith("-arm64-jit")))' "$summary" >/dev/null; then
+            exit 0
+          fi
+          serial=$(adb get-serialno)
+          [[ "$ABI" == arm64-v8a && "$(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')" == "$ABI" ]]
+          # Prepare all pinned native dependencies using the normal app build.
+          # The audit APK has its own UID and never touches a user's production data.
+          ./build.sh debug
+          ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PAPK_ABI="$ABI" \
+            -PAUDIT_APP_SUFFIX=.coreaudit --no-daemon --console=plain
+          python3 scripts/validate_core_device_matrix.py --abi "$ABI" --include-jit \
+            --fixture-root "${AMBIENT_BENCHMARK_FIXTURES:?}" --artifacts "$CORE_DEVICE_WORK/builds" \
+            --output "$CORE_DEVICE_WORK/results" --serial "$serial" --app-process
       - uses: actions/upload-artifact@v7
         if: always() && env.CORE_DEVICE_WORK != ''
         with:

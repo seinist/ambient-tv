@@ -436,3 +436,11 @@ app UID, verifies actual rendered frames, state save/restore, rewind and
 resume, native teardown, and JIT indicators when requested. It is separate
 from deterministic shell-runner comparisons; the isolated debug process is
 not an assertion of all release-APK policy differences.
+
+For a trusted device workflow with selected JIT cores, the app-process audit
+is now mandatory before signing: the workflow prepares the normal native
+dependencies, builds the isolated app/test APKs from its checkout, and
+executes each exact candidate previously measured by the shell runner. The
+signed evidence binds the APK digests, candidate SHA-256, source commit and
+actual page size. The runner must have the complete Android build toolchain
+and a suitable attached 16 KiB ARM64 device.
