@@ -43,6 +43,7 @@ internal object SystemModuleHost {
             nativeRoots = setOf("libspotify_receiver_core.so"),
             hostLibraries = setOf("libc++_shared.so"),
             bundledOverrides = setOf("libspotify_receiver_core.so"),
+            hostBindingSha256 = BuildConfig.SPOTIFY_MODULE_BINDING_SHA256,
         ),
         SystemModule.MPV to SystemModuleRuntime.Contract(
             nativeRoots = setOf("libmpv.so", "libambientmpv.so"),
@@ -53,11 +54,13 @@ internal object SystemModuleHost {
                 "libharfbuzz.so", "libfribidi.so", "libssl.so", "libcrypto.so",
             ),
             bundledOverrides = setOf("libmpv.so", "libambientmpv.so"),
+            hostBindingSha256 = BuildConfig.MPV_MODULE_BINDING_SHA256,
         ),
         SystemModule.PROJECTM to SystemModuleRuntime.Contract(
             nativeRoots = setOf("libprojectM-4.so", "libambientprojectm.so"),
             hostLibraries = setOf("libc++_shared.so"),
             bundledOverrides = setOf("libprojectM-4.so", "libambientprojectm.so"),
+            hostBindingSha256 = BuildConfig.PROJECTM_MODULE_BINDING_SHA256,
         ),
     ) + mapOf(SystemModule.MONOGRAM to monogramContract()) + smartTubeContracts() + vlcContracts() + libretroContracts() + moonlightContracts()
 
@@ -201,15 +204,16 @@ internal object SystemModuleHost {
             SystemModuleAvailability.observeSelection(module, pkg?.build?.version)
             pkg
         } catch (e: Exception) {
-            SystemModuleAvailability.reportFailure(module)
+            SystemModuleAvailability.reportSelectionFailure(module)
             throw e
         }
     }
 
     val downloadsEnabled: Boolean get() = BuildConfig.CORES_PUBLIC_KEY.isNotBlank()
 
-    @Synchronized
-    fun installLatest(module: SystemModule, transfer: SystemModuleDownload = SystemModuleDownload()): SystemModuleBuild? {
+    private val moduleLocks = SystemModule.entries.associateWith { Any() }
+
+    fun installLatest(module: SystemModule, transfer: SystemModuleDownload = SystemModuleDownload()): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
         require(module in supported && downloadsEnabled)
         val transport = SystemModuleTransport(transfer)
         val old = session.store.selectedMetadata(module)
@@ -221,12 +225,11 @@ internal object SystemModuleHost {
         })?.build
         if (result != null && (result != old || SystemModuleAvailability.state(module).runtime == ModuleRuntimeState.FAILED))
             markChanged(module, old, result)
-        return result
+        result
     }
 
-    @Synchronized
     fun install(module: SystemModule, tag: String): SystemModuleBuild? =
-        install(module, tag, SystemModuleTransport())
+        synchronized(moduleLocks.getValue(module)) { install(module, tag, SystemModuleTransport()) }
 
     private fun install(module: SystemModule, tag: String, transport: SystemModuleTransport): SystemModuleBuild? {
         require(module in supported && downloadsEnabled)
@@ -239,21 +242,19 @@ internal object SystemModuleHost {
         return result
     }
 
-    @Synchronized
-    fun remove(module: SystemModule) {
+    fun remove(module: SystemModule) = synchronized(moduleLocks.getValue(module)) {
         require(module in supported && downloadsEnabled)
         val old = session.store.selectedMetadata(module)
         session.store.remove(module)
         if (old != null) markChanged(module, old, null)
     }
 
-    @Synchronized
-    fun rollback(module: SystemModule): SystemModuleBuild? {
+    fun rollback(module: SystemModule): SystemModuleBuild? = synchronized(moduleLocks.getValue(module)) {
         require(module in supported && downloadsEnabled)
         val old = session.store.selectedMetadata(module)
         val result = session.store.rollback(module) { session.runtime.validateCandidate(module, it) }?.build
         if (result != null && result != old) markChanged(module, old, result)
-        return result
+        result
     }
 
     private fun markChanged(module: SystemModule, old: SystemModuleBuild?, new: SystemModuleBuild?) {
@@ -269,10 +270,9 @@ internal object SystemModuleHost {
     // A missing or authenticated-but-incompatible selection may fall back
     // before native execution. Corrupt packages, failed activation and linkage
     // never fall back: native constructors may already have executed.
-    private val processSelections = mutableMapOf<SystemModule, Result<SystemModuleRuntime.Loaded?>>()
-    @Synchronized
-    fun loadSelected(module: SystemModule): SystemModuleRuntime.Loaded? {
-        return processSelections.getOrPut(module) {
+    private val processSelections = java.util.concurrent.ConcurrentHashMap<SystemModule, Result<SystemModuleRuntime.Loaded?>>()
+    fun loadSelected(module: SystemModule): SystemModuleRuntime.Loaded? = synchronized(moduleLocks.getValue(module)) {
+        processSelections.getOrPut(module) {
             runCatching {
                 val pkg = selectedPackage(module)
                 if (pkg == null) null

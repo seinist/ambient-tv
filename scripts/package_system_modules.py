@@ -134,8 +134,33 @@ def native_dependencies(data, name):
     return needed
 
 
+NATIVE_JNI_BINDING_INPUTS = {
+    "mpv": [
+        "app/src/main/java/com/ambient/tv/ui/player/backend/MpvNativeBridge.kt",
+        "native/ambientmpv/ambientmpv.c",
+        "native/ambientprojectm/native_audio_tap.h",
+        "native/ambientsvp/include/ambientsvp.h"
+    ],
+    "projectm": [
+        "app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt",
+        "native/ambientprojectm/ambientprojectm.cpp",
+        "native/ambientprojectm/native_audio_tap.h"
+    ],
+    "spotify": [
+        "app/src/main/java/dev/rusty/app/NativeBridge.kt",
+        "app/src/main/java/dev/rusty/app/SpotifyService.kt",
+        "app/src/main/java/dev/rusty/app/audio/PcmOutput.kt",
+        "scripts/patches/rusty-token-login.patch"
+    ]
+}
+
+
+def native_jni_binding(module):
+    return digest(b"".join((ROOT / path).read_bytes() + b"\x00" for path in NATIVE_JNI_BINDING_INPUTS[module]))
+
+
 def native_module(out, module, version, apks, licenses, binding=None):
-    if module in {"vlc", "svp", "shaders", "libretrodroid", "moonlight"} and not re.fullmatch(r"[0-9a-f]{64}", binding or ""):
+    if module in {"vlc", "svp", "shaders", "libretrodroid", "moonlight", "mpv", "projectm", "spotify"} and not re.fullmatch(r"[0-9a-f]{64}", binding or ""):
         raise ValueError(f"{module} requires exact host binding fingerprint")
     entries = []
     seen = set()
@@ -342,6 +367,8 @@ def main():
             if b"ambient.libretrodroid.native.directory" not in java:
                 raise ValueError("unpatched LibretroDroid bindings")
             binding = digest(marker + b"\x00" + java)
+        if args.module in NATIVE_JNI_BINDING_INPUTS:
+            binding = native_jni_binding(args.module)
         if args.module == "svp":
             binding = digest((ROOT / "native/ambientsvp/include/ambientsvp.h").read_bytes())
         if args.module == "shaders":

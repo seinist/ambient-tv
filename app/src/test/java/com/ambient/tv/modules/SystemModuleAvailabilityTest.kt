@@ -6,6 +6,19 @@ import org.junit.Test
 class SystemModuleAvailabilityTest {
     private val module = SystemModule.PROJECTM
 
+    @Test fun selectionFailureDoesNotDisableActiveRuntime() {
+        val registry = ModuleAvailabilityRegistry { true }
+        registry.reportProbe(module, external = false, success = true)
+        registry.reportSelectionFailure(module)
+        assertTrue(registry.state(module).usable)
+        assertTrue(registry.state(module).selectionError)
+        registry.observeSelection(module, null)
+        assertFalse(registry.state(module).selectionError)
+        assertTrue(registry.state(module).usable)
+        registry.reportFailure(module)
+        assertFalse(registry.state(module).usable)
+    }
+
     @Test fun installationAloneNeverMakesModuleUsable() {
         val registry = ModuleAvailabilityRegistry { false }
         assertEquals(ModuleRuntimeState.MISSING, registry.state(module).runtime)

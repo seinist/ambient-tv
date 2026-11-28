@@ -49,6 +49,14 @@ class SystemModulePackageTest(unittest.TestCase):
                 packages.validate_package_paths(names, "any")
         packages.validate_package_paths(["lib/libc++_shared.so", "code/classes.dex"], "arm64-v8a")
 
+    def test_native_jni_bindings_are_required_and_deterministic(self):
+        for module in ("mpv", "projectm", "spotify"):
+            with self.subTest(module=module), tempfile.TemporaryDirectory() as temp:
+                self.assertRegex(packages.native_jni_binding(module), r"^[0-9a-f]{64}$")
+                self.assertEqual(packages.native_jni_binding(module), packages.native_jni_binding(module))
+                with self.assertRaisesRegex(ValueError, "binding fingerprint"):
+                    packages.native_module(Path(temp), module, 1, [], [])
+
     def test_missing_native_abi_fails(self):
         with tempfile.TemporaryDirectory() as root:
             with self.assertRaises(ValueError):

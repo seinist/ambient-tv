@@ -14,6 +14,7 @@ internal data class ModuleAvailability(
     val installedVersion: Long? = null,
     val restartRequired: Boolean = false,
     val incompatibleSelection: Boolean = false,
+    val selectionError: Boolean = false,
 ) {
     val usable: Boolean get() = runtime == ModuleRuntimeState.ACTIVE_BUNDLED ||
         runtime == ModuleRuntimeState.ACTIVE_EXTERNAL
@@ -41,6 +42,7 @@ internal object SystemModuleAvailability {
     fun state(module: SystemModule) = registry.state(module)
     fun observeSelection(module: SystemModule, version: Long?) = registry.observeSelection(module, version)
     fun selectionChanged(module: SystemModule, version: Long?) = registry.selectionChanged(module, version)
+    fun reportSelectionFailure(module: SystemModule) = registry.reportSelectionFailure(module)
     fun reportIncompatibleSelection(module: SystemModule, version: Long) = registry.reportIncompatibleSelection(module, version)
     fun reportProbe(module: SystemModule, external: Boolean, success: Boolean) {
         val offered = state(module).usable
@@ -70,14 +72,16 @@ internal class ModuleAvailabilityRegistry(private val bundled: (SystemModule) ->
     fun state(module: SystemModule): ModuleAvailability = mutable.value.getValue(module)
 
     fun observeSelection(module: SystemModule, version: Long?) = change(module) { previous ->
-        if (previous.restartRequired) previous.copy(installedVersion = version)
+        if (previous.restartRequired) previous.copy(installedVersion = version, selectionError = false)
         else if (previous.usable && previous.installedVersion != version) previous.copy(
             installedVersion = version,
             restartRequired = true,
             incompatibleSelection = false,
+            selectionError = false,
         )
         else previous.copy(
             installedVersion = version,
+            selectionError = false,
             runtime = when (previous.runtime) {
                 ModuleRuntimeState.ACTIVE_BUNDLED, ModuleRuntimeState.ACTIVE_EXTERNAL, ModuleRuntimeState.FAILED -> previous.runtime
                 else -> if (previous.incompatibleSelection && bundled(module)) ModuleRuntimeState.BUNDLED_UNVERIFIED
@@ -88,7 +92,7 @@ internal class ModuleAvailabilityRegistry(private val bundled: (SystemModule) ->
     }
 
     fun selectionChanged(module: SystemModule, version: Long?) = change(module) {
-        it.copy(installedVersion = version, restartRequired = true, incompatibleSelection = false)
+        it.copy(installedVersion = version, restartRequired = true, incompatibleSelection = false, selectionError = false)
     }
 
     fun reportIncompatibleSelection(module: SystemModule, version: Long) = change(module) {
@@ -105,6 +109,8 @@ internal class ModuleAvailabilityRegistry(private val bundled: (SystemModule) ->
             else -> ModuleRuntimeState.FAILED
         })
     }
+
+    fun reportSelectionFailure(module: SystemModule) = change(module) { it.copy(selectionError = true) }
 
     fun reportFailure(module: SystemModule) = change(module) { it.copy(runtime = ModuleRuntimeState.FAILED) }
 

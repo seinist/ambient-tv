@@ -59,11 +59,11 @@ internal class SystemModuleRuntime(
 
     private val active = mutableMapOf<SystemModule, Loaded>()
     private val failed = mutableSetOf<SystemModule>()
-    private val nativeOwners = mutableMapOf<String, SystemModule>()
+    private val nativeOwners = java.util.concurrent.ConcurrentHashMap<String, SystemModule>()
     // APK-owned libraries are immutable for this installed app process. Cache
     // their verified fingerprints and only explicitly load each SONAME once.
-    private val verifiedHostHashes = mutableMapOf<String, String>()
-    private val verifiedHostElf = mutableMapOf<Pair<String, String>, SystemModuleBinary.Native>()
+    private val verifiedHostHashes = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val verifiedHostElf = java.util.concurrent.ConcurrentHashMap<Pair<String, String>, SystemModuleBinary.Native>()
     private val loadedHostLibraries = mutableSetOf<String>()
     // Reserve even unsuccessful linker attempts: native constructors can
     // have run before an error was reported.
@@ -153,7 +153,6 @@ internal class SystemModuleRuntime(
      * is an incompatible release, not evidence that the signed payload is corrupt.
      * I/O failures remain errors rather than silently selecting an older release.
      */
-    @Synchronized
     fun matchesHost(module: SystemModule, build: SystemModuleBuild): Boolean {
         val contract = contractFor(module, build)
         if (build.module != module.id || build.hostBindingSha256 != contract.hostBindingSha256 ||
@@ -168,7 +167,6 @@ internal class SystemModuleRuntime(
     }
 
     /** Validate without initializing classes or invoking the linker. */
-    @Synchronized
     fun validateCandidate(module: SystemModule, pkg: SystemModuleStore.Package) {
         val contract = contractFor(module, pkg.build)
         if (pkg.build.module != module.id || !dependenciesAllowed(contract, pkg.build) ||

@@ -113,6 +113,7 @@ private fun ModuleDialog(dismiss: () -> Unit) {
         }
         Text(stringResource(stateLabel), style = MaterialTheme.typography.bodyMedium)
         if (status.restartRequired) Text(stringResource(R.string.module_settings_restart))
+        if (status.selectionError) Text(stringResource(R.string.module_settings_error))
         if (status.incompatibleSelection) Text(stringResource(R.string.module_settings_incompatible_selection), style = MaterialTheme.typography.bodySmall)
         if (selected == SystemModule.SPOTIFY) Text(stringResource(R.string.module_settings_spotify_experimental), style = MaterialTheme.typography.bodySmall)
         if (!SystemModuleHost.downloadsEnabled) Text(stringResource(R.string.module_settings_no_key))
@@ -137,7 +138,7 @@ private fun ModuleDialog(dismiss: () -> Unit) {
         }
         TvActionButton(text = stringResource(R.string.module_settings_rollback), enabled = !busy && SystemModuleHost.downloadsEnabled,
             onClick = { action { SystemModuleHost.rollback(it) != null } })
-        TvActionButton(text = stringResource(R.string.module_settings_remove), enabled = !busy && SystemModuleHost.downloadsEnabled && (installed != null || status.runtime == ModuleRuntimeState.FAILED),
+        TvActionButton(text = stringResource(R.string.module_settings_remove), enabled = !busy && SystemModuleHost.downloadsEnabled && (installed != null || status.selectionError || status.runtime == ModuleRuntimeState.FAILED),
             onClick = {
                 action { module ->
                     SystemModuleHost.remove(module)

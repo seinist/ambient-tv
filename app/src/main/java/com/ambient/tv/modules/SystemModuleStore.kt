@@ -284,7 +284,7 @@ internal class SystemModuleStore(
         }
     }
 
-    private fun <T> locked(module: SystemModule, action: (File) -> T): T = synchronized(processLock) {
+    private fun <T> locked(module: SystemModule, action: (File) -> T): T = synchronized(processLocks.getValue(module)) {
         val directory = File(root, module.id)
         if (!root.mkdirs() && !Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS))
             throw IOException("Cannot open private module root")
@@ -305,6 +305,6 @@ internal class SystemModuleStore(
 
     companion object {
         // FileChannel locks are process-wide; avoid overlapping JVM locks.
-        private val processLock = Any()
+        private val processLocks = SystemModule.entries.associateWith { Any() }
     }
 }

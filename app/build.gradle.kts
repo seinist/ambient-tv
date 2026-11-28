@@ -523,6 +523,29 @@ android {
         buildConfigField("String", "MPV_ANDROID_REF", quotedBuildConfigString(externalVersion("MPV_ANDROID_REF")))
         buildConfigField("String", "PROJECTM_VERSION", quotedBuildConfigString(externalVersion("PROJECTM_REF")))
         buildConfigField("String", "SPOTIFY_RUSTY_VERSION", quotedBuildConfigString(externalVersion("SPOTIFY_RUSTY_REF")))
+        buildConfigField("String", "MPV_MODULE_BINDING_SHA256", quotedBuildConfigString(
+            MessageDigest.getInstance("SHA-256").apply {
+                update(rootProject.file("app/src/main/java/com/ambient/tv/ui/player/backend/MpvNativeBridge.kt").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientmpv/ambientmpv.c").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientsvp/include/ambientsvp.h").readBytes()); update(0.toByte())
+            }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        ))
+        buildConfigField("String", "PROJECTM_MODULE_BINDING_SHA256", quotedBuildConfigString(
+            MessageDigest.getInstance("SHA-256").apply {
+                update(rootProject.file("app/src/main/java/com/ambient/tv/ui/common/projectm/ProjectMNativeBridge.kt").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientprojectm/ambientprojectm.cpp").readBytes()); update(0.toByte())
+                update(rootProject.file("native/ambientprojectm/native_audio_tap.h").readBytes()); update(0.toByte())
+            }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        ))
+        buildConfigField("String", "SPOTIFY_MODULE_BINDING_SHA256", quotedBuildConfigString(
+            MessageDigest.getInstance("SHA-256").apply {
+                update(rootProject.file("app/src/main/java/dev/rusty/app/NativeBridge.kt").readBytes()); update(0.toByte())
+                update(rootProject.file("app/src/main/java/dev/rusty/app/SpotifyService.kt").readBytes()); update(0.toByte())
+                update(rootProject.file("app/src/main/java/dev/rusty/app/audio/PcmOutput.kt").readBytes()); update(0.toByte())
+                update(rootProject.file("scripts/patches/rusty-token-login.patch").readBytes()); update(0.toByte())
+            }.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+        ))
         buildConfigField("String", "SVP_MODULE_BINDING_SHA256", quotedBuildConfigString(
             MessageDigest.getInstance("SHA-256").digest(rootProject.file("native/ambientsvp/include/ambientsvp.h").readBytes())
                 .joinToString("") { "%02x".format(it.toInt() and 255) }

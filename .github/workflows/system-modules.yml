@@ -190,6 +190,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Enforce productive native source correspondence
+        run: |
+          set -euo pipefail
+          # Legacy SmartTube J2V8 provenance is explicitly unverified. Keep candidate
+          # builds available, but never sign or publish them until a reviewed source-built
+          # runtime is integrated and its Android compatibility is established.
+          if [[ "$MODULE" == smarttube ]]; then
+            echo 'SmartTube publication blocked: J2V8 source correspondence and runtime validation incomplete.' >&2
+            exit 1
+          fi
       - name: Verify candidate run origin
         run: |
           set -euo pipefail

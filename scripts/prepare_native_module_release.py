@@ -86,7 +86,7 @@ def verify_payload(archive, module, entry):
     elif module in {"monogram", "smarttube"} or native != roots:
         raise ValueError("Unexpected native payload or missing adapter DEX")
 
-    if (dex or module in {"vlc", "svp", "shaders", "libretrodroid", "moonlight"}) and not re.fullmatch(
+    if (dex or module in {"vlc", "svp", "shaders", "libretrodroid", "moonlight", "mpv", "projectm", "spotify"}) and not re.fullmatch(
             r"[a-f0-9]{64}", entry.get("hostBindingSha256") or ""):
         raise ValueError("Missing exact host ABI fingerprint")
     visited = set()
