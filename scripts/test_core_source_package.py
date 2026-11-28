@@ -24,6 +24,7 @@ class SourcePackageTests(unittest.TestCase):
                 self.assertIn("src/core.c", archive.getnames())
                 self.assertNotIn("src/core.o", archive.getnames())
                 self.assertIn("recipe/.github/workflows/cores.yml", archive.getnames())
+                self.assertIn("recipe/source-inventory.json", archive.getnames())
             data = json.loads(report.read_text())
             self.assertEqual(data["source_sha256"], digest(output))
             self.assertEqual(data["source_size"], output.stat().st_size)

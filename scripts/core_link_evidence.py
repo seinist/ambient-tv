@@ -135,6 +135,11 @@ def target_commands(log, cwd, root, library, required_sources=()):
             unresolved.add(str(path.relative_to(root)))
     if not selected:
         raise ValueError(f"No auditable compiled objects for {library.name}")
+    linked_sources = set()
+    for obj in visited & objects.keys():
+        for dep in source_dependencies(objects[obj], object_dirs[obj]):
+            if dep.is_relative_to(root):
+                linked_sources.add(str(dep.relative_to(root)))
     required = {str(relative): (root / "src" / relative).resolve()
                 for relative in required_sources}
     evidence = {relative: False for relative in required}
@@ -152,6 +157,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
         "patched_source_evidence": evidence,
         "linked_output": str(target),
         "linked_compile_commands": len(selected),
+        "linked_source_files": sorted(linked_sources),
         "linked_archives": len(visited & archives.keys()),
         "unresolved_local_inputs": sorted(unresolved),
         "unrelated_compile_commands": len(objects) - len(selected),

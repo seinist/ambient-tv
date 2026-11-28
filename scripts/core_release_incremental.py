@@ -199,6 +199,7 @@ def gh(*args):
 def signed_history(repo, profile, desired, root=ROOT):
     pages = json.loads(gh("api", "--paginate", "--slurp",
                           f"repos/{repo}/releases?per_page=100"))
+    all_releases = {r["tag_name"]: r for page in pages for r in page if not r["draft"]}
     releases = [r for page in pages for r in page if not r["draft"] and
                 ((profile == "baseline" and not r["prerelease"] and r["tag_name"].startswith("cores-"))
                  or (profile != "baseline" and r["prerelease"] and
@@ -238,13 +239,18 @@ def signed_history(repo, profile, desired, root=ROOT):
             if (e.get("asset") != expected or not HEX.fullmatch(e.get("sha256", ""))
                     or not isinstance(e.get("size"), int) or e["size"] <= 0):
                 raise ValueError(f"{tag}: invalid signed asset")
-            source_name = f"{k[1]}--{k[0]}-source.tar.gz"
-            source = assets.get(source_name)
+            source_name = e.get("source_asset", "")
+            source_tag = e.get("source_tag", tag)
+            source_release = all_releases.get(source_tag, {})
+            source = next((a for a in source_release.get("assets",[]) if a["name"] == source_name), None)
             # Legacy binary-only releases must be rebuilt once; never downgrade.
-            source_ok = (source and e.get("source_asset") == source_name and
-                         HEX.fullmatch(e.get("source_sha256", "")) and
+            source_ok = (source and HEX.fullmatch(e.get("source_sha256", "")) and
+                         source_name in {f"{k[1]}--{k[0]}-source.tar.gz", f"source-{e.get('source_sha256')}.tar.gz"} and
+                         (not source.get("digest") or source["digest"] == "sha256:"+e["source_sha256"]) and
                          type(e.get("source_size")) is int and e["source_size"] > 0 and
                          source["size"] == e["source_size"])
+            if source_ok:
+                e = dict(e, source_tag=source_tag)
             device_ok = profile == "baseline" or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
             records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
@@ -352,6 +358,8 @@ def stage_reuse(repo, reuse, destination):
     destination.mkdir(parents=True, exist_ok=True)
     entries = []
     groups = {}
+    source_releases = {}
+    checked_sources = set()
     for record in reuse:
         entry = record["entry"]
         name = entry["asset"]
@@ -359,7 +367,7 @@ def stage_reuse(repo, reuse, destination):
             raise ValueError("Invalid reuse asset")
         groups.setdefault(record["tag"], []).append(entry)
     for tag, group in groups.items():
-        patterns = [arg for entry in group for name in (entry["asset"], entry.get("source_asset")) if name for arg in ("--pattern", name)]
+        patterns = [arg for entry in group for arg in ("--pattern", entry["asset"])]
         gh("release", "download", tag, "--repo", repo, "--dir", str(destination), *patterns)
         for entry in group:
             name = entry["asset"]
@@ -369,14 +377,35 @@ def stage_reuse(repo, reuse, destination):
             if actual != entry["sha256"] or target.stat().st_size != entry["size"]:
                 raise ValueError(f"Reused asset failed signature-bound hash/size: {name}")
             if "source_asset" in entry:
-                source_name = f"{entry['abi']}--{entry['core']}-source.tar.gz"
-                if entry["source_asset"] != source_name:
+                source_name = entry["source_asset"]
+                source_tag = entry.get("source_tag",tag)
+                if not HEX.fullmatch(entry.get("source_sha256","")) or source_name not in {
+                        f"{entry['abi']}--{entry['core']}-source.tar.gz",f"source-{entry['source_sha256']}.tar.gz"}:
                     raise ValueError("Invalid source reuse asset")
-                source = destination / source_name
-                with source.open("rb") as stream:
-                    actual = hashlib.file_digest(stream, "sha256").hexdigest()
-                if actual != entry["source_sha256"] or source.stat().st_size != entry["source_size"]:
-                    raise ValueError("Reused source package failed signature-bound hash/size")
+                identity = (source_tag,source_name,entry["source_sha256"],entry["source_size"])
+                if identity not in checked_sources:
+                    if source_tag not in source_releases:
+                        source_releases[source_tag] = json.loads(gh("api",f"repos/{repo}/releases/tags/{source_tag}"))
+                    release = source_releases[source_tag]
+                    assets = [a for a in release["assets"] if a["name"]==source_name]
+                    if release["draft"] or len(assets)!=1 or assets[0]["size"]!=entry["source_size"]:
+                        raise ValueError("Reused source package is unavailable")
+                    expected = "sha256:"+entry["source_sha256"]
+                    if assets[0].get("digest"):
+                        if assets[0]["digest"]!=expected:
+                            raise ValueError("Reused source package digest mismatch")
+                    else:
+                        # Old GitHub assets may lack a server digest. Verify once
+                        # in a temporary directory, never re-upload or retain it.
+                        with tempfile.TemporaryDirectory() as temp:
+                            gh("release","download",source_tag,"--repo",repo,"--dir",temp,"--pattern",source_name)
+                            source = Path(temp)/source_name
+                            with source.open("rb") as stream:
+                                actual = hashlib.file_digest(stream,"sha256").hexdigest()
+                            if actual != entry["source_sha256"] or source.stat().st_size!=entry["source_size"]:
+                                raise ValueError("Reused source package hash mismatch")
+                    checked_sources.add(identity)
+                entry = dict(entry,source_tag=source_tag)
             entries.append(entry)
     return entries
 
