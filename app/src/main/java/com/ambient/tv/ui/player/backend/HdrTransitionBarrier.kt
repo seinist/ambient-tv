@@ -21,7 +21,10 @@ internal class HdrTransitionBarrier(
             dispatch {
                 if (retiring === job) {
                     retiring = null
-                    val work = actions.values.toList()
+                    // An explicit seek wins over a previously queued decoder
+                    // reopen. Reapply the target after configuration/attach.
+                    val seek = actions.remove("seek")
+                    val work = actions.values.toList() + listOfNotNull(seek)
                     actions.clear()
                     if (canRun()) {
                         if (work.isEmpty()) onIdle()

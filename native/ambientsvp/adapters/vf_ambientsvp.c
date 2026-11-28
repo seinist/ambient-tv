@@ -322,6 +322,7 @@ static void process(struct mp_filter *f) {
             mp_filter_internal_mark_progress(f); return;
         }
         svp_vk_scene_abort(p->vk);
+        if(p->opts->hdr_pass)svp_vk_scene_signal_abort(p->opts->hdr_cache);
         p->vk_disabled = true;
         MP_WARN(f, "SVP native Vulkan path unavailable; using existing transfer/passthrough\n");
     }

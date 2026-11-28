@@ -437,6 +437,7 @@ internal class MpvPlaybackEngine(
     }
     private var hdrSceneJob: Job? = null
     private var filterRetirementFailed = false
+    private var pendingHdrSeekPositionMs: Long? = null
     private val hdrTransitions = HdrTransitionBarrier(
         dispatch = { work -> workerHandler.post { work() } },
         canRun = { !nativeCommandsBlocked() && !filterRetirementFailed && !retiringNative },
@@ -446,6 +447,7 @@ internal class MpvPlaybackEngine(
         if (hdrSceneSession == null && hdrSceneJob?.isCompleted == false) cancelHdrScenePass()
         return hdrTransitions.defer(key,action)
     }
+    internal fun deferSurfaceAttach(action: () -> Unit): Boolean = deferHdrTransition("surface-attach",action)
     private fun failFilterRetirement() {
         // Keep the native filter map intact. Block new media/seek/play until
         // this owner is destroyed by the ordinary renderer error/stop path.
@@ -799,7 +801,7 @@ internal class MpvPlaybackEngine(
     }
 
     fun attachSurface(surface: Surface, width: Int = 0, height: Int = 0) {
-        if (audioOnly || nativeCommandsBlocked() || conversionOutputUnsafe || !surface.isValid) return
+        if (audioOnly || nativeCommandsBlocked() || filterRetirementFailed || conversionOutputUnsafe || !surface.isValid) return
         if (attachedSurface === surface) return
         detachSurface()
         if (sdrToHdr.rollbackFailed) {
@@ -991,7 +993,7 @@ internal class MpvPlaybackEngine(
     fun seekBy(deltaMs: Long) {
         if (nativeCommandsBlocked() || filterRetirementFailed) return
         if (hdrSceneSession != null || hdrSceneJob?.isCompleted == false || hdrTransitions.waiting) {
-            seekTo((positionMs()+deltaMs).coerceAtLeast(0L))
+            seekTo(((pendingHdrSeekPositionMs ?: positionMs())+deltaMs).coerceAtLeast(0L))
             return
         }
         cancelHdrSceneForSeek()
@@ -1006,7 +1008,15 @@ internal class MpvPlaybackEngine(
 
     override fun seekTo(positionMs: Long) {
         if (nativeCommandsBlocked() || filterRetirementFailed) return
-        if (deferHdrTransition("seek") { seekTo(positionMs) }) return
+        if (deferHdrTransition("seek") {
+                val target = pendingHdrSeekPositionMs ?: positionMs
+                pendingHdrSeekPositionMs = null
+                seekTo(target)
+            }) {
+            pendingHdrSeekPositionMs = positionMs
+            return
+        }
+        pendingHdrSeekPositionMs = null
         val wasScene = hdrSceneSession != null
         cancelHdrSceneForSeek()
         if (filterRetirementFailed) return
@@ -2089,7 +2099,7 @@ internal class MpvPlaybackEngine(
     }
 
     private fun refreshImageSource() {
-        if (released) return
+        if (released || hdrTransitions.waiting || filterRetirementFailed) return
         val transfer = if (fileReady) currentMpvTransfer() else null
         val sourceGamma = if (fileReady) currentMpvSourceTransfer() else null
         val hdr = isMpvHdrTransfer(sourceGamma)

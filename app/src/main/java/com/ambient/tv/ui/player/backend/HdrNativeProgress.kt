@@ -45,7 +45,7 @@ internal class HdrNativeProgress(
     }
     /** Refresh before an ordered teardown even if the earlier call exceeded
      * its deadline but eventually returned. Never claim the timeout recovered. */
-    @Synchronized fun cleanupStarted() { last=nanoTime() }
+    @Synchronized fun cleanupStarted() { checkDeadline();last=nanoTime() }
     @Synchronized fun finish() {
         checkDeadline()
         finished=true

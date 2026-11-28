@@ -501,9 +501,16 @@ class MpvPlaybackController(
                     }
                     ownedSurface = copy
                     transferred = true
-                    surfaceGate.attaching()
-                    player.attachSurface(copy, width, height)
-                    sample()
+                    fun attachOwnedSurface() {
+                        if (generation != surfaceGeneration || released || !copy.isValid || ownedSurface !== copy) return
+                        surfaceGate.attaching()
+                        player.attachSurface(copy, width, height)
+                        sample()
+                    }
+                    // The mailbox already retired the prior window. Do not
+                    // bind a new decoder until cancelled HDR analysis settles.
+                    // The generation check also rejects a destroyed window.
+                    if (!player.deferSurfaceAttach(::attachOwnedSurface)) attachOwnedSurface()
                 } finally {
                     if (!transferred) copy.release()
                 }

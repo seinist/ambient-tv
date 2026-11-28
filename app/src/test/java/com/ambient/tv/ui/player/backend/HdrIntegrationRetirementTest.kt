@@ -40,7 +40,7 @@ class HdrIntegrationRetirementTest {
         job.join()
         assertTrue(barrier.waiting)
         dispatch.single().invoke()
-        assertEquals(listOf("latest","reopen"),actions)
+        assertEquals(listOf("reopen","latest"),actions)
         assertFalse(barrier.waiting)
     }
 
@@ -65,6 +65,16 @@ class HdrIntegrationRetirementTest {
         assertTrue(snapshot.blocked)
         assertThrows(NativeOutputReleaseUncertain::class.java){watchdog.finish()}
         assertTrue(gate.snapshot().blocked)
+    }
+
+    @Test fun enteringCleanupCannotEraseExpiredDeadline() {
+        val gate=AudioOutputReleaseGate()
+        var now=0L
+        val watchdog=HdrNativeProgress("test",100L,gate){now}
+        now=TimeUnit.MILLISECONDS.toNanos(101)
+        watchdog.cleanupStarted()
+        assertTrue(gate.snapshot().blocked)
+        assertThrows(NativeOutputReleaseUncertain::class.java){watchdog.finish()}
     }
 
     @Test fun healthyProgressSettlesOnlyAtFinish() {

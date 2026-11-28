@@ -1171,6 +1171,12 @@ class VlcPlaybackController(
         }
         if (pendingAttachView === view) return
         pendingAttachView = view
+        if (deferHdrTransition("surface-attach") {
+                if (pendingAttachView === view && !released) {
+                    pendingAttachView = null
+                    if (view.holder.surface?.isValid == true) attach(view)
+                }
+            }) return
         if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
         if (hdrOutput.deferUntilStopped(replacementView = view) {
                 if (pendingAttachView === view && !released) {
@@ -2157,7 +2163,7 @@ class VlcPlaybackController(
         // Key handlers can still fire between Stop and the next recomposition; a released
         // libVLC MediaPlayer throws IllegalStateException on every native call.
         if (released || restartStopFailed || nativeAudioReleases.hasUncertainOwnership()) return
-        val restarting = vulkanFallbackPosted || restartStop != null || dvRetirementPending
+        val restarting = vulkanFallbackPosted || restartStop != null || dvRetirementPending || hdrTransitions.waiting
         val length = (if (restarting) restartDurationMs else player.length).takeIf { it > 0L } ?: Long.MAX_VALUE
         val position = if (restarting) pendingRestorePositionMs ?: lastPlaybackTimeMs else confirmedPlaybackTimeMs()
         seekTo((position + deltaMs).coerceIn(0L, length))
@@ -2172,7 +2178,10 @@ class VlcPlaybackController(
             return
         }
         if (imageOptions.svp.hdrTwoPass) hdrSceneAttempted = true
-        if (deferHdrTransition("seek") { seekTo(positionMs) }) return
+        if (deferHdrTransition("seek") { seekTo(pendingRestorePositionMs ?: positionMs) }) {
+            pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
+            return
+        }
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         val duration = player.length
         val length = duration.takeIf { it > 0L } ?: Long.MAX_VALUE
@@ -2324,7 +2333,7 @@ class VlcPlaybackController(
         // A newly created engine has no Media yet; prepare() consumes this intent.
         if (prepared && !openingOrRestarting && !vulkanFallbackPosted &&
             restartStop == null && !dvRetirementPending && !restartStopFailed) {
-            if (hdrSceneHold.allowsPlayback(playWhenReady)) player.play()
+            if (!hdrTransitions.waiting && hdrSceneHold.allowsPlayback(playWhenReady)) player.play()
             else if (pendingRestorePositionMs == null) player.pause()
         }
     }
