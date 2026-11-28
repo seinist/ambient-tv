@@ -60,9 +60,10 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
             print(f"  MANUAL: {name} remains at {core['commit']}: JIT preflight failed for {revision} ({error}).")
             return False
         return True
-    # Build-system recipes are independent of source-level hotpath patches.
-    recipe_cores = {"mupen64plus_next_gles3", "snes9x2010", "panda3ds", "swanstation"}
-    if name not in SUPPORTED and name not in recipe_cores:
+    # A build-system-only patch also needs preflight, even when no
+    # source-level hotpath is registered for the core.
+    build_recipes = {"mupen64plus_next_gles3", "snes9x2010", "swanstation"}
+    if name not in SUPPORTED and name not in build_recipes:
         return True
     if name not in SUPPORTED:
         files = set()
@@ -84,7 +85,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c"})
     elif name == "snes9x2010":
         files.update({"jni/Android.mk", "build/Makefile.common"})
-    elif name in {"panda3ds", "swanstation"}:
+    elif name == "swanstation":
         files.add("CMakeLists.txt")
     upstream = github_repo(core["repo"])
     try:
@@ -99,7 +100,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                 prepare_hotpaths(root, name)
             if name in {"mupen64plus_next_gles3", "snes9x2010"}:
                 prepare_ndk(root / core["jni"], name, "optimized")
-            elif name in {"panda3ds", "swanstation"}:
+            elif name == "swanstation":
                 prepare_cmake(root, name, "optimized")
     except (OSError, ValueError) as error:
         print(f"  MANUAL: {name} remains at {core['commit']}: candidate {revision} source preflight failed ({error}).")
