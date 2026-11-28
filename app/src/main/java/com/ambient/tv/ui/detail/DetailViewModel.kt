@@ -152,7 +152,7 @@ class DetailViewModel @Inject constructor(
     )
 
     private fun connectionVerified(): Boolean = connectionPolicy.isVerified(
-        playbackAvailability.mediaScope(ratingKey), playbackAvailability.isMediaVerified(ratingKey),
+        playbackAvailability.mediaScope(ratingKey), playbackAvailability.isDetailVerified(ratingKey),
     )
 
     private fun canUseDetails(): Boolean = (_uiState.value as? DetailUiState.Loaded)?.let {
@@ -171,23 +171,26 @@ class DetailViewModel @Inject constructor(
         loadJob?.cancel()
         reloadJob?.cancel()
         val attempt = ++connectionAttempt
+        val identity = playbackAvailability.mediaIdentity(ratingKey)
+        val startedScope = playbackAvailability.mediaScope(ratingKey)
         _connectionRetrying.value = true
         updateLoaded { it.copy(connectionChecking = true) }
         connectionJob = viewModelScope.launch {
             try {
                 val access = playbackAvailability.retryMedia(ratingKey)
                 currentCoroutineContext().ensureActive()
+                if (attempt != connectionAttempt || identity != playbackAvailability.mediaIdentity(ratingKey)) return@launch
                 if (access.allowed) load(automatic = false)
                 else {
                     connectionPolicy.failed()
-                    playbackAvailability.invalidateDetail(ratingKey, playbackAvailability.mediaScope(ratingKey))
+                    playbackAvailability.invalidateDetail(ratingKey, startedScope)
                     updateLoaded { it.copy(connectionVerified = false, offline = true, themeMusic = null, metadataRefreshing = false) }
                 }
             } finally {
                 if (attempt == connectionAttempt) {
                     _connectionRetrying.value = false
                     // load() owns the spinner after reconnect, until fresh details arrive.
-                    if (loadJob?.isActive != true) updateLoaded { it.copy(connectionChecking = false) }
+                    if (loadJob?.isActive != true) updateLoaded { it.copy(connectionChecking = false, metadataRefreshing = false) }
                 }
             }
         }
