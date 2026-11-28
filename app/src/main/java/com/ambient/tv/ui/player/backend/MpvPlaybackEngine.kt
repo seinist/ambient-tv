@@ -2579,6 +2579,7 @@ internal class MpvPlaybackEngine(
             inChain = inChain,
             runtimeReason = runtime,
             backend = backend,
+            transport = if (backend != 0) getPropertyString("vf-metadata/plex-svp/transport") else null,
         )
     }
     fun svpStatus(): String? = formatSvpStatus(svpState())
