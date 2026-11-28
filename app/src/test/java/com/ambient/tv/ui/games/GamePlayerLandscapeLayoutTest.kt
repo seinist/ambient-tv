@@ -3,6 +3,8 @@ package com.ambient.tv.ui.games
 import androidx.compose.ui.geometry.Rect
 import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.TouchControlStyle
+import com.ambient.tv.ui.settings.supportedConsoleArtworkIds
+import com.ambient.tv.ui.settings.consoleArtworkVariants
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -27,7 +29,8 @@ class GamePlayerLandscapeLayoutTest {
                 assertEquals(aspect, plan.surface.width / plan.surface.height, .0001f)
                 assertEquals(480f, plan.surface.center.x, .001f)
                 assertEquals(200f, plan.surface.center.y, .001f)
-                assertEquals(400f, plan.surface.height, .001f)
+                assertTrue(plan.surface.height <= 400f + .001f)
+                if (aspect <= 3f / 2f) assertEquals(400f, plan.surface.height, .001f)
                 assertFalse(plan.menu.overlaps(plan.surface))
             }
         }
@@ -75,17 +78,50 @@ class GamePlayerLandscapeLayoutTest {
         val integer = gamePlayerLandscapeLayout(GameTouchMode.DPAD, 800f, 360f, 4f / 3f,
             true, presentation = presentation, fitSurface = false)
         assertEquals(360f, integer.surface.height, .001f)
-        assertTrue(integer.surface.width >= 640f)
-        assertTrue(fitted.surface.width < 640f)
-        // A 640×224 SNES frame still has room for one native whole-pixel scale, even though
-        // the chosen display aspect is 4:3. The UI must not narrow that fit to 480 pixels.
-        assertEquals(1, minOf(integer.surface.width / 640f, integer.surface.height / 224f).toInt())
+        // The entire integer-scaling area must also exclude touch receivers, even when
+        // that means a wide source frame has to fall back to fractional scaling.
+        assertTrue(integer.surface.width >= fitted.surface.width)
+        assertTrue(integer.surface.width < 640f)
+        assertEquals(1, minOf(integer.surface.width / 320f, integer.surface.height / 224f).toInt())
+        assertNoViewportOverlap(integer, "integer SNES")
         assertFalse(integer.menu.overlaps(integer.surface))
+    }
+
+    @Test fun allRegisteredConsoleVariantsReserveEveryTouchReceiverInBothScalingModes() {
+        val presentations = listOf(GameTouchPresentation.Generic) +
+            supportedConsoleArtworkIds.sorted().flatMap { system ->
+                (listOf("") + consoleArtworkVariants(system).map { it.first }).distinct()
+                    .map { gameTouchPresentation(system, it) }
+            }
+        for (presentation in presentations) for (mode in GameTouchMode.entries) {
+            for ((width, height) in listOf(568f to 212f, 640f to 280f, 800f to 360f, 960f to 480f)) {
+                for (scale in listOf(100, 140)) for (position in listOf(0, 100)) {
+                    for (fit in listOf(false, true)) {
+                        val plan = gamePlayerLandscapeLayout(mode, width, height, 16f / 9f, true,
+                            TouchControlStyle(scalePercent = scale, landscapePosition = position),
+                            presentation, fitSurface = fit)
+                        val label = "${presentation.labels} $mode $width x $height $scale $position $fit"
+                        assertNoViewportOverlap(plan, label)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun assertNoViewportOverlap(plan: GamePlayerLandscapeLayout, label: String) {
+        assertTrue("$label has no picture", plan.surface.width > 0f && plan.surface.height > 0f)
+        val pad = plan.controls
+        val receivers = listOfNotNull(pad.dpad, pad.leftStick, pad.rightStick, pad.faceButtonsBounds) +
+            pad.buttons.values + listOf(plan.menu, plan.showTouch)
+        receivers.forEach {
+            assertFalse("$label touch receiver $it overlaps viewport ${plan.surface}", it.overlaps(plan.surface))
+        }
     }
 
     private fun assertUsable(plan: GamePlayerLandscapeLayout, width: Float, height: Float, label: String) {
         assertTrue("$label has no picture", plan.surface.width > 0f && plan.surface.height > 0f)
         assertTrue("$label picture is clipped", inside(plan.surface, width, height))
+        assertNoViewportOverlap(plan, label)
         val pad = plan.controls
         val utilities = pad.buttons.filterKeys { it !in pad.faces }.values + plan.menu
         utilities.forEach { assertFalse("$label utility $it covers the picture", it.overlaps(plan.surface)) }
