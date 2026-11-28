@@ -3,6 +3,7 @@ package com.ambient.tv.ui.player.backend
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -53,6 +54,30 @@ class HdrAnalysisOwnershipTest {
         assertTrue(next.isDone)
         assertFalse(next.blocked)
         scope.cancel()
+    }
+
+    @Test fun controlScopeCompletionWaitsForCancelledAnalysisFinally() = runBlocking {
+        val gate = AudioOutputReleaseGate()
+        val parent = SupervisorJob()
+        val scope = CoroutineScope(coroutineContext + parent)
+        val entered = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        val retired = CompletableDeferred<Unit>()
+        scope.launchHdrAnalysis(gate) {
+            entered.complete(Unit)
+            try { CompletableDeferred<Unit>().await() }
+            finally { withContext(NonCancellable) { finish.await() } }
+        }
+        entered.await()
+        val next = gate.snapshot()
+        scope.coroutineContext[Job]!!.invokeOnCompletion { retired.complete(Unit) }
+        scope.cancel()
+        yield()
+        assertFalse(retired.isCompleted)
+        assertFalse(next.isDone)
+        finish.complete(Unit)
+        retired.await()
+        assertTrue(next.isDone)
     }
 
     @Test fun uncertaintyOfLateChildPropagatesToEarlierSnapshot() = runBlocking {

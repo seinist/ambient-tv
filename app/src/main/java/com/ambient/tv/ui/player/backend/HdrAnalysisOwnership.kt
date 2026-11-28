@@ -12,7 +12,15 @@ internal fun CoroutineScope.launchHdrAnalysis(
     block: suspend CoroutineScope.() -> Unit,
 ): Job {
     val lease = gate.beginRelease()
-    val job = try { launch(block = block) }
+    val job = try { launch {
+        try { block() }
+        catch (failure: NativeOutputReleaseUncertain) {
+            // Terminal ownership failure is reported through the gate and
+            // renderer status, not as an uncaught SupervisorJob exception.
+            lease.completeExceptionally(failure)
+            timber.log.Timber.e(failure, "HDR analysis ownership quarantined")
+        }
+    } }
     catch (failure: Throwable) {
         lease.completeExceptionally(NativeOutputReleaseUncertain(failure))
         throw failure

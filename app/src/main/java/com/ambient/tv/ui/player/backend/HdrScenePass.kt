@@ -108,6 +108,7 @@ internal object HdrScenePlanner {
             val conn = java.net.URL(url).openConnection() as? java.net.HttpURLConnection ?: return null
             val cancellation = hdrCancellationRegistration { disconnectHdrHttp(conn) }
             try {
+                currentCoroutineContext().ensureActive()
                 conn.instanceFollowRedirects = false // never forward credentials to a different origin
                 conn.connectTimeout = 15_000;conn.readTimeout = 15_000
                 conn.requestMethod = "GET"

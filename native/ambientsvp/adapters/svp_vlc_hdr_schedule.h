@@ -6,6 +6,7 @@
 #define AMBIENTSVP_VLC_HDR_SCHEDULE_H
 #include "svp_vlc_hdr_pair.h"
 #include "../video_output/android/utils.h"
+#include "../codec/omxil/dovi_fel_api.h"
 #include <stdatomic.h>
 typedef struct {
     SvpApi api;
@@ -21,7 +22,7 @@ static inline uint64_t svp_hdr_new_id(void){return atomic_fetch_add(&svp_hdr_nex
 static void svp_hdr_flush(filter_t *f)
 {
     SvpHdrSchedule *s=f->p_sys;
-    ambient_svp_scene_config_abort(s->scene);
+    if(s->scene&&!atomic_load(&s->scene->ended))ambient_svp_scene_config_abort(s->scene);
     if(s->previous)picture_Release(s->previous);
     if(s->older)picture_Release(s->older);
     if(s->lookahead)picture_Release(s->lookahead);
@@ -70,10 +71,29 @@ static picture_t *svp_hdr_fallback(SvpHdrSchedule *s,picture_t *pic)
     s->previous_id=s->older_id=s->lookahead_id=0;
     return head;
 }
+static bool svp_hdr_fel_compatible(picture_t *old,picture_t *next)
+{
+    const vlc_fourcc_t id=VLC_FOURCC('a','F','E','L');
+    struct vlc_ancillary *aa=picture_GetAncillary(old,id),*bb=picture_GetAncillary(next,id);
+    if(!aa||!bb)return false;
+    const struct ambient_fel_picture *a=vlc_ancillary_GetData(aa),*b=vlc_ancillary_GetData(bb);
+    if(!a||!b)return false;
+    // RPU coefficients and the residual sample values may legitimately
+    // change each frame; compare the decoded EL interpretation contract.
+    return a->width==b->width&&a->height==b->height&&
+        a->coded_width==b->coded_width&&a->coded_height==b->coded_height&&
+        a->crop_x==b->crop_x&&a->crop_y==b->crop_y&&
+        a->chroma_x==b->chroma_x&&a->chroma_y==b->chroma_y&&
+        a->rpu.bl_bit_depth==b->rpu.bl_bit_depth&&a->rpu.el_bit_depth==b->rpu.el_bit_depth&&
+        a->rpu.vdr_bit_depth==b->rpu.vdr_bit_depth&&a->rpu.full_range==b->rpu.full_range&&
+        a->rpu.residual_present==b->rpu.residual_present&&
+        a->rpu.bl_spatial_resampling==b->rpu.bl_spatial_resampling&&
+        a->rpu.el_spatial_resampling==b->rpu.el_spatial_resampling;
+}
 static bool svp_hdr_compatible(picture_t *old,picture_t *next)
 {
     const video_format_t *a=&old->format,*b=&next->format;
-    return a->transfer==b->transfer&&a->primaries==b->primaries&&a->space==b->space&&
+    return (a->dovi.profile!=7||svp_hdr_fel_compatible(old,next))&&a->transfer==b->transfer&&a->primaries==b->primaries&&a->space==b->space&&
         a->color_range==b->color_range&&a->dovi.profile==b->dovi.profile&&
         a->dovi.rpu_present==b->dovi.rpu_present&&a->dovi.el_present==b->dovi.el_present&&
         a->i_chroma==b->i_chroma&&a->orientation==b->orientation&&a->projection_mode==b->projection_mode&&

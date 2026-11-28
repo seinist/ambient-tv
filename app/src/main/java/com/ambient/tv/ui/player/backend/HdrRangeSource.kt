@@ -176,6 +176,7 @@ internal class HdrRangeSource private constructor(
                 val length:Long
                 val probeCancellation = hdrCancellationRegistration { disconnectHdrHttp(c) }
                 try {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     if(c.responseCode!=206||!identity(c)||c.contentLengthLong!=1L)return null
                     tag=c.getHeaderField("ETag")?.takeIf(::strongTag)?:return null
                     val range=c.getHeaderField("Content-Range")
@@ -199,6 +200,7 @@ internal class HdrRangeSource private constructor(
                 result=opened
                 val verifyCancellation = hdrCancellationRegistration { opened.cancelReads() }
                 try {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 opened.attach(context)
                 // Verify that native same-process file opening works on this
                 // device before advertising the descriptor to either player.
