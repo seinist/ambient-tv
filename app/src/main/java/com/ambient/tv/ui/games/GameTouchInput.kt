@@ -219,3 +219,38 @@ private fun stickAxes(position: Offset, bounds: Rect, deadzone: Float = .12f): O
     val strength = (distance.coerceAtMost(1f) - deadzone) / (1f - deadzone)
     return Offset(x / distance * strength, y / distance * strength)
 }
+
+/**
+ * N64 visual slots are projected onto the real input contract before sending local or remote
+ * input. Both pinned N64 cores use B/Y for A/B. Standard mode uses the right analog axes for
+ * C directions; independent mode uses X/A/L/R and moves the shoulder buttons to Select/R2.
+ */
+internal fun n64IndependentTouchMapping(actions: Map<RetroPadButton, String>): Boolean =
+    actions.values.any { it.equals("C-Left", ignoreCase = true) } &&
+        actions.values.any { it.equals("L Shoulder", ignoreCase = true) }
+
+internal fun gameTouchOutputState(
+    state: GameTouchInputState,
+    presentation: GameTouchPresentation,
+    independentN64: Boolean,
+): GameTouchInputState {
+    if (!presentation.n64) return state
+    val slots = setOf(RetroPadButton.X, RetroPadButton.A, RetroPadButton.L3, RetroPadButton.R3)
+    fun held(button: RetroPadButton) = if (button in state.buttons) 1f else 0f
+    // The pinned N64 cores use the native BUTTONS bit layout; the X axis is conventional.
+    val x = held(RetroPadButton.R3) - held(RetroPadButton.L3)
+    val y = held(RetroPadButton.A) - held(RetroPadButton.X)
+    val horizontal = RetroPadButton.L3 in state.buttons || RetroPadButton.R3 in state.buttons
+    val vertical = RetroPadButton.X in state.buttons || RetroPadButton.A in state.buttons
+    return state.copy(
+        buttons = (state.buttons - slots).mapTo(linkedSetOf()) { button ->
+            if (!independentN64) button else when (button) {
+                RetroPadButton.L -> RetroPadButton.SELECT
+                RetroPadButton.R -> RetroPadButton.R2
+                else -> button
+            }
+        },
+        rightStick = Offset(if (horizontal) x else state.rightStick.x,
+            if (vertical) y else state.rightStick.y),
+    )
+}
