@@ -112,6 +112,7 @@ jobs:
           ./gradlew :j2v8:assembleDebugAndroidTest -PAPK_ABI=x86_64 \
             -PJ2V8_SOURCE_TEST_DIR="$RUNNER_TEMP/j2v8-test-jni"
       - name: Run real Android JNI and JavaScript tests
+        timeout-minutes: 15
         run: |
           set -euo pipefail
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
@@ -140,10 +141,32 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd j2v8-test -port 5554 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/j2v8-emulator.log" 2>&1 &
           emulator_pid=$!
           cleanup() {
-            "$adb" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
-            kill "$emulator_pid" 2>/dev/null || true
-            wait "$emulator_pid" 2>/dev/null || true
+            local status=$?
+            trap - EXIT
+            echo "Stopping J2V8 test emulator (test status: $status)"
+            # The emulator console may stop responding after instrumentation.
+            timeout --kill-after=2s 10s "$adb" -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1 || true
+            kill -TERM "$emulator_pid" 2>/dev/null || true
+            for ((i=0; i<10; i++)); do
+              kill -0 "$emulator_pid" 2>/dev/null || break
+              sleep 1
+            done
+            if kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "::warning::Emulator did not exit after SIGTERM; sending SIGKILL"
+              kill -KILL "$emulator_pid" 2>/dev/null || true
+              for ((i=0; i<5; i++)); do
+                kill -0 "$emulator_pid" 2>/dev/null || break
+                sleep 1
+              done
+            fi
+            if kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "::error::Emulator process still alive after SIGKILL"
+              if [[ "$status" == 0 ]]; then status=1; fi
+            else
+              wait "$emulator_pid" 2>/dev/null || true
+            fi
             tail -80 "$RUNNER_TEMP/j2v8-emulator.log" || true
+            exit "$status"
           }
           trap cleanup EXIT
           deadline=$((SECONDS + 300))
@@ -154,7 +177,7 @@ jobs:
             (( SECONDS < deadline )) || { echo "::error::Android emulator boot timeout"; exit 1; }
             sleep 5
           done
-          "$adb" -s "$ANDROID_SERIAL" shell input keyevent 82
+          timeout --kill-after=2s 15s "$adb" -s "$ANDROID_SERIAL" shell input keyevent 82
           ./gradlew :j2v8:connectedDebugAndroidTest -PAPK_ABI=x86_64 \
             -PJ2V8_SOURCE_TEST_DIR="$RUNNER_TEMP/j2v8-test-jni"
       - uses: actions/upload-artifact@v4
