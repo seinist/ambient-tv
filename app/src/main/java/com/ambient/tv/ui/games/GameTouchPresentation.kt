@@ -39,6 +39,7 @@ internal data class GameTouchPresentation(
 }
 
 internal fun gameTouchVariants(systemId: String): List<Pair<String, String>> = when (systemId) {
+    "a5200" -> listOf("osk" to "Atari 5200 (Keypad)", "keymap" to "Atari 5200 (Direct keypad)")
     "psx" -> listOf("dualshock" to "DualShock", "digital" to "Digital Controller")
     "n3ds" -> listOf("old3ds" to "Nintendo 3DS", "new3ds" to "New Nintendo 3DS")
     "saturn" -> listOf("digital" to "Saturn Control Pad", "analog" to "Saturn 3D Control Pad")
@@ -56,6 +57,7 @@ internal fun gameTouchVariant(systemId: String?, variant: String, filename: Stri
     fun has(name: String) = names.any { it == name }
     return when (systemId) {
         "megadrive" -> when (ext) { "sms", "sg" -> "sms"; "gg" -> "gg"; else -> if (has("mode") || has("z")) "md6" else if (actions.isNotEmpty()) "md3" else "md6" }
+        "a5200" -> if (has("numpad 9")) "keymap" else "osk"
         "pce" -> if (has("vi")) "pce6" else "pce2"
         "n3ds" -> if (has("zl") || has("zr")) "new3ds" else "old3ds"
         "psx" -> if (actions.isNotEmpty() && !has("l3") && !has("r3")) "digital" else "dualshock"
@@ -121,6 +123,13 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         labels.putAll(keys)
     }
     when (systemId) {
+        "a5200" -> {
+            replaceButtons(RetroPadButton.A to "Fire 1", RetroPadButton.B to "Fire 2",
+                RetroPadButton.X to "#", RetroPadButton.Y to "*", RetroPadButton.L to if (selected == "keymap") "9" else "Keypad",
+                RetroPadButton.R to "0", RetroPadButton.L2 to "3", RetroPadButton.R2 to "1",
+                RetroPadButton.L3 to "7", RetroPadButton.R3 to "5", RetroPadButton.SELECT to "Pause",
+                RetroPadButton.START to "Start")
+        }
         "c64", "c128", "vic20", "plus4", "pet", "cbm2" -> {
             replaceButtons(RetroPadButton.B to "Fire", RetroPadButton.A to "Fire 2",
                 RetroPadButton.X to "Space", RetroPadButton.SELECT to "Keyboard",
@@ -204,6 +213,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
     }, dualDpad = (systemId in setOf("psx", "ps2", "wiiu") && selected != "digital") ||
         systemId == "n3ds" && selected == "new3ds" || systemId == "wii" && selected in setOf("classic", "classicpro"),
         preferredMode = when {
+            systemId == "a5200" -> GameTouchMode.HYBRID
             systemId == "psx" && selected == "digital" -> GameTouchMode.DPAD
             systemId == "saturn" && selected == "analog" -> GameTouchMode.HYBRID
             systemId == "n3ds" && selected == "new3ds" -> GameTouchMode.DUAL
