@@ -98,11 +98,18 @@ class PlaybackAvailability @Inject constructor(
     /** A cached detail is reusable only after this exact item was read in this access scope. */
     fun isDetailVerified(id: String): Boolean = isMediaVerified(id) && detailProofs.contains(id, mediaScope(id))
 
-    fun confirmDetail(id: String, startedScope: String): Boolean =
-        confirmMedia(id, startedScope) && detailProofs.confirm(id, startedScope, mediaScope(id))
+    fun confirmDetail(id: String, startedScope: String): Boolean {
+        if (!confirmMedia(id, startedScope)) return false
+        val confirmed = detailProofs.confirm(id, startedScope, mediaScope(id))
+        if (confirmed) changed()
+        return confirmed
+    }
 
     fun invalidateDetail(id: String, startedScope: String) {
-        if (startedScope == mediaScope(id)) detailProofs.invalidate(id)
+        if (startedScope == mediaScope(id)) {
+            detailProofs.invalidate(id)
+            changed()
+        }
     }
 
     fun invalidateMedia(id: String) {
