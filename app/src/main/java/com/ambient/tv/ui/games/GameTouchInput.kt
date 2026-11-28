@@ -236,17 +236,6 @@ internal fun gameTouchOutputState(
 ): GameTouchInputState {
     if (!presentation.n64) return state
     val slots = setOf(RetroPadButton.X, RetroPadButton.A, RetroPadButton.L3, RetroPadButton.R3)
-    if (independentN64) {
-        return state.copy(buttons = state.buttons.mapTo(linkedSetOf()) { button ->
-            when (button) {
-                RetroPadButton.L3 -> RetroPadButton.L
-                RetroPadButton.R3 -> RetroPadButton.R
-                RetroPadButton.L -> RetroPadButton.SELECT
-                RetroPadButton.R -> RetroPadButton.R2
-                else -> button
-            }
-        })
-    }
     fun held(button: RetroPadButton) = if (button in state.buttons) 1f else 0f
     // The pinned N64 cores use the native BUTTONS bit layout; the X axis is conventional.
     val x = held(RetroPadButton.R3) - held(RetroPadButton.L3)
@@ -254,7 +243,13 @@ internal fun gameTouchOutputState(
     val horizontal = RetroPadButton.L3 in state.buttons || RetroPadButton.R3 in state.buttons
     val vertical = RetroPadButton.X in state.buttons || RetroPadButton.A in state.buttons
     return state.copy(
-        buttons = state.buttons - slots,
+        buttons = (state.buttons - slots).mapTo(linkedSetOf()) { button ->
+            if (!independentN64) button else when (button) {
+                RetroPadButton.L -> RetroPadButton.SELECT
+                RetroPadButton.R -> RetroPadButton.R2
+                else -> button
+            }
+        },
         rightStick = Offset(if (horizontal) x else state.rightStick.x,
             if (vertical) y else state.rightStick.y),
     )
