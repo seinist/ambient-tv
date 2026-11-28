@@ -148,6 +148,12 @@ private fun baseGameTouchLayout(mode: GameTouchMode, width: Float, height: Float
         if (button !in presentation.faces) buttons[button] = rect(x, y, w)
     }
     fun faces(x: Float, y: Float, size: Float = key) {
+        if (presentation.faceGrid.isNotEmpty()) {
+            presentation.faceGrid.forEach { (face, position) ->
+                buttons[face] = rect(x + position.first * size, y + position.second * size, size, size)
+            }
+            return
+        }
         when (presentation.shape) {
             GameTouchFaceShape.DIAMOND -> {
                 buttons[RetroPadButton.X] = rect(x + size, y, size, size)
