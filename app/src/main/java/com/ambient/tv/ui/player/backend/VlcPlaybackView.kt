@@ -306,7 +306,7 @@ class VlcPlaybackController(
         val settings = imageOptions
         hdrSceneAttempted = true
         if (confirmedPlaybackTimeMs() > 250L) return
-        hdrSceneJob = hdrSceneScope.launch {
+        hdrSceneJob = hdrSceneScope.launchHdrAnalysis {
             var owned: HdrSceneSession? = null
             var adopted = false
             var held = false
@@ -316,21 +316,21 @@ class VlcPlaybackController(
                 hdrSceneHold.acquire()
                 held = true
                 visiblePlayer.pause()
-                if (confirmedPlaybackTimeMs() > 250L) return@launch
+                if (confirmedPlaybackTimeMs() > 250L) return@launchHdrAnalysis
                 val result = try {
                 HdrScenePlanner.scan(context, url, headers, source, target, true, File(context.noBackupFilesDir, "hdr-scene"))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { Timber.w(e, "VLC HDR scene plan unavailable"); null }
-                if (result == null) { Timber.i("VLC automatic HDR10+ scene plan not supported for this file"); return@launch }
+                if (result == null) { Timber.i("VLC automatic HDR10+ scene plan not supported for this file"); return@launchHdrAnalysis }
                 owned = result
                 if (released || player !== visiblePlayer || !prepared || openingOrRestarting || confirmedPlaybackTimeMs() > 250L || imageOptions != settings ||
                     attachedView?.holder?.surface?.isValid != true || kotlin.math.abs(result.plan.source-source) > 0.0001 ||
-                    svpOutputFps(svpDisplayFps(context), imageOptions.svp) != target) return@launch
-                val route = hdrSceneOutputOptions() ?: return@launch
+                    svpOutputFps(svpDisplayFps(context), imageOptions.svp) != target) return@launchHdrAnalysis
+                val route = hdrSceneOutputOptions() ?: return@launchHdrAnalysis
                 val effective = vlcOptionsForNativeHdr(
                     effectiveVlcImageOptions(settings,reducedVideoEffects(context),vlcSvpAllowed(context)),
                     nativeHdrPreferred,sourceHdrStandard,true)
-                if (effective.svpMode == "off") return@launch
+                if (effective.svpMode == "off") return@launchHdrAnalysis
                 val options = vlcImageMediaOptions(effective,target,true,result.vlcOptions())
                     .filter { it.startsWith(":video-filter=") || it in setOf(":mediacodec-dr",":no-mediacodec-dr") }
                     .map { "--"+it.removePrefix(":") } + route
@@ -340,10 +340,10 @@ class VlcPlaybackController(
                     catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { Timber.w(e,"VLC offscreen HDR capture unavailable"); false }
                 coroutineContext.ensureActive()
-                if (!analyzed) { result.discardIncompleteCapture(); return@launch }
+                if (!analyzed) { result.discardIncompleteCapture(); return@launchHdrAnalysis }
                 result.persistCapture(profile)
                 if (released || ended || player !== visiblePlayer || !prepared || openingOrRestarting || imageOptions != settings ||
-                    attachedView?.holder?.surface?.isValid != true || !result.valid()) return@launch
+                    attachedView?.holder?.surface?.isValid != true || !result.valid()) return@launchHdrAnalysis
                 hdrSceneHold.release()
                 hdrSceneSession = result
                 adopted = true
@@ -1439,6 +1439,7 @@ class VlcPlaybackController(
     }
 
     private fun prepare(resumePositionMs: Long = pendingRestorePositionMs ?: startPositionMs, resumePlaying: Boolean = desiredPlayWhenReady) {
+        if (nativeAudioReleases.hasUncertainOwnership()) { errorMessage = context.getString(R.string.audio_output_release_failed); return }
         if (released || restartStopFailed || headerRelayFailed || vulkanFallbackPosted ||
             restartStop != null || dvRetirementPending) return
         if (runCatching { VlcNativeRetirement.verify(player, libVlc) }.isFailure) {
@@ -1670,7 +1671,13 @@ class VlcPlaybackController(
         val keepTimeshiftMs = pendingTimeshiftKeepMs.also { pendingTimeshiftKeepMs = null }
         val playbackUrl = keepTimeshiftMs?.let { com.ambient.tv.livetv.LiveTimeshift.playbackUrlKeepingPosition(url, it, "vlc-audio")?.first }
             ?: com.ambient.tv.livetv.LiveTimeshift.playbackUrl(url, reopening || reopeningTimeshift)
-        val snapshot = hdrSceneSession?.playbackPath()
+        val snapshot = hdrSceneSession?.analysisPath()
+        if (hdrSceneSession?.valid() == false || snapshot == null && configuredHdrSceneMode != 0) {
+            // Restart with no scene options before ever reopening the original URL.
+            cancelHdrScenePass()
+            prepare(resumePositionMs, resumePlaying)
+            return
+        }
         if (snapshot == null && playbackUrl == url && needsHeaderRelay &&
             (authProxy == null || audioSlaveUrl != null && audioAuthProxy == null)) {
             // Do not open an unauthenticated stream or drop mandatory headers silently.
@@ -2018,7 +2025,7 @@ class VlcPlaybackController(
     }
 
     override fun play() {
-        if (released) return
+        if (released || nativeAudioReleases.hasUncertainOwnership()) return
         if (!desiredPlayWhenReady) frameDropSamples.discontinuity()
         desiredPlayWhenReady = true
         // Keep the intent for replay/fallback; the separate analysis owns the hold.
@@ -2084,6 +2091,15 @@ class VlcPlaybackController(
 
     override fun status(): PlaybackStatus {
         if (released) return PlaybackStatus()
+        if (nativeAudioReleases.hasUncertainOwnership()) {
+            errorMessage = context.getString(R.string.audio_output_release_failed)
+            return PlaybackStatus(lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
+        }
+        if (hdrSceneSession?.valid() == false && !openingOrRestarting && restartStop == null) {
+            cancelHdrScenePass()
+            refreshEffectiveOverrides()
+            return PlaybackStatus(lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
+        }
         if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending)
             return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
         if (imageOptions.svpMode != "off" || configuredSvpMode != "off") {
@@ -2128,7 +2144,7 @@ class VlcPlaybackController(
     fun seekBy(deltaMs: Long) {
         // Key handlers can still fire between Stop and the next recomposition; a released
         // libVLC MediaPlayer throws IllegalStateException on every native call.
-        if (released || restartStopFailed) return
+        if (released || restartStopFailed || nativeAudioReleases.hasUncertainOwnership()) return
         val restarting = vulkanFallbackPosted || restartStop != null || dvRetirementPending
         val length = (if (restarting) restartDurationMs else player.length).takeIf { it > 0L } ?: Long.MAX_VALUE
         val position = if (restarting) pendingRestorePositionMs ?: lastPlaybackTimeMs else confirmedPlaybackTimeMs()
@@ -2138,7 +2154,7 @@ class VlcPlaybackController(
     override fun seekTo(positionMs: Long) {
         // Live no longer means unseekable: YouTube HLS/DASH can advertise a real DVR window.
         // Still reject streams without a native seek index (ordinary live channels).
-        if (released || restartStopFailed || (liveStream && !canSeekNow())) return
+        if (released || restartStopFailed || nativeAudioReleases.hasUncertainOwnership() || (liveStream && !canSeekNow())) return
         if (vulkanFallbackPosted || restartStop != null || dvRetirementPending) {
             pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
             return

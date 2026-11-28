@@ -75,12 +75,16 @@ static bool svp_hdr_compatible(picture_t *old,picture_t *next)
     const video_format_t *a=&old->format,*b=&next->format;
     return a->transfer==b->transfer&&a->primaries==b->primaries&&a->space==b->space&&
         a->color_range==b->color_range&&a->dovi.profile==b->dovi.profile&&
+        a->dovi.rpu_present==b->dovi.rpu_present&&a->dovi.el_present==b->dovi.el_present&&
+        a->i_chroma==b->i_chroma&&a->orientation==b->orientation&&a->projection_mode==b->projection_mode&&
+        a->i_width==b->i_width&&a->i_height==b->i_height&&
         a->i_visible_width==b->i_visible_width&&a->i_visible_height==b->i_visible_height&&
         a->i_x_offset==b->i_x_offset&&a->i_y_offset==b->i_y_offset;
 }
 static picture_t *svp_hdr_filter(filter_t *f,picture_t *pic)
 {
     SvpHdrSchedule *s=f->p_sys;
+    if(s->scene&&atomic_load(&s->scene->aborted))return svp_hdr_fallback(s,pic);
     if(!s->api.enabled()||(pic&&!svp_hdr_eligible(pic)))return svp_hdr_fallback(s,pic);
     bool extended=ambient_svp_quality_extended(&s->quality);
     if(!s->previous){

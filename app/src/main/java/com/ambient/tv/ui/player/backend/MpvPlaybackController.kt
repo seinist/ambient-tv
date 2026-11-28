@@ -572,7 +572,10 @@ class MpvPlaybackController(
         }
         runCatching { audioSession.release() }.onFailure { Timber.w(it, "MPV audio session release failed") }
         mailbox.close {
-            // Never interrupt or destroy a handle concurrently with an in-flight native call.
+            // Keep the worker dispatcher alive until cancelled image/analysis
+            // coroutines have completed their non-cancellable native cleanup.
+            val completion = engine?.analysisScopeCompletion()
+            var nativeFailure: Throwable? = null
             try {
                 engine?.release()
                 engine = null
@@ -581,13 +584,21 @@ class MpvPlaybackController(
                 val previous = ownedSurface
                 ownedSurface = null
                 runCatching { previous?.release() }.onFailure { Timber.w(it, "MPV Surface release failed") }
-                audioRelease.complete(Unit)
             } catch (error: Throwable) {
+                nativeFailure = error
                 MpvRetainedOwners.retain(this)
                 audioRelease.completeExceptionally(NativeOutputReleaseUncertain(error))
                 Timber.e(error, "MPV native release uncertain; owner retained")
             } finally {
-                thread.quitSafely()
+                fun finish() {
+                    if (nativeFailure == null) {
+                        if (nativeAudioReleases.hasUncertainOwnership())
+                            audioRelease.completeExceptionally(NativeOutputReleaseUncertain(IllegalStateException("HDR analysis retirement uncertain")))
+                        else audioRelease.complete(Unit)
+                    }
+                    thread.quitSafely()
+                }
+                if (completion == null) finish() else completion.invokeOnCompletion { finish() }
             }
         }
         // If still waiting for a previous owner, discard initialization and release this

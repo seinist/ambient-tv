@@ -429,6 +429,12 @@ internal class MpvPlaybackEngine(
     private val imageScope = CoroutineScope(SupervisorJob() + workerHandler.asCoroutineDispatcher("mpv-control"))
     private var imageUpdateJob: Job? = null
     private val hdrSceneHold = HdrScenePlaybackHold()
+    private var retiringNative = false
+    internal fun analysisScopeCompletion(): Job = checkNotNull(imageScope.coroutineContext[Job])
+    private fun nativeCommandsBlocked(): Boolean = released || (!retiringNative && nativeAudioReleases.hasUncertainOwnership())
+    private fun reportUncertainNativeOutput() {
+        errorMessage = context.getString(com.ambient.tv.R.string.audio_output_release_failed)
+    }
     private var hdrSceneJob: Job? = null
     private var hdrSceneSession: HdrSceneSession? = null
     private val retiredHdrScenes = mutableListOf<HdrSceneSession>()
@@ -745,7 +751,7 @@ internal class MpvPlaybackEngine(
     }
 
     fun attachSurface(surface: Surface, width: Int = 0, height: Int = 0) {
-        if (audioOnly || released || conversionOutputUnsafe || !surface.isValid) return
+        if (audioOnly || nativeCommandsBlocked() || conversionOutputUnsafe || !surface.isValid) return
         if (attachedSurface === surface) return
         detachSurface()
         if (sdrToHdr.rollbackFailed) {
@@ -891,6 +897,7 @@ internal class MpvPlaybackEngine(
     }
 
     override fun play() {
+        if (nativeCommandsBlocked()) { if (!released) reportUncertainNativeOutput(); return }
         conversionSampleStarted = 0L
         desiredPlayWhenReady = true
         if (ended) { seekTo(0); ended = false }
@@ -902,7 +909,7 @@ internal class MpvPlaybackEngine(
      * capabilities, then let mpv reopen its AudioTrack (`ao-reload`) like Kodi reopens AudioEngine.
      */
     override fun reopenAudioOutput() {
-        if (released || !loaded) return
+        if (nativeCommandsBlocked() || !loaded) return
         // The route cache may still hold the capabilities from before the mode switch.
         com.ambient.tv.ui.player.AudioPassthroughPolicy.invalidateCache()
         applyAudioOptions()
@@ -930,10 +937,10 @@ internal class MpvPlaybackEngine(
     }
 
     override fun wantsToPlay(): Boolean = !released && desiredPlayWhenReady && !ended && errorMessage == null
-    override fun canSeekNow(): Boolean = !released && fileReady && getPropertyString("seekable") == "yes"
+    override fun canSeekNow(): Boolean = !nativeCommandsBlocked() && fileReady && getPropertyString("seekable") == "yes"
 
     fun seekBy(deltaMs: Long) {
-        if (released) return
+        if (nativeCommandsBlocked()) return
         cancelHdrSceneForSeek()
         conversionSampleStarted = 0L
         dvPrimeTarget?.let { seekTo((it + deltaMs).coerceAtLeast(0)); return }
@@ -945,7 +952,7 @@ internal class MpvPlaybackEngine(
     }
 
     override fun seekTo(positionMs: Long) {
-        if (released) return
+        if (nativeCommandsBlocked()) return
         cancelHdrSceneForSeek()
         val duration = durationMs()
         val endSeek = !liveStream && isPlaybackEndSeek(positionMs, duration)
@@ -1908,7 +1915,7 @@ internal class MpvPlaybackEngine(
         hdrSceneAttempted = true
         // Do not restart a film after the viewer has already started watching.
         if (positionMs() > 250L) return
-        hdrSceneJob = imageScope.launch {
+        hdrSceneJob = imageScope.launchHdrAnalysis {
             var owned: HdrSceneSession? = null
             var adopted = false
             var held = false
@@ -1916,16 +1923,16 @@ internal class MpvPlaybackEngine(
                 coroutineContext.ensureActive()
                 hdrSceneHold.acquire()
                 held = true
-                if (!trySetProperty("pause", "yes") || positionMs() > 250L) return@launch
+                if (!trySetProperty("pause", "yes") || positionMs() > 250L) return@launchHdrAnalysis
                 val result = try {
                 HdrScenePlanner.scan(context, url, headers, source, target, false, File(context.noBackupFilesDir, "hdr-scene"))
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { Timber.w(e, "HDR scene plan unavailable"); null }
-                if (result == null) { Timber.i("HDR10+ automatic scene plan not supported for this file"); return@launch }
+                if (result == null) { Timber.i("HDR10+ automatic scene plan not supported for this file"); return@launchHdrAnalysis }
                 owned = result
                 if (released || !attached || !fileReady || positionMs() > 250L || !imageOptions.svp.hdrTwoPass ||
                     activeCpuImageFilters["plex-svp"] != base || kotlin.math.abs(result.plan.source-source) > 0.0001 ||
-                    kotlin.math.abs(result.plan.target-target) > 0.0001) return@launch
+                    kotlin.math.abs(result.plan.target-target) > 0.0001) return@launchHdrAnalysis
                 // Hold applies to the complete planning/capture lifecycle, not
                 // just the second native instance. Never rewind active playback.
                 coroutineContext.ensureActive()
@@ -1937,10 +1944,10 @@ internal class MpvPlaybackEngine(
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { Timber.w(e,"MPV offscreen HDR capture unavailable"); false }
                 coroutineContext.ensureActive()
-                if (!analyzed) { result.discardIncompleteCapture(); return@launch }
+                if (!analyzed) { result.discardIncompleteCapture(); return@launchHdrAnalysis }
                 result.persistCapture(profile)
                 if (released || ended || !attached || !fileReady || !result.valid() || !imageOptions.svp.hdrTwoPass ||
-                    activeCpuImageFilters["plex-svp"] != base) return@launch
+                    activeCpuImageFilters["plex-svp"] != base) return@launchHdrAnalysis
                 // Offscreen renderer has retired. Restart uses the latest user play intent.
                 hdrSceneHold.release()
                 hdrSceneSession = result
@@ -2336,6 +2343,10 @@ internal class MpvPlaybackEngine(
     }
 
     override fun status(): PlaybackStatus {
+        if (nativeCommandsBlocked()) {
+            if (!released) reportUncertainNativeOutput()
+            return PlaybackStatus(lastPlaybackPositionMs, 0L, false, false, errorMessage)
+        }
         pollEvents()
         maybeStartHdrScenePass()
         syncSdrSurface()
@@ -2653,7 +2664,7 @@ internal class MpvPlaybackEngine(
     }
 
     fun pollEvents() {
-        if (released) return
+        if (nativeCommandsBlocked()) return
         repeat(64) {
             val event = MpvNativeBridge.nativePollEvent(handle)
             if (event == MPV_EVENT_FILE_LOADED || event == MPV_EVENT_END_FILE ||
@@ -2809,8 +2820,12 @@ internal class MpvPlaybackEngine(
     }
 
     /** Resolve a fresh timeshift live edge on every reopen, including surface recovery. */
-    private fun playbackUrlForOpen(): String =
-        hdrSceneSession?.playbackPath() ?: com.ambient.tv.livetv.LiveTimeshift.playbackUrl(url, streamOpened).also { streamOpened = true }
+    private fun playbackUrlForOpen(): String {
+        // A scene filter is bound to this exact private source. A failed
+        // source must not silently reopen the original URL with that filter.
+        return hdrSceneSession?.analysisPath()
+            ?: com.ambient.tv.livetv.LiveTimeshift.playbackUrl(url, streamOpened).also { streamOpened = true }
+    }
 
     /** Keep checking incomplete metadata; MediaCodec's absent interlace flag is not a negative. */
     private fun probeShieldBroadcast(): Boolean {
@@ -2889,7 +2904,15 @@ internal class MpvPlaybackEngine(
     }
 
     private fun reopenStream(positionMs: Long, preferPendingSeek: Boolean = true, liveUrlOverride: String? = null, hdrSceneRestart: Boolean = false) {
-        if (!hdrSceneRestart && (hdrSceneSession != null || hdrSceneJob != null)) cancelHdrScenePassAndRetireFilter()
+        if (nativeCommandsBlocked()) return
+        if ((!hdrSceneRestart || hdrSceneSession?.valid() == false) && (hdrSceneSession != null || hdrSceneJob != null))
+            cancelHdrScenePassAndRetireFilter()
+        // The native filter rebuild may fail. Never load a different source
+        // until the active filter map proves the old pass has been removed.
+        if (hdrSceneSession == null && activeCpuImageFilters["plex-svp"]?.contains(":hdr-pass=") == true) {
+            errorMessage = context.getString(com.ambient.tv.R.string.audio_output_release_failed)
+            return
+        }
         val resumePositionMs = deferredSeek.takeReopenPosition(
             if (liveStream) 0L else positionMs, preferPendingSeek && !liveStream,
         )
@@ -3166,14 +3189,16 @@ internal class MpvPlaybackEngine(
 
     private fun command(vararg args: String) {
         check(android.os.Looper.myLooper() === workerHandler.looper)
-        if (released) return
+        if (nativeCommandsBlocked()) return
+        if (args.firstOrNull() == "loadfile" && hdrSceneSession == null && activeCpuImageFilters["plex-svp"]?.contains(":hdr-pass=") == true) { reportUncertainNativeOutput(); return }
         val rc = MpvNativeBridge.nativeCommand(handle, args)
         if (rc < 0) errorMessage = context.getString(com.ambient.tv.R.string.mpv_command_failed, rc)
     }
 
     private fun optionalCommand(vararg args: String): Boolean {
         check(android.os.Looper.myLooper() === workerHandler.looper)
-        if (released) return false
+        if (nativeCommandsBlocked()) return false
+        if (args.firstOrNull() == "loadfile" && hdrSceneSession == null && activeCpuImageFilters["plex-svp"]?.contains(":hdr-pass=") == true) return false
         val rc = MpvNativeBridge.nativeCommand(handle, args)
         if (rc < 0) Timber.w("Optional MPV command failed (%d): %s", rc, args.joinToString(" "))
         return rc >= 0
@@ -3185,7 +3210,7 @@ internal class MpvPlaybackEngine(
 
     private fun trySetProperty(name: String, value: String): Boolean {
         check(android.os.Looper.myLooper() === workerHandler.looper)
-        if (released) return false
+        if (nativeCommandsBlocked()) return false
         // Also gate indirect resume requests (surface reattach, output recovery,
         // and renderer hand-off), not just the public play() entry point.
         if (name == "pause" && value == "no" && hdrSceneHold.active) return true
@@ -3195,7 +3220,7 @@ internal class MpvPlaybackEngine(
     }
 
     private fun setPropertyDouble(name: String, value: Double) {
-        if (!released) MpvNativeBridge.nativeSetPropertyDouble(handle, name, value)
+        if (!nativeCommandsBlocked()) MpvNativeBridge.nativeSetPropertyDouble(handle, name, value)
     }
 
     private fun getPropertyString(name: String): String? {
@@ -3209,6 +3234,7 @@ internal class MpvPlaybackEngine(
 
     override fun release() {
         if (released) return
+        retiringNative = true
         if (mpvStopsStreamBeforeDestroy(liveStream, broadcastSource)) {
             // Drop the server connection first, without waiting for mpv's reply: the old live
             // subscription closes while the event pump and mpv_terminate_destroy finish, and the

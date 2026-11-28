@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdatomic.h>
+#include <stdio.h>
 #include <vlc_common.h>
 #include <vlc_picture.h>
 #include <vlc_ancillary.h>
@@ -37,7 +38,18 @@ static inline void ambient_svp_scene_config_hold(struct ambient_svp_scene_config
 static inline void ambient_svp_scene_config_release(struct ambient_svp_scene_config *c){
     if(c&&atomic_fetch_sub(&c->refs,1)==1){free(c->plan);free(c->cache);free(c->key);free(c);}
 }
-static inline void ambient_svp_scene_config_abort(struct ambient_svp_scene_config *c){if(c)atomic_store(&c->aborted,true);}
+static inline void ambient_svp_scene_config_abort(struct ambient_svp_scene_config *c){
+    if(!c||atomic_exchange(&c->aborted,true))return;
+    // Signal the owning Kotlin session without passing pointers across JNI.
+    // The cache path belongs to an app-private unique run directory.
+    size_t n=strlen(c->cache);
+    if(n>4096)return;
+    char path[4103];
+    int written=snprintf(path,sizeof(path),"%s.abort",c->cache);
+    if(written<=0||(size_t)written>=sizeof(path))return;
+    FILE *f=fopen(path,"wb");
+    if(f)fclose(f);
+}
 struct ambient_svp_pair {
     picture_t *a,*b,*past,*future;
     uint64_t a_id,b_id,past_id,future_id;

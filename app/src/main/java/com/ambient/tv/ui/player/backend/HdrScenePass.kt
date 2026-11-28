@@ -493,7 +493,7 @@ internal class HdrSceneSession(
     fun analysisPath(): String = sourceFile.path
     fun discardIncompleteCapture() { if (mode == 1) cache.delete() }
     fun playbackPath(): String? = sourceFile.path.takeIf { staged && valid() }
-    fun valid() = mode != 0 && (range?.valid() ?: (sourceFile.length() == sourceLength && sourceFile.lastModified() == sourceModified))
+    fun valid() = mode != 0 && !File(cache.path + ".abort").exists() && (range?.valid() ?: (sourceFile.length() == sourceLength && sourceFile.lastModified() == sourceModified))
     fun advance(): Boolean {
         if (mode != 1 || !valid() || !cache.isFile || cache.length() !in 1L..32_000_000L) return false
         val matching = runCatching {
