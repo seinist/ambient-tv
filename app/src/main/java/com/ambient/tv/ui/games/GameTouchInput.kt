@@ -248,6 +248,7 @@ internal fun gameTouchOutputState(
         })
     }
     fun held(button: RetroPadButton) = if (button in state.buttons) 1f else 0f
+    // The pinned N64 cores use the native BUTTONS bit layout; the X axis is conventional.
     val x = held(RetroPadButton.R3) - held(RetroPadButton.L3)
     val y = held(RetroPadButton.A) - held(RetroPadButton.X)
     val horizontal = RetroPadButton.L3 in state.buttons || RetroPadButton.R3 in state.buttons
