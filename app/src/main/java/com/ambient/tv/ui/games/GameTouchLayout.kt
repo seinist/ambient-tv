@@ -77,9 +77,10 @@ private fun portraitDeckPlan(mode: GameTouchMode, width: Float, presentation: Ga
     fun shown(button: RetroPadButton) = button in presentation.labels && button !in presentation.faces
     val left = listOf(RetroPadButton.L2, RetroPadButton.L).filter(::shown)
     val right = listOf(RetroPadButton.R2, RetroPadButton.R).filter(::shown)
-    val utility = listOf(RetroPadButton.SELECT, RetroPadButton.START).filter(::shown)
+    val utility = listOf(RetroPadButton.SELECT, RetroPadButton.START).filter(::shown) +
+        listOf(RetroPadButton.R3).filter { shown(it) && mode != GameTouchMode.DUAL && presentation.labels[it] != "R3" }
     val secondary = mode == GameTouchMode.HYBRID || mode == GameTouchMode.DUAL
-    val l3 = mode != GameTouchMode.DPAD && shown(RetroPadButton.L3)
+    val l3 = shown(RetroPadButton.L3) && (mode != GameTouchMode.DPAD || presentation.labels[RetroPadButton.L3] != "L3")
     val r3 = mode == GameTouchMode.DUAL && shown(RetroPadButton.R3)
     val margin = PORTRAIT_MARGIN
     var from = shoulderRowStart(left.size)
@@ -319,8 +320,8 @@ private fun baseGameTouchLayout(mode: GameTouchMode, width: Float, height: Float
     // Centre utility buttons are a separate row above the thumb clusters.
     button(RetroPadButton.SELECT, width / 2f - 72f, 56f, 64f)
     button(RetroPadButton.START, width / 2f + 8f, 56f, 64f)
-    if (analog) button(RetroPadButton.L3, 208f, 8f)
-    if (mode == GameTouchMode.DUAL) button(RetroPadButton.R3, width - margin - 176f, 8f)
+    if (analog || presentation.labels[RetroPadButton.L3] != "L3") button(RetroPadButton.L3, 208f, 8f)
+    if (mode == GameTouchMode.DUAL || presentation.labels[RetroPadButton.R3] != "R3") button(RetroPadButton.R3, width - margin - 176f, 8f)
     val dualDpad = mode == GameTouchMode.DUAL && presentation.dualDpad
     val extraLeft = rect(160f, height - margin - secondarySize, secondarySize, secondarySize)
     return finish(
