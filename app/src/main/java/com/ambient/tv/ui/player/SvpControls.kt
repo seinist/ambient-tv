@@ -24,6 +24,7 @@ import com.ambient.tv.ui.common.PlayerPanelEntry
 import com.ambient.tv.ui.player.backend.SvpInactiveReason
 import com.ambient.tv.ui.player.backend.SvpState
 import com.ambient.tv.ui.player.backend.svpRates
+import com.ambient.tv.ui.player.backend.svpTransportLabel
 
 /** Preset name for notifications and overviews. Stored "auto" was the light preset. */
 internal fun svpModeLabelRes(mode: String): Int = when (mode) {
@@ -98,7 +99,7 @@ internal fun svpSummary(mode: String, options: SvpOptions, state: SvpState?, una
     if (reason != null) return svpReasonText(reason, options)
     val label = svpModeLabel(mode, options.isCustom)
     val backend = when (state?.backend) { 1 -> "CPU"; 2 -> "Vulkan"; else -> null }
-    return listOfNotNull(label, svpRates(state?.sourceFps, state?.targetFps), backend).joinToString(" · ")
+    return listOfNotNull(label, svpRates(state?.sourceFps, state?.targetFps), backend, svpTransportLabel(state?.transport)).joinToString(" · ")
 }
 
 /** Live state, refreshed once per second while shown. */
