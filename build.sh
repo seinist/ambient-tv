@@ -437,6 +437,11 @@ mpv_libs_ready() {
     expected_ref="${MPV_ANDROID_REF:-$(external_version MPV_ANDROID_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "mpv_android_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    local built_abis
+    built_abis="$(sed -n 's/^abis=//p' "$marker")"
+    for abi in "${SUPPORTED_ABIS[@]}"; do
+        [[ " $built_abis " == *" $abi "* ]] || return 1
+    done
     if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
         grep -Fx 'vulkan_pipeline=1' "$marker" >/dev/null || return 1
     fi
@@ -675,6 +680,11 @@ spotify_libs_ready() {
     expected_ref="${RUSTY_REF:-$(external_version SPOTIFY_RUSTY_REF)}"
     [[ -f "$marker" ]] || return 1
     grep -Fx "rusty_ref=${expected_ref}" "$marker" >/dev/null || return 1
+    local built_abis
+    built_abis="$(sed -n 's/^abis=//p' "$marker")"
+    for abi in "${SUPPORTED_ABIS[@]}"; do
+        [[ " $built_abis " == *" $abi "* ]] || return 1
+    done
     # A core built before the token sign-in patch is rebuilt where a source build is possible.
     if ! grep -Fx "token_login=4" "$marker" >/dev/null && command -v cargo-ndk >/dev/null 2>&1; then
         return 1
@@ -1256,6 +1266,16 @@ build_release() {
     if [[ "$abi_mode" == arm-only ]]; then
         variants=(ARM64 ARMV7)
         release_abis=(arm64-v8a armeabi-v7a)
+        # Bash locals are dynamically scoped: every preparation and cache check
+        # in this release sees the same ABI set. Environment overrides are also
+        # local to the function, so subsequent full builds remain unchanged.
+        local -a SUPPORTED_ABIS=("${release_abis[@]}")
+        local -x MPV_ANDROID_ABIS="${release_abis[*]}"
+        local -x MPV_VULKAN_ABIS="arm64 armv7l"
+        local -x PROJECTM_ABIS="arm64-v8a,armeabi-v7a"
+        local -x SPOTIFY_ABIS="${release_abis[*]}"
+        local -x SVP_ABIS="${release_abis[*]}"
+        local -x VLC_VULKAN_ABIS="${release_abis[*]}"
     fi
     # Full release APKs ship Monogram. Debug and single-ABI release stay opt-in.
     if [[ -z "${MONOGRAM_NATIVE+x}" ]]; then

@@ -923,3 +923,26 @@ with emulator diagnostics. Runtime validation is still required.
 Merge order: PR #532 is intentionally the final integration PR, after the
 other engine and optimization work has landed and its combined CI and
 runtime compatibility have been checked. Do not merge it early.
+
+## Final integration hardening (post-main merge)
+
+- Native candidate publication is fail-closed for SmartTube until exact J2V8/V8
+  source correspondence and source-built Android runtime compatibility are
+  established. Experimental builds and candidate inspection remain available.
+- MPV, ProjectM and Spotify bind their JNI interface and selected native
+  implementation inputs to the signed package; legacy packages without the new
+  fingerprints require a newly signed compatible build.
+- Package operations are serialized per module. Native graph activation retains
+  its process-wide serialization and native ownership checks; candidate validation
+  does not take that global activation lock. Same-module download and activation
+  still serialize to avoid selection changes during activation.
+- Package selection failures are separate from active runtime failures. UI
+  availability snapshots do not perform ProjectM or MPV native loading.
+- Home, RomM navigation/search and planned playback respect actual Libretro
+  availability. A missing SmartTube module does not consume reminder probe attempts.
+- Local release-arm propagates the ARM ABI set through MPV/FFmpeg, ProjectM,
+  Spotify, SVP, VLC, librashader and Monogram preparation. Partial native cache
+  markers cannot certify stale unselected ABIs. Full distribution and native
+  module publishing still require all four ABIs.
+- The final release gate still requires combined CI, device/runtime validation,
+  independent source and license review, and successful Full/Modular switching.

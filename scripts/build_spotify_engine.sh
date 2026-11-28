@@ -11,6 +11,20 @@ external_version() { local key="$1"; sed -n "s/^${key}=//p" "$EXTERNAL_VERSIONS"
 RUSTY_REF="${RUSTY_REF:-$(external_version SPOTIFY_RUSTY_REF)}"
 WORK="${SPOTIFY_RUST_WORKDIR:-$ROOT/third_party/spotify/rusty-src}"
 OUT="$ROOT/app/src/main/jniLibs"
+read -r -a selected_abis <<< "${SPOTIFY_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}"
+(( ${#selected_abis[@]} > 0 )) || { echo "No Spotify ABI selected" >&2; exit 2; }
+cargo_targets=()
+rust_targets=()
+for abi in "${selected_abis[@]}"; do
+  case "$abi" in
+    arm64-v8a) rust_targets+=(aarch64-linux-android) ;;
+    armeabi-v7a) rust_targets+=(armv7-linux-androideabi) ;;
+    x86) rust_targets+=(i686-linux-android) ;;
+    x86_64) rust_targets+=(x86_64-linux-android) ;;
+    *) echo "Unsupported Spotify ABI: $abi" >&2; exit 2 ;;
+  esac
+  cargo_targets+=(-t "$abi")
+done
 # The pinned tag is fetched by the commit it pointed to, so a moved tag cannot change the source.
 if [ "$RUSTY_REF" = "$(external_version SPOTIFY_RUSTY_REF)" ] && [ -n "$(external_version SPOTIFY_RUSTY_COMMIT)" ]; then
   RUSTY_SOURCE="$(external_version SPOTIFY_RUSTY_COMMIT)"
@@ -77,7 +91,8 @@ else
   echo "Rusty $RUSTY_SOURCE is not the pinned commit: token sign-in patch skipped (Connect only)" >&2
 fi
 
-rustup target add aarch64-linux-android armv7-linux-androideabi i686-linux-android x86_64-linux-android >/dev/null
+rustup target add "${rust_targets[@]}" >/dev/null
+rm -f "$OUT/.spotify-rusty"
 # Keep cargo artifacts outside $WORK: this script rm -rf's the extracted source
 # on every rebuild, and a concurrent build.sh would otherwise delete target/
 # mid-compile ("failed to write ... No such file or directory").
@@ -85,7 +100,7 @@ export CARGO_TARGET_DIR="${SPOTIFY_CARGO_TARGET_DIR:-$ROOT/third_party/spotify/c
 mkdir -p "$CARGO_TARGET_DIR"
 (
   cd "$WORK/rust"
-  cargo ndk -t armeabi-v7a -t arm64-v8a -t x86 -t x86_64 --platform 26 -o "$OUT" build --release --locked
+  cargo ndk "${cargo_targets[@]}" --platform 26 -o "$OUT" build --release --locked
 )
 
 # Rusty >= 2.7 no longer needs libc++_shared itself, but other native components in the APK
@@ -104,13 +119,13 @@ copy_ndk_libcxx() {
   cp "$src" "$OUT/$abi/libc++_shared.so"
 }
 
-for ABI in arm64-v8a armeabi-v7a x86 x86_64; do
+for ABI in "${selected_abis[@]}"; do
   test -f "$OUT/$ABI/libspotify_receiver_core.so" || { echo "Missing $ABI Spotify core after build" >&2; exit 4; }
   copy_ndk_libcxx "$ABI"
 done
 
 rm -f "$OUT/.spotify-pcm-v39"
-printf 'rusty_ref=%s\n' "$RUSTY_REF" > "$OUT/.spotify-rusty"
+printf 'rusty_ref=%s\nabis=%s\n' "$RUSTY_REF" "${selected_abis[*]}" > "$OUT/.spotify-rusty"
 if [ "$RUSTY_SOURCE" = "$(external_version SPOTIFY_RUSTY_COMMIT)" ]; then
   printf 'token_login=4\n' >> "$OUT/.spotify-rusty"
 fi

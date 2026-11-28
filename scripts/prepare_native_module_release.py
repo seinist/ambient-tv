@@ -171,6 +171,8 @@ def verify(root, module, run_id, sha):
     expected = {"manifest.json", "provenance.json", source["asset"]}
     for entry in entries:
         abi = entry["abi"]
+        if module in packages.NATIVE_JNI_BINDING_INPUTS and entry.get("hostBindingSha256") != packages.native_jni_binding(module):
+            raise ValueError("Candidate JNI binding fingerprint differs from reviewed checkout")
         asset = f"{module}--{abi}--baseline.zip"
         if (entry["module"], entry["version"], entry["profile"], entry["hostApi"], entry["minSdk"], entry["asset"]) != (module, version, "baseline", 1, 29, asset):
             raise ValueError("Unexpected module entry")
