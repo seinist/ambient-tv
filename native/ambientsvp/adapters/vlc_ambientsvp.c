@@ -79,6 +79,7 @@ static void Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
 typedef struct {
     picture_t *picture;
     int w, h;
+    bool filled;
 } SvpFillContext;
 static int FillInput(void *context, uint8_t *dst, size_t len) {
     SvpFillContext *src = context;
@@ -90,7 +91,7 @@ static int PushPicture(filter_sys_t *s, picture_t *pic) {
     const int w = s->config.width, h = s->config.height;
     int64_t pts = US_FROM_VLC_TICK(pic->date);
     if (s->api.push_fill) {
-        SvpFillContext context = {pic, w, h};
+        SvpFillContext context = {pic, w, h, false};
         return s->api.push_fill(s->engine, pts, &context, FillInput);
     }
     Transfer(pic, s->buffer, w, h, true);
@@ -128,9 +129,10 @@ static void Close(filter_t *f) {
 }
 static void VisitOutput(void *context, const uint8_t *data, size_t len) {
     SvpFillContext *dst = context;
-    if (len != (size_t)dst->w * dst->h * 3 / 2) return;
+    if (!data || len != (size_t)dst->w * dst->h * 3 / 2) return;
     // Transfer only reads data in the unpack direction.
     Transfer(dst->picture, (uint8_t *)data, dst->w, dst->h, false);
+    dst->filled = true;
 }
 static picture_t *Drain(filter_t *f, bool eof) {
     filter_sys_t *s = f->p_sys; picture_t *head = NULL, **tail = &head;
@@ -146,7 +148,7 @@ static picture_t *Drain(filter_t *f, bool eof) {
         int64_t pts;
         picture_t *out = filter_NewPicture(f);
         if (!out) { s->api.bypass(s->engine, 3); break; }
-        SvpFillContext context = {out, s->config.width, s->config.height};
+        SvpFillContext context = {out, s->config.width, s->config.height, false};
         int r = s->api.receive_visit
             ? s->api.receive_visit(s->engine, &context, VisitOutput, &pts, eof)
             : s->api.receive(s->engine, s->buffer, s->bytes, &pts, eof);
@@ -155,8 +157,13 @@ static picture_t *Drain(filter_t *f, bool eof) {
             if (r < 0) s->api.bypass(s->engine, 3);
             break;
         }
-        picture_CopyProperties(out, s->reference);
         if (!s->api.receive_visit) VisitOutput(&context, s->buffer, s->bytes);
+        if (!context.filled) {
+            picture_Release(out);
+            s->api.bypass(s->engine, 3);
+            break;
+        }
+        picture_CopyProperties(out, s->reference);
         out->date = VLC_TICK_FROM_US(pts);
         *tail = out; tail = &out->p_next;
     }
