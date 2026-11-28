@@ -14,6 +14,8 @@ def guarded(code):
 def prepare(root):
     cpp=root/"libretrodroid.cpp"
     source=cpp.read_text()
+    if '#include "core_app_replay.h"' in source:
+        raise ValueError("Core app audit hooks already installed")
     source=once(source,'#include "ambientgametrace.h"','#include "ambientgametrace.h"\n#include "core_app_replay.h"')
     source=once(source,'    LOGD("Performing libretrodroid create");',
                 '    LOGD("Performing libretrodroid create");'+guarded('    core_app_audit::start();'))
