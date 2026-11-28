@@ -649,6 +649,55 @@ impl Gpu {
         }
     }
 
+    fn pipeline_key(p: &GpuParams) -> [i32; 6] {
+        [p.algorithm, p.cubic, p.cubic_ref, p.has_sad, p.linear_luma, p.dither]
+    }
+
+    fn ensure_pipeline(&mut self, p: &GpuParams) {
+        let key = Self::pipeline_key(p);
+        if !self.pipelines.contains_key(&key) {
+            let constants = [
+                ("ALGO", p.algorithm as f64),
+                ("CUBIC", (p.cubic != 0) as u8 as f64),
+                ("CUBIC_REF", (p.cubic_ref != 0) as u8 as f64),
+                ("HAS_SAD", (p.has_sad != 0) as u8 as f64),
+                ("LINEAR_LUMA", (p.linear_luma != 0) as u8 as f64),
+                ("DITHER", (p.dither != 0) as u8 as f64),
+            ];
+            let constants = constants
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
+            let pipeline =
+                self.device
+                    .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                        label: None,
+                        layout: Some(&self.pipeline_layout),
+                        module: &self.shader,
+                        entry_point: Some("render"),
+                        compilation_options: wgpu::PipelineCompilationOptions {
+                            constants: &constants,
+                            ..Default::default()
+                        },
+                        cache: self.driver_cache.as_ref().map(|(_, cache)| cache),
+                    });
+            self.pipelines.insert(key, pipeline);
+            self.cache_dirty = true;
+        }
+    }
+
+    /// Compile representative synthesis variants on the preparation worker.
+    /// No source pixels or synthetic test output are published or retained.
+    pub(super) fn warm_pipelines(&mut self, job: &GpuJob) -> Result<(), String> {
+        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        for p in &job.params { self.ensure_pipeline(p); }
+        if let Some(error) = pollster::block_on(self.device.pop_error_scope()) {
+            self.pipelines.clear();
+            return Err(error.to_string());
+        }
+        Ok(())
+    }
+
     fn submit(
         &mut self,
         job: &GpuJob,
@@ -701,6 +750,7 @@ impl Gpu {
             }
             self.mask = Some(mask);
         }
+        for p in &job.params { self.ensure_pipeline(p); }
         let base = &self.base_field.as_ref().unwrap().texture;
         let ext = if job.ext.is_some() {
             &self.ext_field.as_ref().unwrap().texture
@@ -716,43 +766,7 @@ impl Gpu {
         #[cfg(test)]
         if self.force_clear_output { encoder.clear_buffer(&self.output, 0, None); }
         for (plane, p) in job.params.iter().enumerate() {
-            let key = [
-                p.algorithm,
-                p.cubic,
-                p.cubic_ref,
-                p.has_sad,
-                p.linear_luma,
-                p.dither,
-            ];
-            if !self.pipelines.contains_key(&key) {
-                let constants = [
-                    ("ALGO", p.algorithm as f64),
-                    ("CUBIC", (p.cubic != 0) as u8 as f64),
-                    ("CUBIC_REF", (p.cubic_ref != 0) as u8 as f64),
-                    ("HAS_SAD", (p.has_sad != 0) as u8 as f64),
-                    ("LINEAR_LUMA", (p.linear_luma != 0) as u8 as f64),
-                    ("DITHER", (p.dither != 0) as u8 as f64),
-                ];
-                let constants = constants
-                    .into_iter()
-                    .map(|(k, v)| (k.to_string(), v))
-                    .collect();
-                let pipeline =
-                    self.device
-                        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                            label: None,
-                            layout: Some(&self.pipeline_layout),
-                            module: &self.shader,
-                            entry_point: Some("render"),
-                            compilation_options: wgpu::PipelineCompilationOptions {
-                                constants: &constants,
-                                ..Default::default()
-                            },
-                            cache: self.driver_cache.as_ref().map(|(_, cache)| cache),
-                        });
-                self.pipelines.insert(key, pipeline);
-                self.cache_dirty = true;
-            }
+            let key = Self::pipeline_key(p);
             let luma = self.width * self.height;
             let start = [0, luma, luma * 5 / 4][plane];
             let (stride_words, groups_x, groups_y) = dispatch_geometry(start, p.width as u32, p.height as u32);
