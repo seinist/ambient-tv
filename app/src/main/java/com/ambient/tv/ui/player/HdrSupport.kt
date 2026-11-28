@@ -75,8 +75,7 @@ object HdrSupport {
 
     fun sourceStandard(format: Format?): HdrStandard? {
         if (format == null) return null
-        if (format.sampleMimeType == MimeTypes.VIDEO_DOLBY_VISION ||
-            format.codecs.orEmpty().split(',').any { it.trim().startsWith("dvhe", true) || it.trim().startsWith("dvh1", true) }) {
+        if (RendererCapabilityPolicy.isDolbyVision(format.codecs, format.sampleMimeType, null)) {
             return HdrStandard.DOLBY_VISION
         }
         return when (format.colorInfo?.colorTransfer) {
@@ -91,7 +90,8 @@ object HdrSupport {
         val value = listOfNotNull(codec, dynamicRange).joinToString(" ").lowercase()
         return when {
             value.contains("dolby vision") || value.contains("dolbyvision") ||
-                value.contains("dovi") || value.contains("dvhe") -> HdrStandard.DOLBY_VISION
+                value.contains("dovi") || value.contains("dvhe") || value.contains("dvh1") ||
+                value.contains("dvav") || value.contains("dva1") || value.contains("dav1") -> HdrStandard.DOLBY_VISION
             value.contains("hdr10+") || value.contains("hdr10plus") -> HdrStandard.HDR10_PLUS
             value.contains("hlg") -> HdrStandard.HLG
             value.contains("hdr") -> HdrStandard.HDR10
