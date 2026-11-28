@@ -193,7 +193,7 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         paths = ("cores/cores.json", "cores/signing-public.pem",
                  ".github/workflows/cores.yml", ".github/workflows/cores-all.yml",
                  *("scripts/" + name for name in (*SHARED, "core_hotpath_patches.py",
-                   core_hotpath_remaining.py", "core_release_incremental.py", "core_channel_index.py", "core_verified_candidates.py")))
+                   "core_hotpath_remaining.py", "core_release_incremental.py", "core_channel_index.py", "core_verified_candidates.py")))
         with tempfile.TemporaryDirectory() as tmp:
             current = Path(tmp)
             for path in paths:
