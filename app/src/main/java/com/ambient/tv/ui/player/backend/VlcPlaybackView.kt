@@ -349,14 +349,14 @@ class VlcPlaybackController(
                 adopted = true
                 restartHdrScenePass()
             } finally {
-                if (!adopted) owned?.cleanupAndAwait()
-                if (held) {
+                try { if (!adopted) owned?.cleanupAndAwait() }
+                finally { if (held) {
                     val restoreVisiblePlayer = hdrSceneHold.active
                     hdrSceneHold.release()
                     // A cancelled analysis must never resume a replaced/released player.
                     if (restoreVisiblePlayer && !adopted && !nativeCommandsBlocked() && !nativeAudioReleases.hasUncertainOwnership() && !ended && player === visiblePlayer && prepared &&
                         !openingOrRestarting && errorMessage == null && desiredPlayWhenReady) visiblePlayer.play()
-                }
+                } }
             }
         }
     }

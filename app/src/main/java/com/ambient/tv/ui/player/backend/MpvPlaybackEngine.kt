@@ -1955,12 +1955,12 @@ internal class MpvPlaybackEngine(
                 adopted = true
                 if (!restartHdrScenePass()) cancelHdrScenePass()
             } finally {
-                if (!adopted) owned?.cleanupAndAwait()
-                if (held) {
+                try { if (!adopted) owned?.cleanupAndAwait() }
+                finally { if (held) {
                     hdrSceneHold.release()
                     if (!released && !ended && !nativeAudioReleases.hasUncertainOwnership())
                         setProperty("pause", if (nativePlayWanted) "no" else "yes")
-                }
+                } }
             }
         }
     }
@@ -2145,13 +2145,14 @@ internal class MpvPlaybackEngine(
         if (!fileReady || released || !externalSubtitleRequests.add(url)) return
         val title = (track.title ?: track.languageCode ?: track.language ?: "") + if (track.forced) " [Forced]" else ""
         // sub-add supports detached execution; never wait on a subtitle HTTP request on the UI thread.
+        if (nativeCommandsBlocked()) return
         val result = MpvNativeBridge.nativeCommand(handle, arrayOf("async", "sub-add", url, "auto", title, track.languageCode ?: track.language ?: ""))
         if (result < 0) Timber.w("MPV external subtitle could not be scheduled (%d)", result)
     }
 
     fun selectExternalSubtitle(track: com.ambient.tv.domain.model.MediaTrack) {
         val url = track.externalUrl ?: return
-        require(fileReady && !released) { "Subtitle renderer is not ready" }
+        require(fileReady && !nativeCommandsBlocked()) { "Subtitle renderer is not ready" }
         val title = (track.title ?: track.languageCode ?: track.language ?: "") + if (track.forced) " [Forced]" else ""
         externalSubtitleRequests.add(url)
         // "select" also selects an already loaded external track; never infer it from list order.
@@ -3225,11 +3226,11 @@ internal class MpvPlaybackEngine(
 
     private fun getPropertyString(name: String): String? {
         check(android.os.Looper.myLooper() === workerHandler.looper)
-        return if (!released) MpvNativeBridge.nativeGetPropertyString(handle, name) else null
+        return if (!nativeCommandsBlocked()) MpvNativeBridge.nativeGetPropertyString(handle, name) else null
     }
     private fun getPropertyDouble(name: String, fallback: Double): Double {
         check(android.os.Looper.myLooper() === workerHandler.looper)
-        return if (!released) MpvNativeBridge.nativeGetPropertyDouble(handle, name, fallback) else fallback
+        return if (!nativeCommandsBlocked()) MpvNativeBridge.nativeGetPropertyDouble(handle, name, fallback) else fallback
     }
 
     override fun release() {

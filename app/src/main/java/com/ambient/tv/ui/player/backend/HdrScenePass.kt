@@ -341,7 +341,7 @@ internal object HdrScenePlanner {
         } finally {
             // withContext may discard a result if cancellation races dispatch
             // back to the player thread. Never strand the private run directory.
-            if (!delivered && !uncertain) {
+            if (!delivered && !uncertain) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 try { range?.closeAndAwait() }
                 catch (failure:NativeOutputReleaseUncertain) { created?.let(MpvRetainedOwners::retain);throw failure }
                 created?.deleteRecursively()
@@ -501,9 +501,10 @@ internal class HdrSceneSession(
         val cancellation = hdrCancellationRegistration { range?.cancelReads() }
         return try { block() } finally { cancellation?.dispose() }
     }
-    suspend fun cleanupAndAwait() {
+    suspend fun cleanupAndAwait() = withContext(kotlinx.coroutines.NonCancellable) {
         if (!retainedByNative) {
-            range?.closeAndAwait()
+            try { range?.closeAndAwait() }
+            catch (failure: NativeOutputReleaseUncertain) { quarantine();throw failure }
             cleanup()
         }
     }

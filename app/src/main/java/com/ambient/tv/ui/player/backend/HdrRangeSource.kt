@@ -29,6 +29,8 @@ internal class HdrRangeSource private constructor(
     private val activeConnection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
     private val worker = HandlerThread("hdr-range").apply { start() }
     private val retirement = java.util.concurrent.CompletableFuture<Unit>()
+    // Register the worker at creation, not when close is eventually dispatched.
+    private val ownership = nativeAudioReleases.beginRelease()
     private var descriptor: ParcelFileDescriptor? = null
     private val blocks = object : LinkedHashMap<Long, ByteArray>(16,0.75f,true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long,ByteArray>?): Boolean = size > 8
@@ -101,9 +103,6 @@ internal class HdrRangeSource private constructor(
     override fun close(){
         if(!closed.compareAndSet(false,true))return
         cancelReads()
-        runCatching { descriptor?.close() }
-        worker.quitSafely()
-        val ownership = nativeAudioReleases.beginRelease()
         fun uncertain(failure: Throwable) {
             MpvRetainedOwners.retain(this)
             val error = NativeOutputReleaseUncertain(failure)
@@ -113,6 +112,8 @@ internal class HdrRangeSource private constructor(
         try {
             kotlin.concurrent.thread(name="hdr-range-retire",isDaemon=true) {
                 try {
+                    boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { descriptor?.close() }
+                    worker.quitSafely()
                     worker.join(PREVIOUS_RELEASE_LIMIT_MS)
                     if (worker.isAlive) throw java.util.concurrent.TimeoutException("HDR range worker still retiring")
                     workerSlots.release()
@@ -127,13 +128,15 @@ internal class HdrRangeSource private constructor(
     }
     suspend fun closeAndAwait() {
         close()
-        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
-            try { retirement.get(PREVIOUS_RELEASE_LIMIT_MS + 1000L, java.util.concurrent.TimeUnit.MILLISECONDS) }
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            try { retirement.get(2*PREVIOUS_RELEASE_LIMIT_MS + 1000L, java.util.concurrent.TimeUnit.MILLISECONDS) }
             catch (failure: Throwable) {
                 MpvRetainedOwners.retain(this@HdrRangeSource)
                 val uncertain = NativeOutputReleaseUncertain(failure.cause ?: failure)
                 nativeAudioReleases.beginRelease().completeExceptionally(uncertain)
                 throw uncertain
+            }
             }
         }
     }
