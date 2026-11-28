@@ -163,10 +163,12 @@ internal fun GameTouchControls(
             }
             layout.leftStick?.let { bounds ->
                 GameTouchStick(0, bounds.width.dp, state.leftStick, state.leftStickHeld,
+                    presentation.stickLabels.getOrElse(0) { "L" },
                     bounds.receiver().testTag("game-touch-stick-0"))
             }
             layout.rightStick?.let { bounds ->
                 GameTouchStick(1, bounds.width.dp, state.rightStick, state.rightStickHeld,
+                    presentation.stickLabels.getOrElse(1) { "R" },
                     bounds.receiver().testTag("game-touch-stick-1"))
             }
             layout.faceButtonsBounds?.let { cluster ->
@@ -184,7 +186,8 @@ internal fun GameTouchControls(
                                     RetroPadButton.L3 -> "C Left"
                                     RetroPadButton.R3 -> "C Right"
                                     else -> null
-                                } else coreActions[button], face = true)
+                                } else coreActions[button], face = true,
+                                visualScale = presentation.faceVisualScale[button] ?: 1f)
                         }
                     }
                 }
@@ -284,6 +287,7 @@ private fun GameTouchStick(
     diameter: Dp,
     axes: Offset,
     held: Boolean,
+    label: String,
     modifier: Modifier = Modifier,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -300,7 +304,7 @@ private fun GameTouchStick(
                 .border(2.dp, if (held) accent else Color.White.copy(alpha = .70f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (index == 0) "L" else "R", color = Color.White.copy(alpha = .84f),
+            Text(label, color = Color.White.copy(alpha = .84f),
                 fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
     }
@@ -308,7 +312,7 @@ private fun GameTouchStick(
 
 @Composable
 private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: Modifier = Modifier,
-    label: String, action: String? = null, face: Boolean,
+    label: String, action: String? = null, face: Boolean, visualScale: Float = 1f,
 ) {
     val utility = button == RetroPadButton.START || button == RetroPadButton.SELECT
     val caption = action?.takeUnless { it.equals(label, ignoreCase = true) }
@@ -320,18 +324,22 @@ private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: 
     val accent = MaterialTheme.colorScheme.primary
     val ink = if (pressed) Color.White else Color.White.copy(alpha = .84f)
     val labelStyle = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f))
-    Box(
+    BoxWithConstraints(
         modifier.testTag("game-touch-${button.key}")
             .semantics { role = Role.Button; contentDescription = if (caption == null) label else "$label: $caption" }
-            .padding(3.dp).clip(shape)
-            .background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
-            .border(3.dp, Color.Black.copy(alpha = .45f), shape)
-            .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
+            ,
         contentAlignment = Alignment.Center,
     ) {
+        val inset = (minOf(maxWidth, maxHeight) * ((1f - visualScale) / 2f)).coerceAtLeast(3.dp)
+        Box(Modifier.size((maxWidth - inset * 2).coerceAtLeast(1.dp), (maxHeight - inset * 2).coerceAtLeast(1.dp))
+            .clip(shape).background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
+            .border(3.dp, Color.Black.copy(alpha = .45f), shape)
+            .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
+            contentAlignment = Alignment.Center) {
         // Keep the original console's printed label centered. Core-specific action descriptions
         // remain available through accessibility semantics without adding a second visible label.
         GameTouchFittedLabel(label, if (face) 23 else 16, ink, labelStyle)
+        }
     }
 }
 
