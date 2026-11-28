@@ -185,7 +185,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
     }
     // Only physical controllers with clickable sticks need L3/R3.
     if (systemId in setOf("psx", "ps2", "wiiu") && selected != "digital") {
-        labels[RetroPadButton.L3] = "L3"
+        labels[RetroPadButton.L3] = if (systemId == "wiiu") "Home" else "L3"
         labels[RetroPadButton.R3] = "R3"
     }
     val six = systemId == "saturn" ||
