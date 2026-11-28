@@ -147,6 +147,18 @@ jobs:
           spirv-val --target-env vulkan1.1 "$RUNNER_TEMP/ahb_convert.spv"
           rustup target add --toolchain stable aarch64-linux-android
           RUSTFLAGS="" cargo +stable check --manifest-path native/ambientsvp/Cargo.toml --release --locked --target aarch64-linux-android --lib --tests
+      - name: Validate isolated MPV hardware decoder header staging
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          python3 scripts/prepare_svp_mpv_mediacodec.py "$tmp" --headers-only
+          for name in svp_mpv_mediacodec.h ambientsvp_android_vulkan.h ambientsvp_vulkan.h ambientsvp_quality.h; do
+            test -s "$tmp/video/out/hwdec/$name"
+          done
+          first="$(sha256sum "$tmp"/video/out/hwdec/*.h)"
+          python3 scripts/prepare_svp_mpv_mediacodec.py "$tmp" --headers-only
+          [[ "$first" == "$(sha256sum "$tmp"/video/out/hwdec/*.h)" ]]
       - name: Cross-check MPV native Vulkan adapter against pinned FFmpeg headers
         if: ${{ !cancelled() }}
         run: |

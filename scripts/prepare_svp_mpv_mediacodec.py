@@ -18,10 +18,31 @@ def insert(path, old, new, marker):
         raise RuntimeError(f"unexpected MPV source for {path}: {old[:80]!r}")
     p.write_text(text.replace(old, new, 1))
 
-for name in ("svp_mpv_mediacodec.h",):
-    shutil.copyfile(svp / "adapters" / name, source / "video/out/hwdec" / name)
-for name in ("ambientsvp_android_vulkan.h", "ambientsvp_vulkan.h"):
-    shutil.copyfile(svp / "include" / name, source / "video/out/hwdec" / name)
+# Stage the entire private header closure in the actual hwdec directory.
+# The build does not search video/filter or video/out for quoted includes.
+def stage_hwdec_headers(destination):
+    import re
+    destination.mkdir(parents=True, exist_ok=True)
+    pending = [svp / "adapters" / "svp_mpv_mediacodec.h"]
+    copied = set()
+    while pending:
+        header = pending.pop()
+        if header.name in copied:
+            continue
+        shutil.copyfile(header, destination / header.name)
+        copied.add(header.name)
+        for name in re.findall(r'^\s*#\s*include\s+"([^"]+)"', header.read_text(), re.M):
+            if name.startswith(("ambientsvp", "svp_")):
+                dependency = svp / "include" / name
+                if not dependency.is_file():
+                    dependency = svp / "adapters" / name
+                if not dependency.is_file():
+                    raise RuntimeError(f"Unresolved SVP hwdec header: {name}")
+                pending.append(dependency)
+
+stage_hwdec_headers(source / "video/out/hwdec")
+if len(sys.argv) > 2 and sys.argv[2] == "--headers-only":
+    sys.exit(0)
 
 insert("video/out/gpu/hwdec.h",
        "    enum AVHWDeviceType device_type;",
