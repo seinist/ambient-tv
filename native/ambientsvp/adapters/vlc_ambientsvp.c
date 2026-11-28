@@ -43,6 +43,7 @@ vlc_module_end()
 
 typedef struct {
     SvpApi api; AmbientSvp *engine; AmbientSvpConfig config;
+    AmbientSvpPrepare *preparation;
     uint8_t *buffer; size_t bytes; bool bypass;
     picture_t *reference;
     bool measure_rate;
@@ -97,6 +98,7 @@ static int PushPicture(filter_sys_t *s, picture_t *pic) {
 }
 static void DropEngine(filter_t *f) {
     filter_sys_t *s = f->p_sys;
+    svp_cancel_preparation(&s->api, &s->preparation);
     if (s->engine) s->api.destroy(s->engine);
     s->engine = NULL;
     if (s->reference) picture_Release(s->reference);
@@ -108,6 +110,7 @@ static void Flush(filter_t *f) {
     // measured source rate and warm Vulkan pipelines: rebuilding either on
     // every flush creates a latency -> flush -> pipeline compilation loop.
     // Overload/error is sticky for this filter instance, including seeks.
+    if (!s->api.enabled() || s->bypass) svp_cancel_preparation(&s->api, &s->preparation);
     if (s->engine) {
         AmbientSvpStats stats = {0};
         if (s->api.stats(s->engine, &stats) || stats.bypass_reason == 1 || stats.bypass_reason == 3)
@@ -161,7 +164,10 @@ static picture_t *Drain(filter_t *f, bool eof) {
 }
 static picture_t *Filter(filter_t *f, picture_t *pic) {
     filter_sys_t *s = f->p_sys;
-    if (!pic) return Drain(f, true);
+    if (!pic) {
+        svp_cancel_preparation(&s->api, &s->preparation);
+        return Drain(f, true);
+    }
     if (!s->api.enabled() || s->bypass || !pic->b_progressive || pic->date == VLC_TICK_INVALID) {
         DropEngine(f);
         return pic;
@@ -190,7 +196,8 @@ static picture_t *Filter(filter_t *f, picture_t *pic) {
             s->rate_last=pic->date;
             return pic;
         }
-        s->engine = s->api.create(&s->config);
+        int prepared = svp_prepare_engine(&s->api, &s->config, &s->preparation, &s->engine);
+        if (prepared == 0) return pic;
         if (!s->engine) { s->bypass = true; msg_Warn(f, "SVP unavailable; passing through"); return pic; }
         msg_Info(f, "Open-SVPFlow %ux%u %u/%u -> %u/%u", s->config.width, s->config.height,
             s->config.source_num, s->config.source_den, s->config.target_num, s->config.target_den);
