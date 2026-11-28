@@ -24,6 +24,9 @@ internal fun gameTouchDeckHeight(mode: GameTouchMode, width: Float = 320f,
 ): Float {
     val scale = minOf(style.normalized().scalePercent / 100f, width / 320f).coerceAtLeast(1f)
     val base = width / scale
+    if (mode == GameTouchMode.DUAL && presentation.dualDpad) {
+        return scale * (portraitClusterSize(base) + 236f)
+    }
     val plan = portraitDeckPlan(mode, base, presentation)
     return scale * (portraitClusterSize(base) + plan.chrome + if (plan.secondary) PORTRAIT_SECONDARY_MAX else 0f)
 }
@@ -199,6 +202,30 @@ private fun baseGameTouchLayout(mode: GameTouchMode, width: Float, height: Float
             })
     }
     val analog = mode != GameTouchMode.DPAD
+    if (portrait && mode == GameTouchMode.DUAL && presentation.dualDpad) {
+        // Digital pad and face keys above two independently reachable analog sticks.
+        // A separate utility row prevents Start/Select or stick clicks stealing either stick.
+        val cluster = (height - 236f).coerceIn(144f, portraitClusterSize(width))
+        val deck = cluster + 236f
+        val top = (height - deck).coerceAtLeast(0f) * verticalPosition / 100f
+        val primary = rect(margin, top + 8f, cluster, cluster)
+        faces(width - margin - cluster, top + 8f, cluster / 3f)
+        val shoulderY = top + cluster + 16f
+        listOf(RetroPadButton.L2, RetroPadButton.L).filter { it in presentation.labels && it !in presentation.faces }
+            .forEachIndexed { index, shoulder -> button(shoulder, margin + index * 64f, shoulderY, 56f) }
+        listOf(RetroPadButton.R2, RetroPadButton.R).filter { it in presentation.labels && it !in presentation.faces }
+            .forEachIndexed { index, shoulder -> button(shoulder, width - margin - 56f - index * 64f, shoulderY, 56f) }
+        val stickY = shoulderY + 56f
+        val stickSize = 104f
+        val left = rect(margin, stickY, stickSize, stickSize)
+        val right = rect(width - margin - stickSize, stickY, stickSize, stickSize)
+        val utility = listOf(RetroPadButton.L3, RetroPadButton.SELECT, RetroPadButton.START, RetroPadButton.R3)
+            .filter { it in presentation.labels && it !in presentation.faces }
+        utilityGroup(utility.size, margin, width - margin, width / 2f)?.let { (start, size) ->
+            utility.forEachIndexed { index, key -> button(key, start + index * (size + UTILITY_GAP), stickY + stickSize + 4f, size) }
+        }
+        return finish(primary, left, right)
+    }
     if (portrait) {
         // Neo-RetroPad's two main thumb areas share a row. Shoulders hug the edges below them;
         // Start/Select join the first row under the clusters that has room for them.
@@ -281,12 +308,14 @@ private fun baseGameTouchLayout(mode: GameTouchMode, width: Float, height: Float
     button(RetroPadButton.START, width / 2f + 8f, 56f, 64f)
     if (analog) button(RetroPadButton.L3, 208f, 8f)
     if (mode == GameTouchMode.DUAL) button(RetroPadButton.R3, width - margin - 176f, 8f)
+    val dualDpad = mode == GameTouchMode.DUAL && presentation.dualDpad
+    val extraLeft = rect(160f, height - margin - secondarySize, secondarySize, secondarySize)
     return finish(
-        dpad = primary.takeIf { mode == GameTouchMode.DPAD || mode == GameTouchMode.HYBRID },
+        dpad = primary.takeIf { mode == GameTouchMode.DPAD || mode == GameTouchMode.HYBRID || dualDpad },
         left = when (mode) {
             GameTouchMode.DPAD -> null
             GameTouchMode.HYBRID -> secondary
-            else -> primary
+            else -> if (dualDpad) extraLeft else primary
         },
         right = secondary.takeIf { mode == GameTouchMode.DUAL },
     )
