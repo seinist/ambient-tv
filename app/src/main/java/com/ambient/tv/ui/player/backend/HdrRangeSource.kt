@@ -25,6 +25,7 @@ internal class HdrRangeSource private constructor(
 ) : AutoCloseable {
     private val failed = AtomicBoolean(false)
     private val closed = AtomicBoolean(false)
+    private val activeConnection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
     private val worker = HandlerThread("hdr-range").apply { start() }
     private var descriptor: ParcelFileDescriptor? = null
     private val blocks = object : LinkedHashMap<Long, ByteArray>(16,0.75f,true) {
@@ -38,7 +39,12 @@ internal class HdrRangeSource private constructor(
         val start=index*BLOCK
         val end=minOf(length-1,start+BLOCK-1)
         val conn=connection(url,headers,start,end,etag)
+        if (!activeConnection.compareAndSet(null,conn)) {
+            conn.disconnect()
+            throw java.io.IOException("Concurrent HDR block read")
+        }
         try {
+            if (!valid()) throw java.io.IOException("HDR range closed")
             if (conn.responseCode!=206 || conn.getHeaderField("ETag")!=etag ||
                 !identity(conn) || !matchesRange(conn.getHeaderField("Content-Range"),start,end,length) ||
                 conn.contentLengthLong!=end-start+1) throw java.io.IOException("HDR range identity changed")
@@ -55,7 +61,7 @@ internal class HdrRangeSource private constructor(
             }
             blocks[index]=bytes
             return bytes
-        } finally { conn.disconnect() }
+        } finally { activeConnection.compareAndSet(conn,null);conn.disconnect() }
     }
     private fun attach(context: Context) {
         val storage=context.getSystemService(StorageManager::class.java) ?: error("No StorageManager")
@@ -84,8 +90,17 @@ internal class HdrRangeSource private constructor(
             override fun onRelease(){ failed.set(true);blocks.clear() }
         },Handler(worker.looper))
     }
+    /** May run on the cancelling UI thread: disconnect off that thread. */
+    fun cancelReads() {
+        failed.set(true)
+        val active = activeConnection.get() ?: return
+        runCatching { kotlin.concurrent.thread(name="hdr-range-cancel",isDaemon=true) {
+            runCatching { active.disconnect() }
+        } }
+    }
     override fun close(){
         if(!closed.compareAndSet(false,true))return
+        cancelReads()
         runCatching { descriptor?.close() }
         worker.quitSafely()
     }

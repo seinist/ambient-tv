@@ -152,6 +152,7 @@ internal object HdrContentSceneDetector {
         val ex = MediaExtractor()
         var codec: MediaCodec? = null
         var started = false
+        var ownership: java.util.concurrent.CompletableFuture<Unit>? = null
         try {
             if(range!=null) ex.setDataSource(range.fd,0,range.length) else ex.setDataSource(file.path)
             val index = (0 until ex.trackCount).singleOrNull {
@@ -163,6 +164,7 @@ internal object HdrContentSceneDetector {
                 format.getInteger(MediaFormat.KEY_HEIGHT) !in 32..2160) return null
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT,MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             ex.selectTrack(index)
+            ownership = nativeAudioReleases.beginRelease()
             val decoder = MediaCodec.createDecoderByType(mime)
             codec = decoder
             decoder.configure(format,null,null,0)
@@ -221,9 +223,29 @@ internal object HdrContentSceneDetector {
             if (decoded != expectedPts.size || decoded < 2) return null
             return tracker.finish()
         } finally {
-            if (started) runCatching { codec?.stop() }
-            runCatching { codec?.release() }
-            ex.release()
+            try {
+                val native = codec
+                if (native != null) {
+                    // A completed release proves retirement even if stop threw.
+                    // A timed-out stop must never race a second native call.
+                    if (started) {
+                        try { boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.stop() } }
+                        catch (failure: java.util.concurrent.TimeoutException) { throw failure }
+                        catch (failure: InterruptedException) { throw failure }
+                        catch (failure: Exception) { timber.log.Timber.w(failure, "HDR analysis codec stop failed") }
+                    }
+                    boundedNativeOperation(PREVIOUS_RELEASE_LIMIT_MS) { native.release() }
+                }
+                ownership?.complete(Unit)
+            } catch (failure: Throwable) {
+                codec?.let(MpvRetainedOwners::retain)
+                MpvRetainedOwners.retain(ex)
+                ownership?.completeExceptionally(NativeOutputReleaseUncertain(failure))
+                throw NativeOutputReleaseUncertain(failure)
+            } finally {
+                if (ownership?.isCompletedExceptionally != true)
+                    runCatching { ex.release() }.onFailure { timber.log.Timber.w(it, "HDR extractor cleanup failed") }
+            }
         }
     }
 }

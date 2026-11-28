@@ -354,7 +354,7 @@ class VlcPlaybackController(
                     val restoreVisiblePlayer = hdrSceneHold.active
                     hdrSceneHold.release()
                     // A cancelled analysis must never resume a replaced/released player.
-                    if (restoreVisiblePlayer && !adopted && !nativeCommandsBlocked() && !ended && player === visiblePlayer && prepared &&
+                    if (restoreVisiblePlayer && !adopted && !nativeCommandsBlocked() && !nativeAudioReleases.hasUncertainOwnership() && !ended && player === visiblePlayer && prepared &&
                         !openingOrRestarting && errorMessage == null && desiredPlayWhenReady) visiblePlayer.play()
                 }
             }
@@ -692,7 +692,7 @@ class VlcPlaybackController(
     private var headerRelayFailed = false
     private var dvRetirementPending = false
     // All main-thread callbacks must recheck after a call that can initiate a reopen.
-    private fun nativeCommandsBlocked(): Boolean = released || restartStopFailed || VlcNativeRetirement.isQuarantined ||
+    private fun nativeCommandsBlocked(): Boolean = released || restartStopFailed || VlcNativeRetirement.isQuarantined || nativeAudioReleases.hasUncertainOwnership() ||
         vulkanFallbackPosted || restartStop != null || rebuildRetirement != null || dvRetirementPending
     private val previousAudioRelease = nativeAudioReleases.snapshot()
     private val createdAt = android.os.SystemClock.elapsedRealtime()

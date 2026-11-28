@@ -298,16 +298,24 @@ internal object HdrScenePlanner {
         return Plan(ends,source,target)
     }
 
+    @OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
     suspend fun scan(context: Context, url: String, headers: Map<String,String>, source: Double, target: Double, vlc: Boolean, directory: File): HdrSceneSession? {
         var created: File? = null
         var delivered = false
+        var uncertain = false
         var range: HdrRangeSource? = null
         try {
             val result = withContext(Dispatchers.IO) {
                 range = HdrRangeSource.open(context,url,headers)
-                val direct = try { range?.let { scanLocal(context,url,headers,source,target,vlc,directory,it) { created = it } } }
+                val opened = range
+                val cancellation = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion(
+                    onCancelling = true, invokeImmediately = true
+                ) { cause -> if (cause != null) opened?.cancelReads() }
+                val direct = try { opened?.let { scanLocal(context,url,headers,source,target,vlc,directory,it) { created = it } } }
                     catch(e:kotlinx.coroutines.CancellationException){throw e}
+                    catch(e:NativeOutputReleaseUncertain){throw e}
                     catch(_:Exception){null}
+                    finally { cancellation?.dispose() }
                 if (direct != null) direct else {
                     range?.close();range=null;created?.deleteRecursively();created=null
                     currentCoroutineContext().ensureActive()
@@ -316,10 +324,15 @@ internal object HdrScenePlanner {
             }
             delivered = result != null
             return result
+        } catch (failure: NativeOutputReleaseUncertain) {
+            uncertain = true
+            range?.let(MpvRetainedOwners::retain)
+            created?.let(MpvRetainedOwners::retain)
+            throw failure
         } finally {
             // withContext may discard a result if cancellation races dispatch
             // back to the player thread. Never strand the private run directory.
-            if (!delivered) { range?.close();created?.deleteRecursively() }
+            if (!delivered && !uncertain) { range?.close();created?.deleteRecursively() }
         }
     }
 
@@ -332,21 +345,34 @@ internal object HdrScenePlanner {
         if (run.path.any { it in ":,{}%\"\\\n\r" }) return null
         val local = localFile(url)
         val digest = MessageDigest.getInstance("SHA-256")
-        val file = local ?: range?.file ?: snapshot(context,url,headers,run,digest) ?: return null
+        // Freeze local media too. A pathname, size and mtime do not prove
+        // byte identity across two separately opened native decoders.
+        val file = if (local != null) {
+            val size = local.length()
+            if (size <= 0 || size > MAX_SNAPSHOT || size > run.usableSpace-FREE_RESERVE) return null
+            val frozen = File(run,"source.media")
+            val modifiedBefore = local.lastModified()
+            local.inputStream().buffered().use { input ->
+                frozen.outputStream().buffered().use { output ->
+                    val buffer = ByteArray(1024*1024)
+                    var written = 0L
+                    while (written < size) {
+                        currentCoroutineContext().ensureActive()
+                        val count = input.read(buffer,0,minOf(buffer.size.toLong(),size-written).toInt())
+                        if (count <= 0) return null
+                        output.write(buffer,0,count);digest.update(buffer,0,count);written += count
+                        if (run.usableSpace < FREE_RESERVE) return null
+                    }
+                    if (input.read() != -1) return null
+                }
+            }
+            if (local.length()!=size || local.lastModified()!=modifiedBefore || frozen.length()!=size) return null
+            if (!frozen.setReadOnly()) return null
+            frozen
+        } else range?.file ?: snapshot(context,url,headers,run,digest) ?: return null
         val length = range?.length ?: file.length()
         val modified = if(range!=null) 0L else file.lastModified()
         fun unchanged() = range?.valid() ?: (file.length()==length && file.lastModified()==modified)
-        // Network/content snapshots are hashed during the copy. Local media
-        // still needs a whole-file digest to bind both native passes.
-        if (local != null) file.inputStream().buffered().use { input ->
-            val buffer = ByteArray(1024*1024)
-            while (true) {
-                currentCoroutineContext().ensureActive()
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer,0,count)
-            }
-        }
         val key = range?.key ?: hex(digest.digest())
         val reuse = File(context.cacheDir,"hdr-scene-analysis-v2")
         val apk = File(context.applicationInfo.sourceDir)
@@ -375,7 +401,7 @@ internal object HdrScenePlanner {
             manifest.writeText(buildString {
                 appendLine(if(reused.third)"AMBIENTSVP_SCENE_PLAN_2" else "AMBIENTSVP_SCENE_PLAN_1");appendLine(key);reused.second.ends.forEach { appendLine(it) }
             })
-            return HdrSceneSession(file,length,modified,key,reused.second,manifest,File(run,"cache"),local==null,reused.first,reuse,reuseKey,range,reused.third)
+            return HdrSceneSession(file,length,modified,key,reused.second,manifest,File(run,"cache"),true,reused.first,reuse,reuseKey,range,reused.third)
         }
         val samples = ArrayList<Sample>()
         val known = HashMap<String,String>()
@@ -412,7 +438,7 @@ internal object HdrScenePlanner {
             })
             HdrSceneReuse.store(reuse,"$reuseKey.plan",planCopy,2_000_000L)
             planCopy.delete()
-            HdrSceneSession(file,length,modified,key,plan,manifest,File(run,"cache"),local==null,version.toInt(),reuse,reuseKey,range,dynamic)
+            HdrSceneSession(file,length,modified,key,plan,manifest,File(run,"cache"),true,version.toInt(),reuse,reuseKey,range,dynamic)
         } catch (e: Exception) { run.deleteRecursively();throw e }
     }
 }

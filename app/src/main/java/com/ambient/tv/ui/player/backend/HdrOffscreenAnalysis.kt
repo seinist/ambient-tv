@@ -124,6 +124,7 @@ internal object HdrOffscreenAnalysis {
         withContext(Dispatchers.Main.immediate) {
             VlcNativeRetirement.ensureAvailable()
             val sink = Sink()
+            val retirement = nativeAudioReleases.beginRelease()
             var library: LibVLC? = null
             var player: MediaPlayer? = null
             try {
@@ -165,8 +166,8 @@ internal object HdrOffscreenAnalysis {
                 withContext(NonCancellable) {
                     val lib = library
                     val p = player
-                    if (lib == null) sink.close() else {
-                        try {
+                    try {
+                        if (lib != null) {
                             if (p != null) {
                                 VlcNativeRetirement.ensureAvailable()
                                 p.setEventListener(null)
@@ -181,12 +182,16 @@ internal object HdrOffscreenAnalysis {
                                 boundedNativeOperation(15_000L) { lib.release() }
                                 VlcNativeRetirement.ensureAvailable()
                             }
-                            sink.close()
-                        } catch (failure: Throwable) {
-                            session.quarantine()
-                            VlcNativeRetirement.quarantineAnalysis(p, lib, sink, failure)
-                            throw NativeOutputReleaseUncertain(failure)
                         }
+                        retirement.complete(Unit)
+                    } catch (failure: Throwable) {
+                        session.quarantine()
+                        if (lib != null) VlcNativeRetirement.quarantineAnalysis(p, lib, sink, failure)
+                        retirement.completeExceptionally(NativeOutputReleaseUncertain(failure))
+                        throw NativeOutputReleaseUncertain(failure)
+                    } finally {
+                        if (!retirement.isCompletedExceptionally)
+                            runCatching { sink.close() }.onFailure { timber.log.Timber.w(it, "VLC analysis sink cleanup failed") }
                     }
                 }
             }
