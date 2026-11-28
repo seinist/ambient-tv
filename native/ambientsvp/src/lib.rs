@@ -1381,6 +1381,72 @@ mod pipelining_tests {
         assert!(observed,"test must exercise adjacent source pairs");
     }
 
+    // Exercise full-sized synthesis rather than only testing texture copies.
+    // The test drives the GPU directly so host software Vulkan timing does
+    // not trip the realtime playback overload watchdog.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn hd_synthesis_preserves_both_chroma_halves_across_reuse() {
+        use svpflow_core::smooth_engine::Output;
+        let c = Config { width: 1280, height: 720, target_num: 72,
+            block: 32, overlap: 1, artifacts: 0, scene: 3, ..config() };
+        let mut engine = AmbientSvp::new(c).unwrap();
+        let (w,h) = (c.width as usize,c.height as usize);
+        let luma = w*h;
+        let input = |shift: usize, cycle: u8| {
+            let mut raw = vec![0; luma*3/2];
+            for y in 0..h {
+                for x in 0..w {
+                    raw[y*w+x] = if (x + w - shift) % 128 < 64 { 180 } else { 72 };
+                }
+            }
+            for y in 0..h/2 {
+                let (u,v) = if y<h/4 {(80+cycle*8,180-cycle*8)} else {(176-cycle*8,88+cycle*8)};
+                let row=y*w/2;
+                raw[luma+row..luma+row+w/2].fill(u);
+                raw[luma*5/4+row..luma*5/4+row+w/2].fill(v);
+            }
+            raw
+        };
+        let a = input(0,0);
+        let b = input(2,0);
+        let sa=engine.builder.build(&a).unwrap();
+        let sb=engine.builder.build(&b).unwrap();
+        let vectors=engine.pool.install(||engine.analyser.analyse(&sa,&sb)).unwrap();
+        engine.smoother.set_vectors(0,Arc::new(vectors));
+        let Output::Gpu(first)=engine.smoother.prepare_gpu(1) else {panic!("expected first synthetic frame");};
+        let Output::Gpu(second)=engine.smoother.prepare_gpu(2) else {panic!("expected second synthetic frame");};
+        assert_eq!(first.n,0);
+        assert_eq!(second.n,0);
+        let gpu=engine.gpu.as_mut().expect("Vulkan adapter");
+        let mut out_a=vec![0;luma*3/2];
+        let mut out_b=out_a.clone();
+        let mut serial=out_a.clone();
+        for cycle in 0..3u8 {
+            let a=input(0,cycle);
+            let b=input(2,cycle);
+            gpu.clear_sources();
+            gpu.render_pair(&first,&second,[&a,&b],[&a,&b],|data|out_a.copy_from_slice(data)).unwrap();
+            gpu.finish_prefetched(|data|out_b.copy_from_slice(data)).unwrap();
+            for (job,out) in [(&first,&out_a),(&second,&out_b)] {
+                gpu.render(job,&a,&b,|data|serial.copy_from_slice(data)).unwrap();
+                assert_eq!(out,&serial,"pipelined output differs from serial, cycle {cycle}");
+                for (plane,base) in [(1,luma),(2,luma*5/4)] {
+                    for row in 16..h/2-16 {
+                        // Motion/cubic taps near the central color edge are
+                        // deliberately excluded. All other rows are constant.
+                        if row.abs_diff(h/4)<16 {continue;}
+                        let expected = a[base+row*w/2];
+                        for &actual in &out[base+row*w/2+16..base+(row+1)*w/2-16] {
+                            assert!(actual.abs_diff(expected)<=4,
+                                "cycle {cycle}, plane {plane}, row {row}: {actual} vs {expected}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     #[test]
     #[ignore = "requires Vulkan"]
     fn complete_output_overwrite_matches_clear_on_unaligned_planes() {
