@@ -4,6 +4,7 @@
 #include <atomic>
 #include <cstdint>
 #include <cstdlib>
+#include <cstdio>
 #include <limits>
 #include <map>
 #include <mutex>
@@ -16,6 +17,24 @@
 #include <unistd.h>
 
 namespace AmbientFastmem {
+// Diagnostic-only lower-bound counts; no I/O or increment when disabled.
+enum class Counter { NativeTicks, InterpreterFallback, MemoryCallbacks, FastmemMapped,
+                     MappingInvalidation, AllocationFailure, JitRuns, Count };
+inline void note(Counter counter) {
+    static const char* path = std::getenv("AMBIENT_JIT_DIAGNOSTICS");
+    if (!path || !*path) return;
+    static std::atomic<uint64_t> counts[static_cast<size_t>(Counter::Count)]{};
+    static const char* const names[] = {"native_ticks_events","interpreter_fallback",
+        "memory_callbacks","fastmem_mapped","mapping_invalidation","allocation_failure","jit_runs"};
+    const auto index = static_cast<size_t>(counter);
+    const auto n = counts[index].fetch_add(1,std::memory_order_relaxed)+1;
+    if ((n & (n-1)) == 0) {
+        if (auto* out = std::fopen(path,"a")) {
+            std::fprintf(out,"%s %llu\n",names[index],static_cast<unsigned long long>(n));
+            std::fclose(out);
+        }
+    }
+}
 constexpr size_t GuestPage = 4096;
 constexpr uint64_t AddressSpace = uint64_t{1} << 32;
 // Cross-page RAM accesses must not wrap or split into device callbacks.
@@ -56,7 +75,7 @@ public:
     }
     uint64_t id() const noexcept { return generation; }
     uint64_t mapping_id() const noexcept { return mapping_generation.load(std::memory_order_relaxed); }
-    void mapping_changed() noexcept { mapping_generation.fetch_add(1,std::memory_order_relaxed); }
+    void mapping_changed() noexcept { mapping_generation.fetch_add(1,std::memory_order_relaxed); note(Counter::MappingInvalidation); }
     static bool is_live(uint64_t id) {
         if(!id)return true; // the null page-table JIT
         auto& r=registry();
@@ -97,7 +116,7 @@ public:
             if (!page || sizeof(uintptr_t) < 8) return {};
             void* p = mmap(nullptr, AddressSpace + page, PROT_NONE,
                            MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-            if (p == MAP_FAILED) return {};
+            if (p == MAP_FAILED) { note(Counter::AllocationFailure); return {}; }
             base = static_cast<unsigned char*>(p);
             r.arenas.push_back(this);
             sync_locked(pointers, 0, AddressSpace / GuestPage, r);
@@ -192,6 +211,7 @@ private:
                            MAP_FIXED | MAP_SHARED, allocation->second.fd,
                            static_cast<off_t>(canonical - allocation->first));
             if (p != MAP_FAILED) {
+                note(Counter::FastmemMapped);
                 changed = true;
                 for (uint64_t offset = 0; offset < length; offset += page)
                     mapped.emplace(guest + offset, canonical + offset);

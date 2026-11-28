@@ -28,7 +28,9 @@ class DeviceValidationTests(unittest.TestCase):
                        abi="arm64-v8a", complete=True, results={"citra2018": {
                            "status":"pass", "state_validation":"verified", "profiles":[profile],
                            "comparison":{"identity":{"core":"citra2018","abi":"arm64-v8a"},
-                                         "correctness_verified":True,
+                                         "correctness_verified":True, "page_size":16384,
+                                         "performance_acceptance":{"verified":True},
+                                         "output_correctness":{profile:{"jit_counters":{"native_ticks_events":8,"jit_runs":8,"fastmem_mapped":1}}},
                                          "profiles":{profile:{"binary_sha256":"b"*64,
                                                               "runs":[{"build_report_sha256":"d"*64} for _ in range(3)]}}}}})
         proof = jit_release_proof(summary, "a"*40, "123", profile)
@@ -48,3 +50,18 @@ class DeviceValidationTests(unittest.TestCase):
         broken["results"]["citra2018"]["state_validation"] = "limited"
         with self.assertRaises(ValueError):
             jit_release_proof(broken, "a"*40, "123", profile)
+
+    def test_jit_rejects_wrong_page_size_or_inactive_native_execution(self):
+        profile = "yabause-arm64-jit"
+        comparison = {"identity":{"core":"yabause","abi":"arm64-v8a"},
+                      "correctness_verified":True,"page_size":4096,
+                      "performance_acceptance":{"verified":True},
+                      "output_correctness":{profile:{"jit_counters":{}}}}
+        summary = dict(source_sha="a"*40,device_run_id="1",jit_run_id="2",abi="arm64-v8a",
+                       complete=True,results={"yabause":{"status":"pass","state_validation":"verified",
+                       "profiles":[profile],"comparison":comparison}})
+        with self.assertRaisesRegex(ValueError,"16 KiB"):
+            jit_release_proof(summary,"a"*40,"1",profile)
+        comparison["page_size"]=16384
+        with self.assertRaisesRegex(ValueError,"active JIT"):
+            jit_release_proof(summary,"a"*40,"1",profile)

@@ -80,6 +80,7 @@ jobs:
         env:
           CORES: ${{ inputs.cores }}
           JIT_RUN: ${{ inputs.jit_run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if [[ -n "$CORES" && ",$CORES," != *,citra2018,* ]]; then

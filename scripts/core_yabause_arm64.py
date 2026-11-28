@@ -39,8 +39,8 @@ static const void* ambient_sh2_source_view(SH2_struct* context,fetchfunc fetch,u
     end = source.index(dispatch, start)
     source = source[:end] + (
         "         if (!ambient_sh2_eligible(context) ||\n"
-        "             !ambient_sh2_native_one(context, context->instruction))\n"
-        "   " + dispatch
+        "             !ambient_sh2_native_one(context, context->instruction)) {\n"
+        "            ambient_sh2_note(3);\n" + dispatch + "\n         }"
     ) + source[end+len(dispatch):]
     reset = "void SH2InterpreterReset(UNUSED SH2_struct *context)\n{"
     if source.count(reset) != 1:

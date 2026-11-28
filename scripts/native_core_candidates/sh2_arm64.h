@@ -6,8 +6,24 @@
 #define AMBIENT_SH2_ARM64_H
 #include <stdint.h>
 #include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
 
 #include "sh2_regcache.h"
+/* Diagnostic lower-bound counts only for explicitly requested replay. */
+static inline void ambient_sh2_note(unsigned index)
+{
+    static const char* const names[]={"native_blocks","compiled_blocks","native_single",
+        "interpreter_fallback","allocation_failure","cache_invalidation"};
+    static uint64_t counts[6];
+    const char* path=getenv("AMBIENT_JIT_DIAGNOSTICS");
+    if(!path || !*path)return;
+    const uint64_t n=__atomic_add_fetch(&counts[index],1u,__ATOMIC_RELAXED);
+    if(!(n&(n-1))) {
+        FILE* out=fopen(path,"a");
+        if(out){fprintf(out,"%s %llu\n",names[index],(unsigned long long)n);fclose(out);}
+    }
+}
 #define AMBIENT_SH2_MAX_OPS 32
 #define AMBIENT_SH2_MAX_WORDS (16 * AMBIENT_SH2_MAX_OPS + 30 + AMBIENT_SH2_REGCACHE_EXTRA)
 
@@ -365,6 +381,7 @@ static int ambient_sh2_single_emit(SH2_struct* sh, uint16_t op)
     ((void(*)(u32*,u32*))(page->code+index*AMBIENT_SH2_SINGLE_STRIDE))(sh->regs.R,&sh->regs.SR.all);
     sh->regs.PC+=2;
     sh->cycles+=cost;
+    ambient_sh2_note(2);
     return 1;
 }
 
@@ -710,6 +727,7 @@ static int ambient_sh2_try_block_scoped(SH2_struct* context, u32 budget,
         const uint32_t terminal_pc=block->next_pc;
         if(ambient_sh2_validate(block,context,fetch,scope)) {
             if (block->code) {
+                ambient_sh2_note(0);
                 /* All sources were resident, pure ALU instructions cannot
                  * evict them. Replay the real fetches in guest order to
                  * preserve LRU exactly; hits add no bus wait cycles. */
@@ -792,6 +810,7 @@ static int ambient_sh2_try_block_scoped(SH2_struct* context, u32 budget,
             *executed=block;
             return 1;
         }
+        ambient_sh2_note(5);
         ambient_sh2_drop_code(block);
         memset(block, 0, sizeof(*block));
         block->pc = pc;
@@ -1006,7 +1025,8 @@ static int ambient_sh2_try_block_scoped(SH2_struct* context, u32 budget,
     }
     optimized[words++]=0xd65f03c0u;
     void* mapped=ambient_sh2_install_code(cpu,block,optimized,words);
-    if(!mapped){ambient_sh2_disabled[cpu]=1;return 0;}
+    if(!mapped){ambient_sh2_note(4);ambient_sh2_disabled[cpu]=1;return 0;}
+    ambient_sh2_note(1);
     block->code=mapped;
     block->count = count;
     block->cycles = cycles;

@@ -296,6 +296,7 @@ void ARM_Dynarmic::PruneJits() {
             seen = mapping;
         }
     }
+    AmbientFastmem::note(AmbientFastmem::Counter::JitRuns);
     jit->Run();
     PruneJits();
 }""")
@@ -378,7 +379,16 @@ private:
         return true;
     }}
 """)
-    replace(root, path, marker, "\n".join(methods) + "\n" + marker)
+    replace(root, path, marker, "\n".join(methods) + "\n" + marker +
+            "\n        AmbientFastmem::note(AmbientFastmem::Counter::InterpreterFallback);")
+    replace(root, path, "        CoreTiming::AddTicks(ticks);",
+            "        if (ticks) AmbientFastmem::note(AmbientFastmem::Counter::NativeTicks);\n"
+            "        CoreTiming::AddTicks(ticks);")
+    for bits in (8, 16, 32, 64):
+        for statement in (f"return Memory::Read{bits}(vaddr);", f"Memory::Write{bits}(vaddr, value);"):
+            replace(root, path, statement,
+                    "AmbientFastmem::note(AmbientFastmem::Counter::MemoryCallbacks);\n        " + statement)
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

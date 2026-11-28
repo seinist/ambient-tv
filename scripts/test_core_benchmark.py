@@ -7,6 +7,16 @@ from run_core_benchmark import fixture_identity
 from compare_core_profiles import compare
 
 class BenchmarkTests(unittest.TestCase):
+    def test_performance_acceptance_rejects_regressions(self):
+        from benchmark_core_matrix import validate_performance
+        base = dict(overruns=0)
+        stats = dict(overruns=1,p50_ms_delta_pct=0,p95_ms_delta_pct=2,p99_ms_delta_pct=5)
+        report = dict(measured_frames=100,profiles={'baseline':{'median':base},'optimized':{'median':stats}})
+        self.assertTrue(validate_performance(report)['verified'])
+        stats['p95_ms_delta_pct']=11
+        with self.assertRaises(ValueError):
+            validate_performance(report)
+
     def test_strict_correctness_proofs(self):
         from benchmark_core_matrix import validate_output_proofs
         base=dict(audio_hash="a"*16,video_hash="b"*16,state_loaded=False)

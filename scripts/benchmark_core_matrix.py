@@ -1,6 +1,7 @@
 """Run all available profiles in rotated, paired rounds on one Android device."""
 import argparse
 import json
+import math
 from pathlib import Path
 import re
 import time
@@ -58,6 +59,23 @@ def validate_output_proofs(proofs, require_video=False, state_loaded=False):
             raise ValueError("Core output differs from baseline")
 
 
+def validate_performance(report):
+    """Fixed conservative regression limits; never infer a speedup from missing data."""
+    baseline = report["profiles"]["baseline"]["median"]
+    measured = report["measured_frames"]
+    for profile, result in report["profiles"].items():
+        if profile == "baseline":
+            continue
+        stats = result["median"]
+        for metric, ceiling in (("p50_ms", 10), ("p95_ms", 10), ("p99_ms", 15)):
+            delta = stats[metric+"_delta_pct"]
+            if not math.isfinite(delta) or delta > ceiling:
+                raise ValueError(f"{profile}: {metric} regressed {delta:.2f}% (limit {ceiling}%)")
+        if stats["overruns"] > baseline["overruns"] + max(1, measured*0.01):
+            raise ValueError(f"{profile}: excessive frame budget overruns")
+    return {"verified": True, "p50_pct":10, "p95_pct":10, "p99_pct":15, "overrun_fraction":0.01}
+
+
 def matrix(args):
     config=json.loads(args.fixture.read_text())
     root=args.fixture.resolve().parent
@@ -109,7 +127,9 @@ def matrix(args):
             common={key:build[key] for key in ("core","abi","commit","ndk")}
             common.update({key:meta[key] for key in ("device_fingerprint","content_sha256","input_sha256","settings_sha256")})
             common.update({"app_commit":meta["runner_sha256"],"renderer":summary["renderer"],
-                           "fps":summary["fps"]})
+                           "fps":summary["fps"],"page_size":summary["page_size"]})
+            if common["page_size"] not in (4096, 16384, 65536):
+                raise ValueError("Invalid runtime page size")
             fixture={"files":meta["fixture_files"],"bios":meta["bios_files"],
                      "runner":meta["runner_sha256"],"runtime":meta["runtime_sha256"],
                      "device_serial":meta["device_serial"]}
@@ -130,6 +150,8 @@ def matrix(args):
                 time.sleep(args.cooldown)
     validate_workload(results,warmup,measured)
     result=compare(manifest,out)
+    result["page_size"]=identity["page_size"]
+    result["performance_acceptance"]=validate_performance(result)
     result["runner_mode"]=True
     result["fixture"]=initial_fixture
     # Save-state hashes are diagnostic, not a universal correctness gate:
@@ -165,10 +187,13 @@ def matrix(args):
                 meta["fixture_files"]!=initial_fixture["files"] or meta["bios_files"]!=initial_fixture["bios"] or
                 meta["runner_sha256"]!=initial_fixture["runner"] or meta["runtime_sha256"]!=initial_fixture["runtime"] or
                 meta["input_sha256"]!=identity["input_sha256"] or meta["settings_sha256"]!=identity["settings_sha256"] or
-                summary["renderer"]!=identity["renderer"]):
+                summary["renderer"]!=identity["renderer"] or summary["page_size"]!=identity["page_size"]):
                 raise ValueError("Correctness replay identity mismatch")
             validate_workload([{"round":0,"profile":"baseline",**summary}],warmup,measured)
             proof=json.loads((target/"capture-output.json").read_text())
+            counters=target/"jit-counters.json"
+            if counters.is_file():
+                proof["jit_counters"]=json.loads(counters.read_text())
             if verify_rewind and (meta.get("verify_rewind") is not True or
                                   type(proof.get("rewind_checked")) is not int or proof["rewind_checked"]<4 or
                                   type(proof.get("rewind_history_frames")) is not int or proof["rewind_history_frames"]<4):

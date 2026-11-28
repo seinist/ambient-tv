@@ -103,8 +103,11 @@ def run(args):
                     raise ValueError("Transferred content/BIOS digest mismatch: "+name)
         prefix=remote+"/capture"
         extra=[]
+        jit_diagnostics = verify_output and build["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"}
         if verify_output:
             extra.append("AMBIENT_BENCHMARK_VERIFY_OUTPUT=1")
+        if jit_diagnostics:
+            extra.append("AMBIENT_JIT_DIAGNOSTICS="+remote+"/jit-counters.txt")
         if export_state:
             extra.append("AMBIENT_BENCHMARK_EXPORT_STATE=1")
         if verify_rewind:
@@ -125,6 +128,15 @@ def run(args):
             suffixes.append("-state.bin")
         for suffix in suffixes:
             cmd("pull",prefix+suffix,out/("capture"+suffix))
+        if jit_diagnostics:
+            cmd("pull",remote+"/jit-counters.txt",out/"jit-counters.txt")
+            counters = {}
+            for line in (out/"jit-counters.txt").read_text().splitlines():
+                if not re.fullmatch(r"[a-z_]+ [1-9][0-9]*", line):
+                    raise ValueError("Malformed JIT counter evidence")
+                key, value = line.split()
+                counters[key] = max(counters.get(key, 0), int(value))
+            (out/"jit-counters.json").write_text(json.dumps(counters)+"\n")
         if state_input and sha(state_input)!=state_digest:
             raise ValueError("Local interchange state changed during capture")
         if args.training:

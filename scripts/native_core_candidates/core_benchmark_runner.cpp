@@ -710,11 +710,11 @@ int main(int argc,char** argv) {
     FILE* summary=std::fopen((prefix+"-summary.json").c_str(),"w");
     if(!summary)die("Cannot write benchmark summary");
     std::fprintf(summary,"{\"frames\":%u,\"warmup_frames\":%u,\"measured_frames\":%u,\"fps\":%.9g,\"video_frames\":%llu,\"fresh_frames\":%llu,\"duplicate_frames\":%llu,\"audio_frames\":%llu,"
-                         "\"width\":%u,\"height\":%u,\"hardware\":%s,\"renderer\":\"%s\",\"state_hash\":\"%016llx\",\"state_valid\":%s,\"av_hash\":\"%016llx\",\"sample_rate\":%.17g}\n",
+                         "\"width\":%u,\"height\":%u,\"hardware\":%s,\"renderer\":\"%s\",\"state_hash\":\"%016llx\",\"state_valid\":%s,\"av_hash\":\"%016llx\",\"sample_rate\":%.17g,\"page_size\":%ld}\n",
                  frames,warmup,frames-warmup,av.timing.fps,(unsigned long long)captured_video,(unsigned long long)captured_fresh,
                  (unsigned long long)captured_duplicate,(unsigned long long)captured_audio,
                  captured_width,captured_height,hardware?"true":"false",vulkan?"vulkan-sync-headless":hardware?"gles-sync-pbuffer":"software",(unsigned long long)state_hash,state_ok?"true":"false",
-                  (unsigned long long)av_hash,av.timing.sample_rate);
+                  (unsigned long long)av_hash,av.timing.sample_rate,sysconf(_SC_PAGESIZE));
     if(std::fclose(summary))die("Summary output failed");
     // Deliberately keep the DSO loaded until normal process exit so the
     // compiler instrumentation runtime can emit LLVM_PROFILE_FILE.

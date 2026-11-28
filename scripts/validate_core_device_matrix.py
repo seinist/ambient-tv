@@ -147,6 +147,14 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
             or profile not in record["profiles"] or comparison.get("correctness_verified") is not True
             or identity.get("core") != core or identity.get("abi") != "arm64-v8a"):
         raise ValueError("Incomplete JIT functional and state validation")
+    if comparison.get("page_size") != 16384:
+        raise ValueError("JIT publication requires an actual 16 KiB Android device")
+    if comparison.get("performance_acceptance", {}).get("verified") is not True:
+        raise ValueError("Missing performance acceptance evidence")
+    counters = comparison["output_correctness"][profile].get("jit_counters", {})
+    required = ("native_ticks_events", "jit_runs", "fastmem_mapped") if core == "citra2018" else ("native_blocks", "compiled_blocks")
+    if any(type(counters.get(key)) is not int or counters[key] < 1 for key in required):
+        raise ValueError("Missing active JIT execution evidence")
     measured = comparison["profiles"][profile]
     binary = measured["binary_sha256"]
     reports = {run["build_report_sha256"] for run in measured["runs"]}
@@ -155,7 +163,8 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
         raise ValueError("Invalid validated binary or inconsistent build report digest")
     return {"core": core, "profile": profile, "abi": "arm64-v8a", "source_sha": source_sha,
             "device_run_id": device_run_id, "jit_run_id": jit_run_id, "binary_sha256": binary,
-            "build_report_sha256": next(iter(reports))}
+            "build_report_sha256": next(iter(reports)), "page_size": comparison["page_size"],
+            "jit_counters": counters, "performance_acceptance": comparison["performance_acceptance"]}
 
 
 def main():
