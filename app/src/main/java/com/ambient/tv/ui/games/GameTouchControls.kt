@@ -43,6 +43,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -317,9 +320,7 @@ private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: 
     ) {
         // Keep the original console's printed label centered. Core-specific action descriptions
         // remain available through accessibility semantics without adding a second visible label.
-        Text(label, fontSize = if (face) 23.sp else 16.sp,
-            fontWeight = FontWeight.Medium, style = labelStyle, color = ink, maxLines = 1,
-            modifier = Modifier.padding(horizontal = 3.dp))
+        GameTouchFittedLabel(label, if (face) 23 else 16, ink, labelStyle)
     }
 }
 
@@ -342,8 +343,6 @@ private fun GameTouchUtilityButton(button: RetroPadButton, pressed: Boolean, mod
         contentAlignment = Alignment.Center,
     ) {
         val pillWidth = maxWidth - 6.dp
-        // Long names (Lynx "Option 1", computer "Return") shrink rather than wrap or clip.
-        val fontSize = ((pillWidth.value - 12f) / (text.length.coerceAtLeast(1) * .74f)).coerceIn(7f, 11f).sp
         Box(
             Modifier.size(pillWidth, 28.dp).clip(shape)
                 .background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
@@ -351,10 +350,28 @@ private fun GameTouchUtilityButton(button: RetroPadButton, pressed: Boolean, mod
                 .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, fontSize = fontSize, lineHeight = fontSize, letterSpacing = .6.sp,
-                fontWeight = FontWeight.Medium,
-                style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f)),
-                color = ink, maxLines = 1, softWrap = false)
+            GameTouchFittedLabel(text, 11, ink,
+                TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f)))
         }
+    }
+}
+
+/** Fit the actual glyph run, including multi-character console labels and user font scaling. */
+@Composable
+private fun GameTouchFittedLabel(label: String, preferredSp: Int, ink: Color, style: TextStyle) {
+    BoxWithConstraints(Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center) {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val limits = with(density) { Constraints(maxWidth = maxWidth.roundToPx().coerceAtLeast(0),
+            maxHeight = maxHeight.roundToPx().coerceAtLeast(0)) }
+        val fitted = remember(label, preferredSp, limits, density, style, measurer) {
+            (preferredSp downTo 1).firstOrNull { sp ->
+                !measurer.measure(label, style = style.copy(fontSize = sp.sp, fontWeight = FontWeight.Medium),
+                    softWrap = false, maxLines = 1, constraints = limits).hasVisualOverflow
+            } ?: 1
+        }
+        Text(label, fontSize = fitted.sp, fontWeight = FontWeight.Medium,
+            style = style, color = ink, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
     }
 }
