@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 HEX = re.compile(r"[0-9a-f]{64}")
 SHARED = ("core_build_policy.py", "core_acceleration_audit.py",
-          "core_link_evidence.py", "check_elf_pages.py")
+          "core_link_evidence.py", "check_elf_pages.py", "core_source_package.py")
 
 
 def digest(value):
@@ -44,16 +44,22 @@ def policy_fingerprint(job, root):
     nodes = syntax(root / "scripts/core_build_policy.py")
     # Planner output is already included as the complete selected job.
     # Shared verification and dispatch code remains a conservative dependency.
-    isolated = {"prepare_mupen_offsets", "prepare_snes_threading", "prepare_cmake"}
+    isolated = {"prepare_mupen_offsets", "prepare_snes_threading",
+                "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake"}
     omitted = isolated | {"plan", "selection", "PROFILES"}
     common = [n for n in nodes if named(n) not in omitted]
     selected = set()
     profile, core = job["profile"], job["core"]
-    if job["build"] == "cmake":
-        selected.add("prepare_cmake")
+    if core == "citra2018":
+        selected.add("prepare_citra_cmake")
+    if profile in {"o3", "thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
+        if core == "panda3ds":
+            selected.add("prepare_panda_cmake")
+        elif core == "swanstation":
+            selected.add("prepare_swan_cmake")
     if core == "mupen64plus_next_gles3" and "-flto=thin" in job["cflags"].split():
         selected.add("prepare_mupen_offsets")
-    if core == "snes9x2010" and profile in {"snes9x2010-threaded", "optimized", "optimized-a57"}:
+    if core == "snes9x2010" and profile in {"snes9x2010-threaded", "optimized", "optimized-a57", "pgo-generate", "pgo-use"}:
         selected.add("prepare_snes_threading")
     helpers = [n for n in nodes if named(n) in selected]
     if {named(n) for n in helpers} != selected:
@@ -71,7 +77,7 @@ def hotpath_fingerprint(core, root):
     entries = {ast.literal_eval(k): v for k, v in zip(table.keys, table.values)}
     # Common patch execution is shared; only the selected entry's source
     # replacement data is hashed, never the entire unrelated PATCHES table.
-    common = [n for n in primary if named(n) in {"replace_once", "prepare_hotpaths"} or isinstance(n, (ast.Import, ast.ImportFrom))]
+    common = [n for n in primary if named(n) in {"replace_once", "prepare_hotpaths", "patched_sources"} or isinstance(n, (ast.Import, ast.ImportFrom))]
     if core in entries:
         return digest(json.dumps({"dispatch": semantic(common),
                                   "executor": semantic([n for n in remaining if named(n) != "PATCHES"]),
@@ -90,22 +96,52 @@ def hotpath_fingerprint(core, root):
     return semantic(primary)
 
 
+def acceleration_fingerprint(job, root):
+    # Evaluate only the rule table and its audited-core set from this exact
+    # recipe snapshot. Other parser/verification code remains shared and hashed.
+    # This intentionally fails closed if rule evaluation gains other dependencies.
+    nodes = syntax(root / "scripts/core_acceleration_audit.py")
+    rule_nodes = [n for n in nodes if named(n) in {"requirements", "AUDITED"}]
+    if {named(n) for n in rule_nodes} != {"requirements", "AUDITED"}:
+        raise ValueError("Unexpected acceleration rules")
+    namespace = {}
+    exec(compile(ast.Module(body=rule_nodes, type_ignores=[]), "<core-rules>", "exec"), namespace)
+    rules = namespace["requirements"](job["core"], job["abi"], job["profile"])
+    common = [n for n in nodes if named(n) not in {"requirements", "AUDITED"}]
+    return digest(json.dumps({"shared": semantic(common),
+                              "audited": job["core"] in namespace["AUDITED"],
+                              "rules": rules}, sort_keys=True).encode())
+
+
 def fingerprint(job, ndk, root=ROOT):
     # Shared toolchain/build/audit changes invalidate affected signed builds.
     # Core-specific source patches and NDK helpers are scoped to their core.
     workflow = (root / ".github/workflows/cores.yml").read_text()
     start = workflow.index("      - name: Install NDK")
     end = workflow.index("      - uses: actions/upload-artifact", start)
-    files = {p: digest((root / "scripts" / p).read_bytes()) for p in SHARED if p != "core_build_policy.py"}
+    files = {p: digest((root / "scripts" / p).read_bytes()) for p in SHARED
+             if p not in {"core_build_policy.py", "core_acceleration_audit.py"}}
     files["core_build_policy.py"] = policy_fingerprint(job, root)
-    if job["profile"] in {"core-hotpaths", "optimized", "optimized-a57"}:
+    files["core_acceleration_audit.py"] = acceleration_fingerprint(job, root)
+    if job["core"] == "noods" or job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
+                          "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded",
+                          "pgo-generate", "pgo-use"}:
         files["hotpath"] = hotpath_fingerprint(job["core"], root)
+    if job["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"}:
+        kind = "citra" if job["profile"].startswith("citra") else "yabause"
+        files["jit_recipe"] = digest((root/"scripts"/f"core_{kind}_arm64.py").read_bytes())
+        headers = (root/"scripts/native_core_candidates").glob("citra_*.h" if kind=="citra" else "sh2_*.h")
+        for path in sorted(headers):
+            files[path.name] = digest(path.read_bytes())
     build_recipe = workflow[start:end]
     if not (job["core"] == "mupen64plus_next_gles3" and "-flto=thin" in job["cflags"].split()):
         # This source-specific launcher does not change any other build recipe.
         build_recipe = re.sub(r"(?m)^            # BEGIN MUPEN NATIVE OFFSET LAUNCHER\n"
                               r"[\s\S]*?^            # END MUPEN NATIVE OFFSET LAUNCHER\n", "", build_recipe)
         build_recipe = build_recipe.replace('NDK_CCACHE="$ndk_ccache"', 'NDK_CCACHE="${CORE_CCACHE:-}"')
+    # The matrix can already carry its publication fingerprint. Do not
+    # hash the fingerprint recursively when deriving a compiler-cache key.
+    job = {k: v for k, v in job.items() if k not in {"fingerprint", "update_ref"}}
     payload = {"schema": 2, "ndk": ndk, "job": job,
                "build": digest(build_recipe.encode()), "files": files}
     return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
@@ -120,7 +156,8 @@ def profile_snapshot(root, profile, ndk):
         raise ValueError("Core NDK version changed on main")
     matrix = json.loads(subprocess.check_output(
         [sys.executable, str(root / "scripts/core_build_policy.py"), "plan",
-         "--catalog", str(root / "cores/cores.json"), "--event", "push",
+         "--catalog", str(root / "cores/cores.json"), "--event",
+         "workflow_dispatch" if profile in {"citra-arm64-jit", "yabause-arm64-jit"} else "push",
          "--ref", "refs/heads/main", "--publish", "true" if profile == "baseline" else "false",
          "--profile", profile], cwd=root,
         env={"PATH": os.defpath, "LC_ALL": "C", "PYTHONDONTWRITEBYTECODE": "1"}, text=True))
@@ -132,7 +169,8 @@ def profile_snapshot(root, profile, ndk):
 
 def assert_current_recipe(root, current, profile, ndk):
     """Permit scheduling-only changes, never stale binaries or changed trust rules."""
-    for path in ("cores/signing-public.pem", "scripts/core_release_incremental.py"):
+    for path in ("cores/signing-public.pem", "scripts/core_release_incremental.py",
+                 "scripts/core_channel_index.py", "scripts/core_verified_candidates.py"):
         if (root / path).read_bytes() != (current / path).read_bytes():
             raise ValueError(f"Core release trust/planning rules changed on main: {path}")
     before = (root / ".github/workflows/cores.yml").read_text()
@@ -162,6 +200,7 @@ def gh(*args):
 def signed_history(repo, profile, desired, root=ROOT):
     pages = json.loads(gh("api", "--paginate", "--slurp",
                           f"repos/{repo}/releases?per_page=100"))
+    all_releases = {r["tag_name"]: r for page in pages for r in page if not r["draft"]}
     releases = [r for page in pages for r in page if not r["draft"] and
                 ((profile == "baseline" and not r["prerelease"] and r["tag_name"].startswith("cores-"))
                  or (profile != "baseline" and r["prerelease"] and
@@ -201,7 +240,20 @@ def signed_history(repo, profile, desired, root=ROOT):
             if (e.get("asset") != expected or not HEX.fullmatch(e.get("sha256", ""))
                     or not isinstance(e.get("size"), int) or e["size"] <= 0):
                 raise ValueError(f"{tag}: invalid signed asset")
-            records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] else None)
+            source_name = e.get("source_asset", "")
+            source_tag = e.get("source_tag", tag)
+            source_release = all_releases.get(source_tag, {})
+            source = next((a for a in source_release.get("assets",[]) if a["name"] == source_name), None)
+            # Legacy binary-only releases must be rebuilt once; never downgrade.
+            source_ok = (source and HEX.fullmatch(e.get("source_sha256", "")) and
+                         source_name in {f"{k[1]}--{k[0]}-source.tar.gz", f"source-{e.get('source_sha256')}.tar.gz"} and
+                         (not source.get("digest") or source["digest"] == "sha256:"+e["source_sha256"]) and
+                         type(e.get("source_size")) is int and e["source_size"] > 0 and
+                         source["size"] == e["source_size"])
+            if source_ok:
+                e = dict(e, source_tag=source_tag)
+            device_ok = profile == "baseline" or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
+            records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break
     return records, latest_keys
@@ -210,7 +262,7 @@ def signed_history(repo, profile, desired, root=ROOT):
 def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
     desired = {key(j) for j in matrix["include"]}
     build, reuse = [], []
-    complete_snapshot = profile in {"baseline", "optimized", "optimized-a57"}
+    complete_snapshot = profile in {"baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"}
     for job in matrix["include"]:
         job = dict(job)
         fp = fingerprint(job, ndk, root)
@@ -228,10 +280,87 @@ def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
             "total": len(desired), "rebuilt": len(build)}
 
 
+def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device_proof=None, require_source=False):
+    """Match the exact downloaded bytes to the successful build's evidence."""
+    from core_build_policy import verify_elf_abi, REQUIRED_EXPORTS, ALLOWED_NEEDED, exports, dynamic_dependencies
+    from check_elf_pages import load_alignments, MIN_ALIGN
+
+    jobs = matrix["include"]
+    if len({key(job) for job in jobs}) != len(jobs):
+        raise ValueError("Duplicate planned artifact")
+    evidence = {}
+    for job in jobs:
+        core, abi = key(job)
+        artifact = job["artifact"]
+        expected_name = ("core" if job["profile"] == "baseline" else "candidate-" + job["profile"]) + f"-{core}-{abi}"
+        if artifact != expected_name or Path(artifact).name != artifact:
+            raise ValueError("Unexpected planned artifact identity")
+        folder = directory / artifact
+        binary = folder / f"{core}_libretro_android.so"
+        report_path = folder / "build.json"
+        if not binary.is_file() or not report_path.is_file():
+            raise ValueError(f"{core}/{abi}: missing binary or build report")
+        report_bytes = report_path.read_bytes()
+        report = json.loads(report_bytes)
+        expected = {field: job[field] for field in ("core", "abi", "commit", "profile", "fingerprint")}
+        expected["ndk"] = ndk
+        proof = (device_proof if device_proof and "profile" in device_proof else
+                 (device_proof or {}).get(artifact))
+        if require_source and job["profile"] in {"optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"} and not proof:
+            raise ValueError("Missing trusted device proof for optimized release")
+        if proof:
+            if (proof.get("core"), proof.get("abi"), proof.get("profile"),
+                    proof.get("release_fingerprint"), proof.get("build_report_sha256")) != (
+                    core, abi, job["profile"], job["fingerprint"], digest(report_bytes)):
+                raise ValueError("Device proof does not bind original build report")
+            expected.pop("fingerprint")
+        if not HEX.fullmatch(job["fingerprint"]) or any(report.get(k) != val for k, val in expected.items()):
+            raise ValueError(f"{core}/{abi}: build report recipe mismatch")
+        with binary.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if report.get("binary_sha256") != actual or report.get("binary_bytes") != binary.stat().st_size:
+            raise ValueError(f"{core}/{abi}: build report binary hash/size mismatch")
+        identity = verify_elf_abi(binary, abi)
+        aligns = load_alignments(binary)
+        if not aligns or any(a < MIN_ALIGN for a in aligns) or any(report.get(k) != val for k, val in identity.items()):
+            raise ValueError(f"{core}/{abi}: ELF identity or alignment mismatch")
+        if (report.get("export_count", 0) < len(REQUIRED_EXPORTS) or
+                report.get("linked_compile_commands", 0) < 1 or report.get("unresolved_local_inputs") != [] or
+                not isinstance(report.get("needed_libraries"), list) or
+                not set(report["needed_libraries"]) <= ALLOWED_NEEDED):
+            raise ValueError(f"{core}/{abi}: incomplete native verification evidence")
+        if proof and proof.get("binary_sha256") != actual:
+            raise ValueError("Device proof binary digest mismatch")
+        if nm and readelf:
+            symbols = exports(nm, binary)
+            if not REQUIRED_EXPORTS <= symbols or len(symbols) != report["export_count"]:
+                raise ValueError("Independent Libretro export verification failed")
+            if dynamic_dependencies(readelf, binary) != sorted(report["needed_libraries"]):
+                raise ValueError("Independent ELF dependency verification failed")
+        source_evidence = {}
+        if require_source:
+            source = folder / "source.tar.gz"
+            if (not source.is_file() or source.stat().st_size != report.get("source_size")
+                    or not HEX.fullmatch(report.get("source_sha256", "")) or not report.get("source_license_files")):
+                raise ValueError("Missing source distribution evidence")
+            with source.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != report["source_sha256"]:
+                    raise ValueError("Source package hash mismatch")
+            source_evidence = {k: report[k] for k in ("source_sha256", "source_size")}
+        # Retain exact UTF-8 bytes as a JSON string so independent auditors
+        # can reproduce the signed report digest without guessing formatting.
+        evidence[artifact] = {"binary_sha256": actual, "build_report_sha256": digest(report_bytes),
+                              "report_json": report_bytes.decode("utf-8"), **source_evidence,
+                              "device_proof_sha256": digest(json.dumps(proof, sort_keys=True, separators=(",", ":")).encode()) if proof else None}
+    return evidence
+
+
 def stage_reuse(repo, reuse, destination):
     destination.mkdir(parents=True, exist_ok=True)
     entries = []
     groups = {}
+    source_releases = {}
+    checked_sources = set()
     for record in reuse:
         entry = record["entry"]
         name = entry["asset"]
@@ -248,6 +377,36 @@ def stage_reuse(repo, reuse, destination):
                 actual = hashlib.file_digest(stream, "sha256").hexdigest()
             if actual != entry["sha256"] or target.stat().st_size != entry["size"]:
                 raise ValueError(f"Reused asset failed signature-bound hash/size: {name}")
+            if "source_asset" in entry:
+                source_name = entry["source_asset"]
+                source_tag = entry.get("source_tag",tag)
+                if not HEX.fullmatch(entry.get("source_sha256","")) or source_name not in {
+                        f"{entry['abi']}--{entry['core']}-source.tar.gz",f"source-{entry['source_sha256']}.tar.gz"}:
+                    raise ValueError("Invalid source reuse asset")
+                identity = (source_tag,source_name,entry["source_sha256"],entry["source_size"])
+                if identity not in checked_sources:
+                    if source_tag not in source_releases:
+                        source_releases[source_tag] = json.loads(gh("api",f"repos/{repo}/releases/tags/{source_tag}"))
+                    release = source_releases[source_tag]
+                    assets = [a for a in release["assets"] if a["name"]==source_name]
+                    if release["draft"] or len(assets)!=1 or assets[0]["size"]!=entry["source_size"]:
+                        raise ValueError("Reused source package is unavailable")
+                    expected = "sha256:"+entry["source_sha256"]
+                    if assets[0].get("digest"):
+                        if assets[0]["digest"]!=expected:
+                            raise ValueError("Reused source package digest mismatch")
+                    else:
+                        # Old GitHub assets may lack a server digest. Verify once
+                        # in a temporary directory, never re-upload or retain it.
+                        with tempfile.TemporaryDirectory() as temp:
+                            gh("release","download",source_tag,"--repo",repo,"--dir",temp,"--pattern",source_name)
+                            source = Path(temp)/source_name
+                            with source.open("rb") as stream:
+                                actual = hashlib.file_digest(stream,"sha256").hexdigest()
+                            if actual != entry["source_sha256"] or source.stat().st_size!=entry["source_size"]:
+                                raise ValueError("Reused source package hash mismatch")
+                    checked_sources.add(identity)
+                entry = dict(entry,source_tag=source_tag)
             entries.append(entry)
     return entries
 
@@ -259,15 +418,40 @@ def main():
     for flag in ("repo", "profile", "ndk", "matrix"):
         p.add_argument("--" + flag, required=True)
     p.add_argument("--force", action="store_true")
+    p = sub.add_parser("cache-key")
+    p.add_argument("--job", required=True)
+    p.add_argument("--ndk", required=True)
+    p.add_argument("--pgo-sha256", default="")
     p = sub.add_parser("assert-current")
-    p.add_argument("--profile", required=True, choices=("baseline", "optimized", "optimized-a57"))
+    p.add_argument("--profile", required=True, choices=("baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"))
     p.add_argument("--ndk", required=True)
     p.add_argument("--current-root", type=Path, required=True)
+    p = sub.add_parser("verify-artifacts")
+    p.add_argument("--matrix", required=True)
+    p.add_argument("--directory", type=Path, required=True)
+    p.add_argument("--ndk", required=True)
+    p.add_argument("--nm", required=True)
+    p.add_argument("--readelf", required=True)
+    p.add_argument("--device-proof", type=Path, required=True)
     p = sub.add_parser("reuse")
     p.add_argument("--repo", required=True)
     p.add_argument("--records", required=True)
     p.add_argument("--destination", type=Path, required=True)
     args = parser.parse_args()
+    if args.action == "verify-artifacts":
+        print(json.dumps(verify_build_artifacts(json.loads(args.matrix), args.directory, args.ndk,
+                                               args.nm, args.readelf, json.loads(args.device_proof.read_text()), require_source=True),
+                         separators=(",", ":"), sort_keys=True))
+        return
+    if args.action == "cache-key":
+        job = json.loads(args.job)
+        fp = fingerprint(job, args.ndk)
+        if job["profile"] == "pgo-use":
+            if not HEX.fullmatch(args.pgo_sha256):
+                raise ValueError("PGO cache requires the exact profile digest")
+            fp = digest((fp + ":" + args.pgo_sha256).encode())
+        print(fp)
+        return
     if args.action == "assert-current":
         assert_current_recipe(ROOT, args.current_root.resolve(), args.profile, args.ndk)
         print("Current profile build fingerprints and release trust rules match.")

@@ -422,6 +422,18 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Isolated, non-debuggable release-like fixture; only built explicitly.
+        if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+            create("coreAudit") {
+                initWith(getByName("release"))
+                applicationIdSuffix = ".coreaudit"
+                signingConfig = signingConfigs.getByName("debug")
+                isDebuggable = false
+                isMinifyEnabled = false
+                isShrinkResources = false
+                matchingFallbacks += listOf("release")
+            }
+        }
         // Baseline profile capture (scripts/capture_baseline_profile.sh): release code, but not
         // obfuscated so recorded rules name the real classes (R8 maps them for release), and not
         // debuggable so ART profiles it like the release app. Installs beside the real app.
@@ -433,6 +445,14 @@ android {
             applicationIdSuffix = if (libretroNativeExperiment) ".profilecapture.nativeperf." + libretroNativeProfile.replace("-", "") else ".profilecapture"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+        }
+    }
+
+    if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+        sourceSets.getByName("coreAudit").apply {
+            java.directories.add("src/debug/java")
+            kotlin.directories.add("src/debug/java")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
 

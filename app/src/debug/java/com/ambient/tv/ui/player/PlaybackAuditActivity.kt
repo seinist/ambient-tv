@@ -30,6 +30,10 @@ class PlaybackAuditActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         instance = this
+        if (intent.getBooleanExtra("coreAudit", false)) {
+            setContentView(android.widget.FrameLayout(this))
+            return
+        }
         // Explicit test overrides affect only this debug/audit installation.
         val preferences = videoImagePreferences(this)
         intent.getStringExtra("output")?.let {

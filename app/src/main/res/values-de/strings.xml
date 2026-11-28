@@ -2503,4 +2503,7 @@
     <string name="settings_vlc_hdr_gpu">HDR über GPU verarbeiten</string>
     <string name="settings_vlc_hdr_gpu_hint">Verarbeitet HDR über Vulkan statt direkt am Bildschirm, sofern unterstützt. Dolby Vision und HDR10+ können dabei als HDR10 oder HLG ausgegeben werden. Bei Problemen wird automatisch zurückgewechselt. Gilt ab der nächsten Wiedergabe.</string>
     <string name="settings_vlc_hdr_gpu_unavailable">Die experimentelle HDR-Ausgabe benötigt Android 14 oder neuer und kompatible Vulkan-Hardware.</string>
+    <string name="games_core_source_citra_jit">Citra ARM64 JIT</string>
+    <string name="games_core_source_yabause_jit">Yabause ARM64 JIT</string>
+    <string name="games_core_source_jit_hint">Experimenteller nativer Recompiler für den passenden ARM64-Core. Ohne signierten Build wird der optimierte Core verwendet.</string>
 </resources>
