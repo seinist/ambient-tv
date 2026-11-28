@@ -15,6 +15,11 @@ internal data class GameTouchPresentation(
     val faceGrid: Map<RetroPadButton, Pair<Int, Int>> = emptyMap(),
     /** The N64 C buttons are logical controls, not additional RetroPad buttons. */
     val n64: Boolean = false,
+    /** Original dual-analog pads also have an independent digital directional pad. */
+    val dualDpad: Boolean = false,
+    /** Relative drawing sizes inside non-overlapping touch targets. */
+    val faceVisualScale: Map<RetroPadButton, Float> = emptyMap(),
+    val stickLabels: List<String> = listOf("L", "R"),
 ) {
     companion object {
         val Generic = GameTouchPresentation(
@@ -73,6 +78,13 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         return directionalFacePresentation(labels, RetroPadButton.B, RetroPadButton.A,
             RetroPadButton.R2, RetroPadButton.L, RetroPadButton.R, RetroPadButton.L2)
     }
+    if (systemId == "gamecube") {
+        val grid = linkedMapOf(RetroPadButton.Y to (1 to 0), RetroPadButton.B to (0 to 1),
+            RetroPadButton.A to (1 to 1), RetroPadButton.X to (2 to 1))
+        return GameTouchPresentation(labels, grid.keys.toList(), GameTouchFaceShape.ROW, grid,
+            dualDpad = true, faceVisualScale = mapOf(RetroPadButton.B to .72f,
+                RetroPadButton.X to .83f, RetroPadButton.Y to .83f), stickLabels = listOf("L", "C"))
+    }
     if (systemId == "wiiu") {
         labels[RetroPadButton.L2] = "ZL"
         labels[RetroPadButton.R2] = "ZR"
@@ -95,7 +107,8 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         3 -> GameTouchFaceShape.ROW
         6 -> GameTouchFaceShape.SIX
         else -> GameTouchFaceShape.DIAMOND
-    })
+    }, dualDpad = systemId in setOf("psx", "ps2", "wiiu"),
+        stickLabels = if (systemId == "n3ds") listOf("○", "C") else listOf("L", "R"))
 }
 
 /** Four directional keys and two action keys with explicit positions, rather than a generic diamond. */
@@ -115,5 +128,6 @@ private fun directionalFacePresentation(
     labels[down] = "▼"
     val grid = linkedMapOf(up to (1 to 0), left to (0 to 1), right to (2 to 1),
         leftAction to (0 to 2), down to (1 to 2), rightAction to (2 to 2))
-    return GameTouchPresentation(labels, grid.keys.toList(), GameTouchFaceShape.SIX, grid, n64)
+    return GameTouchPresentation(labels, grid.keys.toList(), GameTouchFaceShape.SIX, grid, n64,
+        stickLabels = if (n64) listOf("", "C") else listOf("L", "R"))
 }
