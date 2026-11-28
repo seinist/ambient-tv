@@ -256,3 +256,7 @@ Use at least 30 actual events (the row above only illustrates the format).
 The script rejects session changes, counter resets and insufficient elapsed
 time, and reports missing measurements as unknown. Keep the camera footage
 and color-meter/HDMI observations alongside each report.
+
+### Audit hardening
+
+Diagnostic snapshots v2 carry a random per-stream measurement identifier and independent audio/decoder generations. Interval P95 is computed from bucket-count differences (upper bucket bounds); current cumulative telemetry is retained for troubleshooting. A changed renderer generation or HDR transition invalidates a comparison. Input queue age distinguishes oldest and latest coalesced state; operation duration includes the local dispatch/native call, not host processing or input-to-photon. Required HDR waits for the real host signal and fails if it cannot establish HDR; unknown vendor metadata is not proof of HDR. The normal manually dispatched release workflow has a Moonlight opt-in, disabled by default while device acceptance is pending. When enabled it requires a source archive and compares all packaged Moonlight notices with the prepared source notice hashes before release draft creation.

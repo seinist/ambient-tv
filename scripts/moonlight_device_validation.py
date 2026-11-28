@@ -13,10 +13,12 @@ import re
 import statistics
 
 KEY = re.compile(r"(?:^| )([a-z][a-z0-9_]*)=")
+BUCKETS_MS = (1, 2, 4, 8, 12, 16, 25, 33, 50, 75, 100, 250, 500, 1000, 2000, 5000, 10000)
+HISTOGRAMS = ("assembly_hist", "release_hist", "presentation_hist", "input_oldest_hist", "input_latest_hist", "input_operation_hist")
 
 
 def parse_snapshot(text):
-    if not text.startswith("Moonlight diagnostics v1\n"):
+    if not text.startswith("Moonlight diagnostics v2\n"):
         raise ValueError("Not a Moonlight diagnostic snapshot")
     fields = {}
     for line in text.splitlines()[1:]:
@@ -37,12 +39,46 @@ def integer(snapshot, key):
     return value
 
 
+def interval_histogram(before, after, field):
+    def counts(snapshot):
+        value = snapshot[field]
+        if not value:
+            return [0] * len(BUCKETS_MS)
+        result = [int(x) for x in value.split(",")]
+        if len(result) != len(BUCKETS_MS) or any(x < 0 for x in result):
+            raise ValueError(f"Invalid histogram: {field}")
+        return result
+    delta = [y - x for x, y in zip(counts(before), counts(after))]
+    if any(x < 0 for x in delta):
+        raise ValueError(f"Histogram reset: {field}")
+    total = sum(delta)
+    target = total - total // 20
+    running = 0
+    p95 = None
+    if total:
+        for bound, count in zip(BUCKETS_MS, delta):
+            running += count
+            if running >= target:
+                p95 = bound
+                break
+    return {"samples": total, "p95_upper_bound_ms": p95}
+
+
 def compare(before, after, expected_hdr=None, minimum_seconds=60):
     if not math.isfinite(minimum_seconds) or minimum_seconds <= 0:
         raise ValueError("Minimum interval must be positive")
     session = integer(before, "session_generation")
     if not session or session != integer(after, "session_generation"):
         raise ValueError("Snapshots must be from the same running stream generation")
+    identity = before.get("measurement_id", "")
+    if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", identity) or identity != after.get("measurement_id"):
+        raise ValueError("Snapshots must have the same process-independent measurement identity")
+    for field in ("decoder_generation", "audio_generation"):
+        generation = integer(before, field)
+        if not generation or generation != integer(after, field):
+            raise ValueError(f"Renderer generation changed or unavailable: {field}")
+    if any(snapshot.get("hdr_pending") != "false" for snapshot in (before, after)):
+        raise ValueError("HDR transition in progress")
     for field in ("decoder", "mime", "size", "fps", "hdr_signaled", "display_mode"):
         if not before[field] or before[field] != after[field]:
             raise ValueError(f"Stream profile changed during measurement: {field}")
@@ -67,7 +103,8 @@ def compare(before, after, expected_hdr=None, minimum_seconds=60):
                     return False
                 if (snapshot.get("hdr_signaled") == "true" and
                         snapshot.get("display_hdr10_capable") == "true" and
-                        snapshot.get("decoder_hdr_evidence") == "confirmed"):
+                        snapshot.get("decoder_hdr_evidence") == "confirmed" and
+                        snapshot.get("hdr_negotiated") == "true" and snapshot.get("hdr_configured") == "true"):
                     return True
             else:
                 if snapshot.get("hdr_signaled") == "true" or snapshot.get("color_transfer") in {"6", "7"}:
@@ -85,6 +122,7 @@ def compare(before, after, expected_hdr=None, minimum_seconds=60):
         # No callbacks means no verified presentation measurement, not zero FPS.
         "presented_fps": deltas["presented"] / elapsed if integer(after, "presented") else None,
         "missing_frame_fraction": deltas["missing"] / (deltas["received"] + deltas["missing"]),
+        "interval_latency": {field: interval_histogram(before, after, field) for field in HISTOGRAMS},
         "latest_decoder_telemetry": {
             field: None if after.get(field) in (None, "null") else after[field]
             for field in ("assembly_p95_ms", "release_p95_ms", "presentation_p95_ms",

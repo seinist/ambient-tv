@@ -46,6 +46,11 @@ class MoonlightSourcesTest(unittest.TestCase):
             for abi in package.ABIS:
                 apk(abi)
             self.assertEqual(set(package.collect_apks(root)), package.ABIS)
+            expected = {name: __import__("hashlib").sha256(b"fixture").hexdigest() for name in package.NOTICES}
+            self.assertEqual(set(package.collect_apks(root, expected)), package.ABIS)
+            wrong = dict(expected, **{"Opus-LICENSE.txt": "0"*64})
+            with self.assertRaises(ValueError):
+                package.collect_apks(root, wrong)
             apk("x86", False)
             with self.assertRaises(ValueError):
                 package.collect_apks(root)

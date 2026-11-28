@@ -8,13 +8,14 @@ import moonlight_device_validation as validation
 
 def sample(time, count, presented=0):
     return validation.parse_snapshot(
-        "Moonlight diagnostics v1\n"
-        f"session_generation=2 sample_ns={time}\n"
+        "Moonlight diagnostics v2\n"
+        f"session_generation=2 sample_ns={time} measurement_id=01234567-89ab-cdef-0123-456789abcdef decoder_generation=1 audio_generation=1\n"
         "display_mode=1920x1080 60 Hz display_hdr10_capable=true\n"
         "decoder=hardware mime=video/hevc size=1920x1080 fps=60\n"
-        "hdr_signaled=true decoder_hdr_evidence=confirmed color_transfer=6\n"
+        "hdr_signaled=true hdr_negotiated=true hdr_configured=true hdr_pending=false decoder_hdr_evidence=confirmed color_transfer=6\n"
         f"received={count} missing=0 released={count} dropped=0 presented={presented}\n"
-        "underruns=0 dropped_samples=0 queue_ms=null\n"
+        "underruns=0 dropped_samples=0 queue_ms=null\n" +
+        " ".join(field + "=" + ",".join([str(count)] + ["0"] * 16) for field in validation.HISTOGRAMS) + "\n"
     )
 
 
@@ -34,6 +35,18 @@ class DeviceValidationTest(unittest.TestCase):
         self.assertIsNone(validation.compare(before, after, "hdr10")["decoder_and_display_capability_evidence"])
         after["decoder_hdr_evidence"] = "mismatch"
         self.assertFalse(validation.compare(before, after, "hdr10")["decoder_and_display_capability_evidence"])
+
+    def test_interval_histogram_and_process_or_renderer_change(self):
+        before, after = sample(10**9, 60), sample(61 * 10**9, 3660)
+        self.assertEqual(validation.compare(before, after)["interval_latency"]["release_hist"],
+                         {"samples": 3600, "p95_upper_bound_ms": 1})
+        for field in ("measurement_id", "decoder_generation", "audio_generation", "hdr_pending"):
+            altered = dict(after, **{field: "2" if field != "hdr_pending" else "true"})
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                validation.compare(before, altered)
+        after["release_hist"] = ",".join(["0"] * 17)
+        with self.assertRaises(ValueError):
+            validation.compare(before, after)
 
     def test_reject_reset_or_different_session(self):
         before, after = sample(10**9, 60), sample(61 * 10**9, 1)

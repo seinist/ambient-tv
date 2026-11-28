@@ -72,7 +72,15 @@ def fetch_checkout(root, url, pin):
     require_pin(root, pin)
 
 
-def collect_apks(dist):
+def prepared_notices(root):
+    files = {path.relative_to(root).as_posix(): digest(path)
+             for path in root.rglob("*") if path.is_file() and not path.is_symlink()}
+    if not NOTICES <= files.keys():
+        raise ValueError("Prepared Moonlight source notices incomplete")
+    return files
+
+
+def collect_apks(dist, expected_notices=None):
     results = {}
     for apk in sorted(dist.glob("*.apk")):
         with zipfile.ZipFile(apk) as package:
@@ -81,6 +89,16 @@ def collect_apks(dist):
                        package.getinfo("assets/moonlight-licenses/" + notice).file_size > 0
                        for notice in NOTICES):
                 raise ValueError(f"Missing Moonlight source notices: {apk.name}")
+            if expected_notices is not None:
+                prefix = "assets/moonlight-licenses/"
+                entries = [n for n in package.namelist() if n.startswith(prefix) and not n.endswith("/")]
+                if len(entries) != len(set(entries)) or {n[len(prefix):] for n in entries} != expected_notices.keys():
+                    raise ValueError(f"Unexpected or duplicate Moonlight license assets: {apk.name}")
+                for entry in entries:
+                    with package.open(entry) as stream:
+                        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+                    if actual != expected_notices[entry[len(prefix):]]:
+                        raise ValueError(f"Moonlight license bytes mismatch: {apk.name}: {entry}")
             native = [n for n in names if n.startswith("lib/") and n.endswith("/libmoonlight-core.so")]
             if len(native) != 1:
                 raise ValueError(f"Expected exactly one Moonlight ABI: {apk.name}")
@@ -98,8 +116,10 @@ def main():
     parser.add_argument("--dist", type=Path, default=ROOT / "dist")
     args = parser.parse_args()
     dist = args.dist.resolve()
-    apks = collect_apks(dist)
     moon = ROOT / "third_party/moonlight-android"
+    notices = moon / "app/protocol-only-assets/moonlight-licenses"
+    notice_hashes = prepared_notices(notices)
+    apks = collect_apks(dist, notice_hashes)
     common_path = "app/src/main/jni/moonlight-core/moonlight-common-c"
     common = moon / common_path
     opus = moon / "app/src/main/jni/moonlight-core/opus/source"
@@ -126,13 +146,20 @@ def main():
             root = temp / name
             fetch_checkout(root, url, pin)
             sources.append(archive_checkout(root, pin, name, out))
-        notices = moon / "app/protocol-only-assets/moonlight-licenses"
-        if not all((notices / notice).is_file() for notice in NOTICES):
-            raise ValueError("Prepared Moonlight source notices incomplete")
+        # Bind package inputs to their audited files, not only file names.
+        inputs = {}
+        for path in [ROOT / "gradle/external-versions.properties", ROOT / "build.sh",
+                     ROOT / "scripts/fetch_moonlight_sources.sh", ROOT / "scripts/build_moonlight_opus.sh",
+                     *sorted((ROOT / "scripts/patches/moonlight").rglob("*.patch"))]:
+            inputs[path.relative_to(ROOT).as_posix()] = digest(path)
         shutil.copytree(notices, out / "notices")
         (out / "manifest.json").write_text(json.dumps({
             "scope": "Moonlight and Ambient integration source; other combined-app obligations require separate review",
-            "apks": apks, "sources": sources,
+            "apks": apks, "sources": sources, "license_sha256": notice_hashes,
+            "build_input_sha256": inputs,
+            "build_environment": {key: __import__("os").environ.get(key) for key in (
+                "NDK_VERSION", "ORG_GRADLE_PROJECT_versionName", "ORG_GRADLE_PROJECT_versionCode",
+                "MOONLIGHT_NATIVE", "MONOGRAM_NATIVE")},
         }, indent=2, sort_keys=True) + "\n")
         destination = dist / "moonlight-sources"
         if destination.exists():
