@@ -1,6 +1,7 @@
 package com.ambient.tv.ui.games
 
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
+import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.settings.consoleArtwork
 import com.ambient.tv.ui.settings.consoleArtworkVariants
 
@@ -20,6 +21,9 @@ internal data class GameTouchPresentation(
     /** Relative drawing sizes inside non-overlapping touch targets. */
     val faceVisualScale: Map<RetroPadButton, Float> = emptyMap(),
     val stickLabels: List<String> = listOf("L", "R"),
+    val preferredMode: GameTouchMode? = null,
+    val digitalJoystick: Boolean = false,
+    val ovalFaces: Set<RetroPadButton> = emptySet(),
 ) {
     companion object {
         val Generic = GameTouchPresentation(
@@ -34,12 +38,43 @@ internal data class GameTouchPresentation(
     }
 }
 
-internal fun gameTouchVariants(systemId: String): List<Pair<String, String>> = consoleArtworkVariants(systemId)
+internal fun gameTouchVariants(systemId: String): List<Pair<String, String>> = when (systemId) {
+    "psx" -> listOf("dualshock" to "DualShock", "digital" to "Digital Controller")
+    "n3ds" -> listOf("old3ds" to "Nintendo 3DS", "new3ds" to "New Nintendo 3DS")
+    "saturn" -> listOf("digital" to "Saturn Control Pad", "analog" to "Saturn 3D Control Pad")
+    "wii" -> consoleArtworkVariants(systemId) + listOf("sideways" to "Wii Remote (sideways)",
+        "classic" to "Classic Controller", "classicpro" to "Classic Controller Pro")
+    else -> consoleArtworkVariants(systemId)
+}
+
+/** Automatic variants for combined systems use the actual ROM extension, not the parent folder. */
+internal fun gameTouchVariant(systemId: String?, variant: String, filename: String? = null,
+    actions: Map<RetroPadButton, String> = emptyMap()): String {
+    if (systemId == null || variant !in setOf("", "auto")) return variant
+    val ext = filename?.substringAfterLast('.', "")?.lowercase(java.util.Locale.ROOT)
+    val names = actions.values.map { it.lowercase(java.util.Locale.ROOT) }
+    fun has(name: String) = names.any { it == name }
+    return when (systemId) {
+        "megadrive" -> when (ext) { "sms", "sg" -> "sms"; "gg" -> "gg"; else -> if (has("mode") || has("z")) "md6" else if (actions.isNotEmpty()) "md3" else "md6" }
+        "pce" -> if (has("vi")) "pce6" else "pce2"
+        "n3ds" -> if (has("zl") || has("zr")) "new3ds" else "old3ds"
+        "psx" -> if (actions.isNotEmpty() && !has("l3") && !has("r3")) "digital" else "dualshock"
+        "wii" -> when {
+            has("c") && has("z") -> "nunchuk"
+            has("zl") && has("zr") -> "classic"
+            actions[RetroPadButton.B] == "1" -> "sideways"
+            else -> "remote"
+        }
+        else -> variant
+    }
+}
+
 
 internal fun gameTouchPresentation(systemId: String?, variant: String = ""): GameTouchPresentation {
     if (systemId.isNullOrBlank() || variant == "retropad") return GameTouchPresentation.Generic
-    val variants = consoleArtworkVariants(systemId)
-    val selected = variants.firstOrNull { it.first == variant }?.first ?: variants.firstOrNull()?.first.orEmpty()
+    val variants = gameTouchVariants(systemId)
+    val automatic = gameTouchVariant(systemId, variant)
+    val selected = variants.firstOrNull { it.first == automatic }?.first ?: variants.firstOrNull()?.first.orEmpty()
     val labels = consoleArtwork(systemId, selected).keys.mapNotNull { key ->
         key.target?.takeIf { key.label.isNotBlank() }?.let { it to key.label }
     }.toMap().toMutableMap()
@@ -80,19 +115,76 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         return directionalFacePresentation(labels, RetroPadButton.B, RetroPadButton.A,
             RetroPadButton.R2, RetroPadButton.L, RetroPadButton.R, RetroPadButton.L2)
     }
+    // These controls follow the core input contract, not the illustration's auxiliary slots.
+    fun replaceButtons(vararg keys: Pair<RetroPadButton, String>) {
+        labels.keys.retainAll(setOf(RetroPadButton.UP, RetroPadButton.DOWN, RetroPadButton.LEFT, RetroPadButton.RIGHT))
+        labels.putAll(keys)
+    }
+    when (systemId) {
+        "c64", "c128", "vic20", "plus4", "pet", "cbm2" -> {
+            replaceButtons(RetroPadButton.B to "Fire", RetroPadButton.A to "Fire 2",
+                RetroPadButton.X to "Space", RetroPadButton.SELECT to "Keyboard",
+                RetroPadButton.START to "Return", RetroPadButton.L2 to "Run/Stop",
+                RetroPadButton.R2 to "Return", RetroPadButton.Y to "Shift")
+            return GameTouchPresentation(labels, listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A),
+                GameTouchFaceShape.DIAMOND, digitalJoystick = true)
+        }
+        "lynx" -> {
+            replaceButtons(RetroPadButton.B to "B", RetroPadButton.A to "A",
+                RetroPadButton.START to "Pause", RetroPadButton.L to "Option 1", RetroPadButton.R to "Option 2",
+                RetroPadButton.SELECT to "Rotate")
+        }
+        "megadrive" -> when (selected) {
+            "sms" -> { labels.remove(RetroPadButton.SELECT); labels[RetroPadButton.START] = "Pause" }
+            "gg" -> { labels.remove(RetroPadButton.SELECT); labels[RetroPadButton.START] = "Start" }
+            "md6" -> labels[RetroPadButton.SELECT] = "Mode"
+        }
+        "n3ds" -> if (selected == "new3ds") {
+            labels[RetroPadButton.L2] = "ZL"
+            labels[RetroPadButton.R2] = "ZR"
+        }
+        "wii" -> {
+            when (selected) {
+                "classic", "classicpro" -> replaceButtons(
+                    RetroPadButton.B to "B", RetroPadButton.A to "A", RetroPadButton.X to "X", RetroPadButton.Y to "Y",
+                    RetroPadButton.START to "+", RetroPadButton.SELECT to "−",
+                    RetroPadButton.L to if (selected == "classic") "ZL" else "L",
+                    RetroPadButton.R to if (selected == "classic") "ZR" else "R",
+                    RetroPadButton.L2 to if (selected == "classic") "L" else "ZL",
+                    RetroPadButton.R2 to if (selected == "classic") "R" else "ZR", RetroPadButton.R3 to "Home")
+                "nunchuk" -> replaceButtons(RetroPadButton.A to "A", RetroPadButton.B to "B",
+                    RetroPadButton.X to "C", RetroPadButton.Y to "Z", RetroPadButton.SELECT to "2",
+                    RetroPadButton.START to "1", RetroPadButton.L to "−", RetroPadButton.R to "+",
+                    RetroPadButton.L2 to "Shake N", RetroPadButton.R2 to "Shake W", RetroPadButton.R3 to "Home")
+                "sideways" -> replaceButtons(RetroPadButton.B to "1", RetroPadButton.A to "2",
+                    RetroPadButton.Y to "B", RetroPadButton.X to "A", RetroPadButton.SELECT to "−",
+                    RetroPadButton.START to "+", RetroPadButton.R2 to "Shake", RetroPadButton.R3 to "Home")
+                else -> replaceButtons(RetroPadButton.B to "B", RetroPadButton.A to "A",
+                    RetroPadButton.Y to "2", RetroPadButton.X to "1", RetroPadButton.SELECT to "−",
+                    RetroPadButton.START to "+", RetroPadButton.R2 to "Shake", RetroPadButton.R3 to "Home")
+            }
+        }
+    }
     if (systemId == "gamecube") {
+        labels.remove(RetroPadButton.L)
+        labels[RetroPadButton.R] = "Z"
+        labels[RetroPadButton.L2] = "L"
+        labels[RetroPadButton.R2] = "R"
+        labels[RetroPadButton.L3] = "L½"
+        labels[RetroPadButton.R3] = "R½"
         val grid = linkedMapOf(RetroPadButton.Y to (1 to 0), RetroPadButton.B to (0 to 1),
             RetroPadButton.A to (1 to 1), RetroPadButton.X to (2 to 1))
         return GameTouchPresentation(labels, grid.keys.toList(), GameTouchFaceShape.ROW, grid,
             dualDpad = true, faceVisualScale = mapOf(RetroPadButton.B to .72f,
-                RetroPadButton.X to .83f, RetroPadButton.Y to .83f), stickLabels = listOf("L", "C"))
+                RetroPadButton.X to .83f, RetroPadButton.Y to .83f), stickLabels = listOf("L", "C"),
+            preferredMode = GameTouchMode.DUAL, ovalFaces = setOf(RetroPadButton.X, RetroPadButton.Y))
     }
     if (systemId == "wiiu") {
         labels[RetroPadButton.L2] = "ZL"
         labels[RetroPadButton.R2] = "ZR"
     }
     // Only physical controllers with clickable sticks need L3/R3.
-    if (systemId in setOf("psx", "ps2", "wiiu")) {
+    if (systemId in setOf("psx", "ps2", "wiiu") && selected != "digital") {
         labels[RetroPadButton.L3] = "L3"
         labels[RetroPadButton.R3] = "R3"
     }
@@ -109,7 +201,17 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         3 -> GameTouchFaceShape.ROW
         6 -> GameTouchFaceShape.SIX
         else -> GameTouchFaceShape.DIAMOND
-    }, dualDpad = systemId in setOf("psx", "ps2", "wiiu"),
+    }, dualDpad = (systemId in setOf("psx", "ps2", "wiiu") && selected != "digital") ||
+        systemId == "n3ds" && selected == "new3ds" || systemId == "wii" && selected in setOf("classic", "classicpro"),
+        preferredMode = when {
+            systemId == "psx" && selected == "digital" -> GameTouchMode.DPAD
+            systemId == "saturn" && selected == "analog" -> GameTouchMode.HYBRID
+            systemId == "n3ds" && selected == "new3ds" -> GameTouchMode.DUAL
+            systemId == "wii" && selected in setOf("classic", "classicpro") -> GameTouchMode.DUAL
+            systemId == "wii" && selected == "nunchuk" -> GameTouchMode.HYBRID
+            else -> null
+        },
+        digitalJoystick = systemId in setOf("ngp", "a2600", "a7800"),
         stickLabels = if (systemId == "n3ds") listOf("○", "C") else listOf("L", "R"))
 }
 
