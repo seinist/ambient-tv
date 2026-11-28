@@ -12,8 +12,9 @@ import java.time.ZonedDateTime
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
-// Android 10 is the application's minimum supported platform (minSdk 29).
-@Config(sdk = [29], application = android.app.Application::class)
+// These are SharedPreferences/serialization tests, not APK manifest tests.
+// Match the existing manifest-free Robolectric fixtures in this project.
+@Config(sdk = [29], manifest = Config.NONE, application = android.app.Application::class)
 class ScheduledPlaybackTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val now get() = System.currentTimeMillis() / 1000

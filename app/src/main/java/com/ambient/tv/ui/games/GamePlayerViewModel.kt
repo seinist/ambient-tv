@@ -154,7 +154,7 @@ class GamePlayerViewModel @Inject constructor(
             prepared?.close()
             prepared = null
             directFailed = false
-            val game = try {
+            val loadedGame = try {
                 preparer.prepare(fileId, { progress -> mutable.value = GameUiState.Preparing(progress) }, forceCache, assignedSystem)
             } catch (error: GameDirectUnavailableException) {
                 directFailed = true
@@ -167,6 +167,21 @@ class GamePlayerViewModel @Inject constructor(
             } catch (error: Exception) {
                 mutable.value = GameUiState.Failed(GameFailure.NOT_FOUND, error.message); return@launch
             }
+            // Keep ownership of any mounted ROM while resolving the very same offline title
+            // projection used by the game grid. Never reopen the source or scrape on launch.
+            prepared = loadedGame
+            val displayTitle = try {
+                withContext(Dispatchers.IO) {
+                    if (loadedGame.remote != null) rommLibrary.game(loadedGame.fileId, gameLibrary.titleStyle())?.title
+                    else gameLibrary.game(loadedGame.fileId)?.title
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                timber.log.Timber.w("Game catalog title unavailable during playback preparation")
+                null
+            }
+            val game = loadedGame.copy(title = displayTitle?.takeIf(String::isNotBlank) ?: loadedGame.title)
             prepared = game
             directFailed = game.direct
             val abi = cores.abi ?: run { mutable.value = GameUiState.Failed(GameFailure.NO_ABI); return@launch }

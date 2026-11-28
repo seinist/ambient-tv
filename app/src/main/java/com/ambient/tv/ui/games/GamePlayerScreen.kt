@@ -382,10 +382,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
     val touchControls = settings.touchControls(system)
-    val touchMode = settings.touchMode(system)
     val touchStyle = RetroInputSettings.config.touchStyle
-    val touchVariant = RetroInputSettings.config.touchVariants[system.id].orEmpty()
-    val touchPresentation = remember(system.id, touchVariant) { gameTouchPresentation(system.id, touchVariant) }
+    val touchVariant = RetroInputSettings.config.touchVariant(system.id, game.saveKey)
     var hidingGamepadId by remember(game.saveKey) { mutableStateOf<Int?>(null) }
     val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
     // A trusted small Slang preset may opt into the experimental native WSI.
@@ -1290,6 +1288,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val coreInputActions = remember(coreInputDescriptions) {
         List(RetroPorts.COUNT) { com.ambient.tv.games.GameInputDescriptions.forPort(coreInputDescriptions, it) }
     }
+    val effectiveTouchVariant = gameTouchVariant(system.id, touchVariant, game.entry.name, coreInputActions[0])
+    val touchPresentation = remember(system.id, effectiveTouchVariant) { gameTouchPresentation(system.id, effectiveTouchVariant) }
+    val touchMode = settings.touchModeOverride(system) ?: touchPresentation.preferredMode ?: settings.touchMode(system)
     var contentAspectRatio by remember(retroView) { mutableFloatStateOf(aspect.ratio ?: (4f / 3f)) }
     // Drawn source size for whole-number scaling. The phone surface then matches the exact
     // integer picture, so the ambient fill reaches the picture edge instead of a black border.
@@ -2289,15 +2290,18 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     selected = touchControls,
                                     onClick = { GameSettings.update { it.withTouchControls(system, !touchControls) } },
                                 )
+                                GamePanelChoice(text = stringResource(R.string.game_touch_system_layout),
+                                    selected = settings.touchModeOverride(system) == null, enabled = touchControls,
+                                    onClick = { GameSettings.update { it.withAutomaticTouchMode(system) } })
                                 GameTouchMode.entries.forEach { choice ->
                                     GamePanelChoice(
                                         text = stringResource(choice.titleRes),
-                                        selected = choice == touchMode,
+                                        selected = choice == settings.touchModeOverride(system),
                                         enabled = touchControls,
                                         onClick = { GameSettings.update { it.withTouchMode(system, choice) } },
                                     )
                                 }
-                                GameTouchOptions(system.id)
+                                GameTouchOptions(system.id, game.saveKey)
                             }
                             // The panel is already called "Players"; the heading only separates it from touch.
                             if (handheld) GamePanelHeading(stringResource(R.string.game_panel_controls))
@@ -2318,7 +2322,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (!handheld) {
                                 // On a TV these shape the touch pad of the companion phone.
                                 GamePanelHeading(stringResource(R.string.game_touch_companion))
-                                GameTouchOptions(system.id)
+                                GameTouchOptions(system.id, game.saveKey)
                             }
                         }
                         open == GamePanel.ACHIEVEMENTS -> GameAchievementsPanel(achievements)

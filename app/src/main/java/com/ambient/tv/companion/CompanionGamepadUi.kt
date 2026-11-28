@@ -57,11 +57,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Initial layout follows the console but never changes the TV's authoritative core mapping. */
-internal fun companionDefaultTouchMode(systemId: String?): GameTouchMode = when (systemId) {
-    "n64", "nds", "wii" -> GameTouchMode.HYBRID
-    "psx", "ps2", "psp", "n3ds", "gamecube", "wiiu", "dreamcast", "saturn" -> GameTouchMode.DUAL
-    else -> GameTouchMode.DPAD
-}
+internal fun companionDefaultTouchMode(systemId: String?): GameTouchMode =
+    GameTouchMode.defaultForSystem(systemId)
 
 private val COMPANION_DPAD_BUTTONS = setOf(
     RetroPadButton.UP, RetroPadButton.DOWN, RetroPadButton.LEFT, RetroPadButton.RIGHT,
@@ -143,18 +140,19 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     }
     var touchOptionsOpen by remember { mutableStateOf(false) }
     val touchStyle = RetroInputSettings.config.touchStyle
-    val touchVariant = RetroInputSettings.config.touchVariants[info?.systemId].orEmpty()
-    val touchPresentation = remember(info?.systemId, touchVariant) { gameTouchPresentation(info?.systemId, touchVariant) }
+    val touchVariant = RetroInputSettings.config.touchVariant(info?.systemId)
     val coreActions = remember(info?.sessionId, info?.inputDescriptions, port) {
         com.ambient.tv.games.GameInputDescriptions.forPort(
             com.ambient.tv.games.GameInputDescriptions.normalized(info?.inputDescriptions.orEmpty()), port)
     }
+    val effectiveTouchVariant = com.ambient.tv.ui.games.gameTouchVariant(info?.systemId, touchVariant, actions = coreActions)
+    val touchPresentation = remember(info?.systemId, effectiveTouchVariant) { gameTouchPresentation(info?.systemId, effectiveTouchVariant) }
     var hidingGamepadId by remember(info?.sessionId) { mutableStateOf<Int?>(null) }
     val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
     val touchProfileKey = companionTouchProfileKey(state.target?.fingerprint, info?.systemId)
     val storedTouchProfile = RetroInputSettings.config.companionTouchProfiles[touchProfileKey]
     var modeKey by rememberSaveable(state.target?.fingerprint, info?.systemId) {
-        mutableStateOf(storedTouchProfile?.mode ?: companionDefaultTouchMode(info?.systemId).key)
+        mutableStateOf(storedTouchProfile?.mode ?: "auto")
     }
     var inputKind by rememberSaveable(state.target?.fingerprint, info?.systemId) {
         mutableStateOf(storedTouchProfile?.input ?: if (info?.pointerInput == true) "touch" else "pad")
@@ -171,7 +169,8 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
             RetroInputSettings.update { it.withCompanionTouchProfile(touchProfileKey, profile) }
         }
     }
-    val mode = GameTouchMode.fromKey(modeKey)
+    val mode = if (modeKey == "auto") touchPresentation.preferredMode ?: companionDefaultTouchMode(info?.systemId)
+        else GameTouchMode.fromKey(modeKey)
     val padFrame = remember(info?.sessionId) { CompanionInputFrame() }
     val padInputs = remember(info?.sessionId) { CompanionPadInputs() }
     fun publishPad(send: Boolean = true) {
@@ -420,11 +419,11 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
                 touchOptionsOpen = true
             }) { Text(stringResource(R.string.game_touch_customize)) }
             if (inputKind == "pad") TextButton(onClick = {
-                val next = (GameTouchMode.entries.indexOf(mode) + 1) % GameTouchMode.entries.size
-                modeKey = GameTouchMode.entries[next].key
+                val choices = listOf("auto") + GameTouchMode.entries.map { it.key }
+                modeKey = choices[(choices.indexOf(modeKey) + 1) % choices.size]
             }) {
                 Icon(Icons.Default.Tune, null, Modifier.size(17.dp))
-                Text(stringResource(mode.titleRes), maxLines = 1)
+                Text(stringResource(if (modeKey == "auto") R.string.game_touch_system_layout else mode.titleRes), maxLines = 1)
             }
             if (inputKind == "touch") TextButton(onClick = {
                 val regions = listOf("full", "lower", "upper", "left", "right")

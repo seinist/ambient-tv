@@ -160,10 +160,10 @@ class RommLibrary @Inject constructor(
         return if (descending) sorted.reversed() else sorted
     }
 
-    fun game(fileId: String): LibraryGame? {
+    fun game(fileId: String, titleStyle: String = "auto"): LibraryGame? {
         val account = accounts.account() ?: return null
         val rom = rom(fileId) ?: return null
-        return libraryGame(account, rom, platform(rom.platformId), favorites(account.serverKey), played(account.serverKey))
+        return libraryGame(account, rom, platform(rom.platformId), favorites(account.serverKey), played(account.serverKey), titleStyle)
     }
 
     /** Shows the change here at once; RomM's Favorites collection follows when the server answers. */

@@ -38,6 +38,19 @@ class GameMetadataProvidersTest {
         assertFalse(GameMetadataPlatforms.supports(query("cbm2"), libretro))
     }
 
+    @Test fun automaticFallbackOrderUsesOnlyConfiguredCompatibleProvidersAndKeepsPreference() {
+        val libretro = GameMetadataProviderIds.LIBRETRO
+        val screenScraper = GameMetadataProviderIds.SCREENSCRAPER
+        val gamesDb = GameMetadataProviderIds.THEGAMESDB
+        val available = listOf(libretro, screenScraper, gamesDb, libretro)
+        assertEquals(listOf(gamesDb, libretro, screenScraper),
+            GameMetadataPlatforms.automaticProviders(query("psp"), gamesDb, available))
+        assertEquals(listOf(libretro),
+            GameMetadataPlatforms.automaticProviders(query("psp"), gamesDb, listOf(libretro)))
+        assertTrue(GameMetadataPlatforms.automaticProviders(query("unknown-system"), libretro, available).isEmpty())
+        assertTrue(GameMetadataPlatforms.automaticProviders(query("psp"), "none", available).isEmpty())
+    }
+
     @Test fun combinedSystemsUseTheRomExtensionAndNeverDefaultToUnrelatedPlatforms() {
         assertEquals(listOf(10), GameMetadataPlatforms.forQuery(query(filename = "Mario.gbc")).map { it.screenScraper })
         assertEquals(listOf(9), GameMetadataPlatforms.forQuery(query()).map { it.screenScraper })
