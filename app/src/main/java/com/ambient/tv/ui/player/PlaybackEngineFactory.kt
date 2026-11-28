@@ -153,7 +153,26 @@ object PlaybackEngineFactory {
             // Also covers a failure before attach, or while its listener/session is being removed.
             { if (!audioReleased) audioSession.release() },
             { createdPlayer?.let { spectrumAnalyzers.remove(it) } },
-            { createdPlayer?.release() },
+            { createdPlayer?.let { player ->
+                val gate = com.ambient.tv.ui.player.backend.nativeAudioReleases.beginRelease()
+                val nativeFailure = releaseMedia3WithEvidence(
+                    register = { onTimeout ->
+                        player.addListener(object : androidx.media3.common.Player.Listener {
+                            override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                                if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT) onTimeout(error)
+                            }
+                        })
+                    },
+                    release = { player.release() },
+                )
+                if (nativeFailure == null) gate.complete(Unit)
+                else {
+                    com.ambient.tv.ui.player.backend.MpvRetainedOwners.retain(player)
+                    val uncertain = com.ambient.tv.ui.player.backend.NativeOutputReleaseUncertain(nativeFailure)
+                    gate.completeExceptionally(uncertain)
+                    throw uncertain
+                }
+            } },
         ) {
             audioSession.updateMpvAllowed(mpvAudioAllowed)
             val renderersFactory = Media3AudioProcessing.factory(context, audioSession, spectrumAnalyzer)

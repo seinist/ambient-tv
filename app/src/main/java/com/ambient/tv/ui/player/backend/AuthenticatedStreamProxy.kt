@@ -27,8 +27,9 @@ internal class AuthenticatedStreamProxy(
     private val upstreamUrl: String,
     private val upstreamHeaders: Map<String, String>,
     private val headerTimeoutMs: Long = 10_000L,
+    private val writeTimeoutMs: Long = 20_000L,
 ) : Closeable {
-    init { require(headerTimeoutMs in 1..10_000L) }
+    init { require(headerTimeoutMs in 1..10_000L && writeTimeoutMs in 1..60_000L) }
     private val origin = requireNotNull(upstreamUrl.toHttpUrlOrNull()) { "Invalid media relay URI" }
     private val token = UUID.randomUUID().toString() + UUID.randomUUID().toString()
     private val routes = HlsRelayRoutes(origin, "/$token")
@@ -90,7 +91,7 @@ internal class AuthenticatedStreamProxy(
         socket.soTimeout = 10_000
         socket.tcpNoDelay = true
         val input = socket.getInputStream().buffered()
-        val output = socket.getOutputStream()
+        val output = RelayDeadlineOutput(socket.getOutputStream(),writeTimeoutMs) { runCatching { socket.close() } }
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(headerTimeoutMs)
         val request = line(socket, input, deadline).split(' ')
         if (request.size != 3 || request[0] !in setOf("GET", "HEAD")) { status(output, 405, "Method Not Allowed"); return }

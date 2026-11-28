@@ -79,7 +79,7 @@ internal object HdrScenePlanner {
         val uri = Uri.parse(url)
         val file = File(run,"source.media")
         suspend fun copy(input: java.io.InputStream, length: Long): Boolean {
-            if (length <= 0 || length > MAX_SNAPSHOT || length > run.usableSpace-FREE_RESERVE) return false
+            if (length <= 0 || length > MAX_SNAPSHOT || length > run.usableSpace-FREE_RESERVE || !HdrSceneStorage.reserve(run,length)) return false
             input.use { stream ->
                 file.outputStream().buffered().use { out ->
                     val buffer = ByteArray(1024*1024)
@@ -326,7 +326,7 @@ internal object HdrScenePlanner {
                     finally { cancellation?.dispose() }
                 if (direct != null) direct else {
                     try { range?.closeAndAwait() } catch (failure:NativeOutputReleaseUncertain) { retainUncertain();throw failure }
-                    range=null;created?.deleteRecursively();created=null
+                    range=null;created?.let(HdrSceneStorage::discard);created=null
                     currentCoroutineContext().ensureActive()
                     try { scanLocal(context,url,headers,source,target,vlc,directory,null) { created = it } }
                     catch(e:NativeOutputReleaseUncertain){retainUncertain();throw e}
@@ -345,7 +345,7 @@ internal object HdrScenePlanner {
             if (!delivered && !uncertain) kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
                 try { range?.closeAndAwait() }
                 catch (failure:NativeOutputReleaseUncertain) { created?.let(MpvRetainedOwners::retain);throw failure }
-                created?.deleteRecursively()
+                created?.let(HdrSceneStorage::discard)
             }
         }
     }
@@ -353,8 +353,7 @@ internal object HdrScenePlanner {
     private suspend fun scanLocal(context: Context, url: String, headers: Map<String,String>, source: Double, target: Double, vlc: Boolean,
         directory: File, range: HdrRangeSource?, created: (File) -> Unit): HdrSceneSession? {
         if (!source.isFinite() || !target.isFinite() || source !in 5.0..120.0 || target <= source || target > 120 || target/source > 5) return null
-        if (!directory.exists() && !directory.mkdirs()) return null
-        val run = java.nio.file.Files.createTempDirectory(directory.toPath(),"hdr-").toFile()
+        val run = HdrSceneStorage.create(directory) ?: return null
         created(run)
         if (run.path.any { it in ":,{}%\"\\\n\r" }) return null
         val local = localFile(url)
@@ -363,7 +362,7 @@ internal object HdrScenePlanner {
         // byte identity across two separately opened native decoders.
         val file = if (local != null) {
             val size = local.length()
-            if (size <= 0 || size > MAX_SNAPSHOT || size > run.usableSpace-FREE_RESERVE) return null
+            if (size <= 0 || size > MAX_SNAPSHOT || size > run.usableSpace-FREE_RESERVE || !HdrSceneStorage.reserve(run,size)) return null
             val frozen = File(run,"source.media")
             val modifiedBefore = local.lastModified()
             local.inputStream().buffered().use { input ->
@@ -453,7 +452,7 @@ internal object HdrScenePlanner {
             HdrSceneReuse.store(reuse,"$reuseKey.plan",planCopy,2_000_000L)
             planCopy.delete()
             HdrSceneSession(file,length,modified,key,plan,manifest,File(run,"cache"),true,version.toInt(),reuse,reuseKey,range,dynamic)
-        } catch (e: Exception) { run.deleteRecursively();throw e }
+        } catch (e: Exception) { HdrSceneStorage.discard(run);throw e }
     }
 }
 
@@ -559,5 +558,5 @@ internal class HdrSceneSession(
     fun mpvOptions(): String = ":hdr-pass=$mode:hdr-plan=${manifest.path}:hdr-cache=${cache.path}:hdr-key=$key"
     fun vlcOptions(): List<String> = listOf("hdr-pass=$mode","hdr-plan=${manifest.path}","hdr-cache=${cache.path}","hdr-key=$key")
     fun abort() { mode = 0 }
-    @Synchronized fun cleanup() { abort(); if (!retainedByNative) { range?.close(); manifest.parentFile?.deleteRecursively() } }
+    @Synchronized fun cleanup() { abort(); if (!retainedByNative) { range?.close(); manifest.parentFile?.let(HdrSceneStorage::discard) } }
 }
