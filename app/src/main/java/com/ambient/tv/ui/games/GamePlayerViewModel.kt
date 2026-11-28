@@ -170,8 +170,11 @@ class GamePlayerViewModel @Inject constructor(
             // Keep ownership of any mounted ROM while resolving the very same offline title
             // projection used by the game grid. Never reopen the source or scrape on launch.
             prepared = loadedGame
-            val displayTitle = if (loadedGame.remote != null) loadedGame.title else try {
-                withContext(Dispatchers.IO) { gameLibrary.game(loadedGame.fileId)?.title }
+            val displayTitle = try {
+                withContext(Dispatchers.IO) {
+                    if (loadedGame.remote != null) rommLibrary.game(loadedGame.fileId, gameLibrary.titleStyle())?.title
+                    else gameLibrary.game(loadedGame.fileId)?.title
+                }
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {
