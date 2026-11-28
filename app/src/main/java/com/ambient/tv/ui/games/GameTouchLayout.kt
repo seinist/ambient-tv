@@ -78,9 +78,10 @@ private fun portraitDeckPlan(mode: GameTouchMode, width: Float, presentation: Ga
     val left = listOf(RetroPadButton.L2, RetroPadButton.L).filter(::shown)
     val right = listOf(RetroPadButton.R2, RetroPadButton.R).filter(::shown)
     val utility = listOf(RetroPadButton.SELECT, RetroPadButton.START).filter(::shown) +
-        listOf(RetroPadButton.R3).filter { shown(it) && mode != GameTouchMode.DUAL && presentation.labels[it] != "R3" }
+        listOf(RetroPadButton.L3, RetroPadButton.R3).filter { shown(it) && mode != GameTouchMode.DUAL &&
+            presentation.labels[it] != if (it == RetroPadButton.L3) "L3" else "R3" }
     val secondary = mode == GameTouchMode.HYBRID || mode == GameTouchMode.DUAL
-    val l3 = shown(RetroPadButton.L3) && (mode != GameTouchMode.DPAD || presentation.labels[RetroPadButton.L3] != "L3")
+    val l3 = mode != GameTouchMode.DPAD && shown(RetroPadButton.L3) && RetroPadButton.L3 !in utility
     val r3 = mode == GameTouchMode.DUAL && shown(RetroPadButton.R3)
     val margin = PORTRAIT_MARGIN
     var from = shoulderRowStart(left.size)
