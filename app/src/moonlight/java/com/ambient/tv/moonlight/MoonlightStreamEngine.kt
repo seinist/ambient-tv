@@ -92,7 +92,7 @@ class MoonlightStreamEngine @Inject constructor(
     private var localMotionEpoch = 0L
     private val pendingMotion = mutableMapOf<Pair<Int, Byte>, MotionReport>()
     private val motionTimers = mutableMapOf<Pair<Int, Byte>, Any>()
-    private data class MotionReport(val x: Float, val y: Float, val z: Float, val localEpoch: Long?)
+    private data class MotionReport(val x: Float, val y: Float, val z: Float, val localEpoch: Long?, val assignment: Long?)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val revision = AtomicLong(0)
     private val mutable = MutableStateFlow(MoonlightStreamStatus())
@@ -517,7 +517,10 @@ class MoonlightStreamEngine @Inject constructor(
         enqueueInput(owner) {
             if (port !in remoteReservedPorts(owner)) return@enqueueInput
             val previous = synchronized(lock) { remoteCaps[port] }
-            if (previous?.gyroscope == true && mask and 2 == 0) neutralMotion(owner, port, MoonBridge.LI_MOTION_TYPE_GYRO)
+            if (previous?.gyroscope == true && mask and 2 == 0) {
+                neutralMotion(owner, port, MoonBridge.LI_MOTION_TYPE_GYRO)
+                synchronized(lock) { motionRequests.remove(port to MoonBridge.LI_MOTION_TYPE_GYRO) }
+            }
             if (previous?.accelerometer == true && mask and 1 == 0) synchronized(lock) {
                 val key = port to MoonBridge.LI_MOTION_TYPE_ACCEL
                 pendingMotion.remove(key); motionTimers.remove(key); motionRequests.remove(key)
@@ -652,25 +655,25 @@ class MoonlightStreamEngine @Inject constructor(
         }
     }
 
-    fun localMotionRate(owner: Any, port: Int, type: Byte): Int = synchronized(lock) {
+    fun localMotionRate(owner: Any, port: Int, type: Byte, assignment: Long): Int = synchronized(lock) {
         val caps = localCaps[port]
         if (active?.let { it.owner === owner && it.started && !it.cancelled } != true ||
-            !localMotionEnabled || port !in 0..3 || port in remoteControllerPorts ||
+            !localMotionEnabled || caps?.assignmentId != assignment || assignment == 0L || port !in 0..3 || port in remoteControllerPorts ||
             localControllerMask and (1 shl port) == 0 ||
             (type == MoonBridge.LI_MOTION_TYPE_ACCEL && caps?.accelerometer != true) ||
             (type == MoonBridge.LI_MOTION_TYPE_GYRO && caps?.gyroscope != true)) 0
         else motionRequests[port to type]?.first ?: 0
     }
 
-    fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float) {
+    fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float, assignment: Long) {
         val epoch = synchronized(lock) { localMotionEpoch }
-        if (localMotionRate(owner, port, type) == 0) return
-        sendMotionReport(owner, port, type, x, y, z, epoch)
+        if (localMotionRate(owner, port, type, assignment) == 0) return
+        sendMotionReport(owner, port, type, x, y, z, epoch, assignment)
     }
 
     /** Motion from the authenticated Companion stream, in GameStream wire units. */
     fun sendMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float) =
-        sendMotionReport(owner, port, type, x, y, z, null)
+        sendMotionReport(owner, port, type, x, y, z, null, null)
 
     /** Called only by the ordered input worker. No JNI call under the session lock. */
     private fun neutralMotion(owner: Any, port: Int, type: Byte) {
@@ -701,18 +704,19 @@ class MoonlightStreamEngine @Inject constructor(
         val (port, type) = key
         val caps = if (sample.localEpoch == null) remoteCaps[port] else localCaps[port]
         val present = if (sample.localEpoch == null) port in remoteControllerPorts
-            else localMotionEnabled && localMotionEpoch == sample.localEpoch && port !in remoteControllerPorts &&
+            else localMotionEnabled && localMotionEpoch == sample.localEpoch && caps?.assignmentId == sample.assignment &&
+                port !in remoteControllerPorts &&
                 localControllerMask and (1 shl port) != 0
         return active?.let { it.owner === owner && !it.cancelled } == true && present &&
             (if (type == MoonBridge.LI_MOTION_TYPE_GYRO) caps?.gyroscope == true else caps?.accelerometer == true)
     }
 
     private fun sendMotionReport(owner: Any, port: Int, type: Byte,
-                                 x: Float, y: Float, z: Float, localEpoch: Long?) {
+                                 x: Float, y: Float, z: Float, localEpoch: Long?, assignment: Long?) {
         if (port !in 0..3 || !x.isFinite() || !y.isFinite() || !z.isFinite() ||
             type !in setOf(MoonBridge.LI_MOTION_TYPE_ACCEL, MoonBridge.LI_MOTION_TYPE_GYRO)) return
         val key = port to type
-        val sample = MotionReport(x, y, z, localEpoch)
+        val sample = MotionReport(x, y, z, localEpoch, assignment)
         enqueueInput(owner, Triple("motion", port, type)) {
             val session = synchronized(lock) {
                 if (!motionAllowed(owner, key, sample)) return@synchronized null
@@ -735,8 +739,7 @@ class MoonlightStreamEngine @Inject constructor(
             val request = motionRequests[key] ?: return
             if (!session.started || request.first <= 0) return
             val now = System.nanoTime()
-            val wait = if (request.second == 0L) 0L else
-                1_000_000_000L / request.first - (now - request.second)
+            val wait = moonlightMotionWaitNanos(request.first, request.second, now)
             if (wait > 0) {
                 if (key !in motionTimers) {
                     val token = Any()

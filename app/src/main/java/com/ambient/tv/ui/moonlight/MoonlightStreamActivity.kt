@@ -136,8 +136,9 @@ class MoonlightStreamActivity : ComponentActivity() {
     private val physicalMotion by lazy {
         com.ambient.tv.moonlight.MoonlightPhysicalMotion(
             deviceForPort = input::deviceIdForPort,
-            requestedRate = { port, type -> engine.localMotionRate(streamOwner, port, type) },
-            send = { port, type, x, y, z -> engine.sendLocalMotion(streamOwner, port, type, x, y, z) },
+            assignmentForPort = { input.capabilities(it).assignmentId },
+            requestedRate = { port, type, assignment -> engine.localMotionRate(streamOwner, port, type, assignment) },
+            send = { port, type, x, y, z, assignment -> engine.sendLocalMotion(streamOwner, port, type, x, y, z, assignment) },
         )
     }
     private val deviceListener = object : InputManager.InputDeviceListener {

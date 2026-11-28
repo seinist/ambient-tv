@@ -10,6 +10,7 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shutil
@@ -80,6 +81,30 @@ def prepared_notices(root):
     return files
 
 
+def verify_notice_originals(moon, common, notices, project):
+    for checkout, source, name in (
+        (moon, "LICENSE.txt", "moonlight-android-LICENSE.txt"),
+        (common, "LICENSE.txt", "moonlight-common-c-LICENSE.txt"),
+    ):
+        original = subprocess.check_output(["git", "-C", str(checkout), "show", "HEAD:" + source], timeout=60)
+        if (notices / name).read_bytes() != original:
+            raise ValueError(f"Staged notice differs from pinned source: {name}")
+    for source in [*(project / "scripts/moonlight/licenses").glob("*.txt"),
+                   project / "scripts/moonlight/native-artifacts.git-blobs"]:
+        if digest(source) != digest(notices / source.name):
+            raise ValueError(f"Staged notice differs from reviewed input: {source.name}")
+    for component in ("enet", "nanors"):
+        source = common / component
+        expected = {path.relative_to(source).as_posix(): digest(path)
+                    for path in source.rglob("*") if path.is_file() and not path.is_symlink() and
+                    any(path.name.lower().startswith(prefix) for prefix in ("license", "copying", "notice")) and
+                    ".git" not in path.relative_to(source).parts}
+        actual = {path.relative_to(notices / component).as_posix(): digest(path)
+                  for path in (notices / component).rglob("*") if path.is_file()}
+        if not expected or actual != expected:
+            raise ValueError(f"Staged notices differ from reviewed {component} sources")
+
+
 def collect_apks(dist, expected_notices=None):
     results = {}
     for apk in sorted(dist.glob("*.apk")):
@@ -122,6 +147,7 @@ def main():
     apks = collect_apks(dist, notice_hashes)
     common_path = "app/src/main/jni/moonlight-core/moonlight-common-c"
     common = moon / common_path
+    verify_notice_originals(moon, common, notices, ROOT)
     opus = moon / "app/src/main/jni/moonlight-core/opus/source"
     pins = dict(line.split("=", 1) for line in
                 (ROOT / "gradle/external-versions.properties").read_text().splitlines()
@@ -149,6 +175,10 @@ def main():
         # Bind package inputs to their audited files, not only file names.
         inputs = {}
         for path in [ROOT / "gradle/external-versions.properties", ROOT / "build.sh",
+                     ROOT / "settings.gradle.kts", ROOT / "app/build.gradle.kts",
+                     ROOT / "scripts/package_moonlight_sources.py",
+                     ROOT / "scripts/moonlight/native-artifacts.git-blobs",
+                     ROOT / ".github/workflows/release.yml", ROOT / ".github/workflows/moonlight-distribution.yml",
                      ROOT / "scripts/fetch_moonlight_sources.sh", ROOT / "scripts/build_moonlight_opus.sh",
                      *sorted((ROOT / "scripts/patches/moonlight").rglob("*.patch"))]:
             inputs[path.relative_to(ROOT).as_posix()] = digest(path)
@@ -157,7 +187,7 @@ def main():
             "scope": "Moonlight and Ambient integration source; other combined-app obligations require separate review",
             "apks": apks, "sources": sources, "license_sha256": notice_hashes,
             "build_input_sha256": inputs,
-            "build_environment": {key: __import__("os").environ.get(key) for key in (
+            "build_environment": {key: os.environ.get(key) for key in (
                 "NDK_VERSION", "ORG_GRADLE_PROJECT_versionName", "ORG_GRADLE_PROJECT_versionCode",
                 "MOONLIGHT_NATIVE", "MONOGRAM_NATIVE")},
         }, indent=2, sort_keys=True) + "\n")

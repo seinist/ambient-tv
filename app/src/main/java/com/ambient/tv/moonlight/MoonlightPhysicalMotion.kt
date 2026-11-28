@@ -14,10 +14,11 @@ internal fun moonlightGyroDegrees(value: Float): Float = Math.toDegrees(value.to
  * a physical gamepad. Android 12's input-device sensor implementation is excluded conservatively. */
 internal class MoonlightPhysicalMotion(
     private val deviceForPort: (Int) -> Int?,
-    private val requestedRate: (Int, Byte) -> Int,
-    private val send: (Int, Byte, Float, Float, Float) -> Unit,
+    private val assignmentForPort: (Int) -> Long,
+    private val requestedRate: (Int, Byte, Long) -> Int,
+    private val send: (Int, Byte, Float, Float, Float, Long) -> Unit,
 ) {
-    private data class Key(val port: Int, val device: Int, val type: Byte, val rate: Int)
+    private data class Key(val port: Int, val device: Int, val assignment: Long, val type: Byte, val rate: Int)
     private data class Subscription(val manager: SensorManager, val listener: SensorEventListener)
     private val subscriptions = mutableMapOf<Key, Subscription>()
 
@@ -26,9 +27,11 @@ internal class MoonlightPhysicalMotion(
         val desired = buildSet {
             for (port in 0..3) {
                 val device = deviceForPort(port) ?: continue
+                val assignment = assignmentForPort(port)
+                if (assignment == 0L) continue
                 for (type in listOf(1.toByte(), 2.toByte())) {
-                    val rate = requestedRate(port, type).coerceIn(0, 120)
-                    if (rate > 0) add(Key(port, device, type, rate))
+                    val rate = requestedRate(port, type, assignment).coerceIn(0, 120)
+                    if (rate > 0) add(Key(port, device, assignment, type, rate))
                 }
             }
         }
@@ -44,12 +47,13 @@ internal class MoonlightPhysicalMotion(
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
                 override fun onSensorChanged(event: SensorEvent) {
                     if (subscriptions[key]?.listener !== this || deviceForPort(key.port) != key.device ||
-                        requestedRate(key.port, key.type) <= 0 || event.values.size < 3) return
+                        assignmentForPort(key.port) != key.assignment ||
+                        requestedRate(key.port, key.type, key.assignment) <= 0 || event.values.size < 3) return
                     val x = event.values[0]; val y = event.values[1]; val z = event.values[2]
                     if (!x.isFinite() || !y.isFinite() || !z.isFinite()) return
                     if (key.type == 2.toByte())
-                        send(key.port, key.type, moonlightGyroDegrees(x), moonlightGyroDegrees(y), moonlightGyroDegrees(z))
-                    else send(key.port, key.type, x, y, z)
+                        send(key.port, key.type, moonlightGyroDegrees(x), moonlightGyroDegrees(y), moonlightGyroDegrees(z), key.assignment)
+                    else send(key.port, key.type, x, y, z, key.assignment)
                 }
             }
             if (runCatching { manager.registerListener(listener, sensor, 1_000_000 / key.rate) }.getOrDefault(false))

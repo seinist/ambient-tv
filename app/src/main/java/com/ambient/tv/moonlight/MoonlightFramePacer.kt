@@ -62,3 +62,10 @@ internal class MoonlightLatencyHistogram {
         return limits.last()
     }
 }
+
+/** Host rate limit is a deadline, not permission to discard the last sample. */
+internal fun moonlightMotionWaitNanos(rate: Int, lastSentNanos: Long, nowNanos: Long): Long {
+    require(rate in 1..120)
+    if (lastSentNanos == 0L) return 0L
+    return (1_000_000_000L / rate - (nowNanos - lastSentNanos)).coerceAtLeast(0L)
+}
