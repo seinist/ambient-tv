@@ -504,6 +504,15 @@ jobs:
           pattern: ${{ needs.plan.outputs.artifact_pattern }}
           path: artifacts
 
+      - name: Install independent ELF verification tools
+        run: |
+          command -v llvm-nm && command -v llvm-readelf || {
+            sudo apt-get update -qq
+            sudo apt-get install -y llvm
+          }
+          command -v llvm-nm
+          command -v llvm-readelf
+
       - name: Package, sign and release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -591,7 +600,10 @@ jobs:
               # Bind it to the release recipe, then run the ordinary ELF/report gate.
               mkdir -p "artifacts/$artifact"
               cp "$binary" "artifacts/$artifact/"
-              jq --arg fp "$fp" '.fingerprint=$fp' "$report" > "artifacts/$artifact/build.json"
+              cp "$report" "artifacts/$artifact/build.json"
+              # Fingerprint belongs to the release plan, not the original test report.
+              jq --arg fp "$fp" '. + {release_fingerprint:$fp}' "$proof_file" > "$proof_file.tmp"
+              mv "$proof_file.tmp" "$proof_file"
               found=true
               break
             done < "$work/device-runs"
@@ -623,7 +635,7 @@ jobs:
           # Recheck the downloaded binary rather than trusting its filename.
           # The evidence bundle remains available even after CI artifacts expire.
           python3 scripts/core_release_incremental.py verify-artifacts --matrix "$EXPECTED_MATRIX" \
-            --directory artifacts --ndk "$NDK_VERSION" > "$RUNNER_TEMP/core-build-evidence.json"
+            --directory artifacts --ndk "$NDK_VERSION" --nm llvm-nm --readelf llvm-readelf --device-proof "$proof_file" > "$RUNNER_TEMP/core-build-evidence.json"
           jq -n --slurpfile builds "$RUNNER_TEMP/core-build-evidence.json" --argjson reuse "$REUSE" --slurpfile device "$proof_file" \
             '{version:1, builds:$builds[0], reused:[$reuse[] | {tag,entry}], device_validation:$device[0]}' > release/build-evidence.json
           entries=$(python3 scripts/core_release_incremental.py reuse --repo "$GITHUB_REPOSITORY" --records "$REUSE" --destination release)

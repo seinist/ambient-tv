@@ -265,9 +265,9 @@ def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
             "total": len(desired), "rebuilt": len(build)}
 
 
-def verify_build_artifacts(matrix, directory, ndk):
+def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device_proof=None):
     """Match the exact downloaded bytes to the successful build's evidence."""
-    from core_build_policy import verify_elf_abi, REQUIRED_EXPORTS, ALLOWED_NEEDED
+    from core_build_policy import verify_elf_abi, REQUIRED_EXPORTS, ALLOWED_NEEDED, exports, dynamic_dependencies
     from check_elf_pages import load_alignments, MIN_ALIGN
 
     jobs = matrix["include"]
@@ -289,6 +289,12 @@ def verify_build_artifacts(matrix, directory, ndk):
         report = json.loads(report_bytes)
         expected = {field: job[field] for field in ("core", "abi", "commit", "profile", "fingerprint")}
         expected["ndk"] = ndk
+        if device_proof:
+            if (device_proof.get("core"), device_proof.get("abi"), device_proof.get("profile"),
+                    device_proof.get("release_fingerprint"), device_proof.get("build_report_sha256")) != (
+                    core, abi, job["profile"], job["fingerprint"], digest(report_bytes)):
+                raise ValueError("Device proof does not bind original build report")
+            expected.pop("fingerprint")
         if not HEX.fullmatch(job["fingerprint"]) or any(report.get(k) != val for k, val in expected.items()):
             raise ValueError(f"{core}/{abi}: build report recipe mismatch")
         with binary.open("rb") as stream:
@@ -304,6 +310,14 @@ def verify_build_artifacts(matrix, directory, ndk):
                 not isinstance(report.get("needed_libraries"), list) or
                 not set(report["needed_libraries"]) <= ALLOWED_NEEDED):
             raise ValueError(f"{core}/{abi}: incomplete native verification evidence")
+        if device_proof and device_proof.get("binary_sha256") != actual:
+            raise ValueError("Device proof binary digest mismatch")
+        if nm and readelf:
+            symbols = exports(nm, binary)
+            if not REQUIRED_EXPORTS <= symbols or len(symbols) != report["export_count"]:
+                raise ValueError("Independent Libretro export verification failed")
+            if dynamic_dependencies(readelf, binary) != sorted(report["needed_libraries"]):
+                raise ValueError("Independent ELF dependency verification failed")
         # Retain exact UTF-8 bytes as a JSON string so independent auditors
         # can reproduce the signed report digest without guessing formatting.
         evidence[artifact] = {"binary_sha256": actual, "build_report_sha256": digest(report_bytes),
@@ -354,13 +368,17 @@ def main():
     p.add_argument("--matrix", required=True)
     p.add_argument("--directory", type=Path, required=True)
     p.add_argument("--ndk", required=True)
+    p.add_argument("--nm", required=True)
+    p.add_argument("--readelf", required=True)
+    p.add_argument("--device-proof", type=Path, required=True)
     p = sub.add_parser("reuse")
     p.add_argument("--repo", required=True)
     p.add_argument("--records", required=True)
     p.add_argument("--destination", type=Path, required=True)
     args = parser.parse_args()
     if args.action == "verify-artifacts":
-        print(json.dumps(verify_build_artifacts(json.loads(args.matrix), args.directory, args.ndk),
+        print(json.dumps(verify_build_artifacts(json.loads(args.matrix), args.directory, args.ndk,
+                                               args.nm, args.readelf, json.loads(args.device_proof.read_text())),
                          separators=(",", ":"), sort_keys=True))
         return
     if args.action == "cache-key":

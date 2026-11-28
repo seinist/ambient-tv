@@ -315,6 +315,12 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             self.assertEqual(result[job["artifact"]]["binary_sha256"], report["binary_sha256"])
             self.assertEqual(result[job["artifact"]]["report_json"].encode(), path.read_bytes())
             self.assertEqual(result[job["artifact"]]["build_report_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            with patch("core_build_policy.exports",return_value=set()), patch("core_build_policy.dynamic_dependencies",return_value=["libc.so"]):
+                with self.assertRaisesRegex(ValueError,"export"):
+                    verify_build_artifacts(matrix,directory,self.ndk,"nm","readelf")
+            with patch("core_build_policy.exports",return_value=REQUIRED_EXPORTS), patch("core_build_policy.dynamic_dependencies",return_value=["libm.so"]):
+                with self.assertRaisesRegex(ValueError,"dependency"):
+                    verify_build_artifacts(matrix,directory,self.ndk,"nm","readelf")
             for changed in (dict(profile="optimized"), dict(fingerprint="0"*64),
                             dict(unresolved_local_inputs=["bad.o"]), dict(needed_libraries=["unknown.so"])):
                 path.write_text(json.dumps({**report, **changed}))
