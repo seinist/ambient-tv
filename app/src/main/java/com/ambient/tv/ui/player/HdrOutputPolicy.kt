@@ -63,7 +63,7 @@ internal fun nativeHdrSurfacePreferred(source: HdrStandard?, display: Set<HdrSta
 /** A dav1 codec suffix is a level, not a base compatibility ID. Only a provider profile label
  * with an explicit compatibility suffix (or Dolby's supplemental brand) proves a P10 base. */
 internal fun isDolbyVisionProfile10(codec: String?, range: String?, profile: String? = null): Boolean =
-    dolbyVisionProfile(codec) == 10 ||
+    dolbyVisionProfile(codec) == 10 || dolbyVisionProfile(profile) == 10 ||
         Regex("""(?i)\b(?:p|profile\s*)10(?:\b|\.)""").containsMatchIn(listOfNotNull(range, profile).joinToString(" "))
 
 internal fun dolbyVision10CompatibleBase(codec: String?, range: String?, profile: String? = null): HdrStandard? {
@@ -72,8 +72,8 @@ internal fun dolbyVision10CompatibleBase(codec: String?, range: String?, profile
     return when {
         Regex("""(?i)\b(?:p|profile\s*)10\.1\b""").containsMatchIn(label) -> HdrStandard.HDR10
         Regex("""(?i)\b(?:p|profile\s*)10\.4\b""").containsMatchIn(label) -> HdrStandard.HLG
-        codec.orEmpty().contains("/db1p", ignoreCase = true) -> HdrStandard.HDR10
-        codec.orEmpty().contains("/db4h", ignoreCase = true) -> HdrStandard.HLG
+        listOfNotNull(codec, profile).any { it.contains("/db1p", ignoreCase = true) } -> HdrStandard.HDR10
+        listOfNotNull(codec, profile).any { it.contains("/db4h", ignoreCase = true) } -> HdrStandard.HLG
         else -> null
     }
 }
