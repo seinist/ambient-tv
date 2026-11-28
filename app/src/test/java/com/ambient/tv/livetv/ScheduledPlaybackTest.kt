@@ -12,7 +12,7 @@ import java.time.ZonedDateTime
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], application = android.app.Application::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class ScheduledPlaybackTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val now get() = System.currentTimeMillis() / 1000

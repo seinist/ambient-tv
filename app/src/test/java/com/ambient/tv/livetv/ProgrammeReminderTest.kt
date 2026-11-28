@@ -11,7 +11,7 @@ import android.content.Context
 import kotlinx.serialization.json.Json
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], application = android.app.Application::class)
+@Config(sdk = [34], application = android.app.Application::class)
 class ProgrammeReminderTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val now get() = System.currentTimeMillis() / 1000
