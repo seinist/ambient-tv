@@ -415,9 +415,10 @@ impl Gpu {
             texture.as_image_copy(),
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
-        // The encoded command owns the staging reference until GPU completion.
-        // Never enqueue a one-shot Android upload for asynchronous remapping.
-        if reusable { self.uploads.lock().unwrap().submitted.push(staging); }
+        // Keep every staging handle alive through queue.submit, including
+        // one-shot Android allocations. The submitted command retains it
+        // until completion; recycle_uploads only remaps eligible buffers.
+        self.uploads.lock().unwrap().submitted.push(staging);
     }
 
     fn recycle_uploads(&self) {
@@ -425,6 +426,7 @@ impl Gpu {
         let submitted = std::mem::take(&mut pool.submitted);
         let mut bytes: u64 = pool.slots.iter().map(|s| s.buffer.size()).sum();
         for buffer in submitted {
+            if !reusable_upload(cfg!(target_os = "android"), buffer.size()) { continue; }
             if pool.slots.len() >= MAX_UPLOAD_SLOTS || bytes + buffer.size() > MAX_UPLOAD_BYTES {
                 continue;
             }
