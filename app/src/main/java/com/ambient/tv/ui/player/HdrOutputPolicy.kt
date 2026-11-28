@@ -22,8 +22,8 @@ internal fun dolbyVisionProfile(codecs: String?): Int? =
 internal fun dolbyVisionBaseLayer(dynamicRange: String?): HdrStandard? {
     val value = dynamicRange.orEmpty().lowercase()
     return when {
-        value.contains("hlg") || Regex("""\bp8\.4\b""").containsMatchIn(value) -> HdrStandard.HLG
-        value.contains("hdr10") || Regex("""\bp(7|8\.1)\b""").containsMatchIn(value) -> HdrStandard.HDR10
+        value.contains("hlg") || Regex("""\bp(?:8|10)\.4\b""").containsMatchIn(value) -> HdrStandard.HLG
+        value.contains("hdr10") || Regex("""\bp(?:7|8\.1|10\.1)\b""").containsMatchIn(value) -> HdrStandard.HDR10
         else -> null
     }
 }
@@ -59,3 +59,21 @@ internal fun hdrOutputStandard(
 /** A compatible HDR display should receive the original decoder surface, not an SDR GPU copy. */
 internal fun nativeHdrSurfacePreferred(source: HdrStandard?, display: Set<HdrStandard>, baseLayer: HdrStandard? = null): Boolean =
     source != null && hdrOutputStandard(source, null, baseLayer, display) != null
+
+/** A dav1 codec suffix is a level, not a base compatibility ID. Only a provider profile label
+ * with an explicit compatibility suffix (or Dolby's supplemental brand) proves a P10 base. */
+internal fun isDolbyVisionProfile10(codec: String?, range: String?, profile: String? = null): Boolean =
+    dolbyVisionProfile(codec) == 10 ||
+        Regex("""(?i)\b(?:p|profile\s*)10(?:\b|\.)""").containsMatchIn(listOfNotNull(range, profile).joinToString(" "))
+
+internal fun dolbyVision10CompatibleBase(codec: String?, range: String?, profile: String? = null): HdrStandard? {
+    if (!isDolbyVisionProfile10(codec, range, profile)) return null
+    val label = listOfNotNull(range, profile).joinToString(" ")
+    return when {
+        Regex("""(?i)\b(?:p|profile\s*)10\.1\b""").containsMatchIn(label) -> HdrStandard.HDR10
+        Regex("""(?i)\b(?:p|profile\s*)10\.4\b""").containsMatchIn(label) -> HdrStandard.HLG
+        codec.orEmpty().contains("/db1p", ignoreCase = true) -> HdrStandard.HDR10
+        codec.orEmpty().contains("/db4h", ignoreCase = true) -> HdrStandard.HLG
+        else -> null
+    }
+}
