@@ -159,7 +159,7 @@ internal fun GameTouchControls(
                 .gameTouchInput(input, topLeft, density, { acceptingInput }) { currentPublish() }
 
             layout.dpad?.let { bounds ->
-                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"))
+                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"), presentation.digitalJoystick)
             }
             layout.leftStick?.let { bounds ->
                 GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
@@ -187,7 +187,8 @@ internal fun GameTouchControls(
                                     RetroPadButton.R3 -> "C Right"
                                     else -> null
                                 } else coreActions[button], face = true,
-                                visualScale = presentation.faceVisualScale[button] ?: 1f)
+                                visualScale = presentation.faceVisualScale[button] ?: 1f,
+                                oval = button in presentation.ovalFaces)
                         }
                     }
                 }
@@ -248,11 +249,21 @@ private fun Modifier.gameTouchInput(
 }
 
 @Composable
-private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier) {
+private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier, digitalJoystick: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val label = stringResource(GameTouchMode.DPAD.titleRes)
     Canvas(modifier.semantics { contentDescription = label }) {
         val side = size.minDimension
+        if (digitalJoystick) {
+            val x = (if (RetroPadButton.RIGHT in selected) 1f else 0f) - (if (RetroPadButton.LEFT in selected) 1f else 0f)
+            val y = (if (RetroPadButton.DOWN in selected) 1f else 0f) - (if (RetroPadButton.UP in selected) 1f else 0f)
+            drawCircle(Color.White.copy(alpha = .46f), side * .45f, style = Stroke(2.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = .16f), side * .32f, style = Stroke(1.dp.toPx()))
+            val knob = center + Offset(x * side * .22f, y * side * .22f)
+            drawCircle(if (x != 0f || y != 0f) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f), side * .21f, knob)
+            drawCircle(Color.White.copy(alpha = .74f), side * .21f, knob, style = Stroke(2.dp.toPx()))
+            return@Canvas
+        }
         val segment = Path().apply {
             moveTo(side * .34f, side * .05f)
             lineTo(side * .66f, side * .05f)
@@ -311,7 +322,7 @@ private fun GameTouchStick(
 
 @Composable
 private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: Modifier = Modifier,
-    label: String, action: String? = null, face: Boolean, visualScale: Float = 1f,
+    label: String, action: String? = null, face: Boolean, visualScale: Float = 1f, oval: Boolean = false,
 ) {
     val utility = button == RetroPadButton.START || button == RetroPadButton.SELECT
     val caption = action?.takeUnless { it.equals(label, ignoreCase = true) }
@@ -319,7 +330,7 @@ private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: 
         GameTouchUtilityButton(button, pressed, modifier, label, caption)
         return
     }
-    val shape = if (face) CircleShape else RoundedCornerShape(6.dp)
+    val shape = if (face && !oval) CircleShape else RoundedCornerShape(if (oval) 50 else 12)
     val accent = MaterialTheme.colorScheme.primary
     val ink = if (pressed) Color.White else Color.White.copy(alpha = .84f)
     val labelStyle = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f))
@@ -329,7 +340,7 @@ private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: 
         contentAlignment = Alignment.Center,
     ) {
         val inset = (minOf(maxWidth, maxHeight) * ((1f - visualScale) / 2f)).coerceAtLeast(3.dp)
-        Box(Modifier.size((maxWidth - inset * 2).coerceAtLeast(1.dp), (maxHeight - inset * 2).coerceAtLeast(1.dp))
+        Box(Modifier.size((maxWidth - inset * 2).coerceAtLeast(1.dp), ((maxHeight - inset * 2) * if (oval) .72f else 1f).coerceAtLeast(1.dp))
             .clip(shape).background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
             .border(3.dp, Color.Black.copy(alpha = .45f), shape)
             .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
