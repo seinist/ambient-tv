@@ -91,7 +91,12 @@ internal object GameMetadataPlatforms {
         }
     }
 
-    /** Use another already-configured provider only if the chosen one has no platform mapping. */
+    /** Ordered candidates for automatic refresh. Never query an unconfigured service or an unrelated platform. */
+    fun automaticProviders(query: GameMetadataQuery, preferred: String, available: List<String>): List<String> =
+        if (preferred == "none") emptyList() else (listOf(preferred) + available).distinct()
+            .filter { it in available && supports(query, it) }
+
+    /** Legacy single-provider selection for callers that only need platform compatibility. */
     fun automaticProvider(query: GameMetadataQuery, preferred: String, available: List<String>): String =
         if (supports(query, preferred)) preferred
         else available.firstOrNull { supports(query, it) } ?: preferred
