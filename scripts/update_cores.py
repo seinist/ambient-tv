@@ -60,10 +60,12 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
             print(f"  MANUAL: {name} remains at {core['commit']}: JIT preflight failed for {revision} ({error}).")
             return False
         return True
-    # Build-only recipes still require preflight even without a hotpath patch.
-    if name not in SUPPORTED and name != "snes9x2010":
+    # A build-system-only patch also needs preflight, even when no
+    # source-level hotpath is registered for the core.
+    build_recipes = {"mupen64plus_next_gles3", "snes9x2010", "swanstation"}
+    if name not in SUPPORTED and name not in build_recipes:
         return True
-    if name == "snes9x2010":
+    if name not in SUPPORTED:
         files = set()
     elif name in PATCHES:
         files = {path for path, _, _ in PATCHES[name]}
