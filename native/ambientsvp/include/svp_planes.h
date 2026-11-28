@@ -7,6 +7,21 @@
 #include <arm_neon.h>
 #endif
 
+/* Validate visible row width without overflowing on a negative stride. */
+static inline int svp_stride_covers(ptrdiff_t pitch, size_t width)
+{
+    size_t magnitude = pitch < 0 ? (size_t)(-(pitch + 1)) + 1 : (size_t)pitch;
+    return width > 0 && magnitude >= width;
+}
+/* VLC plane window in bytes/rows, including crop. Check by subtraction
+ * so malformed offsets cannot wrap and admit an undersized plane. */
+static inline int svp_window_fits(size_t pitch, size_t lines, size_t x, size_t y,
+                                  size_t width, size_t height)
+{
+    return width > 0 && height > 0 && x <= pitch && y <= lines
+        && width <= pitch - x && height <= lines - y;
+}
+
 /* Strides are signed: mpv can expose vertically flipped pictures. */
 static inline void svp_copy_plane(uint8_t *dst, ptrdiff_t dst_pitch,
                                   const uint8_t *src, ptrdiff_t src_pitch,
