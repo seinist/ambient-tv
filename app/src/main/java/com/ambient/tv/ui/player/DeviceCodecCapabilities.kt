@@ -36,7 +36,8 @@ class DeviceCodecCapabilities @Inject constructor() {
     fun assess(version: MediaVersion): Assessment {
         val selectedAudio = version.selectedAudioTrack
         val audioCodec = selectedAudio?.codec ?: version.audioCodec
-        val videoMime = videoMimeType(version.videoCodec, version.videoDynamicRange)
+        val videoProfile = version.tracks.firstOrNull { it.type == com.ambient.tv.domain.model.MediaTrackType.VIDEO }?.profile
+        val videoMime = videoMimeType(version.videoCodec, version.videoDynamicRange, videoProfile)
         val audioMime = audioMimeType(audioCodec)
         val platformVideo = decoderSupport(
             mimeType = videoMime,
@@ -47,7 +48,7 @@ class DeviceCodecCapabilities @Inject constructor() {
         // decoder does not rule out Media3's compatible-base path. Runtime profile/level
         // and bitstream checks remain authoritative.
         val base = dolbyVision10CompatibleBase(version.videoCodec, version.videoDynamicRange,
-            version.tracks.firstOrNull { it.type == com.ambient.tv.domain.model.MediaTrackType.VIDEO }?.profile)
+            videoProfile)
         val av1 = if (base != null) decoderSupport(MimeTypes.VIDEO_AV1, version.width, version.height) else null
         val video = DecoderSupport(platformVideo.anyDecoder || av1?.anyDecoder == true,
             platformVideo.hardwareDecoder || av1?.hardwareDecoder == true)
@@ -115,9 +116,9 @@ class DeviceCodecCapabilities @Inject constructor() {
         true
     }.getOrDefault(false)
 
-    private fun videoMimeType(codec: String?, dynamicRange: String?): String? {
+    private fun videoMimeType(codec: String?, dynamicRange: String?, profile: String?): String? {
         val range = dynamicRange?.lowercase().orEmpty()
-        if (RendererCapabilityPolicy.isDolbyVision(codec, range, null)) {
+        if (RendererCapabilityPolicy.isDolbyVision(codec, range, profile)) {
             return MimeTypes.VIDEO_DOLBY_VISION
         }
         return when (codec?.lowercase()) {
