@@ -163,4 +163,51 @@ class GameTouchCustomizationTest {
         assertEquals(setOf(RetroPadButton.RIGHT), narrow.state.buttons)
         assertEquals(setOf(RetroPadButton.RIGHT, RetroPadButton.DOWN), wide.state.buttons)
     }
+
+    @Test fun originalN64HasSixFaceKeysAndProjectsEveryDirectionWithoutPhantomButtons() {
+        val n64 = gameTouchPresentation("n64")
+        assertTrue(n64.n64)
+        assertEquals(6, n64.faces.size)
+        assertEquals("A", n64.labels[RetroPadButton.B])
+        assertEquals("B", n64.labels[RetroPadButton.Y])
+        val directions = mapOf(
+            RetroPadButton.X to Offset(0f, -1f),
+            RetroPadButton.A to Offset(0f, 1f),
+            RetroPadButton.L3 to Offset(-1f, 0f),
+            RetroPadButton.R3 to Offset(1f, 0f),
+        )
+        for ((key, axis) in directions) {
+            val raw = GameTouchInputState(buttons = setOf(key, RetroPadButton.B))
+            val projected = gameTouchOutputState(raw, n64, false)
+            assertEquals(setOf(RetroPadButton.B), projected.buttons)
+            assertEquals(axis, projected.rightStick)
+        }
+        val diagonal = GameTouchInputState(buttons = setOf(RetroPadButton.X, RetroPadButton.R3))
+        assertEquals(Offset(1f, -1f), gameTouchOutputState(diagonal, n64, false).rightStick)
+        assertEquals(GameTouchInputState(), gameTouchOutputState(GameTouchInputState(), n64, false))
+        val alternate = GameTouchInputState(buttons = setOf(RetroPadButton.L3, RetroPadButton.L, RetroPadButton.R))
+        assertEquals(setOf(RetroPadButton.L, RetroPadButton.SELECT, RetroPadButton.R2),
+            gameTouchOutputState(alternate, n64, true).buttons)
+        val generic = gameTouchPresentation("n64", "retropad")
+        assertFalse(generic.n64)
+        assertEquals(diagonal, gameTouchOutputState(diagonal, generic, false))
+    }
+
+    @Test fun originalDirectionGroupsAndAnalogDefaultsAreSystemSpecific() {
+        assertEquals(GameTouchMode.HYBRID, GameTouchMode.defaultForSystem("n64"))
+        assertEquals(GameTouchMode.HYBRID, GameTouchMode.defaultForSystem("psp"))
+        assertEquals(GameTouchMode.HYBRID, GameTouchMode.defaultForSystem("dreamcast"))
+        assertEquals(GameTouchMode.DPAD, GameTouchMode.defaultForSystem("snes"))
+        assertEquals(GameTouchMode.DPAD, GameTouchMode.defaultForSystem("nds"))
+        assertEquals(GameTouchMode.ANALOG, GameTouchMode.defaultForSystem("a5200"))
+        for (system in listOf("n64", "vb", "wswan")) {
+            val p = gameTouchPresentation(system)
+            assertEquals(6, p.faces.size)
+            assertEquals(6, p.faceGrid.values.toSet().size)
+            assertTrue(listOf("▲", "▼", "◀", "▶").all { it in p.labels.values })
+        }
+        val wiiu = gameTouchPresentation("wiiu")
+        assertEquals("ZL", wiiu.labels[RetroPadButton.L2])
+        assertEquals("ZR", wiiu.labels[RetroPadButton.R2])
+    }
 }
