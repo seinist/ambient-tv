@@ -319,6 +319,40 @@ impl AmbientSvp {
         })
     }
 
+    // Compile representative initial synthesis variants with a small independent
+    // fixture. Pipeline keys depend on quality flags, not video dimensions.
+    // The real engine starts with empty temporal history.
+    #[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
+    fn warm_initial_pipelines(&mut self) {
+        use svpflow_core::smooth_engine::Output;
+        if self.gpu.is_none() { return; }
+        let config = Config { width:128, height:96, backend:1, threads:1, ..self.config };
+        let Ok(mut fixture) = Self::new(config) else { return; };
+        let (w,h) = (config.width as usize,config.height as usize);
+        let mut previous = None;
+        for n in 0..5i32 {
+            let mut raw = vec![128; w*h*3/2];
+            for y in 0..h {
+                for x in 0..w {
+                    raw[y*w+x] = if (x+w-n as usize*2)%w < 48 { 180 } else { 64 };
+                }
+            }
+            let Ok(current) = fixture.builder.build(&raw) else { return; };
+            if let Some(last) = previous.as_ref() {
+                let Ok(vectors) = fixture.pool.install(||fixture.analyser.analyse(last,&current)) else { return; };
+                fixture.smoother.set_vectors(n-1,Arc::new(vectors));
+            }
+            previous=Some(current);
+        }
+        let gpu = self.gpu.as_mut().unwrap();
+        for output in 1..=12 {
+            if fixture.required_input(fixture.smoother.plan(output)) >= 5 { break; }
+            if let Output::Gpu(job) = fixture.smoother.prepare_gpu(output) {
+                if gpu.warm_pipelines(&job).is_err() { break; }
+            }
+        }
+    }
+
     pub fn frame_len(&self) -> usize {
         self.config.width as usize * self.config.height as usize * 3 / 2
     }
@@ -916,7 +950,10 @@ mod async_prepare {
         std::thread::Builder::new().name("svp-prepare".into()).spawn(move || {
             let _slot = slot;
             let result = catch_unwind(AssertUnwindSafe(|| {
-                AmbientSvp::new(config).ok()
+                let mut engine = AmbientSvp::new(config).ok()?;
+                #[cfg(feature = "vulkan")]
+                engine.warm_initial_pipelines();
+                Some(engine)
             })).ok().flatten();
             // Cancelled receiver -> drop any completed GPU on this worker.
             let _ = send.send(result);
