@@ -245,7 +245,8 @@ def signed_history(repo, profile, desired, root=ROOT):
                          HEX.fullmatch(e.get("source_sha256", "")) and
                          type(e.get("source_size")) is int and e["source_size"] > 0 and
                          source["size"] == e["source_size"])
-            records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok else None)
+            device_ok = profile == "baseline" or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
+            records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break
     return records, latest_keys
@@ -296,9 +297,13 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
         report = json.loads(report_bytes)
         expected = {field: job[field] for field in ("core", "abi", "commit", "profile", "fingerprint")}
         expected["ndk"] = ndk
-        if device_proof:
-            if (device_proof.get("core"), device_proof.get("abi"), device_proof.get("profile"),
-                    device_proof.get("release_fingerprint"), device_proof.get("build_report_sha256")) != (
+        proof = (device_proof if device_proof and "profile" in device_proof else
+                 (device_proof or {}).get(artifact))
+        if require_source and job["profile"] in {"optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"} and not proof:
+            raise ValueError("Missing trusted device proof for optimized release")
+        if proof:
+            if (proof.get("core"), proof.get("abi"), proof.get("profile"),
+                    proof.get("release_fingerprint"), proof.get("build_report_sha256")) != (
                     core, abi, job["profile"], job["fingerprint"], digest(report_bytes)):
                 raise ValueError("Device proof does not bind original build report")
             expected.pop("fingerprint")
@@ -317,7 +322,7 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
                 not isinstance(report.get("needed_libraries"), list) or
                 not set(report["needed_libraries"]) <= ALLOWED_NEEDED):
             raise ValueError(f"{core}/{abi}: incomplete native verification evidence")
-        if device_proof and device_proof.get("binary_sha256") != actual:
+        if proof and proof.get("binary_sha256") != actual:
             raise ValueError("Device proof binary digest mismatch")
         if nm and readelf:
             symbols = exports(nm, binary)
@@ -338,7 +343,8 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
         # Retain exact UTF-8 bytes as a JSON string so independent auditors
         # can reproduce the signed report digest without guessing formatting.
         evidence[artifact] = {"binary_sha256": actual, "build_report_sha256": digest(report_bytes),
-                              "report_json": report_bytes.decode("utf-8"), **source_evidence}
+                              "report_json": report_bytes.decode("utf-8"), **source_evidence,
+                              "device_proof_sha256": digest(json.dumps(proof, sort_keys=True, separators=(",", ":")).encode()) if proof else None}
     return evidence
 
 

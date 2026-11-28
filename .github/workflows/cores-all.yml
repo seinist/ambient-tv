@@ -23,6 +23,10 @@ on:
       - scripts/test_core_release_incremental.py
       - scripts/core_acceleration_audit.py
       - scripts/core_link_evidence.py
+      - scripts/core_source_package.py
+      - scripts/core_verified_candidates.py
+      - scripts/test_core_source_package.py
+      - scripts/test_core_verified_candidates.py
       - scripts/core_hotpath_patches.py
       - scripts/core_hotpath_remaining.py
       - scripts/test_core_hotpath_remaining.py
@@ -37,7 +41,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [baseline, optimized, optimized-a57]
+        # Automatic main pushes publish baseline only. Optimized release promotion
+        # is explicit after trusted manual catalog/device runs on that commit.
+        profile: ${{ fromJSON(github.event_name == 'push' && '["baseline"]' || '["baseline","optimized","optimized-a57"]') }}
     name: ${{ matrix.profile }}
     permissions:
       contents: write
