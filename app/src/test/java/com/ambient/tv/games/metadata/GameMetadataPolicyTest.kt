@@ -54,7 +54,8 @@ class GameMetadataPolicyTest {
         assertNull(catalogDisplayMetadata(game(), null, listOf(european)))
         assertNull(catalogDisplayMetadata(rom, metadata.copy(matchLocked = true), listOf(american)))
         assertNull(catalogDisplayMetadata(rom, metadata.copy(lockedFields = setOf("title")), listOf(american)))
-        val guessed = GameMetadata(title = rom.internalTitle!!, provider = "libretro", canonicalTitle = rom.internalTitle!!)
+        val internalTitle = requireNotNull(rom.internalTitle)
+        val guessed = GameMetadata(title = internalTitle, provider = "libretro", canonicalTitle = internalTitle)
         val corrected = catalogDisplayMetadata(rom, guessed, listOf(european))!!
         assertEquals(european, corrected.title)
         assertEquals(guessed.canonicalTitle, corrected.canonicalTitle)

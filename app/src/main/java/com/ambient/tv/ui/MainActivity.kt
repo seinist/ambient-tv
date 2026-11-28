@@ -1544,7 +1544,7 @@ private fun AmbientTvApp(
     ) -> Unit> { game, fresh, complete ->
         playOnSelectedTarget(Destinations.gamePlayer(game.fileId, game.systemId, fresh), title = game.title,
             navigate = { route -> complete {
-                val scheduled = scheduledGame?.takeIf { it.plan?.targetId == game.fileId && it.plan?.restart == fresh }
+                val scheduled = scheduledGame?.takeIf { it.plan?.targetId == game.fileId && it.plan.restart == fresh }
                 scheduledGame = null
                 if (scheduled != null) {
                     val current = com.ambient.tv.livetv.LiveTvReminderStore(scheduleContext).find(scheduled.id)
@@ -2367,8 +2367,8 @@ private fun AmbientTvApp(
         val plan = expected.plan ?: return@LaunchedEffect
         if (!plan.game) BackgroundPlaybackSession.snapshot.collect { snapshot ->
             if (snapshot.playing && snapshot.metadata?.mediaId == plan.targetId &&
-                snapshot.metadata?.sourceAccessIdentity == playbackAvailability.mediaIdentity(plan.targetId) &&
-                snapshot.metadata?.route?.startsWith("player/") == true) {
+                snapshot.metadata.sourceAccessIdentity == playbackAvailability.mediaIdentity(plan.targetId) &&
+                snapshot.metadata.route.startsWith("player/")) {
                 com.ambient.tv.livetv.ScheduledPlaybackRuntime.confirm(scheduleContext, expected)
             }
         }

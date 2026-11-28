@@ -79,9 +79,10 @@ class ScheduledPlaybackTest {
         val game = entry(ScheduledPlayback("romm", "romm:abcd:1", "scope", durationMinutes = 60), now + 1200)
         assertTrue(movie.overlaps(game))
         assertFalse(movie.overlaps(game.copy(startEpochSeconds = movie.startEpochSeconds + 5400)))
-        val automatic = movie.copy(plan = movie.plan!!.copy(automatic = true, leadMinutes = 30))
+        val plan = requireNotNull(movie.plan)
+        val automatic = movie.copy(plan = plan.copy(automatic = true, leadMinutes = 30))
         assertEquals(movie.startEpochSeconds * 1000, LiveTvReminderScheduler.alarmAt(context, automatic))
-        val manual = movie.copy(plan = movie.plan!!.copy(leadMinutes = 5))
+        val manual = movie.copy(plan = plan.copy(leadMinutes = 5))
         assertEquals(movie.startEpochSeconds * 1000 - 300000L, LiveTvReminderScheduler.alarmAt(context, manual))
     }
 

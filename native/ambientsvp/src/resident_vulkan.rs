@@ -49,6 +49,7 @@ fn high_motion_spirv(mode:u32)->Result<Vec<u32>>{
         .replace("i32(scores[0]/128u)","i32(scores[0]/512u)");
     spirv(&source,"@group(0) @binding(3) var<uniform> geometry:vec4u;","analyse")
 }
+#[cfg(test)]
 fn high_synthesis_spirv(mode:u32)->Result<Vec<u32>>{high_synthesis_config(mode,None)}
 fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
     if mode==3{
@@ -81,6 +82,7 @@ fn high_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
     spirv(&source,"@group(0) @binding(8) var<uniform> params:vec4u;","synthesize")
 }
 
+#[cfg(test)]
 fn raw_synthesis_spirv(mode:u32)->Result<Vec<u32>>{raw_synthesis_config(mode,None)}
 fn raw_synthesis_config(mode:u32,t:Option<ResidentTuning>)->Result<Vec<u32>>{
     if !matches!(mode,4|5){return Err("invalid raw YUV format".into());}
@@ -3099,7 +3101,7 @@ mod gpu_tests{
                 let watchdog=scope.spawn(move||{
                     let early=blocked.recv_timeout(std::time::Duration::from_secs(30)).is_ok();
                     let blocked_at=stage.load(Ordering::SeqCst);
-                    unsafe{dev.signal_semaphore(&vk::SemaphoreSignalInfo::default().semaphore(gate).value(1))}.unwrap();
+                    dev.signal_semaphore(&vk::SemaphoreSignalInfo::default().semaphore(gate).value(1)).unwrap();
                     (early,blocked_at)
                 });
                 let rc=ambient_svp_vk_submit_held(engine,queue,family,handles.as_ptr(),3,hold.as_ptr(),done,2,0.5,&mut job);

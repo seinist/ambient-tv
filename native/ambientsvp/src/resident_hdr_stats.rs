@@ -532,11 +532,13 @@ fn hdr_statistics_shaders_compile(){
 // supply every frame's complete 5:1 linear BT.2020 proxy in display
 // order and finalize only at the actual scene boundary. No partial
 // scene value may be published as a measured FractionBrightPixels.
+#[cfg(test)]
 #[derive(Default)]
-pub(crate) struct BrightScene {
+struct BrightScene {
     best:Option<(f64,u32)>,
     frames:u64,
 }
+#[cfg(test)]
 impl BrightScene {
     pub(crate) fn push_proxy(&mut self,proxy:&[f32])->Result<()> {
         if proxy.is_empty()||proxy.iter().any(|v|!v.is_finite()||!(0.0..=1.0).contains(v)){
@@ -866,7 +868,7 @@ fn valid_v1_values(r:&SceneResult,p:&[u32;9])->bool{
     true
 }
 const MAX_SCENES:usize=100_000;
-pub(super) struct TwoPass{
+pub(crate) struct TwoPass{
     mode:u32,version:u32,key:String,profile:String,width:u32,height:u32,ends:Vec<u64>,dynamic:bool,
     path:std::path::PathBuf,next:u64,results:Vec<SceneResult>,current:Option<HdrScene>,legacy_results:Vec<LegacySceneResult>,legacy_current:Option<LegacyScene>,geometry:Vec<u64>,geometry_verified:Option<u64>,schemas:Vec<[u32;9]>,current_schema:Option<[u32;9]>,failed:bool,
 }
@@ -1049,7 +1051,8 @@ impl TwoPass{
         self.geometry_verified=None;
         self.next+=1;Ok(result)
     }
-    pub(super) fn capture(&mut self,index:u64,frame:SceneFrame)->Result<()>{
+    #[cfg(test)]
+    fn capture(&mut self,index:u64,frame:SceneFrame)->Result<()>{
         self.capture_v1(index,frame,PASS_P)
     }
     pub(super) fn capture_v1(&mut self,index:u64,frame:SceneFrame,schema:[u32;9])->Result<()>{

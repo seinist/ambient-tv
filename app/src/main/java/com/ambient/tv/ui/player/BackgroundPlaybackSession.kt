@@ -769,8 +769,8 @@ object BackgroundPlaybackSession {
             otherLiveSyncKey = key
             lastOtherLiveSyncAt = 0L
         }
-        if (otherLiveSyncGeneration != current.generation.toLong() || otherLiveSyncSeekVersion != externalSeekVersion) {
-            otherLiveSyncGeneration = current.generation.toLong()
+        if (otherLiveSyncGeneration != current.generation || otherLiveSyncSeekVersion != externalSeekVersion) {
+            otherLiveSyncGeneration = current.generation
             otherLiveSyncSeekVersion = externalSeekVersion
             otherLiveSync.resetObservation()
         }

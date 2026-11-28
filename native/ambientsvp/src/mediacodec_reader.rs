@@ -116,6 +116,7 @@ impl Drop for Frame{
     }
 }
 
+#[cfg(test)]
 fn checked_info(crop:Crop,d:Desc,image_format:i32,timestamp_ns:i64)->Option<FrameInfo>{
     checked_info_format(crop,d,image_format,timestamp_ns,false)
 }
