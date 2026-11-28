@@ -386,7 +386,13 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
     }
     val reminders by store.reminders.collectAsState()
     val modules by com.ambient.tv.modules.SystemModuleAvailability.states.collectAsState()
-    val smartTubeReady = modules.getValue(com.ambient.tv.modules.SystemModule.SMARTTUBE).usable
+    val reminderEntry = remember(context) { EntryPointAccessors.fromApplication(context, ProgrammeReminderProbeEntryPoint::class.java) }
+    val reminderPreferences = reminderEntry.appPreferences()
+    var youtubeEnabled by remember(reminderPreferences) { mutableStateOf(reminderPreferences.youtubeEnabled) }
+    LaunchedEffect(reminderPreferences) {
+        reminderPreferences.changes().collect { youtubeEnabled = reminderPreferences.youtubeEnabled }
+    }
+    val smartTubeReady = youtubeEnabled && modules.getValue(com.ambient.tv.modules.SystemModule.SMARTTUBE).usable
     val gamesReady = modules.getValue(com.ambient.tv.modules.SystemModule.LIBRETRODROID).usable
     fun moduleReady(reminder: LiveTvReminder): Boolean = when {
         reminder.youtube -> smartTubeReady
@@ -439,13 +445,13 @@ fun LiveTvReminderPromptDialog(launchBlocked: Boolean = false) {
     var lastLaunchAt by remember { mutableLongStateOf(0L) }
     if (!resumed || launchBlocked) return
     val now = System.currentTimeMillis()
-    val due = reminders.filter { it.due && it.id != awaitingPlan?.id && it.isRelevant(now) &&
+    val due = reminders.filter { it.due && it.id != awaitingPlan?.id && it.isRelevant(now) && moduleReady(it) &&
         (!it.youtube || it.ready || it.startEpochSeconds * 1000 > now) }.sortedBy { it.startEpochSeconds }
     val selected = reminders.firstOrNull { it.id == selectedId }
     val reminder = selected?.takeIf { it.isRelevant(now) } ?: due.firstOrNull() ?: return
     val time = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT)
         .format(java.util.Date(reminder.startEpochSeconds * 1000))
-    val competing = reminders.any { it.id != reminder.id && !it.sessionEnd && (it.due || reminder.overlaps(it)) }
+    val competing = reminders.any { it.id != reminder.id && !it.sessionEnd && moduleReady(it) && (it.due || reminder.overlaps(it)) }
     val automatic = selected == null && due.size == 1 && !competing && pendingRoute == null && pendingPlan == null && awaitingPlan == null &&
         now - lastLaunchAt >= 60_000L && moduleReady(reminder) && (!reminder.youtube || reminder.ready) &&
         LiveTvReminderScheduler.shouldAutoSwitch(context, reminder) &&

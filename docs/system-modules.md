@@ -1,8 +1,9 @@
 # Downloadable system libraries
 
-This is a staged migration. The existing APK build and runtime paths remain
-unchanged until each external module is tested. Do not label an APK modular
-until it actually omits the corresponding engines.
+This document records the staged migration from the existing Full APK to a
+verified downloadable-module architecture. Production publication remains gated
+by the final integration checklist below. Earlier sections describe historical
+milestones; they are not claims of current production readiness.
 
 ## Scope
 

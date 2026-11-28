@@ -82,8 +82,8 @@ object ProjectMAvailability {
                 readVersion = ProjectMNativeBridge::nativeVersion,
             )
         }.getOrElse { ProjectMRuntimeStatus(false, error = it.javaClass.simpleName) }
-        com.ambient.tv.modules.SystemModuleAvailability.reportProbe(com.ambient.tv.modules.SystemModule.PROJECTM, external, result.available)
         status = result
+        com.ambient.tv.modules.SystemModuleAvailability.reportProbe(com.ambient.tv.modules.SystemModule.PROJECTM, external, result.available)
         result.also { result ->
             if (result.available) {
                 timber.log.Timber.i("projectM native runtime %s (%s)",

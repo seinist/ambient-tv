@@ -48,12 +48,13 @@ class SystemModuleStoreTest {
         validateCandidate: (SystemModuleStore.Package) -> Unit = {},
         compatible: (SystemModuleBuild) -> Boolean = { true },
         beforePublish: () -> Unit = {},
+        targetModule: SystemModule = module,
     ): SystemModuleStore.Package? {
         val digest = MessageDigest.getInstance("SHA-256").digest(signedArchive)
             .joinToString("") { "%02x".format(it.toInt() and 255) }
         val build = SystemModuleBuild(
-            module.id, "arm64-v8a", "baseline", version, 1, 29,
-            "monogram--arm64-v8a--baseline.zip", signedArchive.size.toLong(), digest,
+            targetModule.id, "arm64-v8a", "baseline", version, 1, 29,
+            "${targetModule.id}--arm64-v8a--baseline.zip", signedArchive.size.toLong(), digest,
         )
         val bytes = Json.encodeToString(SystemModuleManifest(1, tag, listOf(build))).encodeToByteArray()
         val signature = Signature.getInstance("SHA256withECDSA").run {
@@ -61,7 +62,7 @@ class SystemModuleStoreTest {
             update(bytes)
             sign()
         }
-        return store.install(module, tag, bytes, signature, validateCandidate = validateCandidate, compatible = compatible, beforePublish = beforePublish) { onOpen(); received.inputStream() }
+        return store.install(targetModule, tag, bytes, signature, validateCandidate = validateCandidate, compatible = compatible, beforePublish = beforePublish) { onOpen(); received.inputStream() }
     }
 
     private fun reject(block: () -> Unit) {
@@ -70,6 +71,33 @@ class SystemModuleStoreTest {
             fail("Expected package rejection")
         } catch (_: IOException) {
             // Expected.
+        }
+    }
+
+    @Test fun stalledDownloadDoesNotBlockAnotherModule() {
+        val manager = store()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val workers = java.util.concurrent.Executors.newFixedThreadPool(2)
+        val time = java.util.concurrent.TimeUnit.SECONDS
+        try {
+            val first = workers.submit<SystemModuleStore.Package?> {
+                install(manager, 1, zip("lib/libone.so"), onOpen = {
+                    entered.countDown()
+                    check(release.await(10, time))
+                })
+            }
+            assertTrue(entered.await(5, time))
+            val other = workers.submit<SystemModuleStore.Package?> {
+                install(manager, 1, zip("lib/libtwo.so"), targetModule = SystemModule.MPV)
+            }
+            assertEquals(SystemModule.MPV.id, other.get(5, time)?.build?.module)
+            release.countDown()
+            assertNotNull(first.get(5, time))
+        } finally {
+            release.countDown()
+            workers.shutdownNow()
+            workers.awaitTermination(5, time)
         }
     }
 

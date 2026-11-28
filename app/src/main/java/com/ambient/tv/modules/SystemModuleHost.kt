@@ -271,8 +271,12 @@ internal object SystemModuleHost {
     // before native execution. Corrupt packages, failed activation and linkage
     // never fall back: native constructors may already have executed.
     private val processSelections = java.util.concurrent.ConcurrentHashMap<SystemModule, Result<SystemModuleRuntime.Loaded?>>()
-    fun loadSelected(module: SystemModule): SystemModuleRuntime.Loaded? = synchronized(moduleLocks.getValue(module)) {
-        processSelections.getOrPut(module) {
+    fun loadSelected(module: SystemModule): SystemModuleRuntime.Loaded? {
+        // Already selected engines never wait for a package update. The immutable
+        // process selection is safe until restart, even if the store changes.
+        processSelections[module]?.let { return it.getOrThrow() }
+        return synchronized(moduleLocks.getValue(module)) {
+            processSelections.getOrPut(module) {
             runCatching {
                 val pkg = selectedPackage(module)
                 if (pkg == null) null
@@ -282,6 +286,7 @@ internal object SystemModuleHost {
                     else throw SystemModuleTrustException("Downloaded module is incompatible with installed APK")
                 } else session.runtime.load(module, pkg)
             }
-        }.onFailure { SystemModuleAvailability.reportFailure(module) }.getOrThrow()
+            }.onFailure { SystemModuleAvailability.reportFailure(module) }.getOrThrow()
+        }
     }
 }

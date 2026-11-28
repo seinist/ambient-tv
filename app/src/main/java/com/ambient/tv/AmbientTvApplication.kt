@@ -193,6 +193,9 @@ class AmbientTvApplication : Application(), coil3.SingletonImageLoader.Factory {
             com.ambient.tv.ui.common.projectm.ProjectMAvailability.probe()
         }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.ambient.tv.ui.player.backend.MpvBackendAvailability.probe()
+        }
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
             com.ambient.tv.youtube.SmartTubeModuleRuntime.probe()
         }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
