@@ -94,7 +94,8 @@ internal fun GameTouchControls(
             layoutOverride ?: gameTouchLayout(mode, maxWidth.value, maxHeight.value, tall, style, presentation)
         }
         // A new layout cancels every old contact before its new targets become interactive.
-        key(layout, style.stickDeadzonePercent, style.diagonalSensitivity, density, lifecycleOwner) {
+        val independentN64 = presentation.n64 && n64IndependentTouchMapping(coreActions)
+        key(layout, presentation, independentN64, style.stickDeadzonePercent, style.diagonalSensitivity, density, lifecycleOwner) {
             val input = remember { GameTouchInput(layout, style) }
             var state by remember { mutableStateOf(input.state) }
             val currentOnButton by rememberUpdatedState(onButton)
@@ -102,9 +103,11 @@ internal fun GameTouchControls(
             val currentOnDpad by rememberUpdatedState(onDpadDirections)
             val currentOnButtons by rememberUpdatedState(onButtonsChanged)
             val publish: () -> Unit = {
-                val previous = state
-                val next = input.state
-                state = next
+                val previousRaw = state
+                val nextRaw = input.state
+                state = nextRaw
+                val previous = gameTouchOutputState(previousRaw, presentation, independentN64)
+                val next = gameTouchOutputState(nextRaw, presentation, independentN64)
                 if (previous.buttons != next.buttons) {
                     val wholePad = currentOnButtons
                     if (wholePad != null) wholePad(next.buttons)
@@ -123,7 +126,7 @@ internal fun GameTouchControls(
                 }
                 if (previous.leftStick != next.leftStick) currentOnStick(0, next.leftStick.x, next.leftStick.y)
                 if (previous.rightStick != next.rightStick) currentOnStick(1, next.rightStick.x, next.rightStick.y)
-                if (gameTouchButtonFeedback(buttonHaptics, previous.buttons, next.buttons)) {
+                if (gameTouchButtonFeedback(buttonHaptics, previousRaw.buttons, nextRaw.buttons)) {
                     pulse()
                 }
             }
@@ -174,14 +177,22 @@ internal fun GameTouchControls(
                             GameTouchButton(button, button in state.buttons,
                                 Modifier.offset((bounds.left - cluster.left).dp, (bounds.top - cluster.top).dp)
                                     .size(bounds.width.dp, bounds.height.dp),
-                                label = presentation.labels[button].orEmpty(), action = coreActions[button], face = true)
+                                label = presentation.labels[button].orEmpty(),
+                                action = if (presentation.n64) when (button) {
+                                    RetroPadButton.X -> "C Up"
+                                    RetroPadButton.A -> "C Down"
+                                    RetroPadButton.L3 -> "C Left"
+                                    RetroPadButton.R3 -> "C Right"
+                                    else -> null
+                                } else coreActions[button], face = true)
                         }
                     }
                 }
             }
             layout.buttons.filterKeys { it !in layout.faces }.forEach { (button, bounds) ->
                 GameTouchButton(button, button in state.buttons, bounds.receiver(),
-                    label = presentation.labels[button].orEmpty(), action = coreActions[button], face = false)
+                    label = presentation.labels[button].orEmpty(),
+                    action = if (presentation.n64) null else coreActions[button], face = false)
             }
         }
     }
