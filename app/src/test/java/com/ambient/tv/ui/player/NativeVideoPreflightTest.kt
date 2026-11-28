@@ -23,4 +23,12 @@ class NativeVideoPreflightTest {
         assertEquals("auto", nativeVideoPreflightBackend("auto", "auto", false, true, true))
         assertEquals("auto", nativeVideoPreflightBackend("auto", "auto", true, false, true))
     }
+
+    @Test fun failedItemProbeDoesNotProveOfflineServer() {
+        assertEquals(NativeFailureRecovery.STREAM_FAILURE, nativeFailureRecovery(false, false, true, false))
+        assertEquals(NativeFailureRecovery.STREAM_FAILURE, nativeFailureRecovery(true, false, true, false))
+        assertEquals(NativeFailureRecovery.AUTH_REQUIRED, nativeFailureRecovery(false, true, true, false))
+        assertEquals(NativeFailureRecovery.SERVER_OFFLINE, nativeFailureRecovery(false, false, false, false))
+        assertEquals(NativeFailureRecovery.SERVER_OFFLINE, nativeFailureRecovery(false, false, true, true))
+    }
 }
