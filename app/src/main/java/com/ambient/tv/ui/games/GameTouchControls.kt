@@ -162,12 +162,12 @@ internal fun GameTouchControls(
                 GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"))
             }
             layout.leftStick?.let { bounds ->
-                GameTouchStick(0, bounds.width.dp, state.leftStick, state.leftStickHeld,
+                GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
                     presentation.stickLabels.getOrElse(0) { "L" },
                     bounds.receiver().testTag("game-touch-stick-0"))
             }
             layout.rightStick?.let { bounds ->
-                GameTouchStick(1, bounds.width.dp, state.rightStick, state.rightStickHeld,
+                GameTouchStick(bounds.width.dp, state.rightStick, state.rightStickHeld,
                     presentation.stickLabels.getOrElse(1) { "R" },
                     bounds.receiver().testTag("game-touch-stick-1"))
             }
@@ -283,7 +283,6 @@ private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Mo
 
 @Composable
 private fun GameTouchStick(
-    index: Int,
     diameter: Dp,
     axes: Offset,
     held: Boolean,
@@ -326,8 +325,7 @@ private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: 
     val labelStyle = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f))
     BoxWithConstraints(
         modifier.testTag("game-touch-${button.key}")
-            .semantics { role = Role.Button; contentDescription = if (caption == null) label else "$label: $caption" }
-            ,
+            .semantics { role = Role.Button; contentDescription = if (caption == null) label else "$label: $caption" },
         contentAlignment = Alignment.Center,
     ) {
         val inset = (minOf(maxWidth, maxHeight) * ((1f - visualScale) / 2f)).coerceAtLeast(3.dp)
@@ -361,9 +359,9 @@ private fun GameTouchUtilityButton(button: RetroPadButton, pressed: Boolean, mod
             .semantics { role = Role.Button; contentDescription = if (caption == null) label else "$label: $caption" },
         contentAlignment = Alignment.Center,
     ) {
-        val pillWidth = maxWidth - 6.dp
+        val pillWidth = (maxWidth - 6.dp).coerceAtLeast(1.dp)
         Box(
-            Modifier.size(pillWidth, 28.dp).clip(shape)
+            Modifier.size(pillWidth, minOf(28.dp, maxHeight)).clip(shape)
                 .background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
                 .border(3.dp, Color.Black.copy(alpha = .45f), shape)
                 .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
