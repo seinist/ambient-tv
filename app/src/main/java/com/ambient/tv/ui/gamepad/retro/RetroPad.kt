@@ -332,7 +332,29 @@ data class RetroInputConfig(
     val touchStyle: TouchControlStyle = TouchControlStyle(),
     /** Visual variants never change the core's controller type. */
     val touchVariants: Map<String, String> = emptyMap(),
+    val touchDefaultVariant: String = "auto",
+    val touchGameVariants: Map<String, String> = emptyMap(),
 ) {
+    /** Sparse profile inheritance: game > system > global; explicit auto bypasses generic defaults. */
+    fun touchVariant(systemId: String?, gameKey: String? = null): String =
+        gameKey?.let(touchGameVariants::get)?.takeIf { it.isNotBlank() }
+            ?: systemId?.let(touchVariants::get)?.takeIf { it.isNotBlank() }
+            ?: touchDefaultVariant
+
+    fun withTouchVariant(systemId: String?, gameKey: String? = null, variant: String): RetroInputConfig {
+        if (variant.isNotEmpty() && !variant.matches(Regex("[a-z0-9_]{1,24}"))) return this
+        if (gameKey != null) {
+            if (gameKey.isBlank() || gameKey.length > 512) return this
+            return copy(touchGameVariants = if (variant.isEmpty()) touchGameVariants - gameKey
+                else touchGameVariants + (gameKey to variant))
+        }
+        if (systemId != null) {
+            if (!systemId.matches(Regex("[a-z0-9_]{1,32}"))) return this
+            return copy(touchVariants = if (variant.isEmpty()) touchVariants - systemId
+                else touchVariants + (systemId to variant))
+        }
+        return copy(touchDefaultVariant = if (variant == "retropad") "retropad" else "auto")
+    }
     fun profile(kind: RetroInputKind): RetroInputProfile = profiles[kind] ?: defaultRetroProfile(kind)
 
     private fun deviceId(kind: RetroInputKind, descriptor: String): String =
@@ -403,6 +425,14 @@ data class RetroInputConfig(
         // Old paired clients require exactly seven fields; optional additions use their own key.
         put("touch_style", touchStyle.encode(includeHaptics = false))
         put("touch_button_haptics", if (touchStyle.buttonHaptics) "1" else "0")
+        if (touchDefaultVariant == "retropad") put("touch_default_variant", touchDefaultVariant)
+        touchGameVariants.forEach { (gameKey, variant) ->
+            if (gameKey.isNotBlank() && gameKey.length <= 512 && variant.matches(Regex("[a-z0-9_]{1,24}"))) {
+                val token = java.util.Base64.getUrlEncoder().withoutPadding()
+                    .encodeToString(gameKey.toByteArray(Charsets.UTF_8))
+                put("touch_game_variant.$token", variant)
+            }
+        }
         touchVariants.forEach { (system, variant) ->
             if (system.matches(Regex("[a-z0-9_]{1,32}")) && variant.matches(Regex("[a-z0-9_]{1,24}"))) {
                 put("touch_variant.$system", variant)
@@ -522,6 +552,15 @@ data class RetroInputConfig(
                     if ("touch_button_haptics" in stored) style.copy(buttonHaptics = stored["touch_button_haptics"] == "1")
                     else style
                 },
+                touchDefaultVariant = if (stored["touch_default_variant"] == "retropad") "retropad" else "auto",
+                touchGameVariants = stored.filterKeys { it.startsWith("touch_game_variant.") }
+                    .mapNotNull { (key, value) ->
+                        val token = key.removePrefix("touch_game_variant.")
+                        if (token.length > 3072 || !value.matches(Regex("[a-z0-9_]{1,24}"))) return@mapNotNull null
+                        val gameKey = runCatching { String(java.util.Base64.getUrlDecoder().decode(token), Charsets.UTF_8) }
+                            .getOrNull()?.takeIf { it.isNotBlank() && it.length <= 512 } ?: return@mapNotNull null
+                        gameKey to value
+                    }.toMap(),
                 touchVariants = stored.filterKeys { it.startsWith("touch_variant.") }
                     .mapNotNull { (key, value) ->
                         val system = key.removePrefix("touch_variant.")
