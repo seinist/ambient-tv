@@ -33,7 +33,7 @@ ensure_mpv() {
     check_native svp "$*" "$SVP_ABIS"
 }
 ensure_vlc_vulkan() { check_native vlc "$*" "$VLC_VULKAN_ABIS"; }
-ensure_projectm() { check_native projectm "$*" "$PROJECTM_ABIS"; }
+ensure_projectm() { check_native projectm "${PROJECTM_CACHE_PARTIAL:-0}" "$PROJECTM_ABIS"; }
 verify_gradle_build_graph() { printf 'graph:%s\n' "$*"; }
 run_release_gradle() { printf 'gradle:%s\n' "$*"; }
 package_release_variant_output() { LAST_BUILT_APK="$1"; }
@@ -57,7 +57,8 @@ VLC_VULKAN_ABIS="all-original"
         self.assertIn("spotify||arm64-v8a armeabi-v7a", arm)
         self.assertIn("svp||arm64-v8a armeabi-v7a", arm)
         self.assertIn("vlc||arm64-v8a armeabi-v7a", arm)
-        self.assertIn("projectm||arm64-v8a,armeabi-v7a", arm)
+        self.assertIn("projectm|1|arm64-v8a,armeabi-v7a", arm)
+        self.assertIn("projectm|0|all-original", full)
         self.assertIn("monogram|arm64-v8a armeabi-v7a|arm64-v8a", arm)
         self.assertIn("shader|arm64-v8a armeabi-v7a|arm64-v8a", arm)
         self.assertIn("graph:-PAPK_ABI=arm-only", arm)

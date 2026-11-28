@@ -18,6 +18,7 @@ set -euo pipefail
 #   PROJECTM_PGO_GENERATE=ON|OFF (default: OFF; instrumented audit build only)
 #   PROJECTM_PGO_DIR=<directory with <abi>.profdata for libprojectM> (optional)
 #   PROJECTM_ABIS=<comma-separated ABIs> (default: all four; marker binds the selected ABI set)
+#   PROJECTM_CACHE_PARTIAL=1 allows a release-arm cache marker for exactly both ARM ABIs
 #
 # Usage:
 #   ./scripts/build_projectm_android.sh
@@ -242,7 +243,7 @@ fetch_assets() {
 }
 
 fetch_assets
-if [[ "$PROJECTM_PGO_GENERATE" == OFF ]]; then
+if [[ "$PROJECTM_PGO_GENERATE" == OFF ]] && { [[ "$PROJECTM_ABIS" == "arm64-v8a,armeabi-v7a,x86,x86_64" ]] || [[ "${PROJECTM_CACHE_PARTIAL:-0}" == 1 && "$PROJECTM_ABIS" == "arm64-v8a,armeabi-v7a" ]]; }; then
   printf 'projectm_ref=%s\npreset_pack=%s\npcm_tap_api=1\nfingerprint=%s\n' "$PROJECTM_REF" "$PROJECTM_PRESET_PACK" "$(projectm_fingerprint)" > "$ROOT_DIR/app/src/main/jniLibs/.projectm-version"
 fi
 

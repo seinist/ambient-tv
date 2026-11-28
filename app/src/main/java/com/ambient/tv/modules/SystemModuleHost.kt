@@ -260,7 +260,7 @@ internal object SystemModuleHost {
     private fun markChanged(module: SystemModule, old: SystemModuleBuild?, new: SystemModuleBuild?) {
         // If the previous selection has not been loaded, never activate the
         // new version mid-process. Bundled/no-payload selection remains safe.
-        if (module !in processSelections) {
+        if (!processSelections.containsKey(module)) {
             processSelections[module] = if (old == null) Result.success(null)
                 else Result.failure(SystemModuleTrustException("Module selection changed; restart required"))
         }

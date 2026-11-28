@@ -1273,6 +1273,7 @@ build_release() {
         local -x MPV_ANDROID_ABIS="${release_abis[*]}"
         local -x MPV_VULKAN_ABIS="arm64 armv7l"
         local -x PROJECTM_ABIS="arm64-v8a,armeabi-v7a"
+        local -x PROJECTM_CACHE_PARTIAL=1
         local -x SPOTIFY_ABIS="${release_abis[*]}"
         local -x SVP_ABIS="${release_abis[*]}"
         local -x VLC_VULKAN_ABIS="${release_abis[*]}"

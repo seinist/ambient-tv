@@ -304,7 +304,7 @@ internal class SystemModuleRuntime(
     private fun hostLoadOrder(files: SystemModuleMaterializer.Materialized): List<String> {
         val bundled = hostLoader as? BaseDexClassLoader
         val host = files.build.hostNativeSha256.keys.associateWith { name ->
-            if (name in nativeOwners)
+            if (nativeOwners.containsKey(name))
                 throw SystemModuleTrustException("Host native dependency is already owned by a module")
             val location = bundled?.findLibrary(name.removePrefix("lib").removeSuffix(".so"))
                 ?: throw SystemModuleTrustException("Required host library unavailable")
