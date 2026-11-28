@@ -186,6 +186,17 @@ class CoreUpdateTest(unittest.TestCase):
                 else:
                     hotpaths.assert_called_once()
 
+    def test_threaded_snes_preflight_has_no_hotpath_dependency(self):
+        core = {"core": "snes9x2010", "jni": ".", "repo": "https://github.com/a/b", "commit": "a"*40}
+        with mock.patch.object(updater, "get_bytes", return_value=b"source") as fetch, mock.patch(
+                "core_hotpath_patches.prepare_hotpaths") as hotpaths, mock.patch(
+                "core_build_policy.prepare_ndk") as prepare:
+            self.assertTrue(updater.core_candidate_compatible(core, NEW))
+            hotpaths.assert_not_called()
+            self.assertEqual(fetch.call_count, 2)
+            prepare.assert_called_once()
+
+
     def test_snes9x2010_checks_real_threading_recipe_without_hotpath(self):
         core = {"core": "snes9x2010", "jni": ".", "repo": "https://github.com/a/b", "commit": "a"*40}
         sources = {
