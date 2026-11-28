@@ -304,7 +304,7 @@ data class CompanionTouchProfile(
     val region: String = "full",
     val motion: Boolean = false,
 ) {
-    fun valid(): Boolean = mode in setOf("pad", "analog", "hybrid", "dual") &&
+    fun valid(): Boolean = mode in setOf("auto", "pad", "analog", "hybrid", "dual") &&
         input in setOf("pad", "touch", "mouse", "gun") &&
         region in setOf("full", "upper", "lower", "left", "right")
 }
