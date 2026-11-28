@@ -30,6 +30,15 @@ typedef struct {
 /* NULL on unsupported configuration or unavailable explicitly selected backend. */
 AmbientSvp *ambient_svp_create(const AmbientSvpConfig *config);
 void ambient_svp_destroy(AmbientSvp *svp);
+/* Optional Android async preparation, with no retained frame or player data.
+ * Start: 1 started, 0 busy (retry later), -1 failure.
+ * Poll: 1 engine claimed, 0 pending, -1 failure. Always cancel/release the
+ * preparation handle once, even after claim. Calls must be serialized.
+ * The native library must remain mapped until cancelled workers retire. */
+typedef struct AmbientSvpPrepare AmbientSvpPrepare;
+int ambient_svp_prepare_start(const AmbientSvpConfig *, AmbientSvpPrepare **);
+int ambient_svp_prepare_poll(AmbientSvpPrepare *, AmbientSvp **);
+void ambient_svp_prepare_cancel(AmbientSvpPrepare *);
 /* 0 success, -1 invalid/error, -2 full (receive before pushing more input).
  * Discontinuous timestamps return -3; reset/recreate then resubmit the frame. */
 int ambient_svp_push(AmbientSvp *svp, const uint8_t *i420, size_t len, int64_t pts_us);
