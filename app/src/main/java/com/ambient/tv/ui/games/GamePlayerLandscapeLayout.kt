@@ -229,12 +229,14 @@ private fun compactLandscapeThumbs(mode: GameTouchMode, width: Float, height: Fl
     val primary = Rect(gap, bottom - thumb, gap + thumb, bottom)
     val secondaryLeft = if (mode == GameTouchMode.DUAL) facesLeft - gap - thumb else gap * 2f + thumb
     val secondary = Rect(secondaryLeft, bottom - thumb, secondaryLeft + thumb, bottom)
+    val dualDpad = mode == GameTouchMode.DUAL && presentation.dualDpad
+    val extraLeft = Rect(gap * 2f + thumb, bottom - thumb, gap * 2f + thumb * 2f, bottom)
     return GameTouchLayout(
-        dpad = primary.takeIf { mode == GameTouchMode.DPAD || mode == GameTouchMode.HYBRID },
+        dpad = primary.takeIf { mode == GameTouchMode.DPAD || mode == GameTouchMode.HYBRID || dualDpad },
         leftStick = when (mode) {
             GameTouchMode.DPAD -> null
             GameTouchMode.HYBRID -> secondary
-            else -> primary
+            else -> if (dualDpad) extraLeft else primary
         },
         rightStick = secondary.takeIf { mode == GameTouchMode.DUAL },
         buttons = buttons,
