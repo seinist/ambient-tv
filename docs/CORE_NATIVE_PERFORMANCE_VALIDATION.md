@@ -400,3 +400,21 @@ after upload. PGO source fingerprints are now scoped to the individual core/ABI
 and NDK, using the same semantic recipe as release caching. Existing broad PGO
 fingerprints require retraining once. The native LibretroDroid workflow runs
 rewind contracts against the prepared production source tree before compiling.
+
+## Device and distribution evidence
+
+JIT signing requires a measured 16 KiB runtime page size, native execution
+indicators and successful paired performance checks (median p50/p95 <= 10%
+regression, p99 <= 15%, overruns <= baseline plus 1% of measured frames).
+Diagnostic JIT counters are power-of-two lower bounds, not exact event totals.
+Citra reports native tick callbacks and mapped FastMem regions; these are not
+a count of individual direct memory accesses. The original verified build
+report is retained byte-for-byte; the release fingerprint is separate.
+
+Every newly distributed binary requires its matching source archive, including
+the prepared checkout, available CMake build tree, build recipe and license
+files. Source archive hashes and sizes are signed in the manifest, and older
+binary-only releases must be rebuilt before reuse. This is a technical source
+capture, not a license determination: review each upstream license, generated
+or externally fetched dependencies and any redistribution restrictions before
+public distribution.

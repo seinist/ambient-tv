@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 HEX = re.compile(r"[0-9a-f]{64}")
 SHARED = ("core_build_policy.py", "core_acceleration_audit.py",
-          "core_link_evidence.py", "check_elf_pages.py")
+          "core_link_evidence.py", "check_elf_pages.py", "core_source_package.py")
 
 
 def digest(value):
@@ -238,7 +238,14 @@ def signed_history(repo, profile, desired, root=ROOT):
             if (e.get("asset") != expected or not HEX.fullmatch(e.get("sha256", ""))
                     or not isinstance(e.get("size"), int) or e["size"] <= 0):
                 raise ValueError(f"{tag}: invalid signed asset")
-            records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] else None)
+            source_name = f"{k[1]}--{k[0]}-source.tar.gz"
+            source = assets.get(source_name)
+            # Legacy binary-only releases must be rebuilt once; never downgrade.
+            source_ok = (source and e.get("source_asset") == source_name and
+                         HEX.fullmatch(e.get("source_sha256", "")) and
+                         type(e.get("source_size")) is int and e["source_size"] > 0 and
+                         source["size"] == e["source_size"])
+            records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break
     return records, latest_keys
@@ -265,7 +272,7 @@ def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
             "total": len(desired), "rebuilt": len(build)}
 
 
-def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device_proof=None):
+def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device_proof=None, require_source=False):
     """Match the exact downloaded bytes to the successful build's evidence."""
     from core_build_policy import verify_elf_abi, REQUIRED_EXPORTS, ALLOWED_NEEDED, exports, dynamic_dependencies
     from check_elf_pages import load_alignments, MIN_ALIGN
@@ -318,10 +325,20 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
                 raise ValueError("Independent Libretro export verification failed")
             if dynamic_dependencies(readelf, binary) != sorted(report["needed_libraries"]):
                 raise ValueError("Independent ELF dependency verification failed")
+        source_evidence = {}
+        if require_source:
+            source = folder / "source.tar.gz"
+            if (not source.is_file() or source.stat().st_size != report.get("source_size")
+                    or not HEX.fullmatch(report.get("source_sha256", "")) or not report.get("source_license_files")):
+                raise ValueError("Missing source distribution evidence")
+            with source.open("rb") as stream:
+                if hashlib.file_digest(stream, "sha256").hexdigest() != report["source_sha256"]:
+                    raise ValueError("Source package hash mismatch")
+            source_evidence = {k: report[k] for k in ("source_sha256", "source_size")}
         # Retain exact UTF-8 bytes as a JSON string so independent auditors
         # can reproduce the signed report digest without guessing formatting.
         evidence[artifact] = {"binary_sha256": actual, "build_report_sha256": digest(report_bytes),
-                              "report_json": report_bytes.decode("utf-8")}
+                              "report_json": report_bytes.decode("utf-8"), **source_evidence}
     return evidence
 
 
@@ -336,7 +353,7 @@ def stage_reuse(repo, reuse, destination):
             raise ValueError("Invalid reuse asset")
         groups.setdefault(record["tag"], []).append(entry)
     for tag, group in groups.items():
-        patterns = [arg for entry in group for arg in ("--pattern", entry["asset"])]
+        patterns = [arg for entry in group for name in (entry["asset"], entry.get("source_asset")) if name for arg in ("--pattern", name)]
         gh("release", "download", tag, "--repo", repo, "--dir", str(destination), *patterns)
         for entry in group:
             name = entry["asset"]
@@ -345,6 +362,15 @@ def stage_reuse(repo, reuse, destination):
                 actual = hashlib.file_digest(stream, "sha256").hexdigest()
             if actual != entry["sha256"] or target.stat().st_size != entry["size"]:
                 raise ValueError(f"Reused asset failed signature-bound hash/size: {name}")
+            if "source_asset" in entry:
+                source_name = f"{entry['abi']}--{entry['core']}-source.tar.gz"
+                if entry["source_asset"] != source_name:
+                    raise ValueError("Invalid source reuse asset")
+                source = destination / source_name
+                with source.open("rb") as stream:
+                    actual = hashlib.file_digest(stream, "sha256").hexdigest()
+                if actual != entry["source_sha256"] or source.stat().st_size != entry["source_size"]:
+                    raise ValueError("Reused source package failed signature-bound hash/size")
             entries.append(entry)
     return entries
 
@@ -378,7 +404,7 @@ def main():
     args = parser.parse_args()
     if args.action == "verify-artifacts":
         print(json.dumps(verify_build_artifacts(json.loads(args.matrix), args.directory, args.ndk,
-                                               args.nm, args.readelf, json.loads(args.device_proof.read_text())),
+                                               args.nm, args.readelf, json.loads(args.device_proof.read_text()), require_source=True),
                          separators=(",", ":"), sort_keys=True))
         return
     if args.action == "cache-key":
