@@ -98,8 +98,7 @@ internal object GameMetadataPlatforms {
 
     /** Legacy single-provider selection for callers that only need platform compatibility. */
     fun automaticProvider(query: GameMetadataQuery, preferred: String, available: List<String>): String =
-        if (supports(query, preferred)) preferred
-        else available.firstOrNull { supports(query, it) } ?: preferred
+        automaticProviders(query, preferred, available).firstOrNull() ?: preferred
 
     fun libretroCandidates(query: GameMetadataQuery, catalogTitles: List<String> = emptyList()): List<GameMetadataCandidate> {
         val systems = forQuery(query).mapNotNull { it.libretro }
