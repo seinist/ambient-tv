@@ -210,4 +210,47 @@ class GameTouchCustomizationTest {
         assertEquals("ZL", wiiu.labels[RetroPadButton.L2])
         assertEquals("ZR", wiiu.labels[RetroPadButton.R2])
     }
+
+    @Test fun controllerProfileInheritanceAndBackupRoundTripPreserveExplicitOriginal() {
+        val gameKey = "game/save-key"
+        val defaults = RetroInputConfig().withTouchVariant(null, variant = "retropad")
+        assertEquals("retropad", defaults.touchVariant("n64"))
+        val system = defaults.withTouchVariant("n64", variant = "auto")
+        assertEquals("auto", system.touchVariant("n64", gameKey))
+        assertEquals("retropad", system.touchVariant("snes"))
+        val game = system.withTouchVariant("n64", gameKey, "retropad")
+        assertEquals("retropad", game.touchVariant("n64", gameKey))
+        assertEquals("auto", game.touchVariant("n64", "other"))
+        assertEquals(game, RetroInputConfig.decode(game.encode()))
+        assertEquals("auto", game.withTouchVariant("n64", gameKey, "").touchVariant("n64", gameKey))
+        assertEquals("retropad", system.withTouchVariant("n64", variant = "").touchVariant("n64"))
+    }
+
+    @Test fun originalDualAnalogPadsRetainDigitalDirectionAndBothAnalogAxes() {
+        for (system in listOf("psx", "ps2", "gamecube", "wiiu")) {
+            val p = gameTouchPresentation(system)
+            assertTrue(system, p.dualDpad)
+            for ((width, height) in listOf(360f to 460f, 800f to 360f, 568f to 212f)) {
+                val layout = if (width < height) gameTouchLayout(GameTouchMode.DUAL, width, height, true,
+                    presentation = p) else gamePlayerLandscapeLayout(GameTouchMode.DUAL, width, height, 4f / 3f,
+                    true, presentation = p).controls
+                val dpad = layout.dpad!!
+                val left = layout.leftStick!!
+                val right = layout.rightStick!!
+                assertFalse(dpad.overlaps(left))
+                assertFalse(dpad.overlaps(right))
+                assertFalse(left.overlaps(right))
+                val input = GameTouchInput(layout)
+                input.press(1, dpad.center + Offset(0f, -dpad.height * .4f))
+                input.press(2, left.center + Offset(left.width * .4f, 0f))
+                input.press(3, right.center + Offset(0f, right.height * .4f))
+                assertTrue(RetroPadButton.UP in input.state.buttons)
+                assertTrue(input.state.leftStick.x > 0f)
+                assertTrue(input.state.rightStick.y > 0f)
+                input.clear()
+                assertEquals(GameTouchInputState(), input.state)
+            }
+        }
+        assertFalse(gameTouchPresentation("gamecube", "retropad").dualDpad)
+    }
 }
