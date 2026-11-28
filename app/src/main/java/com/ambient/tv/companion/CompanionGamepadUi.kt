@@ -57,11 +57,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 
 /** Initial layout follows the console but never changes the TV's authoritative core mapping. */
-internal fun companionDefaultTouchMode(systemId: String?): GameTouchMode = when (systemId) {
-    "n64", "nds", "wii" -> GameTouchMode.HYBRID
-    "psx", "ps2", "psp", "n3ds", "gamecube", "wiiu", "dreamcast", "saturn" -> GameTouchMode.DUAL
-    else -> GameTouchMode.DPAD
-}
+internal fun companionDefaultTouchMode(systemId: String?): GameTouchMode =
+    GameTouchMode.defaultForSystem(systemId)
 
 private val COMPANION_DPAD_BUTTONS = setOf(
     RetroPadButton.UP, RetroPadButton.DOWN, RetroPadButton.LEFT, RetroPadButton.RIGHT,
