@@ -29,10 +29,16 @@ class DeviceValidationTests(unittest.TestCase):
                            "status":"pass", "state_validation":"verified", "profiles":[profile],
                            "comparison":{"identity":{"core":"citra2018","abi":"arm64-v8a"},
                                          "correctness_verified":True,
-                                         "profiles":{profile:{"binary_sha256":"b"*64}}}}})
+                                         "profiles":{profile:{"binary_sha256":"b"*64,
+                                                              "runs":[{"build_report_sha256":"d"*64} for _ in range(3)]}}}}})
         proof = jit_release_proof(summary, "a"*40, "123", profile)
         self.assertEqual(proof["binary_sha256"], "b"*64)
         self.assertEqual(proof["jit_run_id"], "456")
+        self.assertEqual(proof["build_report_sha256"], "d"*64)
+        broken = deepcopy(summary)
+        broken["results"]["citra2018"]["comparison"]["profiles"][profile]["runs"][0]["build_report_sha256"] = "e"*64
+        with self.assertRaises(ValueError):
+            jit_release_proof(broken, "a"*40, "123", profile)
         for key, value in (("complete", False), ("jit_run_id", ""), ("source_sha", "c"*40)):
             broken = deepcopy(summary)
             broken[key] = value

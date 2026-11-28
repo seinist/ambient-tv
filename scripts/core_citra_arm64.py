@@ -287,7 +287,7 @@ void ARM_Dynarmic::PruneJits() {
     retired_jits.erase(std::remove_if(retired_jits.begin(), retired_jits.end(),
         [](const auto& retired) { return !retired->IsExecuting(); }), retired_jits.end());
 }""")
-    replace(root, path, "    jit->Run();\\n}", """    // A backing allocation or rasterizer mapping can change without a page-table switch.
+    replace(root, path, "    jit->Run();\n}", """    // A backing allocation or rasterizer mapping can change without a page-table switch.
     if (current_page_table) {
         const auto mapping = current_page_table->fastmem.mapping_id();
         auto& seen = jit_mapping_generations[current_page_table];

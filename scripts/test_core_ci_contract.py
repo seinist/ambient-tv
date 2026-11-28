@@ -45,6 +45,8 @@ class CoreCIContract(unittest.TestCase):
         self.assertIn("jit_release_proof", single)
         self.assertIn('gh run download "$jit_run" -n "$artifact"', single)
         self.assertIn("device_validation:$device[0]", single)
+        self.assertIn('expected_report=$(jq -r', single)
+        self.assertIn("JIT releases reuse the exact device-tested candidate", single)
         self.assertIn("source_sha:$sha,jit_run_id:$jit,device_run_id:$run", device)
         self.assertIn("group: trusted-core-device-validation", pgo)
         self.assertIn("group: trusted-core-device-validation", device)

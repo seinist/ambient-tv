@@ -147,11 +147,15 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
             or profile not in record["profiles"] or comparison.get("correctness_verified") is not True
             or identity.get("core") != core or identity.get("abi") != "arm64-v8a"):
         raise ValueError("Incomplete JIT functional and state validation")
-    binary = comparison["profiles"][profile]["binary_sha256"]
-    if not re.fullmatch(r"[0-9a-f]{64}", binary):
-        raise ValueError("Invalid validated binary digest")
+    measured = comparison["profiles"][profile]
+    binary = measured["binary_sha256"]
+    reports = {run["build_report_sha256"] for run in measured["runs"]}
+    if (not re.fullmatch(r"[0-9a-f]{64}", binary) or len(measured["runs"]) < 3
+            or len(reports) != 1 or not re.fullmatch(r"[0-9a-f]{64}", next(iter(reports)))):
+        raise ValueError("Invalid validated binary or inconsistent build report digest")
     return {"core": core, "profile": profile, "abi": "arm64-v8a", "source_sha": source_sha,
-            "device_run_id": device_run_id, "jit_run_id": jit_run_id, "binary_sha256": binary}
+            "device_run_id": device_run_id, "jit_run_id": jit_run_id, "binary_sha256": binary,
+            "build_report_sha256": next(iter(reports))}
 
 
 def main():
