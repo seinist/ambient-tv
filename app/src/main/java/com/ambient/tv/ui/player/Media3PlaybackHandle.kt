@@ -322,7 +322,17 @@ class Media3PlaybackHandle(
         cleanup { player.playWhenReady = false }
         cleanup { player.clearMediaItems() }
         // Even a failed ancillary cleanup must not strand the decoder or release gate.
-        val nativeFailure = runCatching { player.release() }.exceptionOrNull()
+        val nativeFailure = releaseMedia3WithEvidence(
+            register = { onTimeout ->
+                player.addListener(object : Player.Listener {
+                    override fun onPlayerError(error: androidx.media3.common.PlaybackException) {
+                        if (error.errorCode == androidx.media3.common.PlaybackException.ERROR_CODE_TIMEOUT)
+                            onTimeout(error)
+                    }
+                })
+            },
+            release = { player.release() },
+        )
         if (nativeFailure == null) gateRelease?.complete(Unit)
         else gateRelease?.completeExceptionally(com.ambient.tv.ui.player.backend.NativeOutputReleaseUncertain(nativeFailure))
         val error = nativeFailure ?: failure
@@ -335,4 +345,19 @@ class Media3PlaybackHandle(
         private val handles = WeakHashMap<ExoPlayer, WeakReference<Media3PlaybackHandle>>()
         internal fun forPlayer(player: ExoPlayer): Media3PlaybackHandle? = handles[player]?.get()
     }
+}
+
+
+/** Media3 1.11.1 reports an internal release timeout synchronously via
+ * Player.Listener.onPlayerError and then returns normally. Never infer
+ * native retirement from that normal return alone. If listener installation
+ * fails, still release, but treat the ownership evidence as uncertain. */
+internal fun releaseMedia3WithEvidence(
+    register: ((Throwable) -> Unit) -> Unit,
+    release: () -> Unit,
+): Throwable? {
+    var reported: Throwable? = null
+    val registrationFailure = runCatching { register { reported = it } }.exceptionOrNull()
+    val releaseFailure = runCatching(release).exceptionOrNull()
+    return releaseFailure ?: reported ?: registrationFailure
 }

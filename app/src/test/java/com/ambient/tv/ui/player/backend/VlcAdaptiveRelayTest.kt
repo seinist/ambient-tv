@@ -187,3 +187,59 @@ class VlcAdaptiveRelayTest {
         }.contains("X-TITLE=\"text,URI=label\""))
     }
 }
+
+
+class VlcRelayAuditBudgetTest {
+    private val origin = "https://media.example.org/master.mpd".toHttpUrl()
+
+    @Test fun failedManifestRestoresEvictedCapabilitiesAndRoot() {
+        val routes = HlsRelayRoutes(origin, "/secret", capacity = 1)
+        val old = routes.register(origin.resolve("old.ts")!!, false)
+        var rejected = ""
+        assertThrows(IOException::class.java) {
+            routes.transaction {
+                routes.markRootPlaylist()
+                rejected = routes.register(origin.resolve("new.ts")!!, false)
+                throw IOException("invalid late attribute")
+            }
+        }
+        assertNotNull(routes.resolve(old))
+        assertNull(routes.resolve(rejected))
+        assertNull(routes.resolve("/secret?_HLS_msn=1"))
+        val next = routes.register(origin.resolve("next.ts")!!, false)
+        assertNotEquals(rejected, next)
+    }
+
+    @Test fun successfulManifestCannotPublishAnAlreadyEvictedCapability() {
+        val routes = HlsRelayRoutes(origin, "/secret", capacity = 1)
+        val old = routes.register(origin.resolve("old.ts")!!, false)
+        assertThrows(IOException::class.java) {
+            routes.transaction {
+                routes.register(origin.resolve("first.ts")!!, false)
+                routes.register(origin.resolve("second.ts")!!, false)
+            }
+        }
+        assertNotNull(routes.resolve(old))
+    }
+
+    @Test fun oversizedCapabilityCannotEvictExistingResource() {
+        val routes = HlsRelayRoutes(origin, "/secret", characterBudget = 500)
+        val old = routes.register(origin.resolve("old.ts")!!, false)
+        assertThrows(IOException::class.java) {
+            routes.transaction {
+                routes.register(origin.resolve("x".repeat(600))!!, false)
+            }
+        }
+        assertNotNull(routes.resolve(old))
+    }
+
+    @Test fun inheritedTimelineExpansionIsBoundedBeforeCloningAllRepresentations() {
+        val timeline = "<S d=\"1\"/>".repeat(3000)
+        val reps = (1..100).joinToString("") { "<Representation id=\"r$it\" bandwidth=\"1\"/>" }
+        val manifest = "<MPD><Period><AdaptationSet><SegmentTemplate media=\"seg.m4s\"><SegmentTimeline>" +
+            timeline + "</SegmentTimeline></SegmentTemplate>" + reps + "</AdaptationSet></Period></MPD>"
+        assertThrows(IOException::class.java) {
+            rewriteVlcDashManifest(manifest, origin, { _, _ -> "/local" }, { "/local" })
+        }
+    }
+}

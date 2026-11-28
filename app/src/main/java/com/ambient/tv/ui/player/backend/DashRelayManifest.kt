@@ -6,11 +6,48 @@ import org.w3c.dom.Element
 import org.xml.sax.InputSource
 import java.io.IOException
 import java.io.StringReader
-import java.io.StringWriter
+import java.io.Writer
+import org.w3c.dom.Node
 import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.transform.TransformerFactory
 import javax.xml.transform.dom.DOMSource
 import javax.xml.transform.stream.StreamResult
+
+private const val DASH_OUTPUT_LIMIT = 4 * 1024 * 1024
+
+/** Charge cumulative clone work (including discarded intermediate clones),
+ * not merely the original input DOM or the final number of representations. */
+private class DashExpansionBudget {
+    private var nodes = 0
+    private var characters = 0L
+    fun charge(node: Node, depth: Int = 0) {
+        if (++nodes > 100_000 || depth > 70) throw IOException("DASH expansion node budget exceeded")
+        characters += node.nodeName.length.toLong() + (node.nodeValue?.length ?: 0) + 32
+        if (characters > DASH_OUTPUT_LIMIT) throw IOException("DASH expansion character budget exceeded")
+        val attributes = node.attributes
+        if (attributes != null) for (i in 0 until attributes.length) charge(attributes.item(i), depth + 1)
+        var child = node.firstChild
+        while (child != null) {
+            charge(child, depth + 1)
+            child = child.nextSibling
+        }
+    }
+    fun clone(element: Element): Element {
+        charge(element)
+        return element.cloneNode(true) as Element
+    }
+}
+
+private class BoundedDashWriter : Writer() {
+    private val value = StringBuilder()
+    override fun write(cbuf: CharArray, off: Int, len: Int) {
+        if (len > DASH_OUTPUT_LIMIT - value.length) throw IOException("DASH output too large")
+        value.append(cbuf, off, len)
+    }
+    override fun flush() {}
+    override fun close() {}
+    override fun toString(): String = value.toString()
+}
 
 private const val DASH_SLOT_PREFIX = "ambientdashslot"
 private val dashIdentifier = Regex("[A-Za-z0-9_.-]{1,128}")
@@ -119,6 +156,8 @@ internal fun rewriteVlcDashManifest(
     } catch (e: Exception) { throw IOException("Invalid DASH manifest", e) }
     val root = document.documentElement
     if (root.tag() != "MPD") throw IOException("Invalid DASH root")
+    val budget = DashExpansionBudget()
+    budget.charge(root)
     var nodes = 0
     var references = 0
     fun uri(url: HttpUrl, manifest: Boolean = false): String {
@@ -129,17 +168,18 @@ internal fun rewriteVlcDashManifest(
         url.resolve(value.trim()) ?: throw IOException("Invalid DASH URL")
     val descriptorNames = setOf("SegmentTemplate", "SegmentList", "SegmentBase")
     fun merge(parent: Element?, own: Element?): Element? {
-        if (own == null) return parent?.cloneNode(true) as? Element
-        if (parent == null || parent.tag() != own.tag()) return own.cloneNode(true) as Element
-        val result = parent.cloneNode(true) as Element
+        if (own == null) return parent?.let(budget::clone)
+        if (parent == null || parent.tag() != own.tag()) return budget.clone(own)
+        val result = budget.clone(parent)
         for (i in 0 until own.attributes.length) {
             val a = own.attributes.item(i)
+            budget.charge(a)
             result.setAttributeNS(a.namespaceURI, a.nodeName, a.nodeValue)
         }
         val replacements = own.elements()
         val replaced = replacements.map { it.tag() }.toSet()
         result.elements().filter { it.tag() in replaced }.forEach { result.removeChild(it) }
-        replacements.forEach { result.appendChild(it.cloneNode(true)) }
+        replacements.forEach { result.appendChild(budget.clone(it)) }
         return result
     }
 
@@ -223,7 +263,7 @@ internal fun rewriteVlcDashManifest(
     visit(root, base, null)
     if (representations == 0) throw IOException("DASH manifest without representations")
     return try {
-        StringWriter().also {
+        BoundedDashWriter().also {
             TransformerFactory.newInstance().newTransformer().transform(DOMSource(document), StreamResult(it))
         }.toString()
     } catch (e: Exception) { throw IOException("Could not serialize DASH manifest", e) }

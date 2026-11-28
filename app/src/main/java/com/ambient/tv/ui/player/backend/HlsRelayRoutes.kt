@@ -22,6 +22,7 @@ internal class HlsRelayRoutes(
     private val origin: HttpUrl,
     private val rootPath: String,
     private val capacity: Int = 8192,
+    private val characterBudget: Int = 8 * 1024 * 1024,
 ) {
     internal data class Resource(
         val url: HttpUrl,
@@ -36,6 +37,57 @@ internal class HlsRelayRoutes(
     private val paths = HashMap<String, Resource>()
     private val templates = LinkedHashMap<TemplateResource, String>(16, 0.75f, true)
     private val templatePaths = HashMap<String, TemplateResource>()
+    private var retainedCharacters = 0
+    private var transactionPaths: MutableSet<String>? = null
+
+    init { require(capacity > 0 && characterBudget > 0) }
+
+    private fun weight(resource: Resource): Int =
+        resource.url.toString().length + resource.variables.entries.sumOf { it.key.length + it.value.length } + 128
+
+    private fun weight(resource: TemplateResource): Int =
+        resource.template.pattern.length + resource.template.slots.sumOf { it.marker.length + it.kind.length + it.format.length } + 128
+
+    private fun reserve(characters: Int) {
+        if (characters > 128 * 1024 || characters > characterBudget - retainedCharacters)
+            throw IOException("Media relay capability memory budget exceeded")
+        retainedCharacters += characters
+    }
+
+    /** Serialize only the bounded, CPU-only rewrite, never network IO. A malformed
+     * manifest cannot publish partial routes or evict any previously live route. */
+    @Synchronized fun <T> transaction(rewrite: () -> T): T {
+        val oldEntries = entries.toList()
+        val oldTemplates = templates.toList()
+        val oldRoot = root
+        val oldCharacters = retainedCharacters
+        check(transactionPaths == null)
+        val used = linkedSetOf<String>()
+        transactionPaths = used
+        try {
+            val value = rewrite()
+            if (used.any { it !in paths && it !in templatePaths })
+                throw IOException("Manifest exceeds relay capability capacity")
+            return value
+        } catch (failure: Throwable) {
+            entries.clear(); paths.clear()
+            for ((resource, path) in oldEntries) {
+                entries[resource] = path
+                paths[path] = resource
+            }
+            templates.clear(); templatePaths.clear()
+            for ((resource, path) in oldTemplates) {
+                templates[resource] = path
+                templatePaths[path] = resource
+            }
+            root = oldRoot
+            retainedCharacters = oldCharacters
+            // Never reuse a capability ID, even after rollback.
+            throw failure
+        } finally {
+            transactionPaths = null
+        }
+    }
 
     /** Only the configured server receives the stream headers. No arbitrary localhost proxy. */
     @Synchronized fun register(url: HttpUrl, playlist: Boolean, parentCredentialed: Boolean = true,
@@ -45,20 +97,28 @@ internal class HlsRelayRoutes(
             throw IOException("Foreign or credential-bearing manifest resource refused")
         val isManifest = playlist || vlcHlsPath(url) || vlcDashPath(url)
         val key = Resource(url, isManifest, credentialed, if (isManifest) variables.toMap() else emptyMap())
-        entries[key]?.let { return it }
+        entries[key]?.let { transactionPaths?.add(it); return it }
         if (nextId == Long.MAX_VALUE) throw IOException("Manifest capability exhausted")
         val path = "$rootPath/${++nextId}" + when {
             vlcDashPath(url) -> ".mpd"
             key.playlist -> ".m3u8"
             else -> ""
         }
-        entries[key] = path
-        paths[path] = key
-        while (entries.size > capacity) {
+        // Evict only within the transaction; on failure the previous LRU is restored.
+        val characters = weight(key)
+        if (characters > 128 * 1024 || characters > characterBudget)
+            throw IOException("Media relay capability too large")
+        while (entries.isNotEmpty() && (entries.size >= capacity ||
+                characters > characterBudget - retainedCharacters)) {
             val first = entries.entries.iterator().next()
             paths.remove(first.value)
+            retainedCharacters -= weight(first.key)
             entries.remove(first.key)
         }
+        reserve(characters)
+        entries[key] = path
+        paths[path] = key
+        transactionPaths?.add(path)
         return path
     }
 
@@ -73,15 +133,22 @@ internal class HlsRelayRoutes(
         val prefix = templates[key] ?: run {
             if (nextId == Long.MAX_VALUE) throw IOException("Manifest capability exhausted")
             val path = "$rootPath/t${++nextId}"
-            templates[key] = path
-            templatePaths[path] = key
-            while (templates.size > capacity) {
+            val characters = weight(key)
+            if (characters > 128 * 1024 || characters > characterBudget)
+                throw IOException("Media relay template too large")
+            while (templates.isNotEmpty() && (templates.size >= capacity ||
+                    characters > characterBudget - retainedCharacters)) {
                 val first = templates.entries.iterator().next()
                 templatePaths.remove(first.value)
+                retainedCharacters -= weight(first.key)
                 templates.remove(first.key)
             }
+            reserve(characters)
+            templates[key] = path
+            templatePaths[path] = key
             path
         }
+        transactionPaths?.add(prefix)
         return prefix + "/" + template.suffix()
     }
 

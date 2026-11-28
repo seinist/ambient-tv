@@ -54,18 +54,29 @@ internal class AuthenticatedStreamProxy(
                     runCatching { socket.close() }
                     break
                 }
-                thread(name = "vlc-auth-stream", isDaemon = true) {
-                    try { socket.use(::serve) } catch (_: Exception) {
-                        // A failed relay just closes the connection; VLC surfaces the error.
-                    } finally { sockets.remove(socket); capacity.release() }
+                try {
+                    thread(name = "vlc-auth-stream", isDaemon = true) {
+                        try { socket.use(::serve) } catch (_: Exception) {
+                            // A failed relay just closes the connection; VLC surfaces the error.
+                        } finally { sockets.remove(socket); capacity.release() }
+                    }
+                } catch (failure: Throwable) {
+                    sockets.remove(socket)
+                    capacity.release()
+                    runCatching { socket.close() }
+                    if (failure is Error) throw failure
                 }
             }
         }
     }
 
-    private fun line(input: InputStream): String {
+    private fun line(socket: Socket, input: InputStream, deadline: Long): String {
         val result = StringBuilder()
         while (result.length < 4096) {
+            val remaining = deadline - System.nanoTime()
+            if (remaining <= 0) throw java.net.SocketTimeoutException("HTTP header deadline")
+            val timeout = TimeUnit.NANOSECONDS.toMillis(remaining).coerceIn(1L, 10_000L).toInt()
+            if (socket.soTimeout != timeout) socket.soTimeout = timeout
             val ch = input.read(); if (ch < 0) throw java.io.EOFException()
             if (ch == 10) return result.toString().trimEnd('\r')
             result.append(ch.toChar())
@@ -78,19 +89,22 @@ internal class AuthenticatedStreamProxy(
         socket.tcpNoDelay = true
         val input = socket.getInputStream().buffered()
         val output = socket.getOutputStream()
-        val request = line(input).split(' ')
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        val request = line(socket, input, deadline).split(' ')
+        if (request.size != 3 || request[0] !in setOf("GET", "HEAD")) { status(output, 405, "Method Not Allowed"); return }
+        if (request[2] !in setOf("HTTP/1.0", "HTTP/1.1")) { status(output, 400, "Bad Request"); return }
+        // Reject unrecognized capabilities without consuming an entire header block.
+        val resource = routes.resolve(request[1]) ?: run { status(output, 404, "Not Found"); return }
         var range: String? = null
         var done = false
         repeat(64) {
             if (!done) {
-                val header = line(input)
+                val header = line(socket, input, deadline)
                 if (header.isEmpty()) done = true
                 else if (header.substringBefore(':').equals("Range", true)) range = header.substringAfter(':').trim()
             }
         }
         if (!done) { status(output, 431, "Request Header Fields Too Large"); return }
-        if (request.size != 3 || request[0] !in setOf("GET", "HEAD")) { status(output, 405, "Method Not Allowed"); return }
-        val resource = routes.resolve(request[1]) ?: run { status(output, 404, "Not Found"); return }
         val headOnly = request[0] == "HEAD"
 
         var opened = openUpstream(resource, range, headOnly)
@@ -114,14 +128,16 @@ internal class AuthenticatedStreamProxy(
                 if (dash || playlist) {
                     val manifestType = if (dash) "application/dash+xml" else "application/vnd.apple.mpegurl"
                     if (response.code != 200) { status(output, 502, "Partial playlist unsupported"); return }
-                    if (request[1].substringBefore('?') == "/$token") routes.markRootPlaylist()
                     if (headOnly) {
+                        if (request[1].substringBefore('?') == "/$token") routes.markRootPlaylist()
                         output.write("HTTP/1.1 200 OK\r\nContent-Type: $manifestType\r\nConnection: close\r\n\r\n".toByteArray(Charsets.ISO_8859_1))
                         output.flush()
                         return
                     }
                     val rewritten = try {
                         val manifest = readManifest(response.body.byteStream())
+                        routes.transaction {
+                        if (request[1].substringBefore('?') == "/$token") routes.markRootPlaylist()
                         val localUri: (okhttp3.HttpUrl, Boolean) -> String = { child, isPlaylist ->
                             requireVlcRelayTransport(response.request.url, child)
                             localOrigin + routes.register(child, isPlaylist, opened.credentialed)
@@ -146,6 +162,7 @@ internal class AuthenticatedStreamProxy(
                             }
                         }
                         rewrittenText.toByteArray(Charsets.UTF_8)
+                        }
                     } catch (_: IOException) {
                         status(output, 502, "Unsupported playlist")
                         return
