@@ -200,6 +200,13 @@ class CoreUpdateTest(unittest.TestCase):
             sources["build/Makefile.common"] = b"changed recipe"
             self.assertFalse(updater.core_candidate_compatible(core, NEW))
 
+    def test_upstream_only_core_has_no_artificial_patch_preflight(self):
+        for name in ("picodrive", "panda3ds"):
+            core = {"core": name, "jni": ".", "repo": "https://github.com/a/b", "commit": "a"*40}
+            with mock.patch.object(updater, "get_bytes") as fetch:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                fetch.assert_not_called()
+
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
         # Use a currently shipped, single-anchor source recipe. PicoDrive

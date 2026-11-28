@@ -27,6 +27,7 @@ internal fun <T> boundedNativeOperation(timeoutMs: Long, operation: () -> T): T 
 internal object VlcNativeRetirement {
     private val retained = mutableListOf<Pair<MediaPlayer, LibVLC>>()
     private val retainedUnopened = mutableListOf<LibVLC>()
+    private val retainedAnalysisResources = mutableListOf<Any>()
     private const val NATIVE_LIMIT_MS = 15_000L
     @Volatile private var poisoned = false
     val isQuarantined: Boolean get() = poisoned
@@ -58,6 +59,14 @@ internal object VlcNativeRetirement {
         }
         poison(cause)
         throw NativeOutputReleaseUncertain(cause)
+    }
+
+    @Synchronized fun quarantineAnalysis(player: MediaPlayer?, library: LibVLC, resource: Any, cause: Throwable) {
+        retainedAnalysisResources.add(resource)
+        if (player != null) {
+            if (retained.none { it.first === player }) retained += player to library
+        } else if (retainedUnopened.none { it === library }) retainedUnopened.add(library)
+        poison(cause)
     }
 
     fun verify(player: MediaPlayer, library: LibVLC) {

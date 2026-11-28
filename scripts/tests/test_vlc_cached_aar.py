@@ -34,10 +34,12 @@ class VlcCachedAarTest(unittest.TestCase):
         self.aar = self.directory / "libvlc-vulkan-ahb-experimental.aar"
         self.receipt = self.directory / "native-link-receipt.txt"
 
-    def fixture(self, abi, actual_abi=None, bad_digest=False):
+    def fixture(self, abi, actual_abi=None, bad_digest=False, bridge=True):
         data = elf_header(actual_abi or abi)
         with zipfile.ZipFile(self.aar, "w") as archive:
             archive.writestr("assets/ambient-vlc-extended-v1", b"AHB DOVI FEL HDR10PLUS\n")
+            if bridge:
+                archive.writestr("assets/ambient-vlc-svp-hdr-v1", b"SVP HDR10PLUS FEL SCENE 1\n")
             for name in ("libvlc.so", "libvlcjni.so"):
                 archive.writestr(f"jni/{abi}/{name}", data)
         digest = hashlib.sha256(data).hexdigest()
@@ -59,6 +61,12 @@ class VlcCachedAarTest(unittest.TestCase):
                 lines = self.receipt.read_text().splitlines()
                 self.assertIn("ambient_head=" + self.head, lines)
                 self.assertIn("cached_from_head=original", lines)
+
+    def test_rejects_extended_aar_without_svp_bridge(self):
+        self.fixture("arm64-v8a", bridge=False)
+        result = self.verify("arm64-v8a")
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn("SVP HDR bridge capability mismatch", result.stderr)
 
     def test_rejects_mislabeled_elf_even_with_matching_digests(self):
         for abi, actual in (("x86", "armeabi-v7a"), ("arm64-v8a", "x86_64"),

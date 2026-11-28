@@ -28,6 +28,8 @@ with zipfile.ZipFile(aar_path) as aar:
     require(aar.testzip() is None, "corrupt ZIP member")
     require(len(aar.namelist()) == len(set(aar.namelist())), "duplicate ZIP members")
     require(aar.read("assets/ambient-vlc-extended-v1") == b"AHB DOVI FEL HDR10PLUS\n", "capability mismatch")
+    require("assets/ambient-vlc-svp-hdr-v1" in aar.namelist() and
+            aar.read("assets/ambient-vlc-svp-hdr-v1") == b"SVP HDR10PLUS FEL SCENE 1\n", "SVP HDR bridge capability mismatch")
     # The receipt is single-ABI. Check actual ELF class and machine, not
     # only ZIP paths and hashes (a mislabeled binary could match its receipt).
     elf_class, elf_machine = {

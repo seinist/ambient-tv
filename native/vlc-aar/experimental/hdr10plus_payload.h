@@ -1,3 +1,4 @@
+/* Canonical shared MPV/VLC HDR10+ parser. */
 #pragma once
 /* ST 2094-40 application 4 parser. Preserve all decoded local geometry,
  * luminance grids, distributions and tone/saturation parameters. A separate
@@ -73,7 +74,7 @@ static inline bool ambient_hdrplus_curve_monotone(const struct ambient_hdrplus_w
         delta[i]=x-last;last=x;
     }
     delta[w->anchor_count]=1.0-last;
-    return ambient_hdrplus_nonnegative_bernstein(delta,w->anchor_count,10);
+    return ambient_hdrplus_nonnegative_bernstein(delta,w->anchor_count,14);
 }
 
 /* Validate actual distribution values, not the v1 reserved markers. */
@@ -254,18 +255,35 @@ static inline bool ambient_hdrplus_parse(const uint8_t *data, size_t size, struc
             READ(6); p->saturation_weight = v;
         }
     }
-    if (r.bits - r.pos > 7) return false;
+    /* Registered data can be byte-aligned by the enclosing HEVC SEI
+     * payload stop bit or by zero fill from a T.35 serializer. Accept
+     * exactly those two sub-byte patterns. Historical encoders also
+     * append whole zero bytes; preserve their metadata for playback
+     * but do not describe the oversized payload as conforming.
+     * Arbitrary extensions/nonzero padding remain unsupported. */
+    const size_t remaining = r.bits - r.pos;
+    const unsigned align = (8u - (unsigned)(r.pos & 7u)) & 7u;
+    bool canonical_padding = remaining == align;
+    if (remaining && align) { READ(1); /* zero fill or one stop bit */ }
     while (r.pos < r.bits) { READ(1); if (v) return false; }
 #undef READ
     // Syntax compatibility is independent of checkable metadata validity.
     // Statistics derived from the source pixels cannot be verified here.
-    m.metadata_constraints_ok=true;
+    m.metadata_constraints_ok=canonical_padding;
     m.version0_recommended_fraction=m.version==0;
     for(unsigned i=0;i<m.window_count;i++){
         const struct ambient_hdrplus_window *w=&m.windows[i];
         // Legacy v0/2016 values are allowed but separately identified.
         if(w->fraction!=0.f)m.version0_recommended_fraction=false;
-        if((m.version==1&&i>0&&w->fraction!=0.f) ||
+        float peak=w->maxscl[0];
+        for(unsigned c=1;c<3;c++)if(w->maxscl[c]>peak)peak=w->maxscl[c];
+        bool population_ok=w->average<=peak;
+        const bool reserved=ambient_hdrplus_reserved_markers(w,m.version);
+        for(unsigned j=0;j<w->histogram_count;j++){
+            if(reserved&&(j==1||j==2))continue;
+            if(w->histogram[j].percentile>peak)population_ok=false;
+        }
+        if(!population_ok||(m.version==1&&i>0&&w->fraction!=0.f) ||
             !ambient_hdrplus_distribution_ordered(w,m.version) ||
             (w->tone_mapping&&!ambient_hdrplus_curve_monotone(w)))
             m.metadata_constraints_ok=false;

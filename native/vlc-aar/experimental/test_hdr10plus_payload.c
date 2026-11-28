@@ -81,7 +81,8 @@ int main(void) {
                 w.data[6]=1;
                 // Reject every byte-truncated fixture, including the last local window.
                 for(size_t n=0;n<size;++n) assert(!ambient_hdrplus_parse(w.data,n,&m));
-                assert(!ambient_hdrplus_parse(w.data,size+1,&m));
+                assert(ambient_hdrplus_parse(w.data,size+1,&m));
+                assert(!m.metadata_constraints_ok); // historical zero padding is playable, not conforming
                 w.data[0] ^= 1; assert(!ambient_hdrplus_parse(w.data,size,&m));
             }
         }

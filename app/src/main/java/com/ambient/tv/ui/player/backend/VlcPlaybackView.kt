@@ -33,6 +33,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import java.io.File
 import org.videolan.libvlc.interfaces.IVLCVout
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
@@ -133,7 +141,7 @@ class VlcPlaybackController(
     private val initialAudioPassthrough: Boolean = false,
     initialImageOptions: VlcImageOptions = VlcImageOptions(scaler = initialScalingFilter),
     private val networkCache: Boolean = false,
-    videoOutputMode: String = "auto",
+    private val videoOutputMode: String = "auto",
     /** Separate audio stream played alongside [url] (YouTube's video-only + audio-only files). */
     private val audioSlaveUrl: String? = null,
     private var nativeHdrPreferred: Boolean = false,
@@ -170,7 +178,7 @@ class VlcPlaybackController(
         experimentalFeaturesEnabled &&
         vlcOptionsForNativeHdr(effectiveVlcImageOptions(initialImageOptions,
             reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred,
-            sourceHdrStandard).let { !it.softwareProcessing && it.svpMode == "off" })
+            sourceHdrStandard).let { !it.softwareProcessing })
         vlcHdrPlusDisplayTarget(context, sourceHdrStandard, videoOutputMode) else null
 
 
@@ -183,7 +191,10 @@ class VlcPlaybackController(
     }
 
     private var vulkanOutput = !audioOnly && useVlcVulkan(videoOutputMode, VideoAccelerationRuntime.current(context),
-        gpuProcessing = hdrPlusTarget != null || toneMappingRequired || initialImageOptions.softwareProcessing && !reducedVideoEffects(context),
+        gpuProcessing = hdrPlusTarget != null || toneMappingRequired || initialImageOptions.softwareProcessing && !reducedVideoEffects(context) ||
+            vlcCombinedSdrResidentEligible(com.ambient.tv.BuildConfig.VLC_SVP_HDR_BRIDGE && experimentalFeaturesEnabled &&
+                VlcNativeRetirement.supported && !VlcNativeRetirement.isQuarantined, preserveHdrSource,
+                effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context))),
         nativeHdrPreferred = nativeHdrPreferred && hdrPlusTarget == null)
     /** Live picture path. Software processing can still run swscale on this surface. */
     var usesAndroidSurfaceOutput by mutableStateOf(!vulkanOutput)
@@ -223,6 +234,7 @@ class VlcPlaybackController(
     var renderSurfaceSize by mutableStateOf<Pair<Int, Int>?>(null)
         private set
     val videoOutputDescription: String get() = when {
+        configuredHdrSceneMode != 0 -> "libplacebo / Vulkan · HDR10+ SVP"
         ahbExperimentActive && hdrPlusTarget != null -> "libplacebo / Vulkan · ${sourceHdrStandard?.label} → " +
             if (hdrPlusTarget.mode == 1) "HDR10/PQ (experimental)" else "HLG (experimental)"
         doviAhbActive -> "libplacebo / Vulkan · Dolby Vision AHB (experimental)"
@@ -232,8 +244,152 @@ class VlcPlaybackController(
         toneMappingRequired -> "OpenGL ES / HDR → SDR"
         else -> "Android Surface / OpenGL ES"
     }
+    private var residentRejected = false
+    // Initialized before configuredSvpMode and configuredResident evaluate the route.
+    private var ahbCopyBackRetried = false
+    private var ahbFallbackPending = false
+    private val hdrSceneScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val hdrSceneHold = HdrScenePlaybackHold()
+    private var hdrSceneJob: Job? = null
+    private var hdrSceneSession: HdrSceneSession? = null
+    private val retiredHdrScenes = mutableListOf<HdrSceneSession>()
+    private var hdrSceneAttempted = false
+    private var hdrSceneRestartPending = false
+    private var hdrSceneReattaching = false
+    private var configuredHdrSceneMode = 0
+    // The old extended AAR marker alone cannot prove the SVP renderer is linked.
+    private val extendedHdrSceneVlc: Boolean get() =
+        com.ambient.tv.BuildConfig.VLC_SVP_HDR_BRIDGE && experimentalFeaturesEnabled &&
+            VlcNativeRetirement.supported && !VlcNativeRetirement.isQuarantined &&
+            SvpNative.hdrResidentOutputsOrNull() != null
+    private fun combinedHdrResidentRoute(): Boolean =
+        extendedHdrSceneVlc && vulkanOutput && hdrPlusTarget != null && !ahbCopyBackRetried &&
+            nativeHdrPreferred && sourceHdrStandard in setOf(HdrStandard.HDR10, HdrStandard.HLG,
+                HdrStandard.HDR10_PLUS, HdrStandard.DOLBY_VISION)
+    private fun combinedSdrResidentRoute(): Boolean =
+        extendedHdrSceneVlc && vulkanOutput && !preserveHdrSource && !ahbCopyBackRetried
+    private fun combinedResidentRoute(): Boolean = combinedHdrResidentRoute() || combinedSdrResidentRoute()
+    private fun residentTransportAvailable(): Boolean =
+        if (com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT) combinedResidentRoute()
+        else !vulkanOutput && (!preserveHdrSource || nativeHdrPreferred && svpStaticHdrResident(sourceHdrStandard))
+    private fun hdrSceneOutputOptions(): List<String>? = runCatching {
+        if (!combinedHdrResidentRoute() || sourceHdrStandard != HdrStandard.HDR10_PLUS || hdrPlusDisplayChanged())
+            return@runCatching null
+        val target = hdrPlusTarget ?: return@runCatching null
+        if (target.mode != 1) return@runCatching null
+        listOf("--vout=libplacebo,none", "--pl-gpu=pl_vulkan,none", "--vk-platform=vk_android,none",
+            "--vk-device=${VideoAccelerationRuntime.capabilities.value.device.device}",
+            "--vk-ambient-ahb", "--vk-ambient-hdr10plus", "--vk-ambient-hdr10plus-spatial",
+            "--vk-ambient-hdr-target-transfer=${target.mode}", "--vk-ambient-hdr-target-min=${target.minNits}",
+            "--vk-ambient-hdr-target-max=${target.maxNits}")
+    }.getOrNull()
+
+    private fun cancelHdrScenePass() {
+        hdrSceneJob?.cancel()
+        hdrSceneJob = null
+        hdrSceneSession?.let { it.abort(); retiredHdrScenes += it }
+        hdrSceneSession = null
+        hdrSceneRestartPending = false
+        hdrSceneAttempted = true
+    }
+
+    private fun maybeStartHdrScenePass() {
+        if (hdrSceneAttempted || hdrSceneJob != null || released || !prepared || openingOrRestarting ||
+            liveStream || audioOnly || startPositionMs > 0 || !nativeHdrPreferred ||
+            sourceHdrStandard != HdrStandard.HDR10_PLUS || !imageOptions.svp.hdrTwoPass ||
+            !imageOptions.svp.hardwareResident || imageOptions.svpMode == "off" || !vlcSvpAllowed(context) ||
+            residentRejected || nativeCommandsBlocked() || audioSlaveUrl != null || hdrSceneOutputOptions() == null || !player.isSeekable || attachedView?.holder?.surface?.isValid != true ||
+            !HdrScenePlanner.supportedSource(url) ||
+            SvpNative.residentOutputsOrNull() == null || !VideoAccelerationRuntime.current(context).let { it.checked && it.device.render }) return
+        val source = measuredSourceFps ?: return
+        val target = svpOutputFps(svpDisplayFps(context), imageOptions.svp) ?: return
+        val settings = imageOptions
+        hdrSceneAttempted = true
+        if (confirmedPlaybackTimeMs() > 250L) return
+        hdrSceneJob = hdrSceneScope.launch {
+            var owned: HdrSceneSession? = null
+            var adopted = false
+            var held = false
+            val visiblePlayer = player
+            try {
+                coroutineContext.ensureActive()
+                hdrSceneHold.acquire()
+                held = true
+                visiblePlayer.pause()
+                if (confirmedPlaybackTimeMs() > 250L) return@launch
+                val result = try {
+                HdrScenePlanner.scan(context, url, headers, source, target, true, File(context.noBackupFilesDir, "hdr-scene"))
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { Timber.w(e, "VLC HDR scene plan unavailable"); null }
+                if (result == null) { Timber.i("VLC automatic HDR10+ scene plan not supported for this file"); return@launch }
+                owned = result
+                if (released || player !== visiblePlayer || !prepared || openingOrRestarting || confirmedPlaybackTimeMs() > 250L || imageOptions != settings ||
+                    attachedView?.holder?.surface?.isValid != true || kotlin.math.abs(result.plan.source-source) > 0.0001 ||
+                    svpOutputFps(svpDisplayFps(context), imageOptions.svp) != target) return@launch
+                val route = hdrSceneOutputOptions() ?: return@launch
+                val effective = vlcOptionsForNativeHdr(
+                    effectiveVlcImageOptions(settings,reducedVideoEffects(context),vlcSvpAllowed(context)),
+                    nativeHdrPreferred,sourceHdrStandard,true)
+                if (effective.svpMode == "off") return@launch
+                val options = vlcImageMediaOptions(effective,target,true,result.vlcOptions())
+                    .filter { it.startsWith(":video-filter=") || it in setOf(":mediacodec-dr",":no-mediacodec-dr") }
+                    .map { "--"+it.removePrefix(":") } + route
+                coroutineContext.ensureActive()
+                val profile = "vlc|$effective|$target|${route.joinToString("|")}"
+                val analyzed = try { result.restoreCapture(profile) || HdrOffscreenAnalysis.vlc(context,result,options) }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { Timber.w(e,"VLC offscreen HDR capture unavailable"); false }
+                coroutineContext.ensureActive()
+                if (!analyzed) { result.discardIncompleteCapture(); return@launch }
+                result.persistCapture(profile)
+                if (released || ended || player !== visiblePlayer || !prepared || openingOrRestarting || imageOptions != settings ||
+                    attachedView?.holder?.surface?.isValid != true || !result.valid()) return@launch
+                hdrSceneHold.release()
+                hdrSceneSession = result
+                adopted = true
+                restartHdrScenePass()
+            } finally {
+                if (!adopted) owned?.cleanup()
+                if (held) {
+                    val restoreVisiblePlayer = hdrSceneHold.active
+                    hdrSceneHold.release()
+                    // A cancelled analysis must never resume a replaced/released player.
+                    if (restoreVisiblePlayer && !adopted && !nativeCommandsBlocked() && !ended && player === visiblePlayer && prepared &&
+                        !openingOrRestarting && errorMessage == null && desiredPlayWhenReady) visiblePlayer.play()
+                }
+            }
+        }
+    }
+
+    private fun restartHdrScenePass() {
+        hdrSceneRestartPending = true
+        rememberTrackSelection()
+        pendingRestorePositionMs = null
+        restartAfterStop(0L, desiredPlayWhenReady)
+    }
+
+    private fun hdrScenePlaybackEnded() {
+        val session = hdrSceneSession
+        if (session?.mode == 1 && session.advance()) {
+            openingOrRestarting = true
+            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                if (!released && hdrSceneSession === session) restartHdrScenePass()
+            }
+            return
+        }
+        if (session != null) cancelHdrScenePass()
+        ended = true
+    }
+
+    private fun hdrResidentAvailable(): Boolean = nativeHdrPreferred && residentTransportAvailable() &&
+        !residentRejected && !audioOnly &&
+        (svpStaticHdrResident(sourceHdrStandard) || combinedHdrResidentRoute()) &&
+        svpResidentRequested(com.ambient.tv.data.local.SvpOptions(hardwareResident = true,
+            hdrTwoPass = hdrSceneSession != null, maxHeight = if (hdrSceneSession != null) 2160 else 1080), measuredSourceSize?.first, measuredSourceSize?.second) &&
+        com.ambient.tv.BuildConfig.VLC_SVP &&
+        SvpNative.residentOutputsOrNull() != null && VideoAccelerationRuntime.current(context).let { it.checked && it.device.render }
     private fun effectiveImage(): VlcImageOptions = vlcOptionsForNativeHdr(
-        effectiveVlcImageOptions(imageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard)
+        effectiveVlcImageOptions(imageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard, hdrResidentAvailable(), combinedHdrResidentRoute())
         .let { if (it.svpMode != "off" && !vlcSvpApplies(measuredSourceFps, svpOutputFps(svpDisplayFps(context), it.svp), it.svp, measuredSourceSize?.first, measuredSourceSize?.second)) it.copy(svpMode = "off") else it }
     /** Source frame rate of the video track once known; SVP is bypassed when it already meets the target. */
     private var measuredSourceFps: Double? = null
@@ -247,9 +403,9 @@ class VlcPlaybackController(
     private fun currentSourceFps(): Double? = runCatching { trackAccess.currentVideoTrack }.getOrNull()
         ?.takeIf { it.frameRateDen > 0 && it.frameRateNum > 0 }?.let { it.frameRateNum.toDouble() / it.frameRateDen }
     private var configuredSvpMode = vlcOptionsForNativeHdr(
-        effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard).svpMode
+        effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard, hdrResidentAvailable(), combinedHdrResidentRoute()).svpMode
     private var configuredSoftwareProcessing = vlcOptionsForNativeHdr(
-        effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard).softwareProcessing
+        effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard, hdrResidentAvailable(), combinedHdrResidentRoute()).softwareProcessing
     private var configuredSvpOptions = initialImageOptions.svp.normalized()
     private var configuredSvpRate = svpOutputFps(svpDisplayFps(context), configuredSvpOptions)
     internal var deinterlaceMode by mutableStateOf(initialDeinterlaceMode)
@@ -258,16 +414,25 @@ class VlcPlaybackController(
         private set
     private var configuredDeinterlaceMode = if (preserveHdrSource) "off" else deinterlaceMode
     private var configuredDeinterlaceFilter = if (preserveHdrSource) "auto" else effectiveDeinterlaceFilter(deinterlaceFilter, reducedVideoEffects(context))
-    // Once the experimental opaque path fails, do not try it again for this controller.
-    private var ahbCopyBackRetried = false
-    private var ahbFallbackPending = false
+    private var residentLastOutput: Long? = null
+    private var residentLastProgressMs = 0L
+    private fun residentOutputCount(): Long? = if (combinedResidentRoute()) SvpNative.hdrResidentOutputsOrNull() else SvpNative.residentOutputsOrNull()
+    private fun wantsResident(options: VlcImageOptions, deint: String): Boolean =
+        !residentRejected && !audioOnly && residentTransportAvailable() && (!preserveHdrSource || hdrResidentAvailable()) && deint == "off" &&
+            !options.softwareProcessing && options.svpMode != "off" &&
+            svpResidentRequested(options.svp, measuredSourceSize?.first, measuredSourceSize?.second) &&
+            com.ambient.tv.BuildConfig.VLC_SVP && SvpNative.residentOutputsOrNull() != null &&
+            VideoAccelerationRuntime.current(context).let { it.checked && it.device.render }
+    private var configuredResident = wantsResident(initialImageOptions.copy(svpMode = configuredSvpMode,
+        softwareProcessing = configuredSoftwareProcessing), configuredDeinterlaceMode)
     // Serialize the posted fallback with Surface callbacks and other reopens.
     private var vulkanFallbackPosted = false
     private val ahbExperimentActive: Boolean get() = vlcAhbExperimentEligible(
         com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT &&
             experimentalFeaturesEnabled && VlcNativeRetirement.supported,
         vulkanOutput, preserveHdrSource,
-        configuredSoftwareProcessing, configuredSvpMode, configuredDeinterlaceMode, ahbCopyBackRetried,
+        configuredSoftwareProcessing, if (configuredResident && combinedResidentRoute()) "off" else configuredSvpMode,
+        configuredDeinterlaceMode, ahbCopyBackRetried,
         supportedHdrGpu = android.os.Build.VERSION.SDK_INT >= 34 &&
             (!nativeHdrPreferred || hdrPlusTarget != null) &&
             (sourceHdrStandard == HdrStandard.HDR10 || sourceHdrStandard == HdrStandard.HLG ||
@@ -286,8 +451,21 @@ class VlcPlaybackController(
         VlcNativeRetirement.ensureAvailable()
         return runCatching { createLibVlc(subtitleLook = true) }.getOrElse { error ->
             VlcNativeRetirement.ensureAvailable()
-            timber.log.Timber.w(error, "VLC rejected the subtitle look options; using its defaults")
-            createLibVlc(subtitleLook = false)
+            if (configuredResident) {
+                Timber.w(error, "VLC rejected SVP resident transport; retaining the normal renderer")
+                residentRejected = true
+                cancelHdrScenePass()
+                configuredHdrSceneMode = 0
+                configuredResident = false
+                if (preserveHdrSource) configuredSvpMode = "off"
+                runCatching { createLibVlc(subtitleLook = true) }.getOrElse {
+                    VlcNativeRetirement.ensureAvailable()
+                    createLibVlc(subtitleLook = false)
+                }
+            } else {
+                Timber.w(error, "VLC rejected the subtitle look options; using its defaults")
+                createLibVlc(subtitleLook = false)
+            }
         }
     }
     private fun createLibVlc(subtitleLook: Boolean) = LibVLC(
@@ -305,13 +483,15 @@ class VlcPlaybackController(
             addAll(vlcDeinterlaceOptions(configuredDeinterlaceMode, configuredDeinterlaceFilter))
             // VLC 4's vout filter chain is inherited from the instance/player,
             // not from Media options. Media-only video-filter is silently ignored.
-            addAll(vlcImageMediaOptions(VlcImageOptions(svpMode = configuredSvpMode, svp = configuredSvpOptions), configuredSvpRate)
-                .filter { it.startsWith(":video-filter=") || it == ":no-mediacodec-dr" }
+            addAll(vlcImageMediaOptions(VlcImageOptions(svpMode = configuredSvpMode, svp = configuredSvpOptions), configuredSvpRate, configuredResident, hdrSceneSession?.vlcOptions().orEmpty())
+                .filter { it.startsWith(":video-filter=") || it in setOf(":no-mediacodec-dr", ":mediacodec-dr", ":mediacodec-svp-vulkan") }
+                .filterNot { com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT && it == ":mediacodec-svp-vulkan" }
                 .map { "--" + it.removePrefix(":") })
             // VLC 4 owns vout at player level, not at input/media level.
             // "none" ends implicit module search so a failed Vulkan initialization
             // reaches our observable default-path retry instead of silently using GL.
             addAll(vlcHdrToSdrOutputOptions(vulkanOutput, toneMappingRequired))
+            if (configuredResident && !com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT) add("--vout=android-display")
             if (vulkanOutput) addAll(listOf(
                 "--vout=libplacebo,none", "--pl-gpu=pl_vulkan,none",
                 "--vk-platform=vk_android,none",
@@ -737,6 +917,7 @@ class VlcPlaybackController(
                 if (event.type == MediaPlayer.Event.Buffering) event.buffering else 100f)
             when (event.type) {
                 MediaPlayer.Event.EncounteredError -> {
+                    if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
                     com.ambient.tv.diagnostics.DiagnosticLog.error("playback", "VLC error ${com.ambient.tv.diagnostics.diagnosticUrl(url)}")
                     if (fallbackVulkan("playback_error")) {
                         // prepare() reopens this media with VLC's normal Android output.
@@ -769,8 +950,8 @@ class VlcPlaybackController(
                 }
                 // VLC 4 reuses EndReached's number for Stopping. Only the final
                 // Stopped event can finish that session; explicit restarts are guarded.
-                MediaPlayer.Event.EndReached -> if (!trackAccess.modern && !openingOrRestarting && pendingRestorePositionMs == null) ended = true
-                MediaPlayer.Event.Stopped -> if (trackAccess.modern && !openingOrRestarting && pendingRestorePositionMs == null) ended = true
+                MediaPlayer.Event.EndReached -> if (!trackAccess.modern && !openingOrRestarting && pendingRestorePositionMs == null) hdrScenePlaybackEnded()
+                MediaPlayer.Event.Stopped -> if (trackAccess.modern && !openingOrRestarting && pendingRestorePositionMs == null) hdrScenePlaybackEnded()
                 MediaPlayer.Event.ESAdded -> attachedView?.let(::restoreVideoTrackWhenSurfaceIsReady)
                 MediaPlayer.Event.TimeChanged -> {
                     if (!openingOrRestarting && pendingRestorePositionMs == null && player.time >= 0L) {
@@ -786,6 +967,11 @@ class VlcPlaybackController(
                     observePendingSeek()
                 }
                 MediaPlayer.Event.Playing -> {
+                    // A queued native Playing callback must not defeat the capture hold.
+                    if (hdrSceneHold.active) {
+                        player.pause()
+                        return@setEventListener
+                    }
                     if (!startupPlayingReported) {
                         startupPlayingReported = true
                         com.ambient.tv.ui.player.logPlaybackStartup("vlc", "playing_event", startupOpenedAt)
@@ -1146,6 +1332,7 @@ class VlcPlaybackController(
     fun detach(view: SurfaceView) {
         if (pendingAttachView === view) pendingAttachView = null
         if (released || attachedView !== view) return
+        if (!hdrSceneReattaching && (hdrSceneSession != null || hdrSceneJob != null)) cancelHdrScenePass()
         if (dvResumeWorkaround && prepared && nativeMediaOpened && !nativeCommandsBlocked()) {
             dvSurfacePosition = confirmedPlaybackTimeMs()
             pendingImageTrackSelection = pendingImageTrackSelection ?:
@@ -1265,6 +1452,13 @@ class VlcPlaybackController(
             fallbackVulkan("hdr_target_changed_before_open")
             return
         }
+        if (!hdrSceneRestartPending && hdrSceneHold.active) {
+            // Explicit media reopen supersedes the old analysis. Release the
+            // hold before cancellation so its finally cannot resume the old
+            // media or pause the replacement player's Playing event.
+            hdrSceneHold.release()
+            cancelHdrScenePass()
+        }
         frameDropSamples.prepare()
         if (previousReleaseOutcome == null && previousAudioRelease.isDone) {
             // Nothing to wait for: open in this call, not one main-thread round trip later.
@@ -1375,11 +1569,20 @@ class VlcPlaybackController(
             .takeIf { !liveStream && (it > 0L || hadPendingSeek) }
         pauseAfterRestorePositionMs = null
         if (liveStream) resumeVideoSeekMs = null
+        if (hdrSceneSession != null && (!hdrSceneRestartPending || resumePositionMs != 0L || hdrSceneSession?.valid() != true)) cancelHdrScenePass()
         val effectiveImage = effectiveImage()
         val targetRate = svpOutputFps(svpDisplayFps(context), effectiveImage.svp)
         val effectiveDeinterlaceMode = if (preserveHdrSource) "off" else deinterlaceMode
         val effectiveDeinterlace = if (preserveHdrSource) "auto" else effectiveDeinterlaceFilter(deinterlaceFilter, reducedVideoEffects(context))
-        val rebuild = forceOutputRebuild || configuredSoftwareProcessing != effectiveImage.softwareProcessing ||
+        val desiredResident = wantsResident(effectiveImage, effectiveDeinterlaceMode)
+        if (hdrSceneSession != null && (!desiredResident || hdrSceneSession?.plan?.target != targetRate)) {
+            cancelHdrScenePass()
+            prepare(resumePositionMs, resumePlaying)
+            return
+        }
+        val desiredSceneMode = hdrSceneSession?.mode ?: 0
+        val rebuild = forceOutputRebuild || configuredHdrSceneMode != desiredSceneMode ||
+            configuredResident != desiredResident || configuredSoftwareProcessing != effectiveImage.softwareProcessing ||
             configuredSvpOptions != effectiveImage.svp || configuredSvpMode != effectiveImage.svpMode || svpTargetChanged(effectiveImage.svpMode, configuredSvpRate, targetRate) ||
             configuredDeinterlaceMode != effectiveDeinterlaceMode || configuredDeinterlaceFilter != effectiveDeinterlace
         if (rebuild && nativeMediaOpened) {
@@ -1389,7 +1592,8 @@ class VlcPlaybackController(
         if (rebuild) {
             forceOutputRebuild = false
             val view = attachedView
-            view?.let(::detach)
+            hdrSceneReattaching = true
+            try { view?.let(::detach) } finally { hdrSceneReattaching = false }
             player.setEventListener(null)
             player.vlcVout.removeCallback(surfaceCallback)
             // A previously opened player has completed restartAfterStop. Finish
@@ -1409,7 +1613,11 @@ class VlcPlaybackController(
             }, 12_000L)
             prepared = false
             if (pendingAttachView == null) pendingAttachView = view
+            val retiringScenes = retiredHdrScenes.toList()
+            retiredHdrScenes.clear()
             configuredSoftwareProcessing = effectiveImage.softwareProcessing
+            configuredResident = desiredResident
+            configuredHdrSceneMode = desiredSceneMode
             configuredSvpOptions = effectiveImage.svp
             configuredSvpMode = effectiveImage.svpMode
             configuredSvpRate = targetRate
@@ -1420,7 +1628,10 @@ class VlcPlaybackController(
                     VlcNativeRetirement.release(retiringPlayer, retiringLib)
                     VlcNativeRetirement.releaseLibrary(retiringPlayer, retiringLib) { libVlcRelease.releaseWhenIdle(retiringLib) }
                 }
-                closed.onSuccess { retirement.complete(Unit); rebuildOwnership.complete(Unit) }
+                closed.onSuccess {
+                    retiringScenes.forEach { runCatching { it.cleanup() } }
+                    retirement.complete(Unit); rebuildOwnership.complete(Unit)
+                }.onFailure { retiringScenes.forEach(HdrSceneSession::quarantine) }
                     .onFailure { retirement.completeExceptionally(it); rebuildOwnership.completeExceptionally(NativeOutputReleaseUncertain(it)) }
                 pendingSeekHandler.post {
                     if (released || restartStop !== retirement) return@post
@@ -1459,7 +1670,8 @@ class VlcPlaybackController(
         val keepTimeshiftMs = pendingTimeshiftKeepMs.also { pendingTimeshiftKeepMs = null }
         val playbackUrl = keepTimeshiftMs?.let { com.ambient.tv.livetv.LiveTimeshift.playbackUrlKeepingPosition(url, it, "vlc-audio")?.first }
             ?: com.ambient.tv.livetv.LiveTimeshift.playbackUrl(url, reopening || reopeningTimeshift)
-        if (playbackUrl == url && needsHeaderRelay &&
+        val snapshot = hdrSceneSession?.playbackPath()
+        if (snapshot == null && playbackUrl == url && needsHeaderRelay &&
             (authProxy == null || audioSlaveUrl != null && audioAuthProxy == null)) {
             // Do not open an unauthenticated stream or drop mandatory headers silently.
             headerRelayFailed = true
@@ -1467,7 +1679,8 @@ class VlcPlaybackController(
             prepared = false
             return
         }
-        val media = Media(libVlc, Uri.parse(if (playbackUrl == url) authProxy?.url ?: url else playbackUrl))
+        hdrSceneRestartPending = false
+        val media = Media(libVlc, if (snapshot != null) Uri.fromFile(File(snapshot)) else Uri.parse(if (playbackUrl == url) authProxy?.url ?: url else playbackUrl))
         closeTimedMetadataReceiver()
         if (com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT && experimentalFeaturesEnabled) {
             val generation = timedMetadataInbox.beginSession()
@@ -1503,7 +1716,10 @@ class VlcPlaybackController(
             media.addOption(":no-mediacodec-dr")
         }
         applyDeinterlaceOptions(media)
-        vlcImageMediaOptions(effectiveImage, configuredSvpRate).forEach(media::addOption)
+        vlcImageMediaOptions(effectiveImage, configuredSvpRate, configuredResident, hdrSceneSession?.vlcOptions().orEmpty())
+            .filterNot { com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT && it == ":mediacodec-svp-vulkan" }.forEach(media::addOption)
+        residentLastOutput = if (configuredResident) residentOutputCount() else null
+        residentLastProgressMs = 0L
         if (audioVisualizationEnabled && !bitstreamPermitted) {
             // VLC's visual module performs a real FFT over decoded audio and renders it through
             // the same vout surface. This is preferable to synthesizing movement in Compose.
@@ -1765,9 +1981,11 @@ class VlcPlaybackController(
     ) {
         val safe = options.normalized()
         if (!automaticFallback) imageProcessingFallback = false
+        if (!automaticFallback && safe.svp.hardwareResident != imageOptions.svp.hardwareResident) residentRejected = false
         if (released || safe == imageOptions) return
+        if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         imageOptions = safe
-        if (preserveHdrSource) return
+        if (preserveHdrSource && !svpStaticHdrResident(sourceHdrStandard) && !combinedHdrResidentRoute()) return
         val resumePosition = vlcRestartPosition(pendingRestorePositionMs, confirmedPlaybackTimeMs(), preservePosition)
         val resumePlaying = wantsToPlay()
         rememberTrackSelection()
@@ -1776,7 +1994,7 @@ class VlcPlaybackController(
 
     /** Re-open media so Sparsam effective overrides (or leaving Low) take effect without changing prefs. */
     fun refreshEffectiveOverrides(preservePosition: Boolean = true) {
-        if (released || preserveHdrSource) return
+        if (released || preserveHdrSource && !svpStaticHdrResident(sourceHdrStandard) && !combinedHdrResidentRoute()) return
         val resumePosition = vlcRestartPosition(pendingRestorePositionMs, confirmedPlaybackTimeMs(), preservePosition)
         val resumePlaying = wantsToPlay()
         rememberTrackSelection()
@@ -1803,6 +2021,8 @@ class VlcPlaybackController(
         if (released) return
         if (!desiredPlayWhenReady) frameDropSamples.discontinuity()
         desiredPlayWhenReady = true
+        // Keep the intent for replay/fallback; the separate analysis owns the hold.
+        if (hdrSceneHold.active) return
         if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending) return
         if (!dvPrimeActive) restorePausedSeekVolume()
         hdrOutput.discontinuity()
@@ -1869,10 +2089,32 @@ class VlcPlaybackController(
         if (imageOptions.svpMode != "off" || configuredSvpMode != "off") {
             if (measuredSourceFps == null) measuredSourceFps = currentSourceFps()
             if (measuredSourceSize == null) measuredSourceSize = currentSourceSize()
+            maybeStartHdrScenePass()
             // prepare() returns early without a valid surface; restarting here would stop/prepare every poll.
             val outputReady = audioOnly || attachedView?.holder?.surface?.isValid == true
-            val effectiveMode = effectiveImage().svpMode
-            if (outputReady && (effectiveMode != configuredSvpMode || svpTargetChanged(effectiveMode, configuredSvpRate, svpOutputFps(svpDisplayFps(context), imageOptions.svp))))
+            val effective = effectiveImage()
+            val effectiveMode = effective.svpMode
+            if (configuredResident && outputReady && player.isPlaying && !openingOrRestarting &&
+                !com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
+                val now = android.os.SystemClock.elapsedRealtime()
+                // Count actual renderer output on the HDR display route.
+                // Old native libraries retain the playback-clock fallback.
+                val frames = residentOutputCount()
+                if (residentLastProgressMs == 0L || frames != residentLastOutput) {
+                    residentLastOutput = frames
+                    residentLastProgressMs = now
+                } else if (now - residentLastProgressMs > VLC_SVP_STALL_MS) {
+                    // Unsupported codec/profile, rejected external format or native backpressure.
+                    // Retry the existing copy-back filter, not the experimental Surface again.
+                    Timber.w("VLC resident SVP produced no output; reopening on standard transport")
+                    residentRejected = true
+                    if (combinedSdrResidentRoute()) ahbCopyBackRetried = true
+                    if (hdrSceneSession != null) cancelHdrScenePass()
+                }
+            } else residentLastProgressMs = 0L
+            val wanted = wantsResident(effective, if (preserveHdrSource) "off" else deinterlaceMode)
+            if (outputReady && !ended && !openingOrRestarting && !hdrSceneRestartPending && !hdrSceneHold.active && (configuredHdrSceneMode != (hdrSceneSession?.mode ?: 0) || wanted != configuredResident || effectiveMode != configuredSvpMode ||
+                    svpTargetChanged(effectiveMode, configuredSvpRate, svpOutputFps(svpDisplayFps(context), imageOptions.svp))))
                 refreshEffectiveOverrides(player.isSeekable)
         }
         checkVulkanOutput()
@@ -1901,6 +2143,8 @@ class VlcPlaybackController(
             pendingRestorePositionMs = positionMs.coerceAtLeast(0L)
             return
         }
+        if (imageOptions.svp.hdrTwoPass) hdrSceneAttempted = true
+        if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         val duration = player.length
         val length = duration.takeIf { it > 0L } ?: Long.MAX_VALUE
         // At the end of a live window, a seek is not VOD EOF.
@@ -2051,7 +2295,8 @@ class VlcPlaybackController(
         // A newly created engine has no Media yet; prepare() consumes this intent.
         if (prepared && !openingOrRestarting && !vulkanFallbackPosted &&
             restartStop == null && !dvRetirementPending && !restartStopFailed) {
-            if (playWhenReady) player.play() else if (pendingRestorePositionMs == null) player.pause()
+            if (hdrSceneHold.allowsPlayback(playWhenReady)) player.play()
+            else if (pendingRestorePositionMs == null) player.pause()
         }
     }
 
@@ -2133,6 +2378,7 @@ class VlcPlaybackController(
     fun currentVideoTrackId(): Int = if (nativeCommandsBlocked()) -1 else trackAccess.videoTrack
     fun selectVideoTrack(id: Int) {
         if (nativeCommandsBlocked()) return
+        if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         userVideoDisabled = id < 0
         trackAccess.setVideoTrack(id)
     }
@@ -2328,7 +2574,7 @@ class VlcPlaybackController(
             !com.ambient.tv.BuildConfig.VLC_SVP -> SvpInactiveReason.ENGINE
             !performanceProfile(context).allowSvpInterpolation -> SvpInactiveReason.PERFORMANCE_MODE
             !SvpNative.isEnabledAndAvailable() -> SvpInactiveReason.LIBRARY
-            nativeHdrPreferred || sourceHdrStandard != null -> SvpInactiveReason.HDR
+            preserveHdrSource && (!hdrResidentAvailable() || !svpResidentRequested(options)) -> SvpInactiveReason.HDR
             effectiveVlcImageOptions(imageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)).svpMode == "off" ->
                 SvpInactiveReason.PERFORMANCE_MODE
             else -> null
@@ -2355,7 +2601,8 @@ class VlcPlaybackController(
     fun svpStatus(): String? = formatSvpStatus(svpState())
 
     private fun vlcSvpRuntimeReason(): SvpInactiveReason? {
-        val frames = SvpNative.interpolatedFramesOrNull() ?: return SvpInactiveReason.PASSTHROUGH
+        val frames = (if (configuredResident) SvpNative.residentOutputsOrNull() else SvpNative.interpolatedFramesOrNull())
+            ?: return SvpInactiveReason.PASSTHROUGH
         val now = android.os.SystemClock.elapsedRealtime()
         val playing = !released && runCatching { player.isPlaying }.getOrDefault(false)
         if (frames != svpFramesSeen || !playing || svpFramesSeen < 0) {
@@ -2440,6 +2687,9 @@ class VlcPlaybackController(
 
     override fun release() {
         if (released) return
+        hdrSceneHold.release()
+        cancelHdrScenePass()
+        hdrSceneScope.cancel()
         com.ambient.tv.diagnostics.CrashBreadcrumbs.add("vlc", "release vulkan=$vulkanOutput")
         pendingSeekTask?.let(pendingSeekHandler::removeCallbacks)
         pendingSeekTask = null
@@ -2470,6 +2720,8 @@ class VlcPlaybackController(
         cleanup { audioAuthProxy?.close() }
         val retiringPlayer = player
         val retiringLibVlc = libVlc
+        val retiringScenes = retiredHdrScenes.toList()
+        retiredHdrScenes.clear()
         attachedView = null
         // VLC 4's Java stop waits for native Stopped. A blocked network/decoder
         // must not freeze Back or a renderer handoff on the application thread.
@@ -2493,8 +2745,13 @@ class VlcPlaybackController(
                     VlcNativeRetirement.releaseLibrary(retiringPlayer, retiringLibVlc) { libVlcRelease.releaseWhenIdle(retiringLibVlc) }
                 }
             }
-            closed.onSuccess { audioRelease.complete(Unit) }
-                .onFailure { audioRelease.completeExceptionally(NativeOutputReleaseUncertain(it)) }
+            closed.onSuccess {
+                retiringScenes.forEach { runCatching { it.cleanup() } }
+                audioRelease.complete(Unit)
+            }.onFailure {
+                retiringScenes.forEach(HdrSceneSession::quarantine)
+                audioRelease.completeExceptionally(NativeOutputReleaseUncertain(it))
+            }
             com.ambient.tv.diagnostics.CrashBreadcrumbs.add("vlc", "native release settled")
             Timber.i("VLC native release settled in %d ms", android.os.SystemClock.elapsedRealtime() - started)
         }

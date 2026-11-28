@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.player.backend
 
+import com.ambient.tv.data.local.VlcImageOptions
+
 import kotlinx.serialization.Serializable
 import com.ambient.tv.data.local.MpvImageOptions
 import com.ambient.tv.ui.player.HdrStandard
@@ -87,6 +89,7 @@ data class MpvAccelerationPlan(
      * back to the next hwdec entry when the interop is unavailable. Off after a recorded failure.
      */
     val zeroCopy: Boolean = false,
+    val svpResident: Boolean = false,
 ) {
     val vulkan get() = output == "vulkan"
     val gpu get() = output == "gpu" || vulkan
@@ -95,7 +98,8 @@ data class MpvAccelerationPlan(
     val hwdec get() = when {
         decoder == "software" -> "no"
         decoder == "vulkan" -> "vulkan,mediacodec-copy"
-        // gpu-next/Vulkan has no MediaCodec interop and needs CPU-accessible frames.
+        vulkan && svpResident -> MPV_ZERO_COPY_HWDEC
+        // Unpatched gpu-next/Vulkan needs CPU-accessible MediaCodec frames.
         vulkan -> "mediacodec-copy"
         // OpenGL: zero-copy through AImageReader first, mpv falls back to copy-back itself.
         // A runtime copy→zero-copy switch is never made (black plane after a decoder switch).
@@ -109,12 +113,22 @@ data class MpvAccelerationPlan(
      */
     fun hwdecForProcessing(copyBack: Boolean, deinterlace: Boolean, cpuFrames: Boolean = copyBack): String = when {
         decoder == "software" -> "no"
+        svpResident && (cpuFrames || deinterlace) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
         else -> hwdec
     }
 }
+
+/** Resident transport is only chosen before decoder creation. Native profile,
+ * extension, bit depth and surface checks remain authoritative. */
+internal fun MpvAccelerationPlan.withSvpResident(
+    options: MpvImageOptions, supported: Boolean, hdr: Boolean, hdrResidentAllowed: Boolean = false,
+): MpvAccelerationPlan = copy(svpResident = supported && vulkan && decoder != "software" &&
+    (!hdr || hdrResidentAllowed) && options.svpMode != "off" && svpResidentRequested(options.svp) &&
+    options.denoise == "off" && options.deblock == "off" &&
+    mpvImageShaderKeys(options, sdr = !hdr).none { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true })
 
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
@@ -323,6 +337,12 @@ internal fun vlcHdrPlusTargetChanged(expected: VlcHdrPlusTarget?, displayId: Int
 internal fun vlcHdrPlusFallbackNativeHdr(previous: Boolean, attachedStandards: Set<HdrStandard>?,
     source: HdrStandard? = HdrStandard.HDR10_PLUS, baseLayer: HdrStandard? = null): Boolean =
     attachedStandards?.let { nativeHdrSurfacePreferred(source, it, baseLayer) } ?: previous
+
+/** Auto may choose the extended Vulkan route for opted-in SDR SVP.
+ * Actual decoder colorimetry and surface capability are checked natively. */
+internal fun vlcCombinedSdrResidentEligible(bridge: Boolean, preserveHdr: Boolean,
+    options: VlcImageOptions): Boolean = bridge && !preserveHdr && !options.softwareProcessing &&
+    options.svpMode != "off" && svpResidentRequested(options.svp)
 
 /** Opaque SDR or explicitly supported HDR GPU processing, with no CPU filters. */
 internal fun vlcAhbExperimentEligible(

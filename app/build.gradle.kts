@@ -160,6 +160,11 @@ val vlcAhbExperiment = extendedVlc
 val vlcDoviAhbExperiment = extendedVlc
 val vlcDoviFelExperiment = extendedVlc
 val vlcHdrplusSpatialExperiment = extendedVlc
+val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
+    zip.getEntry("assets/ambient-vlc-svp-hdr-v1")?.let { entry ->
+        entry.size == 26L && zip.getInputStream(entry).bufferedReader().use { it.readText() } == "SVP HDR10PLUS FEL SCENE 1\n"
+    } == true
+}
 val monogramEnabled = (providers.gradleProperty("MONOGRAM_NATIVE").orElse(
     providers.environmentVariable("MONOGRAM_NATIVE")
 ).orElse("0").get()).let { it == "1" || it.equals("true", true) }
@@ -337,6 +342,7 @@ android {
         buildConfigField("boolean", "VLC_DOVI_AHB_EXPERIMENT", vlcDoviAhbExperiment.toString())
         buildConfigField("boolean", "VLC_DOVI_FEL_EXPERIMENT", vlcDoviFelExperiment.toString())
         buildConfigField("boolean", "VLC_HDR10PLUS_SPATIAL_EXPERIMENT", vlcHdrplusSpatialExperiment.toString())
+        buildConfigField("boolean", "VLC_SVP_HDR_BRIDGE", vlcSvpHdrBridge.toString())
         buildConfigField("String", "LIBVLC_VERSION", quotedBuildConfigString(if (vulkanVlcAar.isFile) "4.0.0-dev-vulkan+c84ef1e" else libs.versions.libvlc.get()))
         buildConfigField("String", "MEDIA3_VERSION", quotedBuildConfigString(libs.versions.media3.get()))
         buildConfigField("String", "COMPOSE_BOM_VERSION", quotedBuildConfigString(libs.versions.composeBom.get()))

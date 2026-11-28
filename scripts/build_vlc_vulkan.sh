@@ -167,6 +167,7 @@ for patch in "$ROOT"/native/vlc-aar/patches/*.patch; do
 done
 if [[ "$EXPERIMENTAL_AHB" == 1 ]]; then
     bash "$ROOT/scripts/prepare_vlc_ahb_experimental.sh" "$JNI/vlc"
+    python3 "$ROOT/scripts/prepare_svp_vlc_hdr_bridge.py" "$JNI/vlc"
     for patch in "$ROOT"/native/vlc-aar/experimental/jni-patches/*.patch; do
         if git -C "$JNI" apply --check "$patch" 2>/dev/null; then
             git -C "$JNI" apply "$patch"
@@ -295,6 +296,9 @@ with zipfile.ZipFile(sys.argv[1], "a", compression=zipfile.ZIP_DEFLATED) as z:
     name = "assets/ambient-vlc-extended-v1"
     if name not in z.namelist():
         z.writestr(name, "AHB DOVI FEL HDR10PLUS\n")
+    svp = "assets/ambient-vlc-svp-hdr-v1"
+    if svp not in z.namelist():
+        z.writestr(svp, "SVP HDR10PLUS FEL SCENE 1\n")
 PY
     mkdir -p "$ROOT/native/vlc-aar/build/experimental"
     cp "$aar" "$ROOT/native/vlc-aar/build/experimental/libvlc-vulkan-ahb-experimental.aar"

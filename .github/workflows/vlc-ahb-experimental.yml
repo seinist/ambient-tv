@@ -9,7 +9,10 @@ on:
       - 'native/vlc-aar/settings.gradle.kts'
       - 'native/vlc-aar/consumer-rules.pro'
       - 'scripts/prepare_svp_sources.sh'
-      - 'native/ambientsvp/adapters/vlc_ambientsvp.c'
+      - 'native/ambientsvp/adapters/**'
+      - 'native/ambientsvp/src/**'
+      - 'scripts/prepare_svp_vlc_hdr_bridge.py'
+      - 'app/src/main/java/com/ambient/tv/ui/player/backend/HdrOffscreenAnalysis.kt'
       - 'native/ambientsvp/include/**'
       - 'gradle/external-versions.properties'
       - 'gradle/libs.versions.toml'
@@ -99,6 +102,14 @@ jobs:
           # Production patch files include pre-existing whitespace in nested
           # contrib patches; validate only the experimental staging delta.
           git -C .ci/vlc diff --check -- modules/video_output modules/codec/omxil src/video_output
+          # Compile the actual combined display after verifying the upstream patch series.
+          bash scripts/prepare_svp_sources.sh vlc .ci/vlc
+          python3 scripts/prepare_svp_vlc_hdr_bridge.py .ci/vlc
+          first="$(sha256sum .ci/vlc/modules/video_output/libplacebo/display.c)"
+          bash scripts/prepare_svp_sources.sh vlc .ci/vlc
+          bash scripts/prepare_vlc_ahb_experimental.sh .ci/vlc
+          python3 scripts/prepare_svp_vlc_hdr_bridge.py .ci/vlc
+          [[ "$first" == "$(sha256sum .ci/vlc/modules/video_output/libplacebo/display.c)" ]]
       - name: Apply experimental libplacebo patches for ABI checks
         run: |
           for patch in "$GITHUB_WORKSPACE"/native/vlc-aar/experimental/libplacebo-patches/*.patch; do
@@ -332,7 +343,7 @@ jobs:
     name: linked-arm64-aar
     # Only the repository-owned experiment or integration branch can spend time building the
     # whole native stack. No release credentials or publishing step.
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'perf/svp-native-pipeline') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [ndk-contract, ffmpeg-rpu-contract, hdrplus-spatial-gpu]
     # Let an expensive linked build finish even while a newer commit is
     # audited. GitHub keeps only the newest queued build in this group.
@@ -495,7 +506,7 @@ jobs:
     name: linked-x86_64-aar
     # Only the repository-owned experiment or integration branch can spend time building the
     # whole native stack. No release credentials or publishing step.
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'perf/svp-native-pipeline') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [ndk-contract, ffmpeg-rpu-contract, hdrplus-spatial-gpu]
     # Let an expensive linked build finish even while a newer commit is
     # audited. GitHub keeps only the newest queued build in this group.
@@ -658,7 +669,7 @@ jobs:
     name: linked-arm32-aar
     # Only the repository-owned experiment or integration branch can spend time building the
     # whole native stack. No release credentials or publishing step.
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'perf/svp-native-pipeline') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [ndk-contract, ffmpeg-rpu-contract, hdrplus-spatial-gpu]
     # Let an expensive linked build finish even while a newer commit is
     # audited. GitHub keeps only the newest queued build in this group.
@@ -819,7 +830,7 @@ jobs:
     name: linked-x86-aar
     # Only the repository-owned experiment or integration branch can spend time building the
     # whole native stack. No release credentials or publishing step.
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'perf/svp-native-pipeline') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [ndk-contract, ffmpeg-rpu-contract, hdrplus-spatial-gpu]
     # Let an expensive linked build finish even while a newer commit is
     # audited. GitHub keeps only the newest queued build in this group.
@@ -1170,7 +1181,7 @@ jobs:
 
   renderer-release-gate:
     name: renderer-release-gate
-    if: always() && (github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository))
+    if: always() && (github.event_name == 'workflow_dispatch' || ((github.head_ref == 'experiment/vlc-vulkan-ahb-import' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'perf/svp-native-pipeline') && github.event.pull_request.head.repo.full_name == github.repository))
     needs: [ndk-contract, ffmpeg-rpu-contract, hdrplus-spatial-gpu, linked-arm64-aar, linked-arm32-aar, linked-x86_64-aar, linked-x86-aar, seek-audit-arm64-package, seek-audit-x86_64-package, seek-x86_64-integration]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
