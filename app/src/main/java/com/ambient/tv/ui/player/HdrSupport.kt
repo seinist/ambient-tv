@@ -7,7 +7,6 @@ import android.hardware.display.DisplayManager
 import android.view.Display
 import androidx.media3.common.C
 import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import androidx.core.content.getSystemService
 
 data class HdrOutputAssessment(
@@ -89,9 +88,7 @@ object HdrSupport {
     fun sourceStandard(codec: String?, dynamicRange: String?): HdrStandard? {
         val value = listOfNotNull(codec, dynamicRange).joinToString(" ").lowercase()
         return when {
-            value.contains("dolby vision") || value.contains("dolbyvision") ||
-                value.contains("dovi") || value.contains("dvhe") || value.contains("dvh1") ||
-                value.contains("dvav") || value.contains("dva1") || value.contains("dav1") -> HdrStandard.DOLBY_VISION
+            RendererCapabilityPolicy.isDolbyVision(codec, dynamicRange, null) -> HdrStandard.DOLBY_VISION
             value.contains("hdr10+") || value.contains("hdr10plus") -> HdrStandard.HDR10_PLUS
             value.contains("hlg") -> HdrStandard.HLG
             value.contains("hdr") -> HdrStandard.HDR10
