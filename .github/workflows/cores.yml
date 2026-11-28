@@ -494,7 +494,7 @@ jobs:
       needs.plan.outputs.publish == 'true' &&
       (needs.build.result == 'success' ||
        (needs.build.result == 'skipped' && (needs.plan.outputs.count == '0' ||
-        inputs.publish_experimental)))) &&
+        inputs.publish_experimental))) &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.publish && inputs.profile == 'baseline') ||
        ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && inputs.publish_experimental && !inputs.publish && (inputs.profile == 'optimized' || inputs.profile == 'optimized-a57' || (github.event_name == 'workflow_dispatch' && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))) && inputs.comparison == 'none') ||

@@ -45,7 +45,7 @@ static const void* ambient_sh2_source_view(SH2_struct* context,fetchfunc fetch,u
     reset = "void SH2InterpreterReset(UNUSED SH2_struct *context)\n{"
     if source.count(reset) != 1:
         raise ValueError("Yabause reset layout changed")
-    source = source.replace(reset, reset + "\n   ambient_sh2_note_bulk_write();")
+    source = source.replace(reset, reset + "\n   ambient_sh2_diagnostics_path = getenv(\"AMBIENT_JIT_DIAGNOSTICS\");\n   ambient_sh2_note_bulk_write();")
     path.write_text(source)
     shutil.copyfile(Path(__file__).parent / "native_core_candidates/sh2_arm64.h",
                     path.with_name("ambient_sh2_arm64.h"))

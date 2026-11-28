@@ -109,9 +109,10 @@ def validate(args):
                 raise ValueError("Missing rewind proof")
             # Preserve identity evidence without exporting local filenames,
             # serial numbers or arbitrary fixture metadata in a CI artifact.
-            fixture_identity=report.pop("fixture",{})
+            fixture_record=report.pop("fixture",{})
             report["fixture_sha256"]=hashlib.sha256(
-                json.dumps(fixture_identity,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+                json.dumps(fixture_record,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+            report["app_fixture_sha256"] = app_fixture_digest(fixture_record["files"], fixture_record["bios"], report["identity"], fixture_record["device_serial"])
             result["results"][core]={"status":"pass","profiles":profiles,
                 "state_validation": "verified" if config["verify_states"] and config["verify_rewind"] else "limited",
                 "state_validation_limitation":limitation,"comparison":report}
@@ -128,6 +129,13 @@ def validate(args):
                                                             for r in result["results"].values())
     (args.output/"summary.json").write_text(json.dumps(result,indent=2)+"\n")
     return 0 if result["complete"] else 1
+
+
+def app_fixture_digest(files, bios, identity, serial):
+    value = {"files":files,"bios":bios,"content_sha256":identity["content_sha256"],
+             "input_sha256":identity["input_sha256"],"settings_sha256":identity["settings_sha256"],
+             "device_serial":serial}
+    return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 
 def validate_app_process(args):
@@ -159,14 +167,27 @@ def validate_app_process(args):
             raise ValueError("Unsafe fixture directory")
         config = json.loads((directory/"fixture.json").read_text())
         paths = {}
-        for key in ("content","system","options"):
+        for key in ("content","system","input","options"):
             path = (directory/config[key]).resolve()
             if not path.is_relative_to(directory) or not path.exists():
                 raise ValueError("Unsafe app fixture path")
             paths[key] = str(path)
         renderer = config.get("renderer","auto")
+        def fixture_digest():
+            content, bios = Path(paths["content"]), Path(paths["system"])
+            rom = (content/config["rom"]).resolve()
+            if not rom.is_relative_to(content) or any(p.is_symlink() for folder in (content,bios) for p in folder.rglob("*")):
+                raise ValueError("Unsafe replay fixture")
+            def tree(folder):
+                return {str(p.relative_to(folder)):sha(p) for p in sorted(folder.rglob("*")) if p.is_file()}
+            identity = dict(content_sha256=sha(rom),input_sha256=sha(Path(paths["input"])),
+                            settings_sha256=sha(Path(paths["options"])))
+            return app_fixture_digest(tree(content),tree(bios),identity,serial)
+        expected_fixture = comparison["app_fixture_sha256"]
+        if fixture_digest() != expected_fixture:
+            raise ValueError("App fixture or device differs from paired benchmark")
         env = dict(os.environ, CORE_AUDIT_CONTENT=paths["content"], CORE_AUDIT_BIOS=paths["system"],
-                   CORE_AUDIT_OPTIONS=paths["options"])
+                   CORE_AUDIT_OPTIONS=paths["options"], CORE_AUDIT_INPUT=paths["input"])
         fingerprint = subprocess.check_output(["adb","-s",serial,"shell","getprop","ro.build.fingerprint"],text=True).strip()
         if fingerprint != comparison["identity"]["device_fingerprint"]:
             raise ValueError("App test device differs from measured device")
@@ -178,12 +199,12 @@ def validate_app_process(args):
         match = re.search(pattern,result.stdout)
         if not match or int(match[1]) != comparison["page_size"] or int(match[2]) < 10:
             raise ValueError("Missing or incompatible app-process proof")
-        if sha(binary)!=binary_sha or sha(app)!=apk_sha or sha(test)!=test_sha:
+        if fixture_digest()!=expected_fixture or sha(binary)!=binary_sha or sha(app)!=apk_sha or sha(test)!=test_sha:
             raise ValueError("App or candidate changed during test")
         app_evidence[core] = {"verified":True,"binary_sha256":binary_sha,
                               "page_size":int(match[1]),"renderer":renderer,"frames":int(match[2]),
                               "source_sha":summary["source_sha"],"apk_sha256":apk_sha,
-                              "test_apk_sha256":test_sha}
+                              "test_apk_sha256":test_sha,"fixture_sha256":expected_fixture}
         print(f"{core}: app-process state, rewind and rendered frame validation passed",flush=True)
     summary["app_process"] = app_evidence
     summary_path.write_text(json.dumps(summary,indent=2)+"\n")
@@ -221,6 +242,8 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
     app = summary.get("app_process", {}).get(core, {})
     if (app.get("verified") is not True or app.get("source_sha") != source_sha or
             app.get("binary_sha256") != binary or app.get("page_size") != comparison["page_size"] or
+            not re.fullmatch(r"[0-9a-f]{64}", app.get("fixture_sha256", "")) or
+            app.get("fixture_sha256") != comparison.get("app_fixture_sha256") or
             type(app.get("frames")) is not int or app["frames"] < 10 or
             not all(re.fullmatch(r"[0-9a-f]{64}", app.get(k, "")) for k in ("apk_sha256","test_apk_sha256"))):
         raise ValueError("Missing matching app-process validation")

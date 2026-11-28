@@ -11,14 +11,15 @@
 
 #include "sh2_regcache.h"
 /* Diagnostic lower-bound counts only for explicitly requested replay. */
+static const char* ambient_sh2_diagnostics_path;
+static uint64_t ambient_sh2_diagnostics_counts[6];
 static inline void ambient_sh2_note(unsigned index)
 {
     static const char* const names[]={"native_blocks","compiled_blocks","native_single",
         "interpreter_fallback","allocation_failure","cache_invalidation"};
-    static uint64_t counts[6];
-    const char* path=getenv("AMBIENT_JIT_DIAGNOSTICS");
+    const char* path=ambient_sh2_diagnostics_path;
     if(!path || !*path)return;
-    const uint64_t n=__atomic_add_fetch(&counts[index],1u,__ATOMIC_RELAXED);
+    const uint64_t n=__atomic_add_fetch(&ambient_sh2_diagnostics_counts[index],1u,__ATOMIC_RELAXED);
     if(!(n&(n-1))) {
         FILE* out=fopen(path,"a");
         if(out){fprintf(out,"%s %llu\n",names[index],(unsigned long long)n);fclose(out);}
@@ -360,7 +361,7 @@ static int ambient_sh2_single_emit(SH2_struct* sh, uint16_t op)
         const size_t raw=AMBIENT_SH2_SINGLE_COUNT*AMBIENT_SH2_SINGLE_STRIDE*sizeof(uint32_t);
         const size_t bytes=(raw+(size_t)granule-1)/(size_t)granule*(size_t)granule;
         uint32_t* mapped=mmap(NULL,bytes,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANONYMOUS,-1,0);
-        if(mapped==MAP_FAILED){page->failed=1;return 0;}
+        if(mapped==MAP_FAILED){ambient_sh2_note(4);page->failed=1;return 0;}
         for(unsigned i=0;i<AMBIENT_SH2_SINGLE_COUNT;++i) {
             uint32_t* code=mapped+i*AMBIENT_SH2_SINGLE_STRIDE;
             const unsigned n=ambient_sh2_emit_extended((op&0xff00u)|i,code+2,
@@ -372,7 +373,7 @@ static int ambient_sh2_single_emit(SH2_struct* sh, uint16_t op)
         }
         __builtin___clear_cache((char*)mapped,(char*)mapped+raw);
         if(mprotect(mapped,bytes,PROT_READ|PROT_EXEC)!=0) {
-            munmap(mapped,bytes);page->failed=1;return 0;
+            munmap(mapped,bytes);ambient_sh2_note(4);page->failed=1;return 0;
         }
         page->code=mapped;page->bytes=bytes;
     }
@@ -411,8 +412,10 @@ static void ambient_sh2_delay_native(SH2_struct* sh, u32 addr)
         sh->instruction=DataArrayReadWord(sh,addr);
     else
         sh->instruction=((fetchfunc*)sh->fetchlist)[(addr>>20)&255u](sh,addr);
-    if(!ambient_sh2_native_one(sh,sh->instruction))
-        ((opcodefunc*)sh->opcodes)[sh->instruction](sh); /* illegal opcode or W^X failure */
+    if(!ambient_sh2_native_one(sh,sh->instruction)) {
+        ambient_sh2_note(3);
+        ((opcodefunc*)sh->opcodes)[sh->instruction](sh);
+    } /* illegal opcode or W^X failure */
     sh->regs.PC-=2;
 }
 #define AMBIENT_SH2_SETS 128

@@ -123,18 +123,29 @@ internal class CoreDeviceAudit(
             } else if (renderer == "gles") {
                 check(LibretroDroid.getVulkanFrameStatus() and 1 == 0) { "Unexpected Vulkan renderer" }
             }
-            val bitmap = checkNotNull(view.captureRawFrame(maxWidth = 480)) { "No actual rendered frame" }
-            check(bitmap.width > 0 && bitmap.height > 0)
-            bitmap.recycle()
+            val frameHashes = mutableSetOf<Int>()
+            var visible = false
+            repeat(8) {
+                val bitmap = checkNotNull(view.captureRawFrame(maxWidth = 480)) { "No actual rendered frame" }
+                try {
+                    val pixels = IntArray(bitmap.width * bitmap.height)
+                    bitmap.getPixels(pixels, 0, bitmap.width, 0, 0, bitmap.width, bitmap.height)
+                    visible = visible || pixels.any { it and 0x00ffffff != 0 }
+                    frameHashes += pixels.contentHashCode()
+                } finally { bitmap.recycle() }
+                Thread.sleep(150)
+            }
+            check(visible && frameHashes.size > 1) { "Black or static output" }
             main { view.pauseEmulation() }
             val state = view.serializeState()
             check(state.isNotEmpty())
             check(view.unserializePersistedState(state))
+            check(view.serializeState().isNotEmpty()) { "Restored state is not serializable" }
             view.initRewindBuffer(120, 256L * 1024 * 1024)
             main { view.rewindEnabled = true; view.resumeEmulation() }
             await("production rewind history") { view.getRewindBufferHistoryFrames() >= 4 }
             main { view.pauseEmulation() }
-            check(view.previewRewind(4L) >= 0)
+            check(view.previewRewind(4L) > 0) { "Rewind did not move to a previous frame" }
             val before = frames.get()
             main { view.resumeEmulation() }
             await("frames after rewind branch") { frames.get() >= before + 5 }

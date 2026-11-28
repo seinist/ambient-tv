@@ -77,10 +77,52 @@ def validate_performance(report):
                 raise ValueError(f"{profile}: {metric} regressed {delta:.2f}% (limit {ceiling}%)")
         if stats["overruns"] > baseline["overruns"] + max(1, measured*0.01):
             raise ValueError(f"{profile}: excessive frame budget overruns")
-    return {"verified": True, "p50_pct":10, "p95_pct":10, "p99_pct":15, "overrun_fraction":0.01}
+        # Paired rounds must also satisfy a wider hard limit. A single
+        # severely regressed run must not disappear into the median.
+        paired = list(zip(report["profiles"]["baseline"]["runs"], result["runs"], strict=True))
+        if len(paired) < 3:
+            raise ValueError("Incomplete paired performance evidence")
+        for before, after in paired:
+            for metric, ceiling in (("p50_ms",25),("p95_ms",30),("p99_ms",40)):
+                if before[metric] <= 0 or not math.isfinite(after[metric]):
+                    raise ValueError("Invalid paired frame time")
+                if (after[metric]/before[metric]-1)*100 > ceiling:
+                    raise ValueError(f"{profile}: single-round {metric} regression")
+            if after["overruns"] > before["overruns"] + max(2, measured*0.03):
+                raise ValueError(f"{profile}: single-round frame budget regression")
+        # A noisy session is not a trusted measurement, even when median passes.
+        for metric in ("p50_ms","p95_ms","p99_ms"):
+            values = [after[metric]/before[metric] for before,after in paired]
+            middle = sorted(values)[len(values)//2]
+            if middle <= 0 or (max(values)-min(values))/middle > 0.35:
+                raise UnstablePerformance(f"{profile}: unstable paired {metric} ratios")
+    return {"verified": True, "p50_pct":10, "p95_pct":10, "p99_pct":15, "overrun_fraction":0.01,
+            "single_round_pct":[25,30,40],"max_relative_spread":0.35}
+
+
+class UnstablePerformance(ValueError):
+    pass
 
 
 def matrix(args):
+    # Retry a noisy session once in a fresh directory, never overwrite evidence.
+    out = args.output.resolve()
+    if out.exists():
+        raise ValueError('Measurement output already exists')
+    try:
+        return matrix_once(args)
+    except UnstablePerformance:
+        if not out.is_dir():
+            raise
+        retry = out.with_name(out.name + '-unstable-first')
+        if retry.exists():
+            raise
+        out.rename(retry)
+        time.sleep(max(args.cooldown,30))
+        return matrix_once(args)
+
+
+def matrix_once(args):
     config=json.loads(args.fixture.read_text())
     root=args.fixture.resolve().parent
     def resolve(value):

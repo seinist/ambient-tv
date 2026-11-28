@@ -15,10 +15,15 @@ class BenchmarkTests(unittest.TestCase):
 
     def test_performance_acceptance_rejects_regressions(self):
         from benchmark_core_matrix import validate_performance
-        base = dict(overruns=0)
+        base = dict(overruns=0,p50_ms=10,p95_ms=10,p99_ms=10)
         stats = dict(overruns=1,p50_ms_delta_pct=0,p95_ms_delta_pct=2,p99_ms_delta_pct=5)
-        report = dict(measured_frames=100,profiles={'baseline':{'median':base},'optimized':{'median':stats}})
+        report = dict(measured_frames=100,profiles={'baseline':{'median':base,'runs':[dict(base) for _ in range(3)]},
+                      'optimized':{'median':stats,'runs':[dict(base,overruns=1) for _ in range(3)]}})
         self.assertTrue(validate_performance(report)['verified'])
+        report['profiles']['optimized']['runs'][0]['p99_ms']=20
+        with self.assertRaisesRegex(ValueError,'single-round'):
+            validate_performance(report)
+        report['profiles']['optimized']['runs'][0]['p99_ms']=10
         stats['p95_ms_delta_pct']=11
         with self.assertRaises(ValueError):
             validate_performance(report)
