@@ -1675,13 +1675,19 @@ class PlayerViewModel @Inject constructor(
                 recoveryRequests.finish(ticket)
                 recoveryTicket = null
                 recoveryJob = null
-                if (_uiState.value !== current) return@launch
-                when {
-                    access?.allowed == true -> switchToVlcOrError(message)
-                    access?.authRequired == true -> _uiState.value = PlayerUiState.Error(accessFailureMessage(access))
-                    !sourceAvailability.hasNetwork() || sourceAvailability.mediaState(current.sourceRatingKey) ==
-                        com.ambient.tv.data.browse.SourceHealth.OFFLINE -> handleServerUnreachable(message)
-                    else -> switchToVlcOrError(message)
+                val latest = _uiState.value as? PlayerUiState.Ready ?: return@launch
+                if (latest.playerStreamUrl != current.playerStreamUrl ||
+                    latest.playbackBackendKey != current.playbackBackendKey ||
+                    latest.sourceRatingKey != current.sourceRatingKey ||
+                    latest.sourceMediaIndex != current.sourceMediaIndex) return@launch
+                when (nativeFailureRecovery(access?.allowed == true, access?.authRequired == true,
+                    sourceAvailability.hasNetwork(), sourceAvailability.mediaState(current.sourceRatingKey) ==
+                        com.ambient.tv.data.browse.SourceHealth.OFFLINE)) {
+                    NativeFailureRecovery.AUTH_REQUIRED -> if (access != null) {
+                        _uiState.value = PlayerUiState.Error(accessFailureMessage(access))
+                    }
+                    NativeFailureRecovery.SERVER_OFFLINE -> handleServerUnreachable(message)
+                    NativeFailureRecovery.STREAM_FAILURE -> switchToVlcOrError(message)
                 }
             } finally {
                 recoveryRequests.finish(ticket)
