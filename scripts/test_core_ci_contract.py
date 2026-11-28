@@ -48,6 +48,8 @@ class CoreCIContract(unittest.TestCase):
         self.assertIn('expected_report=$(jq -r', single)
         self.assertIn("JIT releases reuse the exact device-tested candidate", single)
         self.assertIn("core_verified_candidates.py", single)
+        self.assertIn("core_channel_index.py publish", single)
+        self.assertIn("Optimized publication requires a complete channel snapshot", single)
         self.assertIn("catalog_run_id:$catalog", device)
         self.assertIn("source_sha:$sha,jit_run_id:$jit,device_run_id:$run", device)
         self.assertIn("group: trusted-core-device-validation", pgo)

@@ -135,6 +135,8 @@ class GameCoreChannel @Inject constructor() {
     private var cachedReleases = emptyList<Release>()
     private var cachedAt = 0L
     private val verified = mutableMapOf<String, VerifiedRelease>()
+    private data class CachedIndex(val checkedAt: Long, val manifest: GameCoreManifest?)
+    private val channelIndices = mutableMapOf<String, CachedIndex>()
 
     /** False in builds without the public key: the channel then never answers. */
     val available: Boolean get() = BuildConfig.CORES_PUBLIC_KEY.isNotBlank()
@@ -145,6 +147,23 @@ class GameCoreChannel @Inject constructor() {
     suspend fun build(core: GameCore, abi: String, source: GameCoreSource = GameCoreSource.AMBIENT): Download? = lock.withLock {
         if (!available) return@withLock null
         withContext(Dispatchers.IO) {
+            val profile = source.experimentalProfile ?: "baseline"
+            if (profile in indexedProfiles) {
+                val now = System.currentTimeMillis()
+                val cached = channelIndices[profile]?.takeIf { now - it.checkedAt in 0L until CACHE_MS }
+                    ?: CachedIndex(now, fetchSignedIndex(profile)).also { channelIndices[profile] = it }
+                cached.manifest?.let { manifest ->
+                    val build = manifest.cores.singleOrNull { it.core == core.id && it.abi == abi }
+                        ?: return@withContext null
+                    val expected = "$abi--${core.id}_libretro_android.so.zip"
+                    if (build.asset != expected || !build.sha256.matches(Regex("[0-9a-fA-F]{64}")) || build.size <= 0)
+                        throw GameCoreSignatureException("invalid indexed core manifest entry")
+                    return@withContext Download(build,
+                        "https://github.com/${BuildConfig.CORES_REPO}/releases/download/${manifest.tag}/${build.asset}", manifest.tag)
+                }
+                // No index on older repositories/channels: use the legacy signed
+                // history path. Integrity/network failures never trigger fallback.
+            }
             if (cachedAt == 0L || System.currentTimeMillis() - cachedAt !in 0L until CACHE_MS) {
                 // Request larger pages when possible; restart with smaller pages if
                 // release assets make a response exceed the strict metadata budget.
@@ -158,7 +177,6 @@ class GameCoreChannel @Inject constructor() {
                 cachedAt = System.currentTimeMillis()
                 verified.clear()
             }
-            val profile = source.experimentalProfile ?: "baseline"
             val candidates = cachedReleases.filter { !it.draft && matchesChannel(it.tag, it.prerelease, profile) }
                 .sortedByDescending { it.published.orEmpty() }
             for (release in candidates) {
@@ -193,6 +211,32 @@ class GameCoreChannel @Inject constructor() {
         }
     }
 
+    @Serializable private data class IndexEnvelope(val manifest: String, val signature: String)
+
+    private fun fetchSignedIndex(profile: String): GameCoreManifest? {
+        require(profile in indexedProfiles)
+        val raw = try {
+            get("https://raw.githubusercontent.com/${BuildConfig.CORES_REPO}/refs/heads/core-index-$profile/index.json", optional = true)
+        } catch (_: IndexNotFoundException) {
+            return null
+        }
+        try {
+            val envelope = json.decodeFromString(IndexEnvelope.serializer(), raw.decodeToString())
+            val bytes = java.util.Base64.getDecoder().decode(envelope.manifest)
+            val signature = java.util.Base64.getDecoder().decode(envelope.signature)
+            if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY))
+                throw GameCoreSignatureException("channel index signature invalid")
+            val manifest = json.decodeFromString(GameCoreManifest.serializer(), bytes.decodeToString())
+            if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
+                throw GameCoreSignatureException("channel index identity mismatch")
+            return manifest
+        } catch (error: kotlinx.serialization.SerializationException) {
+            throw GameCoreSignatureException("invalid signed channel index")
+        } catch (error: IllegalArgumentException) {
+            throw GameCoreSignatureException("invalid channel index encoding")
+        }
+    }
+
     private fun fetchReleaseHistory(pageSize: Int): List<Release> {
         val releases = mutableListOf<Release>()
         for (page in 1..100) {
@@ -207,9 +251,14 @@ class GameCoreChannel @Inject constructor() {
     private class MetadataLimitException : IOException("Core channel metadata exceeds limit")
 
     /** Release-list and signature files are untrusted until the manifest signature is verified. */
-    private fun get(url: String): ByteArray {
-        val request = Request.Builder().url(url).header("Accept", "application/octet-stream, application/json").build()
+    private class IndexNotFoundException : IOException("Core channel index not found")
+
+    private fun get(url: String, optional: Boolean = false): ByteArray {
+        val builder = Request.Builder().url(url).header("Accept", "application/octet-stream, application/json")
+        if (optional) builder.header("Cache-Control", "no-cache")
+        val request = builder.build()
         http.newCall(request).execute().use { response ->
+            if (optional && response.code == 404) throw IndexNotFoundException()
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
             val body = response.body
             if (body.contentLength() > MAX_METADATA_BYTES)
@@ -242,6 +291,11 @@ class GameCoreChannel @Inject constructor() {
     )
 
     companion object {
+        internal val indexedProfiles = setOf("baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit")
+        internal fun validIndexedTag(tag: String, profile: String): Boolean =
+            profile in indexedProfiles && tag.matches(Regex("[a-z0-9-]{1,160}")) &&
+                matchesChannel(tag, profile != "baseline", profile)
+
         internal fun matchesChannel(tag: String, prerelease: Boolean, profile: String): Boolean =
             if (profile == "baseline") !prerelease && tag.startsWith("cores-")
             else prerelease && tag.startsWith("core-experiments-$profile--")

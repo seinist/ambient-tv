@@ -9,6 +9,13 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class GameExtrasTest {
+    @org.junit.Test fun signedIndexOnlyUsesSafeChannelTags() {
+        org.junit.Assert.assertTrue(GameCoreChannel.validIndexedTag("cores-20261128-123-1", "baseline"))
+        org.junit.Assert.assertTrue(GameCoreChannel.validIndexedTag("core-experiments-optimized--20261128-123-1", "optimized"))
+        org.junit.Assert.assertFalse(GameCoreChannel.validIndexedTag("cores-20261128-123-1", "optimized"))
+        org.junit.Assert.assertFalse(GameCoreChannel.validIndexedTag("cores-../../evil", "baseline"))
+        org.junit.Assert.assertFalse(GameCoreChannel.validIndexedTag("core-experiments-o3--123", "o3"))
+    }
     @get:Rule val folder = TemporaryFolder()
 
     @Test fun retroAchievementsConsolesFollowTheExtension() {

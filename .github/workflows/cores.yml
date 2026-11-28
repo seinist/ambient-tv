@@ -143,6 +143,9 @@ jobs:
                  ( "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ) ) ) && "$COMPARISON" == none ]] ||
               { echo "::error::Experimental publishing requires main, a permitted profile, and no production publish/comparison"; exit 1; }
           fi
+          if [[ "$PUBLISH_EXPERIMENTAL" == true && ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ]]; then
+            [[ -z "$ONLY" && -z "$ABIS" ]] || { echo "::error::Optimized publication requires a complete channel snapshot"; exit 1; }
+          fi
           if [[ "$GITHUB_EVENT_NAME" == push && "$PROFILE" != baseline && "$PUBLISH_EXPERIMENTAL" != true ]]; then
             echo "::error::Automatic non-baseline builds require explicit experimental channel"
             exit 1
@@ -711,6 +714,9 @@ jobs:
             if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" > "$RUNNER_TEMP/published-core-release.json" &&
                jq -e --arg tag "$tag" --argjson pre "$EXPERIMENT" '.tag_name == $tag and .draft == false and .prerelease == $pre' "$RUNNER_TEMP/published-core-release.json" >/dev/null &&
                jq -r '.assets[].name' "$RUNNER_TEMP/published-core-release.json" | LC_ALL=C sort | cmp - "$RUNNER_TEMP/expected-assets"; then
+              # A single atomic Git ref update publishes a signed, compact channel
+              # index only after the actual downloadable release is visible.
+              python3 scripts/core_channel_index.py publish --profile "$PROFILE" --release release
               exit 0
             fi
             sleep 3

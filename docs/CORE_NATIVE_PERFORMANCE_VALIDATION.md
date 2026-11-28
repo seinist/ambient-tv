@@ -444,3 +444,25 @@ executes each exact candidate previously measured by the shell runner. The
 signed evidence binds the APK digests, candidate SHA-256, source commit and
 actual page size. The runner must have the complete Android build toolchain
 and a suitable attached 16 KiB ARM64 device.
+
+### Optimized promotion and compact channel index
+
+On main pushes only baseline is automatically published. For optimized and
+optimized-a57, first dispatch the full catalog artifact workflow and the trusted
+device validation workflow on the same main SHA for each relevant ABI, then
+dispatch the desired complete optimized release. New binaries are copied
+verbatim from the validated catalog run; unchanged entries retain their signed
+device proof hash. Explicit unsupported save-state/rewind limitations remain
+visible in the proof. A failed gate does not silently substitute another build.
+
+Source packages use deterministic archive metadata and SHA-256-addressed asset
+names. Reused entries retain a signed source_tag pointing to the release that
+actually stores the corresponding source archive; do not delete referenced
+source releases/assets. GitHub's asset digest is checked when available, with
+temporary local hash verification for older assets. The release manifest is
+also published as an atomic signed envelope on core-index-<profile>. Older apps
+still use release history. New apps query the index directly, falling back only
+on an absent index (HTTP 404), not on invalid signatures or network failures.
+If index promotion fails after the release became visible, repair using the
+signed release's manifest and signature with core_channel_index.py publish
+before treating publication as complete.
