@@ -260,6 +260,12 @@ android {
             // Gradle dependency resolution. GitHub runners may be rate-limited by repo1.
             // Keep developer machines on Robolectric defaults; CI opts into a mirror.
             all {
+                // A long-lived test worker retains Robolectric sandboxes and
+                // shader transformations. Bound its lifetime and give the
+                // actual test JVM (not just the Gradle daemon) sufficient heap.
+                it.maxHeapSize = "1536m"
+                it.forkEvery = 100L
+                it.maxParallelForks = 1
                 providers.environmentVariable("ROBOLECTRIC_MAVEN_MIRROR").orNull
                     ?.takeIf(String::isNotBlank)?.let { mirror ->
                         it.systemProperty("robolectric.dependency.repo.url", mirror)
