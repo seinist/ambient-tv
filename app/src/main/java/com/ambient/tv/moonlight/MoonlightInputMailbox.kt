@@ -4,11 +4,12 @@ package com.ambient.tv.moonlight
 internal class MoonlightInputMailbox(private val capacity: Int = 256) {
     enum class Offer { START, QUEUED, OVERFLOW, CLOSED }
     private class Relative(val kind: String, var x: Int, var y: Int, val limit: Int,
-                                val dispatch: (Int, Int) -> Unit)
+                                val oldestAt: Long, var latestAt: Long,
+                                val dispatch: (Int, Int, Long, Long) -> Unit)
     private class Pending(val key: Any?, var action: ((Long) -> Unit)? = null, val relative: Relative? = null, val queuedAt: Long = 0L) : () -> Unit {
         override fun invoke() {
             val callback = action
-            if (callback != null) callback(queuedAt) else relative?.let { it.dispatch(it.x, it.y) }
+            if (callback != null) callback(queuedAt) else relative?.let { it.dispatch(it.x, it.y, it.oldestAt, it.latestAt) }
         }
     }
     private val queue = ArrayDeque<Pending>()
@@ -31,8 +32,12 @@ internal class MoonlightInputMailbox(private val capacity: Int = 256) {
      * same direction may merge, and never across button edges, absolute position or scroll.
      * If the sum would exceed the native packet range, keep both reports in FIFO order.
      */
-    @Synchronized fun offerRelative(kind: String, x: Int, y: Int, limit: Int,
-                                   dispatch: (Int, Int) -> Unit): Offer {
+    fun offerRelative(kind: String, x: Int, y: Int, limit: Int,
+                      dispatch: (Int, Int) -> Unit): Offer =
+        offerRelativeTimed(kind, x, y, limit, System.nanoTime()) { dx, dy, _, _ -> dispatch(dx, dy) }
+
+    @Synchronized fun offerRelativeTimed(kind: String, x: Int, y: Int, limit: Int, queuedAt: Long,
+                                         dispatch: (Int, Int, Long, Long) -> Unit): Offer {
         if (closed) return Offer.CLOSED
         require(limit in 1..32767 && x in -limit..limit && y in -limit..limit)
         if (x == 0 && y == 0) return Offer.QUEUED
@@ -46,10 +51,11 @@ internal class MoonlightInputMailbox(private val capacity: Int = 256) {
                 // Still owned by the queue; preserve the oldest dispatch timestamp.
                 old.x = sumX
                 old.y = sumY
+                old.latestAt = queuedAt
                 return Offer.QUEUED
             }
         }
-        return append(Pending(null, relative = Relative(kind, x, y, limit, dispatch)))
+        return append(Pending(null, relative = Relative(kind, x, y, limit, queuedAt, queuedAt, dispatch)))
     }
 
     private fun append(pending: Pending): Offer {

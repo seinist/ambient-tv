@@ -415,14 +415,17 @@ class MoonlightMediaCodecRenderer(
     internal fun metrics(): MoonlightVideoMetrics {
         val timing = presentationSample
         val color = outputColor.get()
+        val signal = hdrSignal
+        val transition = color.pending || (signal != null && signal != color.hdr)
         return MoonlightVideoMetrics(
         currentMime, decoderName, decodedWidth, decodedHeight, decodedFps, color.hdr,
         received.get(), missing.get(), rendered.get(), dropped.get(), decodeMicros.get(),
         hostTenthsMs.get(), hostSamples.get(), presented.get(),
         assemblyLatency.p95Ms(), releaseLatency.p95Ms(), presentationLatency.p95Ms(),
         timing.delayUs.takeIf { timing.sampledAt != 0L }?.div(1000.0), timing.sampledAt,
-        color.standard, color.transfer, color.range, color.hdrStaticBytes,
-        hdrSignal, negotiatedHdr10, color.pending, color.generation,
+        color.standard.takeUnless { transition }, color.transfer.takeUnless { transition },
+        color.range.takeUnless { transition }, color.hdrStaticBytes.takeUnless { transition },
+        signal, negotiatedHdr10, transition, color.generation,
         assemblyLatency.snapshot(), releaseLatency.snapshot(), presentationLatency.snapshot(),
         )
     }

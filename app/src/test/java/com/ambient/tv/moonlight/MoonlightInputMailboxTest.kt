@@ -33,6 +33,17 @@ class MoonlightInputMailboxTest {
         assertEquals(listOf("6,8", "-2,0", "click", "100,0", "32767,0", "scroll:5"), seen)
     }
 
+    @Test fun relativeMergeMeasuresOldestAndLatestSeparately() {
+        val mailbox = MoonlightInputMailbox()
+        var sample = emptyList<Long>()
+        mailbox.offerRelativeTimed("mouse", 1, 0, 100, 10L) { x, _, oldest, latest ->
+            sample = listOf(x.toLong(), oldest, latest)
+        }
+        mailbox.offerRelativeTimed("mouse", 2, 0, 100, 30L) { _, _, _, _ -> error("already merged") }
+        mailbox.take()!!.invoke()
+        assertEquals(listOf(3L, 10L, 30L), sample)
+    }
+
     @Test fun overflowClosesInsteadOfSilentlyDroppingRelease() {
         val mailbox = MoonlightInputMailbox(1)
         mailbox.offer(null) {}

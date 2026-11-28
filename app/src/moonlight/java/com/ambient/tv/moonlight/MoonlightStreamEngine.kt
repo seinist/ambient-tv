@@ -376,15 +376,17 @@ class MoonlightStreamEngine @Inject constructor(
                                 operation: (NvConnection, Int, Int) -> Unit) {
         val session = synchronized(lock) { active?.takeIf { it.owner === owner && !it.cancelled } } ?: return
         val offeredAt = System.nanoTime()
-        val offer = session.inputMailbox.offerRelative(kind, dx.coerceIn(-limit, limit),
-            dy.coerceIn(-limit, limit), limit) { x, y ->
+        val offer = session.inputMailbox.offerRelativeTimed(kind, dx.coerceIn(-limit, limit),
+            dy.coerceIn(-limit, limit), limit, offeredAt) { x, y, oldestAt, latestAt ->
             synchronized(inputGate) {
                 val conn = synchronized(lock) {
                     active?.takeIf { it === session && it.started && !it.cancelled }?.connection
                 }
                 if (conn != null) {
-                    session.inputLatency.recordUs((System.nanoTime() - offeredAt) / 1000L)
-                    operation(conn, x, y)
+                    val started = System.nanoTime()
+                    session.inputLatency.recordUs((started - oldestAt) / 1000L)
+                    session.inputLatestLatency.recordUs((started - latestAt) / 1000L)
+                    try { operation(conn, x, y) } finally { session.inputOperationLatency.recordUs((System.nanoTime() - started) / 1000L) }
                 }
             }
         }
