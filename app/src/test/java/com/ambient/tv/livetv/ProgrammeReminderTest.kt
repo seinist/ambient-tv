@@ -11,7 +11,8 @@ import android.content.Context
 import kotlinx.serialization.json.Json
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [28], application = android.app.Application::class)
+// Test on the minimum supported Android version; older SDKs cannot parse the app manifest.
+@Config(sdk = [29], application = android.app.Application::class)
 class ProgrammeReminderTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val now get() = System.currentTimeMillis() / 1000
