@@ -655,7 +655,9 @@ object CompanionGamepadSession {
             if (packet.pointer == null) previousPointer.remove(port)
             else previousPointer[port] = packet.pointer
         }
-        if (packet.motion != previousMotion[port]) {
+        // GameStream requests sampled motion; repeat unchanged values so a late host request
+        // can receive the current state. Libretro retains the existing deduplication.
+        if (packet.motion != previousMotion[port] || game.info.systemId == "moonlight" && packet.motion != null) {
             game.onMotion(port, packet.motion)
             if (packet.motion == null) previousMotion.remove(port)
             else previousMotion[port] = packet.motion

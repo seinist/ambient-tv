@@ -90,6 +90,9 @@ class MoonlightStreamEngine @Inject constructor(
     private val motionRequests = mutableMapOf<Pair<Int, Byte>, Pair<Int, Long>>()
     private var localMotionEnabled = false
     private var localMotionEpoch = 0L
+    private val pendingMotion = mutableMapOf<Pair<Int, Byte>, MotionReport>()
+    private val motionTimers = mutableMapOf<Pair<Int, Byte>, Any>()
+    private data class MotionReport(val x: Float, val y: Float, val z: Float, val localEpoch: Long?)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val revision = AtomicLong(0)
     private val mutable = MutableStateFlow(MoonlightStreamStatus())
@@ -284,6 +287,12 @@ class MoonlightStreamEngine @Inject constructor(
                     val mask = synchronized(lock) { desiredControllerMask() }.toShort()
                     for (port in 0..3) if (mask.toInt() and (1 shl port) != 0)
                         runCatching { connection.sendControllerInput(port.toShort(), mask, 0, 0, 0, 0, 0, 0, 0) }
+                    // The mailbox is closed: neutralize motion directly before stopping native transport.
+                    val gyros = synchronized(lock) { (localCaps.keys + remoteCaps.keys).filter { port ->
+                        localCaps[port]?.gyroscope == true || remoteCaps[port]?.gyroscope == true
+                    } }
+                    gyros.forEach { port -> runCatching { connection.sendControllerMotionEvent(port.toByte(),
+                        MoonBridge.LI_MOTION_TYPE_GYRO, 0f, 0f, 0f) } }
                     heldKeyboard.keys.forEach { key ->
                         runCatching { connection.sendKeyboardInput(key, KeyboardPacket.KEY_UP, 0, 0) }
                     }
@@ -297,7 +306,7 @@ class MoonlightStreamEngine @Inject constructor(
                 }
                 heldKeyboard.clear()
                 inputOwnership.clear()
-                synchronized(lock) { motionRequests.clear(); localMotionEnabled = false; localMotionEpoch++ }
+                synchronized(lock) { motionRequests.clear(); pendingMotion.clear(); motionTimers.clear(); localMotionEnabled = false; localMotionEpoch++ }
             }
             var stopped = false
             repeat(3) {
@@ -434,14 +443,20 @@ class MoonlightStreamEngine @Inject constructor(
     ) {
         enqueueInput(owner, MoonlightPadUpdateKey(false, port.toInt(), mask.toInt(), buttons, lt, rt, lx, ly, rx, ry, capabilities)) {
             if (port.toInt() !in 0..3) return@enqueueInput
+            val removed = synchronized(lock) {
+                (0..3).filter { p ->
+                    p !in remoteControllerPorts && localControllerMask and (1 shl p) != 0 &&
+                        (mask.toInt() and (1 shl p) == 0 ||
+                            p == port.toInt() && localCaps[p]?.assignmentId != capabilities.assignmentId)
+                }
+            }
+            removed.forEach { resetMotionPort(owner, it) }
             val frame = padFrame(owner) {
                 localControllerMask = mask.toInt() and 0xF
+                localCaps.keys.retainAll((0..3).filter { localControllerMask and (1 shl it) != 0 }.toSet())
                 if (localControllerMask and (1 shl port.toInt()) != 0) {
                     if (localCaps.put(port.toInt(), capabilities) != capabilities)
                         active?.let { it.advertisedControllerMask = it.advertisedControllerMask and (1 shl port.toInt()).inv() }
-                } else {
-                    localCaps.remove(port.toInt())
-                    motionRequests.keys.removeAll { it.first == port.toInt() && port.toInt() !in remoteControllerPorts }
                 }
             }
             sendArrivals(frame)
@@ -459,6 +474,8 @@ class MoonlightStreamEngine @Inject constructor(
     fun setRemotePortActive(owner: Any, port: Int, enabled: Boolean) {
         enqueueInput(owner) {
             if (port !in 0..3) return@enqueueInput
+            val changed = synchronized(lock) { (port in remoteControllerPorts) != enabled }
+            if (changed) resetMotionPort(owner, port)
             val frame = padFrame(owner) {
                 if (enabled) {
                     remoteControllerPorts.add(port)
@@ -467,6 +484,8 @@ class MoonlightStreamEngine @Inject constructor(
                     remoteControllerPorts.remove(port)
                     remoteCaps.remove(port)
                     motionRequests.keys.removeAll { it.first == port }
+                    pendingMotion.keys.removeAll { it.first == port }
+                    motionTimers.keys.removeAll { it.first == port }
                 }
             }
             sendArrivals(frame)
@@ -495,10 +514,16 @@ class MoonlightStreamEngine @Inject constructor(
     fun setRemoteMotionCapabilities(owner: Any, port: Int, mask: Int) {
         enqueueInput(owner) {
             if (port !in remoteReservedPorts(owner)) return@enqueueInput
+            val previous = synchronized(lock) { remoteCaps[port] }
+            if (previous?.gyroscope == true && mask and 2 == 0) neutralMotion(owner, port, MoonBridge.LI_MOTION_TYPE_GYRO)
+            if (previous?.accelerometer == true && mask and 1 == 0) synchronized(lock) {
+                val key = port to MoonBridge.LI_MOTION_TYPE_ACCEL
+                pendingMotion.remove(key); motionTimers.remove(key); motionRequests.remove(key)
+            }
             val frame = padFrame(owner) {
                 val old = remoteCaps[port] ?: MoonlightPadCapabilities()
-                val next = old.copy(accelerometer = old.accelerometer || mask and 1 != 0,
-                    gyroscope = old.gyroscope || mask and 2 != 0)
+                val next = old.copy(accelerometer = mask and 1 != 0,
+                    gyroscope = mask and 2 != 0)
                 if (old != next) {
                     remoteCaps[port] = next
                     active?.let { it.advertisedControllerMask = it.advertisedControllerMask and (1 shl port).inv() }
@@ -614,19 +639,14 @@ class MoonlightStreamEngine @Inject constructor(
     private fun clearGyroscope(owner: Any, port: Int, remote: Boolean) {
         if (port !in 0..3) return
         enqueueInput(owner) {
-            val conn = synchronized(lock) {
-                val session = active?.takeIf { it.owner === owner && it.started && !it.cancelled }
-                    ?: return@synchronized null
-                if ((port in remoteControllerPorts) != remote ||
-                    !remote && localControllerMask and (1 shl port) == 0) return@synchronized null
-                val key = port to MoonBridge.LI_MOTION_TYPE_GYRO
-                val request = motionRequests[key] ?: return@synchronized null
-                if (request.first <= 0) return@synchronized null
-                motionRequests[key] = request.first to 0L
-                session.connection
+            val matches = synchronized(lock) { (port in remoteControllerPorts) == remote }
+            if (matches) {
+                neutralMotion(owner, port, MoonBridge.LI_MOTION_TYPE_GYRO)
+                synchronized(lock) {
+                    val key = port to MoonBridge.LI_MOTION_TYPE_ACCEL
+                    pendingMotion.remove(key); motionTimers.remove(key)
+                }
             }
-            runCatching { conn?.sendControllerMotionEvent(port.toByte(), MoonBridge.LI_MOTION_TYPE_GYRO,
-                0f, 0f, 0f) }
         }
     }
 
@@ -650,30 +670,99 @@ class MoonlightStreamEngine @Inject constructor(
     fun sendMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float) =
         sendMotionReport(owner, port, type, x, y, z, null)
 
+    /** Called only by the ordered input worker. No JNI call under the session lock. */
+    private fun neutralMotion(owner: Any, port: Int, type: Byte) {
+        val conn = synchronized(lock) {
+            val key = port to type
+            pendingMotion.remove(key); motionTimers.remove(key)
+            val request = motionRequests[key]
+            if (request != null) motionRequests[key] = request.first to 0L
+            val caps = if (port in remoteControllerPorts) remoteCaps[port] else localCaps[port]
+            if (type == MoonBridge.LI_MOTION_TYPE_GYRO && caps?.gyroscope == true)
+                active?.takeIf { it.owner === owner && it.started && !it.cancelled }?.connection
+            else null
+        }
+        runCatching { conn?.sendControllerMotionEvent(port.toByte(), type, 0f, 0f, 0f) }
+    }
+
+    private fun resetMotionPort(owner: Any, port: Int) {
+        neutralMotion(owner, port, MoonBridge.LI_MOTION_TYPE_GYRO)
+        synchronized(lock) {
+            motionRequests.keys.removeAll { it.first == port }
+            pendingMotion.keys.removeAll { it.first == port }
+            motionTimers.keys.removeAll { it.first == port }
+            active?.let { it.advertisedControllerMask = it.advertisedControllerMask and (1 shl port).inv() }
+        }
+    }
+
+    private fun motionAllowed(owner: Any, key: Pair<Int, Byte>, sample: MotionReport): Boolean {
+        val (port, type) = key
+        val caps = if (sample.localEpoch == null) remoteCaps[port] else localCaps[port]
+        val present = if (sample.localEpoch == null) port in remoteControllerPorts
+            else localMotionEnabled && localMotionEpoch == sample.localEpoch && port !in remoteControllerPorts &&
+                localControllerMask and (1 shl port) != 0
+        return active?.let { it.owner === owner && !it.cancelled } == true && present &&
+            (if (type == MoonBridge.LI_MOTION_TYPE_GYRO) caps?.gyroscope == true else caps?.accelerometer == true)
+    }
+
     private fun sendMotionReport(owner: Any, port: Int, type: Byte,
                                  x: Float, y: Float, z: Float, localEpoch: Long?) {
         if (port !in 0..3 || !x.isFinite() || !y.isFinite() || !z.isFinite() ||
             type !in setOf(MoonBridge.LI_MOTION_TYPE_ACCEL, MoonBridge.LI_MOTION_TYPE_GYRO)) return
+        val key = port to type
+        val sample = MotionReport(x, y, z, localEpoch)
         enqueueInput(owner, Triple("motion", port, type)) {
-            val conn = synchronized(lock) {
-                val session = active?.takeIf { it.owner === owner && it.started && !it.cancelled }
-                    ?: return@synchronized null
-                if (localEpoch == null) {
-                    if (port !in remoteControllerPorts) return@synchronized null
-                } else if (localMotionEpoch != localEpoch || localMotionRate(owner, port, type) == 0)
-                    return@synchronized null
-                val request = motionRequests[port to type] ?: return@synchronized null
-                val now = System.nanoTime()
-                if (request.first <= 0 || request.second != 0L &&
-                    now - request.second < 1_000_000_000L / request.first) return@synchronized null
-                motionRequests[port to type] = request.first to now
-                session.connection
-            }
-            // GameStream uses m/s² and degrees/s, not libretro's g and radians/s.
-            val limit = if (type == MoonBridge.LI_MOTION_TYPE_ACCEL) 200f else 8000f
-            runCatching { conn?.sendControllerMotionEvent(port.toByte(), type,
-                x.coerceIn(-limit, limit), y.coerceIn(-limit, limit), z.coerceIn(-limit, limit)) }
+            val session = synchronized(lock) {
+                if (!motionAllowed(owner, key, sample)) return@synchronized null
+                pendingMotion[key] = sample
+                active
+            } ?: return@enqueueInput
+            flushMotion(session, key)
         }
+    }
+
+    /** At most one deferred flush and one latest sample per controller/sensor. A rate-limited
+     * final zero is retained, even if the Companion never repeats that sample. */
+    private fun flushMotion(session: Active, key: Pair<Int, Byte>) {
+        val dispatch = synchronized(lock) {
+            if (!isOwned(session)) return
+            val sample = pendingMotion[key] ?: return
+            if (!motionAllowed(session.owner, key, sample)) {
+                pendingMotion.remove(key); motionTimers.remove(key); return
+            }
+            val request = motionRequests[key] ?: return
+            if (!session.started || request.first <= 0) return
+            val now = System.nanoTime()
+            val wait = if (request.second == 0L) 0L else
+                1_000_000_000L / request.first - (now - request.second)
+            if (wait > 0) {
+                if (key !in motionTimers) {
+                    val token = Any()
+                    motionTimers[key] = token
+                    scope.launch(Dispatchers.IO) {
+                        kotlinx.coroutines.delay((wait + 999_999L) / 1_000_000L)
+                        if (!isOwned(session)) return@launch
+                        enqueueInput(session.owner) {
+                            val current = synchronized(lock) {
+                                if (motionTimers[key] !== token || !isOwned(session)) false
+                                else { motionTimers.remove(key); true }
+                            }
+                            if (current) flushMotion(session, key)
+                        }
+                    }
+                }
+                return
+            }
+            motionTimers.remove(key)
+            pendingMotion.remove(key)
+            motionRequests[key] = request.first to now
+            session.connection to sample
+        }
+        val (conn, sample) = dispatch
+        val (port, type) = key
+        val limit = if (type == MoonBridge.LI_MOTION_TYPE_ACCEL) 200f else 8000f
+        runCatching { conn?.sendControllerMotionEvent(port.toByte(), type,
+            sample.x.coerceIn(-limit, limit), sample.y.coerceIn(-limit, limit), sample.z.coerceIn(-limit, limit)) }
     }
 
     fun sendMouseMove(owner: Any, dx: Int, dy: Int) {
@@ -747,10 +836,17 @@ class MoonlightStreamEngine @Inject constructor(
             val port = controllerNumber.toInt()
             if (port !in 0..3 || motionType !in setOf(MoonBridge.LI_MOTION_TYPE_ACCEL, MoonBridge.LI_MOTION_TYPE_GYRO)) return
             enqueueInput(session.owner) {
+                val rate = (reportRateHz.toInt() and 0xffff).coerceIn(0, 120)
+                val key = port to motionType
+                if (rate == 0 && motionType == MoonBridge.LI_MOTION_TYPE_GYRO)
+                    neutralMotion(session.owner, port, motionType)
                 synchronized(lock) {
-                    if (isOwned(session)) motionRequests[port to motionType] =
-                        (reportRateHz.toInt() and 0xffff).coerceIn(0, 120) to 0L
+                    if (!isOwned(session) || desiredControllerMask() and (1 shl port) == 0) return@enqueueInput
+                    motionTimers.remove(key)
+                    if (rate == 0) pendingMotion.remove(key)
+                    motionRequests[key] = rate to 0L
                 }
+                if (rate > 0) flushMotion(session, key)
             }
         }
         override fun setControllerLED(controllerNumber: Short, r: Byte, g: Byte, b: Byte) = Unit

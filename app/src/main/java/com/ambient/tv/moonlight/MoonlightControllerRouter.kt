@@ -22,6 +22,8 @@ data class MoonlightPadCapabilities(
     val rumble: Boolean = false,
     val accelerometer: Boolean = false,
     val gyroscope: Boolean = false,
+    // Internal allocation identity; never serialized onto GameStream.
+    val assignmentId: Long = 0,
 )
 
 /** Main-thread physical controller routing using Ambient's existing device profiles and axis layout. */
@@ -254,6 +256,7 @@ internal class MoonlightControllerRouter(
             val caps = MoonlightPadCapabilities(
                 rumble = runCatching { inputDevice?.vibrator?.hasVibrator() == true }.getOrDefault(false),
                 accelerometer = sensorMask and 1 != 0, gyroscope = sensorMask and 2 != 0,
+                assignmentId = nextAssignment.incrementAndGet(),
             )
             val layout = GamepadAxisLayout.of(inputDevice)
             val deadZones = intArrayOf(MotionEvent.AXIS_X, MotionEvent.AXIS_Y, layout.rightX, layout.rightY)
@@ -289,6 +292,7 @@ internal class MoonlightControllerRouter(
         (source and InputDevice.SOURCE_JOYSTICK) == InputDevice.SOURCE_JOYSTICK
 
     companion object {
+        private val nextAssignment = java.util.concurrent.atomic.AtomicLong()
         private val DPAD_CODES = setOf(KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
             KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
     }
