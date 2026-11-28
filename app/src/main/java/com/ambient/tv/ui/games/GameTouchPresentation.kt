@@ -34,6 +34,8 @@ internal data class GameTouchPresentation(
     }
 }
 
+internal fun gameTouchVariants(systemId: String): List<Pair<String, String>> = consoleArtworkVariants(systemId)
+
 internal fun gameTouchPresentation(systemId: String?, variant: String = ""): GameTouchPresentation {
     if (systemId.isNullOrBlank() || variant == "retropad") return GameTouchPresentation.Generic
     val variants = consoleArtworkVariants(systemId)
