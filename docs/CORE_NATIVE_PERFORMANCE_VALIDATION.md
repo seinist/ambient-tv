@@ -418,3 +418,21 @@ binary-only releases must be rebuilt before reuse. This is a technical source
 capture, not a license determination: review each upstream license, generated
 or externally fetched dependencies and any redistribution restrictions before
 public distribution.
+
+### Real application-process audit
+
+Prepare the normal native dependencies for the selected ABI (including the
+pinned LibretroDroid checkout), then build an isolated debug installation:
+
+```bash
+./gradlew :app:assembleDebug :app:assembleDebugAndroidTest -PAPK_ABI=arm64-v8a -PAUDIT_APP_SUFFIX=.coreaudit --no-daemon
+bash scripts/test_core_app_device.sh SERIAL CORE_SO FIXTURE_DIR ROM gles citra
+bash scripts/test_core_app_device.sh SERIAL CORE_SO FIXTURE_DIR ROM vulkan none
+```
+
+The fixture contains content/, bios/ and options.txt; only use legally
+available test content. This test runs the production GLRetroView under an
+app UID, verifies actual rendered frames, state save/restore, rewind and
+resume, native teardown, and JIT indicators when requested. It is separate
+from deterministic shell-runner comparisons; the isolated debug process is
+not an assertion of all release-APK policy differences.

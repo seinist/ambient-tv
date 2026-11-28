@@ -305,6 +305,13 @@ class PlaybackAuditInstrumentation : Instrumentation() {
     override fun onStart() {
         thread(name = "playback-audit") {
             try {
+                if (arguments.getString("coreDevice") == "true") {
+                    com.ambient.tv.ui.player.CoreDeviceAudit(this, ::log).run(arguments)
+                    finish(Activity.RESULT_OK, Bundle().apply {
+                        putString("stream", "CORE APP PROCESS AUDIT PASSED\n" + results)
+                    })
+                    return@thread
+                }
                 if (arguments.getString("media3SsimShaders") == "true") {
                     auditMedia3SsimShaders(targetContext, ::log)
                     finish(Activity.RESULT_OK, Bundle().apply {
