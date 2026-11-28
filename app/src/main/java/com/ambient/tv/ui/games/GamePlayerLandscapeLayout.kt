@@ -109,6 +109,19 @@ internal fun gamePlayerLandscapeLayout(
     presentation: GameTouchPresentation = GameTouchPresentation.Generic,
     fitSurface: Boolean = true,
 ): GamePlayerLandscapeLayout {
+    if (width <= 0f || height <= 0f) return GamePlayerLandscapeLayout(Rect.Zero,
+        GameTouchLayout(null, null, null, emptyMap(), emptyList()), Rect.Zero, Rect.Zero)
+    val capacity = minOf(width / 568f, height / 212f)
+    if (capacity < 1f) {
+        // Plan in the minimum supported logical area, then uniformly fit everything into the
+        // actual safe area. Do not lose a key or create an overlapping hit area in split-screen.
+        val scale = capacity * .9999f // roundoff must not recursively trigger the fallback
+        val logical = gamePlayerLandscapeLayout(mode, width / scale, height / scale, aspect,
+            touchEnabled, style.copy(scalePercent = 100), presentation, fitSurface)
+        return GamePlayerLandscapeLayout(logical.surface.gameTouchScaled(scale),
+            logical.controls.scaledBy(scale), logical.menu.gameTouchScaled(scale),
+            logical.showTouch.gameTouchScaled(scale))
+    }
     val safeStyle = style.normalized()
     val original = gameTouchLayout(mode, width, height, false,
         safeStyle.copy(scalePercent = 100, landscapePosition = 100), presentation)
@@ -138,7 +151,8 @@ internal fun gamePlayerLandscapeLayout(
     // A very short multi-window/landscape area cannot stack the full diamond and two
     // utility rows. Keep every key at 48 dp and use a compact local thumb row instead.
     // The normal phone layout and the Companion's separate controller are unaffected.
-    val compact = touchEnabled && ordinary.none { it.fits }
+    val compact = touchEnabled && (ordinary.none { it.fits } ||
+        (width < 700f && (mode == GameTouchMode.DUAL || mode == GameTouchMode.HYBRID)))
     val candidates = if (compact) choices(100f) else ordinary
     val fitted = candidates.filter { it.fits }.ifEmpty { candidates }
     val choice = fitted.maxWithOrNull(compareBy<Choice> { it.picture.height }
@@ -218,12 +232,17 @@ private fun compactLandscapeThumbs(mode: GameTouchMode, width: Float, height: Fl
     val order = if (presentation.shape == GameTouchFaceShape.DIAMOND)
         listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A)
             .filter { it in presentation.faces } else presentation.faces
-    val columns = when (order.size) { 4 -> 2; else -> minOf(3, order.size).coerceAtLeast(1) }
-    val rows = ceil(order.size.toFloat() / columns).toInt()
+    val originalGrid = presentation.faceGrid.takeIf { grid -> grid.isNotEmpty() &&
+        grid.values.maxOf { it.second } < 2 }.orEmpty()
+    val columns = if (originalGrid.isNotEmpty()) originalGrid.values.maxOf { it.first } + 1
+        else when (order.size) { 4 -> 2; else -> minOf(3, order.size).coerceAtLeast(1) }
+    val rows = if (originalGrid.isNotEmpty()) originalGrid.values.maxOf { it.second } + 1
+        else ceil(order.size.toFloat() / columns).toInt()
     val facesLeft = width - gap - columns * key
     val buttons = order.mapIndexed { index, button ->
-        val x = facesLeft + index % columns * key
-        val y = bottom - rows * key + index / columns * key
+        val position = originalGrid[button] ?: (index % columns to index / columns)
+        val x = facesLeft + position.first * key
+        val y = bottom - rows * key + position.second * key
         button to Rect(x, y, x + key, y + key)
     }.toMap()
     val primary = Rect(gap, bottom - thumb, gap + thumb, bottom)
