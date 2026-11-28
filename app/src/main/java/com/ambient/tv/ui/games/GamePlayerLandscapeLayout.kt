@@ -186,8 +186,24 @@ internal fun gamePlayerLandscapeLayout(
         })
     // Whole-number scaling owns its source-pixel fit. Do not constrain it with a nominal
     // aspect ratio which can differ from the source resolution (e.g. SNES high resolution).
-    val surface = if (fitSurface) choice.picture
-        else Rect(choice.gutter, 0f, width - choice.gutter, height)
+    // The full rolling face receiver and both sticks reserve space, not just utility slots.
+    // Keep the picture centred when possible, but prefer an asymmetric safe gap on narrow displays.
+    val receivers = if (touchEnabled) listOfNotNull(controls.dpad, controls.leftStick,
+        controls.rightStick, controls.faceButtonsBounds) + controls.buttons.values + menu + showTouch
+        else listOf(menu, showTouch)
+    val leftEdge = maxOf(choice.gutter, receivers.filter { it.center.x <= width / 2f }
+        .maxOfOrNull { it.right } ?: 0f)
+    val rightEdge = minOf(width - choice.gutter, receivers.filter { it.center.x > width / 2f }
+        .minOfOrNull { it.left } ?: width)
+    val symmetric = maxOf(leftEdge, width - rightEdge)
+    val safeLeft = if (width - 2f * symmetric >= 1f) symmetric else leftEdge
+    val safeRight = if (width - 2f * symmetric >= 1f) width - symmetric else rightEdge
+    val available = (safeRight - safeLeft).coerceAtLeast(0f)
+    val surface = when {
+        available < 1f -> Rect(safeLeft, 0f, safeLeft, 0f)
+        fitSurface -> gamePictureBounds(available, height, aspect).translate(Offset(safeLeft, 0f))
+        else -> Rect(safeLeft, 0f, safeRight, height)
+    }
     return GamePlayerLandscapeLayout(surface, controls, menu, showTouch)
 }
 
