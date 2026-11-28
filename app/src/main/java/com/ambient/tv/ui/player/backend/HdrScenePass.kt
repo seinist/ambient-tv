@@ -106,6 +106,7 @@ internal object HdrScenePlanner {
         } else {
             if (uri.scheme !in setOf("http","https") || !uri.userInfo.isNullOrEmpty()) return null
             val conn = java.net.URL(url).openConnection() as? java.net.HttpURLConnection ?: return null
+            val cancellation = hdrCancellationRegistration { disconnectHdrHttp(conn) }
             try {
                 conn.instanceFollowRedirects = false // never forward credentials to a different origin
                 conn.connectTimeout = 15_000;conn.readTimeout = 15_000
@@ -123,9 +124,9 @@ internal object HdrScenePlanner {
                 val length = conn.contentLengthLong
                 if (length <= 0 || length > MAX_SNAPSHOT || length > run.usableSpace-FREE_RESERVE) return null
                 if (!copy(conn.inputStream,length)) return null
-            } finally { conn.disconnect() }
+            } finally { cancellation?.dispose();conn.disconnect() }
         }
-        return file
+        return file.takeIf { it.setReadOnly() }
     }
 
     internal data class Sample(val ptsUs: Long, val metadata: String)
@@ -306,7 +307,8 @@ internal object HdrScenePlanner {
         var range: HdrRangeSource? = null
         try {
             val result = withContext(Dispatchers.IO) {
-                range = HdrRangeSource.open(context,url,headers)
+                try { range = HdrRangeSource.open(context,url,headers) }
+                catch (failure:NativeOutputReleaseUncertain) { uncertain = true;throw failure }
                 val opened = range
                 val cancellation = currentCoroutineContext()[kotlinx.coroutines.Job]?.invokeOnCompletion(
                     onCancelling = true, invokeImmediately = true
@@ -322,7 +324,8 @@ internal object HdrScenePlanner {
                     catch(_:Exception){null}
                     finally { cancellation?.dispose() }
                 if (direct != null) direct else {
-                    range?.close();range=null;created?.deleteRecursively();created=null
+                    try { range?.closeAndAwait() } catch (failure:NativeOutputReleaseUncertain) { retainUncertain();throw failure }
+                    range=null;created?.deleteRecursively();created=null
                     currentCoroutineContext().ensureActive()
                     try { scanLocal(context,url,headers,source,target,vlc,directory,null) { created = it } }
                     catch(e:NativeOutputReleaseUncertain){retainUncertain();throw e}
@@ -338,7 +341,11 @@ internal object HdrScenePlanner {
         } finally {
             // withContext may discard a result if cancellation races dispatch
             // back to the player thread. Never strand the private run directory.
-            if (!delivered && !uncertain) { range?.close();created?.deleteRecursively() }
+            if (!delivered && !uncertain) {
+                try { range?.closeAndAwait() }
+                catch (failure:NativeOutputReleaseUncertain) { created?.let(MpvRetainedOwners::retain);throw failure }
+                created?.deleteRecursively()
+            }
         }
     }
 
@@ -489,6 +496,16 @@ internal class HdrSceneSession(
         val dir=reuseDirectory ?: return@withContext
         val name=captureName(profile) ?: return@withContext
         if (mode==2&&valid()) HdrSceneReuse.store(dir,name,cache,32_000_000L)
+    }
+    suspend fun <T> withRangeCancellation(block: suspend () -> T): T {
+        val cancellation = hdrCancellationRegistration { range?.cancelReads() }
+        return try { block() } finally { cancellation?.dispose() }
+    }
+    suspend fun cleanupAndAwait() {
+        if (!retainedByNative) {
+            range?.closeAndAwait()
+            cleanup()
+        }
     }
     fun analysisPath(): String = sourceFile.path
     fun discardIncompleteCapture() { if (mode == 1) cache.delete() }

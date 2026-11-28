@@ -1940,7 +1940,7 @@ internal class MpvPlaybackEngine(
                 val device = VideoAccelerationRuntime.capabilities.value.device.device
                 val profile = "mpv|$base|${acceleration.hwdec}|$device"
                 val analyzed = try {
-                    result.restoreCapture(profile) || HdrOffscreenAnalysis.mpv(result,capture,acceleration.hwdec,device)
+                    result.withRangeCancellation { result.restoreCapture(profile) || HdrOffscreenAnalysis.mpv(result,capture,acceleration.hwdec,device) }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { Timber.w(e,"MPV offscreen HDR capture unavailable"); false }
                 coroutineContext.ensureActive()
@@ -1955,7 +1955,7 @@ internal class MpvPlaybackEngine(
                 adopted = true
                 if (!restartHdrScenePass()) cancelHdrScenePass()
             } finally {
-                if (!adopted) owned?.cleanup()
+                if (!adopted) owned?.cleanupAndAwait()
                 if (held) {
                     hdrSceneHold.release()
                     if (!released && !ended && !nativeAudioReleases.hasUncertainOwnership())

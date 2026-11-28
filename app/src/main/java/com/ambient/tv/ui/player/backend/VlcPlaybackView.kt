@@ -336,7 +336,7 @@ class VlcPlaybackController(
                     .map { "--"+it.removePrefix(":") } + route
                 coroutineContext.ensureActive()
                 val profile = "vlc|$effective|$target|${route.joinToString("|")}"
-                val analyzed = try { result.restoreCapture(profile) || HdrOffscreenAnalysis.vlc(context,result,options) }
+                val analyzed = try { result.withRangeCancellation { result.restoreCapture(profile) || HdrOffscreenAnalysis.vlc(context,result,options) } }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { Timber.w(e,"VLC offscreen HDR capture unavailable"); false }
                 coroutineContext.ensureActive()
@@ -349,7 +349,7 @@ class VlcPlaybackController(
                 adopted = true
                 restartHdrScenePass()
             } finally {
-                if (!adopted) owned?.cleanup()
+                if (!adopted) owned?.cleanupAndAwait()
                 if (held) {
                     val restoreVisiblePlayer = hdrSceneHold.active
                     hdrSceneHold.release()

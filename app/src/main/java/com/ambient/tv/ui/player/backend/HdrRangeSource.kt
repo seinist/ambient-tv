@@ -12,6 +12,7 @@ import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.ensureActive
 
 /**
  * Seekable, read-only virtual media file. Every missing block is fetched
@@ -27,6 +28,7 @@ internal class HdrRangeSource private constructor(
     private val closed = AtomicBoolean(false)
     private val activeConnection = java.util.concurrent.atomic.AtomicReference<HttpURLConnection?>()
     private val worker = HandlerThread("hdr-range").apply { start() }
+    private val retirement = java.util.concurrent.CompletableFuture<Unit>()
     private var descriptor: ParcelFileDescriptor? = null
     private val blocks = object : LinkedHashMap<Long, ByteArray>(16,0.75f,true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long,ByteArray>?): Boolean = size > 8
@@ -94,24 +96,50 @@ internal class HdrRangeSource private constructor(
     fun cancelReads() {
         failed.set(true)
         val active = activeConnection.get() ?: return
-        runCatching { kotlin.concurrent.thread(name="hdr-range-cancel",isDaemon=true) {
-            runCatching { active.disconnect() }
-        } }
+        disconnectHdrHttp(active)
     }
     override fun close(){
         if(!closed.compareAndSet(false,true))return
         cancelReads()
         runCatching { descriptor?.close() }
         worker.quitSafely()
-        // Descriptor callbacks must finish before the worker can disappear.
-        // Never join this thread on the player/UI dispatcher.
-        runCatching { kotlin.concurrent.thread(name="hdr-range-retire",isDaemon=true) {
-            worker.join(15_000L)
-            if (worker.isAlive) timber.log.Timber.w("HDR range worker still retiring")
-        } }
+        val ownership = nativeAudioReleases.beginRelease()
+        fun uncertain(failure: Throwable) {
+            MpvRetainedOwners.retain(this)
+            val error = NativeOutputReleaseUncertain(failure)
+            ownership.completeExceptionally(error)
+            retirement.completeExceptionally(error)
+        }
+        try {
+            kotlin.concurrent.thread(name="hdr-range-retire",isDaemon=true) {
+                try {
+                    worker.join(PREVIOUS_RELEASE_LIMIT_MS)
+                    if (worker.isAlive) throw java.util.concurrent.TimeoutException("HDR range worker still retiring")
+                    workerSlots.release()
+                    ownership.complete(Unit)
+                    retirement.complete(Unit)
+                } catch (failure: Throwable) {
+                    uncertain(failure)
+                    // Retain the slot: an unproven worker may still own it.
+                }
+            }
+        } catch (failure: Throwable) { uncertain(failure) }
+    }
+    suspend fun closeAndAwait() {
+        close()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable + kotlinx.coroutines.Dispatchers.IO) {
+            try { retirement.get(PREVIOUS_RELEASE_LIMIT_MS + 1000L, java.util.concurrent.TimeUnit.MILLISECONDS) }
+            catch (failure: Throwable) {
+                MpvRetainedOwners.retain(this@HdrRangeSource)
+                val uncertain = NativeOutputReleaseUncertain(failure.cause ?: failure)
+                nativeAudioReleases.beginRelease().completeExceptionally(uncertain)
+                throw uncertain
+            }
+        }
     }
     companion object {
         private const val BLOCK=1024L*1024
+        private val workerSlots = java.util.concurrent.Semaphore(2)
         private val rangePattern=Regex("bytes ([0-9]+)-([0-9]+)/([0-9]+)")
         internal fun strongTag(tag:String?):Boolean = tag!=null&&tag.length in 2..1024&&
             tag.first()=='"'&&tag.last()=='"'&&tag.substring(1,tag.length-1).all { it.code==0x21||it.code in 0x23..0x7e||it.code in 0x80..0xff }
@@ -135,7 +163,7 @@ internal class HdrRangeSource private constructor(
             if(etag!=null)c.setRequestProperty("If-Match",etag)
             return c
         }
-        fun open(context:Context,source:String,headers:Map<String,String>):HdrRangeSource?{
+        suspend fun open(context:Context,source:String,headers:Map<String,String>):HdrRangeSource?{
             var result:HdrRangeSource?=null
             try {
                 val url=URL(source)
@@ -143,6 +171,7 @@ internal class HdrRangeSource private constructor(
                 val c=connection(url,headers,0,0,null)
                 val tag:String
                 val length:Long
+                val probeCancellation = hdrCancellationRegistration { disconnectHdrHttp(c) }
                 try {
                     if(c.responseCode!=206||!identity(c)||c.contentLengthLong!=1L)return null
                     tag=c.getHeaderField("ETag")?.takeIf(::strongTag)?:return null
@@ -152,7 +181,7 @@ internal class HdrRangeSource private constructor(
                     val type=c.contentType.orEmpty().lowercase()
                     if("mpegurl" in type||"dash+xml" in type||"text/html" in type)return null
                     c.inputStream.use { if(it.read()<0||it.read()!=-1)return null }
-                } finally { c.disconnect() }
+                } finally { probeCancellation?.dispose();c.disconnect() }
                 // Bind credentials/representation selectors as well as URI,
                 // length and strong validator. Only the digest is persisted.
                 val identity=buildString{
@@ -160,8 +189,13 @@ internal class HdrRangeSource private constructor(
                     part("range-v1");part(source);part(tag);part(length.toString())
                     headers.toSortedMap().forEach { (k,v)->part(k);part(v) }
                 }
-                val opened=HdrRangeSource(url,headers.toMap(),length,tag,HdrSceneReuse.key(identity))
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (!workerSlots.tryAcquire()) return null
+                val opened=try { HdrRangeSource(url,headers.toMap(),length,tag,HdrSceneReuse.key(identity)) }
+                    catch (failure: Throwable) { workerSlots.release();throw failure }
                 result=opened
+                val verifyCancellation = hdrCancellationRegistration { opened.cancelReads() }
+                try {
                 opened.attach(context)
                 // Verify that native same-process file opening works on this
                 // device before advertising the descriptor to either player.
@@ -170,10 +204,14 @@ internal class HdrRangeSource private constructor(
                     f.seek(length-1)
                     if(f.read()<0)return null
                 }
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 result=null
                 return opened
-            } catch (_:Exception){return null}
-            finally { result?.close() }
+                } finally { verifyCancellation?.dispose() }
+            } catch (failure:kotlinx.coroutines.CancellationException){throw failure}
+            catch (failure:NativeOutputReleaseUncertain){throw failure}
+            catch (_:Exception){return null}
+            finally { result?.closeAndAwait() }
         }
     }
 }
