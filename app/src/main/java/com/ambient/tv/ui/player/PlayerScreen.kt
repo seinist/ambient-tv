@@ -945,6 +945,7 @@ private fun PlayerControlsOverlay(
     PublishPlayerOsd(PlayerOsdModel(
         state = state,
         hasVideo = hasVideo,
+        canSeek = exoPlayer.isCurrentMediaItemSeekable || viewModel.canResumeSeekViaSource(),
         positionMs = positionMs,
         durationMs = durationMs,
         clockEndPadding = deviceDp(48.dp, 16.dp),
