@@ -131,6 +131,21 @@ class GameLocalDataTest {
         assertNull(reopened.rename(game, renamed, "  ").label)
     }
 
+    @Test fun automaticAndUndoLabelsDoNotModifyBytesOrRenameAReplacement() {
+        for (kind in listOf(GameStateKind.AUTO, GameStateKind.UNDO)) {
+            val original = states.save(game, kind, byteArrayOf(1), null, "build", now = 100)
+            val named = states.rename(game, original, "Checkpoint")
+            assertEquals(original.copy(label = "Checkpoint"), named)
+            assertEquals(1, states.read(game, named)!!.single().toInt())
+            val replacement = states.save(game, kind, byteArrayOf(2), null, "build", now = 200)
+            org.junit.Assert.assertThrows(java.io.FileNotFoundException::class.java) {
+                states.rename(game, named, "Stale")
+            }
+            assertEquals(replacement, states.entry(game, kind))
+            assertEquals(2, states.read(game, replacement)!!.single().toInt())
+        }
+    }
+
     @Test fun staleRenameCannotResurrectADeletedSave() {
         val entry = states.save(game, GameStateKind.MANUAL, byteArrayOf(1), null, "c", now = 100)
         states.delete(game, entry)
