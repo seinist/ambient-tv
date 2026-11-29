@@ -146,6 +146,14 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
             return -1;
         }
     }
+    // EL never consumes the BL's RPU options. A separate raw-EL mode
+    // provides the coded format from its own SPS, not the BL metadata.
+    int64_t el=0;
+    if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_raw_el",0,&el)>=0){
+        int desired=s && s->enhancement;
+        if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
+        if(el!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_el",desired,0)<0)return -1;
+    }else if(s && s->enhancement)return -1;
     return 0;
 }
 
@@ -394,7 +402,11 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
                        src->color_primaries==AVCOL_PRI_SMPTE170M) &&
                       (src->colorspace==AVCOL_SPC_BT709 || src->colorspace==AVCOL_SPC_BT470BG ||
                        src->colorspace==AVCOL_SPC_SMPTE170M);
-    if(s->enhancement && (!high || (src->flags&AV_FRAME_FLAG_INTERLACED)))return -1;
+    if(s->enhancement){
+        int64_t raw_el=0;
+        if(!high || (src->flags&AV_FRAME_FLAG_INTERLACED) || !avctx->priv_data ||
+            av_opt_get_int(avctx->priv_data,"ambient_raw_el",0,&raw_el)<0 || raw_el!=1)return -1;
+    }
     int depth=high?10:8;
     unsigned siting=src->chroma_location==AVCHROMA_LOC_LEFT?0:
         src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
