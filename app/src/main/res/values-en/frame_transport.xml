@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Prefer Zero-Copy (experimental)</string>
+    <string name="frame_transport_hint">Applies when playback is opened. Compatible Vulkan RGB processing can use up to 4K; incompatible formats or filters use copy-back. Standard copy-back overrides the SVP transport choice. SVP has its own resolution limit.</string>
+    <string name="frame_transport_active_resident">Active frame transport: Zero-Copy</string>
+    <string name="frame_transport_active_copy">Active frame transport: Copy-back</string>
+</resources>
