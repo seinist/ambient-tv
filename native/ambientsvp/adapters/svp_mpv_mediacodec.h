@@ -121,6 +121,34 @@ static void svp_mc_device_free(AVHWDeviceContext *ctx)
     svp_mc_free_state(ctx->user_opaque);
 }
 
+/* MPV may retry the same AVOptions with a different hwdec after a failed
+ * import. Never enable bitstream stripping on an unrelated decoder. */
+int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx);
+int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
+{
+    struct svp_mc_state *s=NULL;
+    if(device && device->data){
+        AVHWDeviceContext *mc=(AVHWDeviceContext *)device->data;
+        if(mc->type==AV_HWDEVICE_TYPE_MEDIACODEC && mc->free==svp_mc_device_free)
+            s=mc->user_opaque;
+    }
+    const char *names[]={"ambient_raw_dovi","ambient_raw_hdrplus"};
+    bool required[]={s && s->require_dovi,s && s->require_hdr10plus};
+    for(unsigned i=0;i<2;i++){
+        int64_t value=0;
+        if(!avctx->priv_data || av_opt_get_int(avctx->priv_data,names[i],0,&value)<0){
+            if(required[i])return -1;
+            continue;
+        }
+        if(required[i]){
+            if(value!=1 || avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
+        }else if(value && av_opt_set_int(avctx->priv_data,names[i],0,0)<0){
+            return -1;
+        }
+    }
+    return 0;
+}
+
 static bool svp_mc_features(const AVVulkanDeviceContext *v)
 {
     bool ycbcr=false,timeline=false;
