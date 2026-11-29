@@ -416,14 +416,13 @@ private fun PlayerOsdContent(model: PlayerOsdModel, visible: Boolean, panel: Uni
                     )
                     PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.player_stop), BackgroundPlaybackSession::stop, osd = com.ambient.tv.ui.player.OsdButton.STOP)
                     PlayerIconButton(Icons.Filled.FastForward, stringResource(R.string.player_seek_forward, seekJumpSeconds), { if (canSeekForward) model.onSeekButton(BackgroundPlaybackSession.seekJumpMs(state.seekJumpMs)) }, enabled = canSeekForward, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
-                    nextItem?.let { next ->
-                        PlayerIconButton(
-                            Icons.Filled.SkipNext,
-                            stringResource(if (state.nextEpisode != null) R.string.player_next_episode else R.string.player_next_item),
-                            { model.onPlayNext(next.ratingKey) },
-                            osd = com.ambient.tv.ui.player.OsdButton.NEXT,
-                        )
-                    }
+                    PlayerIconButton(
+                        Icons.Filled.SkipNext,
+                        stringResource(if (state.mediaType.equals("episode", ignoreCase = true)) R.string.player_next_episode else R.string.player_next_item),
+                        { nextItem?.ratingKey?.let(model.onPlayNext) },
+                        enabled = nextItem != null && !state.successorsLoading,
+                        osd = com.ambient.tv.ui.player.OsdButton.NEXT,
+                    )
                 },
                 rightContent = {
                     PlayerExitButton(model.onBack)
