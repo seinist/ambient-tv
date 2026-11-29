@@ -244,7 +244,8 @@ def build(v3, upstream, output, key):
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         direct = {"scale2x":["scale2x","bicubic"],"scale3x":["scale3x","bicubic"],
-                  "bandlimit-pixel":["linearize","bandlimit-pixel"]}
+                  "bandlimit-pixel":["linearize","bandlimit-pixel"],
+                  "fsr1":["fsr-easu","fsr-rcas"],"nis":["nis-luma","nis-coef","nis-scaler"]}
         # All seven V2 extras have native graph variants. DDT uses the pinned
         # Slang revision (its current algorithm is not identical to old GLES).
         for preset in manifest["presets"]:
@@ -257,7 +258,7 @@ def build(v3, upstream, output, key):
                 path={"ddt":"edge-smoothing/ddt/ddt.slangp","jinc2":"interpolation/jinc2.slangp",
                       "fsr-easu":"edge-smoothing/fsr/fsr-easu.slangp"}[ident]
                 sdr=graph(upstream,upstream/path,ident,"sdr",entries,work)
-                algorithms=None if ident=="fsr-easu" else [ident]
+                algorithms=[ident]
             else:
                 continue
             preset["nativeGraphs"]=add_hdr_graphs(ident,sdr,entries,work,algorithms)

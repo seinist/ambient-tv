@@ -120,6 +120,109 @@ vec3 ambientBilinear(sampler2D image, vec2 uv) {
         if transfer != "scrgb":
             source = replace(source, "float3(.2126, .7152, .0722)", "float3(.2627, .6780, .0593)")
         source = replace(source, "FragColor = vec4(color, 1.0);", "FragColor = vec4(ambientEncode(color), 1.0);")
+    elif ident == "fsr-easu":
+        # EASU derives direction in perceptual space but filters absolute
+        # linear RGB. Explicit clamping is necessary for texelFetch at edges.
+        common += """
+vec3 ambientFsrTap(sampler2D image, ivec2 p) {
+    return ambientDecode(texelFetch(image,clamp(p,ivec2(0),textureSize(image,0)-1),0).rgb);
+}
+"""
+        source, count = re.subn(r"texelFetch\(Source, (sp \+ ivec2\([^\n]+?\)), 0\)\.rgb",
+                                r"ambientFsrTap(Source, \1)",source)
+        if count != 12:
+            raise ValueError("EASU tap count changed")
+        weights = "0.2126,0.7152,0.0722" if transfer == "scrgb" else "0.2627,0.6780,0.0593"
+        source, count = re.subn(r"AF1 ([a-z])L = [^\n;]+;",
+                                lambda m: f"AF1 {m[1]}L = 2.0*dot(ambientMetric({m[1]}),vec3({weights}));",source)
+        if count != 12:
+            raise ValueError("EASU luma anchors changed")
+        source = replace(source, "FragColor = vec4(pix, 1.0);",
+                         "FragColor = vec4(ambientEncode(pix), 1.0);")
+    elif ident == "fsr-rcas":
+        # RCAS keeps the upstream perceptual contrast/noise limiter, but its
+        # final five-tap reconstruction uses original decoded linear colors.
+        # The metric alone is bounded; negative scRGB and highlights survive.
+        metric = "ambientPQEncode(max(c,vec3(0.0))/125.0)" if transfer == "scrgb" else "ambientMetric(c)"
+        common += """
+vec3 ambientRcasMetric(vec3 c) { return """ + metric + """; }
+void ambientHdrGrain(inout vec3 c, vec3 noise, float amount) {
+    // Relative modulation avoids the SDR LFGA square root on signed RGB.
+    c += noise * abs(c) * clamp(amount,0.0,2.0) * 0.025;
+}
+"""
+        source = replace(source, "AF4 FsrRcasLoadF(ASU2 p) { return AF4(texelFetch(Source, p, 0)); }",
+                         "AF4 FsrRcasLoadF(ASU2 p) { vec4 c=texelFetch(Source,clamp(p,ivec2(0),textureSize(Source,0)-1),0); return vec4(ambientDecode(c.rgb),c.a); }")
+        source = replace(source, "void FsrRcasInputF(inout AF1 r, inout AF1 g, inout AF1 b) {}",
+                         "void FsrRcasInputF(inout AF1 r, inout AF1 g, inout AF1 b) { vec3 m=ambientRcasMetric(vec3(r,g,b)); r=m.r;g=m.g;b=m.b; }")
+        # Prevent 0/0 on uniform black/white at the contrast endpoints.
+        for channel in "RGB":
+            source = replace(source, f"ARcpF1(AF1_(4.0)*mx4{channel})",
+                             f"ARcpF1(max(AF1_(4.0)*mx4{channel},AF1_(1e-6)))")
+            source = replace(source, f"ARcpF1(AF1_(4.0)*mn4{channel}+peakC.y)",
+                             f"ARcpF1(min(AF1_(4.0)*mn4{channel}+peakC.y,AF1_(-1e-6)))")
+        source = replace(source, "AF1 rcpL=APrxMedRcpF1(AF1_(4.0)*lobe+AF1_(1.0));",
+                         "if(isnan(lobe)||isinf(lobe)) lobe=0.0; AF1 rcpL=1.0/(4.0*lobe+1.0);")
+        for channel, component in zip("RGB","rgb"):
+            source = replace(source, f"pix{channel}=(lobe*b{channel}+lobe*d{channel}+lobe*h{channel}+lobe*f{channel}+e{channel})*rcpL;",
+                             f"pix{channel}=(lobe*(b.{component}+d.{component}+h.{component}+f.{component})+e.{component})*rcpL;")
+        source = replace(source, "FsrLfgaF(Gamma2Color,", "ambientHdrGrain(Gamma2Color,")
+        source = replace(source, "FragColor = vec4(Gamma2Color, 1.0);",
+                         "FragColor = vec4(ambientEncode(Gamma2Color), 1.0);")
+    elif ident == "nis-coef":
+        # The signed coefficient texture is not a color image.
+        raise ValueError("NIS coefficient texture must be copied unchanged")
+    elif ident in ("nis-luma","nis-scaler"):
+        # NVIDIA Image Scaling SDK HDR modes, pinned reference:
+        # https://github.com/NVIDIAGameWorks/NVIDIAImageScaling/blob/35e13ba316c98eeecf16f37eae70ce88019911f6/NIS/NIS_Config.h
+        # and NIS_Scaler.h. PQ uses the SDK code-domain path; scRGB uses
+        # the SDK's compressed linear luma and luminance-ratio reconstruction.
+        # HLG is an explicit scene-linear extension, normalized to 12.5
+        # scRGB-like units at nominal peak, not an NVIDIA-specified HLG mode.
+        weights = "0.2126,0.7152,0.0722" if transfer=="scrgb" else "0.2627,0.6780,0.0593"
+        linear = transfer != "pq"
+        decode = "ambientDecode(c)*12.5" if transfer=="hlg" else "c"
+        common += """
+vec3 ambientNisInput(vec3 c){return """ + decode + """;}
+float ambientNisLinearY(vec3 c){return dot(c,vec3(""" + weights + """));}
+float ambientNisY(vec3 c){return """ + ("sqrt(max(ambientNisLinearY(c),0.0))*0.282842712" if linear else "ambientNisLinearY(c)") + """;}
+"""
+        if ident=="nis-luma":
+            source=with_format(source,"R16_SFLOAT")
+            source=replace(source,"0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b","ambientNisY(ambientNisInput(c))")
+        else:
+            for a,b in (
+                ("NISConfigSDR","NISConfigHDR"),
+                ("64.0 / 1024.0","32.0 / 1024.0"),
+                ("kMinContrastRatio = 2.0","kMinContrastRatio = 1.5"),
+                ("kMaxContrastRatio = 10.0","kMaxContrastRatio = 5.0"),
+                ("kSharpStartY = 0.45","kSharpStartY = "+("0.3" if linear else "0.35")),
+                ("kSharpEndY = 0.9","kSharpEndY = "+("0.5" if linear else "0.55")),
+                ("slider * MinScale * 1.2","slider * MinScale * 1.1"),
+                ("1.6 + slider * MaxScale","2.2 + slider * MaxScale"),
+                ("max(0.1, 0.14 + slider * LimitScale * 0.32)","max(0.06, 0.10 + slider * LimitScale * 0.28)"),
+                ("0.5 + slider * LimitScale * 0.6","0.6 + slider * LimitScale * 0.6"),
+                ("return 0.2126 * rgb.r + 0.7152 * rgb.g + 0.0722 * rgb.b;","return ambientNisY(rgb);"),
+            ):
+                source=replace(source,a,b)
+            if linear:
+                common += """
+vec3 ambientNisBilinear(sampler2D image,vec2 uv) {
+    ivec2 size=textureSize(image,0),hi=size-1;
+    vec2 p=uv*vec2(size)-0.5,f=fract(p);
+    ivec2 b=ivec2(floor(p));
+    vec3 a=ambientNisInput(texelFetch(image,clamp(b,ivec2(0),hi),0).rgb);
+    vec3 c=ambientNisInput(texelFetch(image,clamp(b+ivec2(1,0),ivec2(0),hi),0).rgb);
+    vec3 d=ambientNisInput(texelFetch(image,clamp(b+ivec2(0,1),ivec2(0),hi),0).rgb);
+    vec3 e=ambientNisInput(texelFetch(image,clamp(b+ivec2(1,1),ivec2(0),hi),0).rgb);
+    return mix(mix(a,c,f.x),mix(d,e,f.x),f.y);
+}
+"""
+                source=replace(source,"textureLod(Original, coord, 0.0).rgb","ambientNisBilinear(Original,coord)")
+                source=replace(source,"float corr = opY - y;\n    op += vec3(corr);",
+                               "float linY=ambientNisLinearY(op); float target=max(opY,0.0)/0.282842712;\n"
+                               "    float corr=linY>0.0 ? clamp((target*target+1e-4)/(linY+1e-4),0.0,4.0) : 1.0;\n    op *= corr;")
+                source=replace(source,"clamp(op, 0.0, 1.0)","ambientEncode(op/12.5)" if transfer=="hlg" else "op")
     elif ident == "jinc2":
         # All 16 taps are decoded before reconstruction and anti-ringing.
         source, count = re.subn(r"texture\(Source, ([^\n;]+)\)\.xyz", r"ambientDecode(texture(Source, \1).rgb)", source)
@@ -256,14 +359,21 @@ def direct_graph(ident, sdr, transfer, algorithms, entries, compile_shader, work
         raise ValueError("Unexpected audited direct graph shape: "+ident)
     for i, algorithm in enumerate(algorithms):
         source=entries[f"graph/{ident}-sdr-{i}.slang"].decode("utf-8")
-        source=add_direct(source,transfer,algorithm)
+        if algorithm != "nis-coef":
+            source=add_direct(source,transfer,algorithm)
+        if algorithm == "fsr-easu" and i+1 < len(algorithms):
+            # Preserve encoded HDR in FP16 between EASU and RCAS.
+            source=with_format(source,"R16G16B16A16_SFLOAT")
         data=source.encode("utf-8")
         compile_shader(source,f"{ident}-{transfer}-{i}",work)
         result["passes"][i]["sha256"]=hashlib.sha256(data).hexdigest()
         result["passes"][i]["floatFramebuffer"]=False
         result["passes"][i]["srgbFramebuffer"]=False
-        if algorithm=="sharp-shimmerless":
+        if algorithm in ("sharp-shimmerless","fsr-easu","fsr-rcas") or (algorithm=="nis-scaler" and transfer!="pq"):
             result["passes"][i]["linear"]=False
         entries[f"graph/{ident}-{transfer}-{i}.slang"]=data
     result["method"]="direct"
+    if ident=="fsr1":
+        # Grain is optional; do not inherit SDR grain strength in HDR.
+        result["parameters"]["FSR_FILMGRAIN"]=0.0
     return result

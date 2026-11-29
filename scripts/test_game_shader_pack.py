@@ -81,14 +81,24 @@ def main():
             build_advanced(tmp / "v3.zip", args.upstream, tmp / "v4.zip", private)
             v4 = inspect(tmp / "v4.zip", public, tmp, 4)
             assert all({k:v for k,v in v4[key].items() if k != "nativeGraphs"} == value for key, value in v3.items())
-            for ident in ("vectorscale", "fsr1", "nis", "artcnn-c4f16", "cunny-nvl-veryfast", "nnedi3-nns16-luma"):
+            for ident in ("vectorscale", "artcnn-c4f16", "cunny-nvl-veryfast", "nnedi3-nns16-luma"):
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr","pq","hlg","scrgb"}
                 assert all(g["passes"] for g in v4[ident]["nativeGraphs"].values())
                 assert all(v4[ident]["nativeGraphs"][x]["method"] == "hdr-guided" for x in ("pq","hlg","scrgb"))
             for ident in ("native-scalefx", "native-sabr", "native-xbrz-freescale"):
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr", "pq", "hlg", "scrgb"}
-            for ident in ("mmpx","ddt","jinc2","sharp-shimmerless","cleanedge","omniscale-legacy","scale2x","scale3x","bandlimit-pixel"):
+            for ident in ("mmpx","ddt","jinc2","sharp-shimmerless","cleanedge","omniscale-legacy","scale2x","scale3x","bandlimit-pixel","fsr-easu","fsr1","nis"):
                 assert all(v4[ident]["nativeGraphs"][x]["method"] == "direct" for x in ("pq","hlg","scrgb"))
+            with zipfile.ZipFile(tmp / "v4.zip") as archive:
+                for transfer in ("pq","hlg","scrgb"):
+                    fsr=v4["fsr1"]["nativeGraphs"][transfer]
+                    nis=v4["nis"]["nativeGraphs"][transfer]
+                    assert len(fsr["passes"]) == 2 and len(nis["passes"]) == 3
+                    assert fsr["parameters"]["FSR_FILMGRAIN"] == 0.0
+                    assert nis["passes"][1]["sha256"] == v4["nis"]["nativeGraphs"]["sdr"]["passes"][1]["sha256"]
+                    assert b"ambientFsrTap" in archive.read(f"graph/fsr1-{transfer}-0.slang")
+                    assert b"lobe*(b.r+d.r+h.r+f.r)" in archive.read(f"graph/fsr1-{transfer}-1.slang")
+                    assert b"kDetectThres      = 32.0 / 1024.0;" in archive.read(f"graph/nis-{transfer}-2.slang")
             from import_game_upscalers import presets as original_chains
             names = {"scalefx": "SCALEFX", "sabr": "SABR", "xbr-lv2": "XBR_LV2",
                      "xbrz-freescale": "XBRZ_FREESCALE", "xsal-2x": "XSAL_2X",
