@@ -10,7 +10,21 @@
       "scale": 2,
       "inputLinear": false,
       "resolveLinear": false,
-      "upstreamBlob": "9f3b6a9e3af0e2ee63cdb23019fb3ee53248bcab"
+      "upstreamBlob": "9f3b6a9e3af0e2ee63cdb23019fb3ee53248bcab",
+      "nativePasses": [
+        {
+          "scale": 2,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/scalenx/shaders/mmpx.slang",
+          "upstreamBlob": "9d625a6bf99715e5aacedfd8c2923cf5d38e3b3f"
+        },
+        {
+          "scale": 1,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/stock.slang",
+          "upstreamBlob": "bf3cf6b7e8e5d378e8a41effdf3d15974863a609"
+        }
+      ]
     },
     {
       "id": "ddt",
@@ -34,7 +48,15 @@
       "scale": 1,
       "inputLinear": false,
       "resolveLinear": false,
-      "upstreamBlob": "340dc383bfad18b706118a4fc3c87a34791166ec"
+      "upstreamBlob": "340dc383bfad18b706118a4fc3c87a34791166ec",
+      "nativePasses": [
+        {
+          "scale": 1,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/omniscale/shaders/omniscale-legacy.slang",
+          "upstreamBlob": "b5ef60f08fb445af373cfd124208852fe0075fe2"
+        }
+      ]
     },
     {
       "id": "sharp-shimmerless",
@@ -46,7 +68,15 @@
       "scale": 1,
       "inputLinear": true,
       "resolveLinear": false,
-      "upstreamBlob": "a399d02d8b8579d5346470c962830dcfde16be49"
+      "upstreamBlob": "a399d02d8b8579d5346470c962830dcfde16be49",
+      "nativePasses": [
+        {
+          "scale": 1,
+          "linear": true,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/pixel-art-scaling/shaders/sharp-shimmerless.slang",
+          "upstreamBlob": "a399d02d8b8579d5346470c962830dcfde16be49"
+        }
+      ]
     },
     {
       "id": "cleanedge",
@@ -63,6 +93,20 @@
         {
           "path": "include/cleanEdge.inc",
           "blob": "af1cce6c8c0d1a571d1ad02b5a41792853f762c4"
+        }
+      ],
+      "nativePasses": [
+        {
+          "scale": 1,
+          "linear": false,
+          "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/cleanEdge/shaders/cleanEdge-scale.slang",
+          "upstreamBlob": "ee435e862e1c145cdd6db6a759a8a5fc8e0a5831",
+          "dependencies": [
+            {
+              "path": "include/cleanEdge.inc",
+              "blob": "af1cce6c8c0d1a571d1ad02b5a41792853f762c4"
+            }
+          ]
         }
       ]
     },
