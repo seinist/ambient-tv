@@ -565,9 +565,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val playRequester = remember { FocusRequester() }
     val statesRequester = remember { FocusRequester() }
     val settingsRequester = remember { FocusRequester() }
-    val legacyCoreStamp by produceState<String?>(null, session) {
-        value = withContext(Dispatchers.IO) { GameStateStore.legacyCoreStamp(session.coreFile) }
-    }
     val hardcoreRules = achievements.hardcore || (hardcoreRequested && !achievementsInitialized)
     val rewindPermitted = core.rewind && stateAvailable && serializationPolicy.frameExact &&
         settings.rewindForPlayback && !hardcoreRules && !netplay.busy
@@ -579,7 +576,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         // The core panel also chooses and removes the core, so it is always there.
         supportsCoreOptions = true,
         achievements = achievements.state != GameAchievementState.Off, discCount = discCount,
-        states = saveStates, coreId = core.id, coreStamp = session.coreStamp, legacyCoreStamp = legacyCoreStamp,
+        states = saveStates, coreId = core.id,
         rewindAvailable = rewindPermitted && rewindHistory.available,
     )
     val latestAvailability by rememberUpdatedState(availability)
@@ -1767,7 +1764,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             compatible = availability::compatible,
                             selection = stateSelection, hostDialog = false,
                             states = saveStates,
-                            coreStamp = session.coreStamp,
+                            coreId = core.id,
                             title = ::stateTitle,
                             screenshot = { model.screenshot(game, it) },
                             onLoad = loadState,
