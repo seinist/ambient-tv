@@ -136,6 +136,8 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         val number = (existing.filter { it.kind == GameStateKind.MANUAL }.maxOfOrNull { it.number } ?: 0) + 1
         val archived = current.copy(id = "m$time", kind = GameStateKind.MANUAL, number = number)
         put(game, archived, bytes, screenshot(game, current)?.let { storage.read(it) })
+        // The rejected slot is now a durable manual checkpoint, not a repeatedly retried AUTO.
+        delete(game, current)
         return true
     }
 
