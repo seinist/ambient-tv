@@ -97,7 +97,7 @@ static inline int ambient_mc_hdr10plus_edit(AVPacket *pkt,AVBufferRef **metadata
     AVPacket edited={0};
     int rc=av_new_packet(&edited,pkt->size);
     if(rc<0)return rc;
-    size_t out=0;bool picture=false;unsigned count=0;
+    size_t out=0;unsigned pictures=0,count=0;
     for(size_t cursor=0;cursor<(size_t)pkt->size;){
         size_t data,end;
         if(++count>4096 || !ambient_fel_nal_bounds(pkt->data,pkt->size,cursor,0,&data,&end)){
@@ -105,7 +105,12 @@ static inline int ambient_mc_hdr10plus_edit(AVPacket *pkt,AVBufferRef **metadata
         }
         unsigned type=(pkt->data[data]>>1)&63;
         if(type>=62){rc=AVERROR_INVALIDDATA;goto done;}
-        if(type<=31)picture=true;
+        if(type<=31){
+            if(end-data<3){rc=AVERROR_INVALIDDATA;goto done;}
+            if(pkt->data[data+2]&0x80){
+                if(++pictures!=1){rc=AVERROR_INVALIDDATA;goto done;}
+            }else if(!pictures){rc=AVERROR_INVALIDDATA;goto done;}
+        }
         bool copy=true;
         if(type==39 || type==40){
             size_t payload=end-data-2,n=0,kept=0;
@@ -134,8 +139,8 @@ static inline int ambient_mc_hdr10plus_edit(AVPacket *pkt,AVBufferRef **metadata
         }
         cursor=end;
     }
-    if(picture!=(*metadata!=NULL) || !out){rc=AVERROR_INVALIDDATA;goto done;}
-    if(!picture){rc=0;goto done;}
+    if((pictures==1)!=(*metadata!=NULL) || !out){rc=AVERROR_INVALIDDATA;goto done;}
+    if(!pictures){rc=0;goto done;}
     av_shrink_packet(&edited,out);
     rc=av_packet_copy_props(&edited,pkt);
     if(rc<0)goto done;
