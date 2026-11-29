@@ -143,6 +143,7 @@ internal class MpvPlaybackEngine(
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
+    private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
     private val startupConstructionAt = System.nanoTime()
     private var streamOpened = reopeningTimeshift
     private val networkCacheEnabled = mpvUsesNetworkCache(url, networkCache)
@@ -153,9 +154,9 @@ internal class MpvPlaybackEngine(
     val bitstreamPermitted: Boolean get() = audioSession.bitstreamPermitted
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
     // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
-    private val softwareDvToneMapping = decoderMode == "software" && declaredHdr == HdrStandard.DOLBY_VISION
+    private val softwareDv = decoderMode == "software" && declaredHdr == HdrStandard.DOLBY_VISION
     private fun needsHdrToSdr(source: HdrStandard?): Boolean = source != null &&
-        (softwareDvToneMapping || !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards))
+        (if (softwareDv) !hdrGpuPassthrough else !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards))
     private var acceleration = initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions,
         nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
@@ -2128,7 +2129,10 @@ internal class MpvPlaybackEngine(
         val sdrConfirmed = fileReady && isMpvSdrTransfer(sourceGamma)
         if (sourceSdrConfirmed != sdrConfirmed) sourceSdrConfirmed = sdrConfirmed
         sourceHdrStandard = runtimeSourceHdrStandard(sourceGamma)
-        if (dolbyVisionDetected && hdrPassthroughActive) failHdrPassthrough(MpvHdrGpuReason.DOLBY_VISION)
+        // Software P10.1 is admitted only by the explicit HDR10-compatible policy. The
+        // monitor still verifies target transfer, primaries and the producer dataspace.
+        if (dolbyVisionDetected && hdrPassthroughActive && !(softwareDv && dolbyVisionProfile == 10))
+            failHdrPassthrough(MpvHdrGpuReason.DOLBY_VISION)
         checkHdrPassthrough(sourceGamma)
         // Network/live inputs may omit HDR until decoding starts. Reopen once on GL
         // rather than leaving the direct codec surface to present HDR as SDR.
@@ -2446,11 +2450,10 @@ internal class MpvPlaybackEngine(
         }
     }
 
-    private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
-
     private fun checkExpectedPicture() {
         if (!expectedLibraryVideo || !attached || attachedSurface?.isValid != true || !frameDropSampleReady() ||
-            !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null) {
+            !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
+            com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
             missingVideoProgress.reset()
             return
         }
