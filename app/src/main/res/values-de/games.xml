@@ -425,4 +425,8 @@
     <string name="game_transport_compatible_hint">Den bewährten Bildübertragungsweg verwenden.</string>
     <string name="game_transport_pending">Bildübertragung noch nicht erfasst</string>
     <string name="game_transport_copies">Bridge-Kopien je übertragenem Bild: %1$d</string>
+    <string name="game_transport_prefer">Direkt bevorzugen</string>
+    <string name="game_transport_prefer_hint">Auch experimentelle gemeinsame Bildspeicher für kompatible Software-Cores nutzen.</string>
+    <string name="game_transport_software_shared">Software-Bild: gemeinsamer GPU-Speicher (kein Upload)</string>
+    <string name="game_transport_software_upload">Software-Bild: Textur-Upload</string>
 </resources>
