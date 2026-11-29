@@ -267,7 +267,7 @@ internal fun mpvCopyBackNeeded(
  */
 internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean {
     val o = effective.normalized()
-    return o.denoise != "off" || o.svpMode != "off" ||
+    return (o.denoise != "off" && o.frameTransport != "resident") || o.svpMode != "off" ||
         mpvImageShaderKeys(o, sdr = true).any { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true }
 }
 
@@ -514,6 +514,7 @@ internal fun mpvImageShaderKeys(
     // Optional GPU cleanup on decoded SDR RGB pixels, before scaling and sharpening.
     // This cannot run on HDR transfer functions or Android's direct opaque surface.
     if (sdr && o.deblock != "off") add("deblock_${o.deblock}")
+    if (sdr && o.denoise != "off" && o.frameTransport == "resident") add("denoise_${o.denoise}")
     // Colour correction applies to subsequent RGB hooks.
     if (o.colorMatrix != "auto" && allowed("matrix_${o.colorMatrix}")) add("matrix_${o.colorMatrix}")
     if (o.chromaScaler in VideoImageCatalog.chromaShaders && allowed(o.chromaScaler)) add(o.chromaScaler)
@@ -577,11 +578,11 @@ internal fun mpvDeblockCpuMustRetireBeforeGpu(
 
 /** Keep the lavfi deblock as a fallback if the MPV GPU hook could not be loaded. */
 internal fun mpvCpuImageFilters(
-    options: MpvImageOptions, sdr: Boolean, hardwareDeblock: Boolean = false,
+    options: MpvImageOptions, sdr: Boolean, hardwareDeblock: Boolean = false, hardwareDenoise: Boolean = false,
 ): Map<String, String> = buildMap {
     if (!sdr) return@buildMap
     val o = options.normalized()
-    when (o.denoise) {
+    if (!hardwareDenoise) when (o.denoise) {
         "light" -> put("plex-denoise", "lavfi=[hqdn3d=1.5:1.5:3:3]")
         "medium" -> put("plex-denoise", "lavfi=[hqdn3d=3:2:4.5:3]")
         "strong" -> put("plex-denoise", "lavfi=[hqdn3d=6:4.5:9:6.75]")
