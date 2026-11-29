@@ -7,6 +7,8 @@ on:
       - 'native/ambientmpv/**'
       - 'scripts/prepare_mpv_dovi_mediacodec.py'
       - 'scripts/prepare_mpv_weave_vulkan.py'
+      - 'scripts/audit_dovi_reference.py'
+      - 'scripts/tests/test_dovi_reference_inventory.py'
       - 'scripts/tests/stage_dovi_endpoint_fixture.py'
       - 'scripts/tests/stage_woven_hevc_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
@@ -36,6 +38,8 @@ on:
       - 'native/ambientmpv/**'
       - 'scripts/prepare_mpv_dovi_mediacodec.py'
       - 'scripts/prepare_mpv_weave_vulkan.py'
+      - 'scripts/audit_dovi_reference.py'
+      - 'scripts/tests/test_dovi_reference_inventory.py'
       - 'scripts/tests/stage_dovi_endpoint_fixture.py'
       - 'scripts/tests/stage_woven_hevc_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
@@ -80,6 +84,8 @@ jobs:
           bash scripts/tests/test_svp_pgo_metadata.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
           python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
+      - name: Test independent Dolby reference inventory
+        run: python3 -m unittest discover -s scripts/tests -p test_dovi_reference_inventory.py
       - name: Validate MPV distribution build scripts
         run: |
           for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh; do
