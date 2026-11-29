@@ -4327,7 +4327,7 @@ private fun AmbientTvApp(
                     }
                 },
             )
-            if (onPlayerRoute && !pipPresentation && !introVisible && !screensaverActive && !standbyRequested) {
+            if ((onPlayerRoute || currentRoute == Destinations.GAME_PLAYER) && !pipPresentation && !introVisible && !screensaverActive && !standbyRequested) {
                 com.ambient.tv.ui.performance.PerformanceOsd()
             }
             com.ambient.tv.companion.CompanionDialogs(companionVm)

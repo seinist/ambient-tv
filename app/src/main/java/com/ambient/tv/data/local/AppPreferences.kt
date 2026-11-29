@@ -1296,6 +1296,17 @@ class AppPreferences @Inject constructor(
         get() = prefs.getStringSet(KEY_OSD_HIDDEN_BUTTONS, emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet(KEY_OSD_HIDDEN_BUTTONS, value.toSet()) }
 
+    private val performanceOsdRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    var performanceOsdEnabled: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_osd_enabled", false) }
+        set(value) { prefs.edit { putBoolean("performance_osd_enabled", value) }; performanceOsdRevision.intValue++ }
+    var performanceOsdLevel: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_level", 1).coerceIn(0, 2) }
+        set(value) { prefs.edit { putInt("performance_osd_level", value.coerceIn(0, 2)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdInterval: Long
+        get() { performanceOsdRevision.intValue; return prefs.getLong("performance_osd_interval", 1000L).takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L }
+        set(value) { prefs.edit { putLong("performance_osd_interval", value.takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L) }; performanceOsdRevision.intValue++ }
+
     private val liveTvOptionsRevision = androidx.compose.runtime.mutableIntStateOf(0)
     var liveTimeshiftEnabled: Boolean
         get() { liveTvOptionsRevision.intValue; return prefs.getBoolean("live_timeshift_enabled", false) }

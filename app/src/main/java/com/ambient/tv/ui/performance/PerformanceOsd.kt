@@ -38,47 +38,37 @@ internal fun processCpuPercent(previous: PerformanceCpuReading?, current: Perfor
     return (100.0 * cpu / elapsed / cores).coerceIn(0.0, 100.0)
 }
 
-private data class OsdConfig(val enabled: Boolean, val button: Boolean, val level: Int, val interval: Long)
-private object PerformanceOsdSettings {
-    private var state by mutableStateOf<OsdConfig?>(null)
-    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences("performance_osd", Context.MODE_PRIVATE)
-    fun read(context: Context): OsdConfig = state ?: prefs(context).let {
-        OsdConfig(it.getBoolean("enabled", false), it.getBoolean("button", false),
-            it.getInt("level", 1).coerceIn(0, 2), it.getLong("interval", 1000L).coerceIn(500L, 5000L))
-    }
-    fun set(context: Context, config: OsdConfig) {
-        state = config
-        prefs(context).edit().putBoolean("enabled", config.enabled).putBoolean("button", config.button)
-            .putInt("level", config.level).putLong("interval", config.interval).apply()
-    }
-}
-
 @Composable
 internal fun PerformanceOsdButton() {
     val context = LocalContext.current
-    val config = PerformanceOsdSettings.read(context)
-    if (!config.button) return
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     PlayerIconButton(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
-        { PerformanceOsdSettings.set(context, config.copy(enabled = !config.enabled)) }, selected = config.enabled)
+        { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled },
+        selected = prefs.performanceOsdEnabled, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE)
 }
 
 @Composable
 internal fun PerformanceOsdControls() {
     val context = LocalContext.current
-    val config = PerformanceOsdSettings.read(context)
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     val on = stringResource(R.string.player_on)
     val off = stringResource(R.string.player_off)
     PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
-        if (config.enabled) on else off, { PerformanceOsdSettings.set(context, config.copy(enabled = !config.enabled)) })
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_button),
-        if (config.button) on else off, { PerformanceOsdSettings.set(context, config.copy(button = !config.button)) })
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_mode),
-        stringResource(listOf(R.string.performance_osd_compact, R.string.performance_osd_normal, R.string.performance_osd_detailed)[config.level]),
-        { PerformanceOsdSettings.set(context, config.copy(level = (config.level + 1) % 3)) })
+        if (prefs.performanceOsdEnabled) on else off, { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled })
+    val levels = listOf(R.string.performance_osd_compact, R.string.performance_osd_normal, R.string.performance_osd_detailed)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(
+        icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_mode),
+        value = stringResource(levels[prefs.performanceOsdLevel]),
+        options = levels.mapIndexed { i, label -> i.toString() to stringResource(label) },
+        selectedKey = prefs.performanceOsdLevel.toString(),
+        onSelected = { it.toIntOrNull()?.let { level -> prefs.performanceOsdLevel = level } })
     val intervals = listOf(500L, 1000L, 2000L, 5000L)
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_interval),
-        stringResource(R.string.performance_osd_interval_value, config.interval / 1000.0),
-        { PerformanceOsdSettings.set(context, config.copy(interval = intervals[(intervals.indexOf(config.interval) + 1) % intervals.size])) })
+    com.ambient.tv.ui.common.PlayerDropUpSelector(
+        icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_interval),
+        value = stringResource(R.string.performance_osd_interval_value, prefs.performanceOsdInterval / 1000.0),
+        options = intervals.map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) },
+        selectedKey = prefs.performanceOsdInterval.toString(),
+        onSelected = { it.toLongOrNull()?.let { interval -> prefs.performanceOsdInterval = interval } })
 }
 
 private data class HardwareSample(val appCpu: Double?, val totalRam: Long, val availableRam: Long,
@@ -92,10 +82,12 @@ private fun coreClocks(cores: Int): List<Pair<Int, Long>> = (0 until cores).mapN
 @Composable
 internal fun BoxScope.PerformanceOsd() {
     val context = LocalContext.current
-    val config = PerformanceOsdSettings.read(context)
-    if (!config.enabled) return
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    if (!prefs.performanceOsdEnabled) return
+    val level = prefs.performanceOsdLevel
+    val interval = prefs.performanceOsdInterval
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
-    LaunchedEffect(config.interval, config.level, context) {
+    LaunchedEffect(interval, level, context) {
         val app = context.applicationContext
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -116,10 +108,10 @@ internal fun BoxScope.PerformanceOsd() {
                 }
                 HardwareSample(cpu, memory.totalMem, memory.availMem, pss,
                     if (android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
-                    if (config.level == 2) coreClocks(cores) else emptyList())
+                    if (level == 2) coreClocks(cores) else emptyList())
             }
             sample = result
-            delay(config.interval)
+            delay(interval)
         }
     }
     val current = sample ?: return
@@ -129,7 +121,7 @@ internal fun BoxScope.PerformanceOsd() {
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
-        if (config.level >= 1) {
+        if (level >= 1) {
             if (current.totalRam > 0) PerformanceLine(stringResource(R.string.performance_osd_system_ram),
                 String.format(Locale.getDefault(), "%.1f / %.1f GiB",
                     (current.totalRam - current.availableRam).coerceAtLeast(0) / 1073741824.0, current.totalRam / 1073741824.0))
@@ -142,7 +134,7 @@ internal fun BoxScope.PerformanceOsd() {
                     }))
             }
         }
-        if (config.level == 2) current.coreClocks.forEach { (core, khz) ->
+        if (level == 2) current.coreClocks.forEach { (core, khz) ->
             PerformanceLine("CPU $core", String.format(Locale.getDefault(), "%.2f GHz", khz / 1000000.0))
         }
     }

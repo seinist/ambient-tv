@@ -30,6 +30,9 @@ data class PortableSettingsExtras(
     val lyricsVisible: Boolean? = null,
     val lyricsOnlineEnabled: Boolean? = null,
     val frameDropOverlayHistory: Boolean? = null,
+    val performanceOsdEnabled: Boolean? = null,
+    val performanceOsdLevel: Int? = null,
+    val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,
     /** Opt-in UI navigation transition. Null from old/partial backups preserves the receiver. */
