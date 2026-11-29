@@ -269,11 +269,17 @@ diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 --- a/src/main/cpp/libretrodroid.h
 +++ b/src/main/cpp/libretrodroid.h
-@@ -256,3 +256,4 @@
+@@ -264,9 +264,10 @@
+     void refreshTimingFromCoreIfFollowingGeometry();
+     void attachVulkanFrame(unsigned int width, unsigned int height);
+     // Optional preparation; the scheduler must separately publish a completed frame.
      bool prepareSpareVulkanFrame();
 +    bool ensurePublishedVulkanBridge();
      void runCoreFrame();
      void checkVulkanFrameError();
+     void renderPrimaryFrame(bool force = false);
+     bool nativePictureCompatible() const;
+ 
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp

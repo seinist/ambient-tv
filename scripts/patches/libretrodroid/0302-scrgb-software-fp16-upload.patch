@@ -1,15 +1,27 @@
 diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
 --- a/src/main/cpp/environment.h
 +++ b/src/main/cpp/environment.h
-@@ -80,2 +80,5 @@
+@@ -78,8 +78,11 @@
+     /** Platform display capability only, not source mastering metadata. */
+     void setHdrDisplayInfo(float peakNits, float averageNits, float minNits, unsigned eotfMask);
+     /** Configured PQ output capability for early libretro negotiation, not proof of an HDR signal. */
      void setConfiguredHdrOutput(unsigned mode);
 +    // Set on the owning frontend thread before retro_init.
 +    void setSoftwareScRgbAvailable(bool available) { softwareScRgbAvailable = available; }
 +    bool canNegotiateScRgb() const;
      /** Atomic handshake: bit 0 requested HDR10, bit 1 accepted HDR10, bit 2 requested scRGB. */
-@@ -191,1 +194,2 @@
+     unsigned getHdrSourceStatus() const { return hdrSourceStatus.load(std::memory_order_acquire); }
+     uint64_t getSerializationQuirks() const { return serializationQuirks.load(std::memory_order_acquire); }
+     unsigned getInputDescriptorRevision() const { return inputDescriptors.generation(); }
+@@ -193,7 +196,8 @@
+     float hdrDisplayMinNits = 0.0f;
+     unsigned hdrDisplayEotfs = 0; // 1 SDR, 2 PQ, 4 HLG; zero=unknown
+     unsigned configuredHdrOutput = 0; // 0 SDR/unknown, 1 configured PQ; reset at game exit
      std::atomic<unsigned> hdrSourceStatus { 0u };
 +    bool softwareScRgbAvailable = false;
+     std::atomic<uint64_t> serializationQuirks { 0u };
+     InputDescriptorStore inputDescriptors;
+ 
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
@@ -108,11 +120,16 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
 --- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
 +++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
-@@ -115,2 +115,3 @@
+@@ -141,15 +141,26 @@
+             this->swapRedAndBlueChannels = true;
+             break;
+ 
          case RETRO_PIXEL_FORMAT_HDR10_2101010:
 +            // Packed PQ is not linear scRGB; retain the existing swizzle.
              // Little-endian X:R10:G10:B10. GL's REV type starts with B;
-@@ -125,4 +126,14 @@
+             // the texture swizzle recovers R/G/B without 8-bit truncation.
+             this->glInternalFormat = GL_RGB10_A2;
+             this->glFormat = GL_RGBA;
              this->glType = GL_UNSIGNED_INT_2_10_10_10_REV;
              this->bytesPerPixel = 4;
              this->swapRedAndBlueChannels = true;
@@ -127,6 +144,9 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
 +            this->bytesPerPixel = 8;
 +            this->swapRedAndBlueChannels = false;
 +            break;
+ 
+         default:
+         case RETRO_PIXEL_FORMAT_0RGB1555:
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h

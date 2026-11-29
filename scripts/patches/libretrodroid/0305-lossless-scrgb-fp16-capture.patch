@@ -163,12 +163,18 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 --- a/src/main/cpp/libretrodroid.h
 +++ b/src/main/cpp/libretrodroid.h
-@@ -94,3 +94,4 @@
+@@ -91,9 +91,10 @@
+     size_t getMemorySize(unsigned int memoryType);
+     bool setMemoryData(unsigned int memoryType, const int8_t *data, size_t size);
+ 
 -    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0);
 +    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0,
 +                                         bool losslessFp16 = false);
  
      void onSurfaceCreated();
+     void onSurfaceChanged(unsigned int width, unsigned int height);
+ 
+     void create(
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp

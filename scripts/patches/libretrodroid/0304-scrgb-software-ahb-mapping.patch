@@ -89,16 +89,25 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer.h
 --- a/src/main/cpp/renderers/renderer.h
 +++ b/src/main/cpp/renderers/renderer.h
-@@ -49,3 +49,3 @@
+@@ -46,9 +46,9 @@
+     virtual void setShaders(ShaderManager::Chain shaders) = 0;
+     virtual PassData getPassData(unsigned int layer) = 0;
+     virtual void prepareShaderPasses() = 0;
 -    virtual bool requestSoftwareFramebuffer(void*) { return false; }
 -    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t) { return 0; }
 +    virtual bool requestSoftwareFramebuffer(void*, int) { return false; }
 +    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t, int) { return 0; }
      virtual bool finishSoftwareFramebuffer(bool) noexcept { return false; }
+ 
+     virtual ~Renderer() = default;
+ 
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/renderers/es3/imagerendereres3.h
 --- a/src/main/cpp/renderers/es3/imagerendereres3.h
 +++ b/src/main/cpp/renderers/es3/imagerendereres3.h
-@@ -50,7 +50,7 @@
+@@ -48,13 +48,13 @@
+ 
+     PassData getPassData(unsigned int layer) override;
+     void prepareShaderPasses() override;
 -    bool requestSoftwareFramebuffer(void* data) override {
 -        return sharedFrames.request(static_cast<retro_framebuffer*>(data), pixelFormat, shaders.linearTexture);
 +    bool requestSoftwareFramebuffer(void* data, int format) override {
@@ -110,6 +119,9 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/render
 +        return sharedFrames.queue(data, width, height, pitch, format);
      }
      bool finishSoftwareFramebuffer(bool publishFrame) noexcept override;
+ 
+ private:
+     void updateTextureSampling();
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
