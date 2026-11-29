@@ -483,4 +483,18 @@ const struct ra_hwdec_driver ra_hwdec_mediacodec_hdr10plus_vulkan={
         .begin_access=mapper_begin_access,.end_access=mapper_end_access,
     },
 };
+
+const struct ra_hwdec_driver ra_hwdec_mediacodec_dovi_vulkan={
+    .name="mediacodec-dovi-vulkan",
+    .priv_size=sizeof(struct svp_mc_driver),
+    .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
+    .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
+    .explicit_only=true,
+    .init=svp_mc_init,.uninit=svp_mc_uninit,
+    .mapper=&(const struct ra_hwdec_mapper_driver){
+        .priv_size=sizeof(struct vulkan_mapper_priv),
+        .init=mapper_init,.uninit=mapper_uninit,.map=mapper_map,.unmap=mapper_unmap,
+        .begin_access=mapper_begin_access,.end_access=mapper_end_access,
+    },
+};
 #endif
