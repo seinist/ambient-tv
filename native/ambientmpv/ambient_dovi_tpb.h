@@ -130,15 +130,40 @@ static inline bool ambient_tpb_eval(const struct ambient_tpb *m,const double inp
         unsigned n[3];
         for(unsigned a=0;a<3;a++)if(!(n[a]=ambient_tpb_basis(ch->axis[a],x[a],b[a])))return false;
         if(ch->count!=n[0]*n[1]*n[2] || ch->count>AMBIENT_TPB_CAP)return false;
-        double v=0;unsigned idx=0;
-        for(unsigned i=0;i<n[0];i++)for(unsigned j=0;j<n[1];j++)for(unsigned k=0;k<n[2];k++){
-            if(!isfinite(ch->coef[idx]))return false;
-            v+=ch->coef[idx++]*b[0][i]*b[1][j]*b[2][k];
-        }
+        double v=0;
+        // A degree-d basis has at most d+1 nonzero entries. Skip entire
+        // inactive dimensions instead of scanning the complete tensor.
+        for(unsigned i=0;i<n[0];i++)if(b[0][i]!=0)
+            for(unsigned j=0;j<n[1];j++)if(b[1][j]!=0)
+                for(unsigned k=0;k<n[2];k++)if(b[2][k]!=0){
+                    unsigned idx=(i*n[1]+j)*n[2]+k;
+                    if(!isfinite(ch->coef[idx]))return false;
+                    v+=ch->coef[idx]*b[0][i]*b[1][j]*b[2][k];
+                }
         if(!isfinite(v))return false;
         result[c]=v;
     }
     memcpy(output,result,sizeof(result));
+    return true;
+}
+/* Normalized signal triplets, not display RGB. Axis 0 is the fastest
+ * varying coordinate of the LUT (texture X). This is a CPU metadata-only
+ * reference for a future renderer upload, not a decoded-image operation. */
+static inline bool ambient_tpb_lut(const struct ambient_tpb *m,unsigned edge,
+    float *rgb,size_t count)
+{
+    if(!m || !rgb || (edge!=17 && edge!=33) || count!=(size_t)edge*edge*edge*3)return false;
+    for(unsigned c=0;c<3;c++){
+        if(m->channel[c].count>AMBIENT_TPB_CAP)return false;
+        for(unsigned i=0;i<m->channel[c].count;i++)
+            if(!isfinite(m->channel[c].coef[i]))return false;
+    }
+    size_t i=0;
+    for(unsigned z=0;z<edge;z++)for(unsigned y=0;y<edge;y++)for(unsigned x=0;x<edge;x++){
+        double in[3]={x/(double)(edge-1),y/(double)(edge-1),z/(double)(edge-1)},out[3];
+        if(!ambient_tpb_eval(m,in,out))return false;
+        for(unsigned c=0;c<3;c++)rgb[i++]=(float)out[c];
+    }
     return true;
 }
 #endif
