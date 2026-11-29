@@ -186,31 +186,34 @@ class GamePlayerViewModel @Inject constructor(
             directFailed = game.direct
             val abi = cores.abi ?: run { mutable.value = GameUiState.Failed(GameFailure.NO_ABI); return@launch }
             val settings = GameSettings.state
-            val chosen = settings.gameCore(game.system, game.saveKey)
+            val selection = if (testingCore) GameCoreExperiment.fromSelectionKey(savedArguments.get<String>("experiment").orEmpty()) else null
+            val selectedCore = selection?.let { game.system.core(it.coreId) }
+            if (testingCore && (selection == null || selectedCore == null ||
+                    (selection.source !in GameCoreSource.regular && !settings.coreExperimentsEnabled) ||
+                    !selection.source.supportsCore(selectedCore, abi))) {
+                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE)
+                return@launch
+            }
+            val chosen = selectedCore ?: settings.gameCore(game.system, game.saveKey)
             if (chosen.supportedAbis.isNotEmpty() && abi !in chosen.supportedAbis) {
                 mutable.value = GameUiState.Failed(GameFailure.NO_ABI, chosen.name)
                 return@launch
             }
-            val source = if (testingCore) {
-                val experiment = GameCoreExperiment.fromKey(savedArguments.get<String>("experiment").orEmpty())
-                if (experiment == null ||
-                    (experiment.source !in GameCoreSource.publicExperiments && !settings.coreExperimentsEnabled) ||
-                    experiment.coreId != chosen.id ||
-                    !experiment.source.supportsExperiment(chosen, abi)) {
-                    mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE)
-                    return@launch
-                }
-                experiment.source
-            } else settings.gameCoreSource(game.system, game.saveKey)
+            val source = selection?.source ?: settings.gameCoreSource(game.system, game.saveKey)
+            val exactSource = source != GameCoreSource.AUTO && (selection != null || settings.exactGameCoreSource(game.system, game.saveKey))
+            if (exactSource && !source.supportsCore(chosen, abi)) {
+                mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name)
+                return@launch
+            }
             // A RomM game's firmware is its server's: matched to it before the check.
             if (game.remote != null) remoteData.syncFirmware(game)
             bios.missingRequired(game.system, GameSystems.extension(game.file.name), chosen,
                 storage.systemDirectory(game))?.let { missing ->
                 mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, missing.file); return@launch
             }
-            // Explicit experiments remain strict; normal optimized preferences may fall back.
+            // Exact selections never silently fall back to another binary.
             val resolvedSource = try {
-                if (testingCore) source else cores.resolvePreferredSource(chosen, source)
+                if (exactSource) source else cores.resolvePreferredSource(chosen, source)
             } catch (error: GameCoreBuildbotConsentRequired) {
                 mutable.value = GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty())
                 return@launch
