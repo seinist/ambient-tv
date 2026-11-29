@@ -15,6 +15,7 @@ import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.games.library.GameLibraryQuery
 import com.ambient.tv.games.library.GameLibraryRepository
+import com.ambient.tv.games.library.interruptibleCatalogRead
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.metadata.GameMetadataRepository
@@ -42,6 +43,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 enum class GameLibraryScanPhase { FILES, NAME_DATABASES, MATCHING_NAMES, METADATA }
 
@@ -189,8 +192,11 @@ class GameLibraryViewModel @Inject constructor(
                 ) }
             }.filterNotNull().distinctUntilChanged().conflate().collect { request ->
                 try { reload(request) }
-                catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
+                    // Only this model's own cancellation ends the collector. Any other
+                    // CancellationException is a failed read: ending here would leave the page
+                    // on "Loading" without chips until a new screen is created.
+                    if (error is CancellationException) currentCoroutineContext().ensureActive()
                     if (selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) != request.read.query) return@collect
                     val message = gameOperationError(context, error, R.string.game_error_library)
                     val previousReadError = libraryReadError
@@ -208,10 +214,10 @@ class GameLibraryViewModel @Inject constructor(
 
     private suspend fun reload(request: LibraryRequest) {
         val games = loadedGames?.takeIf { it.first == request.read }?.second
-            ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { library.games(request.read.query) }
+            ?: interruptibleCatalogRead { library.games(request.read.query) }
         val systemsRevision = request.read.revision.copy(overrides = "")
         val systems = loadedSystems?.takeIf { it.first == systemsRevision }?.second
-            ?: kotlinx.coroutines.runInterruptible(Dispatchers.IO) { library.systemIds() }
+            ?: interruptibleCatalogRead { library.systemIds() }
         // Complete one query and conflate pending artwork revisions rather than cancelling
         // every read. Never publish data for a category/search/sort that is no longer selected.
         val current = selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending())
