@@ -75,6 +75,7 @@ static inline bool ambient_woven_mpeg2_picture(const uint8_t *data,size_t size,b
         else if(code==0xb5){
             if(i+4>=size)return false;
             const uint8_t *ext=data+i+4;
+            if((ext[0]>>4)==1 && (size-i<6 || (ext[1]&8) || (ext[1]&6)!=2))return false;
             if((ext[0]>>4)==8){
                 if(pictures!=1 || slices || ++coding!=1 || size-i<9 ||
                     (ext[2]&3)!=3 || (ext[3]&3) || (ext[4]&0x80))
@@ -89,5 +90,26 @@ static inline bool ambient_woven_mpeg2_picture(const uint8_t *data,size_t size,b
     }
     if(pictures!=1 || coding!=1 || !slices)return false;
     *top_first=parity;return true;
+}
+#define AMBIENT_WOVEN_QUEUE 64
+struct ambient_woven_picture {int64_t pts;bool used,top_first;};
+struct ambient_woven_queue {struct ambient_woven_picture pending[AMBIENT_WOVEN_QUEUE];};
+static inline bool ambient_woven_queue_put(struct ambient_woven_queue *q,int64_t pts,bool top)
+{
+    if(pts<0)return false;
+    unsigned slot=AMBIENT_WOVEN_QUEUE;
+    for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++){
+        if(q->pending[i].used && q->pending[i].pts==pts)return false;
+        if(!q->pending[i].used && slot==AMBIENT_WOVEN_QUEUE)slot=i;
+    }
+    if(slot==AMBIENT_WOVEN_QUEUE)return false;
+    q->pending[slot]=(struct ambient_woven_picture){pts,true,top};return true;
+}
+static inline bool ambient_woven_queue_take(struct ambient_woven_queue *q,int64_t pts,bool *top)
+{
+    for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)if(q->pending[i].used && q->pending[i].pts==pts){
+        *top=q->pending[i].top_first;q->pending[i].used=false;return true;
+    }
+    return false;
 }
 #endif
