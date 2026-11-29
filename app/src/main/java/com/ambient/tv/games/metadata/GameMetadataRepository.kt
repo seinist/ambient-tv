@@ -35,8 +35,8 @@ import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 
 /**
- * Background enrichment and explicit edits share one lifecycle. No method reads a ROM to hash it;
- * browsing consumes the SQLite projection and local files. Tickets reject late work after removal.
+ * Background enrichment and explicit edits share one lifecycle. Only explicit folder work or
+ * refresh can request deferred ROM identification; browsing consumes SQLite and local artwork. Tickets reject late work after removal.
  */
 @Singleton
 class GameMetadataRepository @Inject constructor(
@@ -278,7 +278,28 @@ class GameMetadataRepository @Inject constructor(
         ensureStoredArtwork(current, metadata, kind, force = false)
     }
 
-    suspend fun refresh(game: LibraryGame, force: Boolean = false): Boolean = withGame(game) { current ->
+    suspend fun refresh(game: LibraryGame, force: Boolean = false, allowRomFallback: Boolean = force): Boolean {
+        if (refreshOnce(game, force)) return true
+        if (!allowRomFallback || !settings.options().enabled) return false
+        val current = library.game(game.fileId) ?: return false
+        if (current.systemId != game.systemId || current.sourceId != game.sourceId || current.path != game.path ||
+            current.size != game.size || current.modified != game.modified) return false
+        if (library.metadata(current.fileId)?.matchLocked == true || current.verifiedTitle != null) return false
+        // A unique local catalog name already resolves the title, even without artwork.
+        if (localCatalogMatches(current, library.metadata(current.fileId)).map(::gameMetadataCatalogBase)
+                .distinct().size == 1) return false
+        val probed = library.probeDeferredMetadata(current)
+        val resolved = library.game(game.fileId) ?: return false
+        if (resolved.systemId != current.systemId || resolved.sourceId != current.sourceId ||
+            resolved.path != current.path || resolved.size != current.size || resolved.modified != current.modified) return false
+        val alternateTitle = resolved.internalTitle?.takeIf {
+            gameMetadataLookupTitle(resolved.systemId, it, false) != gameFilenameLookupTitle(resolved.systemId, resolved.filename)
+        }
+        if (!probed && alternateTitle == null) return false
+        return refreshOnce(resolved, force, preferInternal = true)
+    }
+
+    private suspend fun refreshOnce(game: LibraryGame, force: Boolean, preferInternal: Boolean = false): Boolean = withGame(game) { current ->
         val options = settings.options()
         if (!options.enabled) return@withGame false
         val ticket = library.metadataTicket(current.fileId) ?: return@withGame false
@@ -318,7 +339,7 @@ class GameMetadataRepository @Inject constructor(
             if (library.metadataTicket(current.fileId) != ticket) return@withGame false
             val initialKnown = old?.takeIf { it.provider == provider }
             val initialQuery = gameMetadataQuery(lookupGame, initialKnown, language, options.region,
-                ticket.crc32, provider = provider)
+                ticket.crc32, provider = provider, preferInternal = preferInternal)
             val initialFingerprint = gameMetadataLookupFingerprint(provider, gameMetadataFingerprint(lookupGame, initialQuery))
             if (!force && lockedProvider == null) {
                 when (library.lookupStatus(current.fileId, provider, initialFingerprint)) {
@@ -334,7 +355,7 @@ class GameMetadataRepository @Inject constructor(
             if (library.metadataTicket(current.fileId) != ticket) return@withGame false
             val known = old?.takeIf { it.provider == provider }
             val query = gameMetadataQuery(lookupGame, known, language, options.region,
-                ticket.crc32, provider = provider)
+                ticket.crc32, provider = provider, preferInternal = preferInternal)
             val fingerprint = gameMetadataLookupFingerprint(provider, gameMetadataFingerprint(lookupGame, query))
             val unresolvedLibretro = known?.provider == GameMetadataProviderIds.LIBRETRO &&
                 (known.providerGameId.isBlank() || "cover" !in known.lockedFields &&
@@ -374,7 +395,8 @@ class GameMetadataRepository @Inject constructor(
             // when the ROM has a checksum-verified name.
             val selected = if (provider == GameMetadataProviderIds.LIBRETRO)
                 automaticLibretroCandidates(candidates, current.verifiedTitle, known?.matchLocked == true)
-                else confirmed.singleOrNull()?.let(::listOf).orEmpty()
+                else (confirmed.singleOrNull() ?: if (confirmed.isEmpty() && known?.matchLocked != true)
+                    uniqueGameNameCandidate(query, candidates) else null)?.let(::listOf).orEmpty()
             var rejectedArtwork: IOException? = null
             for (candidate in selected) {
                 val applied = try { applyCandidate(current, candidate, manual = false, force = force) }
@@ -528,7 +550,7 @@ class GameMetadataRepository @Inject constructor(
                                 } ?: break
                                 currentCoroutineContext().ensureActive()
                                 val failure = try {
-                                    refresh(game)
+                                    refresh(game, allowRomFallback = true)
                                     null
                                 } catch (error: IOException) {
                                     // Transport, credentials, rate limits and storage

@@ -77,6 +77,28 @@ class GameMetadataPolicyTest {
             provider = GameMetadataProviderIds.LIBRETRO).providerGameId)
     }
 
+    @Test fun descriptiveFilenameIsPreferredAndOpaqueNamesStillNeedProbing() {
+        assertEquals("Mario Kart DS", gameFilenameLookupTitle("nds", "0123 - Mario Kart DS (Europe).nds"))
+        assertTrue(hasDescriptiveGameFilename("nds", "0123 - Mario Kart DS (Europe).nds"))
+        assertTrue(hasDescriptiveGameFilename("psp", "1942 - Joint Strike.iso"))
+        for (name in listOf("0123.nds", "ABCD1234.nds", "game_001.nds", "unknown.nds", "DEADBEEF.nds")) {
+            assertFalse(name, hasDescriptiveGameFilename("nds", name))
+        }
+        val rom = game().copy(customTitle = null, verifiedTitle = null, metadataTitle = null)
+        assertEquals("Original", gameMetadataQuery(rom, null, "en", "eu", null).title)
+        assertEquals("SHORT ROM LABEL", gameMetadataQuery(rom, null, "en", "eu", null, preferInternal = true).title)
+    }
+
+    @Test fun nameOnlyLookupRequiresOneCompleteMatchingTitle() {
+        val query = GameMetadataQuery("nds", "Mario Kart DS", "Mario Kart DS (Europe).nds")
+        val exact = GameMetadataCandidate(GameMetadata(title = "Mario Kart DS", providerGameId = "1"))
+        val different = GameMetadataCandidate(GameMetadata(title = "Mario Kart DS 2", providerGameId = "2"))
+        val american = GameMetadataCandidate(GameMetadata(title = "Mario Kart DS (USA)", providerGameId = "3"))
+        assertEquals(exact, uniqueGameNameCandidate(query, listOf(exact, different, american)))
+        assertNull(uniqueGameNameCandidate(query, listOf(different, american)))
+        assertNull(uniqueGameNameCandidate(query, listOf(exact, exact.copy(metadata = exact.metadata.copy(providerGameId = "4")))))
+    }
+
     @Test fun manualRenameNeverBecomesAutomaticSearchOrCoverIdentity() {
         val query = gameMetadataQuery(game(), null, "de", "eu", "0123ABCD")
         assertEquals("Original", query.title)
