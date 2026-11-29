@@ -333,6 +333,15 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
         s->woven_height = qualification->output_height ? qualification->output_height : avctx->height;
         s->woven_field_pts = qualification->field_output_pts;
     }
+    if (s->ambient_field_reference && s->ctx->surface) {
+        char fingerprint[256];
+        const char *name=s->ctx->codec_name;
+        // Never qualify a MIME-name fallback when the component cannot be identified.
+        if (name && (strncmp(name,"OMX.",4)==0 || strncmp(name,"c2.",3)==0) &&
+            ambient_woven_fingerprint(fingerprint))
+            av_log(avctx,AV_LOG_INFO,"Ambient woven audit identity: %s|%s|%s|%dx%d\\n",
+                fingerprint,name,avcodec_get_name(avctx->codec_id),avctx->width,avctx->height);
+    }
     sdk_int = ff_Build_SDK_INT(avctx);""")
 replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)",
         """static bool ambient_mc_woven_picture(AVCodecContext *avctx, MediaCodecH264DecContext *s,
