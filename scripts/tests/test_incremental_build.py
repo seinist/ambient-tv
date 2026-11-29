@@ -1,5 +1,8 @@
 """Regression tests for local incremental build orchestration without an Android SDK."""
 import os
+import hashlib
+import shutil
+import zipfile
 from pathlib import Path
 import subprocess
 import tempfile
@@ -81,6 +84,51 @@ java() { :; }
         lib.write_bytes(b"debug symbols")
         self.shell("find_native_strip_tool() { echo /bin/false; }; run_release_gradle :app:packageRelease")
         self.assertEqual(lib.read_bytes(), b"debug symbols")
+
+
+    def test_monogram_reuses_native_abis_when_release_mode_changes(self):
+        for directory in ("scripts", "gradle", "fakebin", "sdk"):
+            (self.root / directory).mkdir(exist_ok=True)
+        for name in ("build_monogram_native.sh", "merge_monogram_aars.py", "patch_monogram_leave.py"):
+            shutil.copyfile(ROOT / "scripts" / name, self.root / "scripts" / name)
+        (self.root / "gradle/external-versions.properties").write_text(
+            "MONOGRAM_VERSION=v1.2.3\nMONOGRAM_REF=" + "a" * 40 +
+            "\nMONOGRAM_MONO_RS_REF=" + "b" * 40 + "\n")
+        # No real git/network or Rust/Android compilation may run in this fixture.
+        for command in ("rustc", "cargo", "cargo-ndk", "rustup", "java", "git"):
+            stub = self.root / "fakebin" / command
+            stub.write_text("#!/bin/bash\n" + ("exit 99\n" if command == "git" else "echo fake-toolchain\n"))
+            stub.chmod(0o755)
+        env = {k: v for k, v in os.environ.items()
+               if not k.startswith(("MONOGRAM_", "REBUILD_MONOGRAM", "CARGO_", "RUST", "ANDROID_"))}
+        env.update(PATH=str(self.root / "fakebin") + ":" + os.environ["PATH"],
+                   ANDROID_SDK_ROOT=str(self.root / "sdk"))
+        def run(abis, **extra):
+            return subprocess.run(
+                ["bash", str(self.root / "scripts/build_monogram_native.sh")],
+                env=dict(env, MONOGRAM_ABIS=abis, **extra), capture_output=True,
+                text=True, timeout=20)
+        arm = "arm64-v8a armeabi-v7a"
+        all_abis = arm + " x86 x86_64"
+        self.assertNotEqual(run(arm).returncode, 0)  # cache miss reaches blocked git
+        cache, = (self.root / ".native/monogram-aar-cache").iterdir()
+        for abi in all_abis.split():
+            aar = cache / (abi + ".aar")
+            with zipfile.ZipFile(aar, "w") as archive:
+                archive.writestr("classes.jar", b"identical common payload")
+                archive.writestr(f"jni/{abi}/libmonogram_mtproto.so", abi.encode())
+            (cache / (abi + ".aar.sha256")).write_text(
+                hashlib.sha256(aar.read_bytes()).hexdigest() + "  " + aar.name + "\n")
+        for requested in (arm, all_abis, arm, arm):
+            result = run(requested)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            with zipfile.ZipFile(self.root / "app/libs/monogram-mtproto.aar") as archive:
+                self.assertEqual({name.split("/")[1] for name in archive.namelist()
+                                  if name.startswith("jni/")}, set(requested.split()))
+        # Corrupt cached x86 AAR: refuse it rather than silently ship bad bytes.
+        (cache / "x86.aar").write_bytes(b"corrupted")
+        self.assertNotEqual(run(all_abis).returncode, 0)
+        self.assertNotEqual(run(arm, REBUILD_MONOGRAM="1").returncode, 0)
 
 
 if __name__ == "__main__":
