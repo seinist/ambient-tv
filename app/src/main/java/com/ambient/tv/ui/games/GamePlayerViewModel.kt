@@ -50,7 +50,7 @@ class GameSession(
     val systemDirectory: File,
     val savesDirectory: File,
     val sram: ByteArray?,
-    /** The automatic state to continue from, if its core build matches. */
+    /** The automatic state to continue from, if its core identity matches. */
     val autoState: ByteArray?,
     /** Initial signed shader is verified during the existing IO preparation, not Compose. */
     val initialPackSelection: String? = null,
@@ -277,7 +277,6 @@ class GamePlayerViewModel @Inject constructor(
         val initialPackSelection = GameSettings.state.packShader(game.system, game.saveKey)
         val session = withContext(Dispatchers.IO) {
             val stamp = GameStateStore.coreStamp(core)
-            val legacyStamp = GameStateStore.legacyCoreStamp(core)
             // A RomM game continues from the server's saves and states (the last copy when offline).
             if (game.remote != null) remoteData.beforeStart(game, chosen.id, stamp)
             val existing = states.entry(game, GameStateKind.AUTO)
@@ -291,7 +290,7 @@ class GamePlayerViewModel @Inject constructor(
                 states.delete(game, existing)
             }
             val auto = existing?.takeIf {
-                !startFresh && chosen.saveStates && GameStateStore.compatible(it, chosen.id, stamp, legacyStamp)
+                !startFresh && chosen.saveStates && GameStateStore.compatible(it, chosen.id)
             }
             if (startFresh) {
                 startFresh = false
