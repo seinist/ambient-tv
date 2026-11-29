@@ -569,6 +569,70 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
 
+    def test_swanstation_direct_vulkan_source_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        fixtures = {
+            "src/common/vulkan/texture.h": "              VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage);\n",
+            "src/common/vulkan/texture.cpp": "                     VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage)\n{\n  VkImageCreateInfo image_info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,\n                                  nullptr,\n                                  0,\n",
+            "src/core/gpu_hw_vulkan.cpp": "#include <cstring>\nLog_SetChannel(GPU_HW_Vulkan);\n\n  m_frame_texture.TransitionToLayout(cmdbuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);\n\n  m_ri->set_image(m_ri->handle, &m_frame_view, 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n\n  static constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n                                             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;\n\n  if (!m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage))\n\n  m_frame_view.create_info.format = FRAMEBUFFER_FORMAT;\n\n  m_frame_view.create_info.subresourceRange = range;\n",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative, source in fixtures.items():
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(source)
+            prepare_vulkan_frame_contract(root, "swanstation")
+            presentation = (root / "src/core/gpu_hw_vulkan.cpp").read_text()
+            self.assertIn("0x24154u", presentation)
+            self.assertIn("AmbientVulkanFrameSource proof", presentation)
+            self.assertLess(presentation.index("->set_image("), presentation.index("AmbientVulkanFrameSource proof"))
+            self.assertIn("VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT", presentation)
+            self.assertIn("flags,", (root / "src/common/vulkan/texture.cpp").read_text())
+            self.assertTrue(CORE_SOURCES["swanstation"] <= patched_sources("swanstation", "arm64-v8a", "baseline"))
+            # A changed upstream anchor must fail before modifying any source.
+            for relative, source in fixtures.items():
+                (root / relative).write_text(source)
+            broken = root / "src/core/gpu_hw_vulkan.cpp"
+            broken.write_text(broken.read_text().replace("->set_image(", "->different_callback("))
+            original_header = (root / "src/common/vulkan/texture.h").read_bytes()
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, "swanstation")
+            self.assertEqual((root / "src/common/vulkan/texture.h").read_bytes(), original_header)
+
+    def test_flycast_direct_vulkan_source_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        fixtures = {
+            "core/rend/vulkan/texture.h": "\tvoid Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name = \"\");\n",
+            "core/rend/vulkan/texture.cpp": "\tvk::ImageViewCreateInfo imageViewCreateInfo(vk::ImageViewCreateFlags(), image.get(), vk::ImageViewType::e2D, format, vk::ComponentMapping(),\n\nvoid FramebufferAttachment::Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name)\n\n\tif (usage & vk::ImageUsageFlagBits::eTransferSrc)\n\n\tvk::ImageCreateInfo imageCreateInfo(vk::ImageCreateFlags(), vk::ImageType::e2D, format, vk::Extent3D(extent, 1), 1, 1, vk::SampleCountFlagBits::e1,\n\t\t\tvk::ImageTiling::eOptimal, usage,\n\n\t\t\t\tformat, vk::ComponentMapping(),\tvk::ImageSubresourceRange(depth ? vk::ImageAspectFlagBits::eDepth : vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1));\n\nvoid TextureCache::Cleanup()\n",
+            "core/rend/vulkan/vk_context_lr.cpp": "#include <set>\n\n\n\tretro_image.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;\n\n\tretro_image.create_info.format = VK_FORMAT_R8G8B8A8_UNORM;\n\n\tretro_image.create_info.subresourceRange.levelCount = 1;\n\n\tretro_render_if->set_image(retro_render_if->handle, &retro_image, 0, nullptr, vk::QueueFamilyIgnored);\n\n\t\t\t\tvk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,\n\t\t\t\t\"COLOR ATTACHMENT \" + std::to_string(currentImage));\n",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative, source in fixtures.items():
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(source)
+            prepare_vulkan_frame_contract(root, "flycast")
+            presentation = (root / "core/rend/vulkan/vk_context_lr.cpp").read_text()
+            self.assertIn("0x24154u", presentation)
+            self.assertIn("AmbientVulkanFrameSource proof", presentation)
+            self.assertLess(presentation.index("->set_image("), presentation.index("AmbientVulkanFrameSource proof"))
+            self.assertIn("eMutableFormat", presentation)
+            self.assertIn("readback &&", (root / "core/rend/vulkan/texture.cpp").read_text())
+            self.assertTrue(CORE_SOURCES["flycast"] <= patched_sources("flycast", "arm64-v8a", "baseline"))
+            # A changed upstream anchor must fail before modifying any source.
+            for relative, source in fixtures.items():
+                (root / relative).write_text(source)
+            broken = root / "core/rend/vulkan/vk_context_lr.cpp"
+            broken.write_text(broken.read_text().replace("->set_image(", "->different_callback("))
+            original_header = (root / "core/rend/vulkan/texture.h").read_bytes()
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, "flycast")
+            self.assertEqual((root / "core/rend/vulkan/texture.h").read_bytes(), original_header)
+
     @patch("core_build_policy.prepare_vulkan_frame_contract")
     def test_swanstation_explicit_ipo_candidates(self, prepare_frame_contract):
         original = ('# Enable LTO/LTCG on Release builds.\n'
