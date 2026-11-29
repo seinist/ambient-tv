@@ -86,6 +86,21 @@ int main() {
     assert(classify(bytes + 127) == -1);
     assert(classify(nullptr) == 0);
     assert(classify(unrelated) == 0);
+    using Pool = libretrodroid::SoftwareAhbPoolPolicy;
+    std::array<Pool::State, Pool::count> slots {{{20, false, true}, {20, false, true}, {0, true, false}}};
+    auto choice = Pool::choose(slots, 0, 20, 64);
+    assert(choice.index == 2 && choice.trim == 0); // busy slot never blocks
+    slots[1].ready = true;
+    choice = Pool::choose(slots, 0, 20, 64);
+    assert(choice.index == 1 && choice.trim == 0); // reuse exact allocation
+    slots = {{{20, false, false}, {20, true, false}, {20, true, false}}};
+    choice = Pool::choose(slots, 0, 32, 64);
+    assert(choice.index == 1 && choice.trim == (1u << 2)); // resize trims only safe inactive allocation
+    slots[2].ready = false;
+    choice = Pool::choose(slots, 0, 32, 64);
+    assert(choice.index == -1 && choice.trim == 0); // never reclaim GPU-owned storage
+    slots = {{{20, true, true}, {20, false, true}, {20, false, true}}};
+    assert(Pool::choose(slots, 0, 20, 64).index == -1); // active source is immutable
     libretrodroid::SoftwareAhbFrames host;
     assert(!host.request(&frame, RETRO_PIXEL_FORMAT_RGB565, false));
     assert(!host.finish(true) && !host.texture());
