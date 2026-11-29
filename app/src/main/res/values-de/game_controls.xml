@@ -27,9 +27,9 @@
     <string name="game_controls_no_devices">Kein Controller, keine Tastatur und keine Fernbedienung gefunden.</string>
     <string name="game_controls_port_auto">Automatisch</string>
     <string name="game_controls_port_player">Spieler %1$d</string>
-    <string name="game_controls_port_off">Spielt nicht mit</string>
+    <string name="game_controls_port_off">Nicht zugeordnet</string>
     <string name="game_controls_combo">Spielmenü-Tastenkombination</string>
-    <string name="game_controls_combo_hint">Tasten am selben Controller gleichzeitig drücken. Funktioniert auch, wenn Android die Home-Taste für den Launcher reserviert.</string>
+    <string name="game_controls_combo_hint">Drücke die Tasten am selben Controller gleichzeitig. Das funktioniert auch, wenn Android die Home-Taste für den Startbildschirm verwendet.</string>
     <string name="game_controls_combo_start_select">Start + Select</string>
     <string name="game_controls_combo_l3_r3">L3 + R3</string>
     <string name="game_controls_combo_l1_r1">L1 + R1</string>
