@@ -37,7 +37,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.ambient.tv.R
 import com.ambient.tv.games.GameStateEntry
-import com.ambient.tv.games.GameStateKind
 import com.ambient.tv.games.GameStateStore
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
@@ -50,12 +49,20 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
+/** Dialog selection and return focus outlive the animated action bar. */
+@Stable
+internal class GameStateStripSelection {
+    var selectedEntry by mutableStateOf<GameStateEntry?>(null)
+    val selectedId: String? get() = selectedEntry?.id
+    var returnFocusId by mutableStateOf<String?>(null)
+}
+
 /** The same explicit Load / Rename / Delete actions work with touch and a TV remote. */
 @Composable
 internal fun GameStateStrip(
     open: Boolean,
     states: List<GameStateEntry>,
-    coreStamp: String,
+    coreId: String,
     title: (GameStateEntry) -> String,
     screenshot: (GameStateEntry) -> File?,
     onLoad: (GameStateEntry) -> Unit,
@@ -64,40 +71,34 @@ internal fun GameStateStrip(
     onClose: () -> Unit,
     canLoad: (GameStateEntry) -> Boolean,
     enabled: Boolean = true,
-    compatible: (GameStateEntry) -> Boolean = { it.coreStamp == coreStamp },
+    compatible: (GameStateEntry) -> Boolean = { GameStateStore.compatible(it, coreId) },
     onDialogVisibilityChanged: (Boolean) -> Unit = {},
+    selection: GameStateStripSelection = remember { GameStateStripSelection() },
+    hostDialog: Boolean = true,
 ) {
     val requesters = remember { mutableMapOf<String, FocusRequester>() }
     val rowState = rememberLazyListState()
     val window = LocalWindowInfo.current
-    var selectedId by remember { mutableStateOf<String?>(null) }
-    var returnFocusId by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(returnFocusId, open) {
-        val target = returnFocusId?.takeIf { open } ?: return@LaunchedEffect
+    LaunchedEffect(selection.returnFocusId, open, enabled) {
+        val target = selection.returnFocusId?.takeIf { open && enabled } ?: return@LaunchedEffect
         if (withTimeoutOrNull(5_000) { snapshotFlow { window.isWindowFocused }.first { it } } != null) {
             val index = states.indexOfFirst { it.id == target }
             if (index >= 0 && rowState.layoutInfo.visibleItemsInfo.none { it.index == index }) rowState.scrollToItem(index)
             retryFocusFor(1_500) { runCatching { requesters[target]?.requestFocus() == true }.getOrDefault(false) }
         }
-        if (returnFocusId == target) returnFocusId = null
+        if (selection.returnFocusId == target) selection.returnFocusId = null
     }
     SideEffect { requesters.keys.retainAll(states.mapTo(hashSetOf()) { it.id }) }
     LaunchedEffect(open, states.isEmpty()) {
-        selectedId = null
-        if (open && states.isNotEmpty()) {
+        if (!open || states.isEmpty()) selection.returnFocusId = null
+        if (open && states.isNotEmpty() && selection.selectedId == null && selection.returnFocusId == null) {
             withFrameNanos { }
             runCatching { requesters[states.first().id]?.requestFocus() }
         }
     }
     LaunchedEffect(enabled) {
         // A background operation dismisses the menu; completing it must not reopen an old dialog.
-        if (!enabled) selectedId = null
-    }
-    val selectedEntry = states.firstOrNull { it.id == selectedId }?.takeIf { open && enabled }
-    val reportDialogVisibility by rememberUpdatedState(onDialogVisibilityChanged)
-    DisposableEffect(selectedEntry != null) {
-        if (selectedEntry != null) reportDialogVisibility(true)
-        onDispose { if (selectedEntry != null) reportDialogVisibility(false) }
+        if (!enabled) selection.selectedEntry = null
     }
     val context = LocalContext.current
     AnimatedVisibility(
@@ -141,8 +142,8 @@ internal fun GameStateStrip(
                         .onFocusChanged { focused = it.isFocused }
                         .clip(shape).background(Color.Black.copy(alpha = if (focused) 0.72f else 0.5f))
                         .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.12f), shape)
-                        .activateOnTvKey(onClick = { if (enabled) selectedId = entry.id })
-                        .clickable(enabled = enabled, role = Role.Button) { selectedId = entry.id },
+                        .activateOnTvKey(onClick = { if (open && enabled) selection.selectedEntry = entry })
+                        .clickable(enabled = open && enabled, role = Role.Button) { selection.selectedEntry = entry },
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(Color.Black)) {
                         if (file != null) AsyncImage(image, contentDescription = null, modifier = Modifier.fillMaxSize())
@@ -163,21 +164,55 @@ internal fun GameStateStrip(
             }
         }
     }
+    if (hostDialog) GameStateStripDialog(
+        selection, open, enabled, states, title, canLoad, onLoad, onDelete, onRename, onClose,
+        onDialogVisibilityChanged,
+    )
+}
+
+@Composable
+internal fun GameStateStripDialog(
+    selection: GameStateStripSelection,
+    open: Boolean,
+    enabled: Boolean,
+    states: List<GameStateEntry>,
+    title: (GameStateEntry) -> String,
+    canLoad: (GameStateEntry) -> Boolean,
+    onLoad: (GameStateEntry) -> Unit,
+    onDelete: (GameStateEntry) -> Unit,
+    onRename: (GameStateEntry, String) -> Unit,
+    onClose: () -> Unit,
+    onDialogVisibilityChanged: (Boolean) -> Unit = {},
+    loadBlockedReason: (GameStateEntry) -> Int? = { null },
+) {
+    val selectedEntry = selection.selectedEntry?.let { chosen ->
+        states.firstOrNull { it.id == chosen.id && it.kind == chosen.kind && it.createdAt == chosen.createdAt &&
+            it.coreId == chosen.coreId && it.coreStamp == chosen.coreStamp }
+    }?.takeIf { open && enabled }
+    LaunchedEffect(open, enabled, selectedEntry) {
+        if (selectedEntry == null) selection.selectedEntry = null
+    }
+    val reportDialogVisibility by rememberUpdatedState(onDialogVisibilityChanged)
+    DisposableEffect(selectedEntry != null) {
+        if (selectedEntry != null) reportDialogVisibility(true)
+        onDispose { if (selectedEntry != null) reportDialogVisibility(false) }
+    }
     selectedEntry?.let { entry ->
-        GameStateActionsDialog(entry, title(entry), onDismiss = { selectedId = null; returnFocusId = entry.id },
+        GameStateActionsDialog(entry, title(entry), onDismiss = { selection.selectedEntry = null; selection.returnFocusId = entry.id },
             loadAvailable = canLoad(entry),
+            loadBlockedReason = loadBlockedReason(entry)?.let { stringResource(it) },
             onLoad = {
                 // The player also checks at execution; this avoids stale clicks in the UI itself.
-                if (canLoad(entry)) { selectedId = null; onLoad(entry) }
+                if (canLoad(entry)) { selection.selectedEntry = null; selection.returnFocusId = entry.id; onLoad(entry) }
             },
             onDelete = {
-                selectedId = null
+                selection.selectedEntry = null
                 val at = states.indexOfFirst { it.id == entry.id }
-                returnFocusId = states.getOrNull(at + 1)?.id ?: states.getOrNull(at - 1)?.id
-                if (returnFocusId == null) onClose()
+                selection.returnFocusId = states.getOrNull(at + 1)?.id ?: states.getOrNull(at - 1)?.id
+                if (selection.returnFocusId == null) onClose()
                 onDelete(entry)
             },
-            onRename = { label -> selectedId = null; returnFocusId = entry.id; onRename(entry, label) })
+            onRename = { label -> selection.selectedEntry = null; selection.returnFocusId = entry.id; onRename(entry, label) })
     }
 }
 
@@ -190,6 +225,7 @@ internal fun GameStateActionsDialog(
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
     loadAvailable: Boolean = true,
+    loadBlockedReason: String? = null,
 ) {
     var rename by remember(entry.id) { mutableStateOf(false) }
     var deleting by remember(entry.id) { mutableStateOf(false) }
@@ -212,10 +248,11 @@ internal fun GameStateActionsDialog(
                 TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = onDelete)
             }, content = null,
         )
-        else -> AppDialog(onDismiss = onDismiss, title = title) {
-            if (loadAvailable) TvActionButton(stringResource(R.string.game_state_load),
-                onClick = onLoad, modifier = Modifier.fillMaxWidth())
-            if (entry.kind == GameStateKind.MANUAL) TvActionButton(stringResource(R.string.game_state_rename),
+        else -> AppDialog(onDismiss = onDismiss, title = title,
+            hint = if (loadAvailable) null else loadBlockedReason ?: stringResource(R.string.game_state_load_unsupported)) {
+            TvActionButton(stringResource(R.string.game_state_load),
+                onClick = { if (loadAvailable) onLoad() }, enabled = loadAvailable, modifier = Modifier.fillMaxWidth())
+            TvActionButton(stringResource(R.string.game_state_rename),
                 onClick = { rename = true }, modifier = Modifier.fillMaxWidth())
             TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = { deleting = true }, modifier = Modifier.fillMaxWidth())
         }

@@ -77,9 +77,11 @@
     <string name="game_state_number">Spielstand %1$d</string>
     <string name="game_save_state">Spielstand speichern</string>
     <string name="game_states">Spielstände</string>
-    <string name="game_message_load_other_core">Dieser Spielstand stammt von einer anderen Core-Version und konnte nicht geladen werden</string>
+    <string name="game_message_load_other_core">Dieser Spielstand stammt von einem anderen Emulator und kann nicht geladen werden.</string>
     <string name="game_state_delete_confirm">Nochmal halten zum Löschen</string>
-    <string name="game_state_other_core">Andere Core-Version</string>
+    <string name="game_state_other_core">Anderer Emulator</string>
+    <string name="game_state_load_unsupported">Der aktuelle Core kann momentan keine Spielstände laden.</string>
+    <string name="game_state_recovery_failed">Der vorherige Spielzustand konnte nicht wiederhergestellt werden. Starte das Spiel neu oder lade einen anderen Spielstand.</string>
     <string name="game_fast_forward">Vorspulen</string>
     <string name="game_panel_disc">Disc wechseln</string>
     <string name="game_disc">Disc %1$d</string>
