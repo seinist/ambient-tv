@@ -1918,7 +1918,7 @@ internal class MpvPlaybackEngine(
             cpuFrames = cpuFrames || svpCpu || (acceleration.svpResident && copyBack))
         val current = getPropertyString("hwdec")
         if (current == desired) return true
-        if ((acceleration.residentDovi || acceleration.residentHdr10Plus) && desired != MPV_ZERO_COPY_HWDEC) {
+        if (acceleration.residentDynamicHdr && desired != acceleration.hwdec) {
             // The stripping contract belongs to the custom native device. A CPU filter
             // change must not leave the experimental decoder options on the replacement.
             failZeroCopy("dynamic_hdr_filter_copyback", remember = false)
@@ -3163,12 +3163,13 @@ internal class MpvPlaybackEngine(
      */
     private fun checkZeroCopy(): Boolean {
         // Copy-back chosen at runtime for a filter/shader is not a zero-copy failure.
-        val dynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
-        if (getPropertyString("hwdec") != MPV_ZERO_COPY_HWDEC) return false
+        val dynamicHdr = acceleration.residentDynamicHdr
+        if (getPropertyString("hwdec") != (if (dynamicHdr) acceleration.hwdec else MPV_ZERO_COPY_HWDEC)) return false
         val current = getPropertyString("hwdec-current")
         // Unlike the RGB route, a dynamic HDR import can fail on a later scene.
         // Keep checking after the first presented frame and retire the options on fallback.
-        if (dynamicHdr && current?.trim() in setOf("mediacodec-copy", "no", "software")) {
+        if (dynamicHdr && !zeroCopyRetried && (current?.trim() in setOf("mediacodec-copy", "no", "software") ||
+            (current.isNullOrBlank() && !getPropertyString("video-out-params/w").isNullOrBlank()))) {
             failZeroCopy("dynamic_hdr_decoder_negotiation")
             return true
         }
@@ -3222,7 +3223,7 @@ internal class MpvPlaybackEngine(
 
     private fun failZeroCopy(reason: String, remember: Boolean = true) {
         if (deferHdrTransition("decoder-fallback") { failZeroCopy(reason,remember) }) return
-        Timber.w("%s MPV zero-copy %s (%s); reopening with mediacodec-copy", HDR_AUDIT_TAG,
+        Timber.w("%s MPV zero-copy %s (%s); reopening on safe decoder", HDR_AUDIT_TAG,
             if (remember) "failed" else "not used", reason)
         val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
         // Profile-specific incompatibility must not lock every MediaCodec source.
