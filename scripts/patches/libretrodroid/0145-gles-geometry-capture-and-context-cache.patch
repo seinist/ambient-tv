@@ -746,7 +746,9 @@ diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
 --- a/src/main/cpp/libretrodroidjni.cpp
 +++ b/src/main/cpp/libretrodroidjni.cpp
-@@ -266,16 +266,33 @@
+@@ -264,21 +264,38 @@
+ }
+ 
 -JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_captureRawFrame(
 -    JNIEnv* env,
 -    jclass obj
@@ -785,6 +787,9 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +    try { return captureRawFrameBytes(env, 0, true); }
 +    catch (...) { return nullptr; }
 +}
+ 
+ JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCheat(
+     JNIEnv* env,
 diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 --- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
