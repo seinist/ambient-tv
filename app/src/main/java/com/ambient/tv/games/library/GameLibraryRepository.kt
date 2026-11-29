@@ -230,6 +230,9 @@ class GameLibraryRepository @Inject constructor(
     private val catalogRevision = java.util.concurrent.atomic.AtomicLong()
     val revisions = changeSignal.asStateFlow()
     private val scanLock = kotlinx.coroutines.sync.Mutex()
+    /** Folder scans hold [scanLock] for minutes on a NAS; short holders (DAT updates,
+     * deferred probes) do not count, so a user edit only waits for those. */
+    internal val activeFolderScans = java.util.concurrent.atomic.AtomicInteger()
     private val coverGeometryLock = kotlinx.coroutines.sync.Mutex()
     private val queryLock = Any()
     private val queryExecutions = java.util.concurrent.atomic.AtomicLong()
@@ -339,7 +342,13 @@ class GameLibraryRepository @Inject constructor(
     }
 
     /** Serialize with scans and preserve raw user state and stable source/file IDs. */
-    suspend fun changeGameSystem(fileId: String, targetId: String?): Boolean = scanLock.withLock {
+    suspend fun changeGameSystem(fileId: String, targetId: String?): Boolean {
+        // Answer at once instead of a silently busy detail page until the scan ends.
+        if (activeFolderScans.get() > 0) throw GameLibraryScanRunningException()
+        return changeGameSystemLocked(fileId, targetId)
+    }
+
+    private suspend fun changeGameSystemLocked(fileId: String, targetId: String?): Boolean = scanLock.withLock {
         withContext(Dispatchers.IO) {
             synchronized(queryLock) {
                 val current = game(fileId) ?: return@synchronized false
@@ -1534,7 +1543,17 @@ class GameLibraryRepository @Inject constructor(
         systemId: String?,
         onProgress: (processed: Int, discovered: Int) -> Unit = { _, _ -> },
     ): Int = scanLock.withLock {
-        withContext(Dispatchers.IO) {
+        activeFolderScans.incrementAndGet()
+        try { scanFolderLocked(folderId, systemId, onProgress) }
+        finally { activeFolderScans.decrementAndGet() }
+    }
+
+    private suspend fun scanFolderLocked(
+        folderId: String,
+        systemId: String?,
+        onProgress: (processed: Int, discovered: Int) -> Unit,
+    ): Int {
+        return withContext(Dispatchers.IO) {
             val folder = folders().firstOrNull { it.id == folderId } ?: return@withContext 0
             if (systemId != null && folder.systemId != "auto" && folder.systemId != systemId) return@withContext 0
             val folderRevision = synchronized(queryLock) { folderFingerprint(folder) }
@@ -1630,13 +1649,14 @@ class GameLibraryRepository @Inject constructor(
                 return detected?.takeUnless { GameSystems.acceptsFile(it, "playlist.m3u") }
             }
 
-            // Bounded channel avoids 200k open file handles, 200k suspended coroutines, and
-            // keeping a second copy of the entire directory catalog in device RAM.
+            // Header workers start with the first listed entries, so listing and probing
+            // overlap. The queue never blocks the lister: its listing connection is released
+            // as soon as the directory walk ends, not after the slowest worker. The existing
+            // 200k discovery limit bounds the queue; no per-entry coroutine or file handle.
             val results = try { kotlinx.coroutines.coroutineScope {
-                val queue = kotlinx.coroutines.channels.Channel<FileEntry>(96)
+                val queue = kotlinx.coroutines.channels.Channel<FileEntry>(kotlinx.coroutines.channels.Channel.UNLIMITED)
                 val lister = launch(Dispatchers.IO) {
                     try {
-                        val entries = ArrayList<FileEntry>()
                         access.gameScanSession(source).use { session ->
                             val pending = ArrayDeque<Pair<String, Int>>()
                             val visited = hashSetOf<String>()
@@ -1667,7 +1687,7 @@ class GameLibraryRepository @Inject constructor(
                                     if (!candidate(entry)) continue
                                     val known = discovered.incrementAndGet()
                                     require(known <= 200000) { "Game library item limit reached" }
-                                    entries += entry
+                                    queue.trySend(entry).getOrThrow()
                                     if (entry.id !in previous) earlySystem(entry)?.let { target ->
                                         previews += IndexedGame(entry, target.id, null, false, 0L,
                                             null, null, 0, -1L, null, null)
@@ -1681,13 +1701,10 @@ class GameLibraryRepository @Inject constructor(
                                     publishAdditions(previews)
                                     previews.clear()
                                 }
-                                onProgress(0, discovered.get())
+                                onProgress(processed.get(), discovered.get())
                             }
                         }
                         flushPreview(force = true)
-                        // The existing 200k limit bounds discovery. Release the listing
-                        // connection before slow header workers drain the queue.
-                        for (entry in entries) queue.send(entry)
                     } finally {
                         queue.close()
                     }
@@ -2093,3 +2110,6 @@ class GameLibraryRepository @Inject constructor(
     }
 
 }
+
+/** A folder scan is running; library edits that would race its snapshot are refused. */
+class GameLibraryScanRunningException : java.io.IOException("Game library scan is running")

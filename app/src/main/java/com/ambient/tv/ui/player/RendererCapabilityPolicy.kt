@@ -3,9 +3,10 @@ package com.ambient.tv.ui.player
 private val supportedRendererKeys = setOf("auto", "media3", "vlc", "mpv")
 
 /** The same restrictions govern playback routing and explicit choices in the player panel. */
-internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvailable: Boolean) {
+internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvailable: Boolean, val nativeDolbyVisionAllowed: Boolean = false, val compatibleDvBase: Boolean = false) {
     val disabledKeys: Set<String> = buildSet {
-        if (dolbyVision) addAll(setOf("vlc", "mpv"))
+        if (dolbyVision && !nativeDolbyVisionAllowed) add("mpv")
+        if (dolbyVision && (!nativeDolbyVisionAllowed || !compatibleDvBase)) add("vlc")
         if (!mpvAvailable) add("mpv")
     }
 
@@ -18,7 +19,8 @@ internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvaila
  * libmpv/libVLC can decode the HEVC base layer of a Dolby Vision file on SHIELD while never
  * engaging the vendor Dolby Vision path. That failure looks deceptively healthy (audio and the
  * playback clock continue) but the video plane stays black. Media3 advertises the Dolby Vision
- * MIME type to MediaCodec and is therefore the safe renderer for these streams.
+ * MIME type to MediaCodec and remains the safe default for these streams. AV1 DV is
+ * allowed to use the native GPU/software path instead.
  */
 object RendererCapabilityPolicy {
     fun effectiveBackend(
@@ -31,8 +33,21 @@ object RendererCapabilityPolicy {
     ): String {
         val normalized = requested?.takeIf(supportedRendererKeys::contains) ?: "auto"
         val dolbyVision = isDolbyVision(videoCodec, dynamicRange, videoProfile, detectedDolbyVision, videoTranscoded)
-        return if (dolbyVision && normalized in setOf("vlc", "mpv")) "media3" else normalized
+        val nativeAllowed = nativeDolbyVisionAllowed(videoCodec, dynamicRange, videoProfile, detectedDolbyVision, videoTranscoded)
+        val availability = RendererAvailability(dolbyVision, true, nativeAllowed,
+            dolbyVision10CompatibleBase(videoCodec, dynamicRange, videoProfile) != null)
+        return if (availability.canSelect(normalized)) normalized else "media3"
     }
+
+    /** AV1 Dolby Vision needs the native software/GPU path when the platform DV decoder
+     * is unavailable. Keep the existing protection for HEVC/unknown DV profiles. */
+    fun nativeDolbyVisionAllowed(
+        videoCodec: String?, dynamicRange: String?, videoProfile: String?,
+        detectedDolbyVision: Boolean = false, videoTranscoded: Boolean = false,
+    ): Boolean = !videoTranscoded &&
+        (isDolbyVisionProfile10(videoCodec, dynamicRange, videoProfile) ||
+            (videoCodec?.trim()?.lowercase()?.let { it == "av1" || it.startsWith("av01.") } == true &&
+                isDolbyVision(videoCodec, dynamicRange, videoProfile, detectedDolbyVision)))
 
     /**
      * HDR10/HLG on a display without HDR: Media3 hands the picture to the system unconverted
@@ -73,4 +88,11 @@ object RendererCapabilityPolicy {
             descriptor.contains("dvav") || descriptor.contains("dva1") || descriptor.contains("dav1") ||
             dynamicRange?.trim()?.equals("dv", ignoreCase = true) == true
     }
+}
+
+/** A failed renderer is never retried automatically for the same source. */
+internal fun nextDolbyVisionAv1Backend(attempted: Set<String>, mpvAvailable: Boolean, compatibleBase: Boolean): String? = when {
+    mpvAvailable && "mpv" !in attempted -> "mpv"
+    compatibleBase && "vlc" !in attempted -> "vlc"
+    else -> null
 }
