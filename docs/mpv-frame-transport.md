@@ -46,7 +46,7 @@ GPU load, CPU load, dropped frames, and power on representative devices.
   expose a switch between decoder CPU copy-back and hardware-buffer transport.
   No unsupported option is presented as operational.
 - Native Vulkan Video already supplies actual YUV planes and preserves supported
-  dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ and Dolby Vision P8.1 variants use exact-PTS metadata extracted before MediaCodec submission. Native Vulkan BWDIF supports compatible resident decoding; interlaced MediaCodec surfaces retain the established route.
+  dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ and Dolby Vision profile variants use exact-PTS metadata extracted before MediaCodec submission. Native Vulkan BWDIF supports compatible resident decoding; interlaced MediaCodec surfaces retain the established route.
 
 ## Physical test runner
 
@@ -91,8 +91,7 @@ the submitted bitstream, and associates parsed FFmpeg side data with the
 exact output PTS. Dolby uses ordinary HEVC decoding rather than vendor
 Dolby decoding. Duplicate, missing, ambiguous or stale metadata fails
 closed. Seek/flush clears the bounded pending queue. Unrelated SEI messages
-are retained. Dolby profiles other than single-layer P8.1 and residual
-enhancement layers retain established fallback routes.
+are retained. The raw MediaCodec route accepts validated P5, P8.1, P8.2, P8.4 and residual-free P7 MEL. Residual-bearing P7 FEL and other profiles use the native FFmpeg decoder route instead of ordinary MediaCodec copy-back.
 
 The shared HDR10+ spatial renderer accepts eligible P010 Y/UV textures and
 validated one-to-three-window metadata, including supported ellipse masks,
@@ -105,8 +104,7 @@ not a claim of full standards conformance or device color accuracy.
 GPU deinterlacing uses FFmpeg's native bwdif_vulkan filter for eligible
 native Vulkan Video frames. Automatic, BWDIF and BWDIF 2x preserve their
 field cadence. Runtime feature checks, incompatible CPU filters and
-decoder changes gate the GPU route. Other algorithms and interlaced
-MediaCodec AHB frames still use their established paths.
+decoder changes gate the GPU route. Raw MediaCodec AHB NV12/P010 frames can also feed BWDIF when the decoder reports complete woven frames with matching chroma siting. Repeated/single fields, dynamic HDR and other algorithms retain established paths.
 
 The pinned-parser host tests exercise RPU removal, reordered exact PTS,
 duplicate/missing metadata, flush, CRC and enhancement-layer rejection,
@@ -121,3 +119,10 @@ the device matrix (NV12 for SDR, P010 for HDR). At native 4K scale an upscaler
 may not actually execute; separate lower-resolution sources on a 4K output
 are required to verify its visual effect. No linked Android build, hardware
 AHB sampling, or reference-color result is claimed by this commit.
+
+## Extended profile and field support
+
+- The raw HEVC RPU contract now accepts P5 full-range codewords, compatible P8.1/P8.2/P8.4 base signals, and P7 MEL only after the actual RPU proves residual reconstruction is unnecessary. The decoder sees ordinary HEVC without RPU or wrapped MEL NALs. Exact PTS matching, format/range checks and fallback remain mandatory. P5/P8.2/P8.4 and MEL are experimental pending device comparison against the native FFmpeg/libplacebo reference.
+- When the raw dynamic HDR import fails, the MPV plan reopens on native Vulkan Video (or FFmpeg software if unavailable). It excludes ordinary MediaCodec-copy from that fallback list so RPU and enhancement-layer information are not silently discarded. P7 FEL uses the pinned MPV demux/EL decoder and libplacebo enhancement-layer path; separate MediaCodec AHB surfaces for simultaneous BL/EL decoding and AV1 P10 raw MediaCodec RPU extraction are not implemented. Missing or invalid BL/EL timestamps cannot form a pair. This is not a guarantee of FEL reconstruction on every device or source.
+- Native AHB deinterlacing accepts woven interlaced 4:2:0 frames, preserves frame flags and feeds bwdif_vulkan using the shared Vulkan frames context. Broadcast startup prefers the raw route when available. Explicit BWDIF selection can reopen the RGB route once to request raw planes, preserving playback position and track selection. Repeated fields, uncertain source layout, dynamic HDR and unsupported decoder/filters fall back. TEST_MEDIACODEC_DEINTERLACE=1 requires an interlaced1080i50.mp4 fixture (1920x1080, 25 pictures/s, 50 fields/s), checks the actual decoder and NV12 format, the native BWDIF filter and measured 25/50 fps cadence. No physical test results are recorded yet.
+- The spatial HDR10+ renderer now accepts three independent 10-bit Y/U/V 4:2:0 textures in addition to two-plane P010 and packed inputs. CPU-reference GPU tests compare split planes, limited/full range, shifts and flipping. Equal inner/outer ellipse radii are treated as hard selectors. The normative ST 2094-40:2020 section 6.7.1 requires the same overlap option for overlapping elliptical selectors; mixed modes on disjoint selected pixels remain supported, and conflicting overlapping modes remain rejected. See https://pub.smpte.org/pub/st2094-40/st2094-40-2020.pdf (p. 8). Do not invent a standards-defined transform for malformed inputs.
