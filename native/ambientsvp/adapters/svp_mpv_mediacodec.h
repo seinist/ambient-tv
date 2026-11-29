@@ -357,7 +357,7 @@ static bool svp_mc_hdr10plus_valid(const AVFrameSideData *side,int width,int hei
  * released to the new Surface, the AVMediaCodecBuffer is never reused. */
 /* The decoder bridge already parsed and matched the RPU. Verify its
  * declared base-layer signal again at the actual hardware output. */
-static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,const AVFrameSideData *side)
+static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,const AVFrameSideData *side,bool split)
 {
     const AVPacketSideData *config=av_packet_side_data_get(avctx->coded_side_data,
         avctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
@@ -379,7 +379,7 @@ static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,co
         // actual color transform, and the raw importer performs no matrix.
         return !cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==0 &&
             h->bl_video_full_range_flag && src->color_range==AVCOL_RANGE_JPEG;
-    case 7: return cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==6 && pq2020;
+    case 7: return (cfg->el_present_flag || (split && cfg->bl_present_flag)) && cfg->dv_bl_signal_compatibility_id==6 && pq2020;
     case 10:
         if(avctx->codec_id!=AV_CODEC_ID_AV1 || cfg->el_present_flag)return false;
         if(cfg->dv_bl_signal_compatibility_id==0)return h->bl_video_full_range_flag && src->color_range==AVCOL_RANGE_JPEG;
@@ -436,7 +436,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         int64_t raw=0;
         // A separate-track BL may receive its RPU from its exact EL partner.
         // Before pairing, still validate the actual base signal independently.
-        bool valid_signal=dovi?svp_mc_dovi_signal(avctx,src,dovi):
+        bool valid_signal=dovi?svp_mc_dovi_signal(avctx,src,dovi,s->split_track):
             s->split_track && src->color_trc==AVCOL_TRC_SMPTE2084 &&
             src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL &&
             src->color_range==AVCOL_RANGE_MPEG;
