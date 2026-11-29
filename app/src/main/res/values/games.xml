@@ -418,4 +418,11 @@
     <string name="games_core_strategy_accuracy">Maximum accuracy</string>
     <string name="games_core_strategy_hint">Automatically chooses compatible core builds. Manual selections take precedence.</string>
     <string name="games_core_variant">Build variant</string>
+    <string name="game_transport_title">Frame transport</string>
+    <string name="game_transport_auto">Automatic</string>
+    <string name="game_transport_compatible">Compatible</string>
+    <string name="game_transport_auto_hint">Avoid extra image copies when supported.</string>
+    <string name="game_transport_compatible_hint">Use the established image transfer path.</string>
+    <string name="game_transport_pending">Frame transport not measured yet</string>
+    <string name="game_transport_copies">Bridge copies per submitted frame: %1$d</string>
 </resources>
