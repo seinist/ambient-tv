@@ -354,3 +354,17 @@ run. A silent fallback or unknown input path cannot pass this assertion.
 The block path submits parameter sets with the IDR in a single input block;
 the standard decoder retains the separate codec-config submission. The direct
 picture slice starts after the parameter sets, avoiding accidental overwrite.
+
+## Shared performance OSD integration (PR #565 dependency)
+
+Moonlight provides a pure interval adapter and a composable line provider, using
+only the existing once-per-second engine metrics. No separate hardware collector,
+preferences, or graph renderer is introduced. Session, owner, decoder generation,
+input path, HDR transitions and counter resets invalidate the interval. Render
+callbacks are not physical screen presentation measurements. Network frame gaps,
+local input rejection, output discard and callback cadence deficit remain separate.
+After #565 merges, attach the provider to the shared PerformanceOsd extension slot
+and the shared performance subpanel/optional action. Use the existing shared graph
+for cadence deficit (estimated, not a drop count) or output-discard share (local
+codec output only); unsupported callback telemetry remains a gap. The provider
+must only be composed when the shared overlay is enabled and streaming.

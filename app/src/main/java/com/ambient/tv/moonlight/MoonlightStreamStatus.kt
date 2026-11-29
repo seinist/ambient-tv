@@ -49,6 +49,9 @@ data class MoonlightVideoMetrics(
     val nativeDirectPictures: Long = 0L,
     val nativeArrayFallbackPictures: Long = 0L,
     val legacyArrayPictures: Long = 0L,
+    /** Local input rejection and deliberate output discard; neither is a display drop. */
+    val inputRejected: Long = 0L,
+    val outputDiscarded: Long = 0L,
 ) {
     // Android COLOR_STANDARD_BT2020=6, COLOR_TRANSFER_ST2084=6.
     // Decoder metadata is evidence only, not a physical HDMI/panel measurement.

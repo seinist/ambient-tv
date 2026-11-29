@@ -70,6 +70,8 @@ class MoonlightMediaCodecRenderer(
     private val missing = AtomicLong()
     private val rendered = AtomicLong()
     private val dropped = AtomicLong()
+    private val inputRejected = AtomicLong()
+    private val outputDiscarded = AtomicLong()
     private val decodeMicros = AtomicLong()
     private val hostTenthsMs = AtomicLong()
     private val hostSamples = AtomicLong()
@@ -386,7 +388,7 @@ class MoonlightMediaCodecRenderer(
                 vps.clear(); sps.clear(); pps.clear()
             }
             MoonBridge.DR_OK
-        } else { dropped.incrementAndGet(); MoonBridge.DR_NEED_IDR }
+        } else { inputRejected.incrementAndGet(); dropped.incrementAndGet(); MoonBridge.DR_NEED_IDR }
     }
 
     private fun queueInput(length: Int, timestamp: Long, flags: Int,
@@ -451,6 +453,7 @@ class MoonlightMediaCodecRenderer(
                         continue
                     }
                     decoder.releaseOutputBuffer(index, false)
+                    outputDiscarded.incrementAndGet()
                     dropped.incrementAndGet()
                     index = newer
                     pts = next.presentationTimeUs
@@ -495,6 +498,7 @@ class MoonlightMediaCodecRenderer(
         nativeDirectPictures = nativeDirectPictures.get(),
         nativeArrayFallbackPictures = nativeArrayFallbackPictures.get(),
         legacyArrayPictures = legacyArrayPictures.get(),
+        inputRejected = inputRejected.get(), outputDiscarded = outputDiscarded.get(),
         )
     }
 

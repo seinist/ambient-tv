@@ -1,0 +1,21 @@
+<resources>
+    <string name="moonlight_perf_callback_fps">Render callbacks</string>
+    <string name="moonlight_perf_released_fps">Decoder output</string>
+    <string name="moonlight_perf_rtt">Network RTT</string>
+    <string name="moonlight_perf_target_fps">Target cadence</string>
+    <string name="moonlight_perf_received_fps">Received frames</string>
+    <string name="moonlight_perf_network_gap">Network frame gaps</string>
+    <string name="moonlight_perf_input_rejected">Rejected input / interval</string>
+    <string name="moonlight_perf_output_discarded">Discarded output / interval</string>
+    <string name="moonlight_perf_rtt_variance">RTT variance</string>
+    <string name="moonlight_perf_underruns">Audio underruns / interval</string>
+    <string name="moonlight_perf_decoder">Decoder</string>
+    <string name="moonlight_perf_input_path">Decoder input</string>
+    <string name="moonlight_perf_assembly">Frame assembly p95</string>
+    <string name="moonlight_perf_release">Decoder release p95</string>
+    <string name="moonlight_perf_presentation">Render callback p95</string>
+    <string name="moonlight_perf_dispatch">Input dispatch p95</string>
+    <string name="moonlight_perf_video_queue">Video queue (frames)</string>
+    <string name="moonlight_perf_input_queue">Input queue</string>
+    <string name="moonlight_perf_audio_queue">Estimated audio queue</string>
+</resources>
