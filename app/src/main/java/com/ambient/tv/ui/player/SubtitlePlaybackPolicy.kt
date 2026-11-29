@@ -74,7 +74,11 @@ internal fun PlaybackHandle.applySubtitle(id: String?) {
 internal fun subtitleChoiceIsOff(key: String?): Boolean = key == "off" || key == "-1" || key == "no"
 
 /** Manual choices survive renderer changes; foreign-audio automation resumes on a real audio language change. */
-internal class SubtitleSessionPolicy {
+internal class SubtitleSessionPolicy(
+    private val candidates: (PlaybackHandle, List<MediaTrack>) -> List<SubtitleCandidate<String>> = { handle, source -> handle.subtitleCandidates(source) },
+    private val audioLanguage: (PlaybackHandle) -> String? = { it.selectedAudioLanguage() },
+    private val select: (PlaybackHandle, String?) -> Unit = { handle, id -> handle.applySubtitle(id) },
+) {
     private var defaults: SubtitlePreferences? = null
     private var manual = false
     private var restoringManual = false
@@ -94,7 +98,7 @@ internal class SubtitleSessionPolicy {
     fun replaceRenderer(previous: PlaybackHandle, source: List<MediaTrack>) {
         if (manual) {
             if (!explicitOff && !restoringManual)
-                manualTrack = manualTrack ?: previous.subtitleCandidates(source).firstOrNull { it.selected }
+                manualTrack = manualTrack ?: candidates(previous, source).firstOrNull { it.selected }
             restoringManual = !explicitOff
         }
         // The new renderer can initially select a different default audio track while opening.
@@ -114,7 +118,7 @@ internal class SubtitleSessionPolicy {
     ) {
         if (defaults != null && defaults != preferences) { manual = false; explicitOff = false; restoringManual = false; appliedSignature = null }
         defaults = preferences
-        val selectedAudio = handle.selectedAudioLanguage()
+        val selectedAudio = audioLanguage(handle)
         val knownAudio = LanguagePreferences.baseLanguage(selectedAudio)
             ?.takeUnless { it in setOf("und", "zxx", "mul", "auto") }
         if (knownAudio != null) {
@@ -128,7 +132,7 @@ internal class SubtitleSessionPolicy {
         }
         if (nativeSubtitlesSuppressed) {
             // Keep preference/audio changes current without selecting a track over teletext.
-            handle.applySubtitle(null)
+            select(handle, null)
             if (allowExternal) loadAllExternal(handle, source)
             return
         }
@@ -136,10 +140,10 @@ internal class SubtitleSessionPolicy {
         // Reassert it if a delayed native restore/side-load selected a track.
         if (manual && explicitOff) {
             if (allowExternal) loadAllExternal(handle, source)
-            val selected = handle.subtitleCandidates(source).any { it.selected }
+            val selected = candidates(handle, source).any { it.selected }
             val signature = handle.reopenGeneration()
             if (selected || appliedSignature != signature) {
-                handle.applySubtitle(null)
+                select(handle, null)
                 appliedSignature = signature
             }
             return
@@ -159,14 +163,14 @@ internal class SubtitleSessionPolicy {
             }
         }
         if (allowExternal) loadAllExternal(handle, source)
-        val tracks = handle.subtitleCandidates(source)
+        val tracks = candidates(handle, source)
         val desired = if (manual) manualTrack?.let { old -> tracks.firstOrNull { it.forced == old.forced && LanguagePreferences.matches(it.language, old.language) } }
             else SubtitleSelectionPolicy.choose(tracks, preferences, audio, systemLanguage)
                 ?: if (anyLanguageFallback && preferences.mode != SubtitleMode.OFF)
                     tracks.firstOrNull { !it.forced } ?: tracks.firstOrNull() else null
         val signature = listOf(tracks.map { Triple(it.id, it.language, it.forced) }, preferences, audio, desired?.id)
         if (signature != appliedSignature || tracks.firstOrNull { it.selected }?.id != desired?.id) {
-            handle.applySubtitle(desired?.id)
+            select(handle, desired?.id)
             appliedSignature = signature
         }
         if (restoringManual && (manualTrack == null || desired != null)) restoringManual = false

@@ -1013,14 +1013,14 @@ class VlcPlaybackController(
                     if (nativeCommandsBlocked() || player !== eventPlayer) return@setEventListener
                     applyAudioLiveOptions()
                     logHdrDiagnostics("playing")
-                    pendingImageTrackSelection?.let { (audio, subtitle, rate) ->
+                    val wantedSubtitle = requestedSubtitleId ?: pendingImageTrackSelection?.second
+                    pendingImageTrackSelection?.let { (audio, _, rate) ->
                         if (audioTracks().any { it.first == audio }) trackAccess.setAudioTrack(audio)
-                        val wantedSubtitle = requestedSubtitleId ?: subtitle
-                        if (wantedSubtitle < 0 || subtitleTracks().any { it.first == wantedSubtitle }) trackAccess.setSpuTrack(wantedSubtitle)
                         player.setRate(rate)
                         pendingImageTrackSelection = null
                     }
-                    if (requestedSubtitleId == -1) trackAccess.setSpuTrack(-1)
+                    if (wantedSubtitle != null && (wantedSubtitle < 0 || subtitleTracks().any { it.first == wantedSubtitle }))
+                        trackAccess.setSpuTrack(wantedSubtitle)
                     deferredOutputMute?.let(::setOutputMuted)
                     deferredSpeed?.let(::setSpeed)
                     if (outputMuteVolume != null || dvPrimeActive) player.setVolume(0)
@@ -1993,7 +1993,7 @@ class VlcPlaybackController(
         deinterlaceFilter = normalizedFilter
         if (preserveHdrSource) return
         val resumePosition = vlcRestartPosition(pendingRestorePositionMs, confirmedPlaybackTimeMs(), preservePosition)
-        val resumePlaying = wantsToPlay()
+        val resumePlaying = requestedPlayIntent()
         rememberTrackSelection()
         restartAfterStop(resumePosition, resumePlaying)
     }
@@ -2011,7 +2011,7 @@ class VlcPlaybackController(
         imageOptions = safe
         if (preserveHdrSource && !svpStaticHdrResident(sourceHdrStandard) && !combinedHdrResidentRoute()) return
         val resumePosition = vlcRestartPosition(pendingRestorePositionMs, confirmedPlaybackTimeMs(), preservePosition)
-        val resumePlaying = wantsToPlay()
+        val resumePlaying = requestedPlayIntent()
         rememberTrackSelection()
         restartAfterStop(resumePosition, resumePlaying)
     }
@@ -2020,7 +2020,7 @@ class VlcPlaybackController(
     fun refreshEffectiveOverrides(preservePosition: Boolean = true) {
         if (released || preserveHdrSource && !svpStaticHdrResident(sourceHdrStandard) && !combinedHdrResidentRoute()) return
         val resumePosition = vlcRestartPosition(pendingRestorePositionMs, confirmedPlaybackTimeMs(), preservePosition)
-        val resumePlaying = wantsToPlay()
+        val resumePlaying = requestedPlayIntent()
         rememberTrackSelection()
         restartAfterStop(resumePosition, resumePlaying)
     }
@@ -2030,7 +2030,7 @@ class VlcPlaybackController(
         if (enabled && bitstreamPermitted) return
         if (enabled == audioVisualizationEnabled) return
         val resumePosition = vlcRestartPosition(pendingRestorePositionMs, confirmedPlaybackTimeMs(), preservePosition)
-        val resumePlaying = wantsToPlay()
+        val resumePlaying = requestedPlayIntent()
         rememberTrackSelection()
         audioVisualizationEnabled = enabled
         restartAfterStop(resumePosition, resumePlaying)

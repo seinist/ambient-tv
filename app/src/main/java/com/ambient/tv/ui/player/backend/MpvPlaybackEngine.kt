@@ -2891,7 +2891,9 @@ internal class MpvPlaybackEngine(
                     ended = false
                     applyAudioOptions()
                     fallbackTrackSelection?.let { values ->
-                        listOf("aid", "sid", "speed").zip(values).forEach { (name, value) -> if (value != null) setProperty(name, value) }
+                        listOf("aid", "sid", "speed").zip(values).forEach { (name, value) ->
+                            if (value != null && (name != "sid" || requestedSubtitleId == null)) setProperty(name, value)
+                        }
                         fallbackTrackSelection = null
                     }
                     requestedSubtitleId?.let { setProperty("sid", it) }

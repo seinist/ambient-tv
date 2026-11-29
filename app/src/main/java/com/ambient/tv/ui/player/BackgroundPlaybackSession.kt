@@ -429,8 +429,9 @@ object BackgroundPlaybackSession {
         // renderer can crash while its Surface is still owned by the persistent mini-player host.
         subtitlePreferences = videoImagePreferences(context)
         val incomingSubtitleIdentity = Triple(metadata.route, metadata.source, metadata.mediaId)
+        val sameLogicalReplacement = current.replacingSource && subtitleReplacementIdentity == incomingSubtitleIdentity
         if (samePlayback) subtitlePolicy.replaceRenderer(previous, current.metadata.subtitleTracks)
-        else if (!current.replacingSource || subtitleReplacementIdentity != incomingSubtitleIdentity) subtitlePolicy = SubtitleSessionPolicy()
+        else if (!sameLogicalReplacement) subtitlePolicy = SubtitleSessionPolicy()
         subtitleReplacementIdentity = null
         lastSubtitleCheck = 0L
         // Same title, new renderer (reload, renderer switch, output change): keep its last picture
@@ -501,7 +502,7 @@ object BackgroundPlaybackSession {
         }
         // Prepare and discover the source format, but do not visibly play its first frames
         // before a TV's automatic resolution/refresh change has completed.
-        DisplayPlaybackStartup.arm(context, metadata, created, samePlayback)
+        DisplayPlaybackStartup.arm(context, metadata, created, samePlayback || sameLogicalReplacement)
         mutableSnapshot.value = Snapshot(
             metadata, backend, created.status(), ++generation,
             wantsToPlay = created.wantsToPlay() || DisplayPlaybackStartup.isWaiting(created),
