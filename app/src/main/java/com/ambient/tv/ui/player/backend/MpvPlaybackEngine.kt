@@ -139,12 +139,14 @@ internal class MpvPlaybackEngine(
     /** Names the running native step for the stall log ([MpvOwnerStep]); never read back here. */
     private val ownerStep: MpvOwnerStep? = null,
     private val zeroCopyScope: String? = null,
+    private val expectedLibraryVideo: Boolean = false,
     /** Shared with the controller so the UI thread can read it without the owner thread. */
     private val preparationState: com.ambient.tv.ui.player.PlaybackPreparationState =
         com.ambient.tv.ui.player.PlaybackPreparationState(),
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
+    private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
     private val startupConstructionAt = System.nanoTime()
     private var streamOpened = reopeningTimeshift
     private val networkCacheEnabled = mpvUsesNetworkCache(url, networkCache)
@@ -154,8 +156,10 @@ internal class MpvPlaybackEngine(
     private var observedAudioCodecApplied = false
     val bitstreamPermitted: Boolean get() = audioSession.bitstreamPermitted
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
+    // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
+    private val softwareDv = decoderMode == "software" && declaredHdr == HdrStandard.DOLBY_VISION
     private fun needsHdrToSdr(source: HdrStandard?): Boolean = source != null &&
-        !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards)
+        (if (softwareDv) !hdrGpuPassthrough else !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards))
     private var acceleration = initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions,
         nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
@@ -227,7 +231,7 @@ internal class MpvPlaybackEngine(
         loadedShaderKeys.isNotEmpty() || mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)),
     )
     override val usesRendererScaling: Boolean get() = gpuQualityMode
-    private val configuredVo: String get() = acceleration.vo
+    private val configuredVo: String get() = mpvColorAwareVo(acceleration, softwareDv)
     /** gpu-next ignores mpv's --sharpen; before the VO is up, the configured one decides. */
     private fun rendersWithGpuNext(): Boolean =
         (getPropertyString("current-vo")?.takeIf { it.isNotBlank() } ?: configuredVo).trim().lowercase() == "gpu-next"
@@ -630,7 +634,10 @@ internal class MpvPlaybackEngine(
             // mpv's Android OpenGL renderer. This is required for scale/cscale/dscale, deband
             // and GLSL user shaders such as NNEDI3. It is intentionally opt-in because the
             // direct MediaCodec surface path is more reliable for HDR/Dolby Vision on SHIELD.
-            setOption("vo", "gpu")
+            // Legacy vo=gpu restores the original pre-RPU colour system. Never use it
+            // for software Dolby Vision, even after a Vulkan failure.
+            setOption("vo", configuredVo)
+            if (softwareDv) setOption("gpu-api", "opengl")
             setOption("gpu-context", "android")
             setOption("hwdec", acceleration.hwdec)
             // EGL PQ passthrough (no Vulkan HDR10): PQ/BT.2020 into a 10-bit BT2020_PQ window surface.
@@ -643,6 +650,11 @@ internal class MpvPlaybackEngine(
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
             .takeIf { it.isNotEmpty() }?.let { setOption("vd-lavc-o", it) }
+        if (softwareDv && gpuQualityMode) {
+            // Disable optional HDR detail recovery, not RPU processing or tone mapping.
+            // Host RPU comparisons exposed non-deterministic contrast reconstruction.
+            setOption("hdr-contrast-recovery", "0")
+        }
         if (gpuQualityMode && needsHdrToSdr(declaredHdr)) {
             // Describe the actual SDR output; never send PQ/BT.2020 code values to it.
             setOption("target-prim", "bt.709")
@@ -2143,7 +2155,10 @@ internal class MpvPlaybackEngine(
         val sdrConfirmed = fileReady && isMpvSdrTransfer(sourceGamma)
         if (sourceSdrConfirmed != sdrConfirmed) sourceSdrConfirmed = sdrConfirmed
         sourceHdrStandard = runtimeSourceHdrStandard(sourceGamma)
-        if (dolbyVisionDetected && hdrPassthroughActive) failHdrPassthrough(MpvHdrGpuReason.DOLBY_VISION)
+        // Software P10.1 is admitted only by the explicit HDR10-compatible policy. The
+        // monitor still verifies target transfer, primaries and the producer dataspace.
+        if (dolbyVisionDetected && hdrPassthroughActive && !(softwareDv && dolbyVisionProfile == 10))
+            failHdrPassthrough(MpvHdrGpuReason.DOLBY_VISION)
         checkHdrPassthrough(sourceGamma)
         // Network/live inputs may omit HDR until decoding starts. Reopen once on GL
         // rather than leaving the direct codec surface to present HDR as SDR.
@@ -2461,6 +2476,26 @@ internal class MpvPlaybackEngine(
         }
     }
 
+    private fun checkExpectedPicture() {
+        if (!expectedLibraryVideo || !attached || attachedSurface?.isValid != true || !frameDropSampleReady() ||
+            !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null ||
+            com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
+            missingVideoProgress.reset()
+            return
+        }
+        // On GPU routes video-out-params is published only once a frame reaches the VO.
+        // Embedded MediaCodec does not expose a portable display counter; use confirmed track loss there.
+        val selected = getPropertyDouble(MPV_PROP_VIDEO_TRACK_ID, 0.0) > 0.0
+        val missing = !selected || (gpuQualityMode && getPropertyDouble("video-out-params/w", 0.0) <= 0.0)
+        if (missingVideoProgress.observe(android.os.SystemClock.elapsedRealtime(), positionMs(), reopenGeneration.toLong(), missing)) {
+            if (acceleration.vulkan && fallbackAcceleration("no_video_frames")) { missingVideoProgress.reset(); return }
+            // Preserve the requested play intent for the next controller, but never let audio run alone.
+            setProperty("pause", "yes")
+            errorMessage = context.getString(com.ambient.tv.R.string.player_error_video_decoder)
+            missingVideoProgress.reset()
+        }
+    }
+
     override fun status(): PlaybackStatus {
         if (nativeCommandsBlocked() || filterRetirementFailed) {
             if (!released) reportUncertainNativeOutput()
@@ -2476,6 +2511,7 @@ internal class MpvPlaybackEngine(
         }
         maybeStartHdrScenePass()
         syncSdrSurface()
+        checkExpectedPicture()
         if (!vulkanOutputReported && acceleration.vulkan && attached && fileReady &&
             getPropertyString("current-vo") == "gpu-next" && outputPixelFormat() != null) {
             vulkanOutputReported = true
@@ -2619,7 +2655,7 @@ internal class MpvPlaybackEngine(
         getPropertyString("sharpen")?.takeIf { it.toFloatOrNull()?.let { value -> value.isFinite() && value > 0f } == true }
     } else null
     fun configuredVideoOutput(): String? = getPropertyString("current-vo")?.takeIf { it.isNotBlank() }
-        ?.let { if (it == "gpu-next" && acceleration.vulkan) "$it / Vulkan" else it }
+        ?.let { if (it == "gpu-next") "$it / ${if (acceleration.vulkan) "Vulkan" else "OpenGL"}" else it }
     /** Output format plus the layout mpv hands to the AO, e.g. "s16 · 5.1 · 6 ch". */
     fun audioOutputFormat(): String? = getPropertyString("audio-out-params/format")?.takeIf { it.isNotBlank() }?.let { format ->
         mpvAudioOutputText(format, getPropertyString("audio-out-params/channels"),

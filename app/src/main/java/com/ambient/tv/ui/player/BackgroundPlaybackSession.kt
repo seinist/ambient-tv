@@ -755,6 +755,10 @@ object BackgroundPlaybackSession {
                     anyLanguageFallback = metadata?.source == "youtube" && prefs.youtubeSubtitlesEnabled)
             } else if (nativeSubtitlesSuppressed) player.applySubtitle(null)
         }
+        val ready = snapshot.value.metadata?.resumeState as? PlayerUiState.Ready
+        (player as? Media3PlaybackHandle)?.checkExpectedVideo(ready?.let {
+            libraryVideoExpected(it.mediaType, it.videoCodec)
+        } == true && !snapshot.value.replacingSource)
         val status = player.status()
         // Persist edits while playing/paused, not only on clean Stop. MPV exposes cached state here.
         if (now - lastTitleSettingsSave >= 1_000L) {

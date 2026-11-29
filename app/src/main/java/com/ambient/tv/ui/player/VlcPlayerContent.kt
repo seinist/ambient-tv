@@ -188,7 +188,8 @@ internal fun VlcPlayerContent(
     val playFocusRequester = com.ambient.tv.ui.player.rememberPlayerPlayFocus()
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
-    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) || (snapshot.hasAudio && !snapshot.hasVideo)
+    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) ||
+        (!libraryVideoExpected(state.mediaType, state.videoCodec) && snapshot.hasAudio && !snapshot.hasVideo)
     val showProjectM = audioOnlyContent && state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
@@ -223,7 +224,7 @@ internal fun VlcPlayerContent(
         playbackStarted = snapshot.isPlaying,
         panelNavigation = panelNavigation,
     )
-    LaunchedEffect(controller.errorMessage) {
+    LaunchedEffect(controller, controller.errorMessage) {
         if (BackgroundPlaybackSession.owns(controller) && viewModel.acceptsPlaybackEvents("vlc"))
             controller.errorMessage?.let(viewModel::reportPlaybackError)
     }

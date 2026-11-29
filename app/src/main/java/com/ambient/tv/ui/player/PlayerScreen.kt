@@ -164,7 +164,7 @@ internal data class PlayerTrackOption(
 
 /** The session and the screen must agree when a renderer has to be acquired again. */
 private fun PlayerUiState.Ready.acquisitionKey(mimeType: String? = directPlaybackMimeType(container, playbackMode)) =
-    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType)
+    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType, forceMpvSoftware)
 
 @Composable
 fun PlayerScreen(
@@ -448,8 +448,9 @@ private fun PlayerContent(
     }
 
 
-    Media3VideoTrackGuard(exoPlayer) {
-        viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
+    Media3VideoTrackGuard(exoPlayer, expectVideo = libraryVideoExpected(state.mediaType, state.videoCodec)) {
+        if (viewModel.acceptsPlaybackEvents("media3"))
+            viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
     }
     DisposableEffect(exoPlayer) {
         val displayHdr = HdrSupport.isDisplayHdrCapable(context)
@@ -460,7 +461,7 @@ private fun PlayerContent(
         if (!displayHdr && sourceHdr != null && state.playbackMode != PlaybackMode.TRANSCODE) {
             com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
                 "playback:hdr-on-sdr", R.string.notice_hdr_on_sdr, subject = sourceHdr.label,
-                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK, interruptPlayback = false,
             ))
         }
         Timber.d(
@@ -481,6 +482,10 @@ private fun PlayerContent(
                 val rejectedConversion = generateSequence<Throwable>(error) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()?.responseCode in setOf(400, 406, 415, 422)
+                if (state.playbackMode == PlaybackMode.TRANSCODE && rejectedConversion) {
+                    viewModel.reportPlaybackError(error.message.orEmpty(), error)
+                    return
+                }
                 if (state.playbackMode == PlaybackMode.DIRECT_STREAM && viewModel.isServerAc3FallbackActive() && rejectedConversion) {
                     viewModel.requestAudioFallback(exoPlayer.currentPosition, error.message.orEmpty())
                     return
