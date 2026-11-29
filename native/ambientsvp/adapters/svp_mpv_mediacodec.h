@@ -40,7 +40,7 @@ struct svp_mc_state {
     VkQueue queue;
     uint32_t family;
     unsigned width,height;
-    bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement;
+    bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement,split_track;
     bool transport_reported;
     jobject surface;
     JavaVM *vm;
@@ -155,6 +155,12 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
         if(el!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_el",desired,0)<0)return -1;
     }else if(s && s->enhancement)return -1;
+    int64_t split=0;
+    if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_raw_split",0,&split)>=0){
+        int desired=s && s->split_track;
+        if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
+        if(split!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_split",desired,0)<0)return -1;
+    }else if(s && s->split_track)return -1;
     return 0;
 }
 
@@ -267,8 +273,8 @@ fail:
  * MediaCodec surface and importer, including the dependent EL decoder.
  * The Vulkan device and its queue lock remain shared, not the AImageReader.
  */
-AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement);
-AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement)
+AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement,bool split);
+AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement,bool split)
 {
     if(!device || !device->data)return NULL;
     AVHWDeviceContext *mc=(AVHWDeviceContext *)device->data;
@@ -284,6 +290,10 @@ AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhanceme
         detach=true;
     }else if(rc!=JNI_OK)return NULL;
     AVBufferRef *ref=svp_mc_create_device(s->vkref,env,true,!enhancement,false,enhancement);
+    if(ref){
+        AVHWDeviceContext *created=(AVHWDeviceContext *)ref->data;
+        ((struct svp_mc_state *)created->user_opaque)->split_track=split;
+    }
     if(detach)(*s->vm)->DetachCurrentThread(s->vm);
     return ref;
 }
@@ -424,7 +434,13 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     const AVFrameSideData *dovi=av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA);
     if (s->require_dovi) {
         int64_t raw=0;
-        if (!high || hdrplus || !svp_mc_dovi_signal(avctx,src,dovi) ||
+        // A separate-track BL may receive its RPU from its exact EL partner.
+        // Before pairing, still validate the actual base signal independently.
+        bool valid_signal=dovi?svp_mc_dovi_signal(avctx,src,dovi):
+            s->split_track && src->color_trc==AVCOL_TRC_SMPTE2084 &&
+            src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL &&
+            src->color_range==AVCOL_RANGE_MPEG;
+        if (!high || hdrplus || !valid_signal ||
             !avctx->priv_data || av_opt_get_int(avctx->priv_data,"ambient_raw_dovi",0,&raw)<0 || raw!=1) return -1;
     }
     if (s->require_hdr10plus) {
@@ -447,7 +463,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         // eligible. Never interpolate single fields or dynamic HDR here.
         // MediaCodec does not currently prove woven layout/field order.
         field_picture ||
-        (dovi && !s->require_dovi) ||
+        (dovi && !s->require_dovi && !(s->enhancement && s->split_track)) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
         (hdrplus && !s->require_hdr10plus)) return -1;
     // MediaCodec submits presentation time in integer microseconds.
@@ -545,8 +561,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     }
     out->crop_left=out->crop_top=out->crop_right=out->crop_bottom=0;
     int role=s->enhancement?2:1;
-    if(s->require_dovi && dovi &&
-        !av_dovi_get_header((const AVDOVIMetadata *)dovi->data)->disable_residual_flag)role=3;
+    if(s->require_dovi && (s->split_track || (dovi &&
+        !av_dovi_get_header((const AVDOVIMetadata *)dovi->data)->disable_residual_flag)))role=3;
     if (!s->transport_reported) {
         av_log(avctx, AV_LOG_INFO, "Ambient AHB GPU import submitted: %s %ux%u (no CPU pixel copy)\n",
             s->raw_planes ? (high ? "p010" : "nv12") : (high ? "rgba16f" : "rgba8"), s->width, s->height);
