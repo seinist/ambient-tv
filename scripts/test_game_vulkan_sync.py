@@ -71,10 +71,10 @@ def main():
         "void VulkanBackend::callbackWaitSyncIndex(",
         "void VulkanBackend::destroyCoreDevice(",
         "void VulkanBackend::shutdown(",
-        "void VulkanBackend::setNativeSdrSurface(",
+        "bool VulkanBackend::setNativeSdrSurface(",
         "void VulkanBackend::setNativeOutputTransfer(",
         "void VulkanBackend::setNativeCoreSourceTransfer(",
-        "void VulkanBackend::setNativeShaderPresetPath(",
+        "bool VulkanBackend::setNativeShaderPresetPath(",
         "void VulkanBackend::setPreferFp16Frame(",
         "void VulkanBackend::disableFp16Frame(",
     ]

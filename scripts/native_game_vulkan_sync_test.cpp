@@ -1585,6 +1585,36 @@ void filteredPresetSwitchRetainsSwapchain() {
     std::puts("PASS filtered preset switches retain WSI; raw clears only letterboxed output");
 }
 
+void nativeWsiAcknowledgementContracts() {
+    for (bool changePreset : {false, true}) for (bool fail : {false, true}) {
+        VulkanBackend backend;
+        setup(backend);
+        auto* oldWindow = object<ANativeWindow*>(18);
+        auto* newWindow = object<ANativeWindow*>(28);
+        assert(backend.setNativeSdrSurface(oldWindow));
+        assert(backend.setNativeShaderPresetPath("shader-a"));
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+        assert((backend.getNativeSdrStatus() & 71u) == 71u);
+        if (fail) driver.idles = {VK_ERROR_OUT_OF_HOST_MEMORY};
+        const auto releases = driver.windowReleases;
+        const bool accepted = changePreset ? backend.setNativeShaderPresetPath("shader-b")
+                                           : backend.setNativeSdrSurface(newWindow);
+        assert(accepted == !fail);
+        assert(backend.nativeSlangPath == (changePreset && !fail ? "shader-b" : "shader-a"));
+        assert(backend.nativeSdrWindow == (!changePreset && !fail ? newWindow : oldWindow));
+        assert(driver.windowReleases == releases + (changePreset ? 0u : 1u));
+        assert((backend.getNativeSdrStatus() & 4u) == 0);
+        if (!fail) {
+            assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert((backend.getNativeSdrStatus() & 71u) == 71u);
+        } else {
+            assert(!backend.setNativeShaderPresetPath("shader-a"));
+        }
+        backend.shutdown();
+    }
+    std::puts("PASS native WSI acknowledgement, successful replacement and failed retirement");
+}
+
 void borrowedCoreSourceContracts() {
     VulkanBackend backend;
     setup(backend); window(backend);
@@ -1783,11 +1813,21 @@ void retainedCoreLeaseContracts() {
         assert(driver.bridgeRecords == eagerCopies + 1);
         assert(backend.waitForPublishedBridge() && driver.submits == submits + 1);
         assert(driver.bridgeRecords == eagerCopies + 1);
-        // A new native frame replaces a retained lease without growing the pin count.
+        // A context replacement invalidates WSI proof. After materialization,
+        // its first frame is eager; only a newly confirmed generation can pin
+        // the next source. The untouched generation remains lazy throughout.
+        const auto recoveryCopies = driver.bridgeRecords;
+        attest();
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+        backend.endCoreFrame();
+        assert(backend.nativePresentation.hasConfirmedGeneration());
+        assert(refs == (retireBridges ? 0u : 1u));
+        assert(driver.bridgeRecords == recoveryCopies + (retireBridges ? 1u : 0u));
         attest();
         assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
         backend.endCoreFrame();
         assert(refs == 1);
+        // Replacing a retained lease must not grow the pin count.
         attest();
         assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
         backend.endCoreFrame();
@@ -2645,6 +2685,7 @@ int main() {
     nativePresentFenceContracts();
     nativeSlangHistoryContracts();
     filteredPresetSwitchRetainsSwapchain();
+    nativeWsiAcknowledgementContracts();
     scrgbSurfaceContracts();
     nativeFrameTransferEvidenceContracts();
     borrowedCoreSourceContracts();

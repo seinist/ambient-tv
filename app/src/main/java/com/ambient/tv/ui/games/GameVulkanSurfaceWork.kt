@@ -22,3 +22,32 @@ internal class GameVulkanSurfaceWork<C> {
     fun attached(revision: Long) { attachment = revision }
     fun detached() { attachment = null; formats = null }
 }
+
+/** Only a successful native operation for the exact UI generation can authorize WSI.
+ * The immutable acknowledgement is published from the GL thread; status readers
+ * must revalidate both the key and acknowledgement after reading native bits.
+ */
+internal class GameVulkanPresentationEvidence {
+    data class Key(val generation: Long, val surface: Long, val preset: Long)
+    private data class Decision(val key: Key, val accepted: Boolean)
+    @Volatile private var decision: Decision? = null
+
+    fun record(key: Key, accepted: Boolean) { decision = Decision(key, accepted) }
+
+    fun isAccepted(key: Key?): Boolean = key != null &&
+        decision?.let { it.key == key && it.accepted } == true
+
+    fun read(current: () -> Key?, nativeBits: () -> Int): GameVulkanSdrStatus {
+        val key = current() ?: return GameVulkanSdrStatus()
+        val proof = decision
+        if (proof?.key != key) return GameVulkanSdrStatus(1)
+        if (!proof.accepted) return GameVulkanSdrStatus(9)
+        val bits = runCatching(nativeBits).getOrDefault(9)
+        val after = current()
+        return when {
+            after == null -> GameVulkanSdrStatus()
+            after != key || decision !== proof -> GameVulkanSdrStatus(1)
+            else -> GameVulkanSdrStatus(bits)
+        }
+    }
+}

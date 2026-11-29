@@ -29,6 +29,45 @@ class GameVulkanSurfaceWorkTest {
         assertTrue(work.needsAttachment(11))
     }
 
+    @Test fun stalePresentingBitsNeverAuthorizeUnacknowledgedOrRejectedGenerations() {
+        val evidence = GameVulkanPresentationEvidence()
+        var key: GameVulkanPresentationEvidence.Key? = GameVulkanPresentationEvidence.Key(1, 1, 1)
+        fun status() = evidence.read({ key }) { 71 }
+        evidence.record(key!!, true)
+        assertTrue(status().shaderPresenting)
+        // Preset change, resize with the same Surface object, then diagnostic toggle.
+        for (next in listOf(
+            GameVulkanPresentationEvidence.Key(2, 1, 2),
+            GameVulkanPresentationEvidence.Key(3, 2, 2),
+            GameVulkanPresentationEvidence.Key(5, 2, 2),
+        )) {
+            key = next
+            assertEquals(GameVulkanSdrStatus.Phase.REQUESTED, status().phase)
+            assertFalse(evidence.isAccepted(key))
+            evidence.record(next, false)
+            assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK, status().phase)
+            evidence.record(next, true)
+            assertTrue(status().shaderPresenting)
+        }
+        key = null
+        assertEquals(GameVulkanSdrStatus.Phase.OFF, status().phase)
+    }
+
+    @Test fun statusReadCrossingARevisionOrRejectedAcknowledgementIsDiscarded() {
+        val evidence = GameVulkanPresentationEvidence()
+        val first = GameVulkanPresentationEvidence.Key(1, 1, 1)
+        val next = GameVulkanPresentationEvidence.Key(2, 2, 1)
+        var key = first
+        evidence.record(first, true)
+        assertEquals(GameVulkanSdrStatus.Phase.REQUESTED,
+            evidence.read({ key }) { key = next; 71 }.phase)
+        evidence.record(next, true)
+        assertEquals(GameVulkanSdrStatus.Phase.REQUESTED,
+            evidence.read({ key }) { evidence.record(next, false); 71 }.phase)
+        assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK,
+            evidence.read({ key }) { 71 }.phase)
+    }
+
     @Test fun failedProbeIsNotCachedAndDetachDropsBothOwners() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(1)
