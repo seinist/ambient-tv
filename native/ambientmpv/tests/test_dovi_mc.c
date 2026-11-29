@@ -180,11 +180,77 @@ static void test_profiles(void)
     assert(av_grow_packet(pkt,sizeof(el))==0);
     memcpy(pkt->data+before,el,sizeof(el));
     struct ambient_rpu_au au={0};
-    assert(ambient_mc_dovi_au(pkt,&au,false)<0);
-    assert(ambient_mc_dovi_au(pkt,&au,true)==1 && au.has_nonbase_layer);
+    assert(ambient_mc_dovi_au(pkt,&au,false,false)<0);
+    assert(ambient_mc_dovi_au(pkt,&au,true,false)==1 && au.has_nonbase_layer);
     size_t bytes=pkt->size;
     assert(ambient_fel_strip_el(pkt->data,&bytes) && bytes==(size_t)before);
     av_packet_free(&pkt);
+}
+static AVPacket *split_picture(int64_t pts, bool with_rpu)
+{
+    const uint8_t prefix[]={0,0,0,1,0x26,1,0x80,0,0,0,1,0x7c,1};
+    AVPacket *pkt=av_packet_alloc();assert(pkt);
+    if(!with_rpu){
+        assert(av_new_packet(pkt,7)==0);memcpy(pkt->data,prefix,7);
+    }else{
+        AVDOVIMetadata *m=fixture_metadata(3500);
+        AVDOVIRpuDataHeader *h=av_dovi_get_header(m);
+        h->disable_residual_flag=0;h->el_spatial_resampling_filter_flag=1;
+        AVDOVIDataMapping *map=av_dovi_get_mapping(m);
+        map->nlq_method_idc=AV_DOVI_NLQ_LINEAR_DZ;
+        map->nlq_pivots[0]=0;map->nlq_pivots[1]=1023;
+        for(unsigned i=0;i<3;i++){
+            map->nlq[i].nlq_offset=512;
+            map->nlq[i].vdr_in_max=8192;
+            map->nlq[i].linear_deadzone_slope=8192;
+            map->nlq[i].linear_deadzone_threshold=4096;
+        }
+        DOVIContext enc={0};enc.cfg.dv_profile=7;
+        uint8_t *escaped=NULL;int n=0;
+        assert(ff_dovi_rpu_generate(&enc,m,FF_DOVI_WRAP_NAL,&escaped,&n)==0);
+        assert(av_new_packet(pkt,sizeof(prefix)+n)==0);
+        memcpy(pkt->data,prefix,sizeof(prefix));memcpy(pkt->data+sizeof(prefix),escaped,n);
+        av_free(escaped);av_free(m);ff_dovi_ctx_unref(&enc);
+    }
+    pkt->pts=pts;return pkt;
+}
+static void test_split_tracks(void)
+{
+    AVCodecContext *ctx[2]={avcodec_alloc_context3(NULL),avcodec_alloc_context3(NULL)};
+    struct ambient_mc_dovi bridge[2]={0};
+    for(unsigned i=0;i<2;i++){
+        assert(ctx[i]);ctx[i]->codec_id=AV_CODEC_ID_HEVC;
+        ctx[i]->pkt_timebase=(AVRational){1,1000};
+        AVPacketSideData *side=av_packet_side_data_new(&ctx[i]->coded_side_data,
+            &ctx[i]->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF,sizeof(AVDOVIDecoderConfigurationRecord),0);
+        assert(side);
+        *(AVDOVIDecoderConfigurationRecord *)side->data=(AVDOVIDecoderConfigurationRecord){
+            .dv_profile=7,.dv_bl_signal_compatibility_id=6,
+            .bl_present_flag=i==0,.el_present_flag=i==1,.rpu_present_flag=i==1};
+        assert(ambient_mc_dovi_split_init(&bridge[i],ctx[i])==0);
+        parameter_only(&bridge[i],ctx[i]);
+    }
+    for(unsigned i=0;i<2;i++){
+        AVPacket *pkt=split_picture(40,i==1);
+        assert(ambient_mc_dovi_packet(&bridge[i],ctx[i],pkt)==0 && pkt->size==7);
+        AVPacket *duplicate=split_picture(40,i==1);
+        assert(ambient_mc_dovi_packet(&bridge[i],ctx[i],duplicate)<0);
+        av_packet_free(&duplicate);av_packet_free(&pkt);
+    }
+    assert(take_peak(&bridge[1],ctx[1],40)==3500);
+    AVFrame *f=av_frame_alloc();assert(f);
+    MediaCodecDecContext mock={40};
+    assert(ambient_mc_dovi_receive(&bridge[0],ctx[0],&mock,f,false)==0);
+    assert(!av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA));
+    AVPacket *later=split_picture(80,false);
+    assert(ambient_mc_dovi_packet(&bridge[0],ctx[0],later)==0);
+    ambient_mc_dovi_flush(&bridge[0]);
+    av_frame_unref(f);mock.pts=80;
+    assert(ambient_mc_dovi_receive(&bridge[0],ctx[0],&mock,f,false)<0);
+    av_frame_free(&f);av_packet_free(&later);
+    for(unsigned i=0;i<2;i++){
+        ambient_mc_dovi_close(&bridge[i]);avcodec_free_context(&ctx[i]);
+    }
 }
 #if CONFIG_AV1_DECODER
 /* 32x32 10-bit keyframe generated with libaom (gray, one picture,
@@ -381,6 +447,7 @@ int main(void)
     test_av1_altref();
 #endif
     test_profiles();
+    test_split_tracks();
     test_hdr10plus();
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
     ctx->codec_id=AV_CODEC_ID_HEVC;ctx->pkt_timebase=(AVRational){1,1000};
