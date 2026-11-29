@@ -253,7 +253,8 @@ static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
 /* Parse AV1 using the same pinned CBS parser as FFmpeg's native decoder.
  * A packet may contain reference-only pictures before its one displayed
  * picture. A show-existing header also counts as a display operation.
- * Require an explicit RPU immediately associated with that display's layer;
+ * Hidden-picture RPUs advance the Dolby parser state but do not enter the
+ * output PTS queue. Require an explicit RPU for each displayed picture;
  * never infer metadata from reference slots or attach one PTS to two outputs.
  */
 static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
@@ -264,7 +265,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     if(ambient_mc_packet_configuration_changed(pkt))return AVERROR_INVALIDDATA;
     CodedBitstreamFragment frag={0};
     AVPacket edited={0};
-    AVBufferRef *metadata=NULL;
+    AVBufferRef *metadata=NULL,*prefix=NULL;
     int rc=b->av1_needs_csd?ambient_mc_dovi_av1_csd(b,avctx):0;
     if(rc<0)goto done;
     rc=ff_cbs_read_packet(b->av1,&frag,pkt);
@@ -276,26 +277,30 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     if(rc<0)goto done;
     unsigned displayed=0;size_t out=0;
     unsigned rpu_temporal=0;
-    bool awaiting_display=false;
+    bool stripped=false;
     for(int i=0;i<frag.nb_units;i++){
         CodedBitstreamUnit *u=&frag.units[i];
         const AV1RawOBU *obu=u->content;
         // A single MediaCodec output surface cannot identify spatial layers.
         // Temporal layers are allowed only with an explicitly matching RPU.
         if(obu && obu->header.spatial_id){rc=AVERROR_INVALIDDATA;goto done;}
-        if(awaiting_display && (u->type==AV1_OBU_TEMPORAL_DELIMITER ||
+        if(prefix && (u->type==AV1_OBU_TEMPORAL_DELIMITER ||
             u->type==AV1_OBU_SEQUENCE_HEADER)){rc=AVERROR_INVALIDDATA;goto done;}
         if(u->type==AV1_OBU_FRAME || u->type==AV1_OBU_FRAME_HEADER){
             if(!obu){rc=AVERROR_INVALIDDATA;goto done;}
             const AV1RawFrameHeader *h=u->type==AV1_OBU_FRAME?&obu->obu.frame.header:&obu->obu.frame_header;
             if(h->show_frame || h->show_existing_frame){
-                if(++displayed!=1 || !awaiting_display ||
+                if(++displayed!=1 || !prefix ||
                     rpu_temporal!=obu->header.temporal_id){rc=AVERROR_INVALIDDATA;goto done;}
-                awaiting_display=false;
-            }else if(displayed || awaiting_display){
-                // A prefix RPU must not be silently moved from a hidden
-                // picture to a later display. Keep the native fallback.
-                rc=AVERROR_INVALIDDATA;goto done;
+                metadata=prefix;prefix=NULL;
+            }else{
+                if(displayed || (prefix && rpu_temporal!=obu->header.temporal_id)){
+                    rc=AVERROR_INVALIDDATA;goto done;
+                }
+                // Parsing the RPU updates prediction/compression state.
+                // Its snapshot belongs to a non-displayed picture, not
+                // the later displayed frame, even when both share a packet.
+                av_buffer_unref(&prefix);
             }
         }
         if(u->type==AV1_OBU_METADATA){
@@ -307,15 +312,15 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
                 int parsed=ff_itut_t35_parse_buffer(&info,t->payload,t->payload_size,FF_ITUT_T35_FLAG_COUNTRY_CODE);
                 if(parsed<0){rc=parsed;goto done;}
                 if(parsed>0 && info.provider_code==ITU_T_T35_PROVIDER_CODE_DOLBY){
-                    if(metadata || displayed ||
+                    if(prefix || displayed ||
                         ff_dovi_rpu_parse(&b->parser,info.payload,info.payload_size,AV_EF_CRCCHECK|AV_EF_EXPLODE)<0 ||
                         !ambient_mc_dovi_rpu_supported(&b->parser)){rc=AVERROR_INVALIDDATA;goto done;}
                     AVDOVIMetadata *dv=NULL;
                     int bytes=ff_dovi_get_metadata(&b->parser,&dv);
                     if(bytes<=0){rc=bytes<0?bytes:AVERROR_INVALIDDATA;goto done;}
-                    metadata=av_buffer_create((uint8_t *)dv,bytes,NULL,NULL,0);
-                    if(!metadata){av_free(dv);rc=AVERROR(ENOMEM);goto done;}
-                    rpu_temporal=obu->header.temporal_id;awaiting_display=true;
+                    prefix=av_buffer_create((uint8_t *)dv,bytes,NULL,NULL,0);
+                    if(!prefix){av_free(dv);rc=AVERROR(ENOMEM);goto done;}
+                    rpu_temporal=obu->header.temporal_id;stripped=true;
                     continue; // omit the complete Dolby OBU, retain unrelated metadata
                 }
             }
@@ -323,8 +328,19 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
         if(!u->data || !u->data_size || u->data_size>(size_t)pkt->size-out){rc=AVERROR_INVALIDDATA;goto done;}
         memcpy(edited.data+out,u->data,u->data_size);out+=u->data_size;
     }
-    if(!displayed && !metadata){rc=0;goto done;}
-    if(displayed!=1 || awaiting_display || !metadata || !out || pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
+    if(prefix || !out){rc=AVERROR_INVALIDDATA;goto done;}
+    if(!displayed){
+        // Hidden-only packets can contain valid Dolby metadata. Strip it
+        // before submission, but do not create an output metadata entry.
+        if(stripped){
+            av_shrink_packet(&edited,out);
+            rc=av_packet_copy_props(&edited,pkt);
+            if(rc<0)goto done;
+            av_packet_unref(pkt);av_packet_move_ref(pkt,&edited);
+        }
+        rc=0;goto done;
+    }
+    if(displayed!=1 || !metadata || pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
         !avctx->pkt_timebase.num || !avctx->pkt_timebase.den ||
         av_rescale_q(av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q),AV_TIME_BASE_Q,avctx->pkt_timebase)!=pkt->pts){
         rc=AVERROR_INVALIDDATA;goto done;
@@ -342,6 +358,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     b->pending[slot]=(struct ambient_mc_dovi_entry){pkt->pts,metadata};metadata=NULL;
     rc=0;
 done:
+    av_buffer_unref(&prefix);
     av_buffer_unref(&metadata);
     av_packet_unref(&edited);
     ff_cbs_fragment_free(&frag);
