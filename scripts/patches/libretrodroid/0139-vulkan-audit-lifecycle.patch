@@ -1,7 +1,7 @@
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -293,40 +293,45 @@
+@@ -293,40 +,45 @@undefined
      return created;
  }
  
@@ -61,7 +61,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      nativePresentFencesEnabled = false;
      if (negotiation != nullptr && negotiation->interface_version >= 2 && negotiation->create_instance != nullptr) {
          const VkApplicationInfo* app = negotiation->get_application_info != nullptr
-@@ -347,7 +352,7 @@
+@@ -347,7 +,7 @@undefined
  
      auto surfaceExtensions = surfaceInstanceExtensions();
      const auto baseCount = surfaceExtensions.size();
@@ -70,7 +70,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      VkInstanceCreateInfo info { VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
      info.pApplicationInfo = &app;
      info.enabledExtensionCount = static_cast<uint32_t>(surfaceExtensions.size());
-@@ -356,7 +361,7 @@
+@@ -356,7 +,7 @@undefined
      if (enablePresentFenceInstance && (result == VK_ERROR_EXTENSION_NOT_PRESENT ||
              result == VK_ERROR_INCOMPATIBLE_DRIVER || result == VK_ERROR_INITIALIZATION_FAILED)) {
          LOGW("Optional present-fence instance creation failed; retrying baseline extensions");
@@ -79,7 +79,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
          surfaceExtensions.resize(baseCount);
          info.enabledExtensionCount = static_cast<uint32_t>(surfaceExtensions.size());
          info.ppEnabledExtensionNames = surfaceExtensions.data();
-@@ -992,32 +997,35 @@
+@@ -992,32 +,35 @@undefined
  #endif
  }
  
@@ -124,7 +124,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
  #endif
  }
  
-@@ -1056,9 +1064,10 @@
+@@ -1056,9 +,10 @@undefined
  #if defined(VK_EXT_swapchain_maintenance1)
      VkPhysicalDeviceSwapchainMaintenance1FeaturesEXT presentFeature {
          VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SWAPCHAIN_MAINTENANCE_1_FEATURES_EXT };
@@ -137,7 +137,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
          presentFeature.swapchainMaintenance1 = VK_TRUE;
      }
  #endif
-@@ -1597,14 +1606,14 @@
+@@ -1597,14 +,14 @@undefined
      if (!device || !slot.fence || !vk.waitForFences || !vk.resetFences)
          return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "missing slot fence or dispatch");
      GameTraceScope trace("AmbientGame Vulkan fence wait");
@@ -159,7 +159,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
              continue;
          }
          if (!checkFrameResult(result, "wait for frame fence")) return false;
-@@ -1822,7 +1831,7 @@
+@@ -1822,7 +,7 @@undefined
      // A confirmed frame from this exact WSI generation can remain visible
      // while a later accepted presentation is pending. First frame and every
      // visibility/preset/surface transition still require CPU completion.
@@ -168,7 +168,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      const VkSwapchainKHR confirmedSwapchain = nativeSdrSwapchain;
      nativePresentation.invalidateFrame();
      if (hasFatalError() || shutdownReady || !isStarted() || frameImage == VK_NULL_HANDLE ||
-@@ -2276,6 +2285,26 @@
+@@ -2276,6 +,27 @@undefined
      return waitForSubmissionFrame();
  }
  
@@ -183,6 +183,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    if (!waitForSlotFrame(frameSlot) || !waitForSlotFrame(spareFrameSlot) ||
 +            !waitForNativeSlangFrame()) return false;
 +    if (changingState) {
++        if (!materializeRetainedBridge()) return false;
 +        nativePresentation.invalidateFrame();
 +        // Never reuse a pre-reset or pre-restore VkImage. The next VALID
 +        // video callback needs a fresh set_image from the core.
@@ -195,7 +196,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
  bool VulkanBackend::beginCoreFrame() {
      if (hasFatalError() || shutdownReady)
          return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "begin core frame after failure or shutdown");
-@@ -2436,7 +2465,7 @@
+@@ -2436,7 +,7 @@undefined
      bridgeFenceEnabled = false;
      bridgeWriteFenceEnabled = false;
      nativePresentFencesEnabled = false;
@@ -207,7 +208,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -162,7 +162,11 @@
+@@ -162,7 +,11 @@undefined
      void setNativeIntegerScalingAuto(bool enabled) { nativeIntegerScalingAuto = enabled; }
      void setNativeShaderPresetPath(const std::string& path);
      void setNativeFullscreenActive(bool active) { nativePresentation.setFullscreenActive(active); }
@@ -219,7 +220,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
      NativePresentationGate::PrimaryDraw primaryDraw(bool force, bool canSkip) {
          return nativePresentation.primaryDraw(force, canSkip);
      }
-@@ -303,8 +307,8 @@
+@@ -303,8 +,8 @@undefined
      bool ensureNativeAcquireSemaphore(std::size_t slotIndex);
      bool canRetireNativeWsi() const noexcept;
      bool drainNativeAcquireSignals();
@@ -230,7 +231,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
      bool createNativePresentFences(std::size_t count);
      bool waitNativePresentFence(VkFence fence);
      bool prepareNativePresentFence(std::size_t index);
-@@ -489,7 +493,7 @@
+@@ -489,7 +,7 @@undefined
      VulkanWsiAcquireState<> nativeAcquireState;
      std::vector<VkSemaphore> nativeSdrComplete;
      VulkanPresentFences<VkFence> nativePresentFences;
@@ -242,7 +243,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -237,6 +237,7 @@
+@@ -237,6 +,7 @@undefined
          );
      }
  
@@ -250,7 +251,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
      const bool result = attemptStateLoad(
          data,
          size,
-@@ -860,8 +861,17 @@
+@@ -860,8 +,17 @@undefined
      collectRewindCapture(false);
      // Continuing from a paused seek keeps the shown point; newer history is gone.
      if (rewindPreview.active) commitRewindPreview();
@@ -269,7 +270,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
          collectRewindCapture(true);
          // Rewind does not use the forward advanceFrames path. Keep the pacing
          // clock current without emulating extra frames or changing rewind distances.
-@@ -927,6 +937,10 @@
+@@ -927,6 +,10 @@undefined
              rewindTimeline.shouldCapture(*rewindBuffer)) {
              GameTraceScope captureTrace("AmbientGame rewind capture");
              const auto captureStart = trackRewindWork ? WorkClock::now() : WorkClock::time_point{};
@@ -280,7 +281,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
              const size_t sz = core->retro_serialize_size();
              if (sz > 0 && sz <= rewindBuffer->getMaxStateSize() &&
                  core->retro_serialize(rewindTempBuffer.get(), sz)) {
-@@ -1067,7 +1081,7 @@
+@@ -1067,7 +,7 @@undefined
      // A netplay branch must not retain an offline capture, even if UI teardown is queued.
      if (rewindBuffer && ((rewindCapture && rewindCapture->pending()) ||
          rewindValidCount.load(std::memory_order_relaxed) > 0)) clearRewindBuffer();
@@ -289,7 +290,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
      if (video && video->isHWAccelerated()) {
          video->bindHWContext();
      }
-@@ -1169,6 +1183,7 @@
+@@ -1169,6 +,7 @@undefined
  }
  
  bool LibretroDroid::showRewindState(const uint8_t* data, size_t size) {
@@ -297,7 +298,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
      if (!core->retro_unserialize(data, size)) return false;
      const bool hadAudio = audioEnabled;
      audioEnabled = false;
-@@ -1200,6 +1215,7 @@
+@@ -1200,6 +,7 @@undefined
      if (!rewindPreview.active) {
          if (framesBack == 0) return 0;
          // Keep the live point, so the bar can return to it until play continues.
@@ -305,7 +306,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
          const size_t size = core->retro_serialize_size();
          if (size == 0 || size > rewindBuffer->getMaxStateSize()) return -1;
          if (!core->retro_serialize(rewindPreview.live.get(), size)) return -1;
-@@ -1772,6 +1788,10 @@
+@@ -1772,6 +,10 @@undefined
  
  void LibretroDroid::reset() {
      ScopedSignalStackGuard signalStackGuard;
@@ -316,7 +317,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
      clearRewindBuffer();
      core->retro_reset();
  }
-@@ -1781,6 +1801,7 @@
+@@ -1781,6 +,7 @@undefined
  }
  
  std::pair<int8_t*, size_t> LibretroDroid::serializeState() {
@@ -327,7 +328,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 diff --git a/src/main/cpp/vulkan/nativepresentation.h b/src/main/cpp/vulkan/nativepresentation.h
 --- a/src/main/cpp/vulkan/nativepresentation.h
 +++ b/src/main/cpp/vulkan/nativepresentation.h
-@@ -44,6 +44,26 @@
+@@ -44,6 +,26 @@undefined
               static_cast<int32_t>((targetHeight - height) / 2), width, height };
  }
  
@@ -354,7 +355,7 @@ diff --git a/src/main/cpp/vulkan/nativepresentation.h b/src/main/cpp/vulkan/nati
  /** GL-thread-only: diagnostic presentation never owns the visible primary picture. */
  class NativePresentationGate {
  public:
-@@ -54,9 +74,13 @@
+@@ -54,9 +,13 @@undefined
          fullscreenActive = active;
          invalidateFrame();
      }
@@ -370,7 +371,7 @@ diff --git a/src/main/cpp/vulkan/nativepresentation.h b/src/main/cpp/vulkan/nati
      void reset() { *this = NativePresentationGate{}; }
  
      PrimaryDraw primaryDraw(bool force, bool canSkip) {
-@@ -74,6 +98,7 @@
+@@ -74,6 +,7 @@undefined
  private:
      bool fullscreenActive = false;
      bool framePresented = false;
