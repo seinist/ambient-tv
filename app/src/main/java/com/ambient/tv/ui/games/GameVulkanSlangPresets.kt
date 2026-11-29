@@ -77,14 +77,22 @@ internal object GameVulkanSlangPresets {
         ),
     )
 
-    fun supports(shader: GameShader, selectedPack: String?): Boolean =
-        selectedPack == null && shader in supported
+    private val pqSharpBilinear = preset("sharp-bilinear-pq.slangp", "sharp-bilinear-pq.slang")
+
+    fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): Boolean =
+        selectedPack == null && when (transfer) {
+            GameVulkanTransferMode.SDR -> shader in supported
+            GameVulkanTransferMode.PQ_BT2020 -> shader == GameShader.SHARP_BILINEAR
+            else -> false
+        }
 
     /** Returns null when a built-in preset is absent/damaged; GLES still plays the game. */
     @Synchronized
-    fun prepare(context: Context, shader: GameShader, selectedPack: String?): String? {
-        if (selectedPack != null) return null
-        val preset = supported[shader] ?: return null
+    fun prepare(context: Context, shader: GameShader, selectedPack: String?,
+                transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): String? {
+        if (!supports(shader, selectedPack, transfer)) return null
+        val preset = if (transfer == GameVulkanTransferMode.PQ_BT2020) pqSharpBilinear
+            else supported[shader] ?: return null
         return runCatching {
             val directory = File(context.noBackupFilesDir, "games/vulkan-slang/$VERSION")
             if (!directory.isDirectory && !directory.mkdirs())

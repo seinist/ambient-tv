@@ -56,6 +56,16 @@ class GameVulkanHdrSourceContractTest {
         }
     }
 
+    @Test fun beetleFp16FallbackRequiresAcceptedPqNotJustFloatStorage() {
+        val fp16 = GameVulkanCoreSourceFormat(97)
+        assertEquals(GameVulkanTransferMode.PQ_BT2020,
+            GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true, beetleHdr, fp16, accepted).transfer)
+        assertNull(GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true, beetleHdr, fp16).transfer)
+        assertNull(GameVulkanHdrSourceEvidence.observe("ppsspp", true, beetleHdr, fp16, accepted).transfer)
+        assertNull(GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true,
+            beetleHdr + ("beetle_psx_hw_color_format" to "64bit_scrgb"), fp16, accepted).transfer)
+    }
+
     @Test fun noSpeculativeHlgOrMasteringMetadata() {
         val source = GameVulkanHdrSourceEvidence.observe(
             "mednafen_psx_hw", true, beetleHdr, GameVulkanCoreSourceFormat(58), accepted)

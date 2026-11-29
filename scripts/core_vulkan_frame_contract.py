@@ -164,11 +164,13 @@ def prepare_beetle_psx(root):
                      "Beetle PSX descriptor")
     anchor = "vulkan->set_image(vulkan->handle, image, 0,\n         NULL, VK_QUEUE_FAMILY_IGNORED);"
     source = replace(source, anchor, anchor + """
-   if (environ_cb && !psx_hdr_active) {
+   if (environ_cb && !psx_hdr_scrgb) {
       const ImageCreateInfo *info = image_get_create_info(ih_get(&scanout));
       const ImageViewCreateInfo *view = imageview_get_create_info(image_get_view(ih_get(&scanout)));
       if (info->type == VK_IMAGE_TYPE_2D && info->depth == 1 &&
-          info->format == VK_FORMAT_R8G8B8A8_UNORM &&
+          ((!psx_hdr_active && info->format == VK_FORMAT_R8G8B8A8_UNORM) ||
+           (psx_hdr_active && (info->format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+                              info->format == VK_FORMAT_R16G16B16A16_SFLOAT))) &&
           view->format == info->format && view->base_level == 0 && view->base_layer == 0 &&
           (view->swizzle.r == VK_COMPONENT_SWIZZLE_R || view->swizzle.r == VK_COMPONENT_SWIZZLE_IDENTITY) &&
           (view->swizzle.g == VK_COMPONENT_SWIZZLE_G || view->swizzle.g == VK_COMPONENT_SWIZZLE_IDENTITY) &&

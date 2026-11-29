@@ -389,22 +389,21 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var hidingGamepadId by remember(game.saveKey) { mutableStateOf<Int?>(null) }
     val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
     // A trusted small Slang preset may opt into the experimental native WSI.
-    // Existing GLES filters remain available for all other choices and for HDR.
+    // Only the audited PQ scaler is eligible for HDR; other presets keep GLES.
     // Extract and verify only the selected, eligible built-in preset off the UI thread.
     // Key the result to the request so a previous shader can never be presented as the new one.
     val nativeSlangRequest = shader.takeIf {
         BuildConfig.LIBRASHADER_NATIVE && session.vulkan && effect == null &&
-            nativeTransfer == GameVulkanTransferMode.SDR &&
             (!GameRetroShaders.isCustom(shader) || kotlin.math.abs(shaderIntensity - 1f) < 0.0001f) &&
-            GameVulkanSlangPresets.supports(shader, selectedPack)
+            GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer)
     }
-    var nativeSlangPreparation by remember(context, nativeSlangRequest) {
+    var nativeSlangPreparation by remember(context, nativeSlangRequest, nativeTransfer) {
         mutableStateOf<Pair<Boolean, String?>>(false to null)
     }
-    LaunchedEffect(context, nativeSlangRequest) {
+    LaunchedEffect(context, nativeSlangRequest, nativeTransfer) {
         val requested = nativeSlangRequest ?: return@LaunchedEffect
         val prepared = withContext(Dispatchers.IO) {
-            GameVulkanSlangPresets.prepare(context.applicationContext, requested, null)
+            GameVulkanSlangPresets.prepare(context.applicationContext, requested, null, nativeTransfer)
         }
         nativeSlangPreparation = true to prepared
     }

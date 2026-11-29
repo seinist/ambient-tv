@@ -22,6 +22,14 @@ public:
     // The path is app-private, selected from installed signed content or pinned built-in resources.
     void setPresetPath(const std::string& path);
     bool requested() const { return !presetPath.empty(); }
+    // Only the audited PQ-preserving scaler may accept native HDR. Other
+    // presets have SDR assumptions and must not be fed HDR code values.
+    bool supportsTransfer(uint32_t transfer) const noexcept {
+        constexpr std::string_view pqSuffix = "/sharp-bilinear-pq.slangp";
+        const bool pq = presetPath.size() >= pqSuffix.size() &&
+            std::string_view(presetPath).substr(presetPath.size() - pqSuffix.size()) == pqSuffix;
+        return transfer == 0 ? !pq : transfer == 1 && pq;
+    }
     bool ready() const { return chain != nullptr; }
     bool failed() const { return errorForThisPreset; }
     bool supportsBorrowedSource() const { return renderBorrowed != nullptr; }
@@ -29,7 +37,7 @@ public:
     // Called only after a real Vulkan VkDevice and presentation queue exist, outside recording.
     bool ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
                 VkQueue graphicsQueue, PFN_vkGetInstanceProcAddr getInstanceProcAddr,
-                const SlangFrameGeometry* geometry = nullptr);
+                const SlangFrameGeometry* geometry = nullptr, uint32_t transfer = 0);
     bool record(VkCommandBuffer commands, uint64_t frameCount,
                 VkImage input, VkFormat inputFormat, uint32_t sourceWidth, uint32_t sourceHeight,
                 VkImage target, VkFormat targetFormat, uint32_t targetWidth, uint32_t targetHeight,
@@ -48,6 +56,7 @@ private:
     libra_vk_filter_chain_t chain = nullptr;
     bool errorForThisPreset = false;
     uint32_t maxImageDimension = 0;
+    uint32_t activeTransfer = 0;
     std::chrono::steady_clock::time_point previousFrameTime {};
     bool hasPreviousFrameTime = false;
 

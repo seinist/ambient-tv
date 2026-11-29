@@ -35,6 +35,7 @@ ORIGINAL_PRESETS = {
     "ntsc": ("ntsc",),
     "color-boost": ("color-boost",),
     "sharp-bilinear": ("sharp-bilinear",),
+    "sharp-bilinear-pq": ("sharp-bilinear-pq",),
 }
 UPSTREAM_PRESETS = {
     UPSTREAM_ROOT + "scalefx/scalefx": ("upstream/stock",) + tuple(
@@ -88,8 +89,10 @@ def validate_assets():
     # shared bicubic or reference pass must fail CI instead of failing on the TV.
     registry = KOTLIN.read_text(encoding="utf-8")
     entries = re.findall(r'GameShader\.\w+\s+to\s+preset\((.*?)\),', registry, re.S)
+    pq = re.findall(r'private val pqSharpBilinear\s*=\s*preset\((.*?)\)', registry)
+    assert len(pq) == 1, "Missing explicit PQ preset"
     copied = {}
-    for entry in entries:
+    for entry in entries + pq:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
         assert paths and paths[0].endswith(".slangp"), "Invalid Kotlin Slang entry"
         copied[paths[0][:-7]] = tuple(path[:-6] for path in paths[1:])

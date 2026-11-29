@@ -93,7 +93,7 @@ VulkanSlangPipeline::~VulkanSlangPipeline() = default;
 void VulkanSlangPipeline::releaseGpu() { assert(!driver.pending); ++driver.slangReleases; }
 void VulkanSlangPipeline::setPresetPath(const std::string& value) { presetPath = value; }
 bool VulkanSlangPipeline::ensure(VkInstance, VkPhysicalDevice, VkDevice, VkQueue, PFN_vkGetInstanceProcAddr,
-                                 const SlangFrameGeometry*) {
+                                 const SlangFrameGeometry*, uint32_t) {
     return true;
 }
 bool VulkanSlangPipeline::record(VkCommandBuffer, uint64_t, VkImage input, VkFormat, uint32_t, uint32_t,
@@ -1547,6 +1547,14 @@ void borrowedCoreSourceContracts() {
             backend.pendingImage.components, backend.pendingImage.range, 256, 224);
     };
     assert(exact(proof));
+    for (auto format : {VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT}) {
+        auto hdr = proof;
+        hdr.backingFormat = format;
+        assert(!hdr.exact(hdr.image, hdr.view, format, backend.pendingImage.viewType,
+            backend.pendingImage.components, backend.pendingImage.range, 256, 224));
+        assert(hdr.exact(hdr.image, hdr.view, format, backend.pendingImage.viewType,
+            backend.pendingImage.components, backend.pendingImage.range, 256, 224, true));
+    }
     auto invalid = proof;
     invalid.width = 257;
     assert(!exact(invalid));

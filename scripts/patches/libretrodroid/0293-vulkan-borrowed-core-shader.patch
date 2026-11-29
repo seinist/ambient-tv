@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/vulkan/ambientcoreframe.h b/src/main/cpp/vulkan/ambien
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/vulkan/ambientcoreframe.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,48 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <vulkan/vulkan.h>
@@ -26,15 +26,19 @@ new file mode 100644
 +
 +    bool exact(VkImage expectedImage, VkImageView expectedView, VkFormat viewFormat,
 +               VkImageViewType viewType, const VkComponentMapping& c,
-+               const VkImageSubresourceRange& range, uint32_t w, uint32_t h) const noexcept {
++               const VkImageSubresourceRange& range, uint32_t w, uint32_t h,
++               bool verifiedPq = false) const noexcept {
 +        const auto identity = [](VkComponentSwizzle value, VkComponentSwizzle channel) {
 +            return value == VK_COMPONENT_SWIZZLE_IDENTITY || value == channel;
 +        };
-+        // SDR only; no implicit gamma transfer, component reinterpretation,
++        // Explicitly negotiated PQ may use packed or FP16 encoded values.
++        // No implicit gamma transfer, component reinterpretation,
 +        // mip/layer ambiguity, MSAA or oversized/cropped source for Slang.
 +        return version == 1 && size == sizeof(*this) && image && view &&
 +            image == expectedImage && view == expectedView && backingFormat == viewFormat &&
-+            (viewFormat == VK_FORMAT_R8G8B8A8_UNORM || viewFormat == VK_FORMAT_B8G8R8A8_UNORM) &&
++            (verifiedPq ? (viewFormat == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
++                           viewFormat == VK_FORMAT_R16G16B16A16_SFLOAT)
++                        : (viewFormat == VK_FORMAT_R8G8B8A8_UNORM || viewFormat == VK_FORMAT_B8G8R8A8_UNORM)) &&
 +            width == w && height == h && w && h && w <= 8192 && h <= 8192 &&
 +            (usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ==
 +                (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
@@ -100,18 +104,21 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1860,3 +1860,12 @@
+@@ -1860,3 +1860,15 @@
          pendingImage.range, width, height
      };
 +    const auto exactSource = pendingImage.exactSource;
 +    pendingImage.exactSource = {}; // never reuse a proof on a later callback
 +    pendingImage.descriptionPending = false;
 +    const bool borrowCoreSource = preferDirectBridge.load(std::memory_order_relaxed) &&
-+        nativeSlang.requested() && nativeOutputTransfer == 0u &&
++        nativeSlang.requested() && nativeSlang.supportsTransfer(nativeOutputTransfer) &&
++        (nativeOutputTransfer == 0u ||
++            (nativeOutputTransfer == 1u && nativeCoreSourceTransfer == 1u)) &&
 +        pendingImage.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
 +        (pendingImage.srcQueueFamily == VK_QUEUE_FAMILY_IGNORED || pendingImage.srcQueueFamily == queueFamily) &&
 +        exactSource.exact(pendingImage.image, pendingImage.view, pendingImage.format,
-+            pendingImage.viewType, pendingImage.components, pendingImage.range, width, height);
++            pendingImage.viewType, pendingImage.components, pendingImage.range, width, height,
++            nativeOutputTransfer == 1u);
      const bool foreignSource = pendingImage.srcQueueFamily != VK_QUEUE_FAMILY_IGNORED &&
 @@ -1880,3 +1880,4 @@
                            // Slang needs a tightly sized input image for its sampling.
