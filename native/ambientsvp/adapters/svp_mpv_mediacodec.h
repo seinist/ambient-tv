@@ -43,7 +43,7 @@ struct svp_mc_state {
     uint32_t family;
     unsigned width,height;
     bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement,split_track;
-    bool transport_reported;
+    bool transport_reported,certified_fields;
     struct svp_field_reference *field_reference;
     jobject surface;
     JavaVM *vm;
@@ -165,6 +165,16 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
         if(split!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_split",desired,0)<0)return -1;
     }else if(s && s->split_track)return -1;
+    if(s)s->certified_fields=false;
+    int64_t woven=0;
+    if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_woven_fields",0,&woven)>=0 && woven){
+        if(!s || avctx->codec_id!=AV_CODEC_ID_MPEG2VIDEO){
+            if(av_opt_set_int(avctx->priv_data,"ambient_woven_fields",0,0)<0)return -1;
+        }else{
+            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement)return -1;
+            s->certified_fields=true; // FFmpeg verifies actual codec and firmware at init/output.
+        }
+    }
     uint8_t *path=NULL;
     if(s && s->field_reference){free(s->field_reference);s->field_reference=NULL;av_buffer_unref(&s->frames);}
     if(avctx->priv_data && av_opt_get(avctx->priv_data,"ambient_field_reference",0,&path)>=0){
@@ -174,7 +184,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
                 int rc=av_opt_set(avctx->priv_data,"ambient_field_reference",NULL,0);
                 av_free(path);return rc<0?-1:0;
             }
-            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement){
+            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement || s->certified_fields){
                 av_free(path);return -1;
             }
             av_buffer_unref(&s->frames);
@@ -517,7 +527,9 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         // Only a complete, woven 4:2:0 frame with retained field flags is
         // eligible. Never interpolate single fields or dynamic HDR here.
         // MediaCodec does not currently prove woven layout/field order.
-        (field_picture && !s->field_reference) ||
+        (field_picture && !s->field_reference && !s->certified_fields) ||
+        (s->certified_fields && (high || hdr || !s->raw_planes || src->repeat_pict ||
+            !(src->flags&AV_FRAME_FLAG_INTERLACED) || (src->height&3))) ||
         (s->field_reference && (high || hdr || !s->raw_planes || src->repeat_pict)) ||
         (dovi && !s->require_dovi && !(s->enhancement && s->split_track)) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
@@ -528,7 +540,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Compute before releasing the decoder output; avoid signed overflow
     // when converting an invalid or very large timebase value.
     if(tb.num<=0 || tb.den<=0) return -1;
-    const bool strict_pts=s->require_dovi || s->require_hdr10plus || s->enhancement || s->field_reference;
+    const bool strict_pts=s->require_dovi || s->require_hdr10plus || s->enhancement || s->field_reference || s->certified_fields;
     int64_t pts_us=av_rescale_q(src->pts,tb,AV_TIME_BASE_Q);
     if(pts_us<0 || pts_us>(INT64_MAX-1000)/1000 ||
         (strict_pts && av_rescale_q(pts_us,AV_TIME_BASE_Q,tb)!=src->pts)) return -1;
@@ -585,7 +597,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         if (info.timestamp_ns<expected-tolerance) {
             s->discard(frame);frame=NULL;continue;
         }
-        if (info.timestamp_ns>expected+tolerance || info.width!=s->width || info.height!=s->height) goto fail;
+        if (info.timestamp_ns>expected+tolerance || info.width!=s->width || info.height!=s->height ||
+            (s->certified_fields && (info.crop_top&3))) goto fail;
         break;
     }
     if (!frame) goto fail;
@@ -635,6 +648,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         av_log(avctx, AV_LOG_INFO, "Ambient AHB GPU import submitted: %s %ux%u (%s)\n",
             s->raw_planes ? (high ? "p010" : "nv12") : (high ? "rgba16f" : "rgba8"), s->width, s->height,
             field ? "audit GPU readback" : "no CPU pixel copy");
+        if(s->certified_fields)av_log(avctx, AV_LOG_INFO,"Ambient qualified woven AHB GPU import (no CPU pixel copy)\n");
         s->transport_reported=true;
     }
     av_frame_unref(src);
