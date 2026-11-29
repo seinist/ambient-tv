@@ -92,6 +92,8 @@ def verify(report, raw, oracle):
     if not tool or not version or "ambient" in tool.lower():
         raise ValueError("Independent tool and exact version required")
     paired={p["companion"]["sha256"] for p in report["type3_pairs"] if p["primary"]}
+    # The source provides field widths, not a normative numeric policy.
+    # Even type 3 (the binary16-shaped format) needs independent evidence.
     groups={}
     for v in oracle.get("float_vectors",[]):
         kind=v["type"]
@@ -150,7 +152,9 @@ def verify(report, raw, oracle):
     return {"status":"candidate_matches_external_evidence_manual_review_required",
             "source_sha256":report["source_sha256"],"reference_tool":tool,
             "reference_version":version,"float_policies":policies,"mulaw":mulaw,
-            "missing_float_types":[k for k in range(3) if str(k) not in policies],
+            "missing_float_types":[k for k in sorted(WIDTHS) if str(k) not in policies],
+            "float_policy_scope":"unique_within_tested_bias_and_special_value_model_family_only",
+            "manufacturer_conformance":False,
             "mu_law_evidence_present":bool(mulaw)}
 
 def main():
