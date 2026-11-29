@@ -53,6 +53,15 @@ patch("filters/f_enhancement_pair.c", [
             continue;
         }
         int cmp"""),
+    ("        int cmp = p->num_el_pending > 0\n                ? pts_cmp(p->el_pending[0]->pts, bl->pts) : 0;",
+     """        int cmp = p->num_el_pending > 0
+                ? pts_cmp(p->el_pending[0]->pts, bl->pts) : 0;
+        // The interleaved splitter mirrors both PTS and timebase. For
+        // imported residual frames a neighboring timestamp is never a pair.
+        if (bl->ambient_mc_fel && p->num_el_pending > 0) {
+            double el_pts = p->el_pending[0]->pts;
+            cmp = el_pts < bl->pts ? -1 : el_pts > bl->pts ? 1 : 0;
+        }"""),
     ("            inherit_dovi_from_el(bl, el);",
      """            if (bl->ambient_mc_fel && (!el->ambient_mc_el || bl->params.no_enhancement_layer ||
                 el->imgfmt != IMGFMT_VULKAN || !((el->w==bl->w && el->h==bl->h) ||
