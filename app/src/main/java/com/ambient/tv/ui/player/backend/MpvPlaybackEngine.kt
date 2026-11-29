@@ -197,6 +197,7 @@ internal class MpvPlaybackEngine(
         context.getString(com.ambient.tv.R.string.mpv_shield_broadcast_software) else null
     private var lastPlaybackPositionMs = initialStartPositionMs
     private var fallbackTrackSelection: List<String?>? = null
+    private var requestedSubtitleId: String? = null
     /** First AO init failure re-plans. A second -14 is what forces stereo PCM. */
     private var audioAoInitRetried = false
     internal var restoredOutputAudioSelection = false
@@ -206,7 +207,7 @@ internal class MpvPlaybackEngine(
     internal fun captureOutputRestartState(): List<String?> {
         fallbackTrackSelection?.let { return it }
         val audio = observedString("aid") ?: getPropertyString("aid")
-        val subtitle = observedString("sid") ?: getPropertyString("sid")
+        val subtitle = requestedSubtitleId ?: observedString("sid") ?: getPropertyString("sid")
         val speed = observedString("speed") ?: getPropertyString("speed")
         val previous = lastOutputRestartState
         if (previous.size == 3 && previous[0] == audio && previous[1] == subtitle && previous[2] == speed) return previous
@@ -566,20 +567,18 @@ internal class MpvPlaybackEngine(
         renderCheckJob?.cancel()
         renderCheckJob = null
         dismissRenderOverload()
-        play()
     }
 
     fun reduceAfterOverload() {
         val reduce = pendingOverloadReduce
         dismissRenderOverload()
         reduce?.invoke()
-        play()
     }
 
     private fun raiseRenderOverload(dropPercent: Double?, reduce: (() -> Unit)?) {
         overloadDropPercent = dropPercent
         if (renderCheckSignature != null && renderCheckSignature == overloadSuspendedSignature) return
-        pause()
+        // Advisory only: never replace the viewer's play intent because a filter drops frames.
         pendingOverloadReduce = reduce
         renderOverloaded = true
     }
@@ -1547,7 +1546,7 @@ internal class MpvPlaybackEngine(
      * SVP also watches native cost and plex-svp bypass.
      * All active processing keeps checking decoder and renderer pressure after warmup. Quality (preset 3)
      * is not installed until the light preset survives one of these samples.
-     * One overload takes one fallback step, then the existing pause dialog.
+     * One overload takes one fallback step, then the existing warning dialog.
      */
     private fun armRenderCheck() {
         val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
@@ -1616,7 +1615,7 @@ internal class MpvPlaybackEngine(
                 ) {
                     if (sdrToHdr.engaged) {
                         // Prefer removing the optional conversion before the existing effects
-                        // watchdog pauses playback. Re-sample the original effects afterward.
+                        // watchdog raises an overload warning. Re-sample the original effects afterward.
                         sdrToHdr.fail()
                         if (sdrToHdr.rollbackFailed) stopUnsafeConversionOutput()
                         else {
@@ -1665,7 +1664,7 @@ internal class MpvPlaybackEngine(
 
     /**
      * Same path for dropped frames, native cost, and plex-svp bypass_reason:
-     * pause and show the render-overload dialog. Quality is rewritten to the
+     * show the render-overload warning without pausing. Quality is rewritten to the
      * lighter preset that held, including saved settings. Other modes still
      * drop SVP for the session.
      */
@@ -2311,6 +2310,7 @@ internal class MpvPlaybackEngine(
         val url = track.externalUrl ?: return
         require(fileReady && !nativeCommandsBlocked()) { "Subtitle renderer is not ready" }
         val title = (track.title ?: track.languageCode ?: track.language ?: "") + if (track.forced) " [Forced]" else ""
+        requestedSubtitleId = null
         externalSubtitleRequests.add(url)
         // "select" also selects an already loaded external track; never infer it from list order.
         check(MpvNativeBridge.nativeCommand(handle, arrayOf("async", "sub-add", url, "select", title, track.languageCode ?: track.language ?: "")) >= 0)
@@ -2336,7 +2336,13 @@ internal class MpvPlaybackEngine(
             if (!released) applyAudioOptions()
         }, 120L)
     }
-    fun selectSubtitle(id: Int?) = setProperty("sid", id?.toString() ?: "no")
+    fun selectSubtitle(id: Int?) {
+        val selection = id?.toString() ?: "no"
+        requestedSubtitleId = selection
+        // A restore captured before the current selection must not override this command.
+        fallbackTrackSelection = fallbackTrackSelection?.mapIndexed { index, value -> if (index == 1) selection else value }
+        setProperty("sid", selection)
+    }
 
     fun cycleAudioTrack(): String? {
         val tracks = audioTracks()
@@ -2950,9 +2956,12 @@ internal class MpvPlaybackEngine(
                     ended = false
                     applyAudioOptions()
                     fallbackTrackSelection?.let { values ->
-                        listOf("aid", "sid", "speed").zip(values).forEach { (name, value) -> if (value != null) setProperty(name, value) }
+                        listOf("aid", "sid", "speed").zip(values).forEach { (name, value) ->
+                            if (value != null && (name != "sid" || requestedSubtitleId == null)) setProperty(name, value)
+                        }
                         fallbackTrackSelection = null
                     }
+                    requestedSubtitleId?.let { setProperty("sid", it) }
                     logHdrDiagnostics("file-loaded")
                     setProperty("pause", if (nativePlayWanted || dvPrimeTarget != null) "no" else "yes")
                     // FILE_LOADED is the first reliable opportunity to install upscalers:
