@@ -8,7 +8,7 @@ import java.util.Base64
 
 /**
  * File names of Ambient TV's save states on a RomM server. RomM keeps a state's bytes, screenshot,
- * emulator and dates; the rest of a state's identity (kind, number, label, the core build it needs)
+ * emulator and dates; the rest of a state's identity (kind, number, label, the original core build)
  * travels in its file name, so every RomM version from 3.x on keeps it without a schema of its own:
  * `ambient-<id>.<base64url metadata>.state`. Other clients' states do not match and are left alone.
  */
@@ -49,7 +49,7 @@ internal object RommStateNames {
 
     /**
      * The state a server file name describes, or null for any other file. [currentStamp] is the
-     * installed core's stamp: a state made by the same build gets it back, so it stays loadable.
+     * installed core's stamp: a state made by the same build gets it back for provenance; the core ID gates loading.
      */
     fun parse(fileName: String, currentStamp: String): GameStateEntry? {
         val match = pattern.matchEntire(fileName) ?: return null
@@ -77,5 +77,5 @@ internal object RommStateNames {
 
     internal fun compactStamp(stamp: String): String =
         if (stamp.startsWith("sha256:")) stamp.removePrefix("sha256:").take(32)
-        else stamp.filter { it.isLetterOrDigit() }.take(32).ifEmpty { "unknown" }
+        else stamp.removePrefix("romm:").filter { it.isLetterOrDigit() }.take(32).ifEmpty { "unknown" }
 }

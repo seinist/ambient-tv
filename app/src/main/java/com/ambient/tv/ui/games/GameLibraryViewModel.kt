@@ -189,12 +189,13 @@ class GameLibraryViewModel @Inject constructor(
                 try { reload(request) }
                 catch (cancelled: CancellationException) { throw cancelled }
                 catch (error: Exception) {
+                    if (selection.value?.copy(sort = library.sortKey(), descending = library.sortDescending()) != request.read.query) return@collect
                     val message = gameOperationError(context, error, R.string.game_error_library)
                     val previousReadError = libraryReadError
                     var published = false
                     mutable.update {
                         published = it.error == null || (previousReadError != null && it.error == previousReadError)
-                        it.copy(games = emptyList(), ready = true,
+                        it.copy(games = emptyList(), section = request.read.query.section, query = request.read.query.search, ready = true,
                             error = if (published) message else it.error)
                     }
                     libraryReadError = message.takeIf { published }
@@ -224,7 +225,8 @@ class GameLibraryViewModel @Inject constructor(
         loadedSystems = systemsRevision to systems
         val previousReadError = libraryReadError
         mutable.update { it.copy(
-            games = displayGames, systems = systems, folders = library.folders(), sources = files.sources(),
+            games = displayGames, section = request.read.query.section, query = request.read.query.search,
+            systems = systems, folders = library.folders(), sources = files.sources(),
             view = request.view, gridColumns = request.gridColumns, listRows = request.listRows,
             titleStyle = request.read.titleStyle, sortKey = request.read.query.sort,
             sortDescending = request.read.query.descending, ready = true,
@@ -240,11 +242,9 @@ class GameLibraryViewModel @Inject constructor(
 
     fun section(value: String) {
         metadata.startCoverRecovery()
-        mutable.update { it.copy(section = value) }
         selection.update { (it ?: GameLibraryQuery(search = mutable.value.query)).copy(section = value, limit = null) }
     }
     fun query(value: String) {
-        mutable.update { it.copy(query = value) }
         selection.update { it?.copy(search = value) }
     }
     fun wireGuardConfigured(): Boolean = preferences.wireGuardProfile() != null
@@ -432,7 +432,7 @@ class GameLibraryViewModel @Inject constructor(
 
     /** Aggregate favorites/recent are local catalog filters; only All explicitly scans every source. */
     fun refreshSection() {
-        val section = mutable.value.section
+        val section = selection.value?.section ?: mutable.value.section
         when (section) {
             "all" -> scanAll()
             "favorites", "recent" -> refreshRevision.update { it + 1 }

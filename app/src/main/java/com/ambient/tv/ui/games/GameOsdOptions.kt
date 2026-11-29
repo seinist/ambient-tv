@@ -8,12 +8,13 @@ import com.ambient.tv.ui.player.OsdPlayer
 
 /**
  * One in-memory snapshot governs the toolbar, its settings, state cards and execution guards.
- * Unsupported or temporarily unavailable actions are omitted, rather than shown disabled.
- * Core stamps are resolved by the session owner; rendering this policy performs no file access.
+ * Unsupported actions are omitted except transport speed controls, which remain disabled.
+ * Rendering this policy performs no file access; only the core validates the state format.
  */
 internal data class GameOsdAvailability(
     val loaded: Boolean = false,
     val busy: Boolean = false,
+    val recoveryRequired: Boolean = false,
     val stateAvailable: Boolean = false,
     val frameExact: Boolean = false,
     val hardcore: Boolean = false,
@@ -26,32 +27,39 @@ internal data class GameOsdAvailability(
     val discCount: Int = 0,
     val states: List<GameStateEntry> = emptyList(),
     val coreId: String = "",
-    val coreStamp: String = "",
-    val legacyCoreStamp: String? = null,
     /** Includes the user's setting, the actual native buffer and core/session restrictions. */
     val rewindAvailable: Boolean = false,
 ) {
     private val interactive get() = loaded && !busy
 
     // Saving does not restore or alter the running timeline; hardcore only prohibits loading.
-    val save get() = interactive && stateAvailable
-    val load get() = save && !hardcore && !netplay
+    val save get() = interactive && stateAvailable && !recoveryRequired
+    val load get() = interactive && stateAvailable && !hardcore && !netplay
     /** Existing files can still be renamed/deleted when the current core cannot load them. */
     val manageStates get() = !busy && states.isNotEmpty()
     val reset get() = interactive && !netplay
-    val fastForward get() = interactive && !netplay
-    val coreOptions get() = interactive && supportsCoreOptions && !netplay
-    val cheats get() = interactive && supportsCheats && !hardcore && !netplay
+    val fastForward get() = interactive && !netplay && !recoveryRequired
+    val coreOptions get() = interactive && supportsCoreOptions && !netplay && !recoveryRequired
+    val cheats get() = interactive && supportsCheats && !hardcore && !netplay && !recoveryRequired
     /** An existing session must retain its disconnect controls if a capability changes. */
     val netplaySetup get() = interactive && (netplay ||
-        (supportsNetplay && stateAvailable && frameExact && !directContent && !hardcore))
-    val discs get() = interactive && discCount > 1 && !netplay
-    val rewind get() = interactive && rewindAvailable && frameExact && !hardcore && !netplay
+        (supportsNetplay && stateAvailable && frameExact && !directContent && !hardcore && !recoveryRequired))
+    val discs get() = interactive && discCount > 1 && !netplay && !recoveryRequired
+    val rewind get() = interactive && rewindAvailable && frameExact && !hardcore && !netplay && !recoveryRequired
 
-    fun compatible(entry: GameStateEntry): Boolean = coreId.isNotEmpty() && coreStamp.isNotEmpty() &&
-        GameStateStore.compatible(entry, coreId, coreStamp, legacyCoreStamp ?: coreStamp)
+    fun compatible(entry: GameStateEntry): Boolean = GameStateStore.compatible(entry, coreId)
 
     fun canLoad(entry: GameStateEntry): Boolean = load && compatible(entry)
+
+    /** Explain disabled loads rather than leaving only the destructive action visible. */
+    fun loadBlockedReason(entry: GameStateEntry): Int? = when {
+        hardcore -> com.ambient.tv.R.string.game_message_hardcore_blocked
+        netplay -> com.ambient.tv.R.string.game_message_netplay_blocked
+        !loaded || busy -> com.ambient.tv.R.string.game_state_working
+        !stateAvailable -> com.ambient.tv.R.string.game_state_load_unsupported
+        !compatible(entry) -> com.ambient.tv.R.string.game_message_load_other_core
+        else -> null
+    }
 
     /** Quickload never selects an incompatible newer file over a usable manual checkpoint. */
     val latestLoadableManual: GameStateEntry? = if (!load) null else states.asSequence()
@@ -75,5 +83,5 @@ internal data class GameOsdAvailability(
     }
 
     /** Keep Games settings independent of whichever video's action bar was composed last. */
-    fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter(::available)
+    fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter { it == OsdButton.GAME_REWIND || it == OsdButton.GAME_FAST_FORWARD || available(it) }
 }

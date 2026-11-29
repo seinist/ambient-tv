@@ -27,9 +27,9 @@
     <string name="game_controls_no_devices">No controller, keyboard or remote found.</string>
     <string name="game_controls_port_auto">Automatic</string>
     <string name="game_controls_port_player">Player %1$d</string>
-    <string name="game_controls_port_off">Does not play</string>
+    <string name="game_controls_port_off">Not assigned</string>
     <string name="game_controls_combo">Game menu button combination</string>
-    <string name="game_controls_combo_hint">Press the buttons together on the same controller. Works even when Android reserves Home for its launcher.</string>
+    <string name="game_controls_combo_hint">Press the buttons on the same controller simultaneously. This also works when Android reserves the Home button for its home screen.</string>
     <string name="game_controls_combo_start_select">Start + Select</string>
     <string name="game_controls_combo_l3_r3">L3 + R3</string>
     <string name="game_controls_combo_l1_r1">L1 + R1</string>
