@@ -26,6 +26,17 @@ class SettingsBackupExtrasTest {
         lyricsVisible = false
         lyricsOnlineEnabled = true
         frameDropOverlayHistory = true
+        performanceOsdEnabled = true
+        gameFrameDiagnosticsMode = 3
+        performanceOsdPosition = 2
+        performanceOsdOpacity = 40
+        performanceGraphWindowSeconds = 120
+        performanceGraphSmooth = false
+        performanceGraphAutoScale = true
+        performanceGraphCpu = true
+        performanceGraphMetric = "gpu"
+        performanceOsdLevel = 2
+        performanceOsdInterval = 2000L
         viewTransitionStyleKey = "cinematic"
         imageCacheMb = 256
         cardImages1080 = true
@@ -48,6 +59,17 @@ class SettingsBackupExtrasTest {
         assertFalse(target.lyricsVisible)
         assertTrue(target.lyricsOnlineEnabled)
         assertTrue(target.frameDropOverlayHistory)
+        assertTrue(target.performanceOsdEnabled)
+        assertEquals(3, target.gameFrameDiagnosticsMode)
+        assertEquals(2, target.performanceOsdPosition)
+        assertEquals(40, target.performanceOsdOpacity)
+        assertEquals(120, target.performanceGraphWindowSeconds)
+        assertFalse(target.performanceGraphSmooth)
+        assertTrue(target.performanceGraphAutoScale)
+        assertTrue(target.performanceGraphCpu)
+        assertEquals("gpu", target.performanceGraphMetric)
+        assertEquals(2, target.performanceOsdLevel)
+        assertEquals(2000L, target.performanceOsdInterval)
         assertEquals("cinematic", target.viewTransitionStyleKey)
         assertEquals(256, target.imageCacheMb)
         assertTrue(target.cardImages1080)

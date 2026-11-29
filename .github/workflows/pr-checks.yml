@@ -161,6 +161,11 @@ jobs:
         # Deterministic deadlines, fractional refresh rates and bounded catch-up.
         run: python3 scripts/test_game_frame_pacing.py --sanitize
 
+      - name: Native core performance counters
+        run: |
+          c++ -std=c++17 -O1 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -I third_party/libretrodroid/src/main/cpp scripts/native_game_core_performance_test.cpp -o /tmp/native-game-core-performance-test
+          /tmp/native-game-core-performance-test
+
       - name: Native rewind contracts
         # Exercise the exact Android codec/timeline with bounds and undefined-behavior checks.
         run: python3 scripts/test_game_rewind.py --sanitize --native-dir third_party/libretrodroid/src/main/cpp

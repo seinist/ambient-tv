@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -117,7 +118,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
     var historyPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     LaunchedEffect(handle) {
-        val history = FrameDropHistory()
+        val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS)
         while (isActive) {
             val current = readFrameDrops(handle)
             smoothed = smoothFrameDrop(smoothed, history.record(current))
@@ -184,17 +185,42 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
 
 /** Fixed, labelled percentage scale; gaps and clipped peaks stay visible as such. */
 @Composable
-private fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale) {
+internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 76.dp) {
     val latest = points.lastOrNull()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val windowMs = prefs.performanceGraphWindowSeconds * 1000L
+    val profile = com.ambient.tv.ui.performance.LocalPerformanceProfile.current
+    val smoothScroll = prefs.performanceGraphSmooth && !profile.reducedEffects && !profile.reducedPlayback
+    val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
+    val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
+    val ceiling = if (milliseconds) (kotlin.math.ceil(maxOf(peak, (targetMs ?: 16.67) * 2) / 10.0) * 10.0).coerceAtLeast(10.0)
+        else if (utilization) 100.0 else if (prefs.performanceGraphAutoScale)
+        (kotlin.math.ceil(peak / 10.0) * 10.0).coerceIn(20.0, 100.0) else FRAME_DROP_HISTORY_MAX_PERCENT
+    val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    val hasSamples = points.any { it.percent != null }
+    LaunchedEffect(smoothScroll, lifecycleState, hasSamples) {
+        if (smoothScroll && hasSamples && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
+            withFrameNanos { graphNow.longValue = android.os.SystemClock.elapsedRealtime() }
+        }
+    }
+    val density = LocalDensity.current
+    val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
+    val colors = remember(points, utilization, milliseconds, targetMs) {
+        points.map { point -> point.percent?.let { if (milliseconds) frameDropBarColor(((it - (targetMs ?: it)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0)) else if (utilization) Color(0xFF81C995) else frameDropBarColor(it) } }
+    }
     val estimated = latest?.estimated == true
-    val value = (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
+    val value = if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
+        else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val axisWidth = 42.dp
-    val plotHeight = 76.dp
-    val seconds = (FRAME_DROP_HISTORY_WINDOW_MS / 1_000).toInt()
+    val plotHeight = graphHeight
+    val seconds = (windowMs / 1_000).toInt()
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),
+        Text(heading ?: stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),
             fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
         Text(value, color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
     }
@@ -202,42 +228,53 @@ private fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale
         fontSize = 10.sp, lineHeight = 12.sp, modifier = Modifier.padding(bottom = 2.dp))
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.width(axisWidth).height(plotHeight), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(stringResource(R.string.player_frame_drop_history_ceiling, FRAME_DROP_HISTORY_MAX_PERCENT.toInt()),
+            Text(if (milliseconds) "${axisFormat.format(ceiling)} ms" else stringResource(R.string.player_frame_drop_history_ceiling, ceiling.toInt()),
                 color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
-            Text("${axisFormat.format(FRAME_DROP_HISTORY_MAX_PERCENT / 2)} %",
+            Text("${axisFormat.format(ceiling / 2)} ${if (milliseconds) "ms" else "%"}",
                 color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
-            Text("${axisFormat.format(0)} %",
+            Text("${axisFormat.format(0)} ${if (milliseconds) "ms" else "%"}",
                 color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
         }
         Canvas(Modifier.weight(1f).height(plotHeight)) {
             val top = 6.dp.toPx()
             val bottom = size.height - top
             val plotHeightPx = bottom - top
-            for (fraction in listOf(0f, 0.5f, 1f)) {
-                val y = top + plotHeightPx * fraction
+            for (i in 0..2) {
+                val y = top + plotHeightPx * i / 2f
                 drawLine(Color.White.copy(alpha = 0.15f), Offset(0f, y), Offset(size.width, y), 0.75.dp.toPx())
             }
-            val now = points.lastOrNull()?.realtimeMs ?: return@Canvas
-            val start = now - FRAME_DROP_HISTORY_WINDOW_MS
-            val dashed = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
+            if (milliseconds && targetMs != null && targetMs in 0.0..ceiling) {
+                val y = bottom - (targetMs / ceiling).toFloat() * plotHeightPx
+                drawLine(Color(0xFF81C995).copy(alpha = 0.6f), Offset(0f, y), Offset(size.width, y), 1.dp.toPx(), pathEffect = dashed)
+            }
+            val latestTime = points.lastOrNull()?.realtimeMs ?: return@Canvas
+            val now = if (smoothScroll) maxOf(latestTime, graphNow.longValue) else latestTime
+            val start = now - windowMs
             var previous: Offset? = null
             var previousEstimated = false
-            for (point in points) {
+            clipRect {
+            for ((index, point) in points.withIndex()) {
                 val percent = point.percent
                 if (percent == null) {
                     previous = null
                     continue
                 }
-                val x = ((point.realtimeMs - start).toFloat() / FRAME_DROP_HISTORY_WINDOW_MS).coerceIn(0f, 1f) * size.width
-                val y = bottom - (percent / FRAME_DROP_HISTORY_MAX_PERCENT).coerceIn(0.0, 1.0).toFloat() * plotHeightPx
+                val x = ((point.realtimeMs - start).toFloat() / windowMs) * size.width
+                val y = bottom - (percent / ceiling).coerceIn(0.0, 1.0).toFloat() * plotHeightPx
                 val position = Offset(x, y)
-                val pointColor = frameDropBarColor(percent)
+                val pointColor = colors[index] ?: continue
+                if (x < 0f) {
+                    previous = position
+                    previousEstimated = point.estimated
+                    continue
+                }
+                if (x > size.width) break
                 if (previous != null && previousEstimated == point.estimated) {
                     drawLine(pointColor, previous, position, 1.75.dp.toPx(), cap = StrokeCap.Round,
                         pathEffect = if (point.estimated) dashed else null)
                 } else drawCircle(pointColor, 1.5.dp.toPx(), position)
                 // The true percentage remains in the buffer/heading; only drawing is capped.
-                if (percent > FRAME_DROP_HISTORY_MAX_PERCENT) {
+                if (percent > ceiling && x in 0f..size.width) {
                     val marker = 3.dp.toPx()
                     val center = x.coerceIn(marker, (size.width - marker).coerceAtLeast(marker))
                     drawLine(pointColor, Offset(center - marker, top + marker), Offset(center, top), 1.5.dp.toPx())
@@ -245,6 +282,7 @@ private fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale
                 }
                 previous = position
                 previousEstimated = point.estimated
+            }
             }
         }
     }
