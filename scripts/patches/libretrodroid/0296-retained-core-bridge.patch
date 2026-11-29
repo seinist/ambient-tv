@@ -15,21 +15,31 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      if (!nativeSlangUse.idle() && !waitForNativeSlangFrame()) return false;
 +    releaseRetainedBridge();
      // Resize, precision fallback and EGL-generation replacement retire the
+@@ -1336,4 +1337,6 @@
+ bool VulkanBackend::releaseSpareFrameBuffer() {
+     // Stop new selection before retiring any resources. The caller has drained
+     // the EGL leases or is replacing a dead EGL generation.
++    if (retainedBridge.lease.token && retainedBridge.slotIndex == 1 &&
++        !materializeRetainedBridge()) return false;
+     spareFrameImported = false;
 @@ -1790,2 +1790,3 @@
      if (!waitForDeviceIdle()) return false;
 +    releaseRetainedBridge();
      frameSlot.inFlight = false; // device idle or loss proves retirement
-@@ -1810,3 +1811,70 @@
+@@ -1810,3 +1811,73 @@
 +bool VulkanBackend::materializeRetainedBridge() {
 +    if (!retainedBridge.lease.token) return true;
-+    if (hasFatalError() || shutdownReady || !waitForSlotFrame(frameSlot) ||
-+        !waitForNativeSlangFrame()) return false;
-+    auto& slot = frameSlot;
++    if (hasFatalError() || shutdownReady || retainedBridge.slotIndex > 1) return false;
++    auto& slot = retainedBridge.slotIndex ? spareFrameSlot : frameSlot;
++    if (!waitForSlotFrame(slot) || !waitForNativeSlangFrame()) return false;
 +    const auto& bridge = slot.bridgeImage;
 +    const auto& source = retainedBridge.source;
 +    const auto image = retainedBridge.lease.image;
 +    const VkFormat format = bridge.fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
-+    if (!bridge.image || !slot.command || !slot.fence || !image || source.format != format ||
++    if (!bridge.image || bridge.image != retainedBridge.bridgeImage ||
++        !slot.command || !slot.fence || !image || source.viewFormat != format ||
++        !slot.colorCopy.initialize(instance, gpu, device, vk.getInstanceProcAddr) ||
++        !slot.colorCopy.bindAllocationBudget(normalizationBudget) ||
 +        !slot.colorCopy.prepare(source, format, bridge.width, bridge.height, true, true) ||
 +        !slot.colorCopy.preparedImage(bridge.image).sharedBridge)
 +        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retained bridge source unavailable");
@@ -93,12 +103,12 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      GameTraceScope trace("AmbientGame Vulkan frame");
 @@ -1990,4 +2056,11 @@
 -    if (sourceRangeValid) {
-+    // Only a verified borrowed shader source and a bit-compatible bridge.
-+    // Start with the single-slot route; dual-slot publication has separate
-+    // allocation/lease retirement requirements and remains eager.
-+    const bool lazyBridge = allowLazyBridge && !wantsSpareFrame() && useDirect &&
++    // Only a verified, immutable source with a bit-compatible bridge. Raw
++    // WSI may also scale the verified source directly; Slang needs its ABI.
++    const bool lazyBridge = allowLazyBridge && useDirect &&
 +        nativeWasConfirmed && nativePresentation.isFullscreenActive() && copied &&
-+        normalized.sharedBridge && borrowCoreSource && nativeSlang.supportsBorrowedSource() &&
++        normalized.sharedBridge && exactCoreSource &&
++        (!nativeSlang.requested() || (borrowCoreSource && nativeSlang.supportsBorrowedSource())) &&
 +        sourceLease.matches(pendingImage.image, pendingImage.view);
 +    if (sourceRangeValid) {
          vk.cmdPipelineBarrier(commandBuffer,
@@ -109,6 +119,19 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 -    if (copied) colorCopy.record(commandBuffer, pendingImage.image, sourceLayout, colorSource, frameImage);
 +    if (copied && !lazyBridge) colorCopy.record(commandBuffer, pendingImage.image, sourceLayout, colorSource, frameImage);
      VkImageLayout bridgeLayout = copied && normalized.sharedBridge
+@@ -2102,4 +2175,10 @@
+-            if (!directNativeSource)
+-                vk.cmdBlitImage(commandBuffer, normalized.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target,
++            if (!directNativeSource) {
++                // In the lazy path the normalization image was not written.
++                // Its verified base-zero, non-sRGB source may be blitted
++                // directly without any format/extent guesses.
++                vk.cmdBlitImage(commandBuffer, lazyBridge ? pendingImage.image : normalized.image,
++                                lazyBridge ? sourceLayout : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target,
+                                 VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &nativeBlit, VK_FILTER_NEAREST);
++                directNativeSource = lazyBridge;
++            }
+         }
 @@ -2140,3 +2214,3 @@
                                VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 -                              0, 0, nullptr, 0, nullptr, copied ? 2u : 1u, release);
@@ -125,7 +148,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        // refer to the same image. Never release an in-flight borrowed view.
 +        if (lazyBridge) sourceLease.retain(sourceLease.token);
 +        releaseRetainedBridge();
-+        if (lazyBridge) retainedBridge = {sourceLease, colorSource};
++        if (lazyBridge) retainedBridge = {sourceLease, colorSource, slotIndex, frameImage};
 +        if (lazyBridge && (shaderFailed || !nativePresentation.hasPresentedFrame())) {
 +            if (!materializeRetainedBridge()) {
 +                if (exportedFd >= 0) close(exportedFd);

@@ -246,7 +246,7 @@ static void fillChart(void* output, uint32_t width, uint32_t height) {
 }
 
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false) {
+                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false) {
     // The second frame shrinks both source and output while retaining the chain.
     const uint32_t sourceWidth = frame == 0 ? 32 : 16;
     const uint32_t sourceHeight = frame == 0 ? 24 : 12;
@@ -256,7 +256,8 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     const uint32_t targetWidth = contentWidth + 2*border;
     const uint32_t targetHeight = contentHeight + 2*border;
     const VkFormat format = pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
-    Image input(d, sourceWidth, sourceHeight, format);
+    const auto inputFormat = fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : format;
+    Image input(d, sourceWidth, sourceHeight, inputFormat);
     Image target(d, targetWidth, targetHeight, format);
     struct BorrowedView {
         VkDevice device;
@@ -268,12 +269,23 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         VkImageViewCreateInfo info {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
         info.image = input.image;
         info.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        info.format = format;
+        info.format = inputFormat;
         info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         check(vkCreateImageView(d.device, &info, nullptr, &borrowed.view), "create borrowed source view");
     }
     fillChart(d.mapped, sourceWidth, sourceHeight);
-    if (pq) {
+    if (fp16) {
+        // Exactly representable PQ code values; channels deliberately differ.
+        // 0.125/0.25/0.5/0.75/1.0 are IEEE binary16 bit patterns.
+        const uint16_t levels[] = {0x3000, 0x3400, 0x3800, 0x3a00};
+        auto* bytes = static_cast<uint8_t*>(d.mapped);
+        for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
+            const size_t x = i % sourceWidth;
+            const uint16_t pixel[] = {levels[(x*4/sourceWidth)%4], levels[(x*4/sourceWidth+1)%4],
+                                      levels[(x*4/sourceWidth+2)%4], 0x3c00};
+            std::memcpy(bytes + i*8, pixel, 8);
+        }
+    } else if (pq) {
         auto* bytes = static_cast<uint8_t*>(d.mapped);
         for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
             auto* p = bytes + 4*i;
@@ -305,7 +317,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     d.barrier(target.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
               VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-    const bool recorded = pipeline.record(d.commands, frame, input.image, format,
+    const bool recorded = pipeline.record(d.commands, frame, input.image, inputFormat,
                             sourceWidth, sourceHeight, target.image, format,
                             targetWidth, targetHeight, float(border), float(border),
                             contentWidth, contentHeight, 4.0f/3.0f, 60.0, borrowed.view);
@@ -419,10 +431,14 @@ int main(int argc, char** argv) {
             renderFrame(device, pipeline, 1, false, true, pq);
             renderFrame(device, pipeline, 2, false, true, pq);
             renderFrame(device, pipeline, 3, false, false, pq);
+            if (pq) {
+                renderFrame(device, pipeline, 4, false, true, true, true);
+                renderFrame(device, pipeline, 5, false, false, true, true);
+            }
             pipeline.releaseGpu(); // all submissions completed before chain/device destruction
         }
         std::cout << "PASS " << argc-1 << " real Slang presets / " << 4*(argc-1)
-                  << " GPU frames; color-chart content, 16px black borders and shrinking source/target\n";
+                  << " SDR/packed GPU frames plus FP16 PQ fixtures; color-chart content, 16px black borders and shrinking source/target\n";
         allocationFailures(device, argv[1]);
         return 0;
     } catch (const std::exception& exception) {

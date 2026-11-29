@@ -44,7 +44,7 @@ struct Driver {
     unsigned waitCalls = 0, resets = 0, idleCalls = 0, commandResets = 0,
              begins = 0, ends = 0, submits = 0, presents = 0, warnings = 0,
              imageFrees = 0, memoryFrees = 0, bufferFrees = 0, windowReleases = 0,
-             cachePrepares = 0, cacheReleases = 0, slangReleases = 0,
+             cachePrepares = 0, bridgeRecords = 0, cacheReleases = 0, slangReleases = 0,
              allocations = 0, deviceFrees = 0, coreDestroys = 0, swapchainCreates = 0,
              swapchainFrees = 0, commandPoolFrees = 0, fenceFrees = 0, colorClears = 0,
              wsiSemaphoreCreates = 0, wsiSemaphoreFrees = 0;
@@ -120,7 +120,7 @@ VulkanColorCopy::Image VulkanColorCopy::preparedImage(VkImage bridge) const {
     return {bridge, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, width, height, true};
 }
 VulkanColorCopy::Image VulkanColorCopy::record(VkCommandBuffer, VkImage, VkImageLayout,
-    const Source&, VkImage bridge) { return preparedImage(bridge); }
+    const Source&, VkImage bridge) { ++driver.bridgeRecords; return preparedImage(bridge); }
 void VulkanColorCopy::release() { assert(!driver.pending); ++driver.cacheReleases; }
 bool VulkanBackend::createFrameBuffer(unsigned width, unsigned height, bool fp16) {
     assert(!driver.pending);
@@ -1626,12 +1626,16 @@ void retainedCoreLeaseContracts() {
     assert(backend.describePendingCoreImage(proof));
     assert(backend.describePendingCoreLease(lease));
     assert(!backend.describePendingCoreLease(lease));
+    const auto eagerCopies = driver.bridgeRecords;
     assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
     assert(refs == 1 && (backend.getFrameStatus() & 128u));
+    assert(driver.bridgeRecords == eagerCopies); // no hidden bridge write
     const auto submits = driver.submits;
     assert(backend.waitForPublishedBridge());
     assert(refs == 0 && !(backend.getFrameStatus() & 128u) && driver.submits == submits + 1);
+    assert(driver.bridgeRecords == eagerCopies + 1);
     assert(backend.waitForPublishedBridge() && driver.submits == submits + 1);
+    assert(driver.bridgeRecords == eagerCopies + 1);
     std::puts("PASS retained core lease and on-demand bridge materialization");
 }
 
