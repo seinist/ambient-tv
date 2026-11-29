@@ -1328,7 +1328,9 @@ class AppPreferences @Inject constructor(
             performanceOsdRevision.intValue++
         }
     private fun validPerformanceGraphMetric(value: String): Boolean =
-        value in setOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram") ||
+        value in setOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram",
+            "stream:network_gap", "stream:output_discard", "stream:callback_deficit",
+            "stream:rtt", "stream:release_latency", "stream:input_dispatch") ||
             (value.startsWith("core:") && value.substringAfter(':').toIntOrNull()?.let { it in 0..255 } == true)
     var performanceGraphCpu: Boolean
         get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_cpu", false) }

@@ -72,7 +72,7 @@ internal fun PerformanceOsdPanelEntry(onOpen: () -> Unit) {
 }
 
 @Composable
-internal fun PerformanceOsdControls() {
+internal fun PerformanceOsdControls(extraGraphMetrics: List<Pair<String, String>> = emptyList()) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     val on = stringResource(R.string.player_on)
@@ -112,10 +112,11 @@ internal fun PerformanceOsdControls() {
     if (prefs.performanceGraphCpu) {
         val options = listOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram") +
             (0 until Runtime.getRuntime().availableProcessors().coerceIn(1, 256)).map { "core:$it" }
-        val choices = (options + prefs.performanceGraphMetric).distinct().map { it to performanceMetricLabel(it) }
+        val choices = (options.map { it to performanceMetricLabel(it) } + extraGraphMetrics).distinctBy { it.first }
+        val selected = performanceGraphSelection(prefs.performanceGraphMetric, choices.map { it.first })
         com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
-            label = stringResource(R.string.performance_graph_metric), value = performanceMetricLabel(prefs.performanceGraphMetric),
-            options = choices, selectedKey = prefs.performanceGraphMetric,
+            label = stringResource(R.string.performance_graph_metric), value = choices.first { it.first == selected }.second,
+            options = choices, selectedKey = selected,
             onSelected = { prefs.performanceGraphMetric = it })
     }
     val intervals = listOf(500L, 1000L, 2000L, 5000L)
@@ -136,6 +137,8 @@ internal fun BoxScope.PerformanceOsd(
     // Optional telemetry supplied by a dedicated playback engine; no engine dependency here.
     externalContent: (@Composable (level: Int) -> Unit)? = null,
     externalTopLeftOccupied: Boolean = false,
+    externalGraphMetrics: Set<String> = emptySet(),
+    externalGraphContent: (@Composable (metric: String) -> Unit)? = null,
     mediaPlayback: Boolean = true,
     draw: Boolean = true,
     avoidBottom: Boolean = false,
@@ -146,7 +149,9 @@ internal fun BoxScope.PerformanceOsd(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
-    val graphMetric = prefs.performanceGraphMetric
+    val requestedMetric = prefs.performanceGraphMetric
+    val isExternalMetric = externalGraphContent != null && requestedMetric in externalGraphMetrics
+    val graphMetric = if (isExternalMetric || !requestedMetric.startsWith("stream:")) requestedMetric else "app_cpu"
     val graphEnabled = prefs.performanceGraphCpu
     val level = prefs.performanceOsdLevel
     val handle = if (mediaPlayback && !gaming && externalContent == null) {
@@ -158,7 +163,7 @@ internal fun BoxScope.PerformanceOsd(
     val interval = prefs.performanceOsdInterval
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
     var history by remember(graphMetric) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
-    LaunchedEffect(interval, level, context, lifecycle, graphMetric, graphEnabled) {
+    LaunchedEffect(interval, level, context, lifecycle, graphMetric, graphEnabled, isExternalMetric) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         sample = null
         history = emptyList()
@@ -187,7 +192,7 @@ internal fun BoxScope.PerformanceOsd(
             }
             sample = result
             val now = SystemClock.elapsedRealtime()
-            if (graphEnabled) history = (history + FrameDropHistoryPoint(now, result.graphValue(graphMetric), false))
+            if (graphEnabled && !isExternalMetric) history = (history + FrameDropHistoryPoint(now, result.graphValue(graphMetric), false))
                 .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
             delay(interval)
         }
@@ -221,7 +226,9 @@ internal fun BoxScope.PerformanceOsd(
                     }))
             }
         }
-        if (graphEnabled && history.any { it.percent != null }) {
+        if (graphEnabled && isExternalMetric) {
+            Box(Modifier.width(240.dp)) { externalGraphContent?.invoke(graphMetric) }
+        } else if (graphEnabled && history.any { it.percent != null }) {
             Box(Modifier.width(240.dp)) {
                 PlaybackFrameDropHistory(history, Locale.getDefault(), performanceMetricLabel(graphMetric), utilization = true)
             }
@@ -241,6 +248,10 @@ internal fun BoxScope.PerformanceOsd(
         }
     }
 }
+/** Unsupported dedicated-engine choices fall back locally, without rewriting shared preferences. */
+internal fun performanceGraphSelection(requested: String, supported: List<String>): String =
+    requested.takeIf { it in supported } ?: "app_cpu"
+
 private fun HardwareSample.graphValue(metric: String): Double? = when (metric) {
     "app_cpu" -> appCpu
     "system_cpu" -> counters.systemCpu
