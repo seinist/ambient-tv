@@ -772,7 +772,29 @@ void auditSoftwareScRgb(Audit& audit) {
             require(!video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F,SOURCE,SOURCE,SOURCE*8-1),
                 "short FP16 stride accepted");
         }
-        // Same-size SDR switch must reallocate ordinary texture storage.
+        // Exhaust every finite HALF encoding on the real production
+        // upload/capture path, including signed zeros and subnormals.
+        std::vector<uint16_t> finite;
+        for (unsigned word=0;word<65536u;++word)
+            if ((word&0x7c00u)!=0x7c00u) finite.push_back(static_cast<uint16_t>(word));
+        constexpr unsigned exhaustiveWidth=128, exhaustiveHeight=124;
+        require(finite.size()==exhaustiveWidth*exhaustiveHeight*4u,"wrong exhaustive fixture size");
+        require(video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F,
+            exhaustiveWidth,exhaustiveHeight,exhaustiveWidth*8u),"exhaustive FP16 source rejected");
+        video.setSourceTransfer(3);
+        video.onNewFrame(finite.data(),exhaustiveWidth,exhaustiveHeight,exhaustiveWidth*8u);
+        int exactWidth=0,exactHeight=0;
+        auto exact=video.captureRawFrame(exactWidth,exactHeight,0,true);
+        require(exactWidth==exhaustiveWidth&&exactHeight==exhaustiveHeight&&
+            exact.size()==finite.size()*2u,"exhaustive capture size");
+        for(size_t i=0;i<finite.size();++i)
+            require((unsigned(exact[i*2])|(unsigned(exact[i*2+1])<<8))==finite[i],"exhaustive HALF mismatch");
+        for (uint16_t nonfinite : {uint16_t(0x7c00),uint16_t(0xfc00),uint16_t(0x7e01)}) {
+            finite[0]=nonfinite;
+            video.onNewFrame(finite.data(),exhaustiveWidth,exhaustiveHeight,exhaustiveWidth*8u);
+            require(video.captureRawFrame(exactWidth,exactHeight,0,true).empty(),"non-finite sample silently exported");
+        }
+        // SDR switch must reallocate ordinary texture storage.
         require(video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_XRGB8888,SOURCE,SOURCE,SOURCE*4),
             "SDR switch rejected");
         video.setSourceTransfer(0);uploadImage(video,Image(SOURCE*SOURCE,Rgba{170,60,90,255}));video.renderFrame(true);

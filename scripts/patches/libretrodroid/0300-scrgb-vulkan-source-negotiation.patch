@@ -1,12 +1,15 @@
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
-@@ -62,3 +62,3 @@
+@@ -51,6 +51,6 @@
+ 
  void Environment::setConfiguredHdrOutput(unsigned mode) {
 -    configuredHdrOutput = mode == 1u ? 1u : 0u;
 +    configuredHdrOutput = mode <= 2u ? mode : 0u;
      hdrSourceStatus.store(0u, std::memory_order_release);
-@@ -500,11 +500,22 @@
+ }
+ 
+@@ -506,14 +506,25 @@
                  // A refused request leaves the previously accepted pixel format
                  // intact. Preserve its transfer contract until an accepted change.
 -                hdrSourceStatus.fetch_or(accepted ? 3u : 1u, std::memory_order_acq_rel);
@@ -32,13 +35,21 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +                pixelFormat = requested;
 +                return true;
              }
-@@ -550,3 +560,6 @@
+             // An SDR fallback revokes HDR acceptance but preserves the fact
+             // that the core requested HDR; useful for diagnostics after a
+             // rejected SET_PIXEL_FORMAT. A new session resets all flags.
+@@ -545,8 +556,11 @@
+             // Only advertise the packed 10-bit input format that the software
+             // upload/capture and Vulkan hardware path truly support.
              if (configuredHdrOutput == 1u && useVulkan &&
                  libretrodroid::VulkanBackend::getInstance().isAvailable())
                  state.source_formats = RETRO_HDR_SOURCE_FORMAT_HDR10_2101010;
 +            if (configuredHdrOutput == 2u && useVulkan &&
 +                libretrodroid::VulkanBackend::getInstance().isAvailable())
 +                state.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
+             // The software/GLES path cannot accept HDR10/scRGB pixel formats.
+             // Report native PQ only after the *real* swapchain actually
+             // presented 10-bit PQ frames, never based on a requested setting.
 @@ -565,3 +578,12 @@
                  // max_cll/max_fall remain zero: core content metadata unknown.
              }

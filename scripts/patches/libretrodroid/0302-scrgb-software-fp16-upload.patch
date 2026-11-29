@@ -51,11 +51,13 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +                // Explicit Vulkan image or GLES3 software RGBA16F input.
 +                const bool accepted = canNegotiateScRgb();
                  const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
-@@ -560,3 +570,2 @@
+@@ -561,5 +571,4 @@
+                 state.source_formats = RETRO_HDR_SOURCE_FORMAT_HDR10_2101010;
 -            if (configuredHdrOutput == 2u && useVulkan &&
 -                libretrodroid::VulkanBackend::getInstance().isAvailable())
 +            if (canNegotiateScRgb())
                  state.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
+             // The software/GLES path cannot accept HDR10/scRGB pixel formats.
 @@ -620,3 +629,3 @@
                  state.hdr.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
 -                if (useVulkan && libretrodroid::VulkanBackend::getInstance().isAvailable())
