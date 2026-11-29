@@ -430,6 +430,97 @@ int main(void)
         }
         pl_gpu_finish(gpu);pl_tex_destroy(gpu,&packed);pl_tex_destroy(gpu,&rgb);
     }
+    // Real two-plane P010 input, including changing Cb/Cr, sample alignment,
+    // both ranges, flipped textures, and three independently authored windows.
+    // The CPU constructs the equivalent RGB signal without the production
+    // shader or its color conversion helper.
+    pl_fmt yf=pl_find_fmt(gpu,PL_FMT_UNORM,1,16,16,PL_FMT_CAP_SAMPLEABLE);
+    pl_fmt cf=pl_find_fmt(gpu,PL_FMT_UNORM,2,16,16,PL_FMT_CAP_SAMPLEABLE);
+    assert(yf && cf);
+    uint16_t *yplane=calloc(width*height,sizeof(*yplane));
+    uint16_t *uvplane=calloc(width*height/2,sizeof(*uvplane));
+    float *expected_pixels=calloc(width*height*4,sizeof(*expected_pixels));
+    assert(yplane && uvplane && expected_pixels);
+    m=(struct ambient_hdrplus){.window_count=3,.version=1,.target_nits=203.f};
+    for(unsigned i=0;i<3;i++){
+        m.windows[i]=(struct ambient_hdrplus_window){.tone_mapping=true,.knee_x=1.f,
+            .knee_y=0.25f+0.2f*i,.maxscl={0.1f,0.1f,0.1f}};
+        if(i)m.windows[i].geometry=(struct ambient_hdrplus_geometry){
+            .left=0,.top=0,.right=63,.bottom=63,.center_x=16+12*i,.center_y=32,
+            .semimajor_inner=8,.semimajor_outer=16,.semiminor_outer=12,.angle=20*i};
+    }
+    for(unsigned mode=0;mode<4;mode++){
+        const bool limited=!(mode&1), flipped=!!(mode&2);
+        const float shift_x=limited?-.5f:0.f;
+        const float shift_y=flipped?-.5f:0.f;
+        const float yo=limited?64.f:0.f,ys=limited?876.f:1023.f;
+        const float cs=limited?896.f:1023.f;
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++)
+            yplane[y*width+x]=(uint16_t)((unsigned)roundf(yo+ys*(.25f+.2f*x/(width-1)))<<6);
+        for(int y=0;y<height/2;y++)for(int x=0;x<width/2;x++){
+            unsigned i=2*(y*(width/2)+x);
+            uvplane[i]=(uint16_t)((unsigned)roundf(512.f+cs*(.04f+.06f*y/(height/2-1)))<<6);
+            uvplane[i+1]=(uint16_t)((unsigned)roundf(512.f+cs*(-.06f+.13f*x/(width/2-1)))<<6);
+        }
+        pl_tex yt=pl_tex_create(gpu,pl_tex_params(.w=width,.h=height,.format=yf,
+            .sampleable=true,.initial_data=yplane));
+        pl_tex ct=pl_tex_create(gpu,pl_tex_params(.w=width/2,.h=height/2,.format=cf,
+            .sampleable=true,.initial_data=uvplane));
+        assert(yt && ct);
+        for(int y=0;y<height;y++)for(int x=0;x<width;x++){
+            // Chroma texel centers in luma coordinates; clamp before
+            // interpolating so boundary texels do not read outside the plane.
+            double cx=fmin(width/2-1,fmax(0.,(x-.5-shift_x)/2.));
+            double cy=fmin(height/2-1,fmax(0.,(y-.5-shift_y)/2.));
+            if(flipped)cy=height/2-1-cy;
+            int x0=(int)floor(cx),y0=(int)floor(cy);
+            int x1=x0<width/2-1?x0+1:x0,y1=y0<height/2-1?y0+1:y0;
+            double u=cx-x0,v=cy-y0,c[2];
+            for(int j=0;j<2;j++){
+                double a=(uvplane[2*(y0*width/2+x0)+j]>>6)*(1-u)+(uvplane[2*(y0*width/2+x1)+j]>>6)*u;
+                double b=(uvplane[2*(y1*width/2+x0)+j]>>6)*(1-u)+(uvplane[2*(y1*width/2+x1)+j]>>6)*u;
+                c[j]=(a*(1-v)+b*v-512.)/cs;
+            }
+            double yy=((yplane[(flipped?height-1-y:y)*width+x]>>6)-yo)/ys;
+            double red=yy+1.4746*c[1],blue=yy+1.8814*c[0];
+            unsigned i=4*(y*width+x);
+            pixels[i]=red;pixels[i+1]=(yy-.2627*red-.0593*blue)/.6780;
+            pixels[i+2]=blue;pixels[i+3]=1.f;
+        }
+        pl_tex rgb=pl_tex_create(gpu,pl_tex_params(.w=width,.h=height,.format=fmt,
+            .sampleable=true,.initial_data=pixels));
+        assert(rgb);
+        struct pl_frame rgb_img={.num_planes=1,.repr=pl_color_repr_rgb,.color=pl_color_space_hdr10,
+            .crop={0,0,width,height},.planes={{.texture=rgb,.components=3,.component_mapping={0,1,2,-1}}}};
+        rgb_img.color.hdr.max_luma=1000.f;
+        assert(ambient_hdrplus_spatial_render(gpu,log,&state,&rgb_img,&target,&m));
+        sh=pl_dispatch_begin(state.dispatch);
+        pl_shader_sample_direct(sh,pl_sample_src(.tex=state.output));
+        assert(pl_dispatch_finish(state.dispatch,pl_dispatch_params(.shader=&sh,.target=readback)));
+        assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=readback,.ptr=expected_pixels)));
+        struct pl_frame planar={.num_planes=2,.color=pl_color_space_hdr10,.crop={0,0,width,height},
+            .repr={.sys=PL_COLOR_SYSTEM_BT_2020_NC,.levels=limited?PL_COLOR_LEVELS_LIMITED:PL_COLOR_LEVELS_FULL,
+                .bits={.sample_depth=16,.color_depth=10,.bit_shift=6}},
+            .planes={{.texture=yt,.components=1,.component_mapping={0,-1,-1,-1},.flipped=flipped},
+                {.texture=ct,.components=2,.component_mapping={1,2,-1,-1},.shift_x=shift_x,.shift_y=shift_y,.flipped=flipped}}};
+        planar.color.hdr.max_luma=1000.f;
+        struct pl_frame invalid=planar;
+        invalid.planes[1].component_mapping[0]=2;
+        assert(!ambient_hdrplus_spatial_render(gpu,log,&state,&invalid,&target,&m));
+        assert(invalid.num_planes==2 && invalid.planes[0].texture==yt);
+        invalid=planar;invalid.repr.bits.bit_shift=0;
+        assert(!ambient_hdrplus_spatial_render(gpu,log,&state,&invalid,&target,&m));
+        assert(ambient_hdrplus_spatial_render(gpu,log,&state,&planar,&target,&m));
+        assert(planar.num_planes==1 && planar.repr.sys==PL_COLOR_SYSTEM_RGB && !planar.planes[0].flipped);
+        sh=pl_dispatch_begin(state.dispatch);
+        pl_shader_sample_direct(sh,pl_sample_src(.tex=state.output));
+        assert(pl_dispatch_finish(state.dispatch,pl_dispatch_params(.shader=&sh,.target=readback)));
+        assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=readback,.ptr=pixels)));
+        for(int i=0;i<width*height*4;i++)if(i%4!=3)
+            assert(isfinite(pixels[i]) && fabsf(pixels[i]-expected_pixels[i])<0.003f);
+        pl_gpu_finish(gpu);pl_tex_destroy(gpu,&yt);pl_tex_destroy(gpu,&ct);pl_tex_destroy(gpu,&rgb);
+    }
+    free(yplane);free(uvplane);free(expected_pixels);
     // Swapchain metadata can be source mastering values. Require independent
     // display capability and a matching >=10-bit target surface.
     struct pl_frame characterized={.color=pl_color_space_hdr10};
