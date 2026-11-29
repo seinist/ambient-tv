@@ -2,6 +2,8 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+import os
+import subprocess
 
 spec=importlib.util.spec_from_file_location("qualification",Path(__file__).resolve().parents[1]/"verify_ahb_field_qualification.py")
 qualification=importlib.util.module_from_spec(spec)
@@ -24,6 +26,28 @@ class QualificationTest(unittest.TestCase):
                 log=["Ambient woven audit identity: test/firmware/build|c2.test.avc|h264|1920x1080"]
                 log += [f"Ambient AHB woven field verified at {i*40000} us ({parity})" for i in range(300)]
                 (self.root/f"{name}.native.txt").write_text("\n".join(log))
+
+    def test_disconnected_device_invalidates_previous_matrix(self):
+        for suffix in ("", ".separate"):
+            (self.root/f"h264{suffix}.qualification-candidate.json").write_text("{}")
+        fake_bin=self.root/"bin"
+        fake_bin.mkdir()
+        adb=fake_bin/"adb"
+        adb.write_text("#!/bin/sh\nexit 1\n")
+        adb.chmod(0o755)
+        env=dict(os.environ,PATH=str(fake_bin)+os.pathsep+os.environ["PATH"],
+                 TEST_AHB_FIELD_QUALIFICATION_ONLY="1",AHB_QUAL_CODEC="h264",
+                 AHB_QUAL_MODE="separate")
+        runner=Path(__file__).resolve().parents[1]/"test_frame_transport_device.sh"
+        result=subprocess.run(["bash",str(runner),"disconnected",str(self.root),str(self.root)],
+                              env=env,capture_output=True,timeout=10)
+        self.assertNotEqual(result.returncode,0)
+        self.assertFalse(list(self.root.glob("*.qualification-candidate.json")))
+        self.assertFalse(list(self.root.glob("h264-*.reference.txt")))
+        self.assertFalse(list(self.root.glob("h264-*.native.txt")))
+        self.assertFalse(list(self.root.glob("h264-*.fixture.sha256")))
+        with self.assertRaises(FileNotFoundError):
+            qualification.verify(self.root,"h264","separate")
 
     def test_candidate(self):
         report=qualification.verify(self.root,"h264")
