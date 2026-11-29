@@ -67,10 +67,10 @@ def main():
                 "bool Video::releaseSpareExternalFrame(",
             )))
         command = shlex.split(os.environ.get("CXX", "c++")) + [
-            "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
+            "-std=c++17", "-O1", "-g", "-pthread", "-Wall", "-Wextra", "-Werror",
             "-Wno-unused-parameter", "-Wno-sign-compare", "-include", "cmath",
             "-include", "algorithm", "-include", "limits",
-            "-I", str(work), "-I", str(native),
+            "-I", str(work), "-I", str(native), "-I", str(native / "libretro/libretro-common/include"),
         ]
         if args.sanitize:
             command += ["-fsanitize=address,undefined", "-fno-omit-frame-pointer"]
@@ -79,6 +79,7 @@ def main():
                 root / "scripts/native_game_vulkan_presentation_test.cpp"],
             "video-ingress": [root / "scripts/native_game_video_ingress_test.cpp"],
             "spare-egl": [root / "scripts/native_game_spare_egl_import_test.cpp"],
+            "software-framebuffer": [root / "scripts/native_game_software_framebuffer_test.cpp"],
         }
         for name, sources in cases.items():
             binary = work / name
