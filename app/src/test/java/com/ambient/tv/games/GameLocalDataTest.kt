@@ -155,6 +155,8 @@ class GameLocalDataTest {
             org.junit.Assert.assertThrows(java.io.FileNotFoundException::class.java) {
                 states.rename(game, named, "Stale")
             }
+            assertNull(states.read(game, named))
+            states.delete(game, named)
             assertEquals(replacement, states.entry(game, kind))
             assertEquals(2, states.read(game, replacement)!!.single().toInt())
         }
