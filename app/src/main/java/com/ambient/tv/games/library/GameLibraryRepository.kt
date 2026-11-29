@@ -1009,6 +1009,82 @@ class GameLibraryRepository @Inject constructor(
         true
     }
 
+    data class MediaStorage(val metadata: Int, val artwork: Int, val artworkBytes: Long, val removableArtworkBytes: Long)
+
+    suspend fun mediaStorage(): MediaStorage = withContext(Dispatchers.IO) {
+        synchronized(queryLock) {
+            val readable = db.readableDatabase
+            val metadata = readable.rawQuery("SELECT COUNT(*) FROM game_metadata", null)
+                .use { it.moveToFirst(); it.getInt(0) }
+            readable.rawQuery("""SELECT COUNT(*),COALESCE(SUM(bytes),0),
+                COALESCE(SUM(CASE WHEN pinned=0 THEN bytes ELSE 0 END),0) FROM game_artwork""", null)
+                .use { it.moveToFirst(); MediaStorage(metadata, it.getInt(0), it.getLong(1), it.getLong(2)) }
+        }
+    }
+
+    /** Delete only app-owned, unpinned artwork, never manually chosen images or source files.
+     * Invalidate outstanding tickets before the transaction commits so a late download cannot
+     * recreate an image from the old operation. Normal browsing may fetch it again later. */
+    suspend fun clearDownloadedArtwork(): Int = withContext(Dispatchers.IO) {
+        synchronized(queryLock) {
+            val configuration = ensureQueryIndex()
+            val writable = db.writableDatabase
+            val removed = writable.rawQuery("SELECT file_id,path FROM game_artwork WHERE pinned=0", null)
+                .use { rows -> buildList { while (rows.moveToNext()) add(rows.getString(0) to rows.getString(1)) } }
+            val ids = removed.map { it.first }.toSet()
+            writable.beginTransaction()
+            try {
+                writable.delete("game_artwork", "pinned=0", null)
+                ids.chunked(400).forEach { batch ->
+                    val clause = "file_id IN (${batch.joinToString(",") { "?" }})"
+                    writable.delete("game_metadata_guards", clause, batch.toTypedArray())
+                    writable.delete("game_metadata_checks", clause, batch.toTypedArray())
+                }
+                refreshQueryFiles(ids, configuration)
+                writable.setTransactionSuccessful()
+            } finally { writable.endTransaction() }
+            removed.forEach { (_, path) -> artworkFiles.removePath(path) }
+            if (removed.isNotEmpty()) changed()
+            removed.size
+        }
+    }
+
+    /** Only discard automatically obtained online text. Preserve local information, portable
+     * edits, explicitly matched games, protected fields, and all artwork. */
+    suspend fun resetAutomaticMetadata(): Int = withContext(Dispatchers.IO) {
+        synchronized(queryLock) {
+            val configuration = ensureQueryIndex()
+            val writable = db.writableDatabase
+            val protected = preferences.gameLibraryOverrides.filter { it.metadata != null }
+                .map { it.sourceId to it.path }.toSet()
+            val ids = writable.rawQuery("""SELECT m.file_id,m.payload,g.source_id,g.path
+                FROM game_metadata m JOIN game_entries g ON g.file_id=m.file_id""", null).use { rows ->
+                buildSet {
+                    while (rows.moveToNext()) {
+                        val data = GameMetadataStorage.decode(rows.getString(1)) ?: continue
+                        if (!data.matchLocked && data.lockedFields.isEmpty() &&
+                            data.provider in setOf(GameMetadataProviderIds.LIBRETRO,
+                                GameMetadataProviderIds.SCREENSCRAPER, GameMetadataProviderIds.THEGAMESDB) &&
+                            (rows.getString(2) to rows.getString(3)) !in protected) add(rows.getString(0))
+                    }
+                }
+            }
+            writable.beginTransaction()
+            try {
+                ids.chunked(400).forEach { batch ->
+                    val clause = "file_id IN (${batch.joinToString(",") { "?" }})"
+                    writable.delete("game_metadata", clause, batch.toTypedArray())
+                    writable.delete("game_metadata_guards", clause, batch.toTypedArray())
+                    writable.delete("game_metadata_checks", clause, batch.toTypedArray())
+                }
+                refreshQueryFiles(ids, configuration)
+                writable.setTransactionSuccessful()
+            } finally { writable.endTransaction() }
+            if (ids.isNotEmpty()) changed()
+            ids.size
+        }
+    }
+
     private fun trimArtwork() {
         val writable = db.writableDatabase
         var bytes = writable.rawQuery("SELECT COALESCE(SUM(bytes),0) FROM game_artwork WHERE pinned=0", null)
