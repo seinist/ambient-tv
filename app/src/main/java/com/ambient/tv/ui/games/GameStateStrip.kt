@@ -61,7 +61,7 @@ internal class GameStateStripSelection {
 internal fun GameStateStrip(
     open: Boolean,
     states: List<GameStateEntry>,
-    coreStamp: String,
+    coreId: String,
     title: (GameStateEntry) -> String,
     screenshot: (GameStateEntry) -> File?,
     onLoad: (GameStateEntry) -> Unit,
@@ -70,7 +70,7 @@ internal fun GameStateStrip(
     onClose: () -> Unit,
     canLoad: (GameStateEntry) -> Boolean,
     enabled: Boolean = true,
-    compatible: (GameStateEntry) -> Boolean = { it.coreStamp == coreStamp },
+    compatible: (GameStateEntry) -> Boolean = { GameStateStore.compatible(it, coreId) },
     onDialogVisibilityChanged: (Boolean) -> Unit = {},
     selection: GameStateStripSelection = remember { GameStateStripSelection() },
     hostDialog: Boolean = true,
