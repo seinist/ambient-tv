@@ -143,7 +143,7 @@ fun rememberMpvPlaybackController(
     // Device-wide hardware support (e.g. H.264) says nothing about this AV1 stream.
     val decoderMode = if (softwareDvAv1) "software" else
         effectiveMpvDecoder(settings.mpvDecoder, com.ambient.tv.ui.player.RuntimeCodecSupport.hasHardwareVideoDecoder)
-    val declaredHdr = metadata?.handheldHdrStandard
+    val declaredHdr = if (softwareDvAv1) HdrStandard.DOLBY_VISION else metadata?.handheldHdrStandard
     val displayHdr = HdrSupport.displayStandards(context)
     // HDR über GPU: HDR10 → HDR10 display through gpu-next/Vulkan passthrough instead of the direct surface.
     val capabilities by VideoAccelerationRuntime.capabilities.collectAsState()
@@ -178,8 +178,9 @@ fun rememberMpvPlaybackController(
     val outputMode = if (softwareDvAv1) {
         if (settings.mpvOutput != "gpu" && capabilities.mpvVulkanOutput) "vulkan" else "gpu"
     } else mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
-    val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpu.gpu
-    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpu.gpu, refreshToken)
+    val hdrGpuPassthrough = !softwareDvAv1 && hdrGpu.gpu
+    val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpuPassthrough
+    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken)
     val controller = remember(metadata?.route, key) {
         runCatching {
             val previous = (BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController)
@@ -196,7 +197,7 @@ fun rememberMpvPlaybackController(
                 liveStream = metadata?.isLive == true, declaredHdr = declaredHdr, audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
                 reopeningTimeshift = previous?.url == url,
                 broadcastSource = metadata?.isLive == true || metadata?.liveTvSourceId != null,
-                hdrGpuPassthrough = hdrGpu.gpu, zeroCopyScope = zeroCopyScope).also {
+                hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope).also {
                 it.saveImageDefaults = saveDefaults
                 restoreOutputState?.invoke(it)
                 if (previous == null) (title?.mpvDeinterlaceMode ?: resolution?.mpvDeinterlaceMode)?.let { mode ->
