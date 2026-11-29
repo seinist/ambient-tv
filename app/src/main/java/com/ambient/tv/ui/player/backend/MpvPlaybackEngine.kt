@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import com.ambient.tv.data.local.MpvImageOptions
+import com.ambient.tv.data.local.withFrameTransport
 import com.ambient.tv.data.local.VideoImageCatalog
 import com.ambient.tv.data.local.mpvProperties
 import com.ambient.tv.ui.player.mpvCheapDefaults
@@ -1230,7 +1231,7 @@ internal class MpvPlaybackEngine(
             shaderRetryAfterMs = 0L
         }
         // An explicit edit needs a new probe; automatic refreshes keep the safety verdict.
-        if (next.svp != imageOptions.svp || next.svpMode != imageOptions.svpMode) {
+        if (next.svp != imageOptions.svp || next.svpMode != imageOptions.svpMode || next.frameTransport != imageOptions.frameTransport) {
             svpOverloaded = false
             svpQualityCleared = false
             svpQualityProbeFailed = false
@@ -2013,7 +2014,7 @@ internal class MpvPlaybackEngine(
     private fun maybeStartHdrScenePass() {
         if (hdrSceneAttempted || hdrSceneJob != null || released || ended || !attached || !fileReady ||
             liveStream || broadcastSource || audioOnly || initialStartPositionMs > 0 ||
-            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.hardwareResident ||
+            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.withFrameTransport(imageOptions.frameTransport).hardwareResident ||
             (declaredHdr ?: sourceHdrStandard) != HdrStandard.HDR10_PLUS || !svpAllowed(context) ||
             getPropertyString("seekable") != "yes" || !HdrScenePlanner.supportedSource(url)) return
         val base = activeCpuImageFilters["plex-svp"]?.takeIf { it.endsWith(":hwresident=1") } ?: return
@@ -2106,7 +2107,7 @@ internal class MpvPlaybackEngine(
         if (hdrSceneSession != null && !fileReady) activeCpuImageFilters.toMap() else desiredCopyBackImageFilters(o, sdr)
 
     private fun hdrResidentAllowed(o: MpvImageOptions): Boolean = acceleration.svpResident &&
-        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp) &&
+        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp.withFrameTransport(o.frameTransport)) &&
         svpMpvHdrResident(if (dolbyVisionDetected) HdrStandard.DOLBY_VISION else declaredHdr ?: sourceHdrStandard,
             acceleration.decoder)
 
