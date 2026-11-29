@@ -1347,6 +1347,7 @@ private fun YouTubeMedia3Playback(
                 liveDvrWindow = liveDvrWindow,
                 onGoLive = ::jumpToLive,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
+                canSeek = player.isCurrentMediaItemSeekable,
             )
         }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.align(Alignment.TopCenter).padding(24.dp)) }
@@ -1731,6 +1732,7 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                 liveDvrWindow = liveDvrWindow,
                 onGoLive = ::jumpToLive,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
+                canSeek = controller.canSeekNow(),
             )
         }
     }
@@ -2078,6 +2080,7 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                 liveDvrWindow = liveDvrWindow,
                 onGoLive = ::jumpToLive,
                 pendingSeek = { seekIsCurrent() && seekCoordinator.pendingTarget != null },
+                canSeek = controller.canSeekNow(),
             )
         }
     }
@@ -2106,6 +2109,7 @@ internal data class YouTubeOsdModel(
     val pendingSeek: () -> Boolean = { false },
     val onPlayFromStart: (() -> Unit)? = null,
     val hasVideo: Boolean = true,
+    val canSeek: Boolean = true,
 ) : com.ambient.tv.ui.player.PlayerOsdSpec {
     override fun hasPendingSeek(): Boolean = pendingSeek()
 
@@ -2125,8 +2129,8 @@ internal data class YouTubeOsdModel(
             fallbackDurationMs = if (playback.isLive) 0L else playback.durationMs,
         )
         val seekPositionMs = if (playback.isLive) liveDvrWindow?.displayPositionMs(position) ?: 0L else position
-        val canSeekBack = seekable && seekDurationMs > 0L && seekPositionMs > 0L
-        val canSeekForward = seekable && seekDurationMs > 0L && seekPositionMs < seekDurationMs
+        val canSeekBack = seekable && canSeek && seekPositionMs > 0L
+        val canSeekForward = seekable && canSeek && seekDurationMs > 0L && seekPositionMs < seekDurationMs
         val publication = if (playback.isLive) null else playback.publishedAtMs?.let {
             com.ambient.tv.ui.common.relativePublishedLabel(it)
         } ?: com.ambient.tv.youtube.youtubePublicationText(playback.publishedDate)
@@ -2266,6 +2270,7 @@ private fun YouTubeControls(
     liveDvrWindow: YouTubeLiveDvrWindow? = null,
     onGoLive: (() -> Unit)? = null,
     pendingSeek: () -> Boolean = { false },
+    canSeek: Boolean = true,
 ) {
     val primaryFocusRequester = com.ambient.tv.ui.player.rememberPlayerPlayFocus()
     val panel by panelNavigation
@@ -2296,6 +2301,7 @@ private fun YouTubeControls(
         liveDvrWindow = liveDvrWindow,
         onGoLive = onGoLive,
         pendingSeek = pendingSeek,
+        canSeek = canSeek,
         onPlayFromStart = onPlayFromStart,
         hasVideo = panelConfig.hasVideo && panelConfig.audioSession?.audioOnly != true,
     ), visible = controlsVisible)
