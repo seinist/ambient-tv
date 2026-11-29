@@ -51,6 +51,18 @@ internal fun displaySwitchUserTookOver(
 internal fun displaySwitchTransitionExtraMs(delayMs: Int): Long =
     if (delayMs <= 0) 0L else DisplaySwitchPause.CONFIRM_TIMEOUT_MS + delayMs
 
+/** Main-thread, identity-scoped temporary display pause. A replacement must inherit Play,
+ * but an explicit Pause/Play or a superseded owner invalidates the old automatic resume. */
+internal class DisplaySwitchIntent<T : Any> {
+    private var lease: Pair<T, Any>? = null
+    fun begin(owner: T): Any = Any().also { lease = owner to it }
+    fun isHeld(owner: T?): Boolean = owner != null && lease?.first === owner
+    fun owns(owner: T, token: Any): Boolean = isHeld(owner) && lease?.second === token
+    fun cancel(owner: T?) { if (isHeld(owner)) lease = null }
+    fun finish(owner: T, token: Any) { if (owns(owner, token)) lease = null }
+}
+internal val DisplaySwitchPlayIntent = DisplaySwitchIntent<PlaybackHandle>()
+
 /** Engine surface the hold needs; [PlaybackHandle] in production, a fake in tests. */
 internal interface DisplaySwitchPlayer {
     fun wantsToPlay(): Boolean
@@ -65,6 +77,7 @@ internal interface DisplaySwitchPlayer {
     fun reopenAudioOutput() = Unit
     /** Bumped by every seek the user asks the app for (timeline, keys, phone, DLNA). */
     fun userSeekVersion(): Int = 0
+    fun finishHold() = Unit
 }
 
 internal fun PlaybackHandle.asDisplaySwitchPlayer(): DisplaySwitchPlayer {
@@ -72,8 +85,19 @@ internal fun PlaybackHandle.asDisplaySwitchPlayer(): DisplaySwitchPlayer {
     return object : DisplaySwitchPlayer {
         override fun wantsToPlay() = handle.wantsToPlay()
         override fun positionMs() = handle.status().positionMs
-        override fun play() = handle.play()
-        override fun pause() = handle.pause()
+        private var token: Any? = null
+        override fun play() {
+            val held = token
+            if (held == null || DisplaySwitchPlayIntent.owns(handle, held)) handle.play()
+        }
+        override fun pause() {
+            token = DisplaySwitchPlayIntent.begin(handle)
+            handle.pause()
+        }
+        override fun finishHold() {
+            token?.let { DisplaySwitchPlayIntent.finish(handle, it) }
+            token = null
+        }
         override fun seekTo(positionMs: Long) = handle.seekTo(positionMs)
         override fun setOutputMuted(muted: Boolean) = handle.setOutputMuted(muted)
         override fun reopenGeneration() = handle.reopenGeneration()
@@ -179,6 +203,7 @@ internal suspend fun holdForDisplaySwitch(
                 // and a real resume position (including late source seeks) must survive HDMI.
                 player.play()
             }
+            player.finishHold()
             if (!completed) Timber.i("DisplaySwitchPause cancelled owned=%s", owned)
         }
     }

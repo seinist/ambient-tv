@@ -186,6 +186,7 @@ internal class MpvPlaybackEngine(
         context.getString(com.ambient.tv.R.string.mpv_shield_broadcast_software) else null
     private var lastPlaybackPositionMs = initialStartPositionMs
     private var fallbackTrackSelection: List<String?>? = null
+    private var requestedSubtitleId: String? = null
     /** First AO init failure re-plans. A second -14 is what forces stereo PCM. */
     private var audioAoInitRetried = false
     internal var restoredOutputAudioSelection = false
@@ -195,7 +196,7 @@ internal class MpvPlaybackEngine(
     internal fun captureOutputRestartState(): List<String?> {
         fallbackTrackSelection?.let { return it }
         val audio = observedString("aid") ?: getPropertyString("aid")
-        val subtitle = observedString("sid") ?: getPropertyString("sid")
+        val subtitle = requestedSubtitleId ?: observedString("sid") ?: getPropertyString("sid")
         val speed = observedString("speed") ?: getPropertyString("speed")
         val previous = lastOutputRestartState
         if (previous.size == 3 && previous[0] == audio && previous[1] == subtitle && previous[2] == speed) return previous
@@ -2247,6 +2248,7 @@ internal class MpvPlaybackEngine(
         val url = track.externalUrl ?: return
         require(fileReady && !nativeCommandsBlocked()) { "Subtitle renderer is not ready" }
         val title = (track.title ?: track.languageCode ?: track.language ?: "") + if (track.forced) " [Forced]" else ""
+        requestedSubtitleId = null
         externalSubtitleRequests.add(url)
         // "select" also selects an already loaded external track; never infer it from list order.
         check(MpvNativeBridge.nativeCommand(handle, arrayOf("async", "sub-add", url, "select", title, track.languageCode ?: track.language ?: "")) >= 0)
@@ -2272,7 +2274,13 @@ internal class MpvPlaybackEngine(
             if (!released) applyAudioOptions()
         }, 120L)
     }
-    fun selectSubtitle(id: Int?) = setProperty("sid", id?.toString() ?: "no")
+    fun selectSubtitle(id: Int?) {
+        val selection = id?.toString() ?: "no"
+        requestedSubtitleId = selection
+        // A restore captured before the current selection must not override this command.
+        fallbackTrackSelection = fallbackTrackSelection?.mapIndexed { index, value -> if (index == 1) selection else value }
+        setProperty("sid", selection)
+    }
 
     fun cycleAudioTrack(): String? {
         val tracks = audioTracks()
@@ -2888,6 +2896,7 @@ internal class MpvPlaybackEngine(
                         listOf("aid", "sid", "speed").zip(values).forEach { (name, value) -> if (value != null) setProperty(name, value) }
                         fallbackTrackSelection = null
                     }
+                    requestedSubtitleId?.let { setProperty("sid", it) }
                     logHdrDiagnostics("file-loaded")
                     setProperty("pause", if (nativePlayWanted || dvPrimeTarget != null) "no" else "yes")
                     // FILE_LOADED is the first reliable opportunity to install upscalers:

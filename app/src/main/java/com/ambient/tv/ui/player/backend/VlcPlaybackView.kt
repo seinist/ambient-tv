@@ -884,6 +884,7 @@ class VlcPlaybackController(
     var imageProcessingFallback by mutableStateOf(false)
         private set
     private var pendingImageTrackSelection: Triple<Int, Int, Float>? = null
+    private var requestedSubtitleId: Int? = null
     internal var restoredOutputAudioSelection = false
         private set
 
@@ -1016,10 +1017,12 @@ class VlcPlaybackController(
                     logHdrDiagnostics("playing")
                     pendingImageTrackSelection?.let { (audio, subtitle, rate) ->
                         if (audioTracks().any { it.first == audio }) trackAccess.setAudioTrack(audio)
-                        if (subtitle < 0 || subtitleTracks().any { it.first == subtitle }) trackAccess.setSpuTrack(subtitle)
+                        val wantedSubtitle = requestedSubtitleId ?: subtitle
+                        if (wantedSubtitle < 0 || subtitleTracks().any { it.first == wantedSubtitle }) trackAccess.setSpuTrack(wantedSubtitle)
                         player.setRate(rate)
                         pendingImageTrackSelection = null
                     }
+                    if (requestedSubtitleId == -1) trackAccess.setSpuTrack(-1)
                     deferredOutputMute?.let(::setOutputMuted)
                     deferredSpeed?.let(::setSpeed)
                     if (outputMuteVolume != null || dvPrimeActive) player.setVolume(0)
@@ -2472,6 +2475,7 @@ class VlcPlaybackController(
         require(!nativeCommandsBlocked() && player.length > 0) { "Subtitle renderer is not ready" }
         require(pendingExternalSubtitle == null || pendingExternalSubtitle?.externalUrl == url) { "A subtitle load is pending" }
         if (pendingExternalSubtitle == null) externalSubtitleRequests.remove(url) // An explicit retry, not an automatic fetch loop.
+        requestedSubtitleId = null
         manualExternalSubtitleUrl = url
         ensureExternalSubtitle(track)
         if (pendingExternalSubtitle == null) {
@@ -2537,9 +2541,12 @@ class VlcPlaybackController(
         }, 100L)
     }
     fun selectSubtitleTrack(id: Int?) {
-        if (nativeCommandsBlocked()) return
+        if (released) return
+        val selection = id ?: -1
+        requestedSubtitleId = selection
+        pendingImageTrackSelection = pendingImageTrackSelection?.copy(second = selection)
         manualExternalSubtitleUrl = null
-        trackAccess.setSpuTrack(id ?: -1)
+        if (!nativeCommandsBlocked()) trackAccess.setSpuTrack(selection)
     }
 
     /** Actual playback rate, so the panel follows renderer restores and bitstream resets. */
@@ -2577,25 +2584,28 @@ class VlcPlaybackController(
 
     fun cycleSubtitleTrack(): String? {
         if (nativeCommandsBlocked()) return null
-        BackgroundPlaybackSession.manualSubtitleSelection()
-        val tracks = trackAccess.getSpuTracks()
+        val tracks = trackAccess.getSpuTracks().filter { it.id >= 0 }
         if (tracks.isEmpty()) {
-            trackAccess.setSpuTrack(-1)
+            BackgroundPlaybackSession.manualSubtitleSelection("off")
+            selectSubtitleTrack(null)
             return null
         }
         val current = trackAccess.spuTrack
         if (current == -1) {
             val track = tracks.first()
-            trackAccess.setSpuTrack(track.id)
+            BackgroundPlaybackSession.manualSubtitleSelection(track.id.toString())
+            selectSubtitleTrack(track.id)
             return track.name
         }
         val idx = tracks.indexOfFirst { it.id == current }
         if (idx < 0 || idx == tracks.lastIndex) {
-            trackAccess.setSpuTrack(-1)
+            BackgroundPlaybackSession.manualSubtitleSelection("off")
+            selectSubtitleTrack(null)
             return null
         }
         val track = tracks[idx + 1]
-        trackAccess.setSpuTrack(track.id)
+        BackgroundPlaybackSession.manualSubtitleSelection(track.id.toString())
+        selectSubtitleTrack(track.id)
         return track.name
     }
 
