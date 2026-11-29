@@ -297,8 +297,8 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
         else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
         else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
     val axisColor = Color.White.copy(alpha = 0.6f)
-    val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
-    val axisWidth = 42.dp
+    val axisFormat = remember(locale, numericUnit) { NumberFormat.getNumberInstance(locale).apply { maximumFractionDigits = if (numericUnit != null) 2 else 0; isGroupingUsed = false } }
+    val axisWidth = if (numericUnit != null) 58.dp else 42.dp
     BoxWithConstraints {
     if (maxHeight < 72.dp || maxWidth < 120.dp) {
         Text((heading ?: stringResource(R.string.player_frame_drop_history_title, (windowMs / 1000).toInt())) + " · " + value,

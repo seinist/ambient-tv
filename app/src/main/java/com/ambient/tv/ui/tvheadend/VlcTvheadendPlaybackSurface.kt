@@ -419,6 +419,7 @@ internal fun VlcTvheadendPlaybackSurface(
             enabled = showFpsOverlay,
             fps = snapshot.runtimeStats?.videoFps,
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )

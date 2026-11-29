@@ -54,6 +54,7 @@ internal fun rememberStatisticsGraphSeries(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val eligible = values.filter { mode >= 3 || (mode != 0 && prefs.statisticsGraphSelected(kind.key, it.group, it.group == statisticsAdditionalGraphDefault(kind))) }
+        .let { candidates -> if (mode == 1) candidates.filter { it.group == candidates.firstOrNull()?.group }.take(1) else candidates }
     val observed by rememberUpdatedState(eligible)
     var history by remember(owner, kind, mode, interval) { mutableStateOf<Map<String, StatisticsGraphSeries>>(emptyMap()) }
     LaunchedEffect(owner, kind, mode, interval, active, lifecycleState) {
@@ -68,7 +69,7 @@ internal fun rememberStatisticsGraphSeries(
         }
     }
     val available = history.values.filter { series ->
-        series.value.value != null && series.points.any { it.percent != null } &&
+        series.value.value?.let { it.isFinite() && it >= 0.0 } == true && series.points.any { it.percent != null } &&
             (mode >= 3 || prefs.statisticsGraphSelected(kind.key, series.value.group, series.value.group == statisticsAdditionalGraphDefault(kind)))
     }
     val shown = when (mode) {

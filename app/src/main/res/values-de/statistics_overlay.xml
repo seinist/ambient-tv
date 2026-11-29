@@ -79,10 +79,10 @@
     <string name="statistics_stream_inputqueue">Eingabepuffer</string>
     <string name="statistics_stream_audioqueue">Audiopuffer</string>
     <string name="statistics_graph_reported_fps">Gemeldete Ausgabe-FPS</string>
-    <string name="statistics_graph_svp_fps">Gemeldete Zwischenbild-FPS</string>
+    <string name="statistics_graph_svp_fps">SVP-Soll-FPS</string>
     <string name="statistics_graph_input_total">Gelesene Daten insgesamt</string>
     <string name="statistics_graph_av_offset">Absoluter A/V-Versatz</string>
     <string name="statistics_graph_bridge_frame">Bridge-Kopien je Frame</string>
     <string name="statistics_graph_thread_usage">Einzelthread-Auslastung</string>
-    <string name="statistics_graph_thread_count">Erfasste aktive Threads</string>
+    <string name="statistics_graph_thread_count">Erfasste Threads</string>
 </resources>

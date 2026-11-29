@@ -26,3 +26,11 @@ The Android build and tests have not been executed locally. CI for the final rev
 - Dedicated Moonlight card uses the existing stream metric subscription, with stable per-metric filtering and graph issue policy on PR #494 (commit 695c0bcdac9b8a0180ffaf552f800c8f18e83e54). The contract file is identical in both branches. The host can show the stream card without polling hardware. Moonlight needs both PRs for the full behavior.
 - Added deterministic tests for joined placement, measured pagination, graph selection and backup persistence. No Android execution has been verified for the final branch.
 - Device verification and successful CI remain release gates. Profiles remain three numbered persistent slots; FPS/Nerds/transport/threads do not gain additional independent graph telemetry, and manual session visibility is not fully captured by profiles.
+
+
+## Additional history sources
+- FPS: renderer-reported FPS (can fall back to source cadence), physical refresh rate, source rate if exposed, actual SVP state target (not measured interpolated FPS). No parsing or guessing of SVP state.
+- Nerd stats: raw typed bitrate, estimated bandwidth, cache rate, total input bytes, buffer seconds, absolute A/V offset when provided.
+- Game transport: bridge copy count per frame and GLES draws per second; no fabricated GPU transfer duration/upload throughput.
+- CPU: per-core load and GHz; threads use TID plus process start ticks to isolate reuse, with observed thread count and top 6/64 individual histories according to detail. Hardware polling shared; graph intervals sample existing data. Group selectors rather than persisted per-thread IDs.
+- Generic numeric units and bounded 120-second histories; missing observations are gaps. Added unit/identity/expiry tests. Android compile and device validation still pending.
