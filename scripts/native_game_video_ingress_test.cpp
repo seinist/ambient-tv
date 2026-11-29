@@ -5,6 +5,10 @@
 #include "ambientgametrace.h"
 using libretrodroid::traceGameCall;
 #include <algorithm>
+#include <atomic>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 #include <cassert>
 #include <cstdint>
 #include <cstdio>
@@ -55,6 +59,14 @@ struct VulkanBackend {
     bool dual = false, spareImported = false, writeWaitAccepted = true;
     unsigned coreIndex = 0, cpuWriteWaits = 0;
     bool writePending = false, eglWaitQueued = false;
+    bool hiddenBridgeAllowed = false, deferredWrite = false;
+    unsigned deferredWrites = 0;
+    bool deferHiddenBridgeRead(bool pictureCompatible) {
+        if (!hiddenBridgeAllowed || !pictureCompatible || fatal) return false;
+        deferredWrite = true;
+        ++deferredWrites;
+        return true;
+    }
     bool wantsSpareFrame() const { return dual; }
     void setSpareFrameImported(bool imported) { spareImported = imported && sparePrepared; }
     unsigned submissionSlotIndex() const { return dual && spareImported ? coreIndex : 0; }
@@ -111,6 +123,7 @@ struct VulkanBackend {
         ++submissions;
         frameConfirmed = false;
         eglWaitQueued = false;
+        deferredWrite = false;
         if (writeFd) {
             assert(writeFenceSupported);
             *writeFd = bridgeAccepted ? writeFenceResult : NoBridgeWriteFence;
@@ -186,7 +199,7 @@ struct Video {
         auto& backend = VulkanBackend::getInstance();
         assert(index == backend.submissionSlotIndex() && buffer == backend.getSubmissionFrameBuffer() &&
                bytes == backend.getSubmissionAllocationBytes() && w == backend.width && h == backend.height);
-        assert(!backend.writePending || backend.eglWaitQueued);
+        assert(!backend.writePending || backend.eglWaitQueued || backend.deferredWrite);
         if (!publishAccepted) return false;
         ++publications;
         selected = index;
@@ -243,6 +256,11 @@ struct Video {
 
 struct LibretroDroid {
     Video* video;
+    struct SecondaryOutput {
+        bool enabled = false;
+        bool hasWindow() const { return enabled; }
+    } secondaryOutput {};
+    std::atomic<bool> rewinding {false};
     float getAspectRatio() const { return 4.0F / 3.0F; }
     bool nativePictureCompatible() const { return true; }
     void attachVulkanFrame(unsigned width, unsigned height);
@@ -496,6 +514,40 @@ void dualSlotIngressContracts() {
     std::puts("PASS dual-slot ingress, optional fallback, write proof before publication and duplicate selection");
 }
 
+void hiddenBridgeIngressContracts() {
+    for (unsigned bits = 0; bits < 8; ++bits) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        backend.dual = true;
+        backend.coreIndex = 1;
+        backend.writeFenceSupported = true;
+        backend.hiddenBridgeAllowed = (bits & 1u) != 0;
+        Video video;
+        video.writeFenceSupported = true;
+        LibretroDroid host {&video};
+        host.secondaryOutput.enabled = (bits & 2u) != 0;
+        host.rewinding.store((bits & 4u) != 0);
+        const bool defer = bits == 1;
+        int pipeFds[2] = {-1, -1};
+        if (defer) {
+            assert(pipe(pipeFds) == 0);
+            backend.writeFenceResult = pipeFds[0];
+        }
+        host.attachVulkanFrame(256, 240);
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+        assert(video.publications == 1 && video.frameCalls == 1);
+        assert(backend.deferredWrites == unsigned(defer));
+        assert(video.writeImports == unsigned(!defer));
+        assert(!backend.cpuWriteWaits && !backend.fatal);
+        if (defer) {
+            errno = 0;
+            assert(fcntl(pipeFds[0], F_GETFD) == -1 && errno == EBADF);
+            close(pipeFds[1]);
+        }
+    }
+    std::puts("PASS hidden native bridge wait deferral, secondary/rewind gates and fd ownership");
+}
+
 void optionalSpareImportContracts() {
     for (unsigned bits = 0; bits < 256; ++bits) {
         auto& backend = VulkanBackend::getInstance();
@@ -543,6 +595,7 @@ void optionalSpareImportContracts() {
 
 int main() {
     optionalSpareImportContracts();
+    hiddenBridgeIngressContracts();
     dualSlotIngressContracts();
     writeFenceHandoffContracts();
     bridgeImportContracts();
