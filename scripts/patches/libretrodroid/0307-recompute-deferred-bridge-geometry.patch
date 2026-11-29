@@ -1,0 +1,35 @@
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -485,16 +485,24 @@
+ }
+ 
+ bool LibretroDroid::ensurePublishedVulkanBridge() {
+     auto& backend = VulkanBackend::getInstance();
+-    if (!video || !backend.waitForPublishedBridge() || !backend.getFrameBuffer()) return false;
+-    if (video->hasPublishedExternalFrame()) return true;
+-    video->bindMainContext();
+-    if (!video->attachExternalFrame(backend.getFrameBuffer(), backend.getFrameBufferWidth(),
+-            backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
+-        backend.rejectBridgeImport();
+-        return false;
++    const bool restoringDeferredSource = backend.primaryBridgeDeferred();
++    if (!video || !backend.waitForPublishedBridge() || !backend.getFrameBuffer()) return false;
++    if (video->hasPublishedExternalFrame()) return true;
++    video->bindMainContext();
++    if (!video->attachExternalFrame(backend.getFrameBuffer(), backend.getFrameBufferWidth(),
++            backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
++        backend.rejectBridgeImport();
++        return false;
++    }
++    if (restoringDeferredSource) {
++        // The retained frame may have changed dimensions while no EGL image
++        // existed. Recompute the crop against the newly materialized extent
++        // before any draw, pause preview or capture samples this texture.
++        video->onNewFrame(RETRO_HW_FRAME_BUFFER_VALID,
++            backend.getFrameBufferWidth(), backend.getFrameBufferHeight(), 0);
+     }
+     return true;
+ }
+ 
+ void LibretroDroid::attachVulkanFrame(unsigned int width, unsigned int height) {

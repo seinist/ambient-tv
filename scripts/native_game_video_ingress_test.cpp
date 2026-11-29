@@ -56,6 +56,7 @@ struct VulkanBackend {
     }
     bool primaryDeferred = false, primaryReleaseEligible = false, directWithoutBridge = false;
     unsigned primaryDrops = 0, materializations = 0;
+    unsigned retainedWidth = 0, retainedHeight = 0;
     bool primaryBridgeDeferred() const { return primaryDeferred; }
     bool canReleasePrimaryBridge() const { return primaryReleaseEligible && !primaryDeferred && !fatal; }
     bool releasePrimaryBridgeForNative() {
@@ -73,6 +74,7 @@ struct VulkanBackend {
         if (fatal) return false;
         if (primaryDeferred) {
             primaryDeferred = false;
+            width = retainedWidth; height = retainedHeight;
             ++materializations;
             ++allocations;
         }
@@ -153,9 +155,10 @@ struct VulkanBackend {
         return !fatal;
     }
     bool canExportBridgeWriteFence() const { return writeFenceSupported; }
-    bool presentFrame(unsigned, unsigned, float aspect, bool compatible, int* writeFd = nullptr, bool = false) {
+    bool presentFrame(unsigned frameWidth, unsigned frameHeight, float aspect, bool compatible, int* writeFd = nullptr, bool = false) {
         assert(!fatal && aspect == 4.0F / 3.0F && compatible);
         ++submissions;
+        if (bridgeAccepted) { retainedWidth = frameWidth; retainedHeight = frameHeight; }
         frameConfirmed = false;
         eglWaitQueued = false;
         deferredWrite = false;
@@ -345,10 +348,18 @@ void demandPrimaryBridgeContracts() {
     for (unsigned i = 0; i < 10; ++i)
         host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
     assert(backend.submissions == 11 && backend.allocations == 0 && backend.materializations == 0);
+    // Change the core geometry without a bridge, then request the last
+    // picture without another core callback (paused capture/GLES fallback).
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 128, 112, 512);
+    assert(backend.primaryDeferred && !video.externalPublished);
     backend.primaryReleaseEligible = false;
-    host.secondaryOutput.enabled = true;
-    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    const auto beforeRestore = video.frameCalls;
+    assert(host.ensurePublishedVulkanBridge());
     assert(!backend.primaryDeferred && video.externalPublished);
+    assert(backend.materializations == 1 && backend.allocations == 1 && video.imports == 1);
+    assert(video.frameCalls == beforeRestore + 1 && video.width == 128 && video.height == 112);
+    host.secondaryOutput.enabled = true;
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 128, 112, 512);
     assert(backend.materializations == 1 && backend.allocations == 1 && video.imports == 1);
     std::puts("PASS primary bridge retired, absent through native frames, materialized for GLES");
 }
