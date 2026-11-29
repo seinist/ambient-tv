@@ -438,7 +438,7 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +            return libretrodroid::SoftwareFramebufferScope::provide(data);
 +
          case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
-             LOGD("Called SET_INPUT_DESCRIPTORS");
+             return inputDescriptors.replace(static_cast<const retro_input_descriptor*>(data));
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
