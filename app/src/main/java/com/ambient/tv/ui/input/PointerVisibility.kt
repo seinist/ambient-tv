@@ -20,7 +20,7 @@ internal object PointerVisibility {
     // In-process events only; keeps companion hover delivery from waking a second native cursor.
     const val COMPANION_DEVICE_ID = -20_026
 
-    private val idle = PointerIdleState()
+    private var idle = PointerIdleState()
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val foregroundOwners = mutableSetOf<Any>()
     private val nativeListeners = mutableSetOf<(Boolean) -> Unit>()
@@ -51,6 +51,31 @@ internal object PointerVisibility {
     fun start(owner: Any, timeoutSeconds: Int) {
         foregroundOwners.add(owner)
         configure(timeoutSeconds)
+    }
+
+    /**
+     * Robolectric runs many test classes in one process. A foreground owner left registered by
+     * another test (an activity that never stopped, say) would otherwise carry its timeout,
+     * positions, deduplication key and companion ownership into the next test.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun resetForTests() {
+        cancelExpiry()
+        foregroundOwners.clear()
+        nativeListeners.clear()
+        idle = PointerIdleState()
+        companionOwnsPointer = false
+        publishedVisible = false
+        lastEventTime = Long.MIN_VALUE
+        lastDevice = 0
+        lastAction = -1
+        lastButtons = 0
+        lastX = Float.NaN
+        lastY = Float.NaN
+        lastScrollX = 0f
+        lastScrollY = 0f
+        hideNativePointer = true
+        companionVisible = false
     }
 
     fun stop(owner: Any) {

@@ -31,6 +31,7 @@ class PointerVisibilityTest {
     private val mouseDeviceId = deviceIds.incrementAndGet()
 
     @Before fun setUp() {
+        PointerVisibility.resetForTests()
         PointerVisibility.start(owner, 2)
     }
 
@@ -38,6 +39,7 @@ class PointerVisibilityTest {
         subscriptions.forEach { it() }
         PointerVisibility.configure(2)
         owners.asReversed().forEach(PointerVisibility::stop)
+        PointerVisibility.resetForTests()
     }
 
     @Test fun onlyRealMouseActivityWakesThePointerIncludingFingerToolTrackpads() {
