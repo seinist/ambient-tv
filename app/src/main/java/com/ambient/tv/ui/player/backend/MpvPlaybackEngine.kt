@@ -151,8 +151,10 @@ internal class MpvPlaybackEngine(
     private var observedAudioCodecApplied = false
     val bitstreamPermitted: Boolean get() = audioSession.bitstreamPermitted
     private val displayHdrStandards = com.ambient.tv.ui.player.HdrSupport.displayStandards(context)
+    // Software DV cannot drive a vendor DV surface; output a deliberately tone-mapped picture.
+    private val softwareDvToneMapping = decoderMode == "software" && declaredHdr == HdrStandard.DOLBY_VISION
     private fun needsHdrToSdr(source: HdrStandard?): Boolean = source != null &&
-        !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards)
+        (softwareDvToneMapping || !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards))
     private var acceleration = initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions,
         nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
