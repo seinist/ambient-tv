@@ -67,4 +67,5 @@
     <string name="performance_game_bridge_copies">Vulkan bridge: %1$d copies</string>
     <string name="performance_game_software_shared">Software: shared GPU buffer</string>
     <string name="performance_game_software_upload">Software: texture upload</string>
+    <string name="performance_game_native_source">Native output: direct core image</string>
 </resources>
