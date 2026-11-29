@@ -643,6 +643,7 @@ class MpvPlaybackController(
     fun decoderFrameDropCount(): Long? = read("decoderFrameDropCount", null, 750L) { decoderFrameDropCount() }
     fun displayFps(): Double? = read("displayFps", null, 750L) { displayFps() }
     fun pixelFormat(): String? = read("pixelFormat", null, 750L) { pixelFormat() }
+    fun hardwarePixelFormat(): String? = read("hardwarePixelFormat", null, 750L) { hardwarePixelFormat() }
     fun outputPixelFormat(): String? = read("outputPixelFormat", null, 750L) { outputPixelFormat() }
     fun activeVideoFilters(): String? = read("activeVideoFilters", null, 750L) { activeVideoFilters() }
     fun activeDeinterlace(): String? = read("activeDeinterlace", null, 750L) { activeDeinterlace() }
