@@ -3,12 +3,16 @@ on:
   pull_request:
     paths:
       - 'native/ambientmpv/**'
-      - 'native/ambientsvp/adapters/svp_mpv*'
+      - 'native/ambientsvp/**'
+      - 'native/vlc-aar/experimental/hdr10plus*'
+      - 'native/vlc-aar/experimental/dovi_rpu_au.h'
       - 'scripts/build_mpv*.sh'
+      - 'scripts/build_svp_android.sh'
       - 'scripts/prepare_mpv*.py'
       - 'scripts/prepare_mpv*.sh'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_sources.sh'
+      - 'gradle/external-versions.properties'
       - '.github/workflows/mpv-native-distribution.yml'
   workflow_dispatch:
 permissions:
@@ -17,40 +21,84 @@ concurrency:
   group: mpv-linked-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  linked-arm64:
+  linked:
+    name: Linked Android runtime (${{ matrix.abi }})
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include:
+          - arch: arm64
+            abi: arm64-v8a
+            machine: AArch64
+          - arch: armv7l
+            abi: armeabi-v7a
+            machine: ARM
+          - arch: x86
+            abi: x86
+            machine: Intel 80386
+          - arch: x86_64
+            abi: x86_64
+            machine: Advanced Micro Devices X86-64
     env:
-      MPV_ANDROID_ABIS: arm64
-      MPV_VULKAN_ABIS: arm64
+      MPV_ANDROID_ABIS: ${{ matrix.arch }}
+      MPV_VULKAN_ABIS: ${{ matrix.arch }}
+      SVP_ABIS: ${{ matrix.abi }}
+      ELF_MACHINE: ${{ matrix.machine }}
+      NDK_VERSION: '30.0.16248370'
       MPV_SKIP_HOST_DEPS: '1'
       NATIVE_JOBS: '4'
+      CARGO_BUILD_JOBS: '4'
     steps:
       - uses: actions/checkout@v5
       - name: Install native build dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends autoconf automake libtool pkg-config ninja-build unzip wget meson gperf nasm default-jdk cmake glslc jq python3-pip
+      - name: Install pinned Android NDK and Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          cargo install cargo-ndk --locked
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
+          "$sdkmanager" --channel=3 "ndk;$NDK_VERSION"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK_VERSION" >> "$GITHUB_ENV"
       - name: Build and link the actual Android MPV Vulkan runtime
         run: bash scripts/build_mpv_android.sh
+      - name: Build matching native AHB importer and SVP engine
+        run: bash scripts/build_svp_android.sh
       - name: Verify native distribution symbols and ABI
         run: |
           set -euo pipefail
-          dir=app/src/main/jniLibs/arm64-v8a
-          for lib in libmpv.so libambientmpv.so libavcodec.so libavfilter.so; do
+          dir="app/src/main/jniLibs/$SVP_ABIS"
+          for lib in libmpv.so libambientmpv.so libambientsvp.so libavcodec.so libavfilter.so; do
             test -s "$dir/$lib"
-            readelf -h "$dir/$lib" | grep -q AArch64
+            readelf -h "$dir/$lib" | grep -F "$ELF_MACHINE" > /dev/null
           done
-          readelf --dyn-syms --wide "$dir/libmpv.so" | grep -F ambient_mpv_dovi_resident > /tmp/ambient-dovi-symbols.txt
-          readelf --dyn-syms --wide "$dir/libavfilter.so" | grep -F avfilter_get_by_name > /tmp/ambient-filter-symbols.txt
-          cat /tmp/ambient-dovi-symbols.txt /tmp/ambient-filter-symbols.txt
+          readelf --dyn-syms --wide "$dir/libmpv.so" > /tmp/ambient-mpv-symbols.txt
+          readelf --dyn-syms --wide "$dir/libambientsvp.so" > /tmp/ambient-svp-symbols.txt
+          readelf --dyn-syms --wide "$dir/libavfilter.so" > /tmp/ambient-filter-symbols.txt
+          for marker in ambient_mpv_dovi_resident ambient_mpv_planes_resident; do
+            grep -F "$marker" /tmp/ambient-mpv-symbols.txt
+          done
+          for symbol in ambient_svp_ahb_submit_planes ambient_svp_mediacodec_reader_create_format; do
+            grep -F "$symbol" /tmp/ambient-svp-symbols.txt
+          done
+          grep -F avfilter_get_by_name /tmp/ambient-filter-symbols.txt
+          cd "$dir"
+          sha256sum libmpv.so libambientmpv.so libambientsvp.so libav*.so libsw*.so > frame-transport.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: mpv-linked-arm64-${{ github.sha }}
+          name: mpv-linked-${{ matrix.abi }}-${{ github.sha }}
           path: |
-            app/src/main/jniLibs/arm64-v8a/libmpv.so
-            app/src/main/jniLibs/arm64-v8a/libambientmpv.so
-            app/src/main/jniLibs/arm64-v8a/libav*.so
-            app/src/main/jniLibs/arm64-v8a/libsw*.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libmpv.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libambientmpv.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libambientsvp.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libav*.so
+            app/src/main/jniLibs/${{ matrix.abi }}/libsw*.so
+            app/src/main/jniLibs/${{ matrix.abi }}/frame-transport.sha256
           if-no-files-found: error
           retention-days: 7
