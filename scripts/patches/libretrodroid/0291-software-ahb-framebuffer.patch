@@ -2,11 +2,11 @@ diff --git a/src/main/cpp/softwareframebufferscope.h b/src/main/cpp/softwarefram
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/softwareframebufferscope.h
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,45 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <atomic>
-+#include <libretro.h>
++#include "libretro/libretro-common/include/libretro.h"
 +
 +namespace libretrodroid {
 +// No global Video pointer: a framebuffer lease is legal only on the emulation
@@ -40,6 +40,7 @@ new file mode 100644
 +    }
 +    // 0 unknown, 1 shared AHB source, 2 regular software upload.
 +    inline static std::atomic<unsigned> status {0};
++    inline static std::atomic<bool> enabled {false}; // device validation gate; explicit preference only
 +private:
 +    void* owner_ = nullptr;
 +    Request request_ = nullptr;
@@ -439,23 +440,13 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +    // This scope owns no GL object. Video's renderer keeps the last published
 +    // source and retires only the current CPU mapping when retro_run returns.
 +    SoftwareFramebufferScope softwareScope(
-+        backend.prefersDirectBridge() ? video.get() : nullptr,
++        SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed) ? video.get() : nullptr,
 +        [](void* owner, retro_framebuffer* frame) {
 +            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame);
 +        },
 +        [](void* owner) noexcept { static_cast<Video*>(owner)->finishSoftwareFramebuffer(); });
 +#endif
      core->retro_run();
-diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
---- a/src/main/cpp/vulkan/vulkanbackend.h
-+++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -100,3 +100,6 @@
-         preferDirectBridge.store(enabled, std::memory_order_relaxed);
-     }
-+    bool prefersDirectBridge() const noexcept {
-+        return preferDirectBridge.load(std::memory_order_relaxed);
-+    }
-     // Actual VkFormat of the latest libretro Vulkan core image; not its EOTF.
 diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
 --- a/src/main/cpp/libretrodroidjni.cpp
 +++ b/src/main/cpp/libretrodroidjni.cpp
@@ -463,7 +454,7 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
  #include "libretrodroid.h"
 +#include "softwareframebufferscope.h"
  #include "log.h"
-@@ -805,3 +805,15 @@
+@@ -805,3 +805,21 @@
      VulkanBackend::getInstance().setPreferDirectBridge(enabled == JNI_TRUE);
  }
 +
@@ -478,12 +469,19 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +) {
 +    libretrodroid::SoftwareFramebufferScope::status.store(0, std::memory_order_release);
 +}
++
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setSoftwareFramebufferEnabled(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    libretrodroid::SoftwareFramebufferScope::enabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
++}
  
 diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 --- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-@@ -135,2 +135,4 @@
+@@ -135,2 +135,5 @@
      public static native void setPreferDirectBridge(boolean enabled);
 +    public static native int getSoftwareFramebufferStatus();
 +    public static native void resetSoftwareFramebufferStatus();
++    public static native void setSoftwareFramebufferEnabled(boolean enabled);
      /** Most recent core VkImage format; numeric Vulkan enum, NOT proof of PQ/HLG. */
