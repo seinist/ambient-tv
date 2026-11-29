@@ -525,10 +525,63 @@ def prepare_swan_cmake(root):
     path.write_text(source)
 
 
+def prepare_ppsspp_direct_vulkan_source(root):
+    path = root / "libretro/LibretroVulkanPresentation.cpp"
+    source = path.read_text()
+    include = '#include "Common/GPU/Vulkan/VulkanContext.h"\n'
+    contract = """
+// Private Ambient TV v1 frame descriptor. Other libretro frontends simply
+// ignore the command; standard set_image remains the only required callback.
+namespace Libretro { extern retro_environment_t environ_cb; }
+namespace {
+struct AmbientVulkanFrameSource {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    VkFormat backingFormat;
+    uint32_t width, height;
+    VkImageUsageFlags usage;
+    uint32_t mipLevels, arrayLayers;
+    VkSampleCountFlagBits samples;
+};
+}
+"""
+    anchor = '\\tvulkan_->set_image(vulkan_->handle, &images_[imageIndex].retroImage, 0, nullptr, vulkan_->queue_index);'.replace('\\t', '\t')
+    # Only the pinned allocation recipe may attest these properties.
+    required = (
+        "info.format = format_;",
+        "info.extent = { extent_.width, extent_.height, 1 };",
+        "info.mipLevels = 1;",
+        "info.arrayLayers = 1;",
+        "info.samples = VK_SAMPLE_COUNT_1_BIT;",
+        "info.tiling = VK_IMAGE_TILING_OPTIMAL;",
+        "info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;",
+        "img.retroImage.create_info.format = format_;",
+    )
+    if any(source.count(marker) != 1 for marker in required):
+        raise ValueError("PPSSPP exact Vulkan source allocation contract changed")
+    publish = """
+    if (Libretro::environ_cb) {
+        const auto &image = images_[imageIndex].retroImage;
+        AmbientVulkanFrameSource proof {
+            1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameSource)),
+            image.create_info.image, image.image_view, format_,
+            extent_.width, extent_.height,
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+            1u, 1u, VK_SAMPLE_COUNT_1_BIT
+        };
+        (void)Libretro::environ_cb(0x24154u, &proof);
+    }"""
+    source = replace_once(source, include, include + contract, "PPSSPP Vulkan source declaration")
+    path.write_text(replace_once(source, anchor, anchor + publish, "PPSSPP per-frame source proof"))
+
+
 def prepare_cmake(root, core, profile):
     if core == "citra2018":
         prepare_citra_cmake(root)
     if core == "ppsspp":
+        prepare_ppsspp_direct_vulkan_source(root)
         path = root / "Common/Input/InputState.cpp"
         source = path.read_text()
         marker = "#include <cstdio>\n"
