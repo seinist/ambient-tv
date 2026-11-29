@@ -1673,6 +1673,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 onLoad = loadState, onDelete = { model.deleteState(game, it) },
                 onRename = renameGameState, onClose = { gamePanels.closeStates() },
                 onDialogVisibilityChanged = { stateDialogOpen = it },
+                loadBlockedReason = availability::loadBlockedReason,
             )
 
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
