@@ -117,6 +117,7 @@ internal fun initialMpvAccelerationPlan(
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
                     planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current,
                     hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
+                    hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current)
         }
@@ -646,7 +647,11 @@ internal class MpvPlaybackEngine(
         // Only a direct display surface may engage native Dolby Vision, decided per display like
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
-        listOf(decoderOptions, if (acceleration.residentDovi) "dolbyvision=0,ambient_raw_dovi=1" else "")
+        listOf(decoderOptions, when {
+            acceleration.residentDovi -> "dolbyvision=0,ambient_raw_dovi=1"
+            acceleration.residentHdr10Plus -> "dolbyvision=0,ambient_raw_hdrplus=1"
+            else -> ""
+        })
             .filter { it.isNotBlank() }.joinToString(",").takeIf { it.isNotEmpty() }?.let { setOption("vd-lavc-o", it) }
         if (gpuQualityMode && needsHdrToSdr(declaredHdr)) {
             // Describe the actual SDR output; never send PQ/BT.2020 code values to it.
@@ -3145,7 +3150,7 @@ internal class MpvPlaybackEngine(
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
         val wasResidentInterop = acceleration.residentInterop
-        val wasResidentDovi = acceleration.residentDovi
+        val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
         acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
@@ -3157,7 +3162,7 @@ internal class MpvPlaybackEngine(
         fallbackTrackSelection = captureOutputRestartState()
         setProperty("vo", "null")
         if (wasResidentInterop) trySetProperty("gpu-hwdec-interop", "auto")
-        if (wasResidentDovi) trySetProperty("vd-lavc-o", "dolbyvision=0,ambient_raw_dovi=0")
+        if (wasResidentDynamicHdr) trySetProperty("vd-lavc-o", "dolbyvision=0,ambient_raw_dovi=0,ambient_raw_hdrplus=0")
         setProperty("hwdec", acceleration.hwdec)
         setProperty("vo", configuredVo)
         fileReady = false
