@@ -518,7 +518,38 @@ int main(void)
         assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=readback,.ptr=pixels)));
         for(int i=0;i<width*height*4;i++)if(i%4!=3)
             assert(isfinite(pixels[i]) && fabsf(pixels[i]-expected_pixels[i])<0.003f);
-        pl_gpu_finish(gpu);pl_tex_destroy(gpu,&yt);pl_tex_destroy(gpu,&ct);pl_tex_destroy(gpu,&rgb);
+        // 10-bit planar FFmpeg Vulkan output (low bits), using identical
+        // codewords and chroma positions. Verify the actual rendered pixels.
+        uint16_t *up=calloc(width*height/4,sizeof(*up)),*vp=calloc(width*height/4,sizeof(*vp));
+        assert(up && vp);
+        for(int i=0;i<width*height;i++)yplane[i]>>=6;
+        for(int i=0;i<width*height/4;i++){up[i]=uvplane[2*i]>>6;vp[i]=uvplane[2*i+1]>>6;}
+        pl_tex y3=pl_tex_create(gpu,pl_tex_params(.w=width,.h=height,.format=yf,.sampleable=true,.initial_data=yplane));
+        pl_tex u3=pl_tex_create(gpu,pl_tex_params(.w=width/2,.h=height/2,.format=yf,.sampleable=true,.initial_data=up));
+        pl_tex v3=pl_tex_create(gpu,pl_tex_params(.w=width/2,.h=height/2,.format=yf,.sampleable=true,.initial_data=vp));
+        assert(y3 && u3 && v3);
+        struct pl_frame separate={.num_planes=3,.color=pl_color_space_hdr10,.crop={0,0,width,height},
+            .repr={.sys=PL_COLOR_SYSTEM_BT_2020_NC,.levels=limited?PL_COLOR_LEVELS_LIMITED:PL_COLOR_LEVELS_FULL,
+                .bits={.sample_depth=16,.color_depth=10,.bit_shift=0}},
+            .planes={{.texture=y3,.components=1,.component_mapping={0,-1,-1,-1},.flipped=flipped},
+                {.texture=u3,.components=1,.component_mapping={1,-1,-1,-1},.shift_x=shift_x,.shift_y=shift_y,.flipped=flipped},
+                {.texture=v3,.components=1,.component_mapping={2,-1,-1,-1},.shift_x=shift_x,.shift_y=shift_y,.flipped=flipped}}};
+        separate.color.hdr.max_luma=1000.f;
+        invalid=separate;invalid.planes[2].shift_x=shift_x==0.f?-.5f:0.f;
+        assert(!ambient_hdrplus_spatial_render(gpu,log,&state,&invalid,&target,&m));
+        assert(invalid.num_planes==3 && invalid.planes[0].texture==y3);
+        assert(ambient_hdrplus_spatial_render(gpu,log,&state,&separate,&target,&m));
+        assert(separate.num_planes==1 && separate.repr.sys==PL_COLOR_SYSTEM_RGB);
+        sh=pl_dispatch_begin(state.dispatch);
+        pl_shader_sample_direct(sh,pl_sample_src(.tex=state.output));
+        assert(pl_dispatch_finish(state.dispatch,pl_dispatch_params(.shader=&sh,.target=readback)));
+        assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=readback,.ptr=pixels)));
+        for(int i=0;i<width*height*4;i++)if(i%4!=3)
+            assert(isfinite(pixels[i]) && fabsf(pixels[i]-expected_pixels[i])<0.003f);
+        pl_gpu_finish(gpu);
+        pl_tex_destroy(gpu,&y3);pl_tex_destroy(gpu,&u3);pl_tex_destroy(gpu,&v3);
+        free(up);free(vp);
+        pl_tex_destroy(gpu,&yt);pl_tex_destroy(gpu,&ct);pl_tex_destroy(gpu,&rgb);
     }
     free(yplane);free(uvplane);free(expected_pixels);
     // Swapchain metadata can be source mastering values. Require independent
