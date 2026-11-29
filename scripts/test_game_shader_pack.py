@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build both public formats with an ephemeral key; never use release secrets."""
+import argparse
 import hashlib
 import json
 from pathlib import Path
@@ -8,6 +9,7 @@ import tempfile
 import zipfile
 
 from build_game_shader_pack import build
+from build_advanced_game_shader_pack import build as build_advanced
 
 ROOT = Path(__file__).resolve().parents[1] / "shader_packs"
 
@@ -31,11 +33,23 @@ def inspect(path, public, tmp, version):
                 name = "slang/" + preset["id"] + "-" + str(i) + ".slang"
                 expected.add(name)
                 assert hashlib.sha256(archive.read(name)).hexdigest() == stage["sha256"]
+            for transfer, graph in preset.get("nativeGraphs", {}).items():
+                for i, stage in enumerate(graph["passes"]):
+                    name = f"graph/{preset['id']}-{transfer}-{i}.slang"
+                    expected.add(name)
+                    assert hashlib.sha256(archive.read(name)).hexdigest() == stage["sha256"]
+                for i, texture in enumerate(graph["textures"]):
+                    name = f"graph/{preset['id']}-{transfer}-lut{i}.png"
+                    expected.add(name)
+                    assert hashlib.sha256(archive.read(name)).hexdigest() == texture["sha256"]
         assert set(archive.namelist()) == expected
         assert len(archive.namelist()) == len(expected)
         return {p["id"]: p for p in manifest["presets"]}
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--upstream', type=Path)
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         private = tmp / "key.pem"
@@ -57,6 +71,15 @@ def main():
         expected_native = {p["id"] for p in json.loads((ROOT / "upscalers/catalog.json").read_text())["presets"] if p.get("nativePasses")}
         assert {k for k, v in v3.items() if v.get("nativePasses")} == expected_native
         print(f"Verified all three formats; {len(expected)} optional GLES and {len(expected_native)} native Slang upscalers.")
+        if args.upstream:
+            build_advanced(tmp / "v3.zip", args.upstream, tmp / "v4.zip", private)
+            v4 = inspect(tmp / "v4.zip", public, tmp, 4)
+            assert all(v4[key] == value for key, value in v3.items())
+            for ident in ("vectorscale", "fsr1", "nis", "artcnn-c4f16", "cunny-nvl-veryfast", "nnedi3-nns16-luma"):
+                assert v4[ident]["nativeGraphs"]["sdr"]["passes"]
+            for ident in ("native-scalefx", "native-sabr", "native-xbrz-freescale"):
+                assert set(v4[ident]["nativeGraphs"]) == {"sdr", "pq", "hlg", "scrgb"}
+            print(f"V4 verified: {len(v4)-len(v3)} additional native presets")
 
 if __name__ == "__main__":
     main()

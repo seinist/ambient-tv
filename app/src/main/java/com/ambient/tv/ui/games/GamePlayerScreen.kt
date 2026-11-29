@@ -399,9 +399,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             (!GameRetroShaders.isCustom(shader) || kotlin.math.abs(shaderIntensity - 1f) < 0.0001f) &&
             GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer)
     }
+    val packTransfer = when (nativeTransfer) {
+        GameVulkanTransferMode.SDR -> "sdr"
+        GameVulkanTransferMode.PQ_BT2020 -> "pq"
+        GameVulkanTransferMode.HLG_BT2020 -> "hlg"
+        GameVulkanTransferMode.SCRGB_LINEAR -> "scrgb"
+    }
     val nativePackRequest = selectedPack?.takeIf {
         BuildConfig.LIBRASHADER_NATIVE && session.vulkan && effect == null &&
-            nativeTransfer == GameVulkanTransferMode.SDR && selectedPackConfig != null &&
+            selectedPackConfig != null &&
             selectedPackDigest != null && !selectedPackPending
     }
     var nativeSlangPreparation by remember(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackDigest) {
@@ -410,7 +416,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackDigest) {
         if (nativeSlangRequest == null && nativePackRequest == null) return@LaunchedEffect
         val prepared = withContext(Dispatchers.IO) {
-            if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest, checkNotNull(selectedPackDigest))
+            if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest, checkNotNull(selectedPackDigest), packTransfer)
             else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer)
         }
         nativeSlangPreparation = true to prepared
@@ -2138,11 +2144,18 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     }
                                 },
                             )
+                            val activeExternal = installedShaders.firstOrNull { it.selection == selectedPack }
+                            if (activeExternal?.nativeOnly == true && !nativeSdrStatus.shaderPresenting) {
+                                GamePanelText(stringResource(R.string.game_shader_native_fallback))
+                            }
                             GamePictureFilterSelector(
                                 system = system,
                                 shader = shader,
                                 selectedPack = selectedPack,
-                                installedPresets = installedShaders,
+                                installedPresets = installedShaders.filter {
+                                    !it.nativeOnly || (BuildConfig.LIBRASHADER_NATIVE && session.vulkan &&
+                                        packTransfer in it.nativeTransfers) || it.selection == selectedPack
+                                },
                                 onShaderSelected = { choice ->
                                     pendingPackChoice = null
                                     GameSettings.update {

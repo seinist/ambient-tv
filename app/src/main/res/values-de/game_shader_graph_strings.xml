@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Dieser Filter benötigt die native Vulkan-Ausgabe. Solange sie nicht aktiv ist, wird das Originalbild angezeigt.</string>
+</resources>
