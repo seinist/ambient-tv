@@ -44,6 +44,16 @@ class DeviceValidationTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "counter reset"):
             validation.compare(before, after)
 
+    def test_expected_input_path_rejects_fallback_and_unknown(self):
+        before, after = sample(10**9, 60), sample(61 * 10**9, 3660)
+        with self.assertRaisesRegex(ValueError, "Expected active input path"):
+            validation.compare(before, after, expected_input_path="linear_block")
+        before["compressed_input_path"] = after["compressed_input_path"] = "linear_block"
+        self.assertEqual(validation.compare(before, after, expected_input_path="linear_block")["compressed_input"]["path"], "linear_block")
+        after["compressed_input_path"] = "codec_input_buffer"
+        with self.assertRaisesRegex(ValueError, "Expected active input path"):
+            validation.compare(before, after, expected_input_path="linear_block")
+
     def test_unknown_color_metadata_is_not_a_pass_or_a_mismatch(self):
         before, after = sample(10**9, 60), sample(61 * 10**9, 3660)
         after["decoder_hdr_evidence"] = "unknown"

@@ -64,7 +64,7 @@ def interval_histogram(before, after, field):
     return {"samples": total, "p95_upper_bound_ms": p95}
 
 
-def compare(before, after, expected_hdr=None, minimum_seconds=60):
+def compare(before, after, expected_hdr=None, minimum_seconds=60, expected_input_path=None):
     if not math.isfinite(minimum_seconds) or minimum_seconds <= 0:
         raise ValueError("Minimum interval must be positive")
     session = integer(before, "session_generation")
@@ -97,6 +97,8 @@ def compare(before, after, expected_hdr=None, minimum_seconds=60):
     copy_fields = ("native_direct_pictures", "native_array_fallback_pictures", "legacy_array_pictures")
     input_path = before.get("compressed_input_path")
     block_capability = before.get("linear_block_copy_free_compatible")
+    if expected_input_path and any(snapshot.get("compressed_input_path") != expected_input_path for snapshot in (before, after)):
+        raise ValueError(f"Expected active input path {expected_input_path}, not fallback or unknown")
     copy_deltas = None
     if any(field in snapshot for snapshot in (before, after) for field in copy_fields):
         if not all(field in snapshot for snapshot in (before, after) for field in copy_fields):
@@ -187,6 +189,7 @@ def main():
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
     parser.add_argument("--expected-hdr", choices=("sdr", "hdr10"))
+    parser.add_argument("--expected-input-path", choices=("codec_input_buffer", "linear_block"))
     parser.add_argument("--minimum-seconds", type=float, default=60)
     parser.add_argument("--camera-csv", type=Path)
     parser.add_argument("--camera-fps", type=float)
@@ -195,7 +198,7 @@ def main():
         parser.error("--camera-csv and --camera-fps must be supplied together")
     try:
         report = compare(parse_snapshot(args.before.read_text()), parse_snapshot(args.after.read_text()),
-                         args.expected_hdr, args.minimum_seconds)
+                         args.expected_hdr, args.minimum_seconds, args.expected_input_path)
         if args.camera_csv:
             report["input_to_photon"] = camera_latency(args.camera_csv.read_text(), args.camera_fps)
         print(json.dumps(report, indent=2, allow_nan=False))

@@ -11,6 +11,14 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** The renderer can reference this contract even on Android versions below API 30. */
+internal interface MoonlightBlockInput {
+    fun configure(format: MediaFormat, surface: Surface)
+    fun startOutput()
+    fun queue(length: Int, timestamp: Long, flags: Int, timeoutUs: Long, fill: (ByteBuffer) -> Boolean): Boolean
+    fun close(): Boolean
+}
+
 /**
  * One callback owner per decoder generation. Only input indices cross threads;
  * the native picture view is filled synchronously before the JNI callback returns.
@@ -24,7 +32,7 @@ internal class MoonlightLinearBlockInput(
     private val onFormat: (MediaFormat) -> Unit,
     private val onReleased: (Long) -> Unit,
     private val onFailure: () -> Unit,
-) {
+) : MoonlightBlockInput {
     private val names = arrayOf(codecName)
     private val indices = ArrayBlockingQueue<Int>(64)
     private val thread = HandlerThread("moonlight-linear-block").apply { start() }
@@ -45,7 +53,7 @@ internal class MoonlightLinearBlockInput(
         if (!closing.get() && failed.get() && active.get() && notified.compareAndSet(false, true)) onFailure()
     }
 
-    fun configure(format: MediaFormat, surface: Surface) {
+    override fun configure(format: MediaFormat, surface: Surface) {
         // Probe allocation/mapping as well as advertised codec compatibility.
         val probe = MediaCodec.LinearBlock.obtain(4096, names)
         try {
@@ -79,14 +87,14 @@ internal class MoonlightLinearBlockInput(
         decoder.configure(format, surface, null, MediaCodec.CONFIGURE_FLAG_USE_BLOCK_MODEL)
     }
 
-    fun startOutput() {
+    override fun startOutput() {
         active.set(true)
         // Serialize the initial cached format with subsequent format callbacks.
         if (!handler.post { if (!closing.get()) latestFormat.get()?.let(onFormat) }) fail()
         notifyFailure()
     }
 
-    fun queue(length: Int, timestamp: Long, flags: Int, timeoutUs: Long,
+    override fun queue(length: Int, timestamp: Long, flags: Int, timeoutUs: Long,
               fill: (ByteBuffer) -> Boolean): Boolean {
         if (closing.get() || failed.get() || !active.get() || length <= 0) return false
         var index: Int? = null
@@ -122,7 +130,7 @@ internal class MoonlightLinearBlockInput(
     }
 
     /** Must succeed before the owner can stop or release MediaCodec. */
-    fun close(): Boolean {
+    override fun close(): Boolean {
         closing.set(true)
         active.set(false)
         thread.quitSafely()

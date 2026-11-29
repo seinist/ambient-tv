@@ -347,3 +347,10 @@ or a merged META-INF notice is not proof of compatibility. GPL-3.0 obligations
 for the combined Moonlight APK require a complete compatible distribution and
 corresponding source; do not treat the repository CC0 file as that grant.
 No legal clearance, full distribution success or physical acceptance is claimed.
+
+Use `--expected-input-path linear_block` when analyzing experimental device
+measurements and `--expected-input-path codec_input_buffer` for the control
+run. A silent fallback or unknown input path cannot pass this assertion.
+The block path submits parameter sets with the IDR in a single input block;
+the standard decoder retains the separate codec-config submission. The direct
+picture slice starts after the parameter sets, avoiding accidental overwrite.

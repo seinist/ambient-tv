@@ -21,7 +21,7 @@ class MoonlightMediaCodecRenderer(
     @Volatile private var codec: MediaCodec? = null
     private var outputThread: Thread? = null
     private var outputRunning: AtomicBoolean? = null
-    private var blockInput: MoonlightLinearBlockInput? = null
+    private var blockInput: MoonlightBlockInput? = null
     private var disableLinearBlock = false
     @Volatile private var playing = false
     @Volatile private var closing = false
@@ -130,7 +130,7 @@ class MoonlightMediaCodecRenderer(
                     MediaCodecHelper.setDecoderLowLatencyOptions(format, info, attempt)
                 }
                 val decoder = runCatching { MediaCodec.createByCodecName(info.name) }.getOrNull() ?: break
-                var experimental: MoonlightLinearBlockInput? = null
+                var experimental: MoonlightBlockInput? = null
                 try {
                     // Only try the experimental block model once per candidate. If configure
                     // fails, release this codec and retry with conventional input buffers.
@@ -348,7 +348,12 @@ class MoonlightMediaCodecRenderer(
             target += data.copyOf(length)
             return@synchronized MoonBridge.DR_OK
         }
-        if (idr && lastCsdFrame != frameNumber) {
+        // In the block model keep in-band parameter sets and the key picture in
+        // one access unit. Avoid a separate codec-config block on vendor codecs
+        // that expect configuration in-band. The synchronous path is unchanged.
+        val inBandCsd = if (idr && lastCsdFrame != frameNumber && blockInput != null)
+            vps + sps + pps else emptyList()
+        if (idr && lastCsdFrame != frameNumber && blockInput == null) {
             val buffers = vps + sps + pps
             if (buffers.isNotEmpty() && !queueInput(buffers.sumOf { it.size }, 0L,
                     MediaCodec.BUFFER_FLAG_CODEC_CONFIG) { buffer -> buffers.forEach { buffer.put(it) }; true })
@@ -365,11 +370,23 @@ class MoonlightMediaCodecRenderer(
         val timestamp = max(ptsUs + 1, System.nanoTime() / 1000L)
         ptsUs = timestamp
         val flags = if (idr) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-        if (queueInput(length, timestamp, flags) { buffer ->
-                if (data == null) copyPicture(buffer, length)
-                else { buffer.put(data, 0, length); legacyArrayPictures.incrementAndGet(); true }
-            }) MoonBridge.DR_OK
-        else { dropped.incrementAndGet(); MoonBridge.DR_NEED_IDR }
+        val prefixLength = inBandCsd.sumOf { it.size }
+        // A sliced direct ByteBuffer has its native base at the picture offset;
+        // passing the original buffer after put() would overwrite parameter sets.
+        if (queueInput(length + prefixLength, timestamp, flags) { buffer ->
+                val picture = if (prefixLength == 0) buffer else {
+                    inBandCsd.forEach { buffer.put(it) }
+                    buffer.slice()
+                }
+                if (data == null) copyPicture(picture, length)
+                else { picture.put(data, 0, length); legacyArrayPictures.incrementAndGet(); true }
+            }) {
+            if (idr && lastCsdFrame != frameNumber && blockInput != null) {
+                lastCsdFrame = frameNumber
+                vps.clear(); sps.clear(); pps.clear()
+            }
+            MoonBridge.DR_OK
+        } else { dropped.incrementAndGet(); MoonBridge.DR_NEED_IDR }
     }
 
     private fun queueInput(length: Int, timestamp: Long, flags: Int,
@@ -474,7 +491,7 @@ class MoonlightMediaCodecRenderer(
         signal, negotiatedHdr10, transition, color.generation,
         assemblyLatency.snapshot(), releaseLatency.snapshot(), presentationLatency.snapshot(),
         linearBlockCopyFreeCompatible = color.linearBlockCopyFreeCompatible.takeUnless { transition },
-        compressedInputPath = color.inputPath,
+        compressedInputPath = color.inputPath.takeUnless { transition } ?: "unknown",
         nativeDirectPictures = nativeDirectPictures.get(),
         nativeArrayFallbackPictures = nativeArrayFallbackPictures.get(),
         legacyArrayPictures = legacyArrayPictures.get(),
