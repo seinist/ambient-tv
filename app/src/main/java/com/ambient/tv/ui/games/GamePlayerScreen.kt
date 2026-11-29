@@ -514,6 +514,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     /** Core-reported serialized size must be nonzero and safe for this device's heap. */
     var stateAvailable by remember { mutableStateOf(false) }
     var stateBusy by remember { mutableStateOf(false) }
+    var stateLoadInProgress by remember { mutableStateOf(false) }
+    var stateRecoveryRequired by remember { mutableStateOf(false) }
+    var protectAutoState by remember { mutableStateOf(false) }
     var serializationPolicy by remember { mutableStateOf(GameSerializationPolicy()) }
     var message by remember { mutableStateOf<String?>(null) }
     var optionsVersion by remember { mutableIntStateOf(0) }
@@ -566,7 +569,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val statesRequester = remember { FocusRequester() }
     val settingsRequester = remember { FocusRequester() }
     val hardcoreRules = achievements.hardcore || (hardcoreRequested && !achievementsInitialized)
-    val rewindPermitted = core.rewind && stateAvailable && serializationPolicy.frameExact &&
+    val rewindPermitted = !stateRecoveryRequired && core.rewind && stateAvailable && serializationPolicy.frameExact &&
         settings.rewindForPlayback && !hardcoreRules && !netplay.busy
     val availability = GameOsdAvailability(
         loaded = loaded && coreReady && activityResumed && !exiting && !destroyed,
@@ -735,8 +738,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
      * GL timeouts, followed by disk/JPEG IO, during Home and TV standby transitions.
      */
     fun persist() {
-        if (!loaded || destroyed) return
-        val captureState = stateAvailable
+        if (!loaded || destroyed || stateLoadInProgress || stateRecoveryRequired) return
+        val captureState = stateAvailable && !protectAutoState
         val ticket = model.reserveCheckpoint(session, snapshot)
         runCatching {
             retroView.queueEvent {
@@ -789,7 +792,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
     val resume: () -> Unit = resume@ {
-        if (stateBusy || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
+        if (stateBusy || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         menuRewinding = false
         gamePanels.dismissForResume()
         menuOpen = false
@@ -842,6 +845,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             )
         } else {
             stateBusy = true
+            stateLoadInProgress = true
             GameInputRouting.update(session, GameInputMode.BLOCKED)
             message = context.getString(R.string.game_state_working)
             val preview = snapshot
@@ -859,26 +863,37 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         return@launch
                     }
                     val previous = withContext(Dispatchers.Default) { runCatching { retroView.serializeState() }.getOrNull() }
-                    if (previous != null) model.saveState(session, GameStateKind.UNDO, previous, preview)
-                    if (destroyed || exiting || achievements.hardcore || netplay.busy) return@launch
-                    val restored = withContext(Dispatchers.Default) {
-                        runCatching {
-                            retroView.unserializePersistedState(bytes)
-                        }.getOrDefault(false)
+                    if (previous.isNullOrEmpty()) {
+                        message = context.getString(R.string.game_message_load_failed)
+                        return@launch
                     }
-                    if (restored) { message = null; stateBusy = false; resume() }
-                    else message = context.getString(R.string.game_message_load_failed)
+                    if (!stateRecoveryRequired) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                    if (destroyed || exiting || !activityResumed || achievements.hardcore || netplay.busy) return@launch
+                    val restored = withContext(Dispatchers.Default) {
+                        restoreGameState(bytes, previous, retroView::unserializePersistedState)
+                    }
+                    when (restored) {
+                        GameStateRestoreResult.RESTORED -> {
+                            stateRecoveryRequired = false
+                            message = null; stateBusy = false; resume()
+                        }
+                        GameStateRestoreResult.REJECTED -> message = context.getString(R.string.game_message_load_failed)
+                        GameStateRestoreResult.RECOVERY_FAILED -> {
+                            stateRecoveryRequired = true
+                            message = context.getString(R.string.game_state_recovery_failed)
+                        }
+                    }
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
                     message = context.getString(R.string.game_message_load_failed)
-                } finally { stateBusy = false }
+                } finally { stateLoadInProgress = false; stateBusy = false }
             }
         }
     }
 
     val saveManualState: () -> Unit = {
-        if (!stateBusy && !destroyed && !exiting && activityResumed && latestAvailability.save) {
+        if (!stateBusy && !stateRecoveryRequired && !destroyed && !exiting && activityResumed && latestAvailability.save) {
             osd.interact()
             stateBusy = true
             GameInputRouting.update(session, GameInputMode.BLOCKED)
@@ -908,14 +923,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             var reset = false
             try {
                 val previous = withContext(Dispatchers.Default) { runCatching { retroView.serializeState() }.getOrNull() }
-                if (previous != null && !destroyed && !exiting) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                if (previous != null && !stateRecoveryRequired && !destroyed && !exiting) model.saveState(session, GameStateKind.UNDO, previous, preview)
                 if (destroyed || exiting) return@launch
                 withContext(Dispatchers.Default) {
                     retroView.reset()
                     retroView.clearRewindBuffer()
                 }
                 rewindHistory = GameRewindHistory()
-                model.clearAutoState(game)
+                stateRecoveryRequired = false
+                if (!protectAutoState) model.clearAutoState(game)
                 reset = true
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
@@ -990,7 +1006,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         retroView.queueEvent { LibretroDroid.setGameDisplayTiming(actual.refreshRate, strict) }
     }
     val running = coreReady && activityResumed && !menuOpen && panel == null &&
-        !exiting && !destroyed && !stateBusy && !netplay.synchronizing && !displayHold
+        !exiting && !destroyed && !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
     val rewindPreview = menuOpen && panel == null && !statesOpen && menuRewinding &&
         availability.rewind && activityResumed && !displayHold
     val activeRewinding = rewindPermitted && (rewindPreview ||
@@ -1167,10 +1183,39 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             if (!stateAvailable) return
             pendingAuto?.let { bytes ->
                 pendingAuto = null
-                val restored = withContext(Dispatchers.Default) {
-                    runCatching { retroView.unserializePersistedState(bytes) }.getOrDefault(false)
+                stateBusy = true
+                stateLoadInProgress = true
+                retroView.pauseEmulation()
+                try {
+                    val previous = withContext(Dispatchers.Default) {
+                        runCatching { retroView.serializeState() }.getOrNull()
+                    }
+                    if (previous.isNullOrEmpty()) {
+                        protectAutoState = true
+                        message = context.getString(R.string.game_message_load_failed)
+                    } else if (!destroyed && !exiting && activityResumed) {
+                        val restored = withContext(Dispatchers.Default) {
+                            restoreGameState(bytes, previous, retroView::unserializePersistedState)
+                        }
+                        when (restored) {
+                            GameStateRestoreResult.RESTORED -> message = context.getString(R.string.game_message_continued)
+                            GameStateRestoreResult.REJECTED -> {
+                                protectAutoState = true
+                                openMenu()
+                                message = context.getString(R.string.game_message_load_failed)
+                            }
+                            GameStateRestoreResult.RECOVERY_FAILED -> {
+                                protectAutoState = true
+                                stateRecoveryRequired = true
+                                openMenu()
+                                message = context.getString(R.string.game_state_recovery_failed)
+                            }
+                        }
+                    } else protectAutoState = true
+                } finally {
+                    stateLoadInProgress = false
+                    stateBusy = false
                 }
-                if (restored) message = context.getString(R.string.game_message_continued)
             }
         }
         retroView.getGLRetroEvents().collect { event ->
@@ -1784,7 +1829,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         leftContent = {
                             GamePlayerTransportControls(
                                 availability = availability,
-                                canResume = !stateBusy && !netplay.synchronizing,
+                                canResume = !stateBusy && !stateRecoveryRequired && !netplay.synchronizing,
                                 fastForward = fastForward, rewinding = menuRewinding, statesOpen = statesOpen,
                                 onResume = resume, onExit = exit, onSave = saveManualState,
                                 onLoad = {
