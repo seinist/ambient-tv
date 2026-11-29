@@ -226,7 +226,7 @@ static std::vector<float> pixels(const void* data, VkFormat format, unsigned cou
 static void run(Device& d, const std::string& name, VkFormat backing, VkFormat view,
                 VkFormat target, const std::vector<uint8_t>& input, bool padded = false,
                 VkComponentMapping mapping = {}, bool subresource = false, bool oldBlit = false,
-                uint32_t width = 4) {
+                uint32_t width = 4, bool allowPaddedBridge = false) {
     const uint32_t height = 1;
     const uint32_t targetWidth = padded ? 8 : width;
     const uint32_t targetHeight = padded ? 3 : height;
@@ -235,7 +235,7 @@ static void run(Device& d, const std::string& name, VkFormat backing, VkFormat v
     Image source(d, backing, view, width, height, range, mapping);
     Image destination(d, target, target, targetWidth, targetHeight);
     VulkanColorCopy::Source descriptor { view, mapping, VK_IMAGE_VIEW_TYPE_2D, range, width, height };
-    if (!d.color.prepare(descriptor, target, targetWidth, targetHeight)) {
+    if (!d.color.prepare(descriptor, target, targetWidth, targetHeight, allowPaddedBridge)) {
         VkFormatProperties sourceProperties {}, targetProperties {};
         const auto normalizedFormat = VulkanColorCopy::encodedFormat(view, mapping);
         vkGetPhysicalDeviceFormatProperties(d.physical, normalizedFormat, &sourceProperties);
@@ -251,7 +251,14 @@ static void run(Device& d, const std::string& name, VkFormat backing, VkFormat v
     const auto normalized = d.color.preparedImage(destination.image);
     require(normalized.width == width && normalized.height == height, "source dimensions must exclude AHB padding");
     require(normalized.image != VK_NULL_HANDLE, "prepared source image missing");
-    if (padded) require(d.color.usesCache() && !normalized.sharedBridge, "shrinking core must use tight cache");
+    const auto encoded = VulkanColorCopy::encodedFormat(view, mapping);
+    const bool directExpected = encoded == target && (!padded || allowPaddedBridge);
+    if (!oldBlit) {
+        require(normalized.sharedBridge == directExpected, "unexpected direct bridge selection");
+        require(d.color.usesCache() != directExpected, "unexpected normalization cache use");
+        if (directExpected)
+            require(normalized.image == destination.image, "direct bridge must use destination image");
+    }
     auto expected = pixels(input.data(), view, width);
     if (mapping.r == VK_COMPONENT_SWIZZLE_B && mapping.b == VK_COMPONENT_SWIZZLE_R) {
         for (uint32_t i = 0; i < width; ++i) std::swap(expected[4*i], expected[4*i+2]);
@@ -624,6 +631,16 @@ int main() {
         for (auto target : { VK_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R16G16B16A16_SFLOAT }) {
             run(d, "FP16", VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, target, floating);
         }
+        // GLES consumes the visible dimensions, even when the shared allocation
+        // is larger. Native callers keep the default exact-size requirement.
+        run(d, "padded direct RGBA8", VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM,
+            VK_FORMAT_R8G8B8A8_UNORM, rgba, true, explicitIdentity, true, false, 4, true);
+        run(d, "padded direct FP16", VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT,
+            VK_FORMAT_R16G16B16A16_SFLOAT, floating, true, explicitIdentity, true, false, 4, true);
+        run(d, "padded FP16 native tight fallback", VK_FORMAT_R16G16B16A16_SFLOAT,
+            VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, floating, true);
+        run(d, "padded bridge conversion fallback", VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM,
+            VK_FORMAT_R8G8B8A8_UNORM, rgba, true, {}, false, false, 4, true);
         VulkanColorCopy::Source descriptor {};
         descriptor.viewFormat = VK_FORMAT_R8G8B8A8_SRGB;
         descriptor.width = 4;
