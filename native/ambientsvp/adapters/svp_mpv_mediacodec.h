@@ -40,7 +40,7 @@ struct svp_mc_state {
     VkQueue queue;
     uint32_t family;
     unsigned width,height;
-    bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi;
+    bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -141,7 +141,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
             continue;
         }
         if(required[i]){
-            if(value!=1 || avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
+            if(value!=1 || (avctx->codec_id!=AV_CODEC_ID_HEVC && !(i==0 && avctx->codec_id==AV_CODEC_ID_AV1)))return -1;
         }else if(value && av_opt_set_int(avctx->priv_data,names[i],0,0)<0){
             return -1;
         }
@@ -168,16 +168,11 @@ static bool svp_mc_features(const AVVulkanDeviceContext *v)
     return ycbcr&&timeline;
 }
 
-static int svp_mc_init(struct ra_hwdec *hw)
+static AVBufferRef *svp_mc_create_device(AVBufferRef *vkref,JNIEnv *env,bool planes,bool dovi,bool hdrplus,bool enhancement)
 {
-    struct svp_mc_driver *p=hw->priv;
-    if (!ra_vk_ctx_get(hw->ra_ctx) || vulkan_init(hw)<0 || !p->vk.hwctx.av_device_ref)
-        return -1;
     struct svp_mc_state *s=calloc(1,sizeof(*s));
-    if (!s) return -1;
-    s->require_hdr10plus=strcmp(hw->driver->name,"mediacodec-hdr10plus-vulkan")==0;
-    s->require_dovi=strcmp(hw->driver->name,"mediacodec-dovi-vulkan")==0;
-    s->raw_planes=s->require_dovi || s->require_hdr10plus || strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
+    if (!s) return NULL;
+    s->require_hdr10plus=hdrplus;s->require_dovi=dovi;s->raw_planes=planes;s->enhancement=enhancement;
     s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
     if (!s->lib) goto fail;
 #define LOAD(member,symbol) s->member=dlsym(s->lib,"ambient_svp_" #symbol); if(!s->member) goto fail
@@ -187,7 +182,7 @@ static int svp_mc_init(struct ra_hwdec *hw)
     LOAD(importer_create,ahb_importer_create); LOAD(importer_destroy,ahb_importer_destroy);
     LOAD(submit,ahb_submit_into); LOAD(release,ahb_release);
 #undef LOAD
-    s->vkref=av_buffer_ref(p->vk.hwctx.av_device_ref);
+    s->vkref=av_buffer_ref(vkref);
     if (!s->vkref) goto fail;
     s->avdev=(AVHWDeviceContext *)s->vkref->data;
     s->vkdev=s->avdev->hwctx;
@@ -240,7 +235,6 @@ static int svp_mc_init(struct ra_hwdec *hw)
         s->submit_planes=dlsym(s->lib,"ambient_svp_ahb_submit_planes");
         if (!s->submit_planes || !s->allow_uhd) goto fail;
     }
-    JNIEnv *env=MP_JNI_GET_ENV(hw);
     if (!env || (*env)->GetJavaVM(env,&s->vm)!=JNI_OK) goto fail;
     jobject local=s->reader_surface(s->reader,env);
     if (!local) goto fail;
@@ -253,15 +247,53 @@ static int svp_mc_init(struct ra_hwdec *hw)
     ((AVMediaCodecDeviceContext *)mc->hwctx)->surface=s->surface;
     mc->user_opaque=s;mc->free=svp_mc_device_free;
     if (av_hwdevice_ctx_init(ref)<0) {
-        av_buffer_unref(&ref);return -1; // free callback owns s
+        av_buffer_unref(&ref);return NULL; // free callback owns s
     }
+    return ref;
+fail:
+    svp_mc_free_state(s);return NULL;
+}
+
+/* The VO registers a template device. Each Dolby decoder gets its own
+ * MediaCodec surface and importer, including the dependent EL decoder.
+ * The Vulkan device and its queue lock remain shared, not the AImageReader.
+ */
+AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement);
+AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement)
+{
+    if(!device || !device->data)return NULL;
+    AVHWDeviceContext *mc=(AVHWDeviceContext *)device->data;
+    if(mc->type!=AV_HWDEVICE_TYPE_MEDIACODEC || mc->free!=svp_mc_device_free)
+        return av_buffer_ref(device);
+    struct svp_mc_state *s=mc->user_opaque;
+    if(!s->require_dovi)return av_buffer_ref(device);
+    JNIEnv *env=NULL;bool detach=false;
+    if(!s->vm)return NULL;
+    jint rc=(*s->vm)->GetEnv(s->vm,(void **)&env,JNI_VERSION_1_6);
+    if(rc==JNI_EDETACHED){
+        if((*s->vm)->AttachCurrentThread(s->vm,&env,NULL)!=JNI_OK)return NULL;
+        detach=true;
+    }else if(rc!=JNI_OK)return NULL;
+    AVBufferRef *ref=svp_mc_create_device(s->vkref,env,true,!enhancement,false,enhancement);
+    if(detach)(*s->vm)->DetachCurrentThread(s->vm);
+    return ref;
+}
+
+static int svp_mc_init(struct ra_hwdec *hw)
+{
+    struct svp_mc_driver *p=hw->priv;
+    if (!ra_vk_ctx_get(hw->ra_ctx) || vulkan_init(hw)<0 || !p->vk.hwctx.av_device_ref)
+        return -1;
+    bool hdrplus=strcmp(hw->driver->name,"mediacodec-hdr10plus-vulkan")==0;
+    bool dovi=strcmp(hw->driver->name,"mediacodec-dovi-vulkan")==0;
+    bool planes=dovi || hdrplus || strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
+    AVBufferRef *ref=svp_mc_create_device(p->vk.hwctx.av_device_ref,MP_JNI_GET_ENV(hw),planes,dovi,hdrplus,false);
+    if(!ref)return -1;
     p->mc=(struct mp_hwdec_ctx){.driver_name=hw->driver->name,.av_device_ref=ref,
         .hw_imgfmt=IMGFMT_MEDIACODEC};
     hwdec_devices_add(hw->devs,&p->mc);
     MP_INFO(hw,"SVP Vulkan MediaCodec Surface selected\n");
     return 0;
-fail:
-    svp_mc_free_state(s);return -1;
 }
 static void svp_mc_uninit(struct ra_hwdec *hw)
 {
@@ -316,7 +348,7 @@ static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,co
     const AVDOVIMetadata *m=(const void *)side->data;
     if(m->header_offset>side->size || side->size-m->header_offset<sizeof(AVDOVIRpuDataHeader))return false;
     const AVDOVIRpuDataHeader *h=av_dovi_get_header(m);
-    if(!h->disable_residual_flag || h->bl_bit_depth!=10 ||
+    if((!h->disable_residual_flag && cfg->dv_profile!=7) || h->bl_bit_depth!=10 ||
         !!h->bl_video_full_range_flag!=(src->color_range==AVCOL_RANGE_JPEG))return false;
     bool pq2020=src->color_trc==AVCOL_TRC_SMPTE2084 &&
         src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL &&
@@ -357,6 +389,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
                        src->color_primaries==AVCOL_PRI_SMPTE170M) &&
                       (src->colorspace==AVCOL_SPC_BT709 || src->colorspace==AVCOL_SPC_BT470BG ||
                        src->colorspace==AVCOL_SPC_SMPTE170M);
+    if(s->enhancement && (!high || src->color_range!=AVCOL_RANGE_MPEG || src->flags&AV_FRAME_FLAG_INTERLACED))return -1;
     int depth=high?10:8;
     unsigned siting=src->chroma_location==AVCHROMA_LOC_LEFT?0:
         src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
@@ -377,7 +410,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
         desc->log2_chroma_w!=1 || desc->log2_chroma_h!=1 ||
-        (!s->require_dovi && (high?(!s->submit_format || !hdr || src->color_primaries!=AVCOL_PRI_BT2020 ||
+        (!s->require_dovi && !s->enhancement && (high?(!s->submit_format || !hdr || src->color_primaries!=AVCOL_PRI_BT2020 ||
                src->colorspace!=AVCOL_SPC_BT2020_NCL):(!sdr || !standard_sdr))) ||
         (src->color_range!=AVCOL_RANGE_MPEG && src->color_range!=AVCOL_RANGE_JPEG) ||
         src->pts==AV_NOPTS_VALUE ||
