@@ -57,32 +57,7 @@ for arch in $ABIS; do
     # Android provides the loader. Never ship a desktop Vulkan loader in the APK.
     printf 'prefix=/usr/local\nName: Vulkan\nDescription: Android Vulkan loader\nVersion: 1.4.0\nLibs: -lvulkan\nCflags: -I${prefix}/include\n' > "$prefix/lib/pkgconfig/vulkan.pc"
     (cd "$BUILD"; cores="$JOBS" ./buildall.sh --arch "$arch" -n ffmpeg)
-    grep -q '^#define CONFIG_BWDIF_VULKAN_FILTER 1
-    (cd "$BUILD"; cores="$JOBS" ./buildall.sh --arch "$arch" -n libplacebo)
-    (cd "$BUILD"; cores="$JOBS" ./buildall.sh --arch "$arch" -n mpv)
-    dest="$ROOT/app/src/main/jniLibs/$abi"
-    mkdir -p "$dest"
-    # Install only after the whole architecture built successfully.
-    while IFS= read -r library; do cp -L "$library" "$dest/$(basename "$library")"; done < <(find -L "$prefix/lib" -maxdepth 1 -type f -name '*.so')
-    # Meson's default /usr/local prefix is nested inside DESTDIR. Prefer this
-    # freshly installed player over an older copy left in prefix/lib.
-    if [[ -f "$prefix/usr/local/lib/libmpv.so" ]]; then
-        cp -L "$prefix/usr/local/lib/libmpv.so" "$dest/libmpv.so"
-    fi
-    "$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/${triple}29-clang" \
-        -shared -fPIC -O2 -I"$prefix/include" "$ROOT/native/ambientmpv/ambientmpv.c" \
-        -L"$prefix/lib" -lmpv -lavcodec -lavutil -ldl -llog -Wl,-z,defs,-z,max-page-size=16384 \
-        -Wl,-soname,libambientmpv.so -o "$dest/libambientmpv.so"
-    bash "$ROOT/scripts/prepare_svp_sources.sh" --hash mpv > "$dest/.svp-mpv"
-    sha256sum "$ROOT/native/ambientmpv/ambientmpv.c" | cut -d ' ' -f1 > "$dest/.ambientmpv-src"
-    touch "$dest/.projectm-pcm"
-done
-if [[ "$ABIS" == 'arm64 armv7l x86 x86_64' ]]; then
-    marker="$ROOT/app/src/main/jniLibs/.mpv-version"
-    sed -i '/^vulkan_pipeline=/d' "$marker"
-    printf 'vulkan_pipeline=1\n' >> "$marker"
-fi
- "$BUILD/deps/ffmpeg/_build_$arch/config_components.h" || {
+    grep -q '^#define CONFIG_BWDIF_VULKAN_FILTER 1$' "$BUILD/deps/ffmpeg/_build_$arch/config_components.h" || {
         echo "Vulkan BWDIF was not compiled for $abi" >&2; exit 1;
     }
     (cd "$BUILD"; cores="$JOBS" ./buildall.sh --arch "$arch" -n libplacebo)
