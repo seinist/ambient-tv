@@ -422,6 +422,13 @@ private fun MpvVideoGroups(
     }
     if (section == "output" && controller.supportsGpuFilters) {
         SettingsHint(playbackProfileScopeSummary())
+        MpvFrameTransportChoice(options.frameTransport) { change(options.copy(frameTransport = it)) }
+        val activeTransport = when (controller.decoder()) {
+            "mediacodec", "vulkan" -> R.string.frame_transport_active_resident
+            "mediacodec-copy", "vulkan-copy" -> R.string.frame_transport_active_copy
+            else -> null
+        }
+        activeTransport?.let { ImageHint(stringResource(it)) }
         if (visibility.toneMapping) {
             ImageChoice(R.string.image_tonemap, options.toneMapping, toneMappingChoices()) {
                 change(options.copy(toneMapping = it))
