@@ -204,12 +204,12 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun packShader(system: GameSystem, gameKey: String? = null): String? {
         val value = gameKey?.let { values["shader.game." + it] }
             ?: values["shader." + system.id] ?: values["shader"]
-        return value?.takeIf { it.startsWith("pack:") }?.removePrefix("pack:")
+        return GameShaderPackMigration.selection(value)
     }
 
     fun withPackShader(system: GameSystem, gameKey: String?, selection: String?): GameSettingsState {
         val key = if (gameKey != null) "shader.game." + gameKey else "shader." + system.id
-        return set(key, selection?.let { "pack:" + it })
+        return set(key, selection?.let { GameShaderPackMigration.legacyKey(it) ?: ("pack:" + it) })
     }
 
     fun withShader(system: GameSystem?, shader: GameShader?): GameSettingsState {
@@ -273,7 +273,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         val pack = packShader(system, gameKey)
         val current = this
         return current.withoutGamePicture(gameKey)
-            .set("shader.game.$gameKey", pack?.let { "pack:$it" } ?: current.shader(system, gameKey).key)
+            .set("shader.game.$gameKey", pack?.let { GameShaderPackMigration.legacyKey(it) ?: "pack:$it" } ?: current.shader(system, gameKey).key)
             .withShaderStrength(system, gameKey, current.shaderStrength(system, gameKey))
             .withGameAspect(gameKey, current.aspect(system, gameKey))
             .withGameIntegerScaling(gameKey, current.integerScaling(system, gameKey))

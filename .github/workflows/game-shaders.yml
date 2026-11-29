@@ -5,6 +5,11 @@ on:
     paths:
       - 'shader_packs/**'
       - 'scripts/build_game_shader_pack.py'
+      - 'scripts/build_advanced_game_shader_pack.py'
+      - 'scripts/game_shader_hdr_graphs.py'
+      - 'scripts/import_game_upscalers.py'
+      - 'third_party_assets/game_shaders/**'
+      - 'app/src/main/assets/games/slang/**'
       - 'cores/signing-public.pem'
       # Workflow-only/display-title changes need not publish another identical pack.
       # Use workflow_dispatch when a build-recipe change needs a fresh package.
@@ -28,6 +33,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: libretro/slang-shaders
+          ref: 02bf134555c4595bd6b69be89feaff923da83754
+          path: .shader-upstream
+          persist-credentials: false
       - name: Install GLSL validator
         run: |
           sudo apt-get update -qq
@@ -47,7 +58,7 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^shader-packs-[a-zA-Z0-9._-]{1,70}$ ]] || exit 1
           # Automatic runs are idempotent; never replace an immutable published asset.
           if [[ "$EVENT_NAME" == push ]] && existing="$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets)"; then
-            if jq -e '(.isDraft == false) and (.isPrerelease == false) and ([.assets[] | select(.name == "shader-pack.zip" and .size > 0)] | length == 1)' <<< "$existing" >/dev/null; then
+            if jq -e '(.isDraft == false) and (.isPrerelease == false) and ([.assets[] | select(.name == "shader-pack.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "shader-pack-v2.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "shader-pack-v3.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "shader-pack-v4.zip" and .size > 0)] | length == 1)' <<< "$existing" >/dev/null; then
               echo "Shader pack already published for this commit."
               exit 0
             fi
@@ -61,14 +72,24 @@ jobs:
           trap 'rm -f "$key"' EXIT
           python3 scripts/build_game_shader_pack.py \
             --input shader_packs --output dist/shader-pack.zip --key "$key"
+          python3 scripts/build_game_shader_pack.py \
+            --input shader_packs --output dist/shader-pack-v2.zip --key "$key" --extended
+          python3 scripts/build_game_shader_pack.py \
+            --input shader_packs --output dist/shader-pack-v3.zip --key "$key" --native
+          python3 scripts/build_advanced_game_shader_pack.py --v3 dist/shader-pack-v3.zip --upstream .shader-upstream --output dist/shader-pack-v4.zip --key "$key"
+          test "$(stat -c%s dist/shader-pack-v4.zip)" -le 8388608
+          test "$(stat -c%s dist/shader-pack-v3.zip)" -le 524288
           test "$(stat -c%s dist/shader-pack.zip)" -le 524288
+          test "$(stat -c%s dist/shader-pack-v2.zip)" -le 524288
           # Verify the exact bytes to be published against the public key embedded in builds.
           test -f cores/signing-public.pem || { echo "::error::Trusted public key missing"; exit 1; }
-          unzip -p dist/shader-pack.zip manifest.json > "$RUNNER_TEMP/shader-manifest.json"
-          unzip -p dist/shader-pack.zip manifest.sig > "$RUNNER_TEMP/shader-manifest.sig"
-          openssl dgst -sha256 -verify cores/signing-public.pem \
-            -signature "$RUNNER_TEMP/shader-manifest.sig" "$RUNNER_TEMP/shader-manifest.json"
+          for archive in dist/shader-pack.zip dist/shader-pack-v2.zip dist/shader-pack-v3.zip dist/shader-pack-v4.zip; do
+            unzip -p "$archive" manifest.json > "$RUNNER_TEMP/shader-manifest.json"
+            unzip -p "$archive" manifest.sig > "$RUNNER_TEMP/shader-manifest.sig"
+            openssl dgst -sha256 -verify cores/signing-public.pem \
+              -signature "$RUNNER_TEMP/shader-manifest.sig" "$RUNNER_TEMP/shader-manifest.json"
+          done
           # New tags only. Keep Android app builds as the normal latest release.
-          gh release create "$RELEASE_TAG" dist/shader-pack.zip --target "$GITHUB_SHA" --latest=false \
+          gh release create "$RELEASE_TAG" dist/shader-pack.zip dist/shader-pack-v2.zip dist/shader-pack-v3.zip dist/shader-pack-v4.zip --target "$GITHUB_SHA" --latest=false \
             --title "$(bash scripts/release_titles.sh "$RELEASE_TAG" "$(date -u +%F)")" \
-            --notes "Signed optional GLSL ES 100 presets. No native code. CC0."
+            --notes "Signed optional GLSL ES 100 presets (V1–V4 GLES and Slang graphs). No native code; source licenses in shaders."

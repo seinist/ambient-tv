@@ -1,0 +1,105 @@
+name: Optional game shader pack checks
+on:
+  pull_request:
+    paths:
+      - 'shader_packs/**'
+      - 'scripts/build_game_shader_pack.py'
+      - 'scripts/build_advanced_game_shader_pack.py'
+      - 'scripts/game_shader_hdr_graphs.py'
+      - 'scripts/import_game_upscalers.py'
+      - 'third_party_assets/game_shaders/**'
+      - 'app/src/main/assets/games/slang/**'
+      - 'app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph.kt'
+      - 'scripts/test_game_shader_pack.py'
+      - 'scripts/shader_pack_jvm_check/**'
+      - 'scripts/native_libretro_vulkan/vulkanslanggraphbudget.h'
+      - 'scripts/native_game_vulkan_slang_geometry_test.cpp'
+      - 'scripts/native_game_vulkan_slang_test.cpp'
+      - 'scripts/test_game_vulkan_slang.py'
+      - 'scripts/native_libretro_vulkan/**'
+      - 'scripts/patches/librashader/**'
+      - 'gradle/external-versions.properties'
+      - 'app/src/main/java/com/ambient/tv/games/GameShaderPack*.kt'
+      - '.github/workflows/game-shader*.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/checkout@v5
+        with:
+          repository: libretro/slang-shaders
+          ref: 02bf134555c4595bd6b69be89feaff923da83754
+          path: .shader-upstream
+          persist-credentials: false
+      - name: Install shader compiler
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq glslang-tools g++
+      - name: Validate and verify signed V1–V4 archives
+        run: python3 scripts/test_game_shader_pack.py --upstream .shader-upstream --output-dir "$RUNNER_TEMP/verified-shader-packs"
+      - name: Native geometry and allocation contracts
+        run: |
+          g++ -std=c++17 -O2 -Wall -Wextra -Werror -I scripts/native_libretro_vulkan scripts/native_game_vulkan_slang_geometry_test.cpp -o "$RUNNER_TEMP/slang-geometry"
+          "$RUNNER_TEMP/slang-geometry"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Actual production archive validator and storage on JVM
+        env:
+          SHADER_PACK_FIXTURES: ${{ runner.temp }}/verified-shader-packs
+          SHADER_PACK_GPU_FIXTURES: ${{ runner.temp }}/external-graphs
+        run: ./gradlew --no-daemon -p scripts/shader_pack_jvm_check test
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-external-graphs
+          path: ${{ runner.temp }}/external-graphs
+          if-no-files-found: error
+          retention-days: 3
+
+  render-external-graphs:
+    needs: verify-pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-external-graphs
+          path: ${{ runner.temp }}/external-graphs
+      - name: Install Vulkan host validation
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq g++ libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+      - name: Compile pinned production host runtime
+        run: |
+          set -euo pipefail
+          pin="$(sed -n 's/^LIBRASHADER_COMMIT=//p' gradle/external-versions.properties)"
+          test "${#pin}" -eq 40
+          mkdir -p third_party/.librashader-host-src
+          git -C third_party/.librashader-host-src init -q
+          git -C third_party/.librashader-host-src remote add origin https://github.com/SnowflakePowered/librashader
+          git -C third_party/.librashader-host-src fetch -q --depth 1 origin "$pin"
+          git -C third_party/.librashader-host-src checkout -q FETCH_HEAD
+          test "$(git -C third_party/.librashader-host-src rev-parse HEAD)" = "$pin"
+          python3 scripts/apply_librashader_patches.py third_party/.librashader-host-src
+          export CARGO_TARGET_DIR="$PWD/third_party/.librashader-host-target"
+          cargo build --manifest-path third_party/.librashader-host-src/Cargo.toml \
+            -p librashader-capi --release --locked --no-default-features --features runtime-vulkan
+      - name: Render all 112 authenticated SDR and HDR graph variants
+        env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+        run: |
+          set -euo pipefail
+          for transfer in sdr pq hlg scrgb; do
+            python3 scripts/test_game_vulkan_slang.py \
+              --runtime third_party/.librashader-host-target/release/liblibrashader_capi.so \
+              --external-dir "$RUNNER_TEMP/external-graphs" --external-transfer "$transfer"
+          done

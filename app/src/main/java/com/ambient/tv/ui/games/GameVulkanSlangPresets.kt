@@ -144,7 +144,7 @@ internal object GameVulkanSlangPresets {
     )
 
     fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): Boolean =
-        selectedPack == null && when (transfer) {
+        selectedPack == null && !com.ambient.tv.games.GameShaderPackMigration.isExternal(shader) && when (transfer) {
             GameVulkanTransferMode.SDR -> shader in supported
             GameVulkanTransferMode.PQ_BT2020 -> shader in pqPresets
             GameVulkanTransferMode.HLG_BT2020 -> shader in hlgPresets
