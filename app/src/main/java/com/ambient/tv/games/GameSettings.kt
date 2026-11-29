@@ -392,6 +392,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withGameCore(system: GameSystem, gameKey: String, core: GameCore?): GameSettingsState =
         set("gamecore.$gameKey", core?.id?.takeIf { system.core(it) != null })
             .set("gamecoreexact.$gameKey", null)
+            .set("gamecoreauto.$gameKey", null)
 
     /** Store emulator and build atomically; null/null restores full inheritance. */
     fun withGameCoreSelection(system: GameSystem, gameKey: String, core: GameCore?, source: GameCoreSource?): GameSettingsState {
@@ -399,12 +400,27 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         if (source != null && source !in GameCoreSource.regular) return this
         return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, source)
             .set("gamecoreexact.$gameKey", "1".takeIf { source != null && source != GameCoreSource.AUTO })
+            .set("gamecoreauto.$gameKey", "1".takeIf { core == null && source == GameCoreSource.AUTO })
     }
 
     fun exactGameCoreSource(system: GameSystem, gameKey: String): Boolean =
         if (ownGameCore(system, gameKey) != null || ownGameCoreSource(gameKey) != null)
             ownGameCore(system, gameKey) != null && values["gamecoreexact.$gameKey"] == "1"
         else exactSystemCoreSource(system)
+
+    val coreStrategy: GameCoreStrategy get() = GameCoreStrategy.fromKey(values["core_strategy"])
+
+    fun withCoreStrategy(strategy: GameCoreStrategy): GameSettingsState =
+        set("core_strategy", strategy.key).withCoreSource(GameCoreSource.AUTO)
+
+    fun automaticCoreCandidates(system: GameSystem, gameKey: String, extension: String): List<GameCore> {
+        ownGameCore(system, gameKey)?.let { return listOf(it) }
+        val explicitAuto = values["gamecoreauto.$gameKey"] == "1"
+        if (!explicitAuto) ownSystemCore(system)?.let { return listOf(it) }
+        return if (gameCoreSource(system, gameKey) == GameCoreSource.AUTO)
+            GameCoreResolver.cores(system, coreStrategy, extension)
+        else listOf(system.core)
+    }
 
     /** Where cores are loaded from (the app's signed build, the libretro buildbot, or the first that has it). */
     val coreSource: GameCoreSource get() = GameCoreSource.fromKey(values["core_source"])
