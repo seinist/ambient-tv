@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
- * GPU-next local HDR10+ evaluation for marked SVP intermediate frames.
+ * GPU-next local HDR10+ evaluation for marked SVP intermediate frames
+ * and original native Vulkan P010 frames carrying full decoded metadata.
  * Source mapping and synchronization use the original MPV frame callbacks.
  */
 #ifndef SVP_MPV_HDR_SPATIAL_H
@@ -103,9 +104,14 @@ static inline bool svp_hdr_spatial_map(struct priv *p,const struct pl_frame *ima
     const struct pl_frame *target,float explicit_peak,struct pl_frame *out,uint64_t *revision)
 {
     struct mp_image *mpi=image->user_data;
-    if(!mpi||!mpi->ambient_svp_hdr_generated||image->repr.sys!=PL_COLOR_SYSTEM_RGB||
+    if(!mpi)return false;
+    bool native_planes=mpi->imgfmt==IMGFMT_VULKAN && image->num_planes==2 &&
+        image->repr.sys==PL_COLOR_SYSTEM_BT_2020_NC;
+    bool generated=mpi->ambient_svp_hdr_generated && image->num_planes==1 &&
+        image->repr.sys==PL_COLOR_SYSTEM_RGB;
+    if((!native_planes&&!generated)||
         image->color.transfer!=PL_COLOR_TRC_PQ||image->color.primaries!=PL_COLOR_PRIM_BT_2020||
-        image->repr.dovi||image->enhancement_layer||image->num_planes!=1||
+        image->repr.dovi||image->enhancement_layer||
         image->profile.len||target->profile.len||image->icc||target->icc||image->lut||target->lut)return false;
     // HDR local mapping requires a characterized target, not a source hint.
     if(pl_color_space_is_hdr(&target->color)&&
@@ -119,6 +125,9 @@ static inline bool svp_hdr_spatial_map(struct priv *p,const struct pl_frame *ima
     if(!s->valid||!pl_color_space_equal(&s->target,&target->color)){
         struct ambient_hdrplus metadata;
         if(!svp_hdr_spatial_metadata(mpi,&metadata))return false;
+        // Keep ordinary single-window source frames on the established renderer.
+        if(native_planes && metadata.window_count==1 && !metadata.targeted_grid.rows &&
+            !metadata.mastering_grid.rows && !metadata.windows[0].saturation_mapping)return false;
         struct pl_frame input=*image;
         if(input.acquire&&!input.acquire(p->gpu,&input))return false;
         struct pl_frame mapped=input;
@@ -137,6 +146,7 @@ static inline bool svp_hdr_spatial_map(struct priv *p,const struct pl_frame *ima
         s->signature=++p->svp_hdr_serial;
     }
     *out=*image;
+    out->num_planes=1;
     out->planes[0]=(struct pl_plane){.texture=s->spatial.output,.components=3,.component_mapping={0,1,2,-1}};
     out->repr=pl_color_repr_rgb;out->color=s->color;
     out->acquire=NULL;out->release=NULL;
