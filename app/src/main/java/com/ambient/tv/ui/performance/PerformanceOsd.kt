@@ -32,6 +32,9 @@ import com.ambient.tv.ui.player.StatisticsCardDetailControl
 import com.ambient.tv.ui.player.StatisticsCardTitle
 import com.ambient.tv.ui.player.rememberStatisticsPage
 import com.ambient.tv.ui.player.StatisticsPagedColumn
+import com.ambient.tv.ui.player.StatisticsGraphValue
+import com.ambient.tv.ui.player.rememberStatisticsGraphSeries
+import com.ambient.tv.ui.player.StatisticsAdditionalGraphs
 import com.ambient.tv.ui.player.StatisticsGraphModeControl
 import com.ambient.tv.ui.player.StatisticsCombinedControl
 import androidx.compose.ui.platform.LocalContext
@@ -285,8 +288,8 @@ internal fun BoxScope.PerformanceOsd(
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.HARDWARE)
     val coreSelection = statisticsCardSelection(prefs, StatisticsCardKind.CORES)
     val threadSelection = statisticsCardSelection(prefs, StatisticsCardKind.THREADS)
-    val coreVisible = prefs.statisticsCardEnabled("cores", hardwareVisible && selection.level in 2..3) && coreSelection.hasMetrics
-    val threadVisible = prefs.statisticsCardEnabled("threads", hardwareVisible && selection.level == 3) && threadSelection.hasMetrics
+    val coreVisible = prefs.statisticsCardEnabled("cores", hardwareVisible && selection.level in 2..3) && (coreSelection.hasMetrics || prefs.statisticsGraphMode("cores", 0) != 0)
+    val threadVisible = prefs.statisticsCardEnabled("threads", hardwareVisible && selection.level == 3) && (threadSelection.hasMetrics || prefs.statisticsGraphMode("threads", 0) != 0)
     if ((!hardwareVisible && !coreVisible && !threadVisible && !streamingVisible) || !LocalPerformanceOsdAllowed.current || !draw) return
     if (!coreVisible && !threadVisible && !selection.hasMetrics && prefs.statisticsGraphMode("hardware", if (prefs.performanceGraphCpu) 1 else 0) == 0 && externalContent == null) return
     val navigation = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
@@ -360,7 +363,9 @@ internal fun BoxScope.PerformanceOsd(
     val heightBudget = performanceHeightBudget(windowHeight, avoidBottom)
     if (heightBudget < 80) return
     val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
-    val interval = prefs.statisticsCardInterval("hardware")
+    val interval = minOf(prefs.statisticsCardInterval("hardware"),
+        if (coreVisible && prefs.statisticsGraphMode("cores", 0) != 0) prefs.statisticsCardInterval("cores", 1000L) else Long.MAX_VALUE,
+        if (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0) prefs.statisticsCardInterval("threads", 1000L) else Long.MAX_VALUE)
     val media = rememberMediaPerformance(handle.takeIf { hardwareVisible && selection.hasMetrics }, level, hasVideo, interval)
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
     var history by remember(collectGraphs) { mutableStateOf<Map<String, List<FrameDropHistoryPoint>>>(emptyMap()) }
@@ -392,7 +397,7 @@ internal fun BoxScope.PerformanceOsd(
                     if (level >= 1 && android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
                     counters.sample(now, level == 2 || coreVisible || threadVisible,
                         coresRequested = coreVisible || collectGraphs.any { it.startsWith("core:") }, threadsRequested = threadVisible,
-                        allThreads = threadSelection.level in 3..4,
+                        allThreads = threadSelection.level in 3..4 || (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0),
                         cpuRequested = level >= 1 || collectGraphs.any { it == "system_cpu" || it.startsWith("core:") },
                         gpuRequested = level >= 1 || "gpu" in collectGraphs))
             }
@@ -452,12 +457,16 @@ internal fun BoxScope.PerformanceOsd(
     }
     }
     if (coreVisible) {
+        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.CORES, context,
+            current.counters.cores.flatMap { core -> listOf(
+                StatisticsGraphValue("usage:${core.id}", "coreUsage", "CPU ${core.id}", "%", core.busy, issue = (core.busy ?: 0.0) >= 90.0),
+                StatisticsGraphValue("clock:${core.id}", "coreClock", "CPU ${core.id}", "GHz", core.khz?.div(1_000_000.0))) })
         val visibleCores = current.counters.cores.filter { core ->
             (coreSelection.shows("coreUsage") && core.busy != null) ||
             (coreSelection.shows("coreClock") && core.khz != null) ||
             (coreSelection.shows("coreMax") && core.maximumKhz != null)
         }
-        if (visibleCores.isNotEmpty()) {
+        if (visibleCores.isNotEmpty() || series.isNotEmpty()) {
             val corePlacement = rememberStatisticsCardPlacement(StatisticsCardKind.CORES, prefs.statisticsCardPosition("cores"),
                 avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
             StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(corePlacement.modifier())
@@ -473,17 +482,25 @@ internal fun BoxScope.PerformanceOsd(
                         if (coreSelection.shows("coreUsage")) core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
                     }
                 }
+                StatisticsAdditionalGraphs(series, StatisticsCardKind.CORES, corePlacement)
             }
         }
     }
-    if (threadVisible && current.counters.threads.isNotEmpty()) {
+    if (threadVisible) {
+        val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.THREADS, context,
+            current.counters.threads.take(if (threadSelection.level in 3..4) 64 else 6).map { thread ->
+                StatisticsGraphValue("thread:${thread.id}:${thread.start}", "threadUsage", "${thread.name} · ${thread.id}", "%", thread.busy, issue = thread.busy >= 90.0)
+            } + StatisticsGraphValue("count", "threadCount", stringResource(R.string.statistics_graph_thread_count), "", current.counters.threadCount?.toDouble()))
+        if (current.counters.threads.isNotEmpty() && threadSelection.hasMetrics || series.isNotEmpty()) {
         val threadPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.THREADS, prefs.statisticsCardPosition("threads"),
             avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
         StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(threadPlacement.modifier())
             .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, threadPlacement.combined),
             threadPlacement.maxHeight, threadPlacement.position != null) {
             StatisticsCardTitle(StatisticsCardKind.THREADS)
-            current.counters.threads.forEach { PerformanceLine(it.name, percent(it.busy)) }
+            if (threadSelection.hasMetrics) current.counters.threads.take(if (threadSelection.level in 3..4) Int.MAX_VALUE else 6).forEach { PerformanceLine(it.name, percent(it.busy)) }
+            StatisticsAdditionalGraphs(series, StatisticsCardKind.THREADS, threadPlacement)
+        }
         }
     }
 }

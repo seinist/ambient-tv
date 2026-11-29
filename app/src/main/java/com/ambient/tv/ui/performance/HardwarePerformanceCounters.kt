@@ -44,9 +44,9 @@ internal fun threadCpuPercent(previous: ThreadTicks?, current: ThreadTicks, elap
 }
 
 internal data class CoreMetric(val id: Int, val busy: Double?, val khz: Long?, val maximumKhz: Long?)
-internal data class ThreadMetric(val name: String, val busy: Double)
+internal data class ThreadMetric(val name: String, val busy: Double, val id: Int = 0, val start: Long = 0)
 internal data class DeviceCounters(val systemCpu: Double?, val cores: List<CoreMetric>, val threads: List<ThreadMetric>,
-    val gpuBusy: Double?, val gpuKhz: Long?)
+    val gpuBusy: Double?, val gpuKhz: Long?, val threadCount: Int? = null)
 private fun readText(path: String): String? = runCatching { File(path).readText() }.getOrNull()
 private fun positiveLong(path: String): Long? = readText(path)?.trim()?.toLongOrNull()?.takeIf { it > 0 }
 
@@ -119,16 +119,18 @@ internal class HardwarePerformanceCounters {
             val maximum = maximumClocks[id]
             if (busy == null && clock == null && maximum == null) null else CoreMetric(id, busy, clock, maximum)
         } else if (graphCore != null) listOfNotNull(utilization["cpu$graphCore"]?.let { CoreMetric(graphCore, it, null, null) }) else emptyList()
+        var threadCount: Int? = null
         val threads = if (threadsRequested && ticksPerSecond > 0) {
             val current = runCatching {
                 File("/proc/self/task").list().orEmpty().mapNotNull { id ->
                     if (id.toIntOrNull() == null) null else readText("/proc/self/task/$id/stat")?.let(::parseThreadTicks)
                 }.associateBy { it.id }
             }.getOrDefault(emptyMap())
+            threadCount = current.size.takeIf { it > 0 }
             val elapsed = previousThreadTime?.let { nowMs - it } ?: 0L
             val result = current.values.mapNotNull { thread ->
                 threadCpuPercent(previousThreads[thread.id], thread, elapsed, ticksPerSecond)
-                    ?.let { ThreadMetric(thread.name, it) }
+                    ?.let { ThreadMetric(thread.name, it, thread.id, thread.start) }
             }.sortedByDescending { it.busy }.let { if (allThreads) it else it.take(6) }
             previousThreads = current
             previousThreadTime = nowMs
@@ -142,7 +144,7 @@ internal class HardwarePerformanceCounters {
             ?: tegraLoads.firstNotNullOfOrNull { parseTegraLoad(readText(it)) }) else null
         val gpuKhz = if (detailed) (positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")
             ?: gpuDevfreq.firstNotNullOfOrNull { positiveLong("$it/cur_freq") })?.div(1000L) else null
-        return DeviceCounters(utilization["cpu"], cores, threads, gpu, gpuKhz)
+        return DeviceCounters(utilization["cpu"], cores, threads, gpu, gpuKhz, threadCount)
     }
 }
 

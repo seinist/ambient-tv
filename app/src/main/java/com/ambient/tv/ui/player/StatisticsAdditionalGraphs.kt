@@ -68,11 +68,11 @@ internal fun rememberStatisticsGraphSeries(
         }
     }
     val available = history.values.filter { series ->
-        series.points.any { it.percent != null } &&
+        series.value.value != null && series.points.any { it.percent != null } &&
             (mode >= 3 || prefs.statisticsGraphSelected(kind.key, series.value.group, series.value.group == statisticsAdditionalGraphDefault(kind)))
     }
     val shown = when (mode) {
-        1 -> available.firstOrNull()?.value?.group?.let { group -> available.filter { it.value.group == group } }.orEmpty()
+        1 -> available.take(1)
         2, 3 -> available
         4 -> available.filter { it.value.issue }
         else -> emptyList()

@@ -31,6 +31,9 @@ import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
 import com.ambient.tv.ui.player.statisticsCardSelection
 import com.ambient.tv.ui.player.StatisticsCardTitle
 import com.ambient.tv.ui.player.StatisticsPagedColumn
+import com.ambient.tv.ui.player.StatisticsGraphValue
+import com.ambient.tv.ui.player.rememberStatisticsGraphSeries
+import com.ambient.tv.ui.player.StatisticsAdditionalGraphs
 import com.ambient.tv.ui.player.StatisticsGraphControls
 import com.ambient.tv.ui.player.statisticsGameGraphOptions
 import com.ambient.tv.ui.player.selectedStatisticsGraphs
@@ -118,7 +121,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val gameRequested = prefs.statisticsCardEnabled("game", mode != 0 || performance) && (selection.hasMetrics || mode in 1..2)
     val pacingRequested = prefs.statisticsCardEnabled("pacing", performance || mode in 1..2) &&
         (pacingSelection.hasMetrics || prefs.statisticsGraphMode("pacing", if (mode in 1..2) 3 else 0) != 0)
-    val transportRequested = prefs.statisticsCardEnabled("transport", performance) && transportSelection.hasMetrics
+    val transportRequested = prefs.statisticsCardEnabled("transport", performance) && (transportSelection.hasMetrics || prefs.statisticsGraphMode("transport", 0) != 0)
     if ((!gameRequested && !pacingRequested && !transportRequested) || !LocalPerformanceOsdAllowed.current) return
     val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
@@ -129,7 +132,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     var pacingPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
     val collectDetailedTiming by rememberUpdatedState(selection.shows("low") || selection.shows("p99"))
-    val interval by rememberUpdatedState(if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"))
+    val interval by rememberUpdatedState(minOf(if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"),
+        if (transportRequested && prefs.statisticsGraphMode("transport", 0) != 0) prefs.statisticsCardInterval("transport", 1000L) else Long.MAX_VALUE))
     LaunchedEffect(sessionKey, running, drawerOpen) {
         // Game playback is paused by its settings menu. Keep the last valid measurement
         // across the pause before opening the drawer, without polling or inventing new FPS samples during pause.
@@ -262,9 +266,12 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         if (selection.shows("deficit")) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
     }
+    val transportSeries = if (transportRequested) rememberStatisticsGraphSeries(prefs, StatisticsCardKind.TRANSPORT, sessionKey,
+        listOf(StatisticsGraphValue("bridge", title = stringResource(R.string.statistics_graph_bridge_frame), unit = "", value = transport.vulkanBridgeCopies?.toDouble(), issue = (transport.vulkanBridgeCopies ?: 0) > 0),
+            StatisticsGraphValue("gles", title = stringResource(R.string.statistics_gles_draws), unit = "1/s", value = current.glesDrawsPerSecond)), active = running) else emptyList()
     if (transportRequested && ((transportSelection.shows("bridge") && transport.vulkanBridgeCopies != null) ||
             (transportSelection.shows("transport") && (transport.directNativeSource || transport.softwarePath in 1..2)) ||
-            (transportSelection.shows("gles") && current.glesDrawsPerSecond != null))) {
+            (transportSelection.shows("gles") && current.glesDrawsPerSecond != null) || transportSeries.isNotEmpty())) {
         val placement = rememberStatisticsCardPlacement(StatisticsCardKind.TRANSPORT, prefs.statisticsCardPosition("transport"), avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen)
         StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
             .widthIn(max = 280.dp).statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined), placement.maxHeight, placement.position != null) {
@@ -284,6 +291,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         }
 
             if (transportSelection.shows("gles")) current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            StatisticsAdditionalGraphs(transportSeries, StatisticsCardKind.TRANSPORT, placement)
         }
     }
     if (pacingActive && ((pacingSelection.shows("accepted") && current.wsiAcceptedPerSecond != null) ||

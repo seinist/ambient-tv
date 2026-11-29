@@ -100,6 +100,18 @@ class StatisticsOverlayLayoutTest {
         assertEquals(IntOffset(784, 106), plan[StatisticsCardKind.CORES])
     }
 
+    @Test fun numericHistoriesKeepUnitsAndMissingSamplesSeparate() {
+        val fps = StatisticsGraphValue("fps", title="FPS", unit="FPS", value=59.94)
+        val bitrate = StatisticsGraphValue("bitrate", title="Rate", unit="Mbit/s", value=120.0)
+        val first = appendStatisticsGraphSamples(emptyMap(), listOf(fps, bitrate), 1000L)
+        val next = appendStatisticsGraphSamples(first, listOf(fps.copy(value=null), bitrate.copy(value=180.0)), 2000L)
+        assertEquals(listOf(59.94, null), next.getValue("fps").points.map { it.percent })
+        assertEquals(listOf(120.0, 180.0), next.getValue("bitrate").points.map { it.percent })
+        val changed = appendStatisticsGraphSamples(next, listOf(bitrate.copy(unit="MB/s", value=12.0)), 3000L)
+        assertEquals(listOf(12.0), changed.getValue("bitrate").points.map { it.percent })
+        assertTrue(appendStatisticsGraphSamples(changed, emptyList(), 130000L).isEmpty())
+    }
+
     @Test fun graphModesPreserveStableSelectionAndIssueFiltering() {
         val available = listOf("cpu", "gpu", "ram")
         val selected = setOf("gpu", "ram")
