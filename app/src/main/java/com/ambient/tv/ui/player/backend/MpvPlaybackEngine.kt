@@ -139,6 +139,7 @@ internal class MpvPlaybackEngine(
     /** Names the running native step for the stall log ([MpvOwnerStep]); never read back here. */
     private val ownerStep: MpvOwnerStep? = null,
     private val zeroCopyScope: String? = null,
+    private val expectedLibraryVideo: Boolean = false,
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
@@ -2445,6 +2446,27 @@ internal class MpvPlaybackEngine(
         }
     }
 
+    private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
+
+    private fun checkExpectedPicture() {
+        if (!expectedLibraryVideo || !attached || attachedSurface?.isValid != true || !frameDropSampleReady() ||
+            !desiredPlayWhenReady || hdrSceneHold.active || dvPrimeTarget != null) {
+            missingVideoProgress.reset()
+            return
+        }
+        // On GPU routes video-out-params is published only once a frame reaches the VO.
+        // Embedded MediaCodec does not expose a portable display counter; use confirmed track loss there.
+        val selected = getPropertyDouble(MPV_PROP_VIDEO_TRACK_ID, 0.0) > 0.0
+        val missing = !selected || (gpuQualityMode && getPropertyDouble("video-out-params/w", 0.0) <= 0.0)
+        if (missingVideoProgress.observe(android.os.SystemClock.elapsedRealtime(), positionMs(), reopenGeneration.toLong(), missing)) {
+            if (acceleration.vulkan && fallbackAcceleration("no_video_frames")) { missingVideoProgress.reset(); return }
+            // Preserve the requested play intent for the next controller, but never let audio run alone.
+            setProperty("pause", "yes")
+            errorMessage = context.getString(com.ambient.tv.R.string.player_error_video_decoder)
+            missingVideoProgress.reset()
+        }
+    }
+
     override fun status(): PlaybackStatus {
         if (nativeCommandsBlocked() || filterRetirementFailed) {
             if (!released) reportUncertainNativeOutput()
@@ -2460,6 +2482,7 @@ internal class MpvPlaybackEngine(
         }
         maybeStartHdrScenePass()
         syncSdrSurface()
+        checkExpectedPicture()
         if (!vulkanOutputReported && acceleration.vulkan && attached && fileReady &&
             getPropertyString("current-vo") == "gpu-next" && outputPixelFormat() != null) {
             vulkanOutputReported = true
