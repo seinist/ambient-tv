@@ -429,4 +429,5 @@
     <string name="game_transport_prefer_hint">Also try experimental shared buffers for compatible software cores.</string>
     <string name="game_transport_software_shared">Software frame: shared GPU buffer (no upload)</string>
     <string name="game_transport_software_upload">Software frame: texture upload</string>
+    <string name="game_transport_native_source">Native output: direct core image</string>
 </resources>
