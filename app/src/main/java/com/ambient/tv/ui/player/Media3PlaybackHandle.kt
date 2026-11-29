@@ -213,8 +213,8 @@ class Media3PlaybackHandle(
     private val mutableVideoPresentation = MutableStateFlow(VideoPresentation())
     val videoPresentation = mutableVideoPresentation.asStateFlow()
 
-    fun setVideoPresentation(resizeMode: Int, aspectRatio: Float?, zoom: Float) {
-        BackgroundPlaybackSession.setVideoPresentation(VideoPresentation(resizeMode, aspectRatio, zoom))
+    fun setVideoPresentation(resizeMode: Int, aspectRatio: Float?, zoom: Float, panX: Float = 0f, panY: Float = 0f) {
+        BackgroundPlaybackSession.setVideoPresentation(VideoPresentation(resizeMode, aspectRatio, zoom, panX, panY))
     }
     override fun applyVideoPresentation(presentation: VideoPresentation) {
         mutableVideoPresentation.value = presentation

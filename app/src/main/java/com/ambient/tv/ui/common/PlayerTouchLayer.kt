@@ -4,10 +4,25 @@ package com.ambient.tv.ui.common
 
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import com.ambient.tv.R
+import com.ambient.tv.ui.player.canPan
+import com.ambient.tv.ui.player.clampPan
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,6 +103,11 @@ fun PlayerTouchLayer(
     val pinchEnabled = pinchAvailable && pinchZoom.enabled == true
     var viewport by remember(pinchZoom?.key) { mutableStateOf(IntSize.Zero) }
     var lastPinchPresentation by remember(pinchZoom?.key) { mutableStateOf<VideoPresentation?>(null) }
+    var feedback by remember(pinchZoom?.key) { mutableStateOf<Float?>(null) }
+    var feedbackActive by remember(pinchZoom?.key) { mutableStateOf(false) }
+    LaunchedEffect(feedbackActive, feedback) {
+        if (!feedbackActive) { delay(850); feedback = null }
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -112,50 +132,66 @@ fun PlayerTouchLayer(
                     var multiTouch = false
                     var gesture: PlayerPinchZoomGesture? = null
                     var cumulativeZoom = 1f
+                    var cumulativePan = Offset.Zero
                     var pastSlop = false
+                    val downConfig = currentPinch
+                    var dragging = downConfig?.presentation?.canPan(size.width, size.height, downConfig.sourceAspectRatio()) == true
                     do {
                         // Cancel the tap detector as soon as a second finger joins, even if
                         // neither finger moves. Otherwise releasing a pinch can pause or seek.
                         val event = awaitPointerEvent(PointerEventPass.Initial)
-                        if (event.changes.count { it.pressed } >= 2) {
-                            if (!multiTouch) {
-                                multiTouch = true
+                        val two = event.changes.count { it.pressed } >= 2
+                        if (two || dragging) {
+                            if (two) multiTouch = true
+                            if (gesture == null) {
                                 val config = currentPinch
                                 val edges = playerZoomEdges(size.width, size.height, config?.sourceAspectRatio?.invoke())
                                 if (edges != null && config != null) gesture = PlayerPinchZoomGesture(edges, config.presentation)
                             }
-                            val factor = event.calculateZoom()
+                            val factor = if (two) event.calculateZoom() else 1f
                             if (factor.isFinite() && factor > 0f) {
                                 cumulativeZoom *= factor
+                                cumulativePan += event.calculatePan()
                                 if (!pastSlop) {
                                     val movement = abs(1f - cumulativeZoom) * event.calculateCentroidSize(useCurrent = false)
-                                    pastSlop = movement > viewConfiguration.touchSlop
+                                    pastSlop = movement > viewConfiguration.touchSlop || cumulativePan.getDistance() > viewConfiguration.touchSlop
                                 }
                                 if (pastSlop) {
-                                    gesture?.scaleBy(cumulativeZoom)?.let { presentation ->
+                                    val centroid = event.calculateCentroid(useCurrent = false)
+                                    val w = size.width.coerceAtLeast(1).toFloat()
+                                    val h = size.height.coerceAtLeast(1).toFloat()
+                                    if (centroid != Offset.Unspecified) gesture?.transform(cumulativeZoom,
+                                        centroid.x / w - .5f, centroid.y / h - .5f,
+                                        cumulativePan.x / w, cumulativePan.y / h)?.let { presentation ->
                                         val normalized = presentation.normalized()
                                         currentPinch?.onChanged?.invoke(normalized)
                                         lastPinchPresentation = normalized
+                                        feedback = normalized.zoom
+                                        feedbackActive = true
                                     }
                                     cumulativeZoom = 1f
+                                    cumulativePan = Offset.Zero
                                 }
                             }
                         }
-                        if (multiTouch) event.changes.forEach { it.consume() }
+                        if (multiTouch || (dragging && pastSlop)) event.changes.forEach { it.consume() }
                     } while (event.changes.any { it.pressed })
+                    feedbackActive = false
                 }
             }
             .pointerInput(handheld) {
                 if (!handheld) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
+                    val config = currentPinch
+                    if (config?.enabled == true && config.presentation.canPan(size.width, size.height, config.sourceAspectRatio())) return@awaitEachGesture
                     var dx = 0f
                     var dy = 0f
                     var multiTouch = false
                     var horizontal = false
                     do {
                         val event = awaitPointerEvent()
-                        if (event.changes.count { it.pressed } >= 2) multiTouch = true
+                        if (event.changes.count { it.pressed } >= 2 || event.changes.any { it.isConsumed }) multiTouch = true
                         event.changes.firstOrNull { it.id == down.id }?.let { change ->
                             val delta = change.position - change.previousPosition
                             dx += delta.x
@@ -186,7 +222,21 @@ fun PlayerTouchLayer(
                     },
                 )
             },
-    )
+    ) {
+        if (pinchEnabled) feedback?.let { zoom ->
+            val config = currentPinch
+            val edges = playerZoomEdges(viewport.width, viewport.height, config?.sourceAspectRatio?.invoke())
+            val fill = edges?.let { maxOf(it.width, it.height) }
+            val label = when {
+                abs(zoom - 1f) < .001f -> "100 %"
+                fill != null && abs(zoom - fill) < .001f -> stringResource(R.string.player_fill_screen)
+                else -> "${kotlin.math.round(zoom * 100).toInt()} %"
+            }
+            Text(label, color = Color.White, modifier = Modifier.align(Alignment.TopCenter)
+                .padding(top = 24.dp).background(Color.Black.copy(alpha = .8f), RoundedCornerShape(20.dp))
+                .padding(horizontal = 16.dp, vertical = 8.dp))
+        }
+    }
 }
 
 /** Share of the player width a sideways swipe must travel to change the item. */

@@ -574,11 +574,13 @@ private fun TvheadendPlaybackSurface(
     var playerResizeMode by remember(player) { mutableStateOf(PlayerResizeMode.FIT) }
     var aspectPreset by remember(player) { mutableStateOf(PlayerAspectPreset.AUTO) }
     var videoZoom by remember(player) { mutableStateOf(1f) }
+    var panX by remember(player) { mutableStateOf(0f) }
+    var panY by remember(player) { mutableStateOf(0f) }
     var speed by remember(player) { mutableStateOf(player.playbackParameters.speed) }
     LaunchedEffect(com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted) { speed = player.playbackParameters.speed }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(player)
 
-    LaunchedEffect(player, playerResizeMode, aspectPreset, videoZoom) {
+    LaunchedEffect(player, playerResizeMode, aspectPreset, videoZoom, panX, panY) {
         (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)
             ?.takeIf { it.player === player }
             ?.setVideoPresentation(
@@ -589,6 +591,7 @@ private fun TvheadendPlaybackSurface(
                 },
                 aspectRatio = aspectPreset.ratio,
                 zoom = videoZoom,
+                panX = panX, panY = panY,
             )
     }
 
@@ -755,6 +758,7 @@ private fun TvheadendPlaybackSurface(
         },
         aspectRatio = aspectPreset.ratio,
         zoom = videoZoom,
+                panX = panX, panY = panY,
         modifier = Modifier.fillMaxSize(),
     )
 
@@ -860,12 +864,14 @@ private fun TvheadendPlaybackSurface(
                     },
                     aspectRatio = aspectPreset.ratio,
                     zoom = videoZoom,
+                panX = panX, panY = panY,
                 ),
                 sourceAspectRatio = { player.pinchVideoAspectRatio() },
                 onChanged = {
                     playerResizeMode = PlayerResizeMode.FIT
                     aspectPreset = PlayerAspectPreset.AUTO
                     videoZoom = it.zoom
+                    panX = it.panX; panY = it.panY
                 },
             ),
         )

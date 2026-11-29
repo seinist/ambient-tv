@@ -22,7 +22,7 @@ internal fun playerZoomEdges(width: Int, height: Int, sourceAspectRatio: Float?)
  * jitter while still letting either finger direction leave a snap deliberately.
  */
 internal class PlayerPinchZoomGesture(
-    edges: PlayerZoomEdges,
+    private val edges: PlayerZoomEdges,
     initial: VideoPresentation,
 ) {
     private val snapPoints = listOf(edges.width, edges.height)
@@ -39,6 +39,21 @@ internal class PlayerPinchZoomGesture(
     private var snapped = nearestSnap(rawZoom)
     var zoom: Float = snapped ?: rawZoom
         private set
+
+    private var panX = initial.normalized().panX
+    private var panY = initial.normalized().panY
+
+    /** Transform around the old finger centroid and follow its translation. */
+    fun transform(factor: Float, anchorX: Float, anchorY: Float, dx: Float, dy: Float): VideoPresentation {
+        val oldZoom = zoom
+        scaleBy(factor)
+        val scale = zoom / oldZoom
+        val limitX = ((zoom / edges.width - 1f) / 2f).coerceAtLeast(0f)
+        val limitY = ((zoom / edges.height - 1f) / 2f).coerceAtLeast(0f)
+        panX = ((panX - anchorX) * scale + anchorX + dx).coerceIn(-limitX, limitX)
+        panY = ((panY - anchorY) * scale + anchorY + dy).coerceIn(-limitY, limitY)
+        return presentation()
+    }
 
     fun scaleBy(factor: Float): VideoPresentation {
         if (!factor.isFinite() || factor <= 0f) return presentation()
@@ -69,7 +84,7 @@ internal class PlayerPinchZoomGesture(
 
     // Pinching intentionally returns to the source aspect ratio; fixed aspect presets still
     // retain their complete-picture contract until an actual zoom gesture is recognized.
-    private fun presentation() = VideoPresentation(zoom = zoom)
+    private fun presentation() = VideoPresentation(zoom = zoom, panX = panX, panY = panY).normalized()
 
     private companion object {
         const val SNAP_ENTER = 0.03f

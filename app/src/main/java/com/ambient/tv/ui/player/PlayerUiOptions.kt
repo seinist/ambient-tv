@@ -20,14 +20,22 @@ data class VideoPresentation(
     val resizeMode: Int = AspectRatioFrameLayout.RESIZE_MODE_FIT,
     val aspectRatio: Float? = null,
     val zoom: Float = 1f,
+    /** Translation in fractions of the viewport, positive towards right/bottom. */
+    val panX: Float = 0f,
+    val panY: Float = 0f,
 )
 
 /** Explicit formats always show the complete, distorted picture inside the viewport. */
 internal fun VideoPresentation.normalized(): VideoPresentation {
     val ratio = aspectRatio?.takeIf { it.isFinite() && it > 0f }
     return if (ratio != null) copy(
-        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT, aspectRatio = ratio, zoom = 1f,
-    ) else copy(aspectRatio = null, zoom = zoom.takeIf { it.isFinite() }?.coerceIn(VIDEO_MIN_ZOOM, VIDEO_MAX_ZOOM) ?: 1f)
+        resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT, aspectRatio = ratio, zoom = 1f, panX = 0f, panY = 0f,
+    ) else {
+        val safeZoom = zoom.takeIf { it.isFinite() }?.coerceIn(VIDEO_MIN_ZOOM, VIDEO_MAX_ZOOM) ?: 1f
+        copy(aspectRatio = null, zoom = safeZoom,
+            panX = if (safeZoom > 1f) panX.takeIf { it.isFinite() }?.coerceIn(-4f, 4f) ?: 0f else 0f,
+            panY = if (safeZoom > 1f) panY.takeIf { it.isFinite() }?.coerceIn(-4f, 4f) ?: 0f else 0f)
+    }
 }
 
 /** Common presentation target implemented by every playback backend. */
