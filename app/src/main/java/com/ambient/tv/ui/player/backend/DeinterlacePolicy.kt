@@ -85,12 +85,13 @@ internal fun mpvDeinterlaceGraph(key: String, automatic: Boolean, weightsPath: S
 
 /** Same BWDIF algorithm/cadence on actual Vulkan decoder frames. Other selected
  * algorithms must not be silently replaced. CPU processing keeps the established path. */
-internal fun mpvVulkanDeinterlaceDecoderEligible(plan: MpvAccelerationPlan, actualDecoder: String?): Boolean {
+internal fun mpvVulkanDeinterlaceDecoderEligible(plan: MpvAccelerationPlan, actualDecoder: String?, actualCodec: String? = null): Boolean {
     if (!plan.vulkan || plan.forceCopyBack) return false
     val native = plan.decoder == "vulkan"
-    // Only the isolated audit can prove actual AHB plane contents on every
-    // picture. A production MediaCodec surface still has no woven contract.
-    val auditedAhb = plan.ahbFieldAudit && plan.decoder == "mediacodec" &&
+    // Production is limited to qualified MPEG-2 decoders. Native FFmpeg
+    // additionally verifies the exact decoder, dimensions and per-picture PTS.
+    val qualified = plan.ahbFieldCertified && (actualDecoder == null || actualCodec == "mpeg2video")
+    val auditedAhb = (plan.ahbFieldAudit || qualified) && plan.decoder == "mediacodec" &&
         plan.residentInterop && plan.residentPlanes && !plan.residentDynamicHdr
     return (native && (actualDecoder.isNullOrBlank() || actualDecoder == "vulkan")) ||
         (auditedAhb && (actualDecoder.isNullOrBlank() || actualDecoder == "mediacodec"))
