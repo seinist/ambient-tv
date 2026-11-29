@@ -429,4 +429,5 @@
     <string name="game_transport_prefer_hint">Auch experimentelle gemeinsame Bildspeicher für kompatible Software-Cores nutzen.</string>
     <string name="game_transport_software_shared">Software-Bild: gemeinsamer GPU-Speicher (kein Upload)</string>
     <string name="game_transport_software_upload">Software-Bild: Textur-Upload</string>
+    <string name="game_transport_native_source">Native Ausgabe: direkt aus Core-Bild</string>
 </resources>
