@@ -61,7 +61,9 @@ run_case() {
         if [[ "$observed_transport" == ahb-* ]]; then
             local pattern='rgba(8|16f)'
             if [[ "$observed_transport" == ahb-planes ]]; then pattern="$required_format"; fi
-            if ! grep -Eq "Ambient AHB GPU import submitted: $pattern ${width}x${height}" "$results/$name.native.txt"; then
+            local import_height="$height"
+            if [[ "$required_evidence" == "Ambient AHB separate field weave verified" ]]; then import_height=$((height/2)); fi
+            if ! grep -Eq "Ambient AHB GPU import submitted: $pattern ${width}x${import_height}" "$results/$name.native.txt"; then
                 echo "Missing native GPU import evidence for $name" >&2; rc=1
             fi
         fi
@@ -80,15 +82,20 @@ if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
     codec="${AHB_QUAL_CODEC:?Set AHB_QUAL_CODEC to mpeg2video, h264 or hevc}"
     case "$codec" in mpeg2video|h264|hevc) ;; *) echo "Unsupported qualification codec" >&2; exit 2;; esac
     # A failed rerun cannot leave a previous pass available for review.
-    rm -f "$results/$codec.qualification-candidate.json"
+    mode="${AHB_QUAL_MODE:-woven}"
+    case "$mode" in woven) cache=ahb-field-reference.txt; evidence="Ambient AHB woven field verified";; separate) cache=ahb-field-half-reference.txt; evidence="Ambient AHB separate field weave verified";; *) exit 2;; esac
+    rm -f "$results/$codec.qualification-candidate.json" "$results/$codec.separate.qualification-candidate.json"
     cleanup_fields() {
         adb_ shell am force-stop "$package" >/dev/null 2>&1 || true
-        adb_ shell run-as "$package" rm -f cache/ahb-field-reference.txt >/dev/null 2>&1 || true
+        adb_ shell run-as "$package" rm -f cache/ahb-field-reference.txt cache/ahb-field-half-reference.txt >/dev/null 2>&1 || true
         restore_log_level
     }
     trap cleanup_fields EXIT
+    cleanup_fields
+    adb_ shell setprop debug.ambienttv.mpv.log info
     for parity in T B; do
         fixture="$fixtures/$codec-$parity.mp4"
+        [[ "$mode" != separate ]] || fixture="$fixtures/$codec-separate-$parity.mp4"
         manifest="$results/$codec-$parity.reference.txt"
         python3 "$root/scripts/prepare_ahb_field_reference.py" "$fixture" "$manifest"
         read -r tag width height count < "$manifest"
@@ -103,13 +110,13 @@ if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
             [[ "$rate" != 50 ]] || filter=bwdif2x
             adb_ shell am force-stop "$package"
             adb_ shell run-as "$package" mkdir -p cache
-            adb_ shell -T "run-as $package sh -c 'cat > cache/ahb-field-reference.txt'" < "$manifest"
-            run_case "$name" "$fixture" SDR mediacodec resident mediacodec bilinear off nv12 "$width" "$height" "$filter" "$rate" "Ambient AHB woven field verified"
+            adb_ shell -T "run-as $package sh -c 'cat > cache/$cache'" < "$manifest"
+            run_case "$name" "$fixture" SDR mediacodec resident mediacodec bilinear off nv12 "$width" "$height" "$filter" "$rate" "$evidence"
         done
         sha256sum "$fixture" > "$results/$codec-$parity.fixture.sha256"
     done
-    python3 "$root/scripts/verify_ahb_field_qualification.py" "$results" "$codec"
-    echo "Frame-coded reference matrix collected; manual lifecycle/field-pair review still required."
+    python3 "$root/scripts/verify_ahb_field_qualification.py" "$results" "$codec" --mode "$mode"
+    echo "$mode reference matrix collected; manual lifecycle review still required."
     exit 0
 fi
 # Fixtures: 2160p progressive motion clip, audio, at least 30 seconds; exact

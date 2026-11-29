@@ -252,7 +252,7 @@ replace('#include "mediacodecdec_common.h"',
 replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
     int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el, ambient_raw_split, ambient_tpb_experimental;
     char *ambient_field_reference;
-    int ambient_woven_fields;
+    int ambient_woven_fields, ambient_woven_audit_height;
     unsigned woven_width, woven_height, woven_field_pts;
     struct ambient_woven_pair woven_pair;
     bool woven_certified;
@@ -307,12 +307,12 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
         """    s->dovi_bridge.tpb_experimental = s->ambient_tpb_experimental && s->ambient_raw_dovi;
     if (s->ambient_woven_fields) {
         char fingerprint[256];
-        const struct ambient_woven_device *qualification=NULL;
+        const struct ambient_woven_device *qualification=NULL;\n        bool half_audit=s->ambient_woven_fields==2 && s->ambient_field_reference &&\n            s->ambient_woven_audit_height>=32 && s->ambient_woven_audit_height<=2160 &&\n            !(s->ambient_woven_audit_height&3) &&\n            (avctx->height==s->ambient_woven_audit_height || avctx->height==s->ambient_woven_audit_height/2);
         if ((avctx->codec_id != AV_CODEC_ID_MPEG2VIDEO && avctx->codec_id != AV_CODEC_ID_H264 &&\n             avctx->codec_id != AV_CODEC_ID_HEVC) ||
-            s->ambient_field_reference || s->ambient_raw_dovi ||
+            (!half_audit && (s->ambient_field_reference || s->ambient_woven_fields!=1)) || s->ambient_raw_dovi ||
             s->ambient_raw_hdrplus || s->ambient_raw_el || s->ambient_raw_split ||
             !s->ctx->surface || !ambient_woven_fingerprint(fingerprint) ||
-            !(qualification=ambient_woven_lookup(fingerprint,s->ctx->codec_name,avcodec_get_name(avctx->codec_id),avctx->width,avctx->height))) {
+            (!half_audit && !(qualification=ambient_woven_lookup(fingerprint,s->ctx->codec_name,avcodec_get_name(avctx->codec_id),avctx->width,avctx->height)))) {
             ret = AVERROR_INVALIDDATA;
             goto done;
         }
@@ -333,8 +333,8 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
         }
         s->woven_certified = true;
         s->woven_width = avctx->width;
-        s->woven_height = qualification->output_height ? qualification->output_height : avctx->height;
-        s->woven_field_pts = qualification->field_output_pts;
+        s->woven_height = half_audit ? s->ambient_woven_audit_height : qualification->output_height ? qualification->output_height : avctx->height;
+        s->woven_field_pts = half_audit ? 3 : qualification->field_output_pts;
     }
     if (s->ambient_field_reference && s->ctx->surface) {
         char fingerprint[256];
@@ -467,7 +467,9 @@ replace("    ff_mediacodec_dec_flush(avctx, s->ctx);",
 replace('static const AVOption ff_mediacodec_vdec_options[] = {',
         '''static const AVOption ff_mediacodec_vdec_options[] = {
     { "ambient_woven_fields", "Qualified native frame-coded woven surface contract",
-      OFFSET(ambient_woven_fields), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
+      OFFSET(ambient_woven_fields), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 2, VD },
+    { "ambient_woven_audit_height", "Isolated separate-field reference full height",
+      OFFSET(ambient_woven_audit_height), AV_OPT_TYPE_INT, {.i64 = 0}, 0, 2160, VD },
     { "ambient_field_reference", "Isolated woven-field audit reference (not a device capability)",
       OFFSET(ambient_field_reference), AV_OPT_TYPE_STRING, {.str = NULL}, 0, 0, VD },
     { "ambient_tpb_experimental", "Experimental common-envelope Type-3 binary16 reconstruction",

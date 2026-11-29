@@ -6,7 +6,9 @@ from pathlib import Path
 import re
 
 
-def verify(results: Path, codec: str) -> dict:
+def verify(results: Path, codec: str, mode: str = "woven") -> dict:
+    if mode not in {"woven", "separate"}:
+        raise ValueError("Unsupported qualification mode")
     if codec not in {"mpeg2video", "h264", "hevc"}:
         raise ValueError("Unsupported codec")
     identities = set()
@@ -37,17 +39,21 @@ def verify(results: Path, codec: str) -> dict:
             log = (results / f"{name}.native.txt").read_text()
             if "RENDERER MATRIX CASE PASSED" not in run or "FAIL:" in run:
                 raise ValueError(f"{name}: renderer audit failed")
-            if "woven field reference mismatch" in log:
+            if "woven field reference mismatch" in log or "separate field reference mismatch" in log:
                 raise ValueError(f"{name}: GPU readback mismatch")
             pattern = r"Ambient woven audit identity: ([^|\r\n]+)\|((?:OMX\.|c2\.)[\w.-]+)\|([\w]+)\|(\d+)x(\d+)"
             ids = set(re.findall(pattern, log))
             if len(ids) != 1:
                 raise ValueError(f"{name}: absent or conflicting actual decoder identity")
             fingerprint, decoder, actual_codec, w, h = ids.pop()
-            if actual_codec != codec or (int(w), int(h)) != (width, height):
+            allowed_heights = {height, height//2} if mode == "separate" else {height}
+            if actual_codec != codec or int(w) != width or int(h) not in allowed_heights:
                 raise ValueError(f"{name}: decoder/geometry mismatch")
-            identities.add((fingerprint, decoder, codec, width, height))
-            observations = re.findall(r"Ambient AHB woven field verified at (\d+) us \(([TB])\)", log)
+            identities.add((fingerprint, decoder, codec, int(w), int(h), height))
+            label = "separate field weave" if mode == "separate" else "woven field"
+            if mode == "separate" and not re.search(rf"Ambient AHB GPU import submitted: nv12 {width}x{height//2}\b", log):
+                raise ValueError(f"{name}: no half-height AHB import evidence")
+            observations = re.findall(rf"Ambient AHB {label} verified at (\d+) us \(([TB])\)", log)
             seen = set()
             for pts, p in observations:
                 pts = int(pts)
@@ -64,14 +70,14 @@ def verify(results: Path, codec: str) -> dict:
             cases.append({"case":name,"fps":rate,"verified_pictures":len(seen),"fixture_sha256":fixture_hash})
     if len(identities)!=1:
         raise ValueError("Qualification cases use different decoder/firmware/geometry")
-    fingerprint, decoder, codec, width, height = identities.pop()
+    fingerprint, decoder, codec, width, height, output_height = identities.pop()
     return {
         "status":"reference_matrix_passed_manual_review_required",
         "fingerprint":fingerprint,"decoder":decoder,"codec":codec,
-        "width":width,"height":height,"output_height":height,"field_output_pts":0,
+        "width":width,"height":height,"output_height":output_height,"field_output_pts":3 if mode=="separate" else 0,
         "cases":cases,
-        "limitations":["frame-coded references only","seek/flush/recreation review required",
-                       "separate-field PTS mode not qualified","no automatic allowlist update"],
+        "limitations":["seek/flush/recreation review required","no automatic allowlist update"] +
+                      (["frame-coded references only","separate-field PTS mode not qualified"] if mode=="woven" else []),
     }
 
 
@@ -79,10 +85,12 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("results",type=Path)
     p.add_argument("codec",choices=["mpeg2video","h264","hevc"])
+    p.add_argument("--mode",choices=["woven","separate"],default="woven")
     args=p.parse_args()
-    candidate=args.results/f"{args.codec}.qualification-candidate.json"
+    suffix=".separate" if args.mode=="separate" else ""
+    candidate=args.results/f"{args.codec}{suffix}.qualification-candidate.json"
     # Never leave a stale pass if a rerun fails.
     candidate.unlink(missing_ok=True)
-    report=verify(args.results,args.codec)
+    report=verify(args.results,args.codec,args.mode)
     candidate.write_text(json.dumps(report,indent=2)+"\n")
     print(candidate)

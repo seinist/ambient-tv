@@ -47,7 +47,7 @@ struct svp_mc_state {
     uint32_t family;
     unsigned width,height;
     bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement,split_track;
-    bool transport_reported,certified_fields;
+    bool transport_reported,certified_fields,half_field_audit;
     struct svp_field_reference *field_reference;
     AVFilterGraph *weave_graph;
     AVFilterContext *weave_src,*weave_sink;
@@ -189,7 +189,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
         if(split!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_split",desired,0)<0)return -1;
     }else if(s && s->split_track)return -1;
-    if(s)s->certified_fields=false;
+    if(s){s->certified_fields=false;s->half_field_audit=false;}
     int64_t woven=0;
     if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_woven_fields",0,&woven)>=0 && woven){
         if(!s || (avctx->codec_id!=AV_CODEC_ID_MPEG2VIDEO && avctx->codec_id!=AV_CODEC_ID_H264 && avctx->codec_id!=AV_CODEC_ID_HEVC)){
@@ -197,6 +197,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         }else{
             if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement)return -1;
             s->certified_fields=true; // FFmpeg verifies actual codec and firmware at init/output.
+            s->half_field_audit=woven==2;
         }
     }
     uint8_t *path=NULL;
@@ -208,7 +209,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
                 int rc=av_opt_set(avctx->priv_data,"ambient_field_reference",NULL,0);
                 av_free(path);return rc<0?-1:0;
             }
-            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement || s->certified_fields){
+            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement || (s->certified_fields && !s->half_field_audit)){
                 av_free(path);return -1;
             }
             av_buffer_unref(&s->frames);
@@ -216,9 +217,11 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
             s->field_reference=svp_field_reference_read(f);
             if(f)fclose(f);
             if(!s->field_reference){av_free(path);return -1;}
+            if(s->half_field_audit && av_opt_set_int(avctx->priv_data,"ambient_woven_audit_height",s->field_reference->height,0)<0){av_free(path);return -1;}
         }
         av_free(path);
     }
+    if(s && s->half_field_audit && !s->field_reference)return -1;
     return 0;
 }
 
@@ -627,7 +630,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     if(pts_us<0 || pts_us>(INT64_MAX-1000)/1000 ||
         (strict_pts && av_rescale_q(pts_us,AV_TIME_BASE_Q,tb)!=src->pts)) return -1;
     const struct svp_field_entry *field=NULL;
-    if(s->field_reference){
+    if(s->field_reference && !s->half_field_audit){
         field=svp_field_reference_find(s->field_reference,pts_us,src->width,src->height);
         if(!field || ((src->flags&AV_FRAME_FLAG_INTERLACED) &&
             !!(src->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=field->top_first))return -1;
@@ -739,6 +742,15 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     if(s->certified_fields){
         int result=svp_mc_weave(s,src,tb);
         if(result!=1)return result;
+        if(s->half_field_audit){
+            int64_t woven_us=av_rescale_q(src->pts,tb,AV_TIME_BASE_Q);
+            const struct svp_field_entry *e=svp_field_reference_find(s->field_reference,woven_us,src->width,src->height);
+            if(!e || !!(src->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=e->top_first || !svp_mc_check_fields(src,e)){
+                av_log(avctx,AV_LOG_ERROR,"Ambient AHB separate field reference mismatch at %"PRId64" us\n",woven_us);
+                return -1;
+            }
+            av_log(avctx,AV_LOG_INFO,"Ambient AHB separate field weave verified at %"PRId64" us (%c)\n",woven_us,e->top_first?'T':'B');
+        }
     }
     return role;
 fail:

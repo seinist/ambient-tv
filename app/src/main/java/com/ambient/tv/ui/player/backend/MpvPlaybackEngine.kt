@@ -99,7 +99,8 @@ internal fun initialMpvAccelerationPlan(
     val svp = svpAllowed(context)
     val effective = effectiveMpvImageOptions(initialImageOptions, reduced, svp, mpvCheapDefaults(context))
     val ahbAudit = context.packageName.endsWith(".renderaudit") &&
-        java.io.File(context.cacheDir, "ahb-field-reference.txt").isFile && sourceHdr == null &&
+        (java.io.File(context.cacheDir, "ahb-field-reference.txt").isFile ||
+            java.io.File(context.cacheDir, "ahb-field-half-reference.txt").isFile) && sourceHdr == null &&
         !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired
     val ahbCertified = !ahbAudit && preferDeinterlacePlanes && sourceHdr == null &&
         !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired &&
@@ -697,8 +698,13 @@ internal class MpvPlaybackEngine(
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
         listOf(decoderOptions, when {
-            acceleration.ahbFieldAudit -> "dolbyvision=0,ambient_field_reference=" +
-                java.io.File(context.cacheDir, "ahb-field-reference.txt").absolutePath
+            acceleration.ahbFieldAudit -> {
+                val half = java.io.File(context.cacheDir, "ahb-field-half-reference.txt")
+                if (context.packageName.endsWith(".renderaudit") && half.isFile)
+                    "dolbyvision=0,ambient_woven_fields=2,ambient_field_reference=" + half.absolutePath
+                else "dolbyvision=0,ambient_field_reference=" +
+                    java.io.File(context.cacheDir, "ahb-field-reference.txt").absolutePath
+            }
             acceleration.ahbFieldCertified -> "dolbyvision=0,ambient_woven_fields=1"
             acceleration.residentDovi -> "dolbyvision=0,ambient_raw_dovi=1"
             acceleration.residentHdr10Plus -> "dolbyvision=0,ambient_raw_hdrplus=1"

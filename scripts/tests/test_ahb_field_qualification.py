@@ -31,6 +31,20 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(report["field_output_pts"],0)
         self.assertEqual(len(report["cases"]),4)
 
+    def test_separate_candidate_requires_real_half_height_evidence(self):
+        with self.assertRaises(ValueError):
+            qualification.verify(self.root,"h264","separate")
+        for p in self.root.glob("*.native.txt"):
+            p.write_text(p.read_text().replace("woven field verified","separate field weave verified") +
+                         "\nAmbient AHB GPU import submitted: nv12 1920x540 (audit GPU readback)")
+        report=qualification.verify(self.root,"h264","separate")
+        self.assertEqual(report["field_output_pts"],3)
+        self.assertEqual(report["output_height"],1080)
+        p=self.root/"h264-T-25.native.txt"
+        p.write_text(p.read_text().replace("1920x540","1920x1080"))
+        with self.assertRaises(ValueError):
+            qualification.verify(self.root,"h264","separate")
+
     def test_mismatch(self):
         p=self.root/"h264-T-25.native.txt"
         p.write_text(p.read_text()+"\nAmbient AHB woven field reference mismatch at 40000 us")
