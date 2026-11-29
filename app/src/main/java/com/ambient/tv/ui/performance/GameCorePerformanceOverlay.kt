@@ -99,7 +99,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val mode = prefs.gameFrameDiagnosticsMode
-    val performance = prefs.performanceOsdEnabled
+    val performance = performanceOsdVisible(prefs)
     if ((mode == 0 && !performance) || !LocalPerformanceOsdAllowed.current) return
     val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }

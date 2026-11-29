@@ -636,6 +636,7 @@ class SettingsBackupManager @Inject constructor(
                     lyricsOnlineEnabled = preferences.lyricsOnlineEnabled,
                     frameDropOverlayHistory = preferences.frameDropOverlayHistory,
                     performanceOsdEnabled = preferences.performanceOsdEnabled,
+                    performanceOsdMode = preferences.performanceOsdMode,
                     performanceOsdLevel = preferences.performanceOsdLevel,
                     gameFrameDiagnosticsMode = preferences.gameFrameDiagnosticsMode,
                     performanceOsdPosition = preferences.performanceOsdPosition,
@@ -1192,6 +1193,7 @@ class SettingsBackupManager @Inject constructor(
             settings.lyricsOnlineEnabled?.let { preferences.lyricsOnlineEnabled = it }
             settings.frameDropOverlayHistory?.let { preferences.frameDropOverlayHistory = it }
             settings.performanceOsdEnabled?.let { preferences.performanceOsdEnabled = it }
+            settings.performanceOsdMode?.let { preferences.performanceOsdMode = it }
             settings.performanceOsdLevel?.let { preferences.performanceOsdLevel = it }
             settings.gameFrameDiagnosticsMode?.let { preferences.gameFrameDiagnosticsMode = it }
             settings.performanceOsdPosition?.let { preferences.performanceOsdPosition = it }

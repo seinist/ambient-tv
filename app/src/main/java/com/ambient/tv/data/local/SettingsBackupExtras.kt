@@ -31,6 +31,7 @@ data class PortableSettingsExtras(
     val lyricsOnlineEnabled: Boolean? = null,
     val frameDropOverlayHistory: Boolean? = null,
     val performanceOsdEnabled: Boolean? = null,
+    val performanceOsdMode: Int? = null,
     val performanceOsdLevel: Int? = null,
     val gameFrameDiagnosticsMode: Int? = null,
     val performanceOsdPosition: Int? = null,

@@ -68,4 +68,9 @@
     <string name="performance_game_software_shared">Software: gemeinsamer GPU-Puffer</string>
     <string name="performance_game_software_upload">Software: Textur-Upload</string>
     <string name="performance_game_native_source">Native Ausgabe: Core-Bild direkt</string>
+    <string name="performance_activation">Aktivierung</string>
+    <string name="performance_activation_manual">Manuell</string>
+    <string name="performance_activation_always">Immer</string>
+    <string name="performance_show_now">Jetzt anzeigen</string>
+    <string name="performance_hide_now">Jetzt ausblenden</string>
 </resources>

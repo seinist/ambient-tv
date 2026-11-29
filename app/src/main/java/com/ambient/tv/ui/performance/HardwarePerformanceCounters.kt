@@ -94,6 +94,17 @@ internal class HardwarePerformanceCounters {
             gpuDevfreq.map { "$it/device/load" }).distinct()
     }
 
+    /** One-shot capability probe, on IO, only when graph settings/graphs are requested. */
+    fun availableGraphMetrics(): List<String> = buildList {
+        addAll(basePerformanceGraphMetrics())
+        val cpu = readText("/proc/stat")?.let(::parseCpuTicks).orEmpty()
+        if ("cpu" in cpu) add("system_cpu")
+        cpu.keys.mapNotNull { it.removePrefix("cpu").toIntOrNull() }.filter { it in 0..255 }.sorted()
+            .forEach { add("core:$it") }
+        if (parseKgslBusy(readText("/sys/class/kgsl/kgsl-3d0/gpubusy")) != null ||
+            tegraLoads.any { parseTegraLoad(readText(it)) != null }) add("gpu")
+    }
+
     fun sample(nowMs: Long, detailed: Boolean): DeviceCounters {
         val cpu = readText("/proc/stat")?.let(::parseCpuTicks).orEmpty()
         val utilization = cpu.mapNotNull { (name, ticks) ->
@@ -132,3 +143,5 @@ internal class HardwarePerformanceCounters {
         return DeviceCounters(utilization["cpu"], cores, threads, gpu, gpuKhz)
     }
 }
+
+internal fun basePerformanceGraphMetrics(): List<String> = listOf("app_cpu", "ram", "app_ram")

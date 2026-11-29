@@ -29,6 +29,7 @@ private enum class OsdInfoEntry(@StringRes val summary: Int, @StringRes val sect
     FPS(R.string.player_osd_info_fps_summary, R.string.player_osd_info_information),
     FRAME_DROPS(R.string.player_osd_info_frame_drops_summary, R.string.player_osd_info_information),
     STATS(R.string.player_osd_info_stats_summary, R.string.player_osd_info_information),
+    PERFORMANCE(R.string.performance_osd_title, R.string.player_osd_info_information),
 }
 
 /** The description and the submenu use the same entries for the current player. */
@@ -42,6 +43,7 @@ private fun osdInfoEntries(audioSession: AudioSession?, hasVideo: Boolean, tvRem
         add(OsdInfoEntry.FRAME_DROPS)
         add(OsdInfoEntry.STATS)
     }
+    add(OsdInfoEntry.PERFORMANCE)
 }
 
 @Composable
@@ -55,7 +57,7 @@ internal fun PlayerOsdInfoPanelEntry(audioSession: AudioSession?, hasVideo: Bool
 }
 
 @Composable
-internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: Boolean, onOpenButtons: () -> Unit) {
+internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: Boolean, onOpenButtons: () -> Unit, onOpenPerformance: () -> Unit = {}) {
     val context = LocalContext.current
     val preferences = remember(context) { videoImagePreferences(context) }
     val entries = osdInfoEntries(audioSession, hasVideo, tvRemote = !LocalHandheldUi.current)
@@ -139,6 +141,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     onSelected = { session.showFrameDropHistory = it == "history" },
                 )
             }
+            OsdInfoEntry.PERFORMANCE -> com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
             OsdInfoEntry.STATS -> audioSession?.let { session ->
                 PlayerPanelEntry(
                     icon = Icons.Filled.Info,

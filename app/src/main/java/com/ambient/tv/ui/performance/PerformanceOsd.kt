@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,81 +57,163 @@ internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { nul
 /** Persistent playback can retain its composition while minimized; never sample there. */
 internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
 
+/** Overrides belong to the fullscreen navigation owner, not to the renderer or saved settings. */
+internal class PerformanceOsdSession {
+    private var overrideVisible by mutableStateOf<Boolean?>(null)
+    private var overrideMode by mutableIntStateOf(-1)
+
+    fun visible(mode: Int): Boolean = mode != 0 &&
+        (overrideVisible.takeIf { overrideMode == mode } ?: (mode == 2))
+
+    fun setVisible(mode: Int, visible: Boolean) {
+        overrideMode = mode
+        overrideVisible = if (mode == 0) null else visible
+    }
+
+    fun reset() {
+        overrideMode = -1
+        overrideVisible = null
+    }
+}
+
+@Composable
+internal fun performanceOsdSession(): PerformanceOsdSession? =
+    com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current?.performanceSession
+        ?: com.ambient.tv.ui.player.LocalPlayerChromeState.current?.panels?.performanceSession
+
+@Composable
+internal fun performanceOsdVisible(prefs: com.ambient.tv.data.local.AppPreferences): Boolean =
+    performanceOsdSession()?.visible(prefs.performanceOsdMode) ?: (prefs.performanceOsdMode == 2)
+
+private val activationLabels = listOf(R.string.player_off, R.string.performance_activation_manual, R.string.performance_activation_always)
+
 @Composable
 internal fun PerformanceOsdButton() {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
-    val nav = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
-    val open = LocalPerformancePanelOpen.current ?: nav?.let { { it.open(com.ambient.tv.ui.common.UnifiedPlayerPanel.PERFORMANCE) } }
-    PlayerIconButton(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
-        { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled },
-        selected = prefs.performanceOsdEnabled, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE,
-        onLongClick = open)
+    val session = performanceOsdSession()
+    val mode = prefs.performanceOsdMode
+    if (mode == 0 || session == null) return
+    PlayerIconButton(Icons.Filled.Analytics, stringResource(R.string.performance_osd_title),
+        { session.setVisible(mode, !session.visible(mode)) },
+        selected = session.visible(mode), osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE)
 }
 
 @Composable
 internal fun PerformanceOsdPanelEntry(onOpen: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
-        stringResource(if (prefs.performanceOsdEnabled) R.string.player_on else R.string.player_off), onOpen)
+    PlayerPanelEntry(Icons.Filled.Analytics, stringResource(R.string.performance_osd_title),
+        stringResource(activationLabels[prefs.performanceOsdMode]), onOpen)
+}
+
+/** The global settings and every playback panel share the same rows and visibility rules. */
+@Composable
+internal fun PerformanceOsdControls(
+    extraGraphMetrics: List<Pair<String, String>> = emptyList(),
+    inSettings: Boolean = false,
+    onShowNow: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    val session = performanceOsdSession()
+    val mode = prefs.performanceOsdMode
+    val on = stringResource(R.string.player_on)
+    val off = stringResource(R.string.player_off)
+    PerformanceSelect(inSettings, stringResource(R.string.performance_activation), mode.toString(),
+        activationLabels.mapIndexed { i, label -> i.toString() to stringResource(label) }) { key ->
+        key.toIntOrNull()?.let { next ->
+            session?.reset()
+            prefs.performanceOsdMode = next
+        }
+    }
+    if (mode == 0) return
+
+    val player = com.ambient.tv.ui.player.OsdPlayer.MEDIA
+    val button = com.ambient.tv.ui.player.OsdButton.PERFORMANCE
+    val hidden = com.ambient.tv.ui.player.osdHiddenButtons()
+    val buttonVisible = com.ambient.tv.ui.player.osdButtonVisible(button, player, hidden)
+    PerformanceToggle(inSettings, stringResource(R.string.performance_osd_button), buttonVisible, on, off) {
+        com.ambient.tv.ui.player.setOsdButtonVisible(prefs, player, button, !buttonVisible)
+    }
+    if (!inSettings && session != null && onShowNow != null) {
+        val visible = session.visible(mode)
+        com.ambient.tv.ui.common.PlayerPanelAction(Icons.Filled.Analytics,
+            stringResource(if (visible) R.string.performance_hide_now else R.string.performance_show_now),
+            onClick = {
+                session.setVisible(mode, !visible)
+                if (!visible) onShowNow()
+            })
+    }
+    val levels = listOf(R.string.performance_osd_compact, R.string.performance_osd_normal, R.string.performance_osd_detailed)
+    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_mode), prefs.performanceOsdLevel.toString(),
+        levels.mapIndexed { i, label -> i.toString() to stringResource(label) }) {
+        it.toIntOrNull()?.let { level -> prefs.performanceOsdLevel = level }
+    }
+    val positions = listOf(R.string.performance_osd_top_left, R.string.performance_osd_top_right,
+        R.string.performance_osd_bottom_left, R.string.performance_osd_bottom_right)
+    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_position), prefs.performanceOsdPosition.toString(),
+        positions.mapIndexed { i, label -> i.toString() to stringResource(label) }) {
+        it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos }
+    }
+    val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
+    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_opacity), prefs.performanceOsdOpacity.toString(),
+        opacities.map { it.toString() to "$it %" }) {
+        it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value }
+    }
+    val intervals = listOf(500L, 1000L, 2000L, 5000L)
+    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_interval), prefs.performanceOsdInterval.toString(),
+        intervals.map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) }) {
+        it.toLongOrNull()?.let { interval -> prefs.performanceOsdInterval = interval }
+    }
+    PerformanceToggle(inSettings, stringResource(R.string.performance_graph_history), prefs.performanceGraphCpu, on, off) {
+        prefs.performanceGraphCpu = !prefs.performanceGraphCpu
+    }
+    if (prefs.performanceGraphCpu) {
+        val options by produceState(initialValue = basePerformanceGraphMetrics()) {
+            value = withContext(Dispatchers.IO) { HardwarePerformanceCounters().availableGraphMetrics() }
+        }
+        val choices = (options.map { it to performanceMetricLabel(it) } + extraGraphMetrics).distinctBy { it.first }
+        val selected = performanceGraphSelection(prefs.performanceGraphMetric, choices.map { it.first })
+        PerformanceSelect(inSettings, stringResource(R.string.performance_graph_metric), selected, choices) {
+            prefs.performanceGraphMetric = it
+        }
+        PerformanceSelect(inSettings, stringResource(R.string.performance_graph_window), prefs.performanceGraphWindowSeconds.toString(),
+            listOf(15, 30, 60, 120).map { it.toString() to "$it s" }) {
+            it.toIntOrNull()?.let { value -> prefs.performanceGraphWindowSeconds = value }
+        }
+        if (!LocalPerformanceProfile.current.reducedEffects) {
+            PerformanceToggle(inSettings, stringResource(R.string.performance_graph_smooth), prefs.performanceGraphSmooth, on, off) {
+                prefs.performanceGraphSmooth = !prefs.performanceGraphSmooth
+            }
+        }
+        PerformanceToggle(inSettings, stringResource(R.string.performance_graph_auto_scale), prefs.performanceGraphAutoScale, on, off) {
+            prefs.performanceGraphAutoScale = !prefs.performanceGraphAutoScale
+        }
+    }
 }
 
 @Composable
-internal fun PerformanceOsdControls(extraGraphMetrics: List<Pair<String, String>> = emptyList()) {
-    val context = LocalContext.current
-    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
-    val on = stringResource(R.string.player_on)
-    val off = stringResource(R.string.player_off)
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
-        if (prefs.performanceOsdEnabled) on else off, { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled })
-    val levels = listOf(R.string.performance_osd_compact, R.string.performance_osd_normal, R.string.performance_osd_detailed)
-    com.ambient.tv.ui.common.PlayerDropUpSelector(
-        icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_mode),
-        value = stringResource(levels[prefs.performanceOsdLevel]),
-        options = levels.mapIndexed { i, label -> i.toString() to stringResource(label) },
-        selectedKey = prefs.performanceOsdLevel.toString(),
-        onSelected = { it.toIntOrNull()?.let { level -> prefs.performanceOsdLevel = level } })
-    val positions = listOf(R.string.performance_osd_top_left, R.string.performance_osd_top_right,
-        R.string.performance_osd_bottom_left, R.string.performance_osd_bottom_right)
-    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
-        label = stringResource(R.string.performance_osd_position), value = stringResource(positions[prefs.performanceOsdPosition]),
-        options = positions.mapIndexed { i, label -> i.toString() to stringResource(label) },
-        selectedKey = prefs.performanceOsdPosition.toString(),
-        onSelected = { it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos } })
-    val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
-    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
-        label = stringResource(R.string.performance_osd_opacity), value = "${prefs.performanceOsdOpacity} %",
-        options = opacities.map { it.toString() to "$it %" }, selectedKey = prefs.performanceOsdOpacity.toString(),
-        onSelected = { it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value } })
-    val windows = listOf(15, 30, 60, 120)
-    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
-        label = stringResource(R.string.performance_graph_window), value = "${prefs.performanceGraphWindowSeconds} s",
-        options = windows.map { it.toString() to "$it s" }, selectedKey = prefs.performanceGraphWindowSeconds.toString(),
-        onSelected = { it.toIntOrNull()?.let { value -> prefs.performanceGraphWindowSeconds = value } })
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_smooth),
-        if (prefs.performanceGraphSmooth) on else off, { prefs.performanceGraphSmooth = !prefs.performanceGraphSmooth })
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_auto_scale),
-        if (prefs.performanceGraphAutoScale) on else off, { prefs.performanceGraphAutoScale = !prefs.performanceGraphAutoScale })
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_history),
-        if (prefs.performanceGraphCpu) on else off, { prefs.performanceGraphCpu = !prefs.performanceGraphCpu })
-    if (prefs.performanceGraphCpu) {
-        val options = listOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram") +
-            (0 until Runtime.getRuntime().availableProcessors().coerceIn(1, 256)).map { "core:$it" }
-        val choices = (options.map { it to performanceMetricLabel(it) } + extraGraphMetrics).distinctBy { it.first }
-        val selected = performanceGraphSelection(prefs.performanceGraphMetric, choices.map { it.first })
-        com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
-            label = stringResource(R.string.performance_graph_metric), value = choices.first { it.first == selected }.second,
-            options = choices, selectedKey = selected,
-            onSelected = { prefs.performanceGraphMetric = it })
+private fun PerformanceSelect(inSettings: Boolean, label: String, selected: String,
+    options: List<Pair<String, String>>, onSelected: (String) -> Unit) {
+    if (inSettings) {
+        com.ambient.tv.ui.settings.SettingsSelect(label = label, icon = Icons.Filled.Analytics,
+            options = options.map { (key, text) ->
+                com.ambient.tv.ui.settings.SettingsSelectOption(text, key == selected, { onSelected(key) })
+            })
+    } else {
+        com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Analytics, label = label,
+            value = options.firstOrNull { it.first == selected }?.second.orEmpty(),
+            options = options, selectedKey = selected, onSelected = onSelected)
     }
-    val intervals = listOf(500L, 1000L, 2000L, 5000L)
-    com.ambient.tv.ui.common.PlayerDropUpSelector(
-        icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_interval),
-        value = stringResource(R.string.performance_osd_interval_value, prefs.performanceOsdInterval / 1000.0),
-        options = intervals.map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) },
-        selectedKey = prefs.performanceOsdInterval.toString(),
-        onSelected = { it.toLongOrNull()?.let { interval -> prefs.performanceOsdInterval = interval } })
+}
+
+@Composable
+private fun PerformanceToggle(inSettings: Boolean, label: String, checked: Boolean,
+    on: String, off: String, toggle: () -> Unit) {
+    if (inSettings) com.ambient.tv.ui.common.TvSettingRow(title = label, body = "",
+        checked = checked, onCheckedChange = { toggle() })
+    else PlayerPanelEntry(Icons.Filled.Analytics, label, if (checked) on else off, toggle)
 }
 
 private data class HardwareSample(val appCpu: Double?, val totalRam: Long, val availableRam: Long,
@@ -150,14 +233,17 @@ internal fun BoxScope.PerformanceOsd(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
-    if (!prefs.performanceOsdEnabled || !LocalPerformanceOsdAllowed.current || !draw) return
+    if (!performanceOsdVisible(prefs) || !LocalPerformanceOsdAllowed.current || !draw) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
     val requestedMetric = prefs.performanceGraphMetric
     val isExternalMetric = externalGraphContent != null && requestedMetric in externalGraphMetrics
-    val graphMetric = if (isExternalMetric || !requestedMetric.startsWith("stream:")) requestedMetric else "app_cpu"
     val graphEnabled = prefs.performanceGraphCpu
+    val supported by produceState(initialValue = basePerformanceGraphMetrics(), graphEnabled) {
+        if (graphEnabled) value = withContext(Dispatchers.IO) { HardwarePerformanceCounters().availableGraphMetrics() }
+    }
+    val graphMetric = if (isExternalMetric) requestedMetric else performanceGraphSelection(requestedMetric, supported)
     val level = prefs.performanceOsdLevel
     val handle = if (mediaPlayback && !gaming && externalContent == null) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()

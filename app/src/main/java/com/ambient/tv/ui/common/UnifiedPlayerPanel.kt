@@ -127,6 +127,7 @@ enum class UnifiedPlayerPanel {
  */
 @Stable
 class PlayerPanelNavigation {
+    internal val performanceSession = com.ambient.tv.ui.performance.PerformanceOsdSession()
     private class Level(val panel: UnifiedPlayerPanel, val originKey: String?, val externalPage: Any? = null) {
         /** Last focused keyed row of this level; focus returns there when the level's content is rebuilt. */
         var focusedKey: String? = null
