@@ -12,6 +12,12 @@ class Media3VideoTrackGuardTest {
         assertFalse(media3HasUnsupportedVideo(emptyList(), false))
         assertFalse(media3HasUnsupportedVideo(listOf(false), true))
     }
+    @Test fun knownVideoMissingAllVideoTracksDoesNotContinueAsAudio() {
+        assertTrue(media3HasUnsupportedVideo(emptyList(), false, expectVideo = true, hasAudio = true))
+        assertFalse(media3HasUnsupportedVideo(emptyList(), true, expectVideo = true, hasAudio = true))
+        assertFalse(media3HasUnsupportedVideo(emptyList(), false, expectVideo = false, hasAudio = true))
+        assertFalse(media3HasUnsupportedVideo(emptyList(), false, expectVideo = true, hasAudio = false))
+    }
     @Test fun playableVideoAlternativePreventsFallback() {
         assertFalse(media3HasUnsupportedVideo(listOf(false, true), false))
     }
