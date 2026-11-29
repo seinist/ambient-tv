@@ -1362,6 +1362,15 @@ internal class MpvPlaybackEngine(
         // later vf/remove can leave them stacked indefinitely. Retire CPU before the GPU
         // shader is activated; if that removal fails, keep CPU and retry without loading GPU.
         val readyShaders = shaderKeys.filter { it in loadedShaderKeys || shaderFiles[it] != null }
+        if ("plex-denoise" in activeCpuImageFilters && readyShaders.any { it.startsWith("denoise_") }) {
+            onOutputTransition()
+            if (optionalCommand("vf", "remove", "@plex-denoise")) activeCpuImageFilters.remove("plex-denoise")
+            else {
+                imageApplyStale = true
+                imageOptionWarnings = (warnings + "denoise-cpu-remove").distinct()
+                return
+            }
+        }
         if (mpvDeblockCpuMustRetireBeforeGpu(readyShaders, activeCpuImageFilters.keys)) {
             onOutputTransition()
             if (optionalCommand("vf", "remove", "@plex-deblock")) {
@@ -2105,7 +2114,8 @@ internal class MpvPlaybackEngine(
         // The GPU hook replaces, never stacks with, FFmpeg's CPU filter.
         // When shader loading failed, retain the existing CPU fallback.
         putAll(mpvCpuImageFilters(o, sdr,
-            hardwareDeblock = sdr && o.deblock != "off" && "deblock_${o.deblock}" in loadedShaderKeys))
+            hardwareDeblock = sdr && o.deblock != "off" && "deblock_${o.deblock}" in loadedShaderKeys,
+            hardwareDenoise = sdr && o.denoise != "off" && "denoise_${o.denoise}" in loadedShaderKeys))
         if (((sdr && declaredHdr == null && !dolbyVisionDetected) ||
                 ((hdrImageTransfer || declaredHdr != null || dolbyVisionDetected) && hdrResidentAllowed(o))) && !svpOverloaded && svpAllowed(context)) {
             // Quality waits on light. Sparsam already forced svpMode off above this call.
