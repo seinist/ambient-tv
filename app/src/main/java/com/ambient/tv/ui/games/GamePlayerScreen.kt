@@ -345,7 +345,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val selectedPack = settings.packShader(system, game.saveKey)
     val migratedUpscaler = com.ambient.tv.games.GameShaderPackMigration.legacyKey(selectedPack) != null
     // The extra effect needs the GLES chain and its single prefix; packs and HDR conversion keep theirs.
-    val effect = settings.effect(system, game.saveKey)
+    val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, settings.effect(system, game.saveKey))
+    val fallbackShader = GameShaderPackPicturePolicy.fallbackShader(selectedPack, shader)
     val gamePictureScope = settings.gamePictureScope(game.saveKey)
     var resolvedPack by remember(session) {
         mutableStateOf(GameShaderPackResolution(session.initialPackSelection, session.initialPackConfig, session.initialPackDigest))
@@ -430,7 +431,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         nativeSlangPreparation = true to prepared
     }
     val nativeSlangPath = nativeSlangPreparation.second
-    val nativeSlangPending = (nativeSlangRequest != null || nativePackRequest != null) && !nativeSlangPreparation.first
+    val nativeSlangPending = GameShaderPackPicturePolicy.pending(
+        selectedPackPending, nativeSlangRequest != null || nativePackRequest != null, nativeSlangPreparation.first,
+    )
     // SDR as HDR10 is fixed when the view is created (EGL config and PQ surface); a change restarts.
     val sdrToHdrSession = remember(session) {
         settings.sdrToHdr && toneMap == GameHdrToneMap.OFF && GameHdrDisplayProbe.capture(physicalContext).hdr10
@@ -638,9 +641,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             saveRAMState = session.sram
             sdrToHdrReferenceWhiteNits = if (sdrToHdrSession) gameSdrWhiteNits(settings.sdrReferenceWhite, displayHdr) else 0
             this.shader = GameHdrToneMapShader.forConfig(
-                selectedPackConfig ?: shader.config(shaderIntensity),
-                toneMap, session.vulkan, pixel = selectedPack == null && shader == GameShader.PIXEL,
-                effect = effect.takeIf { selectedPackConfig == null || migratedUpscaler },
+                selectedPackConfig ?: fallbackShader.config(shaderIntensity),
+                toneMap, session.vulkan, pixel = selectedPackConfig == null && fallbackShader == GameShader.PIXEL,
+                effect = effect,
             )
             rumbleEventsEnabled = true
             preferLowLatencyAudio = true
@@ -697,9 +700,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(retroView, shader, shaderIntensity, selectedPack, selectedPackPending, selectedPackConfig, toneMap, effect) {
         if (!selectedPackPending && !destroyed && !exiting) {
             retroView.shader = GameHdrToneMapShader.forConfig(
-                selectedPackConfig ?: shader.config(shaderIntensity),
-                toneMap, session.vulkan, pixel = selectedPack == null && shader == GameShader.PIXEL,
-                effect = effect.takeIf { selectedPackConfig == null || migratedUpscaler },
+                selectedPackConfig ?: fallbackShader.config(shaderIntensity),
+                toneMap, session.vulkan, pixel = selectedPackConfig == null && fallbackShader == GameShader.PIXEL,
+                effect = effect,
             )
         }
     }
@@ -2182,6 +2185,46 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     )
                                 },
                             )
+                            // Expose the same explicit diagnostic/fullscreen gates here,
+                            // next to a selected Vulkan-capable pack. Never arm WSI merely
+                            // because a filter was downloaded or selected from a backup.
+                            if (activeExternal != null && session.vulkan &&
+                                BuildConfig.LIBRASHADER_NATIVE && packTransfer in activeExternal.nativeTransfers) {
+                                val transferSupported = nativeSourceContract.supports(nativeTransfer) &&
+                                    GameVulkanTransferGate.supported(nativeTransfer, displayHdr, vulkanSurfaceFormats)
+                                if (nativeSlangPending) {
+                                    GamePanelText(stringResource(R.string.games_vulkan_shader_pending))
+                                } else if (nativeSlangPath == null) {
+                                    GamePanelText(stringResource(R.string.game_shader_pack_native_unavailable))
+                                } else if (transferSupported && nativePictureSupported) {
+                                    GamePanelChoice(
+                                        text = stringResource(R.string.game_shader_pack_test_output),
+                                        subtitle = stringResource(R.string.game_shader_pack_test_output_hint),
+                                        selected = nativeSdrDiagnostic,
+                                        enabled = !netplay.busy && !exiting,
+                                        onClick = {
+                                            nativeSdrDiagnostic = !nativeSdrDiagnostic
+                                            if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
+                                        },
+                                    )
+                                    val available = nativeSdrStatus.shaderPresenting &&
+                                        GameVulkanFullscreenPolicy.canEnable(
+                                            session.vulkan, toneMap, nativeSdrDiagnostic,
+                                            nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats,
+                                        )
+                                    if (nativeSdrDiagnostic || nativeSdrFullscreenRequested) {
+                                        GamePanelChoice(
+                                            text = stringResource(R.string.game_shader_pack_use_native),
+                                            subtitle = stringResource(R.string.game_shader_pack_use_native_hint),
+                                            selected = nativeSdrFullscreenRequested,
+                                            enabled = !exiting && (nativeSdrFullscreenRequested || available),
+                                            onClick = { nativeSdrFullscreenRequested = !nativeSdrFullscreenRequested },
+                                        )
+                                    }
+                                } else {
+                                    GamePanelText(stringResource(R.string.game_shader_pack_native_unavailable))
+                                }
+                            }
                             if (selectedPack == null && GameRetroShaders.isCustom(shader)) {
                                 val percent = (shaderIntensity * 100).roundToInt()
                                 com.ambient.tv.ui.common.PlayerValueSlider(

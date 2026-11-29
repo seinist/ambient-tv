@@ -86,7 +86,7 @@ internal fun GamePictureFilterSelector(
         val vulkanLabel = stringResource(R.string.game_shader_pack_vulkan_only)
         val optionalLabel = stringResource(R.string.game_shader_pack_optional)
         fun recommendedPreset(preset: InstalledGameShaderPreset): Boolean =
-            GameShaderPackMigration.legacyKey(preset.selection)?.let(GameShader::fromKey) in recommended
+            GameShaderPackMigration.legacyKey(preset.selection)?.let { GameShader.fromKey(it) } in recommended
         PlayerDropUpSection("$title · $optionalLabel", presets.sortedBy { !recommendedPreset(it) }.map { preset ->
             val qualifiers = listOfNotNull(recommendedLabel.takeIf { recommendedPreset(preset) },
                 vulkanLabel.takeIf { preset.nativeOnly })

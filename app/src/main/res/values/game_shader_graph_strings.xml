@@ -10,4 +10,9 @@
     <string name="game_shader_pack_classic">Classic pixel filters</string>
     <string name="game_shader_pack_vulkan_only">Vulkan only</string>
     <string name="game_shader_pack_optional">Optional</string>
+    <string name="game_shader_pack_test_output">Test Vulkan output</string>
+    <string name="game_shader_pack_test_output_hint">Resume the game to test the selected filter before enabling full-screen output.</string>
+    <string name="game_shader_pack_use_native">Use Vulkan output</string>
+    <string name="game_shader_pack_use_native_hint">Show the verified native filter in full screen when playback resumes.</string>
+    <string name="game_shader_pack_native_unavailable">Native output is not available for the current filter and display settings.</string>
 </resources>

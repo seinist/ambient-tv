@@ -10,4 +10,9 @@
     <string name="game_shader_pack_classic">Klassische Pixelfilter</string>
     <string name="game_shader_pack_vulkan_only">Nur Vulkan</string>
     <string name="game_shader_pack_optional">Optional</string>
+    <string name="game_shader_pack_test_output">Vulkan-Ausgabe testen</string>
+    <string name="game_shader_pack_test_output_hint">Spiel fortsetzen, um den Filter vor der Vollbildausgabe zu prüfen.</string>
+    <string name="game_shader_pack_use_native">Vulkan-Ausgabe verwenden</string>
+    <string name="game_shader_pack_use_native_hint">Den geprüften nativen Filter beim Fortsetzen im Vollbild anzeigen.</string>
+    <string name="game_shader_pack_native_unavailable">Für den aktuellen Filter und die Anzeigeeinstellungen ist keine native Ausgabe verfügbar.</string>
 </resources>
