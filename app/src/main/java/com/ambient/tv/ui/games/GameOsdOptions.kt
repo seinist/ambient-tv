@@ -29,6 +29,8 @@ internal data class GameOsdAvailability(
     val coreId: String = "",
     /** Includes the user's setting, the actual native buffer and core/session restrictions. */
     val rewindAvailable: Boolean = false,
+    val rewindShownFrames: Long = 0L,
+    val rewindHistoryFrames: Long = Long.MAX_VALUE,
 ) {
     private val interactive get() = loaded && !busy
 
@@ -38,7 +40,9 @@ internal data class GameOsdAvailability(
     /** Existing files can still be renamed/deleted when the current core cannot load them. */
     val manageStates get() = !busy && states.isNotEmpty()
     val reset get() = interactive && !netplay
-    val fastForward get() = interactive && !netplay && !recoveryRequired
+    val accelerate get() = interactive && !netplay && !recoveryRequired
+    val fastForward get() = rewind && rewindShownFrames > 0L
+    val seekBack get() = rewind && rewindShownFrames < rewindHistoryFrames
     val coreOptions get() = interactive && supportsCoreOptions && !netplay && !recoveryRequired
     val cheats get() = interactive && supportsCheats && !hardcore && !netplay && !recoveryRequired
     /** An existing session must retain its disconnect controls if a capability changes. */
@@ -72,7 +76,8 @@ internal data class GameOsdAvailability(
         OsdButton.GAME_STATES -> manageStates
         OsdButton.GAME_RESET -> reset
         OsdButton.GAME_FAST_FORWARD -> fastForward
-        OsdButton.GAME_REWIND -> rewind
+        OsdButton.GAME_REWIND -> seekBack
+        OsdButton.GAME_ACCELERATE -> accelerate
         OsdButton.GAME_CORE -> coreOptions
         OsdButton.GAME_ACHIEVEMENTS -> achievements
         OsdButton.GAME_CHEATS -> cheats
@@ -83,5 +88,6 @@ internal data class GameOsdAvailability(
     }
 
     /** Keep Games settings independent of whichever video's action bar was composed last. */
-    fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter { it == OsdButton.GAME_REWIND || it == OsdButton.GAME_FAST_FORWARD || available(it) }
+    fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter { it == OsdButton.GAME_REWIND || it == OsdButton.GAME_FAST_FORWARD || it == OsdButton.GAME_ACCELERATE ||
+            (stateAvailable && (it == OsdButton.GAME_SAVE || it == OsdButton.GAME_LOAD)) || available(it) }
 }
