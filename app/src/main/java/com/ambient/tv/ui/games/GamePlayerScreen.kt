@@ -1,7 +1,9 @@
 package com.ambient.tv.ui.games
 
 import android.graphics.Bitmap
+import com.ambient.tv.ui.performance.GameCorePerformanceOverlay
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.ui.performance.PerformanceOsd
 import com.ambient.tv.ui.player.AmbientSurfaceBackdropLayer
 import com.ambient.tv.ui.player.osdButtonVisible
 import com.ambient.tv.ui.player.osdHiddenButtons
@@ -1646,7 +1648,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         LocalPlayerChromeState provides chrome,
         LocalPlayerControlFocus provides chrome.focus,
         LocalPlayerPanelNavigation provides gamePanels.navigation,
-        com.ambient.tv.ui.performance.LocalPerformancePanelOpen provides { gamePanels.open(GamePanel.PERFORMANCE) },
+        com.ambient.tv.ui.performance.LocalPerformanceShowNow provides resume,
     ) {
         // The game is paused while its menu shows, so the menu never hides on its own.
         PlayerControlsAutoHide(
@@ -1751,11 +1753,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
             val avoidTouchArea = handheld && touchControls &&
                 !(touchStyle.hideOnGamepadInput && hidingGamepadId != null)
-            com.ambient.tv.ui.performance.PerformanceOsd(
-                mediaPlayback = false, gaming = true, draw = !menuOpen && panel == null && !stateDialogOpen,
+            PerformanceOsd(
+                mediaPlayback = false, gaming = true, draw = (!menuOpen || panel != null) && !stateDialogOpen,
                 avoidBottom = avoidTouchArea,
             )
-            com.ambient.tv.ui.performance.GameCorePerformanceOverlay(
+            GameCorePerformanceOverlay(
                 running = running && !activeRewinding && !fastForward && coreReady,
                 sessionKey = retroView, avoidBottom = avoidTouchArea,
             )
@@ -1963,6 +1965,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     title = when {
                         open == GamePanel.SETTINGS -> stringResource(R.string.player_playback_settings)
                         open == GamePanel.PERFORMANCE -> stringResource(R.string.performance_osd_title)
+                        open == GamePanel.OSD_INFO -> stringResource(R.string.player_osd_info)
                         open == GamePanel.OSD_BUTTONS -> stringResource(R.string.osd_buttons)
                         open == GamePanel.CORE && category != null -> categoryTitle.orEmpty()
                         open == GamePanel.PICTURE -> stringResource(R.string.game_panel_picture)
@@ -1987,20 +1990,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 ) {
                     when {
                         open == GamePanel.SETTINGS -> {
-                            com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { gamePanels.open(GamePanel.PERFORMANCE) }
-                            val offered = availability.buttons()
-                            val hidden = osdHiddenButtons()
                             fun openSettingsPanel(target: GamePanel) {
                                 if (target == GamePanel.CORE) optionsVersion++
                                 gamePanels.open(target)
                             }
                             GamePanelChoice(
-                                text = stringResource(R.string.osd_buttons),
-                                subtitle = stringResource(R.string.osd_buttons_summary,
-                                    offered.count { osdButtonVisible(it, OsdPlayer.GAMES, hidden) }, offered.size),
+                                text = stringResource(R.string.player_osd_info),
                                 icon = Icons.Filled.ViewWeek,
                                 selected = false,
-                                onClick = { openSettingsPanel(GamePanel.OSD_BUTTONS) },
+                                onClick = { openSettingsPanel(GamePanel.OSD_INFO) },
                             )
                             GamePanelChoice(stringResource(R.string.game_panel_picture), selected = false,
                                 icon = Icons.Filled.Wallpaper, onClick = { openSettingsPanel(GamePanel.PICTURE) })
@@ -2036,9 +2034,22 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GamePanelChoice(stringResource(R.string.game_exit), selected = false,
                                 icon = Icons.Filled.Stop, onClick = exit)
                         }
-                        open == GamePanel.PERFORMANCE -> {
-                            com.ambient.tv.ui.performance.PerformanceOsdControls()
+                        open == GamePanel.OSD_INFO -> {
+                            val performancePrefs = com.ambient.tv.ui.player.videoImagePreferences(context)
+                            val offered = availability.buttons().filter { it != OsdButton.PERFORMANCE || performancePrefs.performanceOsdMode != 0 }
+                            val hidden = osdHiddenButtons()
+                            GamePanelChoice(
+                                text = stringResource(R.string.osd_buttons),
+                                subtitle = stringResource(R.string.osd_buttons_summary,
+                                    offered.count { osdButtonVisible(it, OsdPlayer.GAMES, hidden) }, offered.size),
+                                icon = Icons.Filled.ViewWeek, selected = false,
+                                onClick = { gamePanels.open(GamePanel.OSD_BUTTONS) },
+                            )
                             com.ambient.tv.ui.performance.GameCorePerformanceControls()
+                            com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { gamePanels.open(GamePanel.PERFORMANCE) }
+                        }
+                        open == GamePanel.PERFORMANCE -> {
+                            com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = resume)
                         }
                         open == GamePanel.OSD_BUTTONS -> PlayerOsdButtonPanelControls(
                             hasVideo = true,

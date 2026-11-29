@@ -27,6 +27,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.unit.IntRect
+import kotlin.math.roundToInt
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.media3.exoplayer.ExoPlayer
@@ -524,12 +528,20 @@ fun BoxScope.PlaybackNerdStatsOverlay(
 ) {
     // The details dialog over the picture hides the stats until it is closed.
     if (!enabled || model == null || model.isEmpty || playerDetailsOpen()) return
+    val token = remember { Any() }
+    androidx.compose.runtime.DisposableEffect(token) { onDispose { PlaybackStatsOverlayLayout.clearNerd(token) } }
     Column(
         modifier = modifier
             .align(alignment)
             .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
             .padding(start = 16.dp, top = 16.dp, end = 16.dp)
             .widthIn(min = 220.dp, max = 340.dp)
+            .onGloballyPositioned { coordinates ->
+                val origin = coordinates.positionInWindow()
+                val x = origin.x.roundToInt()
+                val y = origin.y.roundToInt()
+                PlaybackStatsOverlayLayout.publishNerd(token, IntRect(x, y, x + coordinates.size.width, y + coordinates.size.height))
+            }
             .focusProperties { canFocus = false }
             .focusable(false)
             .clearAndSetSemantics { }

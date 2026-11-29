@@ -53,7 +53,7 @@ import com.ambient.tv.ui.common.TvTextField
  * scrolling and entrance/exit behavior. It does not pretend a GameStream desktop has a
  * media seekbar, pause button, skip chapters or a local decoder/renderer selector.
  */
-internal enum class MoonlightPlaybackPage { NONE, ROOT, QUALITY, DISPLAY, TEXT, INFO, PERFORMANCE, QUIT }
+internal enum class MoonlightPlaybackPage { NONE, ROOT, QUALITY, DISPLAY, TEXT, INFO, OSD, PERFORMANCE, QUIT }
 
 @Composable
 internal fun BoxScope.MoonlightPlaybackPanel(
@@ -66,6 +66,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
     onUpdateProfile: (MoonlightStreamProfile) -> Unit,
     onPage: (MoonlightPlaybackPage) -> Unit,
     onBack: () -> Unit,
+    onShowPerformance: () -> Unit,
     onSendText: (String) -> Unit,
     onClipboardReception: (Long, Boolean) -> Unit,
     onSendClipboard: suspend (Long, String) -> Boolean,
@@ -84,6 +85,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                 MoonlightPlaybackPage.DISPLAY -> stringResource(R.string.moonlight_display_title)
                 MoonlightPlaybackPage.TEXT -> stringResource(R.string.moonlight_player_input)
                 MoonlightPlaybackPage.INFO -> stringResource(R.string.moonlight_player_info)
+                MoonlightPlaybackPage.OSD -> stringResource(R.string.player_osd_info)
                 MoonlightPlaybackPage.PERFORMANCE -> stringResource(R.string.performance_osd_title)
                 MoonlightPlaybackPage.QUIT -> stringResource(R.string.moonlight_quit_remote)
                 MoonlightPlaybackPage.NONE -> ""
@@ -122,9 +124,11 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         selected = false,
                         onClick = { onPage(MoonlightPlaybackPage.INFO) },
                     )
-                    com.ambient.tv.ui.performance.PerformanceOsdPanelEntry {
-                        onPage(MoonlightPlaybackPage.PERFORMANCE)
-                    }
+                    RightPanelChoice(
+                        text = stringResource(R.string.player_osd_info),
+                        selected = false,
+                        onClick = { onPage(MoonlightPlaybackPage.OSD) },
+                    )
                     RightPanelChoice(
                         text = stringResource(R.string.moonlight_quit_remote),
                         selected = false,
@@ -140,11 +144,17 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                     RightPanelInfoRow(stringResource(R.string.moonlight_player_apply_next))
                     MoonlightDisplaySettingsSection(streamProfile, onUpdateProfile)
                 }
+                MoonlightPlaybackPage.OSD -> {
+                    com.ambient.tv.ui.performance.PerformanceOsdPanelEntry {
+                        onPage(MoonlightPlaybackPage.PERFORMANCE)
+                    }
+                }
                 MoonlightPlaybackPage.PERFORMANCE -> {
-                    com.ambient.tv.ui.performance.PerformanceOsdControls(moonlightPerformanceGraphOptions())
-                    com.ambient.tv.ui.player.PlayerOsdButtonPanelControls(
-                        hasVideo = true, player = com.ambient.tv.ui.player.OsdPlayer.MOONLIGHT,
-                        offered = listOf(com.ambient.tv.ui.player.OsdButton.PERFORMANCE))
+                    com.ambient.tv.ui.performance.PerformanceOsdControls(
+                        extraGraphMetrics = moonlightPerformanceGraphOptions(),
+                        onShowNow = onShowPerformance.takeIf {
+                            status.phase == com.ambient.tv.moonlight.MoonlightStreamPhase.STREAMING
+                        })
                 }
                 MoonlightPlaybackPage.TEXT -> {
                     // Clipboard and typed text are transient, never saved in Activity state.

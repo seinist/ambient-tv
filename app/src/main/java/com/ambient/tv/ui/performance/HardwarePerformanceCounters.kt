@@ -94,8 +94,20 @@ internal class HardwarePerformanceCounters {
             gpuDevfreq.map { "$it/device/load" }).distinct()
     }
 
-    fun sample(nowMs: Long, detailed: Boolean): DeviceCounters {
+    /** One-shot capability probe, on IO, only when graph settings/graphs are requested. */
+    fun availableGraphMetrics(): List<String> = buildList {
+        addAll(basePerformanceGraphMetrics())
         val cpu = readText("/proc/stat")?.let(::parseCpuTicks).orEmpty()
+        if ("cpu" in cpu) add("system_cpu")
+        cpu.keys.mapNotNull { it.removePrefix("cpu").toIntOrNull() }.filter { it in 0..255 }.sorted()
+            .forEach { add("core:$it") }
+        if (parseKgslBusy(readText("/sys/class/kgsl/kgsl-3d0/gpubusy")) != null ||
+            tegraLoads.any { parseTegraLoad(readText(it)) != null }) add("gpu")
+    }
+
+    fun sample(nowMs: Long, detailed: Boolean, cpuRequested: Boolean = true,
+        gpuRequested: Boolean = true, graphCore: Int? = null): DeviceCounters {
+        val cpu = if (cpuRequested || detailed || graphCore != null) readText("/proc/stat")?.let(::parseCpuTicks).orEmpty() else emptyMap()
         val utilization = cpu.mapNotNull { (name, ticks) ->
             cpuTickPercent(previousCpu[name], ticks)?.let { name to it }
         }.toMap()
@@ -105,7 +117,7 @@ internal class HardwarePerformanceCounters {
             val clock = positiveLong("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq")
             val maximum = maximumClocks[id]
             if (busy == null && clock == null && maximum == null) null else CoreMetric(id, busy, clock, maximum)
-        } else emptyList()
+        } else if (graphCore != null) listOfNotNull(utilization["cpu$graphCore"]?.let { CoreMetric(graphCore, it, null, null) }) else emptyList()
         val threads = if (detailed && ticksPerSecond > 0) {
             val current = runCatching {
                 File("/proc/self/task").list().orEmpty().mapNotNull { id ->
@@ -125,10 +137,16 @@ internal class HardwarePerformanceCounters {
             previousThreadTime = null
             emptyList()
         }
-        val gpu = parseKgslBusy(readText("/sys/class/kgsl/kgsl-3d0/gpubusy"))
-            ?: tegraLoads.firstNotNullOfOrNull { parseTegraLoad(readText(it)) }
+        val gpu = if (gpuRequested || detailed) (parseKgslBusy(readText("/sys/class/kgsl/kgsl-3d0/gpubusy"))
+            ?: tegraLoads.firstNotNullOfOrNull { parseTegraLoad(readText(it)) }) else null
         val gpuKhz = if (detailed) (positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")
             ?: gpuDevfreq.firstNotNullOfOrNull { positiveLong("$it/cur_freq") })?.div(1000L) else null
         return DeviceCounters(utilization["cpu"], cores, threads, gpu, gpuKhz)
     }
 }
+
+internal fun basePerformanceGraphMetrics(): List<String> = listOf("app_cpu", "ram", "app_ram")
+
+/** Capability list stays stable for the process; no repeated IO when opening multiple panels. */
+private val cachedPerformanceGraphCapabilities by lazy { HardwarePerformanceCounters().availableGraphMetrics() }
+internal fun performanceGraphCapabilities(): List<String> = cachedPerformanceGraphCapabilities

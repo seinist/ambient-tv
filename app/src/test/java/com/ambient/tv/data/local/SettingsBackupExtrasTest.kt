@@ -76,6 +76,19 @@ class SettingsBackupExtrasTest {
         assertEquals(10982, target.tvheadendHtspPort)
     }
 
+    @Test fun performanceDefaultsAndManualModeRoundTrip() {
+        val fresh = AppPreferences(memoryPreferences())
+        assertEquals(0, fresh.performanceOsdMode)
+        assertEquals(0, fresh.performanceOsdPosition)
+        fresh.performanceOsdEnabled = true
+        assertEquals(2, fresh.performanceOsdMode)
+        fresh.performanceOsdMode = 1
+        assertFalse(fresh.performanceOsdEnabled)
+        assertEquals(1, fresh.performanceOsdMode)
+        val snapshot = manager(fresh).previewJson(manager(fresh).exportJson(includeCredentials = false))
+        assertEquals(1, snapshot.extras?.portable?.performanceOsdMode)
+    }
+
     @Test fun completeBackupRestoresActualPreferencesIncludingNonDefaultFalseValues() {
         val source = configured()
         val target = AppPreferences(memoryPreferences())

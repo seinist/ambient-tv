@@ -6,6 +6,8 @@ import androidx.compose.ui.platform.LocalContext
 import com.ambient.tv.ui.performance.PerformanceOsd
 import com.ambient.tv.ui.performance.PerformanceLine
 import com.ambient.tv.ui.performance.LocalPerformanceOsdAllowed
+import com.ambient.tv.ui.performance.performanceOsdVisible
+import com.ambient.tv.ui.performance.LocalPerformanceDrawerOpen
 import com.ambient.tv.ui.player.FrameDropHistoryPoint
 import com.ambient.tv.ui.player.PlaybackFrameDropHistory
 import com.ambient.tv.ui.player.videoImagePreferences
@@ -144,11 +146,11 @@ internal fun BoxScope.MoonlightPerformanceOverlay(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
-    if (!prefs.performanceOsdEnabled || !LocalPerformanceOsdAllowed.current) return
+    if (!performanceOsdVisible(prefs) || !LocalPerformanceOsdAllowed.current) return
     // Keep the stream history through brief OSD/panel interactions, without a second JNI sampler.
     val reading = rememberMoonlightPerformance(source, owner)
     // The handheld's temporary settings hint occupies the top-right corner.
-    if (!draw || (avoidTopRight && prefs.performanceOsdPosition == 1)) return
+    if (!draw || (avoidTopRight && prefs.performanceOsdPosition == 1 && !LocalPerformanceDrawerOpen.current)) return
     val options = moonlightPerformanceGraphOptions()
     PerformanceOsd(
         mediaPlayback = false,
