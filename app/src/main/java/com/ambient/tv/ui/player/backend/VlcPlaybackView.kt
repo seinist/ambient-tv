@@ -823,6 +823,7 @@ class VlcPlaybackController(
 
     fun continueDespiteOverload() {
         dismissRenderOverload()
+        play()
     }
 
     /** One lighter step (SVP, software filters, CPU deinterlacer), kept like a manual change; the next sample re-checks. */
@@ -834,7 +835,8 @@ class VlcPlaybackController(
         renderOverloaded = false
         val lighter = vlcImageOptionsAfterOverload(imageOptions)
         val filter = vlcDeinterlaceFilterAfterOverload(deinterlaceMode, deinterlaceFilter)
-        // The reopen preserves the viewer's existing Play/Pause decision.
+        // Resume first: the reopen below keeps whatever play state is wanted.
+        play()
         when {
             lighter != null -> updateImageOptions(lighter)
             filter != null -> setDeinterlace(deinterlaceMode, filter)
@@ -1922,7 +1924,7 @@ class VlcPlaybackController(
     /**
      * VLC applies filter and deinterlacer changes by reopening the media. Once that reopened
      * session is actually playing, sample its lost-picture counter with the same steady 3+6 s
-     * window used by MPV. Stats are optional in libVLC; overload is advisory and does not change play intent.
+     * window used by MPV. Stats are optional in libVLC, so absent counters never pause playback.
      */
     private fun armRenderCheck() {
         val effective = effectiveImage()
@@ -1974,6 +1976,7 @@ class VlcPlaybackController(
                 }
                 if (vlcRenderOverloaded(dropped, fps, sampleSeconds)) {
                     Timber.w("VLC render overload: %d lost pictures in %.0f s at %.3f fps with %s", dropped, sampleSeconds, fps, signature)
+                    pause()
                     overloadDropPercent = com.ambient.tv.ui.player.frameDropPercent(dropped, fps * sampleSeconds)
                     renderOverloaded = true
                     renderCheckTask = null

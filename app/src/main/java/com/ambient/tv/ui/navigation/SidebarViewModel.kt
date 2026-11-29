@@ -315,7 +315,7 @@ class SidebarViewModel @Inject constructor(
         gameSystemsJob?.cancel()
         gameSystemsJob = viewModelScope.launch {
             val systems = try {
-                kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                com.ambient.tv.games.library.interruptibleCatalogRead {
                     com.ambient.tv.games.GameSystems.sortIdsByName(configuredGameSystemIds() + gameLibrary.systemIds())
                 }
             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
