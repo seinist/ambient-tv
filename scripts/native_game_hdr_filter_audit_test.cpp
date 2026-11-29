@@ -736,6 +736,47 @@ void auditRawCapture(Audit& audit) {
 
 // The byte-array preview API must convert signed/extended linear FP16
 // before quantizing to RGBA8, without applying the window filter or PQ wrapper.
+void auditSoftwareScRgb(Audit& audit) {
+    if (audit.version < 3) return;
+    audit.run("source-upload", "signed FP16 software, odd pitch, SDR preview and format switches", [&] {
+        Video video(options(3),prefixed(pixel(),gameAuditScRgbPass(false)),false,0,false,false,Rect(0,0,1,1),{});
+        setLayout(video);
+        const std::array<std::array<uint16_t,4>,3> samples {{
+            {{0x3800,0x3800,0x3800,0x3c00}},
+            {{0x4800,0x4800,0x4800,0x3c00}},
+            {{0xb400,0x4000,0x3800,0x3c00}}
+        }};
+        constexpr size_t pitch=SOURCE*8u+3u;
+        std::vector<uint8_t> data(pitch*SOURCE,0xa5);
+        for (const auto& sample : samples) {
+            for(int y=0;y<SOURCE;++y) for(int x=0;x<SOURCE;++x)
+                std::memcpy(data.data()+size_t(y)*pitch+size_t(x)*8,sample.data(),8);
+            const auto original=data;
+            require(video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F,SOURCE,SOURCE,pitch),
+                "software FP16 source rejected");
+            video.setSourceTransfer(3);
+            video.onNewFrame(data.data(),SOURCE,SOURCE,pitch);video.renderFrame(true);
+            require(glGetError()==GL_NO_ERROR && data==original,"FP16 software upload changed core memory or generated GL error");
+            const auto reference=at(48,32);
+            int w=0,h=0;
+            const auto raw=video.captureRawFrame(w,h,17);
+            require(w==17&&h==17&&raw.size()==17u*17u*4u,"FP16 software capture dimensions");
+            for(size_t i=0;i<raw.size();i+=4)for(size_t c=0;c<3;++c)
+                require(std::abs(int(raw[i+c])-int(reference[c]))<=2,"FP16 software preview differs from presentation");
+            require(!video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F,SOURCE,SOURCE,SOURCE*8-1),
+                "short FP16 stride accepted");
+        }
+        // Same-size SDR switch must reallocate ordinary texture storage.
+        require(video.prepareSoftwareSourceFormat(RETRO_PIXEL_FORMAT_XRGB8888,SOURCE,SOURCE,SOURCE*4),
+            "SDR switch rejected");
+        video.setSourceTransfer(0);uploadImage(video,Image(SOURCE*SOURCE,Rgba{170,60,90,255}));video.renderFrame(true);
+        require(glGetError()==GL_NO_ERROR,"SDR switch after software FP16 failed");
+        auto rgb=at(48,32);
+        require(std::abs(int(rgb[0])-170)<=2&&std::abs(int(rgb[1])-60)<=2&&std::abs(int(rgb[2])-90)<=2,
+            "SDR source was still decoded as scRGB");
+    });
+}
+
 void auditScRgbCapture(Audit& audit) {
     if (audit.version < 3) return;
     audit.run("raw-capture", "scRGB signed FP16 to SDR preview", [&] {
@@ -830,7 +871,7 @@ int main(int argc,char** argv) {
         if(phase=="all"||phase=="switch")auditTransferSwitch(audit);
         if(phase=="all"||phase=="effects")auditEffects(audit);
         if(phase=="all"||phase=="alpha")auditAlpha(audit);
-        if(phase=="all"||phase=="upload")auditSoftwareUpload(audit);
+        if(phase=="all"||phase=="upload") { auditSoftwareUpload(audit); auditSoftwareScRgb(audit); }
         if(phase=="all"||phase=="hardware")auditHardwareCrop(audit);
         if(phase=="all"||phase=="rgb10")auditPreciseInput(audit,false);
         if(phase=="all"||phase=="fp16")auditPreciseInput(audit,true);

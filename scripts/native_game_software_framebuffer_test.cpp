@@ -89,6 +89,21 @@ int main() {
     assert(classify(bytes + 127) == -1);
     assert(classify(nullptr) == 0);
     assert(classify(unrelated) == 0);
+    using Format = libretrodroid::SoftwareAhbPixelFormat;
+    static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_RGB565) == 2);
+    static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_XRGB8888) == 4);
+    static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) == 8);
+    static_assert(Format::bytesPerPixel(RETRO_PIXEL_FORMAT_HDR10_2101010) == 0);
+    static_assert(!Format::swapsRedBlue(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F));
+    static_assert(Format::swapsRedBlue(RETRO_PIXEL_FORMAT_XRGB8888));
+    // Exact mapped pointer AND negotiated format must agree. A switch
+    // while a lease is outstanding cannot reinterpret binary16 as XRGB.
+    assert(SoftwareMappedFrame::classifyFormat(bytes, bytes, 4, 4, 32, 4, 4, 32,
+        RETRO_PIXEL_FORMAT_SCRGB_RGBA16F, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) == 1);
+    assert(SoftwareMappedFrame::classifyFormat(bytes, bytes, 4, 4, 32, 4, 4, 32,
+        RETRO_PIXEL_FORMAT_XRGB8888, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) == -1);
+    assert(SoftwareMappedFrame::classifyFormat(unrelated, bytes, 4, 4, 32, 4, 4, 32,
+        RETRO_PIXEL_FORMAT_XRGB8888, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) == 0);
     using Fence = libretrodroid::SoftwareProducerFence;
     assert(Fence(-1).wait(0));
     assert(!Fence(-2).wait(0));
@@ -126,6 +141,7 @@ int main() {
     assert(Pool::choose(slots, 0, 20, 64).index == -1); // active source is immutable
     libretrodroid::SoftwareAhbFrames host;
     assert(!host.request(&frame, RETRO_PIXEL_FORMAT_RGB565, false));
+    assert(!host.request(&frame, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F, false));
     assert(!host.finish(true) && !host.texture());
     std::puts("PASS run-scoped framebuffer publication, nested/thread isolation and exact mapped-frame validation");
 }

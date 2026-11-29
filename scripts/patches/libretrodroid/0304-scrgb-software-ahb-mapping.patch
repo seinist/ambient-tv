@@ -1,0 +1,200 @@
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -20,2 +20,13 @@
+ namespace libretrodroid {
++struct SoftwareAhbPixelFormat {
++    static constexpr unsigned bytesPerPixel(int format) noexcept {
++        return format == RETRO_PIXEL_FORMAT_RGB565 ? 2u :
++            format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u :
++            format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u : 0u;
++    }
++    static constexpr bool swapsRedBlue(int format) noexcept {
++        return format == RETRO_PIXEL_FORMAT_XRGB8888;
++    }
++};
++
+ // Validate the libretro callback's exact mapped-pointer/geometry contract without
+@@ -38,5 +49,12 @@
+         return 0;
+     }
++    static int classifyFormat(const void* data, const void* address, unsigned width, unsigned height,
++                              size_t pitch, unsigned expectedWidth, unsigned expectedHeight,
++                              size_t expectedPitch, int format, int expectedFormat) noexcept {
++        const int result = classify(data, address, width, height, pitch,
++            expectedWidth, expectedHeight, expectedPitch);
++        return result == 1 && format != expectedFormat ? -1 : result;
++    }
+ };
+ 
+ // Own a CPU producer sync fd. Only a positive POLLIN without an error
+@@ -117,3 +135,3 @@
+-        if (format != RETRO_PIXEL_FORMAT_RGB565 && format != RETRO_PIXEL_FORMAT_XRGB8888) return false;
+-        const unsigned bpp = format == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u;
++        const unsigned bpp = SoftwareAhbPixelFormat::bytesPerPixel(format);
++        if (!bpp || (unavailableFormats_ & (1u << unsigned(format)))) return false;
+         if (uint64_t(frame->width) * frame->height * bpp > maxBytes) return false;
+@@ -150,5 +168,7 @@
+             slot.release();
+             if (!slot.create(display, context, frame->width, frame->height, format, linear)) {
+-                failed_ = true;
++                // Unsupported FP16 allocation/import must not disable later
++                // RGB565/XRGB mappings. Ownership failures remain global.
++                unavailableFormats_ |= 1u << unsigned(format);
+                 return false;
+             }
+@@ -180,6 +200,6 @@
+-    int queue(const void* data, unsigned width, unsigned height, size_t pitch) noexcept {
++    int queue(const void* data, unsigned width, unsigned height, size_t pitch, int format) noexcept {
+         if (writer_ < 0 || !data) return 0;
+         const auto& slot = slots_[writer_];
+-        const int result = SoftwareMappedFrame::classify(data, slot.address, width, height, pitch,
+-            slot.width, slot.height, slot.pitch);
++        const int result = SoftwareMappedFrame::classifyFormat(data, slot.address, width, height, pitch,
++            slot.width, slot.height, slot.pitch, format, slot.format);
+         selected_ = result == 1;
+@@ -310,5 +330,8 @@
+             const bool rgb565 = f == RETRO_PIXEL_FORMAT_RGB565;
++            const bool fp16 = f == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
++            const auto ahbFormat = rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM :
++                fp16 ? AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+             AHardwareBuffer_Desc desc {};
+             desc.width = w; desc.height = h; desc.layers = 1;
+-            desc.format = rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
++            desc.format = ahbFormat;
+             desc.usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
+@@ -335,5 +358,5 @@
+             AHardwareBuffer_describe(buffer, &desc);
+-            const unsigned bpp = rgb565 ? 2u : 4u;
+-            if (desc.width != w || desc.height != h || desc.stride < w ||
+-                desc.format != (rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM) ||
++            const unsigned bpp = SoftwareAhbPixelFormat::bytesPerPixel(f);
++            if (!bpp || desc.width != w || desc.height != h || desc.layers != 1 || desc.stride < w ||
++                desc.format != ahbFormat ||
+                 uint64_t(desc.stride) * h * bpp > maxBytes) { release(); return false; }
+@@ -360,3 +383,4 @@
+             // Libretro XRGB8888 bytes are B,G,R,X on little-endian Android.
+-            if (!rgb565) {
++            // Linear FP16 has RGBA channel order and retains signed samples.
++            if (SoftwareAhbPixelFormat::swapsRedBlue(f)) {
+                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
+@@ -389,5 +413,6 @@
+     int active_ = -1, writer_ = -1;
++    unsigned unavailableFormats_ = 0;
+     bool selected_ = false, failed_ = false;
+ #else
+     bool request(retro_framebuffer*, int, bool) noexcept { return false; }
+-    int queue(const void*, unsigned, unsigned, size_t) noexcept { return 0; }
++    int queue(const void*, unsigned, unsigned, size_t, int) noexcept { return 0; }
+diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer.h
+--- a/src/main/cpp/renderers/renderer.h
++++ b/src/main/cpp/renderers/renderer.h
+@@ -49,3 +49,3 @@
+-    virtual bool requestSoftwareFramebuffer(void*) { return false; }
+-    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t) { return 0; }
++    virtual bool requestSoftwareFramebuffer(void*, int) { return false; }
++    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t, int) { return 0; }
+     virtual bool finishSoftwareFramebuffer(bool) noexcept { return false; }
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/renderers/es3/imagerendereres3.h
+--- a/src/main/cpp/renderers/es3/imagerendereres3.h
++++ b/src/main/cpp/renderers/es3/imagerendereres3.h
+@@ -50,7 +50,7 @@
+-    bool requestSoftwareFramebuffer(void* data) override {
+-        return sharedFrames.request(static_cast<retro_framebuffer*>(data), pixelFormat, shaders.linearTexture);
++    bool requestSoftwareFramebuffer(void* data, int format) override {
++        return sharedFrames.request(static_cast<retro_framebuffer*>(data), format, shaders.linearTexture);
+     }
+-    int queueSoftwareFramebuffer(const void* data, unsigned width, unsigned height, size_t pitch) override {
+-        return sharedFrames.queue(data, width, height, pitch);
++    int queueSoftwareFramebuffer(const void* data, unsigned width, unsigned height, size_t pitch, int format) override {
++        return sharedFrames.queue(data, width, height, pitch, format);
+     }
+     bool finishSoftwareFramebuffer(bool publishFrame) noexcept override;
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -117,2 +117,4 @@
+-    bool requestSoftwareFramebuffer(void* data);
++    bool requestSoftwareFramebuffer(void* data, int format);
++    bool queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
++                                  int format, unsigned transfer);
+     void finishSoftwareFramebuffer(bool publishFrame) noexcept;
+@@ -192,2 +194,4 @@
+     int lastFramePixelFormat = 0;
++    int mappedSoftwareFormat = -1;
++    unsigned mappedSoftwareTransfer = 0;
+     GLint softwareMaximumDimension = 0;
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -830,8 +830,28 @@
+-bool Video::requestSoftwareFramebuffer(void* data) {
++bool Video::requestSoftwareFramebuffer(void* data, int format) {
+     return !hwAccelerated && !externalFrames && openGLESVersion >= 3 &&
+-        renderer && renderer->requestSoftwareFramebuffer(data);
++        renderer && renderer->requestSoftwareFramebuffer(data, format);
+ }
+ 
++bool Video::queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
++                                     int format, unsigned transfer) {
++    if (hwAccelerated || externalFrames || !renderer) return false;
++    const int result = renderer->queueSoftwareFramebuffer(data, width, height, pitch, format);
++    mappedSoftwareFormat = result == 1 ? format : -1;
++    mappedSoftwareTransfer = result == 1 ? transfer : 0u;
++    return result != 0; // matching or malformed mapped pointers must never be uploaded
++}
++
+ void Video::finishSoftwareFramebuffer(bool publishFrame) noexcept {
+-    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame)) return;
++    const int format = mappedSoftwareFormat;
++    const auto transfer = mappedSoftwareTransfer;
++    mappedSoftwareFormat = -1;
++    mappedSoftwareTransfer = 0;
++    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame && format >= 0)) return;
++    if (framePixelFormat != format) {
++        renderer->setPixelFormat(format);
++        framePixelFormat = format;
++    }
++    // The texture and transfer are published together, only after unlock
++    // and its producer synchronization proof. Never retag an older picture.
++    setSourceTransfer(transfer);
+     const auto width = renderer->lastFrameSize.first;
+@@ -1130,5 +1150,2 @@
+     if (data != nullptr && data != RETRO_HW_FRAME_BUFFER_VALID) {
+-        // A mapped pointer is valid until the run ends; never upload or retain
+-        // it in the callback. A malformed mapped submission is discarded.
+-        if (renderer->queueSoftwareFramebuffer(data, width, height, pitch) != 0) return;
+         const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u :
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -344,5 +344,4 @@
+         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
+             if (useHWAcceleration || useVulkan) return false;
+-            // The mapped AHB ABI currently supports RGB565/XRGB8888 only.
+-            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) return false;
++            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && !canNegotiateScRgb()) return false;
+             return libretrodroid::SoftwareFramebufferScope::provide(data);
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1315,3 +1315,4 @@
+         [](void* owner, retro_framebuffer* frame) {
+-            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame);
++            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame,
++                Environment::getInstance().getPixelFormat());
+         },
+@@ -1681,4 +1682,2 @@
+             const bool softwareImage = data != RETRO_HW_FRAME_BUFFER_VALID && !video->isHWAccelerated();
+-            if (softwareImage && !video->prepareSoftwareSourceFormat(
+-                    environment.getPixelFormat(), width, height, pitch)) return;
+             if ((environment.getHdrSourceStatus() & 12u) == 12u) {
+@@ -1692,3 +1691,8 @@
+                 nextSourceTransfer = 3u;
+             }
++            if (softwareImage) {
++                if (video->queueSoftwareSourceFrame(data, width, height, pitch,
++                        environment.getPixelFormat(), nextSourceTransfer)) return;
++                if (!video->prepareSoftwareSourceFormat(environment.getPixelFormat(), width, height, pitch)) return;
++            }
+         }

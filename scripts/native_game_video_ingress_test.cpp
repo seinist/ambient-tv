@@ -197,6 +197,14 @@ struct Video {
         return true;
     }
     bool hardware = true, softwareFormatAccepted = true;
+    int mappedClassification = 0;
+    int stagedFormat = -1;
+    unsigned stagedTransfer = 0;
+    bool queueSoftwareSourceFrame(const void*, unsigned, unsigned, size_t, int format, unsigned transfer) {
+        stagedFormat = mappedClassification == 1 ? format : -1;
+        stagedTransfer = mappedClassification == 1 ? transfer : 0;
+        return mappedClassification != 0;
+    }
     bool isHWAccelerated() const { return hardware; }
     bool prepareSoftwareSourceFormat(int format, unsigned w, unsigned h, size_t pitch) {
         return softwareFormatAccepted && (format != RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ||
@@ -729,6 +737,22 @@ int main() {
         assert(backend.submissions == 0 && !backend.fatal);
         host.handleVideoRefresh(nullptr, 1, 1, 8);
         assert(video.transfer == (valid ? 3u : 2u));
+    }
+    // A mapped callback must not publish metadata before the producer
+    // unlocks. Malformed or abandoned mappings leave the last frame alone.
+    for (int classification : {-1, 1}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        Video video;
+        video.hardware = video.external = false;
+        video.mappedClassification = classification;
+        LibretroDroid host {&video};
+        const uint16_t rgba16f[4] = {0xbc00, 0x4000, 0x3800, 0x3c00};
+        host.handleVideoRefresh(rgba16f, 1, 1, 8);
+        assert(video.frameCalls == 0 && video.transferUpdates == 0 && video.transfer == 2u);
+        assert(video.stagedFormat == (classification == 1 ? RETRO_PIXEL_FORMAT_SCRGB_RGBA16F : -1));
+        assert(video.stagedTransfer == (classification == 1 ? 3u : 0u));
     }
     Environment::getInstance() = {};
     enum class Input { Vulkan, Software, Duplicate, GlesHardware };

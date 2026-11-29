@@ -33,6 +33,17 @@ class GameVulkanFrameStatusTest {
         assertEquals("OpenGL ES", fp16.badge(requestedVulkan = false))
     }
 
+    @Test fun nativeSourceWithoutBridgeIsNotReportedAsAnAllocatedGlesBuffer() {
+        val deferred = GameVulkanFrameStatus(1 or 2 or 4 or 16 or 64 or 128 or 256)
+        assertTrue(deferred.active)
+        assertTrue(deferred.primaryBridgeDeferred)
+        assertFalse(deferred.hasAllocatedBridge)
+        assertEquals(0, deferred.bridgeCopies)
+        assertEquals("Vulkan · FP16 · zero-copy", deferred.badge(requestedVulkan = true))
+        assertFalse(GameVulkanFrameStatus(1 or 256).primaryBridgeDeferred)
+        assertTrue(GameVulkanFrameStatus(1 or 16).hasAllocatedBridge)
+    }
+
     @Test fun bridgeCopyCountRequiresAnAcceptedSubmission() {
         assertEquals(null, GameVulkanFrameStatus(1).bridgeCopies)
         assertEquals(null, GameVulkanFrameStatus(16 or 32).bridgeCopies)
