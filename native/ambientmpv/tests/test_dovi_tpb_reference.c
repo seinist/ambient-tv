@@ -40,7 +40,19 @@ int main(void)
         assert(p->part[0].channel[2].count==8&&p->part[0].channel[2].present[7]);
         double in[3]={0.5,0.2,0.8},out[3]={0};
         assert(ambient_tpb_evaluate(p,0,in,out)==(type==3));
-        if(type==3){for(unsigned c=0;c<3;c++)assert(fabs(out[c]-0.5)<1e-12);
+        if(type==3){
+            const unsigned edge=17;
+            const size_t count=(size_t)edge*edge*edge*3;
+            float *lut=malloc(count*sizeof(*lut));assert(lut);
+            assert(ambient_tpb_reference_lut(p,0,edge,lut,count));
+            for(unsigned z=0;z<edge;z++)for(unsigned y=0;y<edge;y++)for(unsigned x=0;x<edge;x++){
+                float expect=(float)fmax(256.0/1023,x/16.0);
+                size_t at=((size_t)z*edge*edge+y*edge+x)*3;
+                for(unsigned c=0;c<3;c++)assert(fabsf(lut[at+c]-expect)<1e-7f);
+            }
+            assert(!ambient_tpb_reference_lut(p,0,edge,lut,count-1));
+            free(lut);
+            for(unsigned c=0;c<3;c++)assert(fabs(out[c]-0.5)<1e-12);
             in[0]=0;assert(ambient_tpb_evaluate(p,0,in,out));assert(fabs(out[0]-256.0/1023)<1e-12);}
         for(size_t n=1;n<w.pos;n++)assert(!ambient_tpb_parse(w.data,sizeof(w.data),n,1,1,p));
     }
