@@ -16,6 +16,7 @@
 #include <libavcodec/mediacodec.h>
 #include <libavutil/hwcontext_mediacodec.h>
 #include <libavutil/pixdesc.h>
+#include <libavutil/hdr_dynamic_metadata.h>
 #include <libavutil/mathematics.h>
 #include "misc/jni.h"
 #include "ambientsvp_android_vulkan.h"
@@ -36,7 +37,7 @@ struct svp_mc_state {
     VkQueue queue;
     uint32_t family;
     unsigned width,height;
-    bool high_depth,allow_uhd,raw_planes;
+    bool high_depth,allow_uhd,raw_planes,require_hdr10plus;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -143,7 +144,8 @@ static int svp_mc_init(struct ra_hwdec *hw)
         return -1;
     struct svp_mc_state *s=calloc(1,sizeof(*s));
     if (!s) return -1;
-    s->raw_planes=strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
+    s->require_hdr10plus=strcmp(hw->driver->name,"mediacodec-hdr10plus-vulkan")==0;
+    s->raw_planes=s->require_hdr10plus || strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
     s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
     if (!s->lib) goto fail;
 #define LOAD(member,symbol) s->member=dlsym(s->lib,"ambient_svp_" #symbol); if(!s->member) goto fail
@@ -256,6 +258,46 @@ static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
     return true;
 }
 
+/* Only a provable single-window HDR10+ payload may enter the ordinary
+ * renderer metadata path. No guessing missing metadata or applying an
+ * RGB conversion before libplacebo consumes the original codewords. */
+static bool svp_mc_hdr_q(AVRational q,double limit)
+{
+    return q.den>0 && q.num>=0 && (double)q.num/q.den<=limit;
+}
+static bool svp_mc_hdr10plus_valid(const AVFrameSideData *side)
+{
+    if (!side || !side->data || side->size!=sizeof(AVDynamicHDRPlus)) return false;
+    const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)side->data;
+    if (m->itu_t_t35_country_code!=0xb5 || m->application_version>1 ||
+        m->num_windows!=1 || m->targeted_system_display_actual_peak_luminance_flag ||
+        m->mastering_display_actual_peak_luminance_flag ||
+        !svp_mc_hdr_q(m->targeted_system_display_maximum_luminance,10000.0)) return false;
+    const AVHDRPlusColorTransformParams *p=&m->params[0];
+    if (p->num_distribution_maxrgb_percentiles>15 || p->num_bezier_curve_anchors>15 ||
+        p->tone_mapping_flag>1 || p->color_saturation_mapping_flag ||
+        !svp_mc_hdr_q(p->average_maxrgb,1.0) || !svp_mc_hdr_q(p->fraction_bright_pixels,1.0)) return false;
+    for (unsigned i=0;i<3;i++) if (!svp_mc_hdr_q(p->maxscl[i],1.0)) return false;
+    unsigned previous=0;
+    for (unsigned i=0;i<p->num_distribution_maxrgb_percentiles;i++) {
+        unsigned percent=p->distribution_maxrgb[i].percentage;
+        if (percent>100 || (i && percent<=previous) ||
+            !svp_mc_hdr_q(p->distribution_maxrgb[i].percentile,1.0)) return false;
+        previous=percent;
+    }
+    if (p->tone_mapping_flag) {
+        if (!m->targeted_system_display_maximum_luminance.num ||
+            !svp_mc_hdr_q(p->knee_point_x,1.0) || !svp_mc_hdr_q(p->knee_point_y,1.0)) return false;
+        double previous_anchor=0;
+        for (unsigned i=0;i<p->num_bezier_curve_anchors;i++) {
+            AVRational q=p->bezier_curve_anchors[i];
+            if (!svp_mc_hdr_q(q,1.0) || (double)q.num/q.den<previous_anchor) return false;
+            previous_anchor=(double)q.num/q.den;
+        }
+    }
+    return true;
+}
+
 /* Called from vd_lavc BEFORE wrapping the decoded frame as mp_image.
  * Return 0 if this decoder device is unrelated, 1 on replacement, -1
  * to let normal MPV hwdec fallback restart from queued packets. Once
@@ -280,6 +322,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     unsigned siting=src->chroma_location==AVCHROMA_LOC_LEFT?0:
         src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
     if (s->raw_planes && siting>2) return -1;
+    const AVFrameSideData *hdrplus=av_frame_get_side_data(src,AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+    if (s->require_hdr10plus && (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || !svp_mc_hdr10plus_valid(hdrplus))) return -1;
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
         desc->log2_chroma_w!=1 || desc->log2_chroma_h!=1 ||
@@ -293,7 +337,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         (src->flags&AV_FRAME_FLAG_INTERLACED) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
-        av_frame_get_side_data(src,AV_FRAME_DATA_DYNAMIC_HDR_PLUS)) return -1;
+        (hdrplus && !s->require_hdr10plus)) return -1;
     // Reserve a slot and prepare the output pool before consuming decoder
     // output. A bounded wait is only for backpressure, not a per-frame wait.
     unsigned slot=MC_SLOTS;
@@ -404,6 +448,20 @@ const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_vulkan={
 
 const struct ra_hwdec_driver ra_hwdec_mediacodec_planes_vulkan={
     .name="mediacodec-planes-vulkan",
+    .priv_size=sizeof(struct svp_mc_driver),
+    .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
+    .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
+    .explicit_only=true,
+    .init=svp_mc_init,.uninit=svp_mc_uninit,
+    .mapper=&(const struct ra_hwdec_mapper_driver){
+        .priv_size=sizeof(struct vulkan_mapper_priv),
+        .init=mapper_init,.uninit=mapper_uninit,.map=mapper_map,.unmap=mapper_unmap,
+        .begin_access=mapper_begin_access,.end_access=mapper_end_access,
+    },
+};
+
+const struct ra_hwdec_driver ra_hwdec_mediacodec_hdr10plus_vulkan={
+    .name="mediacodec-hdr10plus-vulkan",
     .priv_size=sizeof(struct svp_mc_driver),
     .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
     .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
