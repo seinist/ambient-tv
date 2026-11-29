@@ -1,0 +1,68 @@
+/* SPDX-License-Identifier: LGPL-2.1-or-later */
+#include "../ambient_mc_woven_contract.h"
+#include "../ambient_dovi_linear.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+
+int main(int argc,char **argv)
+{
+    // One picture start, picture coding extension (frame, TFF, no repeat)
+    // and one slice. The parser does not claim to decode the picture.
+    uint8_t au[]={0,0,1,0,0,0, 0,0,1,0xb5,0x80,0,3,0x80,0,
+                 0,0,1,1,0x80};
+    bool top=false;
+    assert(ambient_woven_mpeg2_picture(au,sizeof(au),&top) && top);
+    au[13]=0;
+    assert(ambient_woven_mpeg2_picture(au,sizeof(au),&top) && !top);
+    au[13]=2;assert(!ambient_woven_mpeg2_picture(au,sizeof(au),&top));
+    au[13]=0;au[12]=1;assert(!ambient_woven_mpeg2_picture(au,sizeof(au),&top));
+    au[12]=3;au[14]=0x80;assert(!ambient_woven_mpeg2_picture(au,sizeof(au),&top));
+    au[14]=0;assert(!ambient_woven_mpeg2_picture(au,15,&top));
+    struct ambient_woven_queue q={0};
+    assert(ambient_woven_queue_put(&q,40,true));
+    assert(ambient_woven_queue_put(&q,0,false));
+    assert(!ambient_woven_queue_put(&q,40,false));
+    assert(!ambient_woven_queue_take(&q,39,&top));
+    assert(ambient_woven_queue_take(&q,0,&top) && !top);
+    assert(ambient_woven_queue_take(&q,40,&top) && top);
+    assert(!ambient_woven_queue_take(&q,40,&top));
+    assert(!ambient_woven_match("unqualified","mpeg2",1920,1080));
+    assert(!ambient_woven_firmware("unqualified"));
+    for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)assert(ambient_woven_queue_put(&q,i,true));
+    assert(!ambient_woven_queue_put(&q,AMBIENT_WOVEN_QUEUE,true));
+
+    int64_t c[3];
+    assert(ambient_dovi_linear_coeff(0,1023,1023,1024,7168,13,c));
+    assert(c[0]==1024 && c[1]==6144 && c[2]==0);
+    assert(ambient_dovi_linear_coeff(128,896,1023,1024,7168,13,c));
+    assert(c[0]==0 && c[1]==8184);
+    assert(ambient_dovi_linear_coeff(0,65535,65535,0,UINT32_MAX,32,c));
+    assert(c[1]==UINT32_MAX);
+    assert(!ambient_dovi_linear_coeff(128,128,1023,0,10,13,c));
+    assert(!ambient_dovi_linear_coeff(0,1023,1023,9,8,13,c));
+    assert(!ambient_dovi_linear_coeff(0,1023,1023,0,8192,13,c));
+
+    // Optional real MPEG-2 elementary stream: check each access unit
+    // including the actual coded field flags. Used for host encoder tests.
+    if(argc==3){
+        FILE *f=fopen(argv[1],"rb");assert(f);
+        assert(fseek(f,0,SEEK_END)==0);long n=ftell(f);
+        assert(n>0 && n<16*1024*1024 && fseek(f,0,SEEK_SET)==0);
+        uint8_t *buf=malloc((size_t)n);assert(buf);
+        assert(fread(buf,1,(size_t)n,f)==(size_t)n);fclose(f);
+        size_t start=0;unsigned pics=0;
+        bool want=argv[2][0]=='T';
+        for(size_t i=0;i+3<(size_t)n;i++){
+            if(buf[i] || buf[i+1] || buf[i+2]!=1 || buf[i+3])continue;
+            if(pics++){
+                assert(ambient_woven_mpeg2_picture(buf+start,i-start,&top) && top==want);
+                start=i;
+            }
+        }
+        assert(pics && ambient_woven_mpeg2_picture(buf+start,(size_t)n-start,&top) && top==want);
+        free(buf);
+    }
+    puts("woven/linear helper tests passed");
+    return 0;
+}
