@@ -824,6 +824,10 @@ int main() {
     const Case cases[] {
         {"PQ Vulkan A2B10", Input::Vulkan, 3, 64, RETRO_PIXEL_FORMAT_XRGB8888, true, 1, 1, 1},
         {"PQ Vulkan A2R10", Input::Vulkan, 3, 58, RETRO_PIXEL_FORMAT_XRGB8888, true, 1, 1, 1},
+        {"negotiated PQ Vulkan FP16 scanout", Input::Vulkan, 3, 97, RETRO_PIXEL_FORMAT_HDR10_2101010, true, 1, 1, 1},
+        {"unconfirmed FP16 is not PQ", Input::Vulkan, 1, 97, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
+        {"unnegotiated FP16 is not PQ", Input::Vulkan, 0, 97, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
+        {"rejected FP16 PQ retains prior transfer", Input::Vulkan, 3, 97, RETRO_PIXEL_FORMAT_HDR10_2101010, false, 2, 0, 0},
         {"unconfirmed 10bit", Input::Vulkan, 1, 64, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
         {"ordinary Vulkan RGBA8", Input::Vulkan, 3, 37, RETRO_PIXEL_FORMAT_XRGB8888, true, 0, 1, 1},
         {"rejected bridge preserves previous frame", Input::Vulkan, 3, 64,
