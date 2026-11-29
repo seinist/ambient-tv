@@ -189,7 +189,8 @@ insert("video/decode/vd_lavc.c",
 insert("video/decode/vd_lavc.c",
        "    struct mp_image *mpi = mp_image_from_av_frame(ctx->pic);",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
-       "    if (mp_svp_mediacodec_convert(ctx->hwdec_dev,avctx,ctx->pic,ctx->codec_timebase)<0) {\n"
+       "    int ambient_import=mp_svp_mediacodec_convert(ctx->hwdec_dev,avctx,ctx->pic,ctx->codec_timebase);\n"
+       "    if (ambient_import<0) {\n"
        '        MP_WARN(vd, "SVP MediaCodec Vulkan import failed; falling back to another decoder\\n");\n'
        "        av_frame_unref(ctx->pic);\n"
        "        ctx->hwdec_failed = true;\n"
@@ -197,6 +198,16 @@ insert("video/decode/vd_lavc.c",
        "    }\n#endif\n"
        "    struct mp_image *mpi = mp_image_from_av_frame(ctx->pic);",
        "SVP MediaCodec Vulkan import failed")
+insert("video/decode/vd_lavc.c",
+       "    if (mpi->imgfmt == IMGFMT_CUDA && !mpi->planes[0]) {",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    mpi->ambient_mc_el=ambient_import==2;\n"
+       "    mpi->ambient_mc_fel=ambient_import==3;\n"
+       "    if (mpi->ambient_mc_fel && (!mpi->dovi || mpi->params.repr.sys!=PL_COLOR_SYSTEM_DOLBYVISION)) {\n"
+       "        talloc_free(mpi); av_frame_unref(ctx->pic); ctx->hwdec_failed=true; return AVERROR_EXTERNAL;\n"
+       "    }\n#endif\n"
+       "    if (mpi->imgfmt == IMGFMT_CUDA && !mpi->planes[0]) {",
+       "mpi->ambient_mc_fel=ambient_import==3;")
 insert("video/out/vulkan/context.c",
        "    const char *opt_extensions[] = {",
        "    const char *opt_extensions[] = {\n#ifdef __ANDROID__\n"
