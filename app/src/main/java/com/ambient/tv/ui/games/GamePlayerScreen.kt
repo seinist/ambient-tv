@@ -846,6 +846,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         } else {
             stateBusy = true
             stateLoadInProgress = true
+            retroView.pauseEmulation()
             GameInputRouting.update(session, GameInputMode.BLOCKED)
             message = context.getString(R.string.game_state_working)
             val preview = snapshot
@@ -867,7 +868,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         message = context.getString(R.string.game_message_load_failed)
                         return@launch
                     }
-                    if (!stateRecoveryRequired && entry.kind != GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                    val wasRecoveryRequired = stateRecoveryRequired
+                    if (!wasRecoveryRequired && entry.kind != GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
                     if (destroyed || exiting || !activityResumed || achievements.hardcore || netplay.busy) return@launch
                     val restored = withContext(Dispatchers.Default) {
                         restoreGameState(bytes, previous, retroView::unserializePersistedState)
@@ -875,7 +877,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     when (restored) {
                         GameStateRestoreResult.RESTORED -> {
                             stateRecoveryRequired = false
-                            if (entry.kind == GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                            if (entry.kind == GameStateKind.UNDO && !wasRecoveryRequired) model.saveState(session, GameStateKind.UNDO, previous, preview)
                             message = null; stateBusy = false; resume()
                         }
                         GameStateRestoreResult.REJECTED -> message = context.getString(R.string.game_message_load_failed)
