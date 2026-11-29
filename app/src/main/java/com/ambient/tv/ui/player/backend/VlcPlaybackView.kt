@@ -156,6 +156,10 @@ class VlcPlaybackController(
     // Snapshot device settings at controller creation; a settings change
     // applies on the next playback/reopen, not mid-native-player lifetime.
     private val experimentalFeaturesEnabled = videoImagePreferences(context).vlcExperimentalFeaturesEnabled
+    private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
+    private var lastPictureCheckMs = 0L
+    private var lastPictureCounter: Int? = null
+    private var pictureCounterGeneration = -1
     private val startupConstructionAt = System.nanoTime()
     private var initialOpenReported = false
     private val frameDropSamples = VlcFrameDropSampleState()
@@ -2107,14 +2111,10 @@ class VlcPlaybackController(
         return true
     }
 
-    private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
-    private var lastPictureCheckMs = 0L
-    private var lastPictureCounter: Int? = null
-    private var pictureCounterGeneration = -1
-
     private fun checkExpectedPicture() {
         if (!expectedLibraryVideo || userVideoDisabled || attachedView?.holder?.surface?.isValid != true ||
-            !frameDropSampleReady() || !desiredPlayWhenReady || hdrSceneHold.active) {
+            !frameDropSampleReady() || !desiredPlayWhenReady || hdrSceneHold.active ||
+            com.ambient.tv.ui.player.PlaybackOutputTransition.active()) {
             missingVideoProgress.reset()
             lastPictureCounter = null
             return
