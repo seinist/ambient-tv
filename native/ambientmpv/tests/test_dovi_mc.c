@@ -139,8 +139,47 @@ static void test_hdr10plus(void)
     ambient_mc_dovi_close(&b);av_frame_free(&frame);av_packet_free(&pkt);
     av_free(body);av_free(m);avcodec_free_context(&ctx);
 }
+static void test_profiles(void)
+{
+    AVDOVIDecoderConfigurationRecord cfg={.dv_profile=8,.dv_bl_signal_compatibility_id=1,
+        .bl_present_flag=1,.rpu_present_flag=1};
+    assert(ambient_mc_dovi_config_supported(&cfg));
+    cfg.dv_bl_signal_compatibility_id=2;assert(ambient_mc_dovi_config_supported(&cfg));
+    cfg.dv_bl_signal_compatibility_id=4;assert(ambient_mc_dovi_config_supported(&cfg));
+    cfg.dv_bl_signal_compatibility_id=3;assert(!ambient_mc_dovi_config_supported(&cfg));
+    cfg.dv_profile=5;cfg.dv_bl_signal_compatibility_id=0;
+    assert(ambient_mc_dovi_config_supported(&cfg));
+    cfg.el_present_flag=1;assert(!ambient_mc_dovi_config_supported(&cfg));
+    cfg.dv_profile=7;cfg.dv_bl_signal_compatibility_id=6;
+    assert(ambient_mc_dovi_config_supported(&cfg));
+    cfg.dv_profile=10;assert(!ambient_mc_dovi_config_supported(&cfg));
+    cfg.dv_profile=7;
+    AVDOVIDataMapping map={.nlq_method_idc=AV_DOVI_NLQ_NONE};
+    AVDOVIColorMetadata color={0};
+    DOVIContext parser={.cfg=cfg,.mapping=&map,.color=&color,
+        .header={.disable_residual_flag=1,.bl_bit_depth=10,.el_spatial_resampling_filter_flag=1}};
+    assert(ambient_mc_dovi_rpu_supported(&parser));
+    parser.header.disable_residual_flag=0;assert(!ambient_mc_dovi_rpu_supported(&parser));
+    parser.header.disable_residual_flag=1;
+    parser.cfg.dv_profile=5;parser.header.el_spatial_resampling_filter_flag=0;
+    assert(!ambient_mc_dovi_rpu_supported(&parser));
+    parser.header.bl_video_full_range_flag=1;assert(ambient_mc_dovi_rpu_supported(&parser));
+
+    AVPacket *pkt=fixture(0,3000);
+    const uint8_t el[]={0,0,0,1,0x7e,1,0x26,1,0x80};
+    int before=pkt->size;
+    assert(av_grow_packet(pkt,sizeof(el))==0);
+    memcpy(pkt->data+before,el,sizeof(el));
+    struct ambient_rpu_au au={0};
+    assert(ambient_mc_dovi_au(pkt,&au,false)<0);
+    assert(ambient_mc_dovi_au(pkt,&au,true)==1 && au.has_nonbase_layer);
+    size_t bytes=pkt->size;
+    assert(ambient_fel_strip_el(pkt->data,&bytes) && bytes==(size_t)before);
+    av_packet_free(&pkt);
+}
 int main(void)
 {
+    test_profiles();
     test_hdr10plus();
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
     ctx->codec_id=AV_CODEC_ID_HEVC;ctx->pkt_timebase=(AVRational){1,1000};
