@@ -93,6 +93,7 @@ internal fun initialMpvAccelerationPlan(
     toneMappingRequired: Boolean,
     zeroCopyScope: String? = null,
     sourceHdr: HdrStandard? = null,
+    preferDeinterlacePlanes: Boolean = false,
 ): MpvAccelerationPlan {
     val reduced = reducedVideoEffects(context)
     val svp = svpAllowed(context)
@@ -119,7 +120,8 @@ internal fun initialMpvAccelerationPlan(
                     hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
-                    doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current)
+                    doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
+                    preferDeinterlacePlanes = preferDeinterlacePlanes && MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current)
         }
 }
 
@@ -165,7 +167,8 @@ internal class MpvPlaybackEngine(
     private fun needsHdrToSdr(source: HdrStandard?): Boolean = source != null &&
         !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards)
     private var acceleration = initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions,
-        nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr)
+        nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr,
+        preferDeinterlacePlanes = broadcastSource)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
     private var zeroCopyRetried = false
     private var zeroCopyFrameCheckSinceNs = 0L
@@ -1201,7 +1204,7 @@ internal class MpvPlaybackEngine(
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
         val gpuGraph = if (enabled && preferGpu && !deinterlaceGpuRejected &&
-            (getPropertyString("hwdec-current") in setOf(null, "", "vulkan"))) mpvVulkanDeinterlaceGraph(
+            mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"))) mpvVulkanDeinterlaceGraph(
             effectiveFilter, automatic, singleRate, MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current,
             acceleration, imageOptions.frameTransport, cpuFramesNeeded || imageOptions.svpMode != "off") else null
         deinterlaceGpu = gpuGraph != null
@@ -1461,7 +1464,7 @@ internal class MpvPlaybackEngine(
         }
         if (mpvProcessingNeedsCopyBackReopen(
                 acceleration, getPropertyString("hwdec-current"), loadedShaderKeys,
-                cpuFiltersNeeded, deinterlaceRequested,
+                cpuFiltersNeeded, deinterlaceRequested && !deinterlaceGpu,
             ) || acceleration.residentInterop && !acceleration.residentPlanes && !mpvRgbResidentChromaCompatible(o) &&
                 getPropertyString("hwdec-current") == "mediacodec") {
             // The shader may have been selected while an opaque MediaCodec decoder was already
@@ -1479,7 +1482,7 @@ internal class MpvPlaybackEngine(
         val copyBackNeeded = mpvCopyBackNeeded(
             loadedShaderKeys,
             cpuFiltersNeeded,
-            deinterlaceRequested,
+            deinterlaceRequested && !deinterlaceGpu,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFiltersNeeded)) warnings += "hwdec"
         if (!rebuildMpvVideoFilterChain(desiredFilters, explicitDeinterlaceFilter)) warnings += "vf-order"
@@ -1893,7 +1896,7 @@ internal class MpvPlaybackEngine(
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
         return gpuQualityMode && trySetGpuDecoder(
-            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested), cpuFrames = cpu,
+            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested && !deinterlaceGpu), cpuFrames = cpu,
         )
     }
 
@@ -2196,7 +2199,7 @@ internal class MpvPlaybackEngine(
             return
         }
         if (!gpuQualityMode) return
-        if (fileReady && deinterlaceGpu && getPropertyString("hwdec-current")?.let { it.isNotBlank() && it != "vulkan" } == true) {
+        if (fileReady && deinterlaceGpu && !mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"))) {
             deinterlaceGpuRejected = true
             applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
         }
@@ -3180,6 +3183,15 @@ internal class MpvPlaybackEngine(
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
+        if (deinterlaceGpu && acceleration.residentPlanes) {
+            deinterlaceGpuRejected = true
+            deinterlaceGpu = false
+            val cpuGraph = mpvDeinterlaceGraph(appliedDeinterlaceKey, deinterlaceAutomatic, singleRate = deinterlaceSingleRate)
+            if (!rebuildMpvVideoFilterChain(emptyMap(), cpuGraph?.let { "lavfi=[$it]" })) {
+                failFilterRetirement()
+                return
+            }
+        }
         val wasResidentInterop = acceleration.residentInterop
         val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
         acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false)
