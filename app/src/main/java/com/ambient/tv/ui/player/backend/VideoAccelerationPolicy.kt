@@ -144,13 +144,14 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     options: MpvImageOptions, supported: Boolean, hdr: Boolean, staticHdrAllowed: Boolean = false,
     planesSupported: Boolean = false, hdr10Plus: Boolean = false, hdr10PlusSupported: Boolean = false,
     dovi: Boolean = false, doviSupported: Boolean = false,
+    preferDeinterlacePlanes: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
     if (o.frameTransport == "copy") return copy(
         zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false, forceCopyBack = gpu)
     val eligible = o.frameTransport == "resident" && supported &&
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
-    val requiresPlanes = hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
+    val requiresPlanes = preferDeinterlacePlanes || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
     val raw = eligible && planesSupported && requiresPlanes
     return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw,
         residentHdr10Plus = raw && hdr10Plus && hdr10PlusSupported, residentDovi = raw && dovi && doviSupported)
