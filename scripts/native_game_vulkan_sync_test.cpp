@@ -102,7 +102,7 @@ bool VulkanColorCopy::validSubresource(const Source&) { return true; }
 bool VulkanColorCopy::initialize(VkInstance, VkPhysicalDevice, VkDevice, PFN_vkGetInstanceProcAddr) {
     return true;
 }
-bool VulkanColorCopy::prepare(const Source& source, VkFormat, uint32_t, uint32_t, bool) {
+bool VulkanColorCopy::prepare(const Source& source, VkFormat, uint32_t, uint32_t, bool, bool) {
     assert(!driver.pending);
     ++driver.cachePrepares;
     width = source.width; height = source.height;
