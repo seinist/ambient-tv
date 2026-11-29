@@ -519,8 +519,79 @@ static void test_av1_altref(void)
     ambient_mc_dovi_close(&b);avcodec_free_context(&ctx);
 }
 #endif
+#ifdef AMBIENT_TEST_ENDPOINT_RPU
+/* This symbol exists only in the isolated host test encoder. */
+void ambient_test_set_endpoint_mode(int enabled);
+static void test_endpoint_rpu(void)
+{
+    AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
+    ctx->codec_id=AV_CODEC_ID_HEVC;ctx->pkt_timebase=(AVRational){1,1000};
+    AVPacketSideData *side=av_packet_side_data_new(&ctx->coded_side_data,
+        &ctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF,sizeof(AVDOVIDecoderConfigurationRecord),0);
+    assert(side);
+    *(AVDOVIDecoderConfigurationRecord *)side->data=(AVDOVIDecoderConfigurationRecord){
+        .dv_profile=8,.dv_bl_signal_compatibility_id=1,.rpu_present_flag=1,.bl_present_flag=1};
+    for(unsigned mode=0;mode<3;mode++){
+        AVDOVIMetadata *m=fixture_metadata(3500);
+        AVDOVIRpuDataHeader *h=av_dovi_get_header(m);
+        h->vdr_rpu_normalized_idc=1;
+        h->coef_data_type=mode==1?RPU_COEFF_FLOAT:RPU_COEFF_FIXED;
+        h->coef_log2_denom=mode==1?32:13;
+        const int64_t unit=INT64_C(1)<<h->coef_log2_denom;
+        AVDOVIDataMapping *map=av_dovi_get_mapping(m);
+        for(unsigned i=0;i<3;i++){
+            AVDOVIReshapingCurve *curve=&map->curves[i];
+            curve->num_pivots=3;
+            curve->pivots[1]=512;curve->pivots[2]=1023;
+            curve->mapping_idc[1]=AV_DOVI_MAPPING_POLYNOMIAL;
+            curve->poly_order[1]=1;
+            curve->poly_coef[0][0]=unit/8;
+            curve->poly_coef[0][1]=0;
+            curve->poly_coef[1][0]=unit/4;
+            curve->poly_coef[1][1]=mode==2?unit:unit/2;
+        }
+        DOVIContext enc={0};enc.cfg.dv_profile=8;
+        uint8_t *escaped=NULL;int n=0;
+        ambient_test_set_endpoint_mode(1);
+        assert(ff_dovi_rpu_generate(&enc,m,FF_DOVI_WRAP_NAL,&escaped,&n)==0);
+        ambient_test_set_endpoint_mode(0);
+        const uint8_t prefix[]={0,0,0,1,0x26,1,0x80,0,0,0,1,0x7c,1};
+        AVPacket *pkt=av_packet_alloc();
+        assert(pkt && av_new_packet(pkt,sizeof(prefix)+n)==0);
+        memcpy(pkt->data,prefix,sizeof(prefix));memcpy(pkt->data+sizeof(prefix),escaped,n);
+        pkt->pts=40;
+        struct ambient_mc_dovi bridge={0};assert(ambient_mc_dovi_init(&bridge,ctx)==0);
+        int rc=ambient_mc_dovi_packet(&bridge,ctx,pkt);
+        if(mode==2)assert(rc<0);
+        else{
+            assert(rc==0 && pkt->size==7);
+            AVFrame *f=av_frame_alloc();assert(f);
+            MediaCodecDecContext mock={40};
+            assert(ambient_mc_dovi_receive(&bridge,ctx,&mock,f,false)==0);
+            AVFrameSideData *sd=av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA);assert(sd);
+            const AVDOVIDataMapping *decoded=av_dovi_get_mapping((const AVDOVIMetadata*)sd->data);
+            const int64_t y[3]={unit/8,unit*3/8,unit*7/8};
+            for(unsigned i=0;i<3;i++)for(unsigned j=0;j<2;j++){
+                const AVDOVIReshapingCurve *curve=&decoded->curves[i];
+                assert(curve->poly_order[j]==1 && curve->num_pivots==3);
+                for(unsigned k=j;k<=j+1;k++){
+                    double value=curve->poly_coef[j][0]+curve->poly_coef[j][1]*(curve->pivots[k]/1023.0);
+                    double diff=value-y[k];assert(diff>=-2.0 && diff<=2.0);
+                }
+            }
+            av_frame_free(&f);
+        }
+        ambient_mc_dovi_close(&bridge);
+        av_packet_free(&pkt);av_free(escaped);av_free(m);ff_dovi_ctx_unref(&enc);
+    }
+    avcodec_free_context(&ctx);
+}
+#endif
 int main(void)
 {
+#ifdef AMBIENT_TEST_ENDPOINT_RPU
+    test_endpoint_rpu();
+#endif
 #if CONFIG_AV1_DECODER
     test_av1();
     test_av1_altref();
