@@ -91,6 +91,7 @@ data class MpvAccelerationPlan(
     val zeroCopy: Boolean = false,
     val svpResident: Boolean = false,
     val residentInterop: Boolean = false,
+    val residentPlanes: Boolean = false,
     val forceCopyBack: Boolean = false,
 ) {
     val vulkan get() = output == "vulkan"
@@ -117,7 +118,7 @@ data class MpvAccelerationPlan(
     fun hwdecForProcessing(copyBack: Boolean, deinterlace: Boolean, cpuFrames: Boolean = copyBack): String = when {
         decoder == "software" -> "no"
         forceCopyBack -> hwdec
-        (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
+        (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && !residentPlanes && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
@@ -139,14 +140,16 @@ internal fun MpvAccelerationPlan.withSvpResident(
  * Auto retains the established decoder policy and the independent SVP preference. */
 internal fun MpvAccelerationPlan.withFrameTransport(
     options: MpvImageOptions, supported: Boolean, hdr: Boolean, staticHdrAllowed: Boolean = false,
+    planesSupported: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
     if (o.frameTransport == "copy") return copy(
-        zeroCopy = false, svpResident = false, residentInterop = false, forceCopyBack = gpu)
-    return copy(residentInterop = o.frameTransport == "resident" && supported &&
-        vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed) && o.svpMode == "off" &&
-        mpvRgbResidentChromaCompatible(o) &&
-        !mpvStartupRequiresCopyBack(o))
+        zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false, forceCopyBack = gpu)
+    val eligible = o.frameTransport == "resident" && supported &&
+        vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed) && o.svpMode == "off"
+    val requiresPlanes = !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
+    val raw = eligible && planesSupported && requiresPlanes
+    return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw)
 }
 
 /** The import performs YCbCr conversion on the GPU; separate chroma-plane hooks require a different route. */
