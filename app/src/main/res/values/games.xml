@@ -227,7 +227,7 @@
     <string name="games_core_source_ambient">Ambient TV – Standard</string>
     <string name="games_core_source_optimized">Optimized</string>
     <string name="games_core_source_optimized_a57">Cortex-A57</string>
-    <string name="games_core_source_buildbot">Libretro build server</string>
+    <string name="games_core_source_buildbot">Libretro Original</string>
     <string name="games_core_source_unavailable">The signed Ambient TV channel is unavailable in this app build.</string>
     <string name="games_core_source_optimized_hint">Prefers optimized cores, then signed standard cores. The libretro build server requires confirmation.</string>
     <string name="games_core_source_a57_hint">Prefers Cortex-A57, then optimized and signed standard cores. The libretro build server requires confirmation.</string>
@@ -388,7 +388,7 @@
     <string name="games_core_tests_load_failed">Could not check for more signed test builds.</string>
     <string name="games_core_test_option">%1$s · %2$s</string>
     <string name="games_core_test_play">Start test build</string>
-    <string name="games_core_test_play_regular">Start regular build</string>
+    <string name="games_core_test_play_regular">Start saved core selection</string>
     <string name="games_core_test_hotpaths">Core-specific optimizations</string>
     <string name="games_core_test_o3">O3 compiler optimization</string>
     <string name="games_core_test_thinlto">ThinLTO link optimization</string>
@@ -398,5 +398,22 @@
     <string name="games_core_test_threaded">Threaded SNES renderer</string>
     <string name="games_core_test_threaded_hint">Enable the renderer in Core options and restart the test.</string>
     <string name="games_core_experimental_hint">This build uses shared game saves and RomM sync. Save states may require the original core build.</string>
-    <string name="games_core_from_experiment">Experimental: %1$s · %2$s</string>
+    <string name="games_core_from_experiment">Build %1$s · %2$s</string>
+    <string name="games_core_selector">Emulator / Core</string>
+    <string name="games_core_global_default">Global default</string>
+    <string name="games_core_selected">Current selection</string>
+    <string name="games_core_available">Available to download</string>
+    <string name="games_core_availability_unknown">Download availability not yet verified</string>
+    <string name="games_core_variant_unavailable">Not available for this device</string>
+    <string name="games_core_selection_save_hint">Save states are tied to the core and its build. Incompatible states remain available for their original core.</string>
+    <string name="games_core_play_once">Play once</string>
+    <string name="games_core_apply_game">Use for this game</string>
+    <string name="games_core_apply_system">Use for this system</string>
+    <string name="games_core_strategy">Automatic core selection</string>
+    <string name="games_core_strategy_balanced">Balanced (recommended)</string>
+    <string name="games_core_strategy_compatible">Maximum compatibility</string>
+    <string name="games_core_strategy_performance">Maximum performance</string>
+    <string name="games_core_strategy_accuracy">Maximum accuracy</string>
+    <string name="games_core_strategy_hint">Automatically chooses compatible core builds. Manual selections take precedence.</string>
+    <string name="games_core_variant">Build variant</string>
 </resources>
