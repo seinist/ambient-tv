@@ -361,7 +361,27 @@ void demandPrimaryBridgeContracts() {
     host.secondaryOutput.enabled = true;
     host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 128, 112, 512);
     assert(backend.materializations == 1 && backend.allocations == 1 && video.imports == 1);
-    std::puts("PASS primary bridge retired, absent through native frames, materialized for GLES");
+    const auto afterRestore = video.frameCalls;
+    assert(host.ensurePublishedVulkanBridge());
+    assert(video.frameCalls == afterRestore); // an existing import is not republished
+
+    // prepareCoreStateAccess(true) can materialize the retained source before
+    // the first GLES consumer; it does not attach an EGL image itself.
+    backend = {};
+    video = {};
+    backend.primaryReleaseEligible = backend.directWithoutBridge = true;
+    host.secondaryOutput.enabled = false;
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 160, 120, 640);
+    assert(backend.primaryDeferred && !video.externalPublished);
+    assert(backend.waitForPublishedBridge()); // model the backend-only copy
+    assert(!backend.primaryDeferred && !video.externalPublished);
+    const auto beforeLateImport = video.frameCalls;
+    assert(host.ensurePublishedVulkanBridge());
+    assert(video.frameCalls == beforeLateImport + 1);
+    assert(video.width == 160 && video.height == 120);
+    assert(video.imports == 1 && backend.materializations == 1);
+    std::puts("PASS primary bridge retired, absent through native frames, materialized for GLES (including early backend materialization)");
 }
 
 void bridgeImportContracts() {
