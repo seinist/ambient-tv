@@ -220,7 +220,10 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -125,3 +125,10 @@
+@@ -182,9 +182,16 @@
+             if (!waitForSlotFrame(spareFrameSlot)) return false;
+             deferredBridgeReads &= ~2u;
+         }
          return materializeRetainedBridge();
      }
      bool isStarted() const { return device != VK_NULL_HANDLE; }
@@ -231,12 +234,21 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 +    bool canReleasePrimaryBridge() const;
 +    bool releasePrimaryBridgeForNative();
 +    bool canPresentWithoutPrimary(unsigned width, unsigned height, bool compatible);
-@@ -240,4 +247,5 @@
+     // Callback code latches errors; only the frontend's post-retro_run boundary
+     // translates them into managed errors. Never unwind through a core C callback.
+     VkResult getFatalError() const { return fatalFrameError; }
+@@ -340,10 +347,11 @@
+     struct RetainedBridgeSource {
+         AmbientVulkanFrameLease lease {};
+         VulkanColorCopy::Source source {};
          std::size_t slotIndex = 0;
          VkImage bridgeImage = VK_NULL_HANDLE;
 +        bool fp16 = false;
      } retainedBridge;
      bool materializeRetainedBridge();
+     void releaseRetainedBridge() noexcept {
+         const auto lease = retainedBridge.lease;
+         retainedBridge = {};
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h

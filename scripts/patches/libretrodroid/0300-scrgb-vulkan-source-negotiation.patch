@@ -111,7 +111,10 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -101,4 +101,9 @@
+@@ -89,10 +89,15 @@
+     bool isFp16Frame() const { return frameSlot.bridgeImage.fp16; }
+     // Actual frame transport, read atomically from the UI: Vulkan, FP16, requested, fallback.
+     uint32_t getFrameStatus() const { return frameStatus.load(std::memory_order_acquire); }
      void setPreferDirectBridge(bool enabled) noexcept {
          preferDirectBridge.store(enabled, std::memory_order_relaxed);
      }
@@ -121,6 +124,9 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 +        else if (nativeCoreSourceTransfer == 3u) setNativeCoreSourceTransfer(0u);
 +    }
      bool describePendingCoreImage(const AmbientVulkanFrameSource& proof) noexcept {
+         if (!pendingImage.descriptionPending) return false;
+         // A description belongs to one fresh set_image, not to an old image
+         // surviving a duplicate callback or a new core run on the same index.
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
