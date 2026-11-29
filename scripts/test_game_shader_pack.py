@@ -81,16 +81,27 @@ def main():
             build_advanced(tmp / "v3.zip", args.upstream, tmp / "v4.zip", private)
             v4 = inspect(tmp / "v4.zip", public, tmp, 4)
             assert all({k:v for k,v in v4[key].items() if k != "nativeGraphs"} == value for key, value in v3.items())
-            for ident in ("vectorscale", "artcnn-c4f16", "cunny-nvl-veryfast", "nnedi3-nns16-luma"):
+            for ident in ("artcnn-c4f16", "cunny-nvl-veryfast", "nnedi3-nns16-luma"):
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr","pq","hlg","scrgb"}
                 assert all(g["passes"] for g in v4[ident]["nativeGraphs"].values())
                 assert all(v4[ident]["nativeGraphs"][x]["method"] == "hdr-guided" for x in ("pq","hlg","scrgb"))
             for ident in ("native-scalefx", "native-sabr", "native-xbrz-freescale"):
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr", "pq", "hlg", "scrgb"}
-            for ident in ("mmpx","ddt","jinc2","sharp-shimmerless","cleanedge","omniscale-legacy","scale2x","scale3x","bandlimit-pixel","fsr-easu","fsr1","nis"):
+            for ident in ("mmpx","ddt","jinc2","sharp-shimmerless","cleanedge","omniscale-legacy","scale2x","scale3x","bandlimit-pixel","fsr-easu","fsr1","nis","vectorscale","vectorscale-single-aa"):
                 assert all(v4[ident]["nativeGraphs"][x]["method"] == "direct" for x in ("pq","hlg","scrgb"))
             with zipfile.ZipFile(tmp / "v4.zip") as archive:
                 for transfer in ("pq","hlg","scrgb"):
+                    for ident,count in (("vectorscale",14),("vectorscale-single-aa",13)):
+                        native=v4[ident]["nativeGraphs"][transfer]
+                        sdr=v4[ident]["nativeGraphs"]["sdr"]
+                        assert len(native["passes"])==count
+                        for i in (0,1,3,4,5,6,7,8,9,10):
+                            assert native["passes"][i]["sha256"] == sdr["passes"][i]["sha256"]
+                        assert b"bool exactEqual" in archive.read(f"graph/{ident}-{transfer}-2.slang")
+                        assert b"#pragma format R16G16B16A16_SFLOAT" in archive.read(f"graph/{ident}-{transfer}-11.slang")
+                        if count==14:
+                            code=archive.read(f"graph/{ident}-{transfer}-13.slang")
+                            assert b"vec3 fb_p" in code and b"unpackUnorm4x8(" not in code
                     fsr=v4["fsr1"]["nativeGraphs"][transfer]
                     nis=v4["nis"]["nativeGraphs"][transfer]
                     assert len(fsr["passes"]) == 2 and len(nis["passes"]) == 3

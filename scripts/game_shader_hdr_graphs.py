@@ -120,6 +120,65 @@ vec3 ambientBilinear(sampler2D image, vec2 uv) {
         if transfer != "scrgb":
             source = replace(source, "float3(.2126, .7152, .0722)", "float3(.2627, .6780, .0593)")
         source = replace(source, "FragColor = vec4(color, 1.0);", "FragColor = vec4(ambientEncode(color), 1.0);")
+    elif ident == "vector-cell-graph":
+        # Pixel coordinates are identifiers, not quantized RGB. Retrieve the
+        # exact FP32 colors from ResolvedGraph only for the relevant comparisons.
+        source=with_format(source,"R32G32B32A32_SFLOAT")
+        source, count=re.subn(r"uint px_color\(int px, int py\) \{.*?\n\}", """uint px_color(int px, int py) {
+    px=clamp(px,0,IMG_W()-1);
+    py=clamp(py,0,IMG_H()-1);
+    return uint(py)*uint(IMG_W())+uint(px);
+}
+vec3 exactColor(uint id) {
+    int x=int(id%uint(IMG_W())),y=int(id/uint(IMG_W()));
+    return texelFetch(Source,ivec2(2*x+1,2*y+1),0).rgb;
+}
+bool exactEqual(uint a,uint b) { return all(equal(exactColor(a),exactColor(b))); }""",source,flags=re.S)
+        if count!=1:
+            raise ValueError("VectorScale color index anchor changed")
+        metric = "ambientMetric(c)" if transfer=="scrgb" else "c"
+        weights = "0.2126,0.7152,0.0722" if transfer=="scrgb" else "0.2627,0.6780,0.0593"
+        source,count=re.subn(r"bool is_shading_edge\(uint ca, uint cb\) \{.*?\n\}", """vec3 graphMetric(vec3 c){return """+metric+""";}
+bool is_shading_edge(uint ca,uint cb) {
+    if(exactEqual(ca,cb)) return true;
+    vec3 d=graphMetric(exactColor(ca))-graphMetric(exactColor(cb));
+    float dy=dot(d,vec3("""+weights+"""));
+    float du=0.493*(d.b-dy),dv=0.877*(d.r-dy);
+    float threshold=100.0/255.0;
+    return dy*dy+du*du+dv*dv<=threshold*threshold;
+}""",source,flags=re.S)
+        if count!=1:
+            raise ValueError("VectorScale shading edge anchor changed")
+        source=replace(source,"n_col == cand","exactEqual(n_col,cand)")
+        source=replace(source,"n_col != e_col || n_col != s_col || n_col != w_col",
+                       "!exactEqual(n_col,e_col) || !exactEqual(n_col,s_col) || !exactEqual(n_col,w_col)")
+    elif ident == "vector-cell-mask":
+        # RGB stores exact source colors, A stores the 8-bit topology mask.
+        # FP16 preserves the mask rounding and signed/extended scRGB.
+        source=with_format(source,"R16G16B16A16_SFLOAT")
+    elif ident in ("vector-single-aa","vector-single-final","vector-multi-aa"):
+        source=replace(source,"vec3 srgb_to_linear(vec3 c) { return pow(c, vec3(2.2)); }",
+                       "vec3 srgb_to_linear(vec3 c) { return ambientDecode(c); }")
+        source=replace(source,"vec3 linear_to_srgb(vec3 c) { return pow(c, vec3(1.0 / 2.2)); }",
+                       "vec3 linear_to_srgb(vec3 c) { return ambientEncode(c); }")
+        if ident=="vector-single-aa":
+            # Sentinel alpha remains available to the following rasterizer.
+            source=with_format(source,"R16G16B16A16_SFLOAT")
+        elif ident=="vector-single-final":
+            source=replace(source,"FragColor = vec4(center_color, sentinel);",
+                           "FragColor = vec4(center_color, 1.0);")
+        else:
+            # Remove the lossy 8-bit RGBA packing from all wedge colors.
+            # Keep full precision across both geometry and AA calculations.
+            source,count=re.subn(r"uint (\w+)\s*=\s*packUnorm4x8\(vec4\(([^,\n]+), 0.0\)\);",
+                                r"vec3 \1 = \2;",source)
+            if count!=7:
+                raise ValueError(f"VectorScale wedge color anchors changed: {count}")
+            source=replace(source,"uint pos0_p = fb_p, neg0_p = fb_p;","vec3 pos0_p = fb_p, neg0_p = fb_p;")
+            source=replace(source,"uint pos1_p = fb_p, neg1_p = fb_p;","vec3 pos1_p = fb_p, neg1_p = fb_p;")
+            source,count=re.subn(r"unpackUnorm4x8\((\w+)\)\.rgb",r"\1",source)
+            if count!=4:
+                raise ValueError("VectorScale wedge reconstruction anchors changed")
     elif ident == "fsr-easu":
         # EASU derives direction in perceptual space but filters absolute
         # linear RGB. Explicit clamping is necessary for texelFetch at edges.
@@ -359,7 +418,7 @@ def direct_graph(ident, sdr, transfer, algorithms, entries, compile_shader, work
         raise ValueError("Unexpected audited direct graph shape: "+ident)
     for i, algorithm in enumerate(algorithms):
         source=entries[f"graph/{ident}-sdr-{i}.slang"].decode("utf-8")
-        if algorithm != "nis-coef":
+        if algorithm not in ("nis-coef","vector-geometry"):
             source=add_direct(source,transfer,algorithm)
         if algorithm == "fsr-easu" and i+1 < len(algorithms):
             # Preserve encoded HDR in FP16 between EASU and RCAS.
@@ -367,8 +426,9 @@ def direct_graph(ident, sdr, transfer, algorithms, entries, compile_shader, work
         data=source.encode("utf-8")
         compile_shader(source,f"{ident}-{transfer}-{i}",work)
         result["passes"][i]["sha256"]=hashlib.sha256(data).hexdigest()
-        result["passes"][i]["floatFramebuffer"]=False
-        result["passes"][i]["srgbFramebuffer"]=False
+        if algorithm not in ("nis-coef","vector-geometry"):
+            result["passes"][i]["floatFramebuffer"]=False
+            result["passes"][i]["srgbFramebuffer"]=False
         if algorithm in ("sharp-shimmerless","fsr-easu","fsr-rcas") or (algorithm=="nis-scaler" and transfer!="pq"):
             result["passes"][i]["linear"]=False
         entries[f"graph/{ident}-{transfer}-{i}.slang"]=data

@@ -243,7 +243,10 @@ def build(v3, upstream, output, key):
     ids = {p["id"] for p in manifest["presets"]}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        direct = {"scale2x":["scale2x","bicubic"],"scale3x":["scale3x","bicubic"],
+        vector_common=["vector-geometry","vector-geometry","vector-cell-graph"]+["vector-geometry"]*8+["vector-cell-mask"]
+        direct = {"vectorscale":vector_common+["vector-single-aa","vector-multi-aa"],
+                  "vectorscale-single-aa":vector_common+["vector-single-final"],
+                  "scale2x":["scale2x","bicubic"],"scale3x":["scale3x","bicubic"],
                   "bandlimit-pixel":["linearize","bandlimit-pixel"],
                   "fsr1":["fsr-easu","fsr-rcas"],"nis":["nis-luma","nis-coef","nis-scaler"]}
         # All seven V2 extras have native graph variants. DDT uses the pinned
