@@ -108,6 +108,22 @@
     "hdr-derived/bicubic-x-scrgb.slang": {
       "source": "upstream/interpolation/shaders/bicubic/bicubic-x.slang",
       "transfer": "scrgb"
+    },
+    "hdr-derived/scalefx-final-pq.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass4.slang",
+      "transfer": "pq"
+    },
+    "hdr-derived/scalefx-final-hlg.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass4.slang",
+      "transfer": "hlg"
+    },
+    "hdr-derived/scalefx-final-scrgb.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass4.slang",
+      "transfer": "scrgb"
+    },
+    "hdr-derived/scalefx-metric-scrgb.slang": {
+      "source": "upstream/edge-smoothing/scalefx/shaders/scalefx-pass0.slang",
+      "transfer": "scrgb"
     }
   }
 }

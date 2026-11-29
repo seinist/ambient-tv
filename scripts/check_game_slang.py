@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "app/src/main/assets/games/slang"
 KOTLIN = ROOT / "app/src/main/java/com/ambient/tv/ui/games/GameVulkanSlangPresets.kt"
 MAX_FILE_BYTES = 16 * 1024
-MAX_TOTAL_ASSETS = 384 * 1024  # Includes the complete GPL license texts and provenance.
+MAX_TOTAL_ASSETS = 448 * 1024  # Includes the complete GPL license texts and provenance.
 MAX_PRESET_BYTES = 96 * 1024
 UPSTREAM_COMMIT = "02bf134555c4595bd6b69be89feaff923da83754"
 UPSTREAM_ROOT = "upstream/edge-smoothing/"
@@ -72,6 +72,9 @@ UPSTREAM_PRESETS = {
     UPSTREAM_ROOT + "scalehq/2xScaleHQ": (UPSTREAM_ROOT + "scalehq/shaders/2xScaleHQ",) + BICUBIC,
 }
 HDR_DERIVED_PRESETS = {
+    "hdr-derived/scalefx-pq": ("upstream/stock", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass0", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass1", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass2", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass3", "hdr-derived/scalefx-final-pq"),
+    "hdr-derived/scalefx-hlg": ("upstream/stock", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass0", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass1", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass2", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass3", "hdr-derived/scalefx-final-hlg"),
+    "hdr-derived/scalefx-scrgb": ("upstream/stock", "hdr-derived/scalefx-metric-scrgb", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass1", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass2", "upstream/edge-smoothing/scalefx/shaders/scalefx-pass3", "hdr-derived/scalefx-final-scrgb"),
     "hdr-derived/xsal-2x-pq": ("hdr-derived/xsal-2x-pq", "hdr-derived/bicubic-y-pq", "hdr-derived/bicubic-x-pq"),
     "hdr-derived/super-2xsai-pq": ("hdr-derived/super-2xsai-pq", "hdr-derived/bicubic-y-pq", "hdr-derived/bicubic-x-pq"),
     "hdr-derived/scalehq-2x-pq": ("hdr-derived/scalehq-2x-pq", "hdr-derived/bicubic-y-pq", "hdr-derived/bicubic-x-pq"),
@@ -132,8 +135,8 @@ def validate_assets():
     # shared bicubic or reference pass must fail CI instead of failing on the TV.
     registry = KOTLIN.read_text(encoding="utf-8")
     entries = re.findall(r'GameShader\.\w+\s+to\s+preset\((.*?)\),', registry, re.S)
-    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle|Xsal2x|Super2xsai|Scalehq2x)\s*=\s*preset\((.*?)\)', registry)
-    assert len(hdr) == 42, "Missing explicit HDR preset"
+    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle|Xsal2x|Super2xsai|Scalehq2x|Scalefx)\s*=\s*preset\((.*?)\)', registry)
+    assert len(hdr) == 45, "Missing explicit HDR preset"
     copied = {}
     for entry in entries + hdr:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
@@ -160,7 +163,12 @@ def validate_assets():
             assert values.get(f"filter_linear{i}") in ("true", "false")
             size += (SHADERS / (source + ".slang")).stat().st_size
         assert size <= MAX_PRESET_BYTES, f"Preset closure is too large: {name}"
-        if name in HDR_DERIVED_PRESETS and len(sources) == 3:
+        if name in HDR_DERIVED_PRESETS and len(sources) == 6:
+            assert all(values[f'float_framebuffer{i}'] == 'true' for i in range(3))
+            assert values['alias0'] == 'refpass' and values['alias1'] == 'scalefx_pass0'
+            assert values['scale5'] == '3.0'
+            assert not any(key.startswith('srgb_framebuffer') for key in values)
+        elif name in HDR_DERIVED_PRESETS and len(sources) == 3:
             assert values['float_framebuffer0'] == values['float_framebuffer1'] == 'true'
             assert not any(key.startswith('srgb_framebuffer') for key in values)
             assert values['scale_x0'] == values['scale_y0'] == '2.0'
@@ -190,14 +198,15 @@ def validate_assets():
         assert git_blob == identity["git_blob_sha1"], f"Asset differs from the pinned Git blob: {relative}"
     derived = json.loads((SHADERS / "hdr-derived/PROVENANCE.json").read_text(encoding="utf-8"))
     assert derived["commit"] == UPSTREAM_COMMIT
-    assert set(derived["derivations"]) == {source + ".slang" for passes in HDR_DERIVED_PRESETS.values() for source in passes}
+    assert set(derived["derivations"]) == {source + ".slang" for passes in HDR_DERIVED_PRESETS.values() for source in passes if source.startswith("hdr-derived/")}
     for path, info in derived["derivations"].items():
         assert info["source"].startswith("upstream/")
         assert info["source"].removeprefix("upstream/") in manifest["files"]
         assert info["transfer"] in ("pq", "hlg", "scrgb")
         assert path.endswith("-" + info["transfer"] + ".slang")
         source = (SHADERS / path).read_text(encoding="utf-8")
-        assert "Modified by Ambient TV" in source and "ambientDecode" in source and "ambientEncode" in source
+        assert "Modified by Ambient TV" in source
+        assert ("ambientDecode" in source and "ambientEncode" in source) or "ambientScaleFx" in source
     assert (SHADERS / "hdr-derived/NOTICE.txt").is_file()
     for license_name in ("GPL-2.0.txt", "GPL-3.0.txt", "NOTICE.txt"):
         assert (SHADERS / "upstream" / license_name).is_file(), f"Missing license: {license_name}"
