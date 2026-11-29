@@ -303,7 +303,7 @@ class GamePlayerViewModel @Inject constructor(
             // A RomM game continues from the server's saves and states (the last copy when offline).
             if (game.remote != null) remoteData.beforeStart(game, chosen.id, stamp)
             val existing = states.entry(game, GameStateKind.AUTO)
-            if (startFresh && existing != null && GameStateStore.compatible(existing, chosen.id, stamp, legacyStamp)) {
+            if (startFresh && existing != null && GameStateStore.compatible(existing, chosen.id)) {
                 // Never delete a checkpoint unless its undo copy was written successfully.
                 val preserved = runCatching {
                     val bytes = states.read(game, existing) ?: return@runCatching false
