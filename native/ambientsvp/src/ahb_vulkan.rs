@@ -184,7 +184,7 @@ impl Destination{
     }
 }
 pub struct Job{
-    core:Arc<Core>,info:FrameInfo,mode:u32,
+    core:Arc<Core>,info:FrameInfo,mode:u32,chroma_siting:u32,
     buffer:*mut c_void,source:vk::Image,source_memory:vk::DeviceMemory,source_view:vk::ImageView,
     conversion:vk::SamplerYcbcrConversion,sampler:vk::Sampler,
     output:vk::Image,output_memory:vk::DeviceMemory,output_view:vk::ImageView,
@@ -239,12 +239,12 @@ impl Drop for Job{
     }
 }
 impl Job{
-    fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32)->Result<Self>{
+    fn new(core:Arc<Core>,frame:&Frame,destination:Option<Destination>,chroma:Option<Destination>,mode:u32,chroma_siting:u32)->Result<Self>{
         let info=frame.info;
         let raw=matches!(mode,8|10);
         let half=FrameInfo{width:info.width/2,height:info.height/2,..info};
         let supported=match mode{0=>true,4|6=>core.high_supported,8=>core.raw8_supported,10=>core.raw10_supported,_=>false};
-        if !supported || raw!=chroma.is_some() || raw && destination.is_none()
+        if !supported || raw && chroma_siting>2 || raw!=chroma.is_some() || raw && destination.is_none()
             || chroma.is_some_and(|uv|!uv.valid(&core,half) ||
                 destination.is_some_and(|y|y.image==uv.image || y.view==uv.view || y.semaphore==uv.semaphore))
             || raw && core.limits.max_per_stage_descriptor_storage_images<2
@@ -258,7 +258,7 @@ impl Job{
         {return Err("AHB image/dispatch limits".into());}
         core.in_flight.fetch_update(Ordering::AcqRel,Ordering::Acquire,|n|(n<core.max_jobs.load(Ordering::Acquire)).then_some(n+1))
             .map_err(|_|"AHB outstanding job budget")?;
-        let mut j=Self{core,info,mode,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
+        let mut j=Self{core,info,mode,chroma_siting,buffer:frame.buffer,source:vk::Image::null(),source_memory:vk::DeviceMemory::null(),
             source_view:vk::ImageView::null(),conversion:vk::SamplerYcbcrConversion::null(),sampler:vk::Sampler::null(),
             output:vk::Image::null(),output_memory:vk::DeviceMemory::null(),output_view:vk::ImageView::null(),destination,chroma,
             set_layout:vk::DescriptorSetLayout::null(),pipeline_layout:vk::PipelineLayout::null(),pipeline:vk::Pipeline::null(),
@@ -293,6 +293,13 @@ impl Job{
         unsafe{AHardwareBuffer_describe(self.buffer,&mut desc);}
         if !valid_source_format(self.mode,desc.format,fmt.format,fmt.suggested_ycbcr_model,fmt.suggested_ycbcr_range){
             return Err("unproven P010 BT2020 external format or incompatible SDR input".into());
+        }
+        if self.raw_planes(){
+            let x=if self.chroma_siting==1{vk::ChromaLocation::MIDPOINT}else{vk::ChromaLocation::COSITED_EVEN};
+            let y=if self.chroma_siting==2{vk::ChromaLocation::COSITED_EVEN}else{vk::ChromaLocation::MIDPOINT};
+            if fmt.suggested_x_chroma_offset!=x || fmt.suggested_y_chroma_offset!=y{
+                return Err("unproven decoder chroma siting".into());
+            }
         }
         // Use the external-format path even if a conventional VkFormat
         // also exists. Preserve the allocator/decoder's actual format.
@@ -564,7 +571,7 @@ pub unsafe extern "C" fn ambient_svp_ahb_importer_destroy(importer:*mut Importer
 pub unsafe extern "C" fn ambient_svp_ahb_submit(importer:*const Importer,frame:*mut *mut Frame,
     sdr8:u32,out:*mut *mut Job)->i32{
     if sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,0,None,None,out)}
+    unsafe{submit_impl(importer,frame,0,None,None,0,out)}
 }
 /// Same import, directly into the renderer's native storage image.
 /// Requires an actually enabled timeline semaphore feature.
@@ -573,29 +580,29 @@ pub unsafe extern "C" fn ambient_svp_ahb_submit_into(importer:*const Importer,fr
     sdr8:u32,destination:*const Destination,out:*mut *mut Job)->i32{
     if destination.is_null(){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
     if sdr8!=1{if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,0,Some(*destination),None,out)}
+    unsafe{submit_impl(importer,frame,0,Some(*destination),None,0,out)}
 }
 // Optional ABI: 4=BT2020 limited P010, 6=BT2020 full P010.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_ahb_submit_into_format(importer:*const Importer,frame:*mut *mut Frame,
     mode:u32,destination:*const Destination,out:*mut *mut Job)->i32{
     if destination.is_null() || !matches!(mode,4|6){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,Some(*destination),None,out)}
+    unsafe{submit_impl(importer,frame,mode,Some(*destination),None,0,out)}
 }
 pub(crate) unsafe fn submit_high_local(importer:*const Importer,frame:*mut *mut Frame,mode:u32,out:*mut *mut Job)->i32{
     if !matches!(mode,4|6){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,None,None,out)}
+    unsafe{submit_impl(importer,frame,mode,None,None,0,out)}
 }
 /// Caller guarantees enabled extended storage-image formats and native 4:2:0
 /// codeword storage. Distinct Y/UV images and timelines, no CPU pixel transfer.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_ahb_submit_planes(importer:*const Importer,frame:*mut *mut Frame,
-    mode:u32,y:*const Destination,uv:*const Destination,out:*mut *mut Job)->i32{
+    mode:u32,chroma_siting:u32,y:*const Destination,uv:*const Destination,out:*mut *mut Job)->i32{
     if y.is_null() || uv.is_null() || !matches!(mode,8|10){if !out.is_null(){unsafe{*out=ptr::null_mut();}}return -4;}
-    unsafe{submit_impl(importer,frame,mode,Some(*y),Some(*uv),out)}
+    unsafe{submit_impl(importer,frame,mode,Some(*y),Some(*uv),chroma_siting,out)}
 }
 unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
-    destination:Option<Destination>,chroma:Option<Destination>,out:*mut *mut Job)->i32{
+    destination:Option<Destination>,chroma:Option<Destination>,chroma_siting:u32,out:*mut *mut Job)->i32{
     if out.is_null(){return -4;}
     unsafe{*out=ptr::null_mut();}
     if importer.is_null() || frame.is_null() || !matches!(mode,0|4|6|8|10){return -4;}
@@ -603,7 +610,7 @@ unsafe fn submit_impl(importer:*const Importer,frame:*mut *mut Frame,mode:u32,
     catch_unwind(AssertUnwindSafe(||{
         let core=unsafe{(&*importer).0.clone()};
         if core.in_flight.load(Ordering::Acquire) >=core.max_jobs.load(Ordering::Acquire){return -2;}
-        let Ok(mut j)=Job::new(core,unsafe{&**frame},destination,chroma,mode)else{return -4;};
+        let Ok(mut j)=Job::new(core,unsafe{&**frame},destination,chroma,mode,chroma_siting)else{return -4;};
         if j.record_submit().is_err(){return -4;}
         // No fallible work between successful submit and publishing the
         // owned job; frame cannot be discarded by the caller after this.
