@@ -56,6 +56,35 @@ exit 17
                 self.assertEqual((root / "calls").read_text().splitlines(),
                                  ["-G test"] + ["--fresh -G test"] * (count - 1))
 
+    def test_release_display_titles(self):
+        helper = ROOT / "scripts/release_titles.sh"
+        cases = [
+            ("cores-20261128-46128696977-1", "", "Ambient TV cores – 2026-11-28"),
+            ("cores-20261128-46128696977", "", "Ambient TV cores – 2026-11-28"),
+            ("core-experiments-optimized--20261128-46128696977-1", "",
+             "Ambient TV cores – optimized – 2026-11-28"),
+            ("core-experiments-optimized-a57--20261128-46128696977-1", "",
+             "Ambient TV cores – optimized-a57 – 2026-11-28"),
+            ("core-experiments-citra-arm64-jit--20261128-1-2", "",
+             "Ambient TV cores – citra-arm64-jit – 2026-11-28"),
+            ("shader-packs-37f9468720bc0a7146afea5be86c94142e78839e",
+             "2026-11-25T21:52:07Z", "Optional game shaders – 2026-11-25"),
+            ("shader-packs-v2", "2026-11-29", "Optional game shaders – 2026-11-29"),
+        ]
+        for tag, stamp, title in cases:
+            with self.subTest(tag=tag):
+                result = subprocess.run(["bash", str(helper), tag, stamp],
+                                        text=True, capture_output=True, check=True)
+                self.assertEqual(result.stdout.strip(), title)
+        for tag in ("v1.0.0-beta", "cores-other", "shader-packs-../bad"):
+            result = subprocess.run(["bash", str(helper), tag, "2026-11-29"], capture_output=True)
+            self.assertEqual(result.returncode, 1)
+        result = subprocess.run(["bash", str(helper), "shader-packs-v2", "invalid"], capture_output=True)
+        self.assertEqual(result.returncode, 2)
+        for workflow in ("cores.yml", "game-shaders.yml"):
+            self.assertIn("bash scripts/release_titles.sh", (WORKFLOWS / workflow).read_text())
+        self.assertIn("bash scripts/release_titles.sh", (ROOT / "build.sh").read_text())
+
     def test_artifact_matrices_depend_on_shared_gate(self):
         for workflow in ("core-catalog-validation.yml", "core-jit-candidates.yml"):
             content = (WORKFLOWS / workflow).read_text()

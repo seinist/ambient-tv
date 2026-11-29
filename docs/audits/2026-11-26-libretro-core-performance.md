@@ -388,7 +388,7 @@ New signed releases use only `optimized` (O3 + ThinLTO + reviewed per-core hotpa
     ./build.sh cores --profile optimized-a57 --publish-experimental
     ./build.sh cores-rename-releases --apply
 
-Release display names are Ambient TV cores and Ambient TV Experimental cores. The profile, date and run remain in the release tag and notes. A main-only workflow job normalizes the existing release names; it does not change tags or assets.
+Release display titles include the UTC tag date (and the experimental profile, when applicable), e.g. `Ambient TV cores – 2026-11-28` and `Ambient TV cores – optimized-a57 – 2026-11-28`. Optional shader packs use `Optional game shaders – YYYY-MM-DD`, without the commit hash. The full immutable release tags, run IDs and assets remain unchanged. A main-only workflow job normalizes existing core and shader display titles.
 
 ### Automatic releases and x86 assembly audit
 
