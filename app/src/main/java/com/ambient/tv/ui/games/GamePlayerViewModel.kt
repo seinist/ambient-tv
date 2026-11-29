@@ -155,7 +155,9 @@ class GamePlayerViewModel @Inject constructor(
             prepared = null
             directFailed = false
             val loadedGame = try {
-                preparer.prepare(fileId, { progress -> mutable.value = GameUiState.Preparing(progress) }, forceCache, assignedSystem)
+                val sessionCore = savedArguments.get<String>("experiment")
+                    ?.let(GameCoreExperiment::fromSelectionKey)?.coreId
+                preparer.prepare(fileId, { progress -> mutable.value = GameUiState.Preparing(progress) }, forceCache, assignedSystem, sessionCore)
             } catch (error: GameDirectUnavailableException) {
                 directFailed = true
                 mutable.value = GameUiState.Failed(GameFailure.DIRECT_ACCESS, error.message)
@@ -200,10 +202,17 @@ class GamePlayerViewModel @Inject constructor(
                 game.system, game.saveKey, GameSystems.extension(game.file.name),
             )
             val compatible = candidates.filter { GameCoreSource.AUTO.supportsCore(it, abi) }
-            val chosen = compatible.firstOrNull { candidate ->
-                bios.missingRequired(game.system, GameSystems.extension(game.file.name), candidate,
-                    storage.systemDirectory(game)) == null
-            } ?: compatible.firstOrNull() ?: candidates.first()
+            val chosen = withContext(Dispatchers.IO) {
+                compatible.firstOrNull { candidate ->
+                    bios.missingRequired(game.system, GameSystems.extension(game.file.name), candidate,
+                        storage.systemDirectory(game)) == null
+                } ?: compatible.firstOrNull() ?: candidates.first()
+            }
+            if (game.direct && !chosen.directFile) {
+                forceCache = true
+                load()
+                return@launch
+            }
             if (chosen.supportedAbis.isNotEmpty() && abi !in chosen.supportedAbis) {
                 mutable.value = GameUiState.Failed(GameFailure.NO_ABI, chosen.name)
                 return@launch
@@ -295,14 +304,14 @@ class GamePlayerViewModel @Inject constructor(
             // A RomM game continues from the server's saves and states (the last copy when offline).
             if (game.remote != null) remoteData.beforeStart(game, chosen.id, stamp)
             val existing = states.entry(game, GameStateKind.AUTO)
-            if (startFresh && existing != null) {
-                // Like a reset in the game: the last progress stays recoverable as the undo state.
-                runCatching {
-                    states.read(game, existing)?.let { bytes ->
-                        states.save(game, GameStateKind.UNDO, bytes, null, existing.coreStamp, coreId = existing.coreId)
-                    }
-                }
-                states.delete(game, existing)
+            if (startFresh && existing != null && GameStateStore.compatible(existing, chosen.id, stamp, legacyStamp)) {
+                // Never delete a checkpoint unless its undo copy was written successfully.
+                val preserved = runCatching {
+                    val bytes = states.read(game, existing) ?: return@runCatching false
+                    states.save(game, GameStateKind.UNDO, bytes, null, existing.coreStamp, coreId = existing.coreId)
+                    true
+                }.getOrDefault(false)
+                if (preserved) states.delete(game, existing)
             }
             val auto = existing?.takeIf {
                 !startFresh && chosen.saveStates && GameStateStore.compatible(it, chosen.id, stamp, legacyStamp)
