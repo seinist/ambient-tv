@@ -753,6 +753,31 @@ int main() {
         assert(backend.fatal == (mode != 0));
         assert(backend.verifiedScRgb == (mode == 0));
     }
+    // The bridge-free route must enforce the same precision gate as the
+    // normal transport, before publishing evidence or submitting the frame.
+    for (bool fp16 : {false, true}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        backend.fp16 = fp16;
+        backend.primaryReleaseEligible = backend.directWithoutBridge = true;
+        Environment::getInstance() = {0, RETRO_PIXEL_FORMAT_XRGB8888};
+        Video video;
+        LibretroDroid host {&video};
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+        assert(backend.primaryDeferred && !video.externalPublished);
+        assert(video.transfer == 0u && backend.submissions == 1);
+        const auto calls = video.frameCalls;
+        const auto updates = video.transferUpdates;
+        backend.format = 97;
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 2048);
+        assert(backend.submissions == (fp16 ? 2u : 1u));
+        assert(backend.fatal == !fp16 && backend.verifiedScRgb == fp16);
+        assert(video.transfer == (fp16 ? 3u : 0u));
+        assert(video.frameCalls == calls + unsigned(fp16));
+        assert(video.transferUpdates == updates + unsigned(fp16));
+        assert(backend.allocations == 0 && backend.materializations == 0);
+    }
     // Software RGBA16F is distinct from a Vulkan image or an SDR frame.
     for (bool valid : {false, true}) {
         auto& backend = VulkanBackend::getInstance();

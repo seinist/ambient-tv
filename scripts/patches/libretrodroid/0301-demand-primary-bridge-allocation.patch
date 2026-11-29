@@ -350,7 +350,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
      // AHB copying and GL/Vulkan synchronization remain intact for captures/fallback.
      GameTraceScope trace("AmbientGame GLES draw");
      video->renderFrame(draw == NativePresentationGate::PrimaryDraw::Force);
-@@ -1741,9 +1760,20 @@
+@@ -1741,9 +1760,29 @@
                  nextSourceTransfer = 3u;
              }
          }
@@ -358,7 +358,16 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
              auto& backend = VulkanBackend::getInstance();
 +            const bool nativeOnly = nativePictureCompatible() &&
 +                !secondaryOutput.hasWindow() && !rewinding.load();
-+            backend.setScRgbFrameEvidence(nextSourceTransfer == 3u);
++            if (backend.primaryBridgeDeferred()) {
++                // The bridge-free route skips the ordinary allocation and
++                // precision checks below. Never retain a signed linear source
++                // with an RGBA8 fallback, even when the WSI target is SDR.
++                if (nextSourceTransfer == 3u && !backend.isFp16Frame()) {
++                    backend.rejectBridgeImport();
++                    return;
++                }
++                backend.setScRgbFrameEvidence(nextSourceTransfer == 3u);
++            }
 +            if (backend.canPresentWithoutPrimary(width, height, nativeOnly)) {
 +                if (!backend.presentFrame(width, height, getAspectRatio(), true, nullptr, true)) return;
 +                // WSI failure can materialize the new source in the submission.
@@ -371,7 +380,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
                  attachVulkanFrame(std::max(width, backend.getFrameBufferWidth()),
                                    std::max(height, backend.getFrameBufferHeight()));
                  // No EGL import means no usable bridge, even if Vulkan allocation succeeded.
-@@ -1810,11 +1840,18 @@
+@@ -1810,11 +1849,18 @@
                  LOGW("Cannot queue Vulkan write fence in EGL; waiting for the owning slot");
                  if (!backend.waitForSubmissionFrame()) return;
              }
@@ -390,7 +399,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
  
          if (data == nullptr && video->presentsExternalFrames() &&
              !VulkanBackend::getInstance().completeDuplicateFrame()) return;
-@@ -2080,9 +2117,8 @@
+@@ -2080,9 +2126,8 @@
      if (video == nullptr || !secondaryOutput.hasWindow() || VulkanBackend::getInstance().hasFatalError()) {
          return;
      }
