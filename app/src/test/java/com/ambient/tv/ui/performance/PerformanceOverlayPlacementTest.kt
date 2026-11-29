@@ -8,6 +8,14 @@ class PerformanceOverlayPlacementTest {
         assertEquals(2, hardwareOverlayPosition(2, true))
         assertEquals(3, hardwareOverlayPosition(3, true))
     }
+    @Test fun rightDrawerKeepsOverlayOnUncoveredLeftSide() {
+        assertEquals(0, hardwareOverlayPosition(1, false, false, true))
+        assertEquals(2, hardwareOverlayPosition(3, false, false, true))
+        assertEquals(2, hardwareOverlayPosition(0, true, false, true))
+        assertNull(hardwareOverlayPosition(0, true, true, true))
+        assertEquals(620, performanceOverlayAvailableWidth(1000, 380))
+        assertEquals(0, performanceOverlayAvailableWidth(360, 360))
+    }
     @Test fun handheldTouchAreaKeepsHardwareAboveControls() {
         assertEquals(0, hardwareOverlayPosition(2, false, true))
         assertEquals(1, hardwareOverlayPosition(3, false, true))

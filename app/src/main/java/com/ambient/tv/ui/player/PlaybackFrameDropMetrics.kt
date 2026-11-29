@@ -64,7 +64,7 @@ private fun sameFrameTarget(first: Double?, second: Double?): Boolean =
  * True counter measurements ignore window-relative live positions. Reader generations mark
  * seeks, pauses and renderer changes; non-monotone counters invalidate either measurement.
  */
-internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropReading): FrameDropSample? {
+internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropReading, maxElapsedMs: Long = 2500L): FrameDropSample? {
     if (previous == null || !previous.playing || !current.playing ||
         previous.estimated != current.estimated || previous.generation != current.generation) return null
     if (!previous.speed.isFinite() || previous.speed <= 0.0 ||
@@ -72,7 +72,7 @@ internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropRead
     val target = current.targetFps
     if (!sameFrameTarget(previous.targetFps, target)) return null
     val elapsed = current.realtimeMs - previous.realtimeMs
-    if (elapsed !in 500L..2500L) return null
+    if (elapsed !in 500L..maxElapsedMs.coerceIn(2500L, 6000L)) return null
     if (current.dropped?.let { it < 0 } == true || previous.dropped?.let { it < 0 } == true) return null
     if (current.dropped != null && previous.dropped != null && current.dropped < previous.dropped) return null
     val seconds = elapsed / 1000.0

@@ -76,7 +76,7 @@ internal object CompanionBackupPolicy {
             "allContinueSystems", "filterBarShown", "launcherIntegrationEnabled", "settingsLevelKey",
             "autoPictureInPicture", "projectmShowPresetName", "projectmPresetShuffle", "gaplessMusicEnabled",
             "teletextSubtitleChoice", "lyricsVisible", "lyricsOnlineEnabled", "frameDropOverlayHistory",
-            "performanceOsdEnabled", "performanceOsdLevel", "gameFrameDiagnosticsMode",
+            "performanceOsdEnabled", "performanceOsdMode", "performanceOsdLevel", "gameFrameDiagnosticsMode",
             "performanceOsdPosition", "performanceOsdOpacity", "performanceGraphWindowSeconds",
             "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",
             "performanceGraphMetric", "performanceOsdInterval",
@@ -151,7 +151,18 @@ internal object CompanionBackupPolicy {
                 key in classifiedExtraFields.getValue(group) && key !in companionLocalExtraFields && value != JsonNull
             } ?: continue
             if (values.isEmpty()) continue
-            extras[group] = JsonObject((extras[group] as? JsonObject).orEmpty() + values)
+            // The old boolean and new activation mode describe one setting. Do not retain
+            // the receiver's mode when a legacy sender explicitly changes the boolean.
+            val normalized = if (group == "portable") {
+                val mode = values["performanceOsdMode"]?.jsonPrimitive?.intOrNull
+                val legacy = values["performanceOsdEnabled"]?.jsonPrimitive?.booleanOrNull
+                when {
+                    mode != null -> values + ("performanceOsdEnabled" to JsonPrimitive(mode.coerceIn(0, 2) == 2))
+                    legacy != null -> values + ("performanceOsdMode" to JsonPrimitive(if (legacy) 2 else 0))
+                    else -> values
+                }
+            } else values
+            extras[group] = JsonObject((extras[group] as? JsonObject).orEmpty() + normalized)
         }
         if (extras.isNotEmpty()) result["extras"] = JsonObject(extras)
     }

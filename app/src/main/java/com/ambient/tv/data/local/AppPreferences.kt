@@ -1297,14 +1297,30 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putStringSet(KEY_OSD_HIDDEN_BUTTONS, value.toSet()) }
 
     private val performanceOsdRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    private val performanceActivationRevisionState = androidx.compose.runtime.mutableIntStateOf(0)
+    internal val performanceActivationRevision: Int get() = performanceActivationRevisionState.intValue
+    /** 0 = off, 1 = manual, 2 = always. Legacy enabled settings migrate to always. */
+    var performanceOsdMode: Int
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getInt("performance_osd_activation", if (prefs.getBoolean("performance_osd_enabled", false)) 2 else 0).coerceIn(0, 2)
+        }
+        set(value) {
+            val mode = value.coerceIn(0, 2)
+            if (mode == performanceOsdMode) return
+            prefs.edit { putInt("performance_osd_activation", mode); putBoolean("performance_osd_enabled", mode == 2) }
+            performanceActivationRevisionState.intValue++
+            performanceOsdRevision.intValue++
+        }
+    /** Compatibility with older backups and clients. Never represents a temporary session override. */
     var performanceOsdEnabled: Boolean
-        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_osd_enabled", false) }
-        set(value) { prefs.edit { putBoolean("performance_osd_enabled", value) }; performanceOsdRevision.intValue++ }
+        get() = performanceOsdMode == 2
+        set(value) { performanceOsdMode = if (value) 2 else 0 }
     var gameFrameDiagnosticsMode: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
         set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
     var performanceOsdPosition: Int
-        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", 1).coerceIn(0, 3) }
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", 0).coerceIn(0, 3) }
         set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
     var performanceOsdOpacity: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }

@@ -48,6 +48,7 @@ class PlayerChromeState(initialZapOsd: Boolean = false) {
     internal val detailEnabled = mutableStateOf(false)
     internal val panelKeys = mutableStateOf<((androidx.compose.ui.input.key.KeyEvent) -> Boolean)?>(null)
     val panels = PlayerPanelNavigation()
+    internal val frameDropSource = SharedFrameDropSource()
     internal val focus = PlayerControlFocus()
     val playFocus = FocusRequester()
     val seekFocus = FocusRequester()
@@ -108,6 +109,7 @@ fun PersistentPlayerChrome(
     owner: Any,
     changingItem: Boolean = false,
     initialZapOsd: Boolean = false,
+    observeMediaPerformanceIdentity: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val chrome = remember(owner) { PlayerChromeState(initialZapOsd) }
@@ -120,6 +122,14 @@ fun PersistentPlayerChrome(
         LocalPlayerControlFocus provides chrome.focus,
         LocalPlayerChangingItem provides changingItem,
     ) {
+        if (observeMediaPerformanceIdentity) {
+            LaunchedEffect(chrome) {
+                BackgroundPlaybackSession.snapshot
+                    .map { snapshot ->
+                        snapshot.metadata?.let { Triple(it.route, it.source, it.mediaId) }
+                    }.distinctUntilChanged().collect { chrome.panels.performanceSession.observeItem(it) }
+            }
+        }
         PlayerPanelAutoHide(chrome, changingItem)
         ProgressiveSeekTicker(chrome.osd.progressiveSeek)
         // A held remote key must not let the controls timeout before the user releases it.

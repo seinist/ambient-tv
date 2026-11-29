@@ -63,7 +63,9 @@ internal fun PlayerOsdButtonPanelControls(
     val handheld = LocalHandheldUi.current
     val hidden = osdHiddenButtons()
     // Group only actual actions: an audio-only player must not leave an empty Information heading.
-    val sections = filterVideoOnlyOsdButtons(offered ?: player.offeredButtons(), hasVideo).groupBy { it.section }
+    val sections = filterVideoOnlyOsdButtons(offered ?: player.offeredButtons(), hasVideo)
+        .filter { it != OsdButton.PERFORMANCE || preferences.performanceOsdMode != 0 }
+        .groupBy { it.section }
     Text(stringResource(if (player == OsdPlayer.GAMES) R.string.game_osd_buttons_hint else R.string.osd_buttons_hint),
         style = MaterialTheme.typography.bodySmall)
     OsdButtonSection.entries.forEach { section ->
