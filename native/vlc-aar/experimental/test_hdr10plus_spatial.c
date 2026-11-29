@@ -102,6 +102,19 @@ int main(void) {
                  ambient_hdrplus_weight(&masks[1],x,y)>0.f));
     m.windows[2].geometry.center_x=85;m.windows[2].geometry.center_y=78;
     assert(!ambient_hdrplus_spatial_supported(&m,200,200,masks,&layering));
+    // Large circles separated by sqrt(2000^2+1) do not intersect.
+    // A broad tolerance on normalized radii used to reject this valid pair.
+    m.windows[1].geometry=(struct ambient_hdrplus_geometry){
+        .left=0,.top=0,.right=2200,.bottom=199,.center_x=100,.center_y=100,
+        .semimajor_inner=500,.semimajor_outer=1000,.semiminor_outer=1000,.angle=0,.overlap=1};
+    m.windows[2].geometry=m.windows[1].geometry;
+    m.windows[2].geometry.center_x=2100;m.windows[2].geometry.center_y=101;
+    m.windows[2].geometry.overlap=0;
+    assert(ambient_hdrplus_spatial_supported(&m,2201,200,masks,&layering));
+    // Exact tangency at an integer pixel is an overlap, even when its
+    // rendered weight is zero. Different overlap modes must be rejected.
+    m.windows[2].geometry.center_y=100;
+    assert(!ambient_hdrplus_spatial_supported(&m,2201,200,masks,&layering));
     m.windows[1].geometry=save1;m.windows[2].geometry=save2;
     m.windows[1].geometry.center_x=m.windows[2].geometry.center_x=100;
     m.windows[2].geometry.overlap=1;
