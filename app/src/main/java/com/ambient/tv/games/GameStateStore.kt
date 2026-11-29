@@ -148,11 +148,11 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
 
     /** Renaming changes metadata only; binary state, preview, timestamp and compatibility stay intact. */
     @Synchronized fun rename(game: PreparedGame, entry: GameStateEntry, label: String): GameStateEntry {
-        require(entry.kind == GameStateKind.MANUAL)
         val normalized = label.trim().takeIf(String::isNotEmpty)
         require(label.length <= MAX_LABEL && label.none(Char::isISOControl))
-        val current = list(game).firstOrNull { it.id == entry.id }
-            ?: throw java.io.FileNotFoundException("Save state no longer exists")
+        val current = list(game).firstOrNull { it.id == entry.id && it.createdAt == entry.createdAt &&
+            it.coreId == entry.coreId && it.coreStamp == entry.coreStamp }
+            ?: throw java.io.FileNotFoundException("Save state no longer exists or was replaced")
         val renamed = current.copy(label = normalized)
         storage.write(File(storage.statesDirectory(game), "${entry.id}.json"),
             json.encodeToString(GameStateEntry.serializer(), renamed).toByteArray())
