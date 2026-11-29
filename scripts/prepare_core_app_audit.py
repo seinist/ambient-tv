@@ -41,6 +41,20 @@ def prepare(root):
     env.write_text(source)
     audio=root/"audio.cpp"
     source=audio.read_text()
+    owned='oboe::DataCallbackResult Audio::StreamCallback::onAudioReady('
+    if owned in source:
+        # The stream callback dispatches to the current owner; its final Continue also
+        # follows the silence path for a retired stream. Attest only a processed block.
+        start=source.index(owned)
+        match=re.search(r'\n\}',source[start:])
+        if not match:
+            raise ValueError("Missing PCM output callback boundary")
+        end=start+match.end()
+        call='audio.processAudioBlock(audioData, numFrames);'
+        section=once(source[start:end],call,call+guarded(
+            '    core_app_audit::audio_output(static_cast<const int16_t*>(audioData),numFrames);'))
+        audio.write_text('#include "core_app_replay.h"\n'+source[:start]+section+source[end:])
+        return
     start=source.index('oboe::DataCallbackResult Audio::onAudioReady(')
     match=re.search(r'\n\}',source[start:])
     if not match:
