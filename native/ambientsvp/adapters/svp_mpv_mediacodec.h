@@ -361,6 +361,11 @@ static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,co
         return !cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==0 &&
             h->bl_video_full_range_flag && src->color_range==AVCOL_RANGE_JPEG;
     case 7: return cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==6 && pq2020;
+    case 10:
+        if(avctx->codec_id!=AV_CODEC_ID_AV1 || cfg->el_present_flag)return false;
+        if(cfg->dv_bl_signal_compatibility_id==0)return h->bl_video_full_range_flag && src->color_range==AVCOL_RANGE_JPEG;
+        /* P10 uses the same compatible BL signals as P8. */
+        /* fall through */
     case 8:
         if(cfg->el_present_flag || src->color_range!=AVCOL_RANGE_MPEG)return false;
         switch(cfg->dv_bl_signal_compatibility_id){
@@ -389,7 +394,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
                        src->color_primaries==AVCOL_PRI_SMPTE170M) &&
                       (src->colorspace==AVCOL_SPC_BT709 || src->colorspace==AVCOL_SPC_BT470BG ||
                        src->colorspace==AVCOL_SPC_SMPTE170M);
-    if(s->enhancement && (!high || src->color_range!=AVCOL_RANGE_MPEG || src->flags&AV_FRAME_FLAG_INTERLACED))return -1;
+    if(s->enhancement && (!high || (src->flags&AV_FRAME_FLAG_INTERLACED)))return -1;
     int depth=high?10:8;
     unsigned siting=src->chroma_location==AVCHROMA_LOC_LEFT?0:
         src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
