@@ -75,11 +75,38 @@ class RendererCapabilityPolicyTest {
         assertTrue(availability.canSelect("vlc"))
     }
 
-    @Test fun `DV MIME and AV1 codec use the same protection as HEVC Dolby Vision`() {
-        listOf("video/dolby-vision", "dav1.10.09").forEach { codec ->
-            assertEquals("media3", RendererCapabilityPolicy.effectiveBackend("vlc", codec, null, null))
-            assertEquals("media3", RendererCapabilityPolicy.effectiveBackend("mpv", codec, null, null))
+    @Test fun `known AV1 Dolby Vision permits native decoders but unknown DV stays protected`() {
+        for (requested in listOf("mpv", "vlc")) {
+            assertEquals("media3", RendererCapabilityPolicy.effectiveBackend(requested, "video/dolby-vision", null, null))
+            assertEquals(requested, RendererCapabilityPolicy.effectiveBackend(requested, "dav1.10.09", null, null))
+            for (range in listOf("Dolby Vision", "Dolby Vision P10.0", "Dolby Vision P10.1", "Dolby Vision P10.4")) {
+                assertEquals(requested, RendererCapabilityPolicy.effectiveBackend(requested, "av1", range, "main 10"))
+            }
+            assertEquals(requested, RendererCapabilityPolicy.effectiveBackend(requested, "av1", null, null, detectedDolbyVision = true))
         }
+        assertFalse(RendererCapabilityPolicy.nativeDolbyVisionAllowed("av1", "HDR10", "main 10"))
+        assertFalse(RendererCapabilityPolicy.nativeDolbyVisionAllowed("hevc", "Dolby Vision P7", "main 10"))
+        assertFalse(RendererCapabilityPolicy.nativeDolbyVisionAllowed("av1", "Dolby Vision P10.1", null, videoTranscoded = true))
+        assertTrue(RendererAvailability(true, true, nativeDolbyVisionAllowed = true).canSelect("mpv"))
+        assertTrue(RendererAvailability(true, true, nativeDolbyVisionAllowed = true).canSelect("vlc"))
+        assertFalse(RendererAvailability(true, false, nativeDolbyVisionAllowed = true).canSelect("mpv"))
+    }
+
+    @Test fun `native AV1 fallback tries each safe renderer only once`() {
+        assertEquals("mpv", nextDolbyVisionAv1Backend(setOf("media3"), true, true))
+        assertEquals("vlc", nextDolbyVisionAv1Backend(setOf("media3", "mpv"), true, true))
+        assertEquals("vlc", nextDolbyVisionAv1Backend(setOf("media3"), false, true))
+        assertEquals(null, nextDolbyVisionAv1Backend(setOf("media3", "mpv", "vlc"), true, true))
+        assertEquals(null, nextDolbyVisionAv1Backend(setOf("mpv"), true, false))
+    }
+
+    @Test fun `library video does not become audio only when decoder metadata is missing`() {
+        for (type in listOf("movie", "episode", "video", "clip", "recording")) {
+            assertTrue(libraryVideoExpected(type, null))
+            assertFalse(audioOnlyPlaybackHint("123", type, null))
+        }
+        assertTrue(audioOnlyPlaybackHint("123", "track", null))
+        assertFalse(libraryVideoExpected("track", null))
     }
 
     @Test fun `only full video conversion replaces original Dolby Vision descriptors`() {
