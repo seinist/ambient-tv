@@ -461,7 +461,6 @@ internal fun GamesSettingsScreen(
                     item(key = "games-system-emulators-heading") { SettingsSubheader(stringResource(R.string.games_settings_manage_core)) }
                     items(system.cores, key = { "core:" + it.id }) { candidate ->
                         SettingsNavigationRow(
-                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-system-emulators-heading"),
                             title = candidate.name,
                             modifier = gamingSettingsFocus(focusMemory, focusPage, "core:" + candidate.id),
                             summary = stringResource(when {
@@ -502,7 +501,7 @@ internal fun GamesSettingsScreen(
                     item(key = "games-playback-options") { GamesPlay(includeRumble = false) }
                     item(key = "games-achievements-link") {
                         SettingsNavigationRow(
-                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-playback-options"),
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-achievements-link"),
                             title = stringResource(R.string.games_ra),
                             summary = entry.retroAchievements().account?.user
                                 ?: stringResource(R.string.games_settings_achievements_hint),
@@ -514,7 +513,7 @@ internal fun GamesSettingsScreen(
                 GamesSettingsPage.STORAGE -> {
                     item(key = "games-storage-databases") {
                         SettingsNavigationRow(
-                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-ra-controls"),
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-storage-databases"),
                             title = stringResource(R.string.game_name_databases_manage),
                             summary = databaseSummary,
                             onClick = { openRoot(GamesSettingsPage.LIBRARY, nameDatabases = true) },
