@@ -107,10 +107,15 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             p.performanceModeKey = "maximum"
             performanceProfile(context)
             p.media3ImageOptions = Media3ImageOptions()
-            p.vlcImageOptions = VlcImageOptions(softwareProcessing = backend == "vlc" && args.getString("decoder") == "software")
+            p.vlcImageOptions = VlcImageOptions(softwareProcessing = backend == "vlc" && args.getString("decoder") == "software",
+                frameTransport = args.getString("frameTransport") ?: "auto")
             p.mpvImageOptions = MpvImageOptions(scaler = "bilinear", chromaScaler = "bilinear",
                 downscaler = "bilinear", deband = "off", sigmoid = false,
-                sharpening = args.getString("sharpening") ?: "off")
+                sharpening = args.getString("sharpening") ?: "off",
+                denoise = args.getString("denoise") ?: "off",
+                frameTransport = args.getString("frameTransport") ?: "auto").let { options ->
+                args.getString("scaler")?.let { options.copy(scaler = it) } ?: options
+            }
             if (args.getString("filters") == "heavy") {
                 p.vlcImageOptions = VlcImageOptions(svpMode = "light")
                 p.mpvImageOptions = MpvImageOptions(scaler = "ewa_robidouxsharp", chromaScaler = "robidoux",
@@ -142,6 +147,18 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
                     check(session?.outputPlan()?.mode == AudioOutputMode.PCM) { "Unsupported/disabled bitstream did not use PCM" }
             }
             log("START_MS=${SystemClock.elapsedRealtime() - start} ${main { evidence() }}")
+            val requiredDecoder = args.getString("requiredDecoder")
+            val requiredWidth = args.getString("requiredWidth")?.toInt()
+            val requiredHeight = args.getString("requiredHeight")?.toInt()
+            if (requiredDecoder != null || requiredWidth != null || requiredHeight != null) {
+                await("confirmed requested decoder and source dimensions") {
+                    val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                    val size = h?.sourceDimensions()
+                    h != null && (requiredDecoder == null || h.decoder() == requiredDecoder) &&
+                        (requiredWidth == null || size?.first == requiredWidth) &&
+                        (requiredHeight == null || size?.second == requiredHeight)
+                }
+            }
             args.getString("deinterlace")?.let { mode ->
                 main {
                     when (val h = BackgroundPlaybackSession.activeHandle()) {
@@ -222,6 +239,7 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             val dropsBefore = main { droppedFrames() }
             val before = main { BackgroundPlaybackSession.snapshot.value.status.positionMs }
             log("DISPLAY_MODE ${main { activity.display?.mode }}")
+            val pssBeforeKiB = android.os.Debug.getPss()
             log("SAMPLE_BEFORE svpFrames=${SvpNative.interpolatedFrames()} ${main { evidence() }}")
             val sampleMs = (args.getString("sampleMs")?.toLongOrNull() ?: 6_000L).coerceIn(6_000L, 120_000L)
             repeat((sampleMs / 250).toInt()) {
@@ -240,7 +258,11 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             logMpvColour()
             val dropsAfter = main { droppedFrames() }
             val dropped = if (dropsBefore != null && dropsAfter != null) dropsAfter - dropsBefore else null
-            log("SMOOTHNESS droppedDelta=$dropped durationMs=$sampleMs")
+            log("SMOOTHNESS droppedDelta=$dropped durationMs=$sampleMs pssBeforeKiB=$pssBeforeKiB pssAfterKiB=${android.os.Debug.getPss()}")
+            if (requiredDecoder != null) main {
+                val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                check(h?.decoder() == requiredDecoder) { "Unexpected decoder fallback during sample: ${h?.decoder()}" }
+            }
             val after = main { BackgroundPlaybackSession.snapshot.value.status.positionMs }
             log("SAMPLE_AFTER deltaMs=${after - before} svpFrames=${SvpNative.interpolatedFrames()} ${main { evidence() }}")
             if (args.getString("strictSmoothness") == "true") {
