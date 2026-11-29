@@ -294,18 +294,20 @@ new file mode 100644
 diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer.h
 --- a/src/main/cpp/renderers/renderer.h
 +++ b/src/main/cpp/renderers/renderer.h
-@@ -48,1 +48,4 @@
+@@ -48,2 +48,5 @@
      virtual void prepareShaderPasses() = 0;
 +    virtual bool requestSoftwareFramebuffer(void*) { return false; }
 +    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t) { return 0; }
 +    virtual bool finishSoftwareFramebuffer() noexcept { return false; }
+ 
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/renderers/es3/imagerendereres3.h
 --- a/src/main/cpp/renderers/es3/imagerendereres3.h
 +++ b/src/main/cpp/renderers/es3/imagerendereres3.h
-@@ -25,1 +25,2 @@
+@@ -25,2 +25,3 @@
  #include "es3utils.h"
 +#include "softwareahbframes.h"
-@@ -49,1 +49,8 @@
+ 
+@@ -49,2 +49,9 @@
      void prepareShaderPasses() override;
 +    bool requestSoftwareFramebuffer(void* data) override {
 +        return sharedFrames.request(static_cast<retro_framebuffer*>(data), pixelFormat, shaders.linearTexture);
@@ -314,6 +316,7 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/render
 +        return sharedFrames.queue(data, width, height, pitch);
 +    }
 +    bool finishSoftwareFramebuffer() noexcept override;
+ 
 @@ -70,2 +70,4 @@
      unsigned int currentTexture = 0;
 +    SoftwareAhbFrames sharedFrames;
@@ -362,10 +365,11 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -116,1 +116,3 @@
+@@ -116,2 +116,4 @@
      void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
 +    bool requestSoftwareFramebuffer(void* data);
 +    void finishSoftwareFramebuffer() noexcept;
+ 
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
 +++ b/src/main/cpp/video.cpp
@@ -425,9 +429,10 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -44,1 +44,2 @@
+@@ -44,2 +44,3 @@
  #include "renderers/es3/framebufferrenderer.h"
 +#include "softwareframebufferscope.h"
+ #include "renderers/es2/imagerendereres2.h"
 @@ -1310,2 +1310,12 @@
      } scope {backend};
 +#if defined(__ANDROID__)
@@ -444,19 +449,21 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -100,2 +100,5 @@
+@@ -100,3 +100,6 @@
          preferDirectBridge.store(enabled, std::memory_order_relaxed);
      }
 +    bool prefersDirectBridge() const noexcept {
 +        return preferDirectBridge.load(std::memory_order_relaxed);
 +    }
+     // Actual VkFormat of the latest libretro Vulkan core image; not its EOTF.
 diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
 --- a/src/main/cpp/libretrodroidjni.cpp
 +++ b/src/main/cpp/libretrodroidjni.cpp
-@@ -35,1 +35,2 @@
+@@ -35,2 +35,3 @@
  #include "libretrodroid.h"
 +#include "softwareframebufferscope.h"
-@@ -805,2 +805,14 @@
+ #include "log.h"
+@@ -805,3 +805,15 @@
      VulkanBackend::getInstance().setPreferDirectBridge(enabled == JNI_TRUE);
  }
 +
@@ -471,10 +478,12 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +) {
 +    libretrodroid::SoftwareFramebufferScope::status.store(0, std::memory_order_release);
 +}
+ 
 diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 --- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-@@ -135,1 +135,3 @@
+@@ -135,2 +135,4 @@
      public static native void setPreferDirectBridge(boolean enabled);
 +    public static native int getSoftwareFramebufferStatus();
 +    public static native void resetSoftwareFramebufferStatus();
+     /** Most recent core VkImage format; numeric Vulkan enum, NOT proof of PQ/HLG. */
