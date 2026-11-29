@@ -168,6 +168,7 @@ fun GameDetailScreen(
                                     onEdit = { editing = true }, onRefresh = model::refresh,
                                      onChangeSystem = if (state.systemChoices.isNotEmpty()) ({ choosingSystem = true }) else null,
                                     primaryFocus = primaryFocus, editFocus = editFocus)
+                                GameCoreSelectionOptions(game, onPlayExperiment)
                             }
                             if (compact) Column(verticalArrangement = Arrangement.spacedBy(18.dp)) {
                                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { cover() }
@@ -191,7 +192,6 @@ fun GameDetailScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    item("core-tests") { GameCoreExperimentOptions(game, onPlayExperiment) }
                     item("description") {
                         DetailSummary(state.metadata.summary.ifBlank {
                             stringResource(R.string.game_detail_no_summary)
