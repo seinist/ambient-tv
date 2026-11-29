@@ -243,7 +243,10 @@ internal fun MpvPlayerContent(
                 // Some SHIELD/libmpv MediaCodec combinations stop draining after a seek without
                 // reporting an error. Recover through the normal renderer hand-off instead of
                 // leaving a frozen frame (or overlapping two decoder instances).
-                viewModel.switchPlaybackBackend("vlc", positionMs, makeGlobal = false, persistForTitle = false)
+                if (RendererCapabilityPolicy.nativeDolbyVisionAllowed(state.videoCodec, state.videoDynamicRange, state.videoProfile,
+                        state.runtimeHdrStandard == HdrStandard.DOLBY_VISION, state.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE))
+                    viewModel.requestVideoFallback(positionMs, "Video decoder stalled")
+                else viewModel.switchPlaybackBackend("vlc", positionMs, makeGlobal = false, persistForTitle = false)
                 break
             }
         }
