@@ -286,7 +286,7 @@ internal fun mpvProcessingNeedsCopyBackReopen(
     deinterlaceEnabled: Boolean,
 ): Boolean = (plan.output == "gpu" && plan.zeroCopy || plan.vulkan && plan.residentInterop) &&
     decoderInUse?.trim() == "mediacodec" &&
-    mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
+    if (plan.residentPlanes) cpuFilters || deinterlaceEnabled else mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
 
 /**
  * A registered shader list can survive in Java while mpv has recreated the GL/Vulkan output.
