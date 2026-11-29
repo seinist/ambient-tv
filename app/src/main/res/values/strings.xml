@@ -309,7 +309,7 @@
     <string name="player_detail_now_playing">Now playing</string>
     <string name="player_stats_for_nerds">Stats for Nerds</string>
     <string name="player_fps_overlay">FPS / refresh rate / resolution</string>
-    <string name="player_tech_badges">Renderer and codec strip</string>
+    <string name="player_tech_badges">Player and codec strip</string>
     <string name="osd_buttons">OSD buttons</string>
     <string name="osd_buttons_summary">%1$d of %2$d shown</string>
     <string name="osd_buttons_hint">This player only. Details applies to all players.</string>
@@ -470,7 +470,7 @@
     <string name="settings_performance_low">Low</string>
     <string name="settings_view_transition_title">View transitions</string>
     <string name="settings_view_transition_hint">Choose how pages blend. The player and OSD remain unchanged; Low interface performance turns transitions off.</string>
-    <string name="settings_view_transition_off">Off (current behavior)</string>
+    <string name="settings_view_transition_off">Off</string>
     <string name="settings_view_transition_fade">Soft fade</string>
     <string name="settings_view_transition_slide">Fade + micro-slide</string>
     <string name="settings_view_transition_cinematic">Cinematic blend</string>
@@ -524,7 +524,7 @@
     <string name="saved_profiles_part_audio">Audio</string>
     <string name="saved_profiles_part_audio_delay">A/V delay</string>
     <string name="saved_profiles_part_subtitle_delay">Subtitle delay</string>
-    <string name="settings_playback_overview_global">Global renderer and output defaults</string>
+    <string name="settings_playback_overview_global">Default playback settings</string>
     <string name="settings_playback_overview_audio">Global audio profiles</string>
     <string name="settings_playback_overview_video_profiles">Video width profiles</string>
     <string name="settings_playback_overview_live_profiles">Live TV width profiles</string>
@@ -560,7 +560,7 @@
     <string name="settings_playback_overview_software">Software processing</string>
     <string name="settings_playback_overview_enabled">Filter enabled</string>
     <string name="settings_playback_overview_codecs">Allowed bitstream codecs</string>
-    <string name="settings_playback_overview_fallback">Audio fallback</string>
+    <string name="settings_playback_overview_fallback">Alternative audio output</string>
     <string name="settings_playback_overview_delay">Audio delay</string>
     <string name="settings_playback_overview_channels">Channels</string>
     <string name="settings_playback_overview_night">Night mode</string>
@@ -665,7 +665,7 @@
     <string name="settings_display_modes_allowed_hint">Empty allows every display mode.</string>
     <string name="settings_display_modes_all">All supported modes</string>
     <string name="settings_display_mode_system">System default</string>
-    <string name="settings_display_allow_double">Double refresh rate when the native one is missing (24→48, 25→50, 30→60 Hz)</string>
+    <string name="settings_display_allow_double">Double refresh rate when the original rate is unavailable (24→48, 25→50, 30→60 Hz)</string>
     <string name="settings_display_allow_3_2">Allow 3:2 pulldown (24→60 Hz)</string>
     <string name="settings_display_sync_playback">Sync playback to display</string>
     <string name="settings_display_sync_playback_hint">Smoother picture. MPV only.</string>
@@ -768,7 +768,7 @@
     <string name="settings_audio_visualizer_projectm">MilkDrop / projectM</string>
     <string name="settings_audio_visualizer_spectrum">Spectrum</string>
     <string name="settings_audio_visualizer_off">Off</string>
-    <string name="settings_projectm_unavailable">projectM’s native runtime could not start on this device. Its controls stay available; playback uses the Spectrum fallback until projectM can load.</string>
+    <string name="settings_projectm_unavailable">projectM could not start. Its controls remain available; Spectrum is used until projectM starts successfully.</string>
     <string name="settings_projectm_title">MilkDrop presets</string>
     <string name="settings_projectm_hint">Cycles visualizations automatically.</string>
     <string name="settings_projectm_show_preset_name">Show preset names</string>
@@ -960,7 +960,7 @@
     <string name="settings_youtube_dearrow_hint">Community titles and thumbnails instead of clickbait.</string>
     <string name="settings_youtube_sponsorblock_categories">SponsorBlock categories</string>
     <string name="settings_youtube_sponsorblock_show">Show segments</string>
-    <string name="settings_youtube_sponsorblock_show_hint">Off: no marks in the seek bar and no skip buttons; every category not set to Off is skipped automatically.</string>
+    <string name="settings_youtube_sponsorblock_show_hint">Off: No markers on the progress bar or skip buttons. All enabled categories are skipped automatically.</string>
     <string name="sponsorblock_category_sponsor">Sponsor</string>
     <string name="player_skip_sponsor">Skip sponsor</string>
     <string name="sponsorblock_category_selfpromo">Self-promotion</string>
@@ -1070,7 +1070,7 @@
     <string name="player_info_default">Default</string>
     <string name="player_info_no_decoder">No compatible decoder detected</string>
     <string name="player_info_hardware_decoder">Hardware · %1$s</string>
-    <string name="player_info_software_decoder">Software fallback · %1$s</string>
+    <string name="player_info_software_decoder">Software decoding · %1$s</string>
     <string name="player_info_preparing">Preparing…</string>
     <string name="player_info_unknown">Unknown</string>
     <string name="player_info_channels">%1$d ch</string>
@@ -1199,7 +1199,7 @@
     <string name="settings_exit_app_confirm_hint">Playback will stop and the app will close.</string>
     <string name="settings_about_app_subtitle">Version and included components</string>
     <string name="settings_about_app_version">Version %1$s · Build %2$d</string>
-    <string name="settings_about_playback">Playback engines</string>
+    <string name="settings_about_playback">Players</string>
     <string name="settings_about_services">Media services</string>
     <string name="settings_about_artwork">Artwork</string>
     <string name="settings_about_game_icons_title">Game system icons</string>
@@ -1282,7 +1282,7 @@
     <string name="hdr_plays_through_media3">HDR plays through Media3.</string>
     <string name="image_nis_compute_unsupported">The selected filter is unavailable with this video output. The standard scaler is used.</string>
     <string name="image_shader_needs_vulkan">Some selected filters require Vulkan output.</string>
-    <string name="image_rejected">Renderer rejected these optional settings: %1$s</string>
+    <string name="image_rejected">These settings are not supported by the player: %1$s</string>
     <string name="image_processing">Image processing</string>
     <string name="image_vlc_hardware">Hardware · standard</string>
     <string name="image_vlc_software">Software filters · SDR</string>
@@ -1447,7 +1447,7 @@
     <string name="settings_area_playback">Player</string>
     <string name="settings_area_app">App &amp; data</string>
     <string name="settings_page_home_hint">Home rows, recently watched channels and row order</string>
-    <string name="settings_page_media_selection_hint">What happens when a media card is selected</string>
+    <string name="settings_page_media_selection_hint">Action when selecting media</string>
     <string name="settings_page_language_hint">Interface and metadata language</string>
     <string name="settings_page_library_hint">Grid, lists, artwork and refresh</string>
     <string name="settings_page_appearance_hint">Theme, colors, interface HDR, size and interface performance.</string>
@@ -1991,7 +1991,7 @@
     <string name="reminder_title">Starting: %1$s</string>
     <string name="reminder_switch">Switch over</string>
     <string name="reminder_dismiss">Dismiss</string>
-    <string name="player_record_failed">Could not schedule recording. Please check recording permissions and the backend.</string>
+    <string name="player_record_failed">Could not schedule recording. Check recording permissions and the TV server.</string>
     <string name="live_direct_record">Enable direct recording</string>
     <string name="live_direct_record_hint">Enables recording actions in the player</string>
     <string name="live_timeshift_optional_hint">Pause and rewind live TV</string>
@@ -2051,7 +2051,7 @@
     <string name="settings_sleep_minutes_minus">− 5 min</string>
     <string name="settings_sleep_minutes_plus">+ 5 min</string>
     <string name="settings_sleep_presets">Quick picks</string>
-    <string name="settings_performance_auto_low_end">Auto (Low – device detected as low-end)</string>
+    <string name="settings_performance_auto_low_end">Auto (Low power)</string>
     <string name="image_sparsam_auto_low_end">Low performance is active (Auto: this device was detected as low-end). Untouched defaults run cheap (bilinear scaling, no deband); whatever you choose is applied. Motion interpolation stays off.</string>
     <string name="image_sparsam_override">Low performance mode is active. Untouched defaults run cheap (bilinear scaling, no deband); whatever you choose is applied. Motion interpolation stays off.</string>
     <string name="image_svp_needs_maximum">Motion interpolation (SVP) needs Maximum playback performance, or Auto on a device that is not low-end.</string>
@@ -2078,10 +2078,10 @@
     <string name="settings_display_allow_high_double_hint">Only without 50/60 Hz. Demanding at 4K.</string>
     <string name="settings_display_prefer_double">Prefer double refresh rate (30→60 Hz even with a native 30 Hz mode)</string>
     <string name="settings_display_prefer_double_hint">Smoother menus during playback.</string>
-    <string name="renderer_render_resolution">Render resolution</string>
+    <string name="renderer_render_resolution">Image processing resolution</string>
     <string name="renderer_render_resolution_auto">Auto</string>
-    <string name="renderer_render_resolution_panel">Panel</string>
-    <string name="renderer_render_resolution_ui">UI</string>
+    <string name="renderer_render_resolution_panel">Screen resolution</string>
+    <string name="renderer_render_resolution_ui">Interface resolution</string>
     <string name="renderer_render_resolution_hint">Video filters at full 4K. From next start.</string>
     <string name="renderer_sdr_curve">SDR curve</string>
     <string name="renderer_sdr_curve_auto">Auto</string>
@@ -2318,7 +2318,7 @@
     <string name="telegram_title">Monogram</string>
     <string name="settings_page_telegram_hint">Browse media, channels and YouTube links from your Telegram account.</string>
     <string name="settings_telegram_enable">Enable Monogram</string>
-    <string name="settings_telegram_native_missing">This build does not include the Monogram native core. Use a Monogram build to sign in and browse channels.</string>
+    <string name="settings_telegram_native_missing">Monogram is unavailable in this app version. Use a version with Monogram to sign in and browse channels.</string>
     <string name="settings_telegram_notice">Loading Monogram media…</string>
     <string name="telegram_recent">Recent media</string>
     <string name="telegram_channels">Channels</string>
@@ -2496,7 +2496,7 @@
     <string name="svp_transport">Frame transport</string>
     <string name="svp_transport_standard">Standard (copy-back)</string>
     <string name="svp_transport_resident">Hardware-resident (zero-copy, experimental)</string>
-    <string name="svp_transport_hint">Up to 1080p with compatible Vulkan hardware. Supports SDR and compatible 10-bit HDR10/HLG. MPV can also use native Vulkan decoding for compatible HDR10+ and Dolby Vision; changing or unsupported metadata keeps the original frames. Unsupported paths fall back. MPV applies decoder changes when reopening playback.</string>
+    <string name="svp_transport_hint">Up to 1080p on supported Vulkan hardware. Supports SDR and compatible 10-bit HDR10/HLG videos. MPV also supports compatible HDR10+ and Dolby Vision videos with Vulkan decoding. Original frames are retained if metadata changes or is unsuitable. Alternative processing is used when necessary. MPV decoder changes apply when playback is reopened.</string>
     <string name="game_library_change_system">Change system assignment</string>
     <string name="game_library_change_system_hint">Keep ROMs and personal library choices; identify games for the new system.</string>
     <string name="vlc_experiment_title">Enable experimental VLC features</string>
@@ -2506,5 +2506,5 @@
     <string name="settings_vlc_hdr_gpu_unavailable">Experimental HDR output requires Android 14 or newer and compatible Vulkan hardware.</string>
     <string name="games_core_source_citra_jit">Citra ARM64 JIT</string>
     <string name="games_core_source_yabause_jit">Yabause ARM64 JIT</string>
-    <string name="games_core_source_jit_hint">Experimental native recompiler for its matching ARM64 core. Falls back to the optimized core if a signed build is unavailable.</string>
+    <string name="games_core_source_jit_hint">Experimental ARM64 version with dynamic recompilation. If no signed version is available, the optimized core is used.</string>
 </resources>

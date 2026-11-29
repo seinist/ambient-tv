@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="playback_profile_actions">Wiedergabe-Presets</string>
-    <string name="playback_profile_saved_resolution">Audio-/Videokonfiguration für diese Quellbreite gespeichert</string>
-    <string name="playback_profile_loaded">Gespeicherte Audio-/Videokonfiguration geladen</string>
-    <string name="playback_profile_failed">Konfiguration konnte nicht angewendet oder gespeichert werden</string>
+    <string name="playback_profile_saved_resolution">Ton- und Bildeinstellungen für diese Videobreite gespeichert</string>
+    <string name="playback_profile_loaded">Gespeicherte Ton- und Bildeinstellungen geladen</string>
+    <string name="playback_profile_failed">Einstellungen konnten nicht angewendet oder gespeichert werden</string>
     <string name="playback_profile_unavailable">Verfügbar, sobald die Wiedergabe bereit ist</string>
     <string name="playback_profile_title_unavailable">Gilt nur für diese Wiedergabe.</string>
-    <string name="playback_profile_resolution_unavailable">Breitenpreset nicht verfügbar: Quellbreite noch unbekannt oder Trailer</string>
-    <string name="playback_profile_saved_all">Audio-/Videokonfiguration für alle Videos gespeichert</string>
+    <string name="playback_profile_resolution_unavailable">Auflösungsprofil nicht verfügbar: Videobreite unbekannt oder Trailer</string>
+    <string name="playback_profile_saved_all">Ton- und Bildeinstellungen für alle Videos gespeichert</string>
     <string name="playback_profile_resolution_scope">Quellbreite: %1$s. * steht für beliebige Höhe. Gilt auch für leicht abweichende Breiten (±3 %%, z. B. 1916 statt 1920) ohne eigenes Preset und für Live-TV, solange dort kein eigenes Preset dieser Breite gespeichert ist.</string>
-    <string name="playback_profile_summary">Audio, Video und Renderer</string>
+    <string name="playback_profile_summary">Ton, Bild und Player</string>
     <string name="playback_profile_includes">Ton, Bild und Filter werden für dieses Video gemerkt.</string>
     <string name="playback_profile_auto_title">Wird für dieses Video gemerkt.</string>
     <string name="playback_scope_episode">Nur diese Folge</string>
@@ -19,7 +19,7 @@
     <string name="playback_scope_series">Alle Folgen dieser Serie</string>
     <string name="playback_scope_collection">Sammlung „%1$s“</string>
     <string name="playback_scope_switched">Änderungen merken für: %1$s. %2$s</string>
-    <string name="playback_scope_switched_broad">Bereits in dieser Wiedergabe geänderte Werte wurden dorthin übernommen.</string>
+    <string name="playback_scope_switched_broad">Die Änderungen dieser Wiedergabe gelten jetzt auch dafür.</string>
     <string name="playback_scope_switched_title">Neue Änderungen gelten nur noch für dieses Video.</string>
     <string name="playback_profile_section_width">Breite %1$s</string>
     <string name="playback_profile_section_live_width">Live-TV · Breite %1$s</string>
@@ -31,9 +31,9 @@
     <string name="playback_scope_channel">Dieser Sender</string>
     <string name="playback_profile_save_all">Für alle Videos speichern</string>
     <string name="playback_scope_remember_here">Hier merken</string>
-    <string name="playback_scope_remembering">Merkt hier</string>
+    <string name="playback_scope_remembering">Wird hier gespeichert</string>
     <string name="playback_profile_section_cascade">Reihenfolge</string>
-    <string name="playback_profile_cascade_hint">Oben gewinnt: die erste Ebene mit einem Wert.</string>
-    <string name="playback_profile_supplies">Liefert gerade: %1$s</string>
+    <string name="playback_profile_cascade_hint">Die oberste Ebene mit einer gespeicherten Einstellung hat Vorrang.</string>
+    <string name="playback_profile_supplies">Aktives Profil: %1$s</string>
     <string name="playback_profile_global_plain">Wiedergabeeinstellungen</string>
 </resources>
