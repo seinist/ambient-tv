@@ -114,7 +114,8 @@ internal fun initialMpvAccelerationPlan(
                     MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
                         !videoImagePreferences(context).mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
-                    staticHdrAllowed = svpStaticHdrResident(sourceHdr))
+                    staticHdrAllowed = svpStaticHdrResident(sourceHdr),
+                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current)
         }
 }
 
@@ -613,7 +614,7 @@ internal class MpvPlaybackEngine(
             setOption("gpu-context", "androidvk")
             setOption("vulkan-device", VideoAccelerationRuntime.capabilities.value.device.device)
             if ((acceleration.svpResident || acceleration.residentInterop) && acceleration.decoder == "mediacodec") {
-                setOption("gpu-hwdec-interop", "mediacodec-svp-vulkan")
+                setOption("gpu-hwdec-interop", if (acceleration.residentPlanes) "mediacodec-planes-vulkan" else "mediacodec-svp-vulkan")
             }
             setOption("hwdec", acceleration.hwdec)
             // Passthrough: the swapchain carries the source's PQ/BT.2020 instead of tone-mapping to SDR.
@@ -1426,7 +1427,7 @@ internal class MpvPlaybackEngine(
         if (mpvProcessingNeedsCopyBackReopen(
                 acceleration, getPropertyString("hwdec-current"), loadedShaderKeys,
                 cpuFiltersNeeded, deinterlaceRequested,
-            ) || acceleration.residentInterop && !mpvRgbResidentChromaCompatible(o) &&
+            ) || acceleration.residentInterop && !acceleration.residentPlanes && !mpvRgbResidentChromaCompatible(o) &&
                 getPropertyString("hwdec-current") == "mediacodec") {
             // The shader may have been selected while an opaque MediaCodec decoder was already
             // running (e.g. SmartTube switches to NNEDI3 mid-playback). Merely setting "hwdec"
@@ -3063,7 +3064,7 @@ internal class MpvPlaybackEngine(
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
             rememberZeroCopyFailure()
             accelerationFallback = "MediaCodec zero-copy → copy-back: decoder negotiation"
-            acceleration = acceleration.copy(zeroCopy = false, residentInterop = false)
+            acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false)
             return false
         }
         if (current?.trim() != "mediacodec" || !desiredPlayWhenReady || videoTracks().isEmpty()) {
