@@ -408,6 +408,14 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         if(!high || (src->flags&AV_FRAME_FLAG_INTERLACED) || !avctx->priv_data ||
             av_opt_get_int(avctx->priv_data,"ambient_raw_el",0,&raw_el)<0 || raw_el!=1)return -1;
     }
+    // Field flags alone can be missing on MediaCodec surface output.
+    // Known interlaced stream order or repeated fields also disqualify an
+    // unverified AHB layout; a progressive-looking frame is not proof of
+    // an already deinterlaced or correctly woven field pair.
+    bool known_interlaced=avctx->field_order==AV_FIELD_TT || avctx->field_order==AV_FIELD_BB ||
+        avctx->field_order==AV_FIELD_TB || avctx->field_order==AV_FIELD_BT;
+    bool field_picture=known_interlaced || src->repeat_pict ||
+        (src->flags&(AV_FRAME_FLAG_INTERLACED|AV_FRAME_FLAG_TOP_FIELD_FIRST));
     int depth=high?10:8;
     unsigned siting=src->chroma_location==AVCHROMA_LOC_LEFT?0:
         src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
@@ -438,10 +446,22 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         // Only a complete, woven 4:2:0 frame with retained field flags is
         // eligible. Never interpolate single fields or dynamic HDR here.
         // MediaCodec does not currently prove woven layout/field order.
-        (src->flags&AV_FRAME_FLAG_INTERLACED) ||
+        field_picture ||
         (dovi && !s->require_dovi) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
         (hdrplus && !s->require_hdr10plus)) return -1;
+    // MediaCodec submits presentation time in integer microseconds.
+    // The dynamic-HDR and independent EL paths require that timestamp to
+    // round-trip without loss, and the AImage timestamp to match exactly.
+    // Compute before releasing the decoder output; avoid signed overflow
+    // when converting an invalid or very large timebase value.
+    if(tb.num<=0 || tb.den<=0) return -1;
+    const bool strict_pts=s->require_dovi || s->require_hdr10plus || s->enhancement;
+    int64_t pts_us=av_rescale_q(src->pts,tb,AV_TIME_BASE_Q);
+    if(pts_us<0 || pts_us>(INT64_MAX-1000)/1000 ||
+        (strict_pts && av_rescale_q(pts_us,AV_TIME_BASE_Q,tb)!=src->pts)) return -1;
+    const int64_t expected=pts_us*1000;
+    const int64_t tolerance=strict_pts?0:1000;
     // Reserve a slot and prepare the output pool before consuming decoder
     // output. A bounded wait is only for backpressure, not a per-frame wait.
     unsigned slot=MC_SLOTS;
@@ -477,17 +497,17 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     retained=av_frame_clone(out);
     if (!retained) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
-    int64_t expected=av_rescale_q(src->pts,tb,(AVRational){1,1000000000});
     AmbientSvpMediaInfo info;
     for (int i=0;i<200;i++) {
         int got=s->acquire(s->reader,&frame);
         if (got<0) goto fail;
         if (!got) {svp_mc_sleep();continue;}
         if (s->frame_info(frame,&info)<0) goto fail;
-        if (info.timestamp_ns<expected-1000) {
+        if (info.timestamp_ns<0) goto fail;
+        if (info.timestamp_ns<expected-tolerance) {
             s->discard(frame);frame=NULL;continue;
         }
-        if (llabs(info.timestamp_ns-expected)>1000 || info.width!=s->width || info.height!=s->height) goto fail;
+        if (info.timestamp_ns>expected+tolerance || info.width!=s->width || info.height!=s->height) goto fail;
         break;
     }
     if (!frame) goto fail;
