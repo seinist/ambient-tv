@@ -224,7 +224,7 @@ internal fun VlcPlayerContent(
         playbackStarted = snapshot.isPlaying,
         panelNavigation = panelNavigation,
     )
-    LaunchedEffect(controller.errorMessage) {
+    LaunchedEffect(controller, controller.errorMessage) {
         if (BackgroundPlaybackSession.owns(controller) && viewModel.acceptsPlaybackEvents("vlc"))
             controller.errorMessage?.let(viewModel::reportPlaybackError)
     }
