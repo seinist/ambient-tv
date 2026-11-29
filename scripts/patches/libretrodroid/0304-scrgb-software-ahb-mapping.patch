@@ -113,21 +113,48 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/render
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -117,2 +117,4 @@
+@@ -134,14 +134,16 @@
+      * surface undrawn on every swap, which some drivers answer with a dequeue timeout.
+      */
+     void renderFrame(bool force = false);
+     void renderBlackFrame();
+ 
+     void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
 -    bool requestSoftwareFramebuffer(void* data);
 +    bool requestSoftwareFramebuffer(void* data, int format);
 +    bool queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
 +                                  int format, unsigned transfer);
      void finishSoftwareFramebuffer(bool publishFrame) noexcept;
-@@ -192,2 +194,4 @@
+ 
+     std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0);
+     // A new EGL generation may recycle the old numeric GL names.
+     void abandonFrontendResources() noexcept;
+ 
+     uintptr_t getCurrentFramebuffer() {
+@@ -284,14 +286,16 @@
+ 
+     Renderer* renderer;
+ 
+     // Last software frame retained for raw capture (software cores read back black
+     // from an FBO since their source texture is not a color-renderable format).
+     int framePixelFormat = 0;
      int lastFramePixelFormat = 0;
 +    int mappedSoftwareFormat = -1;
 +    unsigned mappedSoftwareTransfer = 0;
      GLint softwareMaximumDimension = 0;
+     std::mutex frameMutex;
+     std::vector<uint8_t> lastFrameData;
+     int lastFrameWidth = 0;
+     int lastFrameHeight = 0;
+     size_t lastFramePitch = 0;
+ 
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
 +++ b/src/main/cpp/video.cpp
-@@ -830,8 +830,28 @@
+@@ -1037,14 +1037,34 @@
+     return pixels;
+ }
+ 
 -bool Video::requestSoftwareFramebuffer(void* data) {
 +bool Video::requestSoftwareFramebuffer(void* data, int format) {
      return !hwAccelerated && !externalFrames && openGLESVersion >= 3 &&
@@ -159,12 +186,21 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +    // and its producer synchronization proof. Never retag an older picture.
 +    setSourceTransfer(transfer);
      const auto width = renderer->lastFrameSize.first;
-@@ -1130,5 +1150,2 @@
+     const auto height = renderer->lastFrameSize.second;
+     videoLayout.updateContentSize(width, height);
+     {
+@@ -1083,11 +1103,8 @@
+ }
+ 
+ void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
      if (data != nullptr && data != RETRO_HW_FRAME_BUFFER_VALID) {
 -        // A mapped pointer is valid until the run ends; never upload or retain
 -        // it in the callback. A malformed mapped submission is discarded.
 -        if (renderer->queueSoftwareFramebuffer(data, width, height, pitch) != 0) return;
          const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u :
+             (framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
+              framePixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 ? 4u : 2u);
+         if (softwareMaximumDimension <= 0)
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp

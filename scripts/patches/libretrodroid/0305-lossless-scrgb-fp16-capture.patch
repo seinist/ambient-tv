@@ -1,15 +1,30 @@
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -120,2 +120,3 @@
+@@ -139,14 +139,15 @@
+     void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
+     bool requestSoftwareFramebuffer(void* data, int format);
+     bool queueSoftwareSourceFrame(const void* data, unsigned width, unsigned height, size_t pitch,
+                                   int format, unsigned transfer);
+     void finishSoftwareFramebuffer(bool publishFrame) noexcept;
+ 
 -    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0);
 +    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0,
 +                                         bool losslessFp16 = false);
      // A new EGL generation may recycle the old numeric GL names.
+     void abandonFrontendResources() noexcept;
+ 
+     uintptr_t getCurrentFramebuffer() {
+         if (hwRenderFBO != 0) return hwRenderFBO;
+         return renderer->getFramebuffer();
+     };
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
 +++ b/src/main/cpp/video.cpp
-@@ -773,2 +773,8 @@
+@@ -734,8 +734,14 @@
+     return renderer->lastFrameSize.second;
+ }
+ 
 -std::vector<uint8_t> Video::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth) {
 +std::vector<uint8_t> Video::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth,
 +                                             bool losslessFp16) {
@@ -19,22 +34,46 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +        outWidth = outHeight = 0;
 +        return {};
 +    }
-@@ -785,3 +791,3 @@
+     // The existing byte-array API returns an SDR-compatible preview for linear
+     // scRGB: converting after an RGBA8 readback would irreversibly clip signed
+     // FP16 channels and highlights. Both ES3 sources use the GPU preview.
+@@ -744,9 +750,9 @@
+         return {};
+     }
+     {
          std::lock_guard<std::mutex> lock(frameMutex);
 -        if (!hwAccelerated && !lastFrameData.empty() && lastFrameWidth > 0 && lastFrameHeight > 0) {
 +        if (!losslessFp16 && !hwAccelerated && !lastFrameData.empty() && lastFrameWidth > 0 && lastFrameHeight > 0) {
              outWidth = lastFrameWidth;
-@@ -795,2 +801,3 @@
+             outHeight = lastFrameHeight;
+             if (static_cast<size_t>(outWidth) > maxCapturePixels / static_cast<size_t>(outHeight)) return {};
+             std::vector<uint8_t> rgba((size_t) outWidth * outHeight * 4);
+@@ -797,8 +803,9 @@
+             sourceWidth / 2u) / static_cast<unsigned>(sourceWidth)));
+     }
+     if (static_cast<size_t>(outWidth) > maxCapturePixels / static_cast<size_t>(outHeight)) return {};
      const size_t pixelCount = static_cast<size_t>(outWidth) * static_cast<size_t>(outHeight);
 +    if (losslessFp16 && pixelCount > maxFp16Pixels) return {};
      // Raw capture samples the same imported texture outside the normal draw.
-@@ -810,2 +817,4 @@
+     if (externalFrames && !externalFrame.markUse(hwRenderTexture,
+             eglGetCurrentDisplay(), eglGetCurrentContext())) return {};
+ 
+@@ -807,8 +814,10 @@
+     // deliberately bypasses picture filters and the window's PQ output wrapper.
+     // Keep at most 8 MiB of capture targets; larger captures remain temporary.
+     constexpr size_t retainedCapturePixels = 8u * 1024u * 1024u / 4u;
 -    const bool retain = pixelCount <= retainedCapturePixels;
 +    // Integer target and separate shader must not replace the cached SDR
 +    // preview target/program. Allocate only for this explicit export.
 +    const bool retain = !losslessFp16 && pixelCount <= retainedCapturePixels;
      RawCaptureCache temporary;
-@@ -930,4 +939,8 @@
+     auto& resources = retain ? rawCapture : temporary;
+     const auto context = eglGetCurrentContext();
+     if (context == EGL_NO_CONTEXT) return {};
+@@ -930,10 +939,14 @@
+     } else {
+         glBindTexture(GL_TEXTURE_2D, capture.target);
+     }
      const bool resize = resources.width != outWidth || resources.height != outHeight;
 -    if (resize)
 -        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, outWidth, outHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
@@ -45,7 +84,13 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +        else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, outWidth, outHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
 +    }
      if (!capture.fbo) glGenFramebuffers(1, &capture.fbo);
-@@ -985,3 +998,24 @@
+     if (!capture.fbo) return {};
+     glBindFramebuffer(GL_FRAMEBUFFER, capture.fbo);
+     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, capture.target, 0);
+@@ -976,9 +989,30 @@
+         "#endif\n"
+         "    gl_FragColor = vec4(rgb, 1.0);\n"
+         "}\n";
      if (!capture.copyProgram) {
 -        capture.copyProgram = createProgram(rawVertex, rawFragment);
 +        // Binary16 values are exactly representable in highp binary32. Fetch
@@ -71,12 +116,24 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +        capture.copyProgram = createProgram(losslessFp16 ? halfVertex : rawVertex,
 +                                            losslessFp16 ? halfFragment : rawFragment);
          if (!capture.copyProgram) return {};
-@@ -1002,3 +1036,3 @@
+         resources.textureUniform = glGetUniformLocation(capture.copyProgram, "texture");
+         resources.position = glGetAttribLocation(capture.copyProgram, "vPosition");
+         resources.coordinate = glGetAttribLocation(capture.copyProgram, "vCoordinate");
+@@ -991,9 +1025,9 @@
+     // Set on every capture, including cached programs after a transfer change.
+     // On ES2 without fragment highp the uniform is optimized out; ordinary
+     // SDR/PQ capture retains its original behavior.
      const GLint transferUniform = glGetUniformLocation(capture.copyProgram, "ambientCaptureTransfer");
 -    if (sourceTransfer == 3u && transferUniform < 0) return {};
 +    if (!losslessFp16 && sourceTransfer == 3u && transferUniform < 0) return {};
      if (transferUniform >= 0) glUniform1i(transferUniform, static_cast<GLint>(sourceTransfer));
-@@ -1045,6 +1079,20 @@
+     const float u = hwRenderTexture != 0 && hwFBOWidth > 0
+         ? std::min(1.f, static_cast<float>(sourceWidth) / hwFBOWidth) : 1.f;
+     const float v = hwRenderTexture != 0 && hwFBOHeight > 0
+@@ -1018,12 +1052,26 @@
+     glDrawArrays(GL_TRIANGLES, 0, 6);
+     glDisableVertexAttribArray(position);
+     glDisableVertexAttribArray(coordinate);
 -    std::vector<uint8_t> pixels(pixelCount * 4);
 -    glReadPixels(0, 0, outWidth, outHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
 +    const size_t bytesPerPixel = losslessFp16 ? 8u : 4u;
@@ -100,6 +157,9 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
      if (hwAccelerated && !externalFrames) {
 -        int rowBytes = outWidth * 4;
 +        int rowBytes = outWidth * static_cast<int>(bytesPerPixel);
+         std::vector<uint8_t> tempRow(rowBytes);
+         for (int y = 0; y < outHeight / 2; y++) {
+             int topOffset = y * rowBytes;
 diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 --- a/src/main/cpp/libretrodroid.h
 +++ b/src/main/cpp/libretrodroid.h

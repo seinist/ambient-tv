@@ -240,8 +240,10 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -200,3 +200,9 @@
-     bool finishExternalFrameSlotUse(std::size_t index);
+@@ -187,7 +187,13 @@
+     bool externalFrameSlotNeedsReadWait(std::size_t index) const;
+     // Only after an accepted Vulkan submission consumed the queued read wait.
+     void externalFrameSlotReadWaitSubmitted(std::size_t index);
      bool prepareExternalFrameResize();
 +    bool hasPublishedExternalFrame() const { return hwRenderTexture != 0; }
 +    bool dropPrimaryExternalFrame() {
@@ -250,6 +252,8 @@ diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 +        return hwRenderTexture == 0;
 +    }
      // Caller has proved Vulkan write completion or queued its EGL server wait.
+     bool publishExternalFrame(std::size_t index, AHardwareBuffer* buffer, unsigned width, unsigned height,
+                               std::uint64_t allocationBytes) {
 diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 --- a/src/main/cpp/libretrodroid.h
 +++ b/src/main/cpp/libretrodroid.h

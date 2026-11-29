@@ -130,14 +130,29 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -150,2 +150,3 @@
+@@ -116,14 +116,15 @@
+     void setIntegerScalingAuto(bool enabled);
+     void setTextureCrop(float left, float top, float right, float bottom);
+     void setBlackFrameInsertion(bool enabled);
+     /** SDR white in nits on a PQ window surface; 0 keeps SDR output. */
+     void setSdrToHdr(int whiteNits);
+     /** Verified transfer of the current source frame: 0 SDR/unknown, 1 PQ, 2 HLG, 3 linear scRGB. */
      void setSourceTransfer(unsigned transfer);
 +    bool prepareSoftwareSourceFormat(int format, unsigned width, unsigned height, size_t pitch);
      void setShaderSensorState(const std::array<float, 9>& state);
+     int prepareShaderAndGetSensorUsage();
+ 
+     void setBackgroundFrame(const uint8_t* data, int width, int height);
+     void clearBackgroundFrame();
+     void setBackgroundFrameBehind(bool behind);
+ 
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
 +++ b/src/main/cpp/video.cpp
-@@ -778,6 +778,6 @@
+@@ -737,12 +737,12 @@
+ std::vector<uint8_t> Video::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth) {
+     constexpr size_t maxCapturePixels = 128u * 1024u * 1024u / 4u;
+     // The existing byte-array API returns an SDR-compatible preview for linear
 -    // scRGB: converting after an RGBA8 readback would irreversibly clip signed
 -    // FP16 channels and highlights. No software/ES2 scRGB contract exists.
 -    if (sourceTransfer == 3u && (!hwAccelerated || openGLESVersion < 3)) {
@@ -147,7 +162,13 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
          outWidth = outHeight = 0;
          return {};
      }
-@@ -1100,2 +1100,24 @@
+     {
+         std::lock_guard<std::mutex> lock(frameMutex);
+         if (!hwAccelerated && !lastFrameData.empty() && lastFrameWidth > 0 && lastFrameHeight > 0) {
+@@ -1060,14 +1060,37 @@
+     SoftwareFramebufferScope::status.store(1, std::memory_order_release);
+ }
+ 
 +bool Video::prepareSoftwareSourceFormat(int format, unsigned width, unsigned height, size_t pitch) {
 +    if (hwAccelerated || externalFrames || !renderer) return false;
 +    if (format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && openGLESVersion < 3) return false;
@@ -172,19 +193,30 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 +
  void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
      if (data != nullptr && data != RETRO_HW_FRAME_BUFFER_VALID) {
-@@ -1105,3 +1127,4 @@
+         // A mapped pointer is valid until the run ends; never upload or retain
+         // it in the callback. A malformed mapped submission is discarded.
+         if (renderer->queueSoftwareFramebuffer(data, width, height, pitch) != 0) return;
 -        const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
 -            framePixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 ? 4u : 2u;
 +        const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u :
 +            (framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
 +             framePixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 ? 4u : 2u);
          if (softwareMaximumDimension <= 0)
-@@ -1125,3 +1148,4 @@
+             glGetIntegerv(GL_MAX_TEXTURE_SIZE, &softwareMaximumDimension);
+         SoftwareFrameLayout layout;
+         if (softwareMaximumDimension <= 0 ||
+@@ -1082,9 +1105,10 @@
+             // GLES3 XRGB8888 already owns an exact swizzled RGBA8 source.
+             // Resolve it only on capture; never retain the core-owned pointer.
+             // Preserve legacy packed-format and ES2 CPU capture semantics.
              const bool captureFromTexture = !hwAccelerated && !externalFrames &&
 -                openGLESVersion >= 3 && framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888;
 +                openGLESVersion >= 3 && (framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
 +                    framePixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F);
              constexpr size_t maxCaptureBytes = 128u * 1024u * 1024u;
+             if (captureFromTexture || layout.packedBytes > maxCaptureBytes) {
+                 if (!lastFrameData.empty()) std::vector<uint8_t>().swap(lastFrameData);
+             } else {
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
