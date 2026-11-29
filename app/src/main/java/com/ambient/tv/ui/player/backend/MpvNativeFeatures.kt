@@ -23,6 +23,7 @@ internal object MpvNativeFeatures {
     const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"
     const val HDRPLUS_RESIDENT = "mpv-hdrplus-resident"
     const val BWDIF_VULKAN = "bwdif-vulkan"
+    const val WOVEN_RESIDENT = "mpv-woven-resident"
 
     val current: Set<String> by lazy {
         if (!MpvBackendAvailability.nativeRuntimeAvailable) return@lazy emptySet()
