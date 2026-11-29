@@ -2,6 +2,10 @@ package com.ambient.tv.ui.player
 
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.*
@@ -42,6 +46,7 @@ internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, 
     CORES("cores", 1, R.string.statistics_cores_card),
     THREADS("threads", 1, R.string.performance_osd_threads),
     TRANSPORT("transport", 1, R.string.statistics_transport),
+    MOONLIGHT("moonlight", 0, R.string.statistics_moonlight),
 }
 
 internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize, val priority: Int = 9, val offsetPx: Int = 0, val keepSide: Boolean = false)
@@ -139,9 +144,10 @@ internal class StatisticsCardPlacement(
     val recordSize: (IntSize) -> Unit,
     val positionFor: (IntSize) -> IntOffset?,
     val cardAlpha: Float = 1f,
+    val combined: Boolean = false,
 ) {
     /** All regular overlays are placed from the fullscreen top-left origin. */
-    fun modifier(): Modifier = Modifier.widthIn(max = maxWidth)
+    fun modifier(): Modifier = Modifier.then(if (combined) Modifier.width(maxWidth) else Modifier.widthIn(max = maxWidth))
         .onSizeChanged(recordSize)
         .absoluteOffset { position ?: IntOffset.Zero }
         .graphicsLayer { alpha = if (position == null) 0f else cardAlpha }
@@ -170,7 +176,8 @@ internal fun rememberStatisticsCardPlacement(
     val configuration = LocalConfiguration.current
     val widthDp = with(density) { window.width.toDp().value.toInt() }.coerceAtLeast(1)
     val margin = with(density) { (if (widthDp >= 680) 16.dp else 8.dp).roundToPx() }
-    val gap = with(density) { 6.dp.roundToPx() }
+    val combined = prefs.statisticsCardsCombined
+    val gap = with(density) { if (combined) 0 else 6.dp.roundToPx() }
     val drawerWidth = if (drawer) with(density) {
         referenceRightPanelWidthDp(widthDp, LocalHandheldUi.current,
             configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE).dp.roundToPx()
@@ -183,7 +190,7 @@ internal fun rememberStatisticsCardPlacement(
     // A right-hand drawer never becomes the new right anchor. All cards use the left
     // edge while it is open, but their saved anchor is not modified.
     val maxWidthPx = if (!drawer && widthDp >= 680) (area.width - gap) / 2 else area.width
-    val maxWidth = with(density) { maxWidthPx.coerceAtLeast(1).toDp() }
+    val maxWidth = with(density) { maxWidthPx.coerceAtLeast(1).toDp() }.let { if (combined) minOf(it, 280.dp) else it }
     val reserved = if (externalTopLeftOccupied) listOf(IntRect(0, 0, window.width / 2, window.height / 2)) else emptyList()
     var size by remember(layout, kind) { mutableStateOf(IntSize.Zero) }
     val owner = remember(layout, kind) { Any() }
@@ -218,7 +225,7 @@ internal fun rememberStatisticsCardPlacement(
         if (side != null && animate) { opacity.snapTo(0f); opacity.animateTo(1f, tween(180)) }
         else opacity.snapTo(1f)
     }
-    return StatisticsCardPlacement(maxWidth, with(density) { area.height.toDp() }, position, { size = it }, positionFor, opacity.value)
+    return StatisticsCardPlacement(maxWidth, with(density) { area.height.toDp() }, position, { size = it }, positionFor, opacity.value, combined)
 }
 
 @Composable
@@ -268,4 +275,72 @@ internal fun StatisticsCardTitle(kind: StatisticsCardKind, page: Int = 0, count:
         color = androidx.compose.ui.graphics.Color(0xFF7EC8FF), fontSize = 10.sp, lineHeight = 14.sp,
         fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+}
+
+/** Pack measured children, not guessed text heights. A page keeps its maximum measured width
+ * and height so the neighbouring cards do not jump when it advances. */
+internal fun statisticsChildPages(heights: List<Int>, budget: Int, gap: Int): List<List<Int>> {
+    if (heights.isEmpty()) return emptyList()
+    val pages = mutableListOf<MutableList<Int>>()
+    var used = 0
+    for ((index, height) in heights.withIndex()) {
+        val page = pages.lastOrNull()
+        if (page == null || (page.isNotEmpty() && used + gap + height > budget)) {
+            pages.add(mutableListOf(index))
+            used = height
+        } else {
+            page.add(index)
+            used += gap + height
+        }
+    }
+    return pages
+}
+
+/** Full-width graph containers are single children; their own height is adapted to the page.
+ * Only the active page is placed; the footer is reserved consistently across pages. */
+@Composable
+internal fun StatisticsPagedColumn(
+    modifier: Modifier,
+    maxHeight: Dp,
+    visible: Boolean,
+    content: @Composable () -> Unit,
+) {
+    var count by remember { mutableIntStateOf(1) }
+    var page by remember { mutableIntStateOf(0) }
+    LaunchedEffect(count, visible) {
+        if (count > 1 && visible) while (isActive) {
+            delay(3000)
+            page = (page + 1) % count
+        }
+    }
+    Layout(modifier = modifier, content = {
+        content()
+        androidx.tv.material3.Text("${page % count.coerceAtLeast(1) + 1}/$count",
+            fontSize = 10.sp, lineHeight = 12.sp, color = Color.White.copy(alpha = 0.65f))
+    }) { measurables, constraints ->
+        val gap = 3.dp.roundToPx()
+        val limit = minOf(constraints.maxHeight, (maxHeight - 16.dp).roundToPx()).coerceAtLeast(1)
+        val footer = measurables.last().measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = limit))
+        val budget = (limit - footer.height - gap).coerceAtLeast(1)
+        val children = measurables.dropLast(1).map {
+            it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = budget))
+        }
+        val pages = statisticsChildPages(children.map { it.height }, budget, gap)
+        val newCount = pages.size.coerceAtLeast(1)
+        if (count != newCount) count = newCount
+        val selected = pages.getOrNull(page % newCount).orEmpty()
+        val width = constraints.constrainWidth(maxOf(children.maxOfOrNull { it.width } ?: 0,
+            if (newCount > 1) footer.width else 0))
+        val height = constraints.constrainHeight((pages.maxOfOrNull { indices ->
+            indices.sumOf { children[it].height } + gap * (indices.size - 1).coerceAtLeast(0)
+        } ?: 0) + if (newCount > 1) footer.height + gap else 0)
+        layout(width, height) {
+            var y = 0
+            selected.forEach { index ->
+                children[index].placeRelative(0, y)
+                y += children[index].height + gap
+            }
+            if (newCount > 1) footer.placeRelative(0, (height - footer.height).coerceAtLeast(0))
+        }
+    }
 }

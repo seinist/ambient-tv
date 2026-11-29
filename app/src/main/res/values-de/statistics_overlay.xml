@@ -48,4 +48,16 @@
     <string name="statistics_profile_save">Profil speichern</string>
     <string name="statistics_profile_load">Profil laden</string>
     <string name="statistics_profile_action">Profil verwalten</string>
+    <string name="statistics_moonlight">Moonlight-Streaming</string>
+    <string name="statistics_stream_basic">Streaming-FPS</string>
+    <string name="statistics_stream_network">Netzwerk und Puffer</string>
+    <string name="statistics_stream_decoder">Decoder und Zeitmessung</string>
+    <string name="statistics_card_display">Statistikdarstellung</string>
+    <string name="statistics_cards_separate">Einzelne Cards</string>
+    <string name="statistics_cards_combined">Zusammengefasste Randgruppen</string>
+    <string name="statistics_graph_height">Diagrammhöhe</string>
+    <string name="statistics_graph_single">Einzelnes Diagramm</string>
+    <string name="statistics_graph_multiple">Mehrere Diagramme</string>
+    <string name="statistics_graph_issues">Bei Problemen</string>
+    <string name="statistics_graph_for">%1$s · Diagramme</string>
 </resources>

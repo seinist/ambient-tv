@@ -1327,7 +1327,7 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_positions", emptySet()).orEmpty().toSet() }
         set(value) {
             val valid = value.filter { entry ->
-                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "pacing", "transport", "cores", "threads") &&
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "pacing", "transport", "cores", "threads", "moonlight") &&
                     entry.substringAfter('=', "").toIntOrNull()?.let { it in -1..5 } == true
             }.sorted().distinctBy { it.substringBefore('=') }.toSet()
             prefs.edit { putStringSet("statistics_card_positions", valid) }
@@ -1346,7 +1346,7 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_levels", emptySet()).orEmpty().toSet() }
         set(value) {
             val valid = value.filter { entry ->
-                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads") &&
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
                     entry.substringAfter('=', "").toIntOrNull()?.let { it in 0..4 } == true
             }.sorted().distinctBy { it.substringBefore('=') }.toSet()
             prefs.edit { putStringSet("statistics_card_levels", valid) }
@@ -1371,7 +1371,7 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_metrics", emptySet()).orEmpty().toSet() }
         set(value) {
             val valid = value.filter { entry ->
-                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads") &&
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
                     entry.contains('=') && entry.substringAfter('=').matches(Regex("[A-Za-z0-9_]{0,40}"))
             }.toSet()
             prefs.edit { putStringSet("statistics_card_metrics", valid) }
@@ -1389,7 +1389,7 @@ class AppPreferences @Inject constructor(
     var statisticsCardActivation: Set<String>
         get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_activation", emptySet()).orEmpty().toSet() }
         set(value) {
-            val valid = value.filter { it.substringBefore('=') in setOf("game", "pacing", "transport", "cores", "threads") &&
+            val valid = value.filter { it.substringBefore('=') in setOf("game", "pacing", "transport", "cores", "threads", "moonlight") &&
                 it.substringAfter('=', "") in setOf("0", "1") }.sorted().distinctBy { it.substringBefore('=') }.toSet()
             prefs.edit { putStringSet("statistics_card_activation", valid) }
             performanceOsdRevision.intValue++
@@ -1409,11 +1409,13 @@ class AppPreferences @Inject constructor(
                 val card = key.substringBefore(':')
                 val option = key.substringAfter(':', "")
                 val number = entry.substringAfter('=', "").toIntOrNull()
-                card in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads") &&
+                card in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
                     number != null && when (option) {
-                        "priority" -> number in 0..8
+                        "priority" -> number in 0..9
                         "offset" -> number in -120..120
-                        "avoid", "animate", "smooth", "scale" -> number in 0..1
+                        "avoid", "animate", "smooth", "scale", "joined" -> number in 0..1
+                        "graphMode" -> number in 0..4
+                        "graphHeight" -> number in setOf(48, 76, 104)
                         "interval" -> number in setOf(500, 1000, 2000, 5000)
                         "window" -> number in setOf(15, 30, 60, 120)
                         else -> false
@@ -1429,6 +1431,11 @@ class AppPreferences @Inject constructor(
         val key = "$card:$option"
         statisticsCardOptions = statisticsCardOptions.filterNot { it.substringBefore('=') == key }.toSet() + "$key=$value"
     }
+    var statisticsCardsCombined: Boolean
+        get() = statisticsCardOption("hardware", "joined", 0) != 0
+        set(value) { setStatisticsCardOption("hardware", "joined", if (value) 1 else 0) }
+    fun statisticsGraphMode(card: String, fallback: Int): Int = statisticsCardOption(card, "graphMode", fallback)
+    fun statisticsGraphHeight(card: String): Int = statisticsCardOption(card, "graphHeight", 76)
     fun statisticsCardInterval(card: String, fallback: Long = performanceOsdInterval): Long =
         statisticsCardOption(card, "interval", fallback.toInt()).toLong()
     fun statisticsGraphWindow(card: String): Int = statisticsCardOption(card, "window", performanceGraphWindowSeconds)

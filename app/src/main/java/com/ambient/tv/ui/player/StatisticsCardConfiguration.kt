@@ -15,6 +15,11 @@ import com.ambient.tv.ui.settings.SettingsSelectOption
 
 internal data class StatisticsMetric(val id: String, @StringRes val title: Int, val minimum: Int)
 internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric> = when (kind) {
+    StatisticsCardKind.MOONLIGHT -> listOf(
+        StatisticsMetric("streamBasic", R.string.statistics_stream_basic, 0),
+        StatisticsMetric("streamNetwork", R.string.statistics_stream_network, 1),
+        StatisticsMetric("streamDecoder", R.string.statistics_stream_decoder, 2),
+    )
     StatisticsCardKind.FPS -> listOf(
         StatisticsMetric("output", R.string.performance_media_output_fps, 0),
         StatisticsMetric("refresh", R.string.player_nerd_display_refresh, 0),
@@ -183,6 +188,7 @@ internal fun StatisticsCardDetailControl(prefs: AppPreferences, kind: Statistics
 @Composable
 internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false) {
     val legacy = when (kind) {
+        StatisticsCardKind.MOONLIGHT -> prefs.performanceOsdMode != 0
         StatisticsCardKind.CORES -> prefs.performanceOsdMode != 0 && prefs.statisticsCardLevel("hardware") in 2..3
         StatisticsCardKind.THREADS -> prefs.performanceOsdMode != 0 && prefs.statisticsCardLevel("hardware") == 3
         StatisticsCardKind.PACING -> prefs.gameFrameDiagnosticsMode in 1..2 || prefs.performanceOsdMode != 0
@@ -221,7 +227,7 @@ internal fun StatisticsLayoutOptions(prefs: AppPreferences, kind: StatisticsCard
         it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "offset", value) }
     }
     StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_priority_for, title), current("priority", kind.ordinal),
-        (0..8).map { it.toString() to (it + 1).toString() }) {
+        (StatisticsCardKind.entries.indices).map { it.toString() to (it + 1).toString() }) {
         it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "priority", value) }
     }
     val avoidance = listOf(R.string.statistics_avoid_auto, R.string.statistics_avoid_side)
@@ -259,5 +265,26 @@ internal fun StatisticsProfileControls(prefs: AppPreferences, inSettings: Boolea
     } else {
         com.ambient.tv.ui.common.PlayerPanelAction(Icons.Filled.Tune, save, onClick = { prefs.saveStatisticsProfile(slot) })
         if (prefs.hasStatisticsProfile(slot)) com.ambient.tv.ui.common.PlayerPanelAction(Icons.Filled.Tune, load, onClick = { prefs.loadStatisticsProfile(slot) })
+    }
+}
+
+@Composable
+internal fun StatisticsCombinedControl(prefs: AppPreferences, inSettings: Boolean) {
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_card_display),
+        if (prefs.statisticsCardsCombined) "1" else "0",
+        listOf("0" to stringResource(R.string.statistics_cards_separate), "1" to stringResource(R.string.statistics_cards_combined))) {
+        prefs.statisticsCardsCombined = it == "1"
+    }
+}
+
+@Composable
+internal fun StatisticsGraphModeControl(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false, fallback: Int = 0,
+    modes: List<Int> = listOf(0, 1, 2, 3, 4)) {
+    val labels = listOf(R.string.player_off, R.string.statistics_graph_single, R.string.statistics_graph_multiple,
+        R.string.statistics_position_auto, R.string.statistics_graph_issues)
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_graph_for, stringResource(kind.title)),
+        prefs.statisticsGraphMode(kind.key, fallback).toString(),
+        modes.map { it.toString() to stringResource(labels[it]) }) {
+        it.toIntOrNull()?.let { mode -> prefs.setStatisticsCardOption(kind.key, "graphMode", mode) }
     }
 }

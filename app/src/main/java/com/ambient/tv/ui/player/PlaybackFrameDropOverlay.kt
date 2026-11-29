@@ -145,7 +145,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.DROPS)
-    val showHistory = session?.showFrameDropHistory == true
+    val showHistory = prefs.statisticsGraphMode("drops", if (session?.showFrameDropHistory == true) 1 else 0) != 0
     val visibility = remember { MutableTransitionState(false) }
     visibility.targetState = (selection.hasMetrics || showHistory) && (visible || session?.showFrameDropOverlay == true) &&
         playback.metadata?.hasVideo == true && session?.audioOnly != true &&
@@ -197,9 +197,10 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     Popup(popupPositionProvider = position, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
         val popupDensity = LocalDensity.current.density
         AnimatedVisibility(visibility, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
-            Column(
+            StatisticsPagedColumn(
+                maxHeight = placement.maxHeight, visible = placement.position != null,
                 modifier = Modifier
-                    .widthIn(max = placement.maxWidth)
+                    .then(if (placement.combined) Modifier.width(placement.maxWidth) else Modifier.widthIn(max = placement.maxWidth))
                     .onSizeChanged { size ->
                         val scale = sourceDensity / popupDensity
                         placement.recordSize(IntSize(kotlin.math.round(size.width * scale).toInt(),
@@ -207,7 +208,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                     }
                     .then(if (showHistory) Modifier.width(graphWidth) else Modifier)
                     .graphicsLayer { alpha = if (placement.position == null) 0f else placement.cardAlpha }
-                    .statisticsCardSurface(prefs.performanceOsdOpacity),
+                    .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined),
             ) {
                 StatisticsCardTitle(StatisticsCardKind.DROPS)
                 if (selection.shows("summary")) Row(verticalAlignment = Alignment.CenterVertically) {
@@ -278,7 +279,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val axisWidth = 42.dp
-    val plotHeight = graphHeight
+    val plotHeight = minOf(graphHeight, prefs.statisticsGraphHeight(card.key).dp)
     val seconds = (windowMs / 1_000).toInt()
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(heading ?: stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),

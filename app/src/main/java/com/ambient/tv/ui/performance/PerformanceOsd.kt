@@ -31,6 +31,9 @@ import com.ambient.tv.ui.player.statisticsCardSelection
 import com.ambient.tv.ui.player.StatisticsCardDetailControl
 import com.ambient.tv.ui.player.StatisticsCardTitle
 import com.ambient.tv.ui.player.rememberStatisticsPage
+import com.ambient.tv.ui.player.StatisticsPagedColumn
+import com.ambient.tv.ui.player.StatisticsGraphModeControl
+import com.ambient.tv.ui.player.StatisticsCombinedControl
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -187,6 +190,7 @@ internal fun PerformanceOsdControls(
         opacities.map { it.toString() to "$it %" }) {
         it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value }
     }
+    StatisticsCombinedControl(prefs, inSettings)
     if (!inSettings) com.ambient.tv.ui.player.StatisticsProfileControls(prefs)
     val intervals = listOf(500L, 1000L, 2000L, 5000L)
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_interval), prefs.performanceOsdInterval.toString(),
@@ -210,6 +214,13 @@ internal fun PerformanceOsdControls(
         }
         PerformanceHistoryControls(prefs, inSettings)
     }
+    if (extraGraphMetrics.any { it.first.startsWith("stream:") }) {
+        com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(prefs, StatisticsCardKind.MOONLIGHT, inSettings)
+        StatisticsGraphModeControl(prefs, StatisticsCardKind.MOONLIGHT, inSettings, fallback = if (prefs.performanceGraphCpu) 1 else 0)
+        if (prefs.statisticsGraphMode("moonlight", if (prefs.performanceGraphCpu) 1 else 0) != 0) {
+            PerformanceHistoryControls(prefs, inSettings, StatisticsCardKind.MOONLIGHT)
+        }
+    }
 }
 
 /** Shared with independently enabled frame-drop graphs. */
@@ -221,6 +232,8 @@ internal fun PerformanceHistoryControls(prefs: com.ambient.tv.data.local.AppPref
             listOf(15, 30, 60, 120).map { it.toString() to "$it s" }) {
             it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(card.key, "window", value) }
         }
+        com.ambient.tv.ui.player.StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_graph_height), prefs.statisticsGraphHeight(card.key).toString(),
+            listOf(48, 76, 104).map { it.toString() to "$it dp" }) { key -> key.toIntOrNull()?.let { prefs.setStatisticsCardOption(card.key, "graphHeight", it) } }
         val profile = LocalPerformanceProfile.current
         if (!profile.reducedEffects && !profile.reducedPlayback) {
             PerformanceToggle(inSettings, stringResource(R.string.performance_graph_smooth), prefs.statisticsGraphSmooth(card.key), on, off) {
@@ -273,12 +286,14 @@ internal fun BoxScope.PerformanceOsd(
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     val hardwareVisible = performanceOsdVisible(prefs)
+    val streaming = externalContent != null && externalGraphMetrics.any { it.startsWith("stream:") }
+    val streamingVisible = streaming && prefs.statisticsCardEnabled("moonlight", hardwareVisible)
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.HARDWARE)
     val coreSelection = statisticsCardSelection(prefs, StatisticsCardKind.CORES)
     val threadSelection = statisticsCardSelection(prefs, StatisticsCardKind.THREADS)
     val coreVisible = prefs.statisticsCardEnabled("cores", hardwareVisible && selection.level in 2..3) && coreSelection.hasMetrics
     val threadVisible = prefs.statisticsCardEnabled("threads", hardwareVisible && selection.level == 3) && threadSelection.hasMetrics
-    if ((!hardwareVisible && !coreVisible && !threadVisible) || !LocalPerformanceOsdAllowed.current || !draw) return
+    if ((!hardwareVisible && !coreVisible && !threadVisible && !streamingVisible) || !LocalPerformanceOsdAllowed.current || !draw) return
     if (!coreVisible && !threadVisible && !selection.hasMetrics && !prefs.performanceGraphCpu && externalContent == null) return
     val navigation = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
         ?: com.ambient.tv.ui.player.LocalPlayerChromeState.current?.panels
@@ -300,7 +315,7 @@ internal fun BoxScope.PerformanceOsd(
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
     val requestedMetric = prefs.performanceGraphMetric
-    val isExternalMetric = externalGraphContent != null && requestedMetric in externalGraphMetrics
+    val isExternalMetric = !streaming && externalGraphContent != null && requestedMetric in externalGraphMetrics
     val graphEnabled = hardwareVisible && prefs.performanceGraphCpu
     val supported by produceState(initialValue = basePerformanceGraphMetrics(), key1 = graphEnabled) {
         if (graphEnabled) value = withContext(Dispatchers.IO) { performanceGraphCapabilities() }
@@ -365,15 +380,36 @@ internal fun BoxScope.PerformanceOsd(
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
-    if (hardwareVisible && (selection.hasMetrics || graphEnabled || externalContent != null)) {
+    if (streamingVisible) {
+        val streamPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.MOONLIGHT, prefs.statisticsCardPosition("moonlight"),
+            avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
+        val streamSelection = statisticsCardSelection(prefs, StatisticsCardKind.MOONLIGHT)
+        val streamMode = prefs.statisticsGraphMode("moonlight", if (prefs.performanceGraphCpu) 1 else 0)
+        val streamKeys = externalGraphMetrics.sorted()
+        val selectedKeys = when (streamMode) {
+            0 -> emptyList()
+            1 -> listOf(requestedMetric.takeIf { it in streamKeys } ?: streamKeys.first())
+            else -> streamKeys
+        }
+        StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(streamPlacement.modifier())
+            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, streamPlacement.combined),
+            streamPlacement.maxHeight, streamPlacement.position != null) {
+            StatisticsCardTitle(StatisticsCardKind.MOONLIGHT)
+            if (streamSelection.hasMetrics) externalContent?.invoke(streamSelection.collectionLevel)
+            selectedKeys.forEach { graph ->
+                Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
+            }
+        }
+    }
+    if (hardwareVisible && (selection.hasMetrics || graphEnabled || (externalContent != null && !streaming))) {
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.HARDWARE, prefs.performanceOsdPosition,
         avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
-    Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier()).widthIn(max = 300.dp)
-        .heightIn(max = heightBudget.dp).clipToBounds().statisticsCardSurface(prefs.performanceOsdOpacity), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier()).widthIn(max = 300.dp)
+        .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined), placement.maxHeight, placement.position != null) {
         StatisticsCardTitle(StatisticsCardKind.HARDWARE)
         if (selection.shows("appCpu")) PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         if (selection.shows("appRam")) PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
-        if (externalContent != null) externalContent(level)
+        if (externalContent != null && !streaming) externalContent(level)
         else MediaPerformanceLines(media, level,
             showFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true,
             hasVideo = hasVideo, visible = selection::shows)
@@ -416,7 +452,7 @@ internal fun BoxScope.PerformanceOsd(
                 avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
             val page = rememberStatisticsPage(visibleCores, ((corePlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18), corePlacement.position != null)
             Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(corePlacement.modifier())
-                .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
+                .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, corePlacement.combined)) {
                 StatisticsCardTitle(StatisticsCardKind.CORES, page.index, page.count)
                 for (core in page.items) {
                     val details = listOfNotNull(core.busy?.takeIf { coreSelection.shows("coreUsage") }?.let(::percent),
@@ -435,7 +471,7 @@ internal fun BoxScope.PerformanceOsd(
             avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
         val page = rememberStatisticsPage(current.counters.threads, ((threadPlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18), threadPlacement.position != null)
         Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(threadPlacement.modifier())
-            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
+            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, threadPlacement.combined)) {
             StatisticsCardTitle(StatisticsCardKind.THREADS, page.index, page.count)
             page.items.forEach { PerformanceLine(it.name, percent(it.busy)) }
         }
@@ -469,7 +505,7 @@ private fun frequency(khz: Long) = String.format(Locale.getDefault(), "%.2f GHz"
 
 @Composable
 internal fun PerformanceLine(label: String, value: String) {
-    Text("$label  $value", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+    Text("$label  $value", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = FontFamily.Monospace, maxLines = 3)
 }
 
 @Composable

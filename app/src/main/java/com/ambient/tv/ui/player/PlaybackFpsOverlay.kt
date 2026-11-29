@@ -83,7 +83,7 @@ fun BoxScope.PlaybackFpsOverlay(
         modifier = modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
             .zIndex(NERD_STATS_OVERLAY_Z_INDEX).then(placement.modifier())
             .focusProperties { canFocus = false }.focusable(false).clearAndSetSemantics { }
-            .statisticsCardSurface(prefs.performanceOsdOpacity),
+            .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined),
     ) {
     StatisticsCardTitle(StatisticsCardKind.FPS)
     Text(
@@ -265,9 +265,9 @@ internal fun stackedStatsPopupOffset(
 }
 
 /** Common passive diagnostic surface; the caller owns placement and size constraints. */
-internal fun Modifier.statisticsCardSurface(opacity: Int): Modifier = this
-    .background(Color.Black.copy(alpha = opacity.coerceIn(0, 100) / 100f), RoundedCornerShape(8.dp))
-    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+internal fun Modifier.statisticsCardSurface(opacity: Int, combined: Boolean = false): Modifier = this
+    .background(Color.Black.copy(alpha = opacity.coerceIn(0, 100) / 100f), RoundedCornerShape(if (combined) 0.dp else 8.dp))
+    .then(if (combined) Modifier else Modifier.border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp)))
     .padding(horizontal = 10.dp, vertical = 8.dp)
 
 /** Only measured, nonempty rectangles may reserve the upper left edge. */

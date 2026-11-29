@@ -547,7 +547,7 @@ fun BoxScope.PlaybackNerdStatsOverlay(
     val allRows = videoRows.map { R.string.player_nerd_section_video to it } +
         audioRows.map { R.string.player_nerd_section_audio to it } +
         systemRows.map { R.string.player_nerd_section_system to it }
-    val rowsPerPage = ((placement.maxHeight.value - 64) / (20 * androidx.compose.ui.platform.LocalDensity.current.fontScale))
+    val rowsPerPage = ((placement.maxHeight.value - 80) / (32 * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)))
         .toInt().coerceIn(1, 16)
     val page = rememberStatisticsPage(allRows, rowsPerPage, placement.position != null)
     Column(
@@ -559,7 +559,7 @@ fun BoxScope.PlaybackNerdStatsOverlay(
             .focusProperties { canFocus = false }
             .focusable(false)
             .clearAndSetSemantics { }
-            .statisticsCardSurface(prefs.performanceOsdOpacity),
+            .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         StatisticsCardTitle(StatisticsCardKind.NERDS, page.index, page.count)

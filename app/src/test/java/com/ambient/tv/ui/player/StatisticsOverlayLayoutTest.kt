@@ -80,6 +80,14 @@ class StatisticsOverlayLayoutTest {
         assertEquals(IntOffset(16,36), opened[second])
     }
 
+    @Test fun measuredChildrenAreAllReachableAndFitAcrossPages() {
+        val heights = listOf(20, 42, 100, 8, 20, 80)
+        val pages = statisticsChildPages(heights, 110, 3)
+        assertEquals(heights.indices.toList(), pages.flatten())
+        pages.forEach { page -> assertTrue(page.sumOf { heights[it] } + 3 * (page.size - 1) <= 110) }
+        assertTrue(statisticsChildPages(emptyList(), 110, 3).isEmpty())
+    }
+
     @Test fun drawerThatConsumesWindowNeverPlacesCardsBehindIt() {
         val area = statisticsSafeArea(IntSize(320,600), 8, 320, false)
         assertTrue(placeStatisticsCardPages(area, 6, mapOf(StatisticsCardKind.HARDWARE to request()), false).isEmpty())
