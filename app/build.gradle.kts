@@ -566,7 +566,7 @@ tasks.named("preBuild").configure { dependsOn(buildLocalAudio) }
 // FFmpeg is configured with --disable-stripping, J2V8 ships with NDK r18 debug
 // info, and SVP keeps its symtab. AGP strips what it can; this pass strips every
 // remaining release .so with the NDK llvm-strip. --strip-unneeded keeps dynsym,
-// so JNI exports stay. build.sh restores the unstripped jniLibs afterwards.
+// so JNI exports stay. Only AGP output is modified; source jniLibs stay intact.
 fun releaseNativeStripTool(): String? {
     val fromProperty = providers.gradleProperty("RELEASE_STRIP_TOOL").orNull?.trim().orEmpty()
     if (fromProperty.isNotEmpty() && File(fromProperty).canExecute()) return fromProperty
@@ -582,9 +582,11 @@ fun releaseNativeStripTool(): String? {
 
 tasks.configureEach {
     if (name == "stripReleaseDebugSymbols") {
-        outputs.upToDateWhen { false }
-        // Resolved while configuring (configuration cache): the action below only uses plain values.
+        // The extra strip step is part of the task output; changing the tool must invalidate it.
+        // AGP already tracks the native input files and output directory.
         val stripTool = releaseNativeStripTool()
+        inputs.property("ambientReleaseStripTool", stripTool ?: "unavailable")
+        if (stripTool != null) inputs.file(File(stripTool)).withPropertyName("ambientReleaseStripExecutable")
         val nativeRoot = layout.buildDirectory.dir(
             "intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out"
         ).get().asFile

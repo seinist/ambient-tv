@@ -34,6 +34,8 @@ CARGO_CACHE="$ROOT/third_party/.librashader-target"
 OUTPUT="$ROOT/app/src/main/jniLibs"
 PATCH_HASH="$(python3 "$ROOT/scripts/apply_librashader_patches.py" --fingerprint)"
 SOURCE_STAMP="$PIN patches=$PATCH_HASH"
+# Cache the actual build recipe and toolchain, not just the source pin.
+TOOLCHAIN_STAMP="$( { sha256sum "${BASH_SOURCE[0]}" "$NDK/source.properties"; rustc -Vv; cargo -V; printf '%s\n' "$NDK"; } | sha256sum | cut -d ' ' -f1)"
 mkdir -p "$ROOT/third_party" "$CARGO_CACHE"
 if [[ ! -f "$WORK/.ambient-pin" || "$(cat "$WORK/.ambient-pin")" != "$SOURCE_STAMP" ]]; then
     rm -rf "$WORK"
@@ -65,8 +67,8 @@ for abi in ${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     esac
     dest="$OUTPUT/$abi/liblibrashader_capi.so"
     stamp="$OUTPUT/$abi/.librashader-vulkan-pin"
-    expected="$SOURCE_STAMP runtime-vulkan api5 abi2 lto 16k"
-    if [[ -f "$dest" && -f "$stamp" && "$(cat "$stamp")" == "$expected" ]]; then
+    expected="$SOURCE_STAMP runtime-vulkan api5 abi2 lto 16k toolchain=$TOOLCHAIN_STAMP"
+    if [[ "${REBUILD_LIBRASHADER:-0}" != 1 && -s "$dest" && -f "$stamp" && "$(cat "$stamp")" == "$expected" ]]; then
         echo "Pinned librashader $abi already built"
         continue
     fi

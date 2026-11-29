@@ -1,0 +1,87 @@
+"""Regression tests for local incremental build orchestration without an Android SDK."""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class IncrementalBuildTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        (self.root / ".gradle").mkdir()
+        (self.root / ".gradle/history").write_text("warm")
+        (self.root / "app/build").mkdir(parents=True)
+        (self.root / "app/build/marker").write_text("warm")
+        (self.root / "app/build.gradle.kts").touch()
+        (self.root / "gradlew").write_text("#!/bin/bash\nprintf '%s\\n' \"$@\"\n")
+        (self.root / "gradlew").chmod(0o755)
+        (self.root / "engine").write_text("#!/bin/bash\nexit 0\n")
+        (self.root / "engine").chmod(0o755)
+
+    def shell(self, body, **overrides):
+        env = dict(os.environ)
+        for key in ("CI", "RESET_GRADLE_CACHE", "GRADLE_CONFIGURATION_CACHE",
+                    "AMBIENT_TV_LOCAL_BUILD_CODE", "AMBIENT_TV_LOCAL_BUILD_NAME"):
+            env.pop(key, None)
+        env.update(overrides)
+        setup = """
+source "$1"
+ROOT_DIR="$2"
+APP_GRADLE="$ROOT_DIR/app/build.gradle.kts"
+YOUTUBE_ENGINE_SCRIPT="$ROOT_DIR/engine"
+ensure_settings_kts() { :; }
+disable_legacy_gradle_shadow_files() { :; }
+verify_kotlin_dsl_entrypoints() { :; }
+ensure_root_build_kts() { :; }
+verify_build_toolchain_matrix() { :; }
+ensure_android_sdk() { :; }
+java() { :; }
+"""
+        (self.root / "gradle").mkdir(exist_ok=True)
+        (self.root / "gradle/libs.versions.toml").write_text('agp = "1"\n')
+        p = subprocess.run(["bash", "-c", setup + body, "test",
+                            str(ROOT / "build.sh"), str(self.root)],
+                           env=env, text=True, capture_output=True, timeout=10)
+        self.assertEqual(p.returncode, 0, p.stderr)
+        return p.stdout
+
+    def test_project_history_survives_two_preflights(self):
+        self.shell("require_project; require_project")
+        self.assertEqual((self.root / ".gradle/history").read_text(), "warm")
+        self.assertTrue((self.root / "app/build/marker").exists())
+
+    def test_reset_requires_explicit_opt_in(self):
+        self.shell("require_project", RESET_GRADLE_CACHE="1")
+        self.assertFalse((self.root / ".gradle").exists())
+        self.assertTrue((self.root / "app/build/marker").exists())
+
+    def test_engine_refresh_keeps_unrelated_outputs(self):
+        self.shell('count=0; youtube_engine_ready() { (( ++count > 1 )); }; ensure_youtube_engine')
+        self.assertTrue((self.root / ".gradle/history").exists())
+        self.assertTrue((self.root / "app/build/marker").exists())
+
+    def test_local_daemon_and_ci_isolation(self):
+        self.assertNotIn("--no-daemon", self.shell("run_gradle assembleDebug"))
+        self.assertIn("--no-daemon", self.shell("run_gradle assembleDebug", CI="true"))
+        self.assertIn("--configuration-cache", self.shell(
+            "run_gradle assembleDebug", GRADLE_CONFIGURATION_CACHE="1"))
+
+    def test_arm_only_libretro_filter(self):
+        wrapper = (ROOT / "libretrodroid_wrapper/build.gradle.kts").read_text()
+        self.assertIn('"arm-only" -> listOf("arm64-v8a", "armeabi-v7a")', wrapper)
+
+    def test_release_strips_only_gradle_outputs(self):
+        (self.root / "app/src/main/jniLibs/arm64-v8a").mkdir(parents=True)
+        lib = self.root / "app/src/main/jniLibs/arm64-v8a/libtest.so"
+        lib.write_bytes(b"debug symbols")
+        self.shell("find_native_strip_tool() { echo /bin/false; }; run_release_gradle :app:packageRelease")
+        self.assertEqual(lib.read_bytes(), b"debug symbols")
+
+
+if __name__ == "__main__":
+    unittest.main()
