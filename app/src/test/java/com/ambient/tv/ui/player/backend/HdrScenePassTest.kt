@@ -232,4 +232,37 @@ class HdrScenePassTest {
         assertFalse(":mediacodec-svp-vulkan" in opts)
         assertTrue(":mediacodec-svp-vulkan" in vlcImageMediaOptions(standard,60.0,true))
     }
+
+    @Test fun frozenCopiesUseAtMostHalfOfTheSpaceAboveTheReserve() {
+        val gib = 1024L * 1024 * 1024
+        val reserve = 512L * 1024 * 1024
+        // 20 GiB free: at most (20 GiB - 512 MiB) / 2 may be copied.
+        val free = 20 * gib
+        assertTrue(HdrScenePlanner.snapshotFits((free - reserve) / 2, free))
+        assertFalse(HdrScenePlanner.snapshotFits((free - reserve) / 2 + 1, free))
+        // A UHD remux larger than half of a TV box's free storage is not copied.
+        assertFalse(HdrScenePlanner.snapshotFits(15 * gib, free))
+        assertFalse(HdrScenePlanner.snapshotFits(0L, free))
+        assertFalse(HdrScenePlanner.snapshotFits(1L, reserve))
+        assertFalse(HdrScenePlanner.snapshotFits(65 * gib, 1024 * gib))
+    }
+
+    @Test fun preparationProgressIsRoundedAndStopsAfterClear() {
+        val state = com.ambient.tv.ui.player.PlaybackPreparationState()
+        val capture = state.reporter(com.ambient.tv.ui.player.PlaybackPreparationPhase.CAPTURE)
+        capture(0.5f)
+        assertNull("A stage reporter never starts an analysis by itself", state.current)
+        state.report(com.ambient.tv.ui.player.PlaybackPreparationPhase.COPY, 0f)
+        state.reporter(com.ambient.tv.ui.player.PlaybackPreparationPhase.COPY)(0.4267f)
+        assertEquals(com.ambient.tv.ui.player.PlaybackPreparation(
+            com.ambient.tv.ui.player.PlaybackPreparationPhase.COPY, 0.42f), state.current)
+        capture(Float.NaN)
+        assertEquals(com.ambient.tv.ui.player.PlaybackPreparation(
+            com.ambient.tv.ui.player.PlaybackPreparationPhase.CAPTURE, null), state.current)
+        capture(1.7f)
+        assertEquals(1f, state.current!!.fraction)
+        state.clear()
+        capture(0.9f)
+        assertNull("A late report after skip or cancellation must not revive the notice", state.current)
+    }
 }

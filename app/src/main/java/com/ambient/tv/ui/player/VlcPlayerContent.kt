@@ -288,6 +288,10 @@ internal fun VlcPlayerContent(
             visible = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
             modifier = Modifier.align(Alignment.Center),
         )
+        PlayerPreparationNotice(
+            preparation = controller.preparation(),
+            modifier = Modifier.align(Alignment.Center),
+        )
         PlayerTouchLayer(
             onToggleControls = { if (osd.closing) osd.reveal() else controlsVisible = !controlsVisible },
             onTogglePlayback = { BackgroundPlaybackSession.userToggle(); controlsVisible = true },

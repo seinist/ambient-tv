@@ -52,8 +52,13 @@
     <string name="svp_reason_starting">starting …</string>
     <string name="svp_reason_overload">too slow, off for this playback</string>
     <string name="svp_mode_adaptive">Adaptive</string>
-    <string name="svp_adaptive_hint">Starts with light analysis and reduces motion analysis quality under load. Frame rate and timestamps stay unchanged.</string>
+    <string name="svp_adaptive_hint">Starts with light analysis, lowers motion analysis quality under load and raises it again once there is lasting headroom. Frame rate and timestamps stay unchanged.</string>
     <string name="svp_hdr_two_pass">HDR10+ two-pass (experimental)</string>
     <string name="svp_hdr_two_pass_on">Analyze and replay</string>
-    <string name="svp_hdr_two_pass_hint">Local or finite network HEVC HDR10+ files up to the selected resolution. Attempts an accelerated offscreen analysis; if unsupported, the first playback measures every frame and restarts after completion. Seeking cancels analysis.</string>
+    <string name="svp_hdr_two_pass_hint">For local or complete network HEVC HDR10+ files up to the selected resolution, including 4K. Before playback starts, the file is analyzed once; when needed, a temporary copy is stored for this, which may use at most half of the free storage. Play skips the analysis, seeking cancels it.</string>
+    <string name="player_preparation_title">HDR10+ analysis</string>
+    <string name="player_preparation_copy">Preparing file</string>
+    <string name="player_preparation_scan">Detecting scenes</string>
+    <string name="player_preparation_capture">Measuring frames</string>
+    <string name="player_preparation_skip_hint">Press Play to watch without the analysis</string>
 </resources>

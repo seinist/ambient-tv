@@ -52,7 +52,8 @@ internal object HdrOffscreenAnalysis {
         }
     }
 
-    suspend fun mpv(session: HdrSceneSession, filter: String, hwdec: String, device: String): Boolean =
+    suspend fun mpv(session: HdrSceneSession, filter: String, hwdec: String, device: String,
+                    report: ((Float?) -> Unit)? = null): Boolean =
         withContext(Dispatchers.IO) {
             val progress = HdrNativeProgress("MPV HDR offscreen")
             progress.track(session)
@@ -109,7 +110,11 @@ internal object HdrOffscreenAnalysis {
                         }
                         val next = api.nativeGetPropertyDouble(handle,"time-pos",-1.0)
                         val now = SystemClock.elapsedRealtime()
-                        if (next>position) { position=next;last=now }
+                        if (next>position) {
+                            position=next;last=now
+                            report?.invoke(api.nativeGetPropertyDouble(handle,"duration",-1.0)
+                                .takeIf { it > 0.0 }?.let { (next/it).toFloat() })
+                        }
                         if (now-last>STALL_MS || now-start>MAX_MS) return@withContext false
                         delay(25)
                     }
@@ -135,7 +140,8 @@ internal object HdrOffscreenAnalysis {
             }
         }
 
-    suspend fun vlc(context: Context, session: HdrSceneSession, options: List<String>): Boolean =
+    suspend fun vlc(context: Context, session: HdrSceneSession, options: List<String>,
+                    report: ((Float?) -> Unit)? = null): Boolean =
         withContext(Dispatchers.Main.immediate) {
             VlcNativeRetirement.ensureAvailable()
             val progress = HdrNativeProgress("VLC HDR offscreen",timeoutMs=60_000L)
@@ -179,7 +185,10 @@ internal object HdrOffscreenAnalysis {
                     if (!rateSet && p.isPlaying) { p.setRate(4f); rateSet = true }
                     val now = SystemClock.elapsedRealtime()
                     val next = p.time
-                    if (next > position) { position = next; last = now }
+                    if (next > position) {
+                        position = next; last = now
+                        report?.invoke(p.length.takeIf { it > 0L }?.let { next.toFloat() / it })
+                    }
                     if (now - last > STALL_MS || now - start > MAX_MS) return@withContext false
                     delay(50)
                 }
