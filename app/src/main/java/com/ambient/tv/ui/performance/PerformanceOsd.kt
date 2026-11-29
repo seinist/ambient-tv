@@ -56,6 +56,9 @@ internal fun processCpuPercent(previous: PerformanceCpuReading?, current: Perfor
 // Kept as a source-compatible extension for separately developed playback engines.
 internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { null }
 internal val LocalPerformanceShowNow = compositionLocalOf<(() -> Unit)?> { null }
+/** Dedicated player activities may supply their own session and right-drawer state. */
+internal val LocalPerformanceSession = compositionLocalOf<PerformanceOsdSession?> { null }
+internal val LocalPerformanceDrawerOpen = compositionLocalOf { false }
 /** Persistent playback can retain its composition while minimized; never sample there. */
 internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
 
@@ -83,7 +86,7 @@ internal class PerformanceOsdSession {
 
 @Composable
 internal fun performanceOsdSession(): PerformanceOsdSession? =
-    com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current?.performanceSession
+    LocalPerformanceSession.current ?: com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current?.performanceSession
         ?: com.ambient.tv.ui.player.LocalPlayerChromeState.current?.panels?.performanceSession
 
 @Composable
@@ -93,7 +96,7 @@ internal fun performanceOsdVisible(prefs: com.ambient.tv.data.local.AppPreferenc
 private val activationLabels = listOf(R.string.player_off, R.string.performance_activation_manual, R.string.performance_activation_always)
 
 @Composable
-internal fun PerformanceOsdButton() {
+internal fun PerformanceOsdButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     val session = performanceOsdSession()
@@ -107,7 +110,7 @@ internal fun PerformanceOsdButton() {
             session.setVisible(mode, !visible, revision)
             if (!visible) showNow?.invoke()
         },
-        selected = visible, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE)
+        modifier = modifier, selected = visible, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE)
 }
 
 @Composable
@@ -196,7 +199,8 @@ internal fun PerformanceOsdControls(
             listOf(15, 30, 60, 120).map { it.toString() to "$it s" }) {
             it.toIntOrNull()?.let { value -> prefs.performanceGraphWindowSeconds = value }
         }
-        if (!LocalPerformanceProfile.current.reducedEffects) {
+        val profile = LocalPerformanceProfile.current
+        if (!profile.reducedEffects && !profile.reducedPlayback) {
             PerformanceToggle(inSettings, stringResource(R.string.performance_graph_smooth), prefs.performanceGraphSmooth, on, off) {
                 prefs.performanceGraphSmooth = !prefs.performanceGraphSmooth
             }
@@ -250,7 +254,8 @@ internal fun BoxScope.PerformanceOsd(
     if (!performanceOsdVisible(prefs) || !LocalPerformanceOsdAllowed.current || !draw) return
     val panel = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current?.panel
     if (panel == com.ambient.tv.ui.common.UnifiedPlayerPanel.DETAILS) return
-    val drawerOpen = panel != null && panel != com.ambient.tv.ui.common.UnifiedPlayerPanel.NONE
+    val drawerOpen = LocalPerformanceDrawerOpen.current ||
+        (panel != null && panel != com.ambient.tv.ui.common.UnifiedPlayerPanel.NONE)
     val configuration = LocalConfiguration.current
     val windowDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenWidthDp
@@ -267,7 +272,7 @@ internal fun BoxScope.PerformanceOsd(
     val requestedMetric = prefs.performanceGraphMetric
     val isExternalMetric = externalGraphContent != null && requestedMetric in externalGraphMetrics
     val graphEnabled = prefs.performanceGraphCpu
-    val supported by produceState(initialValue = basePerformanceGraphMetrics(), graphEnabled) {
+    val supported by produceState(initialValue = basePerformanceGraphMetrics(), key1 = graphEnabled) {
         if (graphEnabled) value = withContext(Dispatchers.IO) { HardwarePerformanceCounters().availableGraphMetrics() }
     }
     val graphMetric = if (isExternalMetric) requestedMetric else performanceGraphSelection(requestedMetric, supported)
@@ -277,6 +282,10 @@ internal fun BoxScope.PerformanceOsd(
         if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
     } else null
     val session = playbackProfileAudio(handle)
+    val occupied = externalTopLeftOccupied || (!gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true))
+    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom, drawerOpen)
+    if (position == null) return
+    val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo != false
     val media = rememberMediaPerformance(handle, level == 2)
     val interval = prefs.performanceOsdInterval
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
@@ -319,9 +328,6 @@ internal fun BoxScope.PerformanceOsd(
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
-    val occupied = externalTopLeftOccupied || (!gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true))
-    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom, drawerOpen)
-    if (position == null) return
     val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
     val sizing = diagnosticOverlaySizing(availableWidth, gaming && !drawerOpen, 300)
     Column(Modifier.align(alignment).padding(sizing.marginDp.dp).widthIn(max = sizing.widthDp.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
@@ -329,7 +335,9 @@ internal fun BoxScope.PerformanceOsd(
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
         if (externalContent != null) externalContent(level)
-        else MediaPerformanceLines(media, level, showFps = session?.showFpsOverlay != true && session?.performanceHint != true)
+        else MediaPerformanceLines(media, level,
+            showFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true,
+            hasVideo = hasVideo)
         current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
         current.counters.gpuBusy?.let { PerformanceLine("GPU", percent(it)) }
         if (level >= 1) {
