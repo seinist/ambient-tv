@@ -18,6 +18,8 @@ internal object MpvNativeFeatures {
     const val EGL_HDR_SURFACE = "mpv-egl-hdr-surface"
     const val SVP_RESIDENT = "mpv-svp-resident"
     const val PLANES_RESIDENT = "mpv-planes-resident"
+    const val DOVI_RESIDENT = "mpv-dovi-resident"
+    const val BWDIF_VULKAN = "bwdif-vulkan"
 
     val current: Set<String> by lazy {
         if (!MpvBackendAvailability.nativeRuntimeAvailable) return@lazy emptySet()
