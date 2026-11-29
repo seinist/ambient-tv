@@ -664,7 +664,7 @@ class GameLibraryRepository @Inject constructor(
         db.readableDatabase.rawQuery(sql.sql, sql.args).use { rows ->
             buildList {
                 while (rows.moveToNext()) {
-                    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                    if (Thread.interrupted()) throw InterruptedException()
                     add(LibraryGame(
                         folderId = rows.getString(0), fileId = rows.getString(1),
                         sourceId = rows.getString(2), path = rows.getString(3), filename = rows.getString(4),
@@ -1411,7 +1411,7 @@ class GameLibraryRepository @Inject constructor(
             var selected: LibraryGame? = null
             var depth = -1
             while (cursor.moveToNext()) {
-                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                if (Thread.interrupted()) throw InterruptedException()
                 val folder = configuration.folders[cursor.getString(0)] ?: continue
                 val filename = cursor.getString(4)
                 if (!includeIncompatible && !cachedGameMatchesFolder(folder, cursor.getString(2), filename, cursor.getString(5))) continue

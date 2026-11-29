@@ -2173,7 +2173,7 @@ class HomeViewModel @Inject constructor(
         }
         gameRowsJob = viewModelScope.launch {
             val rows = try {
-                kotlinx.coroutines.runInterruptible(kotlinx.coroutines.Dispatchers.IO) {
+                com.ambient.tv.games.library.interruptibleCatalogRead {
                     definitions.distinctBy(HomeRowDefinition::contentKey).flatMap { definition ->
                         val games = gameLibrary.games(com.ambient.tv.games.library.GameLibraryQuery(
                             section = definition.contentKey, limit = HOME_ROW_LIMIT,
