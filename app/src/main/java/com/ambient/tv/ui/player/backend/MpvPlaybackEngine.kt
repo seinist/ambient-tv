@@ -228,7 +228,7 @@ internal class MpvPlaybackEngine(
         loadedShaderKeys.isNotEmpty() || mpvUserImageProcessing(imageOptions, reducedVideoEffects(context), svpAllowed(context)),
     )
     override val usesRendererScaling: Boolean get() = gpuQualityMode
-    private val configuredVo: String get() = acceleration.vo
+    private val configuredVo: String get() = mpvColorAwareVo(acceleration, softwareDv)
     /** gpu-next ignores mpv's --sharpen; before the VO is up, the configured one decides. */
     private fun rendersWithGpuNext(): Boolean =
         (getPropertyString("current-vo")?.takeIf { it.isNotBlank() } ?: configuredVo).trim().lowercase() == "gpu-next"
@@ -620,7 +620,10 @@ internal class MpvPlaybackEngine(
             // mpv's Android OpenGL renderer. This is required for scale/cscale/dscale, deband
             // and GLSL user shaders such as NNEDI3. It is intentionally opt-in because the
             // direct MediaCodec surface path is more reliable for HDR/Dolby Vision on SHIELD.
-            setOption("vo", "gpu")
+            // Legacy vo=gpu restores the original pre-RPU colour system. Never use it
+            // for software Dolby Vision, even after a Vulkan failure.
+            setOption("vo", configuredVo)
+            if (softwareDv) setOption("gpu-api", "opengl")
             setOption("gpu-context", "android")
             setOption("hwdec", acceleration.hwdec)
             // EGL PQ passthrough (no Vulkan HDR10): PQ/BT.2020 into a 10-bit BT2020_PQ window surface.
@@ -633,6 +636,11 @@ internal class MpvPlaybackEngine(
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
             .takeIf { it.isNotEmpty() }?.let { setOption("vd-lavc-o", it) }
+        if (softwareDv && gpuQualityMode) {
+            // Disable optional HDR detail recovery, not RPU processing or tone mapping.
+            // Host RPU comparisons exposed non-deterministic contrast reconstruction.
+            setOption("hdr-contrast-recovery", "0")
+        }
         if (gpuQualityMode && needsHdrToSdr(declaredHdr)) {
             // Describe the actual SDR output; never send PQ/BT.2020 code values to it.
             setOption("target-prim", "bt.709")
@@ -2629,7 +2637,7 @@ internal class MpvPlaybackEngine(
         getPropertyString("sharpen")?.takeIf { it.toFloatOrNull()?.let { value -> value.isFinite() && value > 0f } == true }
     } else null
     fun configuredVideoOutput(): String? = getPropertyString("current-vo")?.takeIf { it.isNotBlank() }
-        ?.let { if (it == "gpu-next" && acceleration.vulkan) "$it / Vulkan" else it }
+        ?.let { if (it == "gpu-next") "$it / ${if (acceleration.vulkan) "Vulkan" else "OpenGL"}" else it }
     /** Output format plus the layout mpv hands to the AO, e.g. "s16 · 5.1 · 6 ch". */
     fun audioOutputFormat(): String? = getPropertyString("audio-out-params/format")?.takeIf { it.isNotBlank() }?.let { format ->
         mpvAudioOutputText(format, getPropertyString("audio-out-params/channels"),
