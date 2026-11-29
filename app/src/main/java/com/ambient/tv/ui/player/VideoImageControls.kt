@@ -220,7 +220,7 @@ internal fun MpvImageOptionsEditor(
             } else ImageHint(stringResource(if (o.scaler == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
             // SDR-only cleanup: MPV prefers the GPU luma hook; lavfi is a fallback.
             if (!hdrTransfer) {
-                ImageChoice(R.string.image_denoise, o.denoise, imageStrengths()) { change(o.copy(denoise = it)) }
+                ImageChoice(if (o.frameTransport == "resident") R.string.frame_transport_gpu_denoise else R.string.image_denoise, o.denoise, imageStrengths()) { change(o.copy(denoise = it)) }
                 ImageChoice(R.string.image_deblock, o.deblock, imageStrengths()) { change(o.copy(deblock = it)) }
             }
             if (!passthrough) ImageChoice(R.string.image_film_grain, o.filmGrain, imageStrengths()) { change(o.copy(filmGrain = it)) }
