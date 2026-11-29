@@ -18,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -164,8 +165,8 @@ class GamePlayerControlBarLayoutTest {
         mount(handheld = false)
         rule.runOnIdle { availability = availability.copy(netplay = true, rewindAvailable = false) }
         listOf(R.string.game_reset, R.string.game_quick_load).forEach { action(it).assertDoesNotExist() }
-        action(R.string.game_rewind_hold).assertIsDisplayed().performTouchInput { click() }
-        action(R.string.game_fast_forward).assertIsDisplayed().performTouchInput { click() }
+        action(R.string.game_rewind_hold).assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
+        action(R.string.game_fast_forward).assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         rule.runOnIdle { assertTrue(rewind.isEmpty()); assertEquals(0, fastForwarded) }
         action(R.string.game_continue).assertIsDisplayed()
         action(R.string.game_exit).assertIsDisplayed()
