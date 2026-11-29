@@ -23,15 +23,19 @@ internal fun media3HasUnsupportedVideo(videoGroupsSupported: List<Boolean>, vide
 
 /** Unsupported video can be omitted without onPlayerError while audio reaches READY. */
 @Composable
-internal fun Media3VideoTrackGuard(player: ExoPlayer, onUnsupported: () -> Unit) {
+internal fun Media3VideoTrackGuard(player: ExoPlayer, expectVideo: Boolean = false, onUnsupported: () -> Unit) {
     val callback by rememberUpdatedState(onUnsupported)
+    val expectedVideo by rememberUpdatedState(expectVideo)
     DisposableEffect(player) {
         val handler = Handler(player.applicationLooper)
         var reported = false
         val check = Runnable {
             if (!reported && player.playbackState == Player.STATE_READY && player.videoFormat == null &&
                 (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)?.player === player &&
-                media3HasUnsupportedVideo(player.currentTracks, C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes)) {
+                C.TRACK_TYPE_VIDEO !in player.trackSelectionParameters.disabledTrackTypes &&
+                (media3HasUnsupportedVideo(player.currentTracks, false) ||
+                    (expectedVideo && player.currentTracks.groups.none { it.type == C.TRACK_TYPE_VIDEO } &&
+                        player.currentTracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }))) {
                 reported = true
                 callback()
             }
