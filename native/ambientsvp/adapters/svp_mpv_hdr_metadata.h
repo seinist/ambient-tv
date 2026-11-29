@@ -13,7 +13,7 @@ static inline bool svp_hdr_rational(AVRational q,float max,float *out)
 }
 static inline bool svp_hdrplus_from_av(const AVDynamicHDRPlus *m,int width,int height,struct ambient_hdrplus *out)
 {
-    if(!m||m->itu_t_t35_country_code!=0xb5||m->application_version>1||
+    if(!m||(m->itu_t_t35_country_code!=0 && m->itu_t_t35_country_code!=0xb5)||m->application_version>1||
         m->num_windows<1||m->num_windows>3||width<2||height<2||width>65536||height>65536)return false;
     *out=(struct ambient_hdrplus){.version=m->application_version,.window_count=m->num_windows};
     if(!svp_hdr_rational(m->targeted_system_display_maximum_luminance,10000,&out->target_nits))return false;
@@ -26,9 +26,14 @@ static inline bool svp_hdrplus_from_av(const AVDynamicHDRPlus *m,int width,int h
             const AVRational q[]={p->window_upper_left_corner_x,p->window_upper_left_corner_y,
                 p->window_lower_right_corner_x,p->window_lower_right_corner_y};
             uint16_t pos[4];
+            // The pinned T.35 parser yields absolute integer corners;
+            // synthesized SVP metadata uses relative rational corners.
+            bool absolute=true;
+            for(unsigned k=0;k<4;k++)if(q[k].den!=1)absolute=false;
             for(unsigned k=0;k<4;k++){
-                float value;if(!svp_hdr_rational(q[k],1,&value))return false;
-                pos[k]=(uint16_t)lroundf(value*(k%2?height-1:width-1));
+                float value;int limit=k%2?height-1:width-1;
+                if(!svp_hdr_rational(q[k],absolute?limit:1,&value))return false;
+                pos[k]=(uint16_t)lroundf(absolute?value:value*limit);
             }
             if(p->rotation_angle>180||p->overlap_process_option>1)return false;
             d->geometry=(struct ambient_hdrplus_geometry){
