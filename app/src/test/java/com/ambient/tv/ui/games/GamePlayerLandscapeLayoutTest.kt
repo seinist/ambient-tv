@@ -10,6 +10,37 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GamePlayerLandscapeLayoutTest {
+    @Test fun ordinaryControllerGamesFitTheEntireLandscapeAreaRegardlessOfReservedControls() {
+        for ((width, height) in listOf(640f to 360f, 800f to 360f, 960f to 400f)) {
+            for (aspect in listOf(4f / 3f, 16f / 9f, 3f / 4f, 3f)) {
+                val plan = gamePlayerLandscapeLayout(GameTouchMode.DUAL, width, height, aspect, true)
+                val viewport = gameLandscapeViewport(width, height, aspect, true, false, plan.surface)
+                assertEquals(gamePictureBounds(width, height, aspect), viewport)
+                assertEquals(aspect, viewport.width / viewport.height, .001f)
+                if (aspect <= width / height) {
+                    assertEquals(0f, viewport.top, .001f)
+                    assertEquals(height, viewport.bottom, .001f)
+                }
+                assertEquals(plan.surface, gameLandscapeViewport(width, height, aspect, true, true, plan.surface))
+                assertEquals(Rect(0f, 0f, width, height),
+                    gameLandscapeViewport(width, height, aspect, false, false, plan.surface))
+            }
+        }
+    }
+
+    @Test fun landscapeIntegerScalingUsesFullAreaWithoutChangingWholeNumberRules() {
+        val plan = gamePlayerLandscapeLayout(GameTouchMode.DUAL, 640f, 360f, 4f / 3f, true, fitSurface = false)
+        val viewport = gameLandscapeViewport(640f, 360f, 4f / 3f, false, false, plan.surface)
+        assertEquals(Rect(0f, 0f, 640f, 360f), viewport)
+        val area = androidx.compose.ui.unit.IntRect(0, 0, 640, 360)
+        val frame = GameContentFrame(240, 160)
+        assertEquals(androidx.compose.ui.unit.IntRect(80, 20, 560, 340),
+            gameIntegerPictureBounds(area, frame, false, 3f / 2f))
+        assertEquals(androidx.compose.ui.unit.IntRect(50, 0, 590, 360),
+            gameIntegerPictureBounds(area, frame, true, 3f / 2f))
+        assertEquals(plan.surface, gameLandscapeViewport(640f, 360f, 4f / 3f, false, true, plan.surface))
+    }
+
     @Test fun snesUsesTheFullLandscapeHeightAndExposesAmbientBehindSideControls() {
         val plan = gamePlayerLandscapeLayout(GameTouchMode.DPAD, 800f, 360f, 4f / 3f,
             touchEnabled = true, presentation = gameTouchPresentation("snes"))

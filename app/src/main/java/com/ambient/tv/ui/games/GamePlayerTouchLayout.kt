@@ -73,10 +73,15 @@ internal fun GamePlayerTouchLayout(
             if (landscape) gamePlayerLandscapeLayout(touchMode, maxWidth.value, maxHeight.value,
                 contentAspectRatio, touchEnabled, touchStyle, presentation, fitSurface) else null
         }
-        // Portrait keeps its deck and app controls. Landscape utilities use the side gutters,
-        // so a 4:3 game can use the full safe height without a top strip shrinking its picture.
+        // Portrait keeps its deck and app controls. In landscape the side layout positions
+        // controls, but ordinary controller games use the entire safe display for the picture.
+        // On narrow screens the translucent controls may overlap its outer edges rather than
+        // shrinking the picture. Native pointer games retain a dedicated, unobstructed area.
         val viewportHeight = (maxHeight - deckHeight - toolbarHeight).coerceAtLeast(1.dp)
-        val surfaceBounds = sideLayout?.surface ?: if (handheld && fitSurface)
+        val surfaceBounds = sideLayout?.let {
+            gameLandscapeViewport(maxWidth.value, maxHeight.value, contentAspectRatio,
+                fitSurface, directPointer, it.surface)
+        } ?: if (handheld && fitSurface)
             gamePictureBounds(maxWidth.value, viewportHeight.value, contentAspectRatio)
                 .translate(Offset(0f, toolbarHeight.value))
             else Rect(0f, toolbarHeight.value, maxWidth.value, toolbarHeight.value + viewportHeight.value)
