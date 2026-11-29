@@ -29,6 +29,7 @@ replace('#include "mediacodecdec_common.h"',
         '#include "mediacodecdec_common.h"\n#include "ambient_mpv_dovi_mc.h" // Ambient raw Dolby bridge')
 replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
     int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el, ambient_raw_split;
+    char *ambient_field_reference;
     struct ambient_mc_dovi dovi_bridge;""")
 replace("    ff_mediacodec_dec_close(avctx, s->ctx);",
         "    ambient_mc_dovi_close(&s->dovi_bridge);\n    ff_mediacodec_dec_close(avctx, s->ctx);")
@@ -108,6 +109,8 @@ replace("    ff_mediacodec_dec_flush(avctx, s->ctx);",
         "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
 replace('static const AVOption ff_mediacodec_vdec_options[] = {',
         '''static const AVOption ff_mediacodec_vdec_options[] = {
+    { "ambient_field_reference", "Isolated woven-field audit reference (not a device capability)",
+      OFFSET(ambient_field_reference), AV_OPT_TYPE_STRING, {.str = NULL}, 0, 0, VD },
     { "ambient_raw_dovi", "Experimental HEVC/AV1 decoder with exact RPU side data",
       OFFSET(ambient_raw_dovi), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_raw_hdrplus", "Experimental HEVC HDR10+ raw decoder with exact SEI side data",
