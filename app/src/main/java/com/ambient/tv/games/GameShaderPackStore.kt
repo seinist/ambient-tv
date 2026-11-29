@@ -69,6 +69,20 @@ data class InstalledGameShaderPreset(
     val guidedTransfers: Set<String> = emptySet(),
 )
 
+data class GameShaderPackRevision(
+    val id: String,
+    val title: String,
+    val version: Int,
+    val digest: String,
+    val presetCount: Int,
+)
+
+data class GameShaderPackInstallation(
+    val content: GameShaderPackRevision,
+    val installedAt: Long,
+    val bytes: Long,
+)
+
 internal data class VerifiedGameShaderPack(
     val manifest: GameShaderPackManifest,
     val manifestBytes: ByteArray,
@@ -395,8 +409,15 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     /** Fully validate the archive, then install with recoverable publication.
      * An invalid pack never replaces a valid one. */
     @Synchronized
-    fun install(input: InputStream): GameShaderPackManifest {
+    fun install(input: InputStream): GameShaderPackManifest = installChecked(input, null)
+
+    /** Check the advertised signed manifest before any modification of installed files. */
+    @Synchronized
+    fun installChecked(input: InputStream, expected: GameShaderPackRevision?): GameShaderPackManifest {
         val verified = GameShaderPackArchive.verify(input, key)
+        val actual = revisionOf(verified.manifest, verified.manifestBytes)
+        if (expected != null && actual != expected) throw IOException("Shader release changed during download")
+        if (expected != null && installation(actual.id)?.content == actual) return verified.manifest
         directory.mkdirs()
         if (!reclaimRemoved(directory)) throw IOException("Cannot reclaim removed shader pack")
         val id = verified.manifest.id
@@ -466,6 +487,36 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         // best effort; remaining bytes block subsequent installs until reclaimed.
         retired.deleteRecursively()
         return true
+    }
+
+    private fun revisionOf(manifest: GameShaderPackManifest, raw: ByteArray) =
+        GameShaderPackRevision(manifest.id, manifest.title, manifest.version,
+            GameShaderPackArchive.digest(raw), manifest.presets.size)
+
+    /** Authenticate the exact manifest used by the archive, without fetching shader bytes. */
+    fun remoteRevision(raw: ByteArray, signature: ByteArray): GameShaderPackRevision {
+        if (raw.size !in 1..262144 || signature.size !in 1..512 ||
+            !GameCoreChannel.verify(raw, signature, key)) throw IOException("Invalid shader manifest signature")
+        val manifest = runCatching { json.decodeFromString<GameShaderPackManifest>(raw.decodeToString()) }
+            .getOrElse { throw IOException("Malformed shader manifest", it) }
+        if (manifest.version !in 1..4 || !GameShaderPackArchive.validId(manifest.id) ||
+            manifest.presets.isEmpty() || manifest.presets.size > (if (manifest.version == 4) 64 else 32))
+            throw IOException("Unsupported shader pack metadata")
+        return revisionOf(manifest, raw)
+    }
+
+    @Synchronized
+    fun installedManifest(packId: String): GameShaderPackManifest? =
+        if (GameShaderPackArchive.validId(packId)) validateInstalled(File(directory, packId), packId) else null
+
+    @Synchronized
+    fun installation(packId: String): GameShaderPackInstallation? {
+        if (!GameShaderPackArchive.validId(packId)) return null
+        val folder = File(directory, packId)
+        val manifest = validateInstalled(folder, packId) ?: return null
+        val raw = File(folder, "manifest.json")
+        return GameShaderPackInstallation(revisionOf(manifest, raw.readBytes()),
+            raw.lastModified(), folder.listFiles().orEmpty().filter { it.isFile }.sumOf { it.length() })
     }
 
     /** Small, lazily verified installed catalog; no HTTP traffic when opening a game. */

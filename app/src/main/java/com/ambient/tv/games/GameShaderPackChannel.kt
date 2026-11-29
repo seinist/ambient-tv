@@ -25,8 +25,28 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
     val available: Boolean get() = store.available &&
         BuildConfig.CORES_REPO.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))
 
-    /** The publisher updates one stable release; older formats remain available to older apps. */
+    data class ReleaseInfo(val version: Int, val bytes: Long, val revision: GameShaderPackRevision?)
+    private data class Candidate(val info: ReleaseInfo, val url: String, val maxBytes: Int)
+
+    /** Only release metadata and the bounded signed manifest are fetched. */
+    suspend fun checkLatest(): ReleaseInfo = withContext(Dispatchers.IO) { candidate().info }
+
+    /** Re-resolve on click, and verify that the archive matches the authenticated offer. */
     suspend fun installLatest(): GameShaderPackManifest = withContext(Dispatchers.IO) {
+        val candidate = candidate()
+        val installed = store.installation(PACK_ID)
+        if (installed != null && installed.content.version > candidate.info.version)
+            throw IOException("Shader package format downgrade refused")
+        val expected = candidate.info.revision
+        if (expected != null && installed?.content == expected) {
+            // No archive traffic for a byte-identical signed content revision.
+            return@withContext store.installedManifest(PACK_ID)
+                ?: throw IOException("Installed shader pack changed")
+        }
+        store.installChecked(ByteArrayInputStream(fetch(candidate.url, candidate.maxBytes)), expected)
+    }
+
+    private fun candidate(): Candidate {
         if (!available) throw IOException("Signed shader pack channel unavailable")
         val repo = BuildConfig.CORES_REPO
         val release = json.decodeFromString(Release.serializer(),
@@ -34,17 +54,37 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
                 .decodeToString())
         if (release.draft || release.prerelease || release.tag != RELEASE_TAG)
             throw IOException("No published shader packs")
-        // Prefer the richest supported signed archive, retaining V1 compatibility.
-        val name = listOf("shader-pack-v4.zip", "shader-pack-v3.zip", "shader-pack-v2.zip", "shader-pack.zip")
-            .firstOrNull { candidate -> release.assets.any { it.name == candidate } }
+        val names = listOf("shader-pack.zip", "shader-pack-v2.zip", "shader-pack-v3.zip", "shader-pack-v4.zip")
+        val name = names.lastOrNull { candidate -> release.assets.any { it.name == candidate } }
             ?: throw IOException("Signed shader pack archive missing")
-        val url = release.assets.singleOrNull { it.name == name }?.url
-            ?: throw IOException("Signed shader pack archive missing")
-        // Do not accept metadata-driven arbitrary URLs; GitHub may redirect to its asset CDN.
-        val officialPrefix = "https://github.com/" + repo + "/releases/download/" + release.tag + "/"
-        if (url != officialPrefix + name) throw IOException("Unexpected shader pack origin")
-        store.install(ByteArrayInputStream(fetch(url, if (name == "shader-pack-v4.zip")
-            GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES else GameShaderPackArchive.MAX_ARCHIVE_BYTES)))
+        val version = names.indexOf(name) + 1
+        val max = if (version == 4) GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES
+            else GameShaderPackArchive.MAX_ARCHIVE_BYTES
+        val prefix = "https://github.com/" + repo + "/releases/download/" + RELEASE_TAG + "/"
+        fun asset(name: String): Asset {
+            val result = release.assets.singleOrNull { it.name == name }
+                ?: throw IOException("Missing or duplicate shader release asset")
+            if (result.url != prefix + name) throw IOException("Unexpected shader pack origin")
+            return result
+        }
+        val archive = asset(name)
+        if (archive.size !in 1..max.toLong()) throw IOException("Invalid shader archive size")
+        val manifestName = "$name.manifest.json"
+        val signatureName = "$name.manifest.sig"
+        val hasMetadata = release.assets.any { it.name == manifestName || it.name == signatureName }
+        val revision = if (hasMetadata) {
+            store.remoteRevision(fetch(asset(manifestName).url, 262144),
+                fetch(asset(signatureName).url, 512)).also {
+                if (it.id != PACK_ID || it.version != version)
+                    throw IOException("Unexpected shader pack metadata")
+            }
+        } else {
+            // The original V1 release predates detached metadata. It remains
+            // installable explicitly, but cannot claim to be up to date.
+            if (version != 1) throw IOException("Signed shader update metadata missing")
+            null
+        }
+        return Candidate(ReleaseInfo(version, archive.size, revision), archive.url, max)
     }
 
     private fun fetch(url: String, maxBytes: Int): ByteArray {
@@ -68,11 +108,12 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
     }
 
     private companion object {
+        const val PACK_ID = "ambient-extras"
         const val RELEASE_TAG = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
     }
 
     @Serializable
-    private data class Asset(val name: String, @SerialName("browser_download_url") val url: String)
+    private data class Asset(val name: String, @SerialName("browser_download_url") val url: String, val size: Long)
     @Serializable
     private data class Release(
         @SerialName("tag_name") val tag: String,

@@ -325,6 +325,15 @@
     <string name="games_shader_packs_title">Shader-Pakete</string>
     <string name="games_shader_packs_hint">Zusätzliche Bildfilter zum Herunterladen</string>
     <string name="games_shader_packs_download">Shader-Paket herunterladen</string>
+    <string name="games_shader_packs_check">Nach Updates suchen</string>
+    <string name="games_shader_packs_update">Shader-Paket aktualisieren</string>
+    <string name="games_shader_packs_current">Shader-Paket ist aktuell</string>
+    <string name="games_shader_packs_update_available">Update verfügbar</string>
+    <string name="games_shader_packs_local_info">Installiert: V%1$d · %2$s · %3$d Shader · %4$s · %5$s</string>
+    <string name="games_shader_packs_remote_info">Verfügbar: V%1$d · %2$s · Download %3$s</string>
+    <string name="games_shader_packs_legacy">Für das ältere Paket fehlen signierte Update-Informationen. Die Version kann nicht verglichen werden.</string>
+    <string name="games_shader_packs_check_failed">Die Update-Prüfung ist fehlgeschlagen. Das installierte Paket bleibt unverändert.</string>
+    <string name="games_shader_packs_no_downgrade">Das verfügbare Paketformat ist älter als das installierte.</string>
     <string name="games_shader_packs_remove">Entfernen</string>
     <string name="games_shader_packs_confirm">Erneut drücken zum Entfernen</string>
     <string name="games_shader_packs_empty">Keine Shader-Pakete installiert</string>

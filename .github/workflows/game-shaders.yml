@@ -70,11 +70,14 @@ jobs:
           test "$(stat -c%s dist/shader-pack-v2.zip)" -le 524288
           # Verify the exact bytes to be published against the public key embedded in builds.
           test -f cores/signing-public.pem || { echo "::error::Trusted public key missing"; exit 1; }
+          metadata=()
           for archive in dist/shader-pack.zip dist/shader-pack-v2.zip dist/shader-pack-v3.zip dist/shader-pack-v4.zip; do
-            unzip -p "$archive" manifest.json > "$RUNNER_TEMP/shader-manifest.json"
-            unzip -p "$archive" manifest.sig > "$RUNNER_TEMP/shader-manifest.sig"
+            # Publish the exact signed manifest separately for inexpensive update checks.
+            unzip -p "$archive" manifest.json > "$archive.manifest.json"
+            unzip -p "$archive" manifest.sig > "$archive.manifest.sig"
             openssl dgst -sha256 -verify cores/signing-public.pem \
-              -signature "$RUNNER_TEMP/shader-manifest.sig" "$RUNNER_TEMP/shader-manifest.json"
+              -signature "$archive.manifest.sig" "$archive.manifest.json"
+            metadata+=("$archive.manifest.json" "$archive.manifest.sig")
           done
           # Build and verify every archive before touching the one public release.
           build_sha="$(git rev-parse HEAD)"
@@ -85,9 +88,11 @@ jobs:
             jq -e '(.isDraft == false) and (.isPrerelease == false)' "$RUNNER_TEMP/shader-release.json" >/dev/null
             # Keep stable filenames for older builds. All bytes have already been signed and verified.
             gh release upload "$RELEASE_TAG" "${archives[@]}" --clobber
+            # Metadata follows archives; a client rejects mismatched generations.
+            gh release upload "$RELEASE_TAG" "${metadata[@]}" --clobber
             gh release edit "$RELEASE_TAG" --latest=false --title "$title" --notes "$notes"
           else
             # Bootstrap only the fixed tag; never create a release for each build.
-            gh release create "$RELEASE_TAG" "${archives[@]}" --target "$build_sha" --latest=false \
+            gh release create "$RELEASE_TAG" "${archives[@]}" "${metadata[@]}" --target "$build_sha" --latest=false \
               --title "$title" --notes "$notes"
           fi

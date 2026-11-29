@@ -291,7 +291,7 @@ internal fun GamesBios(onOpenFiles: () -> Unit, selectedSystemId: String? = null
     }
 }
 
-/** Signed shader packs are only ever downloaded by an explicit click; nothing at game launch. */
+/** Only metadata is checked on opening settings; archive downloads require a click. */
 @Composable
 internal fun GamesShaderPacks() {
     val entry = gamesEntryPoint()
@@ -299,46 +299,90 @@ internal fun GamesShaderPacks() {
     val channel = entry.shaderChannel()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
     var revision by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
-    var pendingRemoval by remember { mutableStateOf<String?>(null) }
-    var installed by remember { mutableStateOf<Map<String, List<com.ambient.tv.games.InstalledGameShaderPreset>>?>(null) }
+    var pendingRemoval by remember { mutableStateOf(false) }
+    var installed by remember { mutableStateOf<com.ambient.tv.games.GameShaderPackInstallation?>(null) }
+    var remote by remember { mutableStateOf<com.ambient.tv.games.GameShaderPackChannel.ReleaseInfo?>(null) }
+    var checkFailed by remember { mutableStateOf(false) }
+    val packId = "ambient-extras"
     LaunchedEffect(revision) {
+        loading = true
+        remote = null
+        checkFailed = false
         try {
-            installed = withContext(Dispatchers.IO) { packs.installed().groupBy { it.selection.substringBefore('/') } }
+            installed = withContext(Dispatchers.IO) { packs.installation(packId) }
+            if (channel.available) remote = channel.checkLatest()
         } catch (cancelled: CancellationException) { throw cancelled }
-        catch (error: Exception) { status = gameOperationError(context, error, R.string.games_shader_packs_failed) }
+        catch (_: Exception) { checkFailed = true }
+        finally { loading = false }
     }
-    pendingRemoval?.let { id ->
-        GamesRemoveDialog(
-            title = stringResource(R.string.games_remove_confirm, installed?.get(id)?.firstOrNull()?.packTitle ?: id),
-            onDismiss = { pendingRemoval = null },
-            onConfirm = {
-                pendingRemoval = null
-                loading = true
-                scope.launch {
-                    try {
-                        if (withContext(Dispatchers.IO) { packs.remove(id) }) revision++
-                        else status = context.getString(R.string.game_error_library)
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) { status = gameOperationError(context, error, R.string.game_error_library) }
-                    finally { loading = false }
+    val local = installed
+    val offer = remote
+    val current = local != null && offer?.revision == local.content
+    val canInstall = offer != null && !current &&
+        (local == null || offer.version >= local.content.version)
+    if (pendingRemoval) GamesRemoveDialog(
+        title = stringResource(R.string.games_remove_confirm, local?.content?.title ?: packId),
+        onDismiss = { pendingRemoval = false },
+        onConfirm = {
+            pendingRemoval = false
+            loading = true
+            status = null
+            scope.launch {
+                try {
+                    if (withContext(Dispatchers.IO) { packs.remove(packId) }) {
+                        installed = null
+                        revision++
+                    } else {
+                        status = context.getString(R.string.game_error_library)
+                        loading = false
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (error: Exception) {
+                    status = gameOperationError(context, error, R.string.game_error_library)
+                    loading = false
                 }
-            },
-        )
-    }
+            }
+        },
+    )
     SettingsGroup(
         title = stringResource(R.string.games_shader_packs_title),
         subtitle = stringResource(R.string.games_shader_packs_hint),
         collapsible = true,
     ) {
         if (!channel.available) SettingsHint(stringResource(R.string.games_shader_packs_unavailable))
+        if (local != null) {
+            SettingsHint(local.content.title)
+            SettingsHint(stringResource(R.string.games_shader_packs_local_info,
+                local.content.version, local.content.digest.take(12), local.content.presetCount,
+                android.text.format.Formatter.formatFileSize(context, local.bytes),
+                java.text.DateFormat.getDateInstance().format(java.util.Date(local.installedAt))))
+        } else if (!loading) SettingsHint(stringResource(R.string.games_shader_packs_empty))
+        if (offer != null) {
+            SettingsHint(stringResource(R.string.games_shader_packs_remote_info, offer.version,
+                offer.revision?.digest?.take(12) ?: "–",
+                android.text.format.Formatter.formatFileSize(context, offer.bytes)))
+            if (current) SettingsHint(stringResource(R.string.games_shader_packs_current))
+            else if (offer.revision == null) SettingsHint(stringResource(R.string.games_shader_packs_legacy))
+            else if (local != null && canInstall) SettingsHint(stringResource(R.string.games_shader_packs_update_available))
+            else if (local != null) SettingsHint(stringResource(R.string.games_shader_packs_no_downgrade))
+        }
+        if (checkFailed) SettingsHint(stringResource(R.string.games_shader_packs_check_failed))
         SettingsActionRow {
             TvActionButton(
-                text = stringResource(R.string.games_shader_packs_download),
+                text = stringResource(R.string.games_shader_packs_check),
                 loading = loading,
                 enabled = !loading && channel.available,
+                onClick = { loading = true; status = null; revision++ },
+            )
+        }
+        if (!current) SettingsActionRow {
+            TvActionButton(
+                text = stringResource(if (local == null) R.string.games_shader_packs_download
+                    else R.string.games_shader_packs_update),
+                enabled = !loading && canInstall,
                 onClick = {
                     loading = true
                     status = null
@@ -348,22 +392,21 @@ internal fun GamesShaderPacks() {
                             status = context.getString(R.string.games_shader_packs_installed, pack.title)
                             revision++
                         } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (error: Exception) { status = gameOperationError(context, error, R.string.games_shader_packs_failed) }
-                        finally { loading = false }
+                        catch (error: Exception) {
+                            status = gameOperationError(context, error, R.string.games_shader_packs_failed)
+                            loading = false
+                        }
                     }
                 },
             )
         }
-        installed?.forEach { (id, entries) ->
-            SettingsNavigationRow(
-                title = entries.firstOrNull()?.packTitle ?: id,
-                summary = stringResource(R.string.games_storage_shaders_status, 1, entries.size),
+        if (local != null) SettingsActionRow {
+            TvActionButton(
+                text = stringResource(R.string.games_shader_packs_remove),
                 enabled = !loading,
-                onClick = { pendingRemoval = id },
+                onClick = { pendingRemoval = true },
             )
         }
-        if (installed == null) SettingsHint(stringResource(R.string.player_loading))
-        else if (installed?.isEmpty() == true) SettingsHint(stringResource(R.string.games_shader_packs_empty))
         status?.let { SettingsHint(it) }
     }
 }

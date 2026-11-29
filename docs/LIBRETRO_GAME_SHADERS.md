@@ -155,6 +155,13 @@ contains no pack textures, no GLSL release archive and no new native runtime.
   the signed assets V1–V4. The release title date and build commit in the notes
   identify the current content. The app looks up the fixed tag directly; local
   installation remains explicit and atomically replaces the same pack ID.
+  Each ZIP has separately published copies of its signed manifest and signature.
+  Settings checks these on opening and on demand, compares the authenticated
+  manifest SHA-256 with the fully verified installed content, and downloads
+  the archive only on explicit installation/update. A changed offer during
+  upload cannot replace installed content unless the archive matches the
+  authenticated manifest. The original V1-only release remains installable
+  without update metadata until the first new publication.
   Each archive contains manifest.json, manifest.sig (ECDSA P-256) and hashed
   shaders/*.frag. Pack content, license and source provenance are reviewed first.
 - Only single-pass GLSL ES 100 fragments are accepted. Imports, arbitrary

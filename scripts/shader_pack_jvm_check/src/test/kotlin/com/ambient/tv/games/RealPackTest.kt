@@ -9,6 +9,40 @@ import java.io.IOException
 import java.nio.file.Files
 
 class RealPackTest {
+    @Test fun signedRevisionChecksAndCheckedInstallPreserveExistingContent() {
+        val fixtures = File(checkNotNull(System.getenv("SHADER_PACK_FIXTURES")))
+        BuildConfig.CORES_PUBLIC_KEY = File(fixtures, "public.pem").readLines()
+            .filterNot { it.startsWith("-----") }.joinToString("")
+        val root = Files.createTempDirectory("shader-update").toFile()
+        try {
+            val store = GameShaderPackStore(Context(root))
+            fun verified(version: Int) = File(fixtures, "v$version.zip").inputStream().use {
+                GameShaderPackArchive.verify(it, BuildConfig.CORES_PUBLIC_KEY)
+            }
+            val old = verified(1)
+            val fresh = verified(4)
+            val oldRevision = store.remoteRevision(old.manifestBytes, old.signature)
+            val freshRevision = store.remoteRevision(fresh.manifestBytes, fresh.signature)
+            assertNotEquals(oldRevision.digest, freshRevision.digest)
+            assertThrows(IOException::class.java) {
+                store.remoteRevision(fresh.manifestBytes, old.signature)
+            }
+            File(fixtures, "v1.zip").inputStream().use { store.installChecked(it, oldRevision) }
+            val installed = checkNotNull(store.installation("ambient-extras"))
+            assertEquals(oldRevision, installed.content)
+            assertTrue(installed.bytes > 0 && installed.installedAt > 0)
+            assertThrows(IOException::class.java) {
+                File(fixtures, "v1.zip").inputStream().use { store.installChecked(it, freshRevision) }
+            }
+            assertEquals(installed, store.installation("ambient-extras"))
+            File(fixtures, "v4.zip").inputStream().use { store.installChecked(it, freshRevision) }
+            assertEquals(freshRevision, store.installation("ambient-extras")!!.content)
+            val revision = store.revision.value
+            File(fixtures, "v4.zip").inputStream().use { store.installChecked(it, freshRevision) }
+            assertEquals(revision, store.revision.value)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun productionVerifierAcceptsEveryGeneratedArchiveAndResolvesRealNativeAndGlesChains() {
         val fixtures = File(checkNotNull(System.getenv("SHADER_PACK_FIXTURES")))
         val key = File(fixtures, "public.pem").readLines().filterNot { it.startsWith("-----") }.joinToString("")
