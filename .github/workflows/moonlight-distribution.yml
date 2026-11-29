@@ -6,6 +6,21 @@ on:
     paths:
       - '.github/workflows/moonlight-distribution.yml'
       - 'scripts/package_moonlight_sources.py'
+      - 'scripts/generate_update_manifest.py'
+      - 'scripts/tests/test_generate_update_manifest.py'
+      - 'scripts/tests/test_moonlight_sources.py'
+      - 'build.sh'
+      - 'app/build.gradle.kts'
+      - 'settings.gradle.kts'
+      - 'gradle/**'
+      - 'moonlight_wrapper/**'
+      - 'app/src/moonlight/**'
+      - 'app/src/main/java/com/ambient/tv/moonlight/**'
+      - 'app/src/main/java/com/ambient/tv/ui/moonlight/**'
+      - 'scripts/fetch_moonlight_sources.sh'
+      - 'scripts/build_moonlight_opus.sh'
+      - 'scripts/moonlight/**'
+      - 'scripts/patches/moonlight/**'
   workflow_dispatch:
 
 permissions:
@@ -65,7 +80,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
 
       - name: Test release packaging policy
-        run: python3 -m unittest discover -s scripts/tests -p 'test_moonlight_sources.py'
+        run: |
+          python3 -m unittest discover -s scripts/tests -p 'test_moonlight_sources.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_generate_update_manifest.py'
 
       - name: Run full release path with disposable signing key
         env:
