@@ -97,6 +97,7 @@ data class MpvAccelerationPlan(
     val forceCopyBack: Boolean = false,
     val preserveDynamicMetadata: Boolean = false,
 ) {
+    val residentDynamicHdr get() = residentDovi || residentHdr10Plus
     val vulkan get() = output == "vulkan"
     val gpu get() = output == "gpu" || vulkan
     val vo get() = when (output) { "vulkan" -> "gpu-next"; "gpu" -> "gpu"; else -> "mediacodec_embed" }
@@ -106,6 +107,7 @@ data class MpvAccelerationPlan(
         preserveDynamicMetadata && decoder == "vulkan" -> if (forceCopyBack) "vulkan-copy" else "vulkan"
         gpu && forceCopyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" -> "vulkan,mediacodec-copy"
+        vulkan && residentDynamicHdr -> "mediacodec"
         vulkan && (svpResident || residentInterop) -> MPV_ZERO_COPY_HWDEC
         // Unpatched gpu-next/Vulkan needs CPU-accessible MediaCodec frames.
         vulkan -> "mediacodec-copy"
@@ -122,6 +124,7 @@ data class MpvAccelerationPlan(
     fun hwdecForProcessing(copyBack: Boolean, deinterlace: Boolean, cpuFrames: Boolean = copyBack): String = when {
         decoder == "software" -> "no"
         forceCopyBack -> hwdec
+        residentDynamicHdr && (cpuFrames || deinterlace) -> "vulkan-copy"
         (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && !residentPlanes && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> if (preserveDynamicMetadata) "vulkan-copy" else "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
