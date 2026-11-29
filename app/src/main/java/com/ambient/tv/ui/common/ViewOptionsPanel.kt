@@ -38,7 +38,7 @@ import com.ambient.tv.ui.theme.appControlSurface
 
 enum class ViewPreview { POSTER, LANDSCAPE, LIST, INFO_LIST, WALL, CINEMATIC, GRID, ROWS, POSTER_LIST, POSTER_INFO_LIST, POSTER_WALL, POSTER_CINEMATIC }
 data class PanelOption(val key: String, val title: String)
-data class ViewOption(val key: String, val title: String, val preview: ViewPreview)
+data class ViewOption(val key: String, val title: String, val preview: ViewPreview, val gameArtworkRatio: Float? = null)
 data class PanelOptionGroup(val id: String, val title: String, val options: List<PanelOption>, val selectedKey: String)
 
 /** Landscape artwork is twice as wide as poster artwork, so the shared density preference maps
@@ -259,7 +259,7 @@ fun ViewPreviewChoice(option: ViewOption, selected: Boolean, onClick: () -> Unit
             .activateOnTvKey(onClick = onClick).semantics { this.selected = selected; role = Role.RadioButton }) {
         Column(Modifier.fillMaxWidth().appControlSurface(focused, selected, shape = shape).padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            ViewLayoutPreview(option.preview, Modifier.fillMaxWidth().height(64.dp))
+            ViewLayoutPreview(option.preview, Modifier.fillMaxWidth().height(64.dp), option.gameArtworkRatio)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(option.title, style = MaterialTheme.typography.bodyMedium, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -271,13 +271,40 @@ fun ViewPreviewChoice(option: ViewOption, selected: Boolean, onClick: () -> Unit
 
 /** Schematic vectors: no image requests, decoder instances or looping preview animations. */
 @Composable
-fun ViewLayoutPreview(mode: ViewPreview, modifier: Modifier = Modifier) {
+fun ViewLayoutPreview(mode: ViewPreview, modifier: Modifier = Modifier, gameArtworkRatio: Float? = null) {
     val ink = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     Canvas(modifier) {
         fun block(x: Float, y: Float, w: Float, h: Float, highlight: Boolean = false) {
             drawRoundRect(if (highlight) accent.copy(alpha = .65f) else ink.copy(alpha = .22f),
                 Offset(x * size.width, y * size.height), Size(w * size.width, h * size.height), CornerRadius(3.dp.toPx()))
+        }
+        if (gameArtworkRatio != null && gameArtworkRatio > 0f && size.width > 0f && size.height > 0f) {
+            fun art(x: Float, y: Float, w: Float, h: Float, highlight: Boolean = false) {
+                val width = minOf(w * size.width, h * size.height * gameArtworkRatio)
+                val height = width / gameArtworkRatio
+                block(x + (w - width / size.width) / 2f, y + (h - height / size.height) / 2f,
+                    width / size.width, height / size.height, highlight)
+            }
+            when (mode) {
+                ViewPreview.LIST, ViewPreview.INFO_LIST, ViewPreview.POSTER_LIST, ViewPreview.POSTER_INFO_LIST -> repeat(3) { i ->
+                    val y = .04f + i * .32f
+                    art(.02f, y, .30f, .27f, i == 0)
+                    block(.36f, y + .02f, .60f, .05f)
+                    block(.36f, y + .13f, .40f, .04f)
+                }
+                ViewPreview.CINEMATIC, ViewPreview.POSTER_CINEMATIC -> {
+                    block(.02f, .02f, .96f, .44f, true)
+                    repeat(4) { art(.02f + it * .25f, .52f, .22f, .46f) }
+                }
+                else -> {
+                    val count = if (gameArtworkRatio > 1.2f) 3 else 4
+                    repeat(2) { row -> repeat(count) { col ->
+                        art(.02f + col * .98f / count, .04f + row * .49f, .90f / count, .40f, row == 0 && col == 0)
+                    } }
+                }
+            }
+            return@Canvas
         }
         when (mode) {
             ViewPreview.LIST, ViewPreview.INFO_LIST -> repeat(3) { i ->

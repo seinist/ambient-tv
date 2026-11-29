@@ -458,7 +458,7 @@ class GameLibraryRepository @Inject constructor(
 
     fun viewStyle(): String = prefs.getString("game_library_view_style", "grid").orEmpty()
     fun setViewStyle(style: String) {
-        require(style in setOf("grid", "list", "rows"))
+        require(style in setOf("grid", "landscape", "list", "landscape_list", "cover_info", "landscape_info", "cover_wall", "landscape_wall", "cover_cinematic", "landscape_cinematic", "rows", "landscape_rows"))
         prefs.edit().putString("game_library_view_style", style).apply()
         changed(catalog = false)
     }

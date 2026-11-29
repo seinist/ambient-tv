@@ -37,6 +37,7 @@ fun GameCoverArtwork(
     focused: Boolean = false,
     /** Browse cards supply their indexed ID. A detail's standalone artwork needs no queue demand. */
     fileId: String? = null,
+    contentScale: ContentScale = ContentScale.Fit,
 ) {
     val priority = LocalGameArtworkPriority.current
     val owner = remember(fileId) { Any() }
@@ -60,7 +61,7 @@ fun GameCoverArtwork(
         model = cover,
         title = title,
         modifier = artworkModifier,
-        contentScale = ContentScale.Fit,
+        contentScale = contentScale,
         staggerUncached = true,
         prioritizeUncached = focused,
         loadUncached = fileId == null || visible,

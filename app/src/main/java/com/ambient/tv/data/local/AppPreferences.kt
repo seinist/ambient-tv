@@ -247,7 +247,7 @@ class AppPreferences @Inject constructor(
         )
         set(settings) {
             prefs.edit {
-                settings["view"]?.takeIf { it in setOf("grid", "list", "rows") }?.let { putString("game_library_view_style", it) }
+                settings["view"]?.takeIf { it in setOf("grid", "landscape", "list", "landscape_list", "cover_info", "landscape_info", "cover_wall", "landscape_wall", "cover_cinematic", "landscape_cinematic", "rows", "landscape_rows") }?.let { putString("game_library_view_style", it) }
                 settings["title"]?.takeIf { it in setOf("auto", "internal", "filename") }?.let { putString("game_library_title_style", it) }
                 settings["grid"]?.toIntOrNull()?.let { putInt("game_library_grid_columns", it.coerceIn(4, 12)) }
                 settings["list"]?.toIntOrNull()?.let { putInt("game_library_list_rows", it.coerceIn(4, 10)) }

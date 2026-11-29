@@ -82,7 +82,7 @@ fun RommLibraryScreen(
     )
     val initialGame = games.firstOrNull { it.fileId == focusedId } ?: games.firstOrNull()
     if (initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
-        initialGame.fileId, row = rommRowKey(initialGame).takeIf { library.view == "rows" },
+        initialGame.fileId, row = if (com.ambient.tv.ui.games.gameCinematicView(library.view)) "cinematic" else rommRowKey(initialGame).takeIf { com.ambient.tv.ui.games.gameRowsView(library.view) },
     )
     val sections = remember(state.platforms) { listOf("all", "favorites", "recent") + state.platforms.map { it.section } }
     val platformsBySection = remember(state.platforms) { state.platforms.associateBy { it.section } }
