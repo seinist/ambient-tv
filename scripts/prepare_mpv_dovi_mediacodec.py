@@ -131,6 +131,18 @@ patch_field_source(lavc / "h264_parser.c", [
                  get_bits_left(&nal.gb) < 0))
                 s->field_order = AV_FIELD_UNKNOWN;
             if (sps->timing_info_present_flag) {'''),
+    ('            ff_h264_decode_seq_parameter_set(&nal.gb, avctx, &p->ps, 0);',
+     '''            ret = ff_h264_decode_seq_parameter_set(&nal.gb, avctx, &p->ps, 0);
+            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ret < 0)
+                goto fail;'''),
+    ('            ff_h264_decode_picture_parameter_set(&nal.gb, avctx, &p->ps,\n                                                 nal.size_bits);',
+     '''            ret = ff_h264_decode_picture_parameter_set(&nal.gb, avctx, &p->ps, nal.size_bits);
+            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ret < 0)
+                goto fail;'''),
+    ('            ff_h264_sei_decode(&p->sei, &nal.gb, &p->ps, avctx);',
+     '''            ret = ff_h264_sei_decode(&p->sei, &nal.gb, &p->ps, avctx);
+            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ret < 0)
+                goto fail;'''),
     ('    parse_nal_units(s, avctx, buf, buf_size);',
      '''    int ambient_parse_result = parse_nal_units(s, avctx, buf, buf_size);
     if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ambient_parse_result < 0)
@@ -172,6 +184,22 @@ patch_field_source(lavc / "hevc/parser.c", [
         }
     }
     return 1; /* no need to evaluate the rest */'''),
+    ('            ff_hevc_decode_nal_vps(gb, avctx, ps);',
+     '''            ret = ff_hevc_decode_nal_vps(gb, avctx, ps);
+            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ret < 0)
+                return ret;'''),
+    ('            ff_hevc_decode_nal_sps(gb, avctx, ps, nal->nuh_layer_id, 1);',
+     '''            ret = ff_hevc_decode_nal_sps(gb, avctx, ps, nal->nuh_layer_id, 1);
+            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ret < 0)
+                return ret;'''),
+    ('            ff_hevc_decode_nal_pps(gb, avctx, ps);',
+     '''            ret = ff_hevc_decode_nal_pps(gb, avctx, ps);
+            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ret < 0)
+                return ret;'''),
+    ('            ff_hevc_decode_nal_sei(gb, avctx, sei, ps, nal->type);',
+     '''            ret = ff_hevc_decode_nal_sei(gb, avctx, sei, ps, nal->type);
+            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ret < 0)
+                return ret;'''),
     ('    if (!is_dummy_buf)\n        parse_nal_units(s, buf, buf_size, avctx);',
      '''    if (!is_dummy_buf) {
         int ambient_parse_result = parse_nal_units(s, buf, buf_size, avctx);

@@ -531,12 +531,12 @@ static void test_endpoint_rpu(void)
     assert(side);
     *(AVDOVIDecoderConfigurationRecord *)side->data=(AVDOVIDecoderConfigurationRecord){
         .dv_profile=8,.dv_bl_signal_compatibility_id=1,.rpu_present_flag=1,.bl_present_flag=1};
-    for(unsigned mode=0;mode<3;mode++){
+    for(unsigned mode=0;mode<4;mode++){
         AVDOVIMetadata *m=fixture_metadata(3500);
         AVDOVIRpuDataHeader *h=av_dovi_get_header(m);
         h->vdr_rpu_normalized_idc=1;
-        h->coef_data_type=mode==1?RPU_COEFF_FLOAT:RPU_COEFF_FIXED;
-        h->coef_log2_denom=mode==1?32:13;
+        h->coef_data_type=(mode==1||mode==3)?RPU_COEFF_FLOAT:RPU_COEFF_FIXED;
+        h->coef_log2_denom=h->coef_data_type==RPU_COEFF_FLOAT?32:13;
         const int64_t unit=INT64_C(1)<<h->coef_log2_denom;
         AVDOVIDataMapping *map=av_dovi_get_mapping(m);
         for(unsigned i=0;i<3;i++){
@@ -545,10 +545,10 @@ static void test_endpoint_rpu(void)
             curve->pivots[1]=512;curve->pivots[2]=1023;
             curve->mapping_idc[1]=AV_DOVI_MAPPING_POLYNOMIAL;
             curve->poly_order[1]=1;
-            curve->poly_coef[0][0]=unit/8;
+            curve->poly_coef[0][0]=mode==3?unit*7/8:unit/8;
             curve->poly_coef[0][1]=0;
-            curve->poly_coef[1][0]=unit/4;
-            curve->poly_coef[1][1]=mode==2?unit:unit/2;
+            curve->poly_coef[1][0]=mode==3?-unit/2:unit/4;
+            curve->poly_coef[1][1]=mode==3?-unit/4:mode==2?unit:unit/2;
         }
         DOVIContext enc={0};enc.cfg.dv_profile=8;
         uint8_t *escaped=NULL;int n=0;
@@ -570,13 +570,15 @@ static void test_endpoint_rpu(void)
             assert(ambient_mc_dovi_receive(&bridge,ctx,&mock,f,false)==0);
             AVFrameSideData *sd=av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA);assert(sd);
             const AVDOVIDataMapping *decoded=av_dovi_get_mapping((const AVDOVIMetadata*)sd->data);
-            const int64_t y[3]={unit/8,unit*3/8,unit*7/8};
+            const int64_t y[3]={mode==3?unit*7/8:unit/8,unit*3/8,mode==3?unit/8:unit*7/8};
             for(unsigned i=0;i<3;i++)for(unsigned j=0;j<2;j++){
                 const AVDOVIReshapingCurve *curve=&decoded->curves[i];
                 assert(curve->poly_order[j]==1 && curve->num_pivots==3);
-                for(unsigned k=j;k<=j+1;k++){
-                    double value=curve->poly_coef[j][0]+curve->poly_coef[j][1]*(curve->pivots[k]/1023.0);
-                    double diff=value-y[k];assert(diff>=-2.0 && diff<=2.0);
+                const unsigned left=curve->pivots[j],right=curve->pivots[j+1];
+                for(unsigned code=left;code<=right;code++){
+                    long double value=curve->poly_coef[j][0]+(long double)curve->poly_coef[j][1]*code/1023;
+                    long double reference=((long double)y[j]*(right-code)+(long double)y[j+1]*(code-left))/(right-left);
+                    long double diff=value-reference;assert(diff>=-2.0L && diff<=2.0L);
                 }
             }
             av_frame_free(&f);

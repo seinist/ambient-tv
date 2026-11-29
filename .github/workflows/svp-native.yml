@@ -240,7 +240,7 @@ jobs:
             cd "$tmp/ffmpeg"
             ./configure --disable-all --disable-autodetect --disable-x86asm --disable-programs --disable-doc \
               --disable-network --enable-avcodec --enable-avutil --enable-static --disable-shared \
-              --enable-decoder=hevc,av1 --enable-bsf=dovi_rpu > "$tmp/configure.log" 2>&1 || { cat "$tmp/configure.log"; exit 1; }
+              --enable-decoder=hevc,av1 --enable-parser=h264,hevc --enable-bsf=dovi_rpu > "$tmp/configure.log" 2>&1 || { cat "$tmp/configure.log"; exit 1; }
             make -j"$(nproc)" libavcodec/libavcodec.a libavutil/libavutil.a > "$tmp/build.log" 2>&1 || { tail -n 150 "$tmp/build.log"; exit 1; }
           )
           grep -q '^#define CONFIG_DOVI_RPUENC 1$' "$tmp/ffmpeg/config.h"

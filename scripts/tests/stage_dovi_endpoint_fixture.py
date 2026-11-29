@@ -16,9 +16,9 @@ new = """                    if (curve->poly_order[i] == 1) {
                          * c1 for the final delta (last piece only). */
                         put_bits(pb, 1, ambient_test_endpoint_mode);
                         if (ambient_test_endpoint_mode) {
-                            put_ue_coef(pb, hdr, curve->poly_coef[i][0]);
+                            ambient_test_put_endpoint(pb, hdr, curve->poly_coef[i][0]);
                             if (i == curve->num_pivots - 2)
-                                put_ue_coef(pb, hdr, curve->poly_coef[i][1]);
+                                ambient_test_put_endpoint(pb, hdr, curve->poly_coef[i][1]);
                             break;
                         }
                     }"""
@@ -35,4 +35,22 @@ void ambient_test_set_endpoint_mode(int enabled)
 }
 
 """ + anchor, 1)
+# Insert after the ordinary unsigned writer so signed IEEE float deltas
+# can be authored without changing any production encoder syntax.
+helper_anchor = "static inline void put_se_coef("
+if s.count(helper_anchor) != 1:
+    raise SystemExit("Pinned endpoint fixture coefficient anchor mismatch")
+s = s.replace(helper_anchor, """static void ambient_test_put_endpoint(PutBitContext *pb,
+                                      const AVDOVIRpuDataHeader *hdr, int64_t coef)
+{
+    if (hdr->coef_data_type == RPU_COEFF_FLOAT) {
+        union { uint32_t bits; float value; } f;
+        f.value = coef / (float)(INT64_C(1) << hdr->coef_log2_denom);
+        put_bits63(pb, 32, f.bits);
+    } else {
+        put_ue_coef(pb, hdr, coef);
+    }
+}
+
+""" + helper_anchor, 1)
 p.write_text(s.replace(old, new, 1))

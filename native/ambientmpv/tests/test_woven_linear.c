@@ -56,7 +56,8 @@ int main(int argc,char **argv)
     assert(sum==0.75 && endpoint==3221225472ULL);
     assert(!ambient_dovi_linear_float_endpoint(&sum,NAN,32,&endpoint));
     assert(!ambient_dovi_linear_float_endpoint(&sum,INFINITY,32,&endpoint));
-    assert(!ambient_dovi_linear_float_endpoint(&sum,-0.1f,32,&endpoint));
+    assert(ambient_dovi_linear_float_endpoint(&sum,-0.25f,32,&endpoint) && endpoint==2147483648ULL);
+    assert(!ambient_dovi_linear_float_endpoint(&sum,-0.75f,32,&endpoint));
     assert(!ambient_dovi_linear_float_endpoint(&sum,0.1f,33,&endpoint));
     sum=0;
     assert(ambient_dovi_linear_float_endpoint(&sum,0x1.fffffep-1f,32,&endpoint));
@@ -70,7 +71,21 @@ int main(int argc,char **argv)
     assert(ambient_dovi_linear_coeff(0,65535,65535,0,UINT32_MAX,32,c));
     assert(c[1]==UINT32_MAX);
     assert(!ambient_dovi_linear_coeff(128,128,1023,0,10,13,c));
-    assert(!ambient_dovi_linear_coeff(0,1023,1023,9,8,13,c));
+    assert(ambient_dovi_linear_coeff(0,1023,1023,9,8,13,c));
+    assert(c[0]==9 && c[1]==-1);
+    // Compare each integer codeword to independent rational interpolation.
+    for(unsigned depth=13;depth<=32;depth+=19){
+        uint64_t unit=UINT64_C(1)<<depth;
+        for(unsigned direction=0;direction<2;direction++){
+            uint64_t a=direction?unit*7/8:unit/8,b=direction?unit/8:unit*7/8;
+            assert(ambient_dovi_linear_coeff(128,896,1023,a,b,depth,c));
+            for(unsigned x=128;x<=896;x++){
+                long double expected=((long double)a*(896-x)+(long double)b*(x-128))/768;
+                long double got=c[0]+(long double)c[1]*x/1023;
+                assert(got-expected>=-2 && got-expected<=2);
+            }
+        }
+    }
     assert(!ambient_dovi_linear_coeff(0,1023,1023,0,8192,13,c));
 
     // Optional real MPEG-2 elementary stream: check each access unit

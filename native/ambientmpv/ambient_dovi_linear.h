@@ -14,7 +14,7 @@ static inline bool ambient_dovi_linear_float_endpoint(double *sum, float delta,
 {
     if (!sum || !out || denom < 13 || denom > 32 ||
         !(*sum >= 0.0 && *sum < 1.0) ||
-        !(delta >= 0.0f && delta < 1.0f))
+        !(delta > -1.0f && delta < 1.0f))
         return false;
     double next = *sum + (double)delta;
     if (!(next >= 0.0 && next < 1.0))
@@ -28,16 +28,18 @@ static inline bool ambient_dovi_linear_float_endpoint(double *sum, float delta,
 static inline bool ambient_dovi_linear_coeff(uint32_t p0,uint32_t p1,
     uint32_t max_code,uint64_t y0,uint64_t y1,unsigned denom,int64_t out[3])
 {
-    if(denom>32 || denom<13 || !max_code || max_code>65535 ||
-        p0>=p1 || p1>max_code || y0>y1 ||
-        y1>=(UINT64_C(1)<<denom))return false;
+    if(!out || denom>32 || denom<13 || !max_code || max_code>65535 ||
+        p0>=p1 || p1>max_code ||
+        y0>=(UINT64_C(1)<<denom) || y1>=(UINT64_C(1)<<denom))return false;
     // x is normalized to max_code, exactly as the libplacebo pivots.
-    // Products are bounded by 2^48. Round to nearest fixed coefficient.
+    // Round magnitudes before restoring the sign; bounds avoid overflow.
     uint64_t delta=p1-p0;
-    uint64_t slope=((y1-y0)*max_code+delta/2)/delta;
-    uint64_t intercept_term=(slope*p0+max_code/2)/max_code;
-    out[0]=(int64_t)y0-(int64_t)intercept_term;
-    out[1]=(int64_t)slope;out[2]=0;
+    bool decreasing=y1<y0;
+    uint64_t rise=decreasing?y0-y1:y1-y0;
+    uint64_t slope=(rise*max_code+delta/2)/delta;
+    uint64_t term=(slope*p0+max_code/2)/max_code;
+    out[0]=(int64_t)y0+(decreasing?(int64_t)term:-(int64_t)term);
+    out[1]=decreasing?-(int64_t)slope:(int64_t)slope;out[2]=0;
     return true;
 }
 #endif
