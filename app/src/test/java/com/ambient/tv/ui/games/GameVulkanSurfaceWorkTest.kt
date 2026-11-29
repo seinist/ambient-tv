@@ -29,6 +29,16 @@ class GameVulkanSurfaceWorkTest {
         assertTrue(work.needsAttachment(11))
     }
 
+    @Test fun reenabledDiagnosticRequiresNewAttachmentEvenWhenDetachWasNotExecuted() {
+        val work = GameVulkanSurfaceWork<String>()
+        work.attached(10, 1)
+        assertFalse(work.needsAttachment(10, 1))
+        assertTrue(work.needsAttachment(10, 3))
+        work.attached(10, 3)
+        assertFalse(work.needsAttachment(10, 3))
+        assertTrue(work.needsAttachment(11, 3))
+    }
+
     @Test fun stalePresentingBitsNeverAuthorizeUnacknowledgedOrRejectedGenerations() {
         val evidence = GameVulkanPresentationEvidence()
         var key: GameVulkanPresentationEvidence.Key? = GameVulkanPresentationEvidence.Key(1, 1, 1)

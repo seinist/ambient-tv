@@ -39,6 +39,8 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var generation = 0L
     // Surface callbacks, unlike settings updates, invalidate actual native window ownership.
     @Volatile private var surfaceRevision = 0L
+    // A re-enabled diagnostic must attach even if a previous detach never ran.
+    @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     @Volatile private var disposed = false
@@ -51,11 +53,16 @@ internal class GameVulkanSurfaceHost(
     private val presentationEvidence = GameVulkanPresentationEvidence()
 
     private fun evidenceKey(): GameVulkanPresentationEvidence.Key? =
-        if (disposed || !nativeSdrDiagnostic || activeSurface?.isValid != true) null
+        if (disposed || !nativeSdrDiagnostic || activeSurface?.isValid != true ||
+            (fullscreenVisible && !fullscreenSurfaceReady)) null
         else GameVulkanPresentationEvidence.Key(generation, surfaceRevision, presetRevision)
 
-    fun readNativeStatus(): GameVulkanSdrStatus = presentationEvidence.read(::evidenceKey) {
-        LibretroDroid.getNativeSdrVulkanStatus()
+    fun readNativeStatus(): GameVulkanSdrStatus {
+        if (!disposed && nativeSdrDiagnostic && fullscreenVisible && !fullscreenSurfaceReady)
+            return GameVulkanSdrStatus(1)
+        return presentationEvidence.read(::evidenceKey) {
+            LibretroDroid.getNativeSdrVulkanStatus()
+        }
     }
 
     private fun confirmed(status: GameVulkanSdrStatus): Boolean =
@@ -215,6 +222,7 @@ internal class GameVulkanSurfaceHost(
         // Invalidate any queued GL probe/attachment from the previous mode
         // before exposing a newly enabled diagnostic.
         generation++
+        diagnosticRevision++
         nativeSdrDiagnostic = enabled
         if (!enabled) {
             setFullscreenRequested(false)
@@ -332,6 +340,7 @@ internal class GameVulkanSurfaceHost(
         val surface = activeSurface?.takeIf { it.isValid } ?: return
         val token = generation
         val revision = surfaceRevision
+        val diagnostic = diagnosticRevision
         val serial = ++probeSerial
         val caps = displayHdr
         val shaderRevision = presetRevision
@@ -360,7 +369,7 @@ internal class GameVulkanSurfaceHost(
                 }.getOrDefault(0)
                 if (nativeSdrDiagnostic && current()) {
                     val accepted = runCatching {
-                        val attach = surfaceWork.needsAttachment(revision) ||
+                        val attach = surfaceWork.needsAttachment(revision, diagnostic) ||
                             LibretroDroid.getNativeSdrVulkanStatus() and 1 == 0
                         if (attach) LibretroDroid.setNativeVulkanFullscreenActive(false)
                         // The setters retain native compatibility/retirement checks. A
@@ -375,7 +384,7 @@ internal class GameVulkanSurfaceHost(
                             false
                         } else if (attach) {
                             val attached = LibretroDroid.setNativeSdrVulkanSurface(surface)
-                            if (attached) surfaceWork.attached(revision)
+                            if (attached) surfaceWork.attached(revision, diagnostic)
                             else surfaceWork.detached()
                             attached
                         } else {

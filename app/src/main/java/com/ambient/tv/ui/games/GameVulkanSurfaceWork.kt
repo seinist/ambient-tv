@@ -8,7 +8,8 @@ package com.ambient.tv.ui.games
 internal class GameVulkanSurfaceWork<C> {
     private data class Formats<C>(val revision: Long, val capabilities: C, val bits: Int)
     private var formats: Formats<C>? = null
-    private var attachment: Long? = null
+    private data class Attachment(val revision: Long, val diagnostic: Long)
+    private var attachment: Attachment? = null
 
     fun cachedFormats(revision: Long, capabilities: C): Int? =
         formats?.takeIf { it.revision == revision && it.capabilities == capabilities }?.bits
@@ -18,8 +19,11 @@ internal class GameVulkanSurfaceWork<C> {
         formats = if (bits != 0) Formats(revision, capabilities, bits) else null
     }
 
-    fun needsAttachment(revision: Long): Boolean = attachment != revision
-    fun attached(revision: Long) { attachment = revision }
+    fun needsAttachment(revision: Long, diagnostic: Long = 0L): Boolean =
+        attachment != Attachment(revision, diagnostic)
+    fun attached(revision: Long, diagnostic: Long = 0L) {
+        attachment = Attachment(revision, diagnostic)
+    }
     fun detached() { attachment = null; formats = null }
 }
 
