@@ -56,6 +56,12 @@ ORIGINAL_PRESETS = {
     "crt-aperture-scrgb": ("crt-aperture-scrgb",),
     "crt-glow-scrgb": ("crt-glow-horizontal-scrgb", "crt-glow-final-scrgb"),
     "ntsc-scrgb": ("ntsc-scrgb",),
+    "gb-dmg-pq": ("gb-dmg-pq",),
+    "gbc-grid-pq": ("gbc-grid-pq",),
+    "gb-dmg-hlg": ("gb-dmg-hlg",),
+    "gbc-grid-hlg": ("gbc-grid-hlg",),
+    "gb-dmg-scrgb": ("gb-dmg-scrgb",),
+    "gbc-grid-scrgb": ("gbc-grid-scrgb",),
 }
 UPSTREAM_PRESETS = {
     UPSTREAM_ROOT + "scalefx/scalefx": ("upstream/stock",) + tuple(
@@ -135,8 +141,8 @@ def validate_assets():
     # shared bicubic or reference pass must fail CI instead of failing on the TV.
     registry = KOTLIN.read_text(encoding="utf-8")
     entries = re.findall(r'GameShader\.\w+\s+to\s+preset\((.*?)\),', registry, re.S)
-    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle|Xsal2x|Super2xsai|Scalehq2x|Scalefx)\s*=\s*preset\((.*?)\)', registry)
-    assert len(hdr) == 45, "Missing explicit HDR preset"
+    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle|Xsal2x|Super2xsai|Scalehq2x|Scalefx|GbDmg|GbcGrid)\s*=\s*preset\((.*?)\)', registry)
+    assert len(hdr) == 51, "Missing explicit HDR preset"
     copied = {}
     for entry in entries + hdr:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)

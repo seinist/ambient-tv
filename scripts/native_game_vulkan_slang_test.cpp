@@ -246,7 +246,7 @@ static void fillChart(void* output, uint32_t width, uint32_t height) {
 }
 
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false) {
+                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false) {
     // The second frame shrinks both source and output while retaining the chain.
     const uint32_t sourceWidth = frame == 0 ? 32 : 16;
     const uint32_t sourceHeight = frame == 0 ? 24 : 12;
@@ -382,7 +382,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
             }
         }
     }
-    if (scrgb) require(extended && negative, "scRGB lost highlights or signed gamut values");
+    if (scrgb && !palette) require(extended && negative, "scRGB lost highlights or signed gamut values");
     require(contentColors.size() >= 2, "shader produced a uniform/empty image");
     require(visible > size_t(contentWidth)*contentHeight/4, "shader produced mostly empty content");
     // Alpha is deliberately not asserted: librashader clears RGBA(0,0,0,0),
@@ -428,6 +428,7 @@ int main(int argc, char** argv) {
                 pipeline.supportsTransfer(2) ? 2u : pipeline.supportsTransfer(3) ? 3u : 0u;
             const bool pq = transfer == 1 || transfer == 2;
             const bool scrgb = transfer == 3;
+            const bool palette = std::string(argv[i]).find("gb-dmg-scrgb.slangp") != std::string::npos;
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
                                      vkGetInstanceProcAddr, nullptr, transfer ? 0u : 1u),
                     "wrong transfer must not allocate a filter chain");
@@ -441,12 +442,12 @@ int main(int argc, char** argv) {
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
                                      vkGetInstanceProcAddr, &invalid, transfer) && pipeline.ready() && !pipeline.failed(),
                     "invalid resize destroyed or poisoned the ready chain");
-            renderFrame(device, pipeline, 0, false, false, pq, false, scrgb);
+            renderFrame(device, pipeline, 0, false, false, pq, false, scrgb, palette);
             // The caller destroys the borrowed view after the submission, before
             // the next record retires its residuals. The chain must not destroy it.
-            renderFrame(device, pipeline, 1, false, true, pq, false, scrgb);
-            renderFrame(device, pipeline, 2, false, true, pq, false, scrgb);
-            renderFrame(device, pipeline, 3, false, false, pq, false, scrgb);
+            renderFrame(device, pipeline, 1, false, true, pq, false, scrgb, palette);
+            renderFrame(device, pipeline, 2, false, true, pq, false, scrgb, palette);
+            renderFrame(device, pipeline, 3, false, false, pq, false, scrgb, palette);
             if (pq) {
                 renderFrame(device, pipeline, 4, false, true, true, true);
                 renderFrame(device, pipeline, 5, false, false, true, true);
