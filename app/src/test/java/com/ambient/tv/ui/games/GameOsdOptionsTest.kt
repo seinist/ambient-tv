@@ -18,8 +18,7 @@ class GameOsdOptionsTest {
     private fun ready() = GameOsdAvailability(
         loaded = true, stateAvailable = true, frameExact = true,
         supportsCheats = true, supportsNetplay = true, achievements = true,
-        discCount = 2, states = listOf(manual), coreId = "core", coreStamp = "sha256:current",
-        legacyCoreStamp = "1024:1234", rewindAvailable = true,
+        discCount = 2, states = listOf(manual), coreId = "core", rewindAvailable = true,
     )
 
     @Test fun everyGameActionCanBeHiddenWithoutChangingVideoVisibility() {
@@ -58,7 +57,7 @@ class GameOsdOptionsTest {
         val actions = ready().copy(stateAvailable = false, frameExact = false,
             supportsCheats = false, supportsNetplay = false, rewindAvailable = false)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_REWIND,
+        listOf(OsdButton.GAME_SAVE, OsdButton.GAME_LOAD,
             OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_STATES in offered)
         assertFalse(actions.canLoad(manual))
@@ -67,7 +66,7 @@ class GameOsdOptionsTest {
     @Test fun hardcoreHidesLoadingCheatsRewindAndNewNetplayButKeepsSavingAndStateManagement() {
         val actions = ready().copy(hardcore = true)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_CHEATS, OsdButton.GAME_REWIND,
+        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_CHEATS,
             OsdButton.GAME_NETPLAY).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_SAVE in offered)
         assertTrue(OsdButton.GAME_STATES in offered)
@@ -77,8 +76,7 @@ class GameOsdOptionsTest {
     @Test fun netplayHidesTimelineAndCoreMutationsButRetainsDisconnectPanel() {
         val actions = ready().copy(netplay = true)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_RESET, OsdButton.GAME_FAST_FORWARD,
-            OsdButton.GAME_REWIND, OsdButton.GAME_CHEATS, OsdButton.GAME_CORE,
+        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_RESET, OsdButton.GAME_CHEATS, OsdButton.GAME_CORE,
             OsdButton.GAME_DISC).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_SAVE in offered)
         assertTrue(OsdButton.GAME_STATES in offered)
@@ -91,7 +89,7 @@ class GameOsdOptionsTest {
         for (actions in listOf(ready().copy(busy = true), ready().copy(loaded = false))) {
             val offered = actions.buttons()
             listOf(OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_RESET,
-                OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_REWIND, OsdButton.GAME_CORE,
+                OsdButton.GAME_CORE,
                 OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC)
                 .forEach { assertFalse(it in offered) }
             assertTrue(OsdButton.EXIT in offered)
@@ -101,15 +99,15 @@ class GameOsdOptionsTest {
         assertTrue(ready().copy(loaded = false).manageStates)
     }
 
-    @Test fun stateCompatibilityIncludesCoreIdentityAndResolvedLegacyStamp() {
+    @Test fun stateCompatibilityUsesCoreIdentityNotBuildStamp() {
         val actions = ready()
         val legacy = manual.copy(coreStamp = "1024:1234")
         assertTrue(actions.canLoad(manual))
         assertTrue(actions.canLoad(legacy))
         assertFalse(actions.canLoad(manual.copy(coreId = "different-core")))
-        assertFalse(actions.canLoad(manual.copy(coreStamp = "sha256:different")))
-        assertFalse(actions.copy(legacyCoreStamp = null).canLoad(legacy))
-        assertFalse(actions.copy(coreStamp = "").canLoad(manual.copy(coreStamp = "")))
+        assertTrue(actions.canLoad(manual.copy(coreStamp = "sha256:different")))
+        assertTrue(actions.canLoad(manual.copy(coreStamp = "romm:other")))
+        assertFalse(actions.copy(coreId = "").canLoad(manual))
     }
 
     @Test fun quickloadUsesNewestCompatibleManualRatherThanNewestIncompatibleOrAutoState() {
@@ -119,13 +117,49 @@ class GameOsdOptionsTest {
         val undo = manual.copy(id = "undo", kind = GameStateKind.UNDO, createdAt = 5)
         val actions = ready().copy(states = listOf(newestIncompatible, auto, undo, manual, newer))
         assertEquals(newer, actions.latestLoadableManual)
+        assertEquals(newestIncompatible.copy(coreId = "core"),
+            actions.copy(states = listOf(newer, newestIncompatible.copy(coreId = "core"))).latestLoadableManual)
         assertTrue(actions.available(OsdButton.GAME_LOAD))
         assertNull(actions.copy(states = listOf(newestIncompatible, auto, undo)).latestLoadableManual)
         assertNull(actions.copy(hardcore = true).latestLoadableManual)
         assertNull(actions.copy(netplay = true).latestLoadableManual)
     }
 
+    @Test fun unrecoveredStateAllowsResetAndLoadButNotTimelineMutations() {
+        val actions = ready().copy(recoveryRequired = true)
+        assertTrue(actions.reset)
+        assertTrue(actions.canLoad(manual))
+        assertFalse(actions.save)
+        assertFalse(actions.rewind)
+        assertFalse(actions.fastForward)
+        assertFalse(actions.cheats)
+        assertFalse(actions.netplaySetup)
+        assertFalse(actions.discs)
+        assertFalse(actions.coreOptions)
+    }
+
+    @Test fun loadRestrictionExplainsWhyStateCannotBeRestored() {
+        assertNull(ready().loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_message_load_other_core,
+            ready().loadBlockedReason(manual.copy(coreId = "different")))
+        assertEquals(com.ambient.tv.R.string.game_message_hardcore_blocked,
+            ready().copy(hardcore = true).loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_message_netplay_blocked,
+            ready().copy(netplay = true).loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_state_load_unsupported,
+            ready().copy(stateAvailable = false).loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_state_working,
+            ready().copy(busy = true).loadBlockedReason(manual))
+    }
+
     @Test fun rewindAndNetplayRespectTheirSpecificContracts() {
+        for (actions in listOf(ready().copy(rewindAvailable = false), ready().copy(netplay = true), ready().copy(busy = true))) {
+            assertFalse(actions.rewind)
+            assertTrue(OsdButton.GAME_REWIND in actions.buttons())
+            assertTrue(OsdButton.GAME_FAST_FORWARD in actions.buttons())
+        }
+        assertFalse(ready().copy(netplay = true).fastForward)
+        assertFalse(ready().copy(busy = true).fastForward)
         assertFalse(ready().copy(rewindAvailable = false).rewind)
         assertFalse(ready().copy(frameExact = false).rewind)
         assertFalse(ready().copy(frameExact = false).netplaySetup)

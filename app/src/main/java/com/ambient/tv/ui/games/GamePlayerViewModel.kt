@@ -50,7 +50,7 @@ class GameSession(
     val systemDirectory: File,
     val savesDirectory: File,
     val sram: ByteArray?,
-    /** The automatic state to continue from, if its core build matches. */
+    /** The automatic state to continue from, if its core identity matches. */
     val autoState: ByteArray?,
     /** Initial signed shader is verified during the existing IO preparation, not Compose. */
     val initialPackSelection: String? = null,
@@ -300,7 +300,6 @@ class GamePlayerViewModel @Inject constructor(
         val initialPackSelection = GameSettings.state.packShader(game.system, game.saveKey)
         val session = withContext(Dispatchers.IO) {
             val stamp = GameStateStore.coreStamp(core)
-            val legacyStamp = GameStateStore.legacyCoreStamp(core)
             // A RomM game continues from the server's saves and states (the last copy when offline).
             if (game.remote != null) remoteData.beforeStart(game, chosen.id, stamp)
             val existing = states.entry(game, GameStateKind.AUTO)
@@ -314,7 +313,7 @@ class GamePlayerViewModel @Inject constructor(
                 if (preserved) states.delete(game, existing)
             }
             val auto = existing?.takeIf {
-                !startFresh && chosen.saveStates && GameStateStore.compatible(it, chosen.id, stamp, legacyStamp)
+                !startFresh && chosen.saveStates && GameStateStore.compatible(it, chosen.id)
             }
             if (startFresh) {
                 startFresh = false
@@ -432,6 +431,15 @@ class GamePlayerViewModel @Inject constructor(
 
     suspend fun readState(game: PreparedGame, entry: GameStateEntry): ByteArray? =
         withContext(Dispatchers.IO) { states.read(game, entry) }
+
+    suspend fun archiveRejectedAuto(session: GameSession, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        states.archiveAutomatic(session.game, bytes).also { archived ->
+            if (archived) {
+                refreshStates(session.game)
+                upload(session.game, session.core.id)
+            }
+        }
+    }
 
     fun screenshot(game: PreparedGame, entry: GameStateEntry): File? = states.screenshot(game, entry)
 

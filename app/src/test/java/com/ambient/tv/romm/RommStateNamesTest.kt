@@ -19,13 +19,15 @@ class RommStateNamesTest {
         assertEquals(entry, RommStateNames.parse(name, stamp))
     }
 
-    @Test fun anotherCoreBuildIsMarkedSoItIsNeverLoadedBlindly() {
+    @Test fun anotherBuildPreservesProvenanceButAllowsTheSameCoreToValidate() {
         val entry = GameStateEntry("auto", GameStateKind.AUTO, 5, "snes9x", stamp)
         val other = "sha256:" + "f".repeat(64)
         val parsed = RommStateNames.parse(RommStateNames.fileName(entry), other)!!
         assertNotEquals(other, parsed.coreStamp)
-        assertTrue(!GameStateStore.compatible(parsed, "snes9x", other, "legacy"))
-        assertTrue(GameStateStore.compatible(RommStateNames.parse(RommStateNames.fileName(entry), stamp)!!, "snes9x", stamp, "legacy"))
+        assertTrue(GameStateStore.compatible(parsed, "snes9x"))
+        assertTrue(!GameStateStore.compatible(parsed, "bsnes"))
+        assertEquals(RommStateNames.fileName(entry), RommStateNames.fileName(parsed))
+        assertTrue(GameStateStore.compatible(RommStateNames.parse(RommStateNames.fileName(entry), stamp)!!, "snes9x"))
     }
 
     @Test fun longLabelsAreShortenedToAValidFileName() {

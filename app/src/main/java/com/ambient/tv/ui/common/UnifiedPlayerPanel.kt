@@ -817,6 +817,8 @@ fun PlayerIconButton(
     imageUrl: String? = null,
     /** Momentary game/tool action; releasing, cancellation or leaving the screen ends it. */
     onHold: ((Boolean) -> Unit)? = null,
+    /** Strictly disabled actions are skipped by focus and have no click target. */
+    focusWhenDisabled: Boolean = true,
 ) {
     if (osd != null) {
         // Registered before the visibility check: a hidden button stays switchable in the settings.
@@ -829,6 +831,7 @@ fun PlayerIconButton(
     }
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val barInteractive = LocalPlayerBarInteractive.current
+    val acceptsFocus = barInteractive && (enabled || focusWhenDisabled)
     var focused by remember { mutableStateOf(false) }
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
@@ -854,7 +857,7 @@ fun PlayerIconButton(
             } else Modifier)
             .then(if (primary && playPauseFocus != null) Modifier.focusRequester(playPauseFocus) else Modifier)
             .then(if (navigation != null) Modifier.focusRequester(navigation.focusRequester(originKey)) else Modifier)
-            .focusProperties { canFocus = barInteractive }
+            .focusProperties { canFocus = acceptsFocus }
             // Keep the compact television chrome unchanged. Touch controls need a full
             // 48 dp target even when the visible glyph remains deliberately small.
             .size(if (primary) 58.dp else 48.dp, if (handheld) 48.dp else 40.dp)
@@ -867,9 +870,9 @@ fun PlayerIconButton(
                 shape = shape, pressed = pressed && enabled && barInteractive,
             )
             .then(if (onHold != null) Modifier.holdAction(enabled && barInteractive, onHold, interactions)
-                else Modifier.activateOnTvKey(onClick = click)
+                else Modifier.then(if (enabled || focusWhenDisabled) Modifier.activateOnTvKey(onClick = click) else Modifier)
                     .clickable(interactionSource = interactions, indication = null,
-                        enabled = barInteractive, role = Role.Button, onClick = click)),
+                        enabled = acceptsFocus, role = Role.Button, onClick = click)),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {

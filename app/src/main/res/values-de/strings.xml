@@ -309,7 +309,7 @@
     <string name="player_detail_now_playing">Läuft gerade</string>
     <string name="player_stats_for_nerds">Stats für Nerds</string>
     <string name="player_fps_overlay">FPS / Bildwiederholrate / Auflösung</string>
-    <string name="player_tech_badges">Renderer- und Codec-Leiste</string>
+    <string name="player_tech_badges">Player- und Codec-Leiste</string>
     <string name="osd_buttons">OSD-Buttons</string>
     <string name="osd_buttons_summary">%1$d von %2$d sichtbar</string>
     <string name="osd_buttons_hint">Gilt nur für diesen Player. „Details“ gilt für alle Player.</string>
@@ -467,7 +467,7 @@
     <string name="settings_performance_low">Sparsam</string>
     <string name="settings_view_transition_title">View-Übergänge</string>
     <string name="settings_view_transition_hint">Übergang zwischen Ansichten. Player und OSD bleiben unverändert; im sparsamen Oberflächenmodus sind Animationen deaktiviert.</string>
-    <string name="settings_view_transition_off">Aus (bisheriges Verhalten)</string>
+    <string name="settings_view_transition_off">Aus</string>
     <string name="settings_view_transition_fade">Weiches Überblenden</string>
     <string name="settings_view_transition_slide">Überblenden + sanftes Gleiten</string>
     <string name="settings_view_transition_cinematic">Cinematische Überblendung</string>
@@ -521,7 +521,7 @@
     <string name="saved_profiles_part_audio">Audio</string>
     <string name="saved_profiles_part_audio_delay">A/V-Versatz</string>
     <string name="saved_profiles_part_subtitle_delay">Untertitel-Versatz</string>
-    <string name="settings_playback_overview_global">Globale Renderer- und Ausgabestandards</string>
+    <string name="settings_playback_overview_global">Standard-Wiedergabeeinstellungen</string>
     <string name="settings_playback_overview_audio">Globale Audioprofile</string>
     <string name="settings_playback_overview_video_profiles">Breitenprofile für Videos</string>
     <string name="settings_playback_overview_live_profiles">Breitenprofile für Live-TV</string>
@@ -557,7 +557,7 @@
     <string name="settings_playback_overview_software">Softwareverarbeitung</string>
     <string name="settings_playback_overview_enabled">Filter aktiviert</string>
     <string name="settings_playback_overview_codecs">Erlaubte Bitstream-Codecs</string>
-    <string name="settings_playback_overview_fallback">Audio-Fallback</string>
+    <string name="settings_playback_overview_fallback">Alternative Audioausgabe</string>
     <string name="settings_playback_overview_delay">Audioverzögerung</string>
     <string name="settings_playback_overview_channels">Kanäle</string>
     <string name="settings_playback_overview_night">Nachtmodus</string>
@@ -665,7 +665,7 @@
     <string name="settings_display_modes_allowed_hint">Leer lässt alle Bildmodi zu.</string>
     <string name="settings_display_modes_all">Alle unterstützten Modi</string>
     <string name="settings_display_mode_system">Systemvorgabe</string>
-    <string name="settings_display_allow_double">Doppelte Bildrate, wenn die native fehlt (24→48, 25→50, 30→60 Hz)</string>
+    <string name="settings_display_allow_double">Doppelte Bildrate, wenn die ursprüngliche fehlt (24→48, 25→50, 30→60 Hz)</string>
     <string name="settings_display_allow_3_2">3:2-Pulldown erlauben (24→60 Hz)</string>
     <string name="settings_display_sync_playback">An Display synchronisieren</string>
     <string name="settings_display_sync_playback_hint">Ruckelfreies Bild. Nur mit MPV.</string>
@@ -768,7 +768,7 @@
     <string name="settings_audio_visualizer_projectm">MilkDrop / projectM</string>
     <string name="settings_audio_visualizer_spectrum">Spektrum</string>
     <string name="settings_audio_visualizer_off">Aus</string>
-    <string name="settings_projectm_unavailable">Die projectM-Native-Runtime konnte auf diesem Gerät nicht gestartet werden. Die Bedienoberfläche bleibt erreichbar; bis projectM geladen werden kann, wird Spectrum als Fallback verwendet.</string>
+    <string name="settings_projectm_unavailable">projectM konnte nicht gestartet werden. Die Bedienelemente bleiben verfügbar; bis zum nächsten erfolgreichen Start wird Spectrum verwendet.</string>
     <string name="settings_projectm_title">MilkDrop-Presets</string>
     <string name="settings_projectm_hint">Wechselt automatisch die Visualisierung.</string>
     <string name="settings_projectm_show_preset_name">Preset-Namen anzeigen</string>
@@ -960,7 +960,7 @@
     <string name="settings_youtube_dearrow_hint">Community-Titel und -Vorschaubilder statt Clickbait.</string>
     <string name="settings_youtube_sponsorblock_categories">SponsorBlock-Kategorien</string>
     <string name="settings_youtube_sponsorblock_show">Segmente anzeigen</string>
-    <string name="settings_youtube_sponsorblock_show_hint">Aus: keine Markierungen in der Seekbar und keine Überspringen-Buttons; jede Kategorie, die nicht auf Aus steht, wird automatisch übersprungen.</string>
+    <string name="settings_youtube_sponsorblock_show_hint">Aus: Keine Markierungen in der Fortschrittsleiste und keine Überspringen-Schaltflächen. Alle aktivierten Kategorien werden automatisch übersprungen.</string>
     <string name="sponsorblock_category_sponsor">Sponsor</string>
     <string name="player_skip_sponsor">Sponsor überspringen</string>
     <string name="sponsorblock_category_selfpromo">Eigenwerbung</string>
@@ -1070,7 +1070,7 @@
     <string name="player_info_default">Standard</string>
     <string name="player_info_no_decoder">Kein kompatibler Decoder erkannt</string>
     <string name="player_info_hardware_decoder">Hardware · %1$s</string>
-    <string name="player_info_software_decoder">Software-Fallback · %1$s</string>
+    <string name="player_info_software_decoder">Software-Decodierung · %1$s</string>
     <string name="player_info_preparing">Wird vorbereitet…</string>
     <string name="player_info_unknown">Unbekannt</string>
     <string name="player_info_channels">%1$d Kanäle</string>
@@ -1199,7 +1199,7 @@
     <string name="settings_exit_app_confirm_hint">Die Wiedergabe wird beendet und die App geschlossen.</string>
     <string name="settings_about_app_subtitle">Version und verwendete Komponenten</string>
     <string name="settings_about_app_version">Version %1$s · Build %2$d</string>
-    <string name="settings_about_playback">Wiedergabe-Engines</string>
+    <string name="settings_about_playback">Player</string>
     <string name="settings_about_services">Mediendienste</string>
     <string name="settings_about_artwork">Grafiken</string>
     <string name="settings_about_game_icons_title">Spielsystem-Icons</string>
@@ -1282,7 +1282,7 @@
     <string name="hdr_plays_through_media3">HDR läuft über Media3.</string>
     <string name="image_nis_compute_unsupported">Der gewählte Filter ist mit dieser Videoausgabe nicht verfügbar. Der Standard-Skalierer wird verwendet.</string>
     <string name="image_shader_needs_vulkan">Einige ausgewählte Filter benötigen die Vulkan-Ausgabe.</string>
-    <string name="image_rejected">Renderer hat diese optionalen Einstellungen abgelehnt: %1$s</string>
+    <string name="image_rejected">Diese Einstellungen werden vom Player nicht unterstützt: %1$s</string>
     <string name="image_processing">Bildverarbeitung</string>
     <string name="image_vlc_hardware">Hardware · Standard</string>
     <string name="image_vlc_software">Software-Filter · SDR</string>
@@ -1447,7 +1447,7 @@
     <string name="settings_area_playback">Player</string>
     <string name="settings_area_app">App &amp; Daten</string>
     <string name="settings_page_home_hint">Reihen auf der Startseite, zuletzt gesehene Sender und Reihenfolge</string>
-    <string name="settings_page_media_selection_hint">Verhalten beim Auswählen eines Mediums</string>
+    <string name="settings_page_media_selection_hint">Aktion beim Auswählen eines Mediums</string>
     <string name="settings_page_language_hint">Sprache der Oberfläche und Metadaten</string>
     <string name="settings_page_library_hint">Raster, Listen, Cover und Aktualisierung</string>
     <string name="settings_page_appearance_hint">Design, Farben, Oberflächen-HDR, Größe und Oberflächenleistung.</string>
@@ -1991,7 +1991,7 @@
     <string name="reminder_title">Gleich: %1$s</string>
     <string name="reminder_switch">Umschalten</string>
     <string name="reminder_dismiss">Schließen</string>
-    <string name="player_record_failed">Aufnahme konnte nicht angelegt werden. Bitte Aufnahmeberechtigung und Backend prüfen.</string>
+    <string name="player_record_failed">Aufnahme konnte nicht angelegt werden. Prüfe die Aufnahmeberechtigung und den TV-Server.</string>
     <string name="live_direct_record">Direktaufnahme aktivieren</string>
     <string name="live_direct_record_hint">Schaltet die Aufnahmeaktionen im Player frei</string>
     <string name="live_timeshift_optional_hint">Live-TV pausieren und zurückspulen</string>
@@ -2050,7 +2050,7 @@
     <string name="settings_sleep_minutes_minus">− 5 min</string>
     <string name="settings_sleep_minutes_plus">+ 5 min</string>
     <string name="settings_sleep_presets">Schnellauswahl</string>
-    <string name="settings_performance_auto_low_end">Automatisch (Sparsam – Gerät als schwach erkannt)</string>
+    <string name="settings_performance_auto_low_end">Automatisch (Sparsam)</string>
     <string name="image_sparsam_auto_low_end">Sparsam ist aktiv (Automatisch: Gerät als schwach erkannt). Unveränderte Standardwerte laufen günstig (bilineare Skalierung, kein Debanding); was du selbst wählst, wird angewendet. Zwischenbildberechnung bleibt aus.</string>
     <string name="image_sparsam_override">Leistungsmodus Sparsam ist aktiv. Unveränderte Standardwerte laufen günstig (bilineare Skalierung, kein Debanding); was du selbst wählst, wird angewendet. Zwischenbildberechnung bleibt aus.</string>
     <string name="image_svp_needs_maximum">Zwischenbildberechnung (SVP) braucht die Wiedergabe-Leistung „Maximale Leistung“ oder Auto auf einem nicht schwachen Gerät.</string>
@@ -2077,10 +2077,10 @@
     <string name="settings_display_allow_high_double_hint">Nur ohne 50/60 Hz. Braucht bei 4K viel Leistung.</string>
     <string name="settings_display_prefer_double">Doppelte Bildrate bevorzugen (30→60 Hz auch bei nativem 30-Hz-Modus)</string>
     <string name="settings_display_prefer_double_hint">Flüssigere Menüs während der Wiedergabe.</string>
-    <string name="renderer_render_resolution">Renderauflösung</string>
+    <string name="renderer_render_resolution">Auflösung der Bildverarbeitung</string>
     <string name="renderer_render_resolution_auto">Auto</string>
-    <string name="renderer_render_resolution_panel">Panel</string>
-    <string name="renderer_render_resolution_ui">UI</string>
+    <string name="renderer_render_resolution_panel">Bildschirmauflösung</string>
+    <string name="renderer_render_resolution_ui">Oberflächenauflösung</string>
     <string name="renderer_render_resolution_hint">Bildfilter in voller 4K-Auflösung. Ab dem nächsten Start.</string>
     <string name="renderer_sdr_curve">SDR-Kurve</string>
     <string name="renderer_sdr_curve_auto">Auto</string>
@@ -2317,7 +2317,7 @@
     <string name="telegram_title">Monogram</string>
     <string name="settings_page_telegram_hint">Medien, Kanäle und YouTube-Links aus deinem Telegram-Konto anzeigen.</string>
     <string name="settings_telegram_enable">Monogram aktivieren</string>
-    <string name="settings_telegram_native_missing">Dieser Build enthält den nativen Monogram-Kern nicht. Für Anmeldung und Kanäle wird ein Monogram-Build benötigt.</string>
+    <string name="settings_telegram_native_missing">Monogram ist in dieser App-Version nicht verfügbar. Für die Anmeldung und Kanäle wird eine App-Version mit Monogram benötigt.</string>
     <string name="settings_telegram_notice">Monogram-Medien werden geladen …</string>
     <string name="telegram_recent">Neue Medien</string>
     <string name="telegram_channels">Kanäle</string>
@@ -2495,7 +2495,7 @@
     <string name="svp_transport">Bildtransport</string>
     <string name="svp_transport_standard">Standard (Copy-back)</string>
     <string name="svp_transport_resident">Hardware-resident (Zero-Copy, experimentell)</string>
-    <string name="svp_transport_hint">Bis 1080p mit kompatibler Vulkan-Hardware. Unterstützt SDR sowie kompatibles 10-Bit-HDR10/HLG. MPV kann bei nativer Vulkan-Decodierung auch kompatibles HDR10+ und Dolby Vision verarbeiten; bei wechselnden oder ungeeigneten Metadaten bleiben die Originalbilder erhalten. Nicht unterstützte Pfade nutzen den Fallback. MPV übernimmt Decoderwechsel beim erneuten Öffnen.</string>
+    <string name="svp_transport_hint">Bis 1080p auf unterstützter Vulkan-Hardware. Unterstützt SDR und geeignete 10-Bit-HDR10-/HLG-Videos. MPV unterstützt mit Vulkan-Decodierung auch geeignete HDR10+- und Dolby-Vision-Videos. Bei wechselnden oder ungeeigneten Metadaten bleiben die Originalbilder erhalten. Falls nötig wird eine alternative Verarbeitung verwendet. Änderungen am MPV-Decoder gelten ab der nächsten Wiedergabe.</string>
     <string name="game_library_change_system">Systemzuordnung ändern</string>
     <string name="game_library_change_system_hint">ROMs und persönliche Bibliotheksdaten behalten; Spiele für das neue System erkennen.</string>
     <string name="vlc_experiment_title">Experimentelle VLC-Funktionen aktivieren</string>
@@ -2505,5 +2505,11 @@
     <string name="settings_vlc_hdr_gpu_unavailable">Die experimentelle HDR-Ausgabe benötigt Android 14 oder neuer und kompatible Vulkan-Hardware.</string>
     <string name="games_core_source_citra_jit">Citra ARM64 JIT</string>
     <string name="games_core_source_yabause_jit">Yabause ARM64 JIT</string>
-    <string name="games_core_source_jit_hint">Experimenteller nativer Recompiler für den passenden ARM64-Core. Ohne signierten Build wird der optimierte Core verwendet.</string>
+    <string name="games_core_source_jit_hint">Experimentelle ARM64-Version mit dynamischer Codeübersetzung. Ist keine signierte Version verfügbar, wird der optimierte Core verwendet.</string>
+    <string name="game_view_cover">Cover</string>
+    <string name="game_view_cover_list">Cover-Liste</string>
+    <string name="game_view_cover_info">Cover-Info-Liste</string>
+    <string name="game_view_cover_cinematic">Cinematic Cover</string>
+    <string name="game_view_cover_rows">Cover-Reihen</string>
+    <string name="game_view_landscape_rows">Landscape-Reihen</string>
 </resources>

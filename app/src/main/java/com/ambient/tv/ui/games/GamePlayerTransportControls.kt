@@ -35,17 +35,18 @@ internal fun GamePlayerTransportControls(
     resumeModifier: Modifier = Modifier,
     statesModifier: Modifier = Modifier,
 ) {
-    if (availability.rewind) PlayerIconButton(Icons.Filled.FastRewind,
-        stringResource(R.string.game_rewind_hold), onClick = {}, selected = rewinding,
-        osd = OsdButton.GAME_REWIND, onHold = onRewind)
+    PlayerIconButton(Icons.Filled.FastRewind,
+        stringResource(R.string.game_rewind_hold), onClick = {}, selected = rewinding && availability.rewind,
+        enabled = availability.rewind, focusWhenDisabled = false, osd = OsdButton.GAME_REWIND, onHold = onRewind)
     if (canResume) PlayerIconButton(Icons.Filled.PlayArrow, stringResource(R.string.game_continue),
         onResume, modifier = resumeModifier, primary = true)
     if (availability.reset) PlayerIconButton(Icons.Filled.RestartAlt, stringResource(R.string.game_reset),
         onReset, osd = OsdButton.GAME_RESET)
     PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.game_exit), onExit, osd = OsdButton.EXIT)
-    if (availability.fastForward) PlayerIconButton(Icons.Filled.FastForward,
+    PlayerIconButton(Icons.Filled.FastForward,
         stringResource(R.string.game_fast_forward), onFastForward,
-        selected = fastForward, osd = OsdButton.GAME_FAST_FORWARD)
+        selected = fastForward && availability.fastForward, enabled = availability.fastForward, focusWhenDisabled = false,
+        osd = OsdButton.GAME_FAST_FORWARD)
     if (availability.save) PlayerIconButton(Icons.Filled.Save, stringResource(R.string.game_save_state),
         onSave, osd = OsdButton.GAME_SAVE)
     if (availability.latestLoadableManual != null) PlayerIconButton(Icons.Filled.SettingsBackupRestore,
