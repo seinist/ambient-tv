@@ -96,15 +96,49 @@ static inline bool ambient_tpb_parse(const uint8_t *data,size_t bytes,size_t bit
     out->valid=r.ok && r.pos==r.length;
     return out->valid;
 }
+/* Table 9 publishes sign/exponent/mantissa widths only. Keep the
+ * unresolved exponent bias and zero/max exponent semantics explicit.
+ * An externally qualified policy is required; no guessed Dolby defaults. */
+struct ambient_tpb_float_fields {unsigned sign,exponent,mantissa,exp_bits,mant_bits;};
+struct ambient_tpb_float_policy {
+    int bias;
+    bool subnormal,implicit_one,reserve_max_exp;
+};
+static inline bool ambient_tpb_float_unpack(unsigned type,uint16_t bits,struct ambient_tpb_float_fields *f)
+{
+    static const unsigned exponents[]={3,4,5,5},mantissas[]={6,7,8,10};
+    if(!f || type>=4)return false;
+    unsigned e=exponents[type],m=mantissas[type],width=1+e+m;
+    if((uint32_t)bits >= (UINT32_C(1)<<width))return false;
+    *f=(struct ambient_tpb_float_fields){
+        .sign=bits>>(e+m),.exponent=(bits>>m)&((1u<<e)-1),
+        .mantissa=bits&((1u<<m)-1),.exp_bits=e,.mant_bits=m};
+    return true;
+}
+static inline bool ambient_tpb_float_decode(unsigned type,uint16_t bits,
+    const struct ambient_tpb_float_policy *policy,double *out)
+{
+    struct ambient_tpb_float_fields f;
+    if(!out || !policy || policy->bias < -32 || policy->bias > 64 ||
+        !ambient_tpb_float_unpack(type,bits,&f))return false;
+    if(policy->reserve_max_exp && f.exponent==(1u<<f.exp_bits)-1)return false;
+    double m=ldexp((double)f.mantissa,-(int)f.mant_bits);
+    int e=(int)f.exponent-policy->bias;
+    if(policy->subnormal && !f.exponent)e++;
+    else if(policy->implicit_one)m+=1.0;
+    double v=ldexp(m,e);
+    if(!isfinite(v))return false;
+    *out=f.sign?-v:v;return true;
+}
+
 /* IEEE binary16 reference. Other sign/exponent/mantissa layouts are parsed
  * losslessly, but their bias/special-value rules have not been independently
  * established. Do not silently interpret them as IEEE encodings. */
 static inline bool ambient_tpb_half(uint16_t bits,double *out)
 {
-    unsigned exp=(bits>>10)&31,frac=bits&1023;
-    if(!out || exp==31)return false;
-    double x=exp?ldexp(1.0+frac/1024.0,(int)exp-15):ldexp(frac/1024.0,-14);
-    *out=bits&0x8000?-x:x;return true;
+    const struct ambient_tpb_float_policy binary16={.bias=15,.subnormal=true,
+        .implicit_one=true,.reserve_max_exp=true};
+    return ambient_tpb_float_decode(3,bits,&binary16,out);
 }
 /* Uniform knots, including exterior knots. Cardinal basis in units of h.
  * t is the coefficient index, start at t-degree, support is degree+1.
@@ -150,6 +184,39 @@ static inline bool ambient_tpb_evaluate(const struct ambient_tpb_payload *p,unsi
     }
     memcpy(out,result,sizeof(result));return true;
 }
+/* Common NLQ parameter prefix from WO2017079132A1 Table A-1-8:
+ * offset (EL bit depth), unsigned Exp-Golomb integer part for fixed
+ * coefficients, then fractional bits (or IEEE binary32).
+ * It does NOT specify mu, lmax or additional mu-law syntax. Consume only
+ * the documented fields and report the exact bit position to the caller.
+ */
+struct ambient_nlq_common {unsigned offset;double vdr_in_max;size_t bits_used;};
+static inline bool ambient_nlq_common_parse(const uint8_t *data,size_t bytes,size_t bit_count,
+    unsigned el_depth,bool floating,unsigned denom,struct ambient_nlq_common *out)
+{
+    if(!data || !out || bytes>65536 || !bit_count || bit_count>bytes*8 ||
+        el_depth<8 || el_depth>16 || (!floating && (denom<13 || denom>32)))return false;
+    struct ambient_tpb_reader r={data,bit_count,0,true};
+    unsigned offset=ambient_tpb_bits(&r,el_depth);
+    double maximum=0;
+    if(floating){
+        uint32_t bits=ambient_tpb_bits(&r,32);
+        unsigned exp=(bits>>23)&255,frac=bits&0x7fffff;
+        if((bits>>31) || exp==255)return false;
+        maximum=exp?ldexp(1.0+frac/8388608.0,(int)exp-127):ldexp((double)frac,-149);
+    }else{
+        unsigned zeros=0;
+        while(r.ok && !ambient_tpb_bits(&r,1))if(++zeros>31){r.ok=false;break;}
+        if(!r.ok)return false;
+        uint64_t integer=(UINT64_C(1)<<zeros)-1+ambient_tpb_bits(&r,zeros);
+        uint32_t fraction=ambient_tpb_bits(&r,denom);
+        maximum=(double)integer+ldexp((double)fraction,-(int)denom);
+    }
+    if(!r.ok || !isfinite(maximum) || maximum<=0)return false;
+    *out=(struct ambient_nlq_common){offset,maximum,r.pos};
+    return true;
+}
+
 /* US9066070B2 Eq. 6, with explicitly supplied parameters, not inferred from
  * Dolby RPU bits. Use expm1/log1p for small mu; mu=0 is the linear limit. */
 static inline bool ambient_mu_law_inverse(double y,double offset,double mu,double xmax,double lmax,double *out)

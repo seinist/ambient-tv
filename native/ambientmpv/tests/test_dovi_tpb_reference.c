@@ -58,5 +58,38 @@ int main(void)
     }
     double v;assert(!ambient_mu_law_inverse(1024,512,10,1,511,&v));
     assert(!ambient_mu_law_inverse(512,512,-1,1,511,&v));
+    // Exhaustively check field extraction and an EXPLICIT hypothetical
+    // IEEE-like policy, not a claim about Dolby's undocumented bias.
+    const unsigned eb[]={3,4,5,5},mb[]={6,7,8,10};
+    for(unsigned type=0;type<4;type++){
+        const struct ambient_tpb_float_policy policy={.bias=(1<<(eb[type]-1))-1,
+            .subnormal=true,.implicit_one=true,.reserve_max_exp=true};
+        for(unsigned bits=0;bits<(1u<<(1+eb[type]+mb[type]));bits++){
+            struct ambient_tpb_float_fields f;
+            assert(ambient_tpb_float_unpack(type,bits,&f));
+            assert(((f.sign<<(eb[type]+mb[type]))|(f.exponent<<mb[type])|f.mantissa)==bits);
+            double result;
+            bool ok=ambient_tpb_float_decode(type,bits,&policy,&result);
+            assert(ok==(f.exponent!=(1u<<eb[type])-1));
+            if(ok){
+                double expected=f.exponent?
+                    ldexp((double)((1u<<mb[type])+f.mantissa),(int)f.exponent-policy.bias-(int)mb[type]):
+                    ldexp((double)f.mantissa,1-policy.bias-(int)mb[type]);
+                assert(result==(f.sign?-expected:expected));
+            }
+        }
+        assert(!ambient_tpb_float_decode(type,0,NULL,&v));
+    }
+    struct writer prefix={0};
+    put(&prefix,10,512);ue(&prefix,1);put(&prefix,13,2048);
+    struct ambient_nlq_common common;
+    assert(ambient_nlq_common_parse(prefix.data,sizeof(prefix.data),prefix.pos,10,false,13,&common));
+    assert(common.offset==512&&common.vdr_in_max==1.25&&common.bits_used==prefix.pos);
+    for(size_t n=1;n<prefix.pos;n++)assert(!ambient_nlq_common_parse(prefix.data,sizeof(prefix.data),n,10,false,13,&common));
+    memset(&prefix,0,sizeof(prefix));put(&prefix,10,512);put(&prefix,32,0x3f800000);
+    assert(ambient_nlq_common_parse(prefix.data,sizeof(prefix.data),prefix.pos,10,true,0,&common));
+    assert(common.offset==512&&common.vdr_in_max==1.0&&common.bits_used==42);
+    memset(&prefix,0,sizeof(prefix));put(&prefix,10,512);put(&prefix,32,0x7f800000);
+    assert(!ambient_nlq_common_parse(prefix.data,sizeof(prefix.data),prefix.pos,10,true,0,&common));
     free(p);puts("Type-3 payload and mu-law reference tests passed");return 0;
 }
