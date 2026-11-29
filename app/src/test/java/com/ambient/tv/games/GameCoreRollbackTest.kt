@@ -93,24 +93,50 @@ class GameCoreRollbackTest {
         }
     }
 
-    @Test fun explicitSourcesRejectOtherOriginsForPlaybackAndRollback() = runBlocking {
+    @Test fun originalAndSignedSourcesHaveIndependentBinariesAndRollback() = runBlocking {
         val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
         val core = GameCore("source_fixture", "Source fixture", "MIT")
         val signed = GameCoreSource.AMBIENT
         val buildbot = GameCoreSource.BUILDBOT
+        val original = elf(1, manager.abi)
+        val signedBinary = elf(2, manager.abi)
         try {
-            manager.install(core, elf(1, manager.abi).inputStream(), false, GameCoreManager.SOURCE_BUILDBOT)
+            manager.install(core, original.inputStream(), false, GameCoreManager.SOURCE_BUILDBOT)
             assertTrue(manager.installed(core, buildbot) != null)
             assertTrue(manager.installed(core, signed) == null)
-            assertTrue(manager.info(core, signed)?.origin == GameCoreManager.SOURCE_BUILDBOT)
-
-            manager.install(core, elf(2, manager.abi).inputStream(), false, "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-2")
-            assertTrue(manager.installed(core, signed) != null)
-            assertTrue(manager.installed(core, buildbot) == null)
-            assertFalse(manager.rollback(core, signed))
+            manager.install(core, signedBinary.inputStream(), false, "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-2", signed)
+            assertArrayEquals(signedBinary, manager.installed(core, signed)!!.readBytes())
+            assertArrayEquals(original, manager.installed(core, buildbot)!!.readBytes())
+            manager.install(core, elf(3, manager.abi).inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, buildbot)
+            assertFalse(manager.canRollback(core, signed))
             assertTrue(manager.rollback(core, buildbot))
-            assertTrue(manager.installed(core, buildbot) != null)
+            assertArrayEquals(original, manager.installed(core, buildbot)!!.readBytes())
+            assertArrayEquals(signedBinary, manager.installed(core, signed)!!.readBytes())
+            manager.remove(core, buildbot)
+            assertTrue(manager.installed(core, buildbot) == null)
+            assertTrue(manager.installed(core, signed) != null)
         } finally {
+            manager.remove(core, buildbot)
+            manager.remove(core)
+        }
+    }
+
+    @Test fun existingSharedBuildbotInstallIsMigratedBeforeSignedReplacement() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("legacy_source_fixture", "Legacy source", "MIT")
+        val original = elf(1, manager.abi)
+        try {
+            // Simulate the layout written before original builds had their own directory.
+            manager.install(core, original.inputStream(), false, "old-file")
+            java.io.File(manager.file(core).parentFile, "${core.id}.json").writeText(
+                """{"origin":"buildbot","installedAt":1}""")
+            assertArrayEquals(original, manager.installed(core, GameCoreSource.BUILDBOT)!!.readBytes())
+            manager.install(core, elf(2, manager.abi).inputStream(), false,
+                "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-2", GameCoreSource.AMBIENT)
+            assertArrayEquals(original, manager.installed(core, GameCoreSource.BUILDBOT)!!.readBytes())
+            assertTrue(manager.installed(core, GameCoreSource.AMBIENT) != null)
+        } finally {
+            manager.remove(core, GameCoreSource.BUILDBOT)
             manager.remove(core)
         }
     }
