@@ -3,6 +3,8 @@
 #include "vulkanslangpipeline.h"
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <atomic>
 #include <cstdint>
 #include <cstring>
@@ -245,8 +247,18 @@ static void fillChart(void* output, uint32_t width, uint32_t height) {
     }
 }
 
+// Independent IEEE binary16 conversion for checking the readback against
+// known source values, without relying on the shader's own transfer functions.
+static float halfValue(uint16_t h) {
+    const unsigned e = (h >> 10) & 31u, m = h & 1023u;
+    const float sign = (h & 0x8000u) ? -1.0f : 1.0f;
+    if (e == 0) return sign * std::ldexp(float(m), -24);
+    require(e != 31u, "nonfinite FP16 reference");
+    return sign * std::ldexp(float(1024u + m), int(e) - 25);
+}
+
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false) {
+                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false, int flat = -1) {
     // The second frame shrinks both source and output while retaining the chain.
     const uint32_t sourceWidth = frame == 0 ? 32 : 16;
     const uint32_t sourceHeight = frame == 0 ? 24 : 12;
@@ -295,6 +307,19 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
             const uint32_t packed = r | (g << 10) | (b << 20) | (3u << 30);
             std::memcpy(p, &packed, 4);
         }
+    }
+    std::array<float,3> reference {};
+    if (flat >= 0) {
+        require(fp16 || scrgb, "flat HDR fixture needs FP16 input");
+        const uint16_t values[4] = {
+            uint16_t(flat == 0 ? 0 : (scrgb ? 0xb800 : 0x3400)),
+            uint16_t(flat == 0 ? 0 : 0x3800),
+            uint16_t(flat == 0 ? 0 : (scrgb ? 0x4400 : 0x3a00)),
+            0x3c00
+        };
+        for (unsigned c=0;c<3;c++) reference[c] = halfValue(values[c]);
+        for (size_t i=0;i<size_t(sourceWidth)*sourceHeight;i++)
+            std::memcpy(static_cast<uint8_t*>(d.mapped)+i*8, values, 8);
     }
     std::memset(static_cast<uint8_t*>(d.mapped) + Device::READBACK_OFFSET, 0xcd,
                 size_t(targetWidth)*targetHeight*pixelBytes);
@@ -379,12 +404,35 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
             } else {
                 contentColors.insert(rgb);
                 if (rgb != 0) ++visible;
+                if (flat >= 0 && x >= border+8 && x < border+contentWidth-8 &&
+                    y >= border+8 && y < border+contentHeight-8) {
+                    // Ignore the outer kernel footprint; every interior pixel
+                    // must preserve a constant field. This detects accidental
+                    // tone mapping, clipping, channel swaps and double transfer.
+                    std::array<float,3> actual {};
+                    if (scrgb) {
+                        uint16_t channels[4];
+                        std::memcpy(channels,pixel,8);
+                        for (unsigned c=0;c<3;c++) actual[c]=halfValue(channels[c]);
+                    } else {
+                        for (unsigned c=0;c<3;c++)
+                            actual[c]=float((packed >> (10*c)) & 1023u)/1023.0f;
+                    }
+                    const float tolerance = flat == 0 ? 0.003f : (scrgb ? 0.04f : 0.012f);
+                    for (unsigned c=0;c<3;c++)
+                        require(std::abs(actual[c]-reference[c]) <= tolerance,
+                                "HDR flat-field channel " + std::to_string(c) +
+                                " expected " + std::to_string(reference[c]) +
+                                " actual " + std::to_string(actual[c]));
+                }
             }
         }
     }
-    if (scrgb && !palette) require(extended && negative, "scRGB lost highlights or signed gamut values");
-    require(contentColors.size() >= 2, "shader produced a uniform/empty image");
-    require(visible > size_t(contentWidth)*contentHeight/4, "shader produced mostly empty content");
+    if (flat < 0) {
+        if (scrgb && !palette) require(extended && negative, "scRGB lost highlights or signed gamut values");
+        require(contentColors.size() >= 2, "shader produced a uniform/empty image");
+        require(visible > size_t(contentWidth)*contentHeight/4, "shader produced mostly empty content");
+    }
     // Alpha is deliberately not asserted: librashader clears RGBA(0,0,0,0),
     // while the production Android swapchain requires opaque composition.
 }
@@ -451,6 +499,18 @@ int main(int argc, char** argv) {
             if (pq) {
                 renderFrame(device, pipeline, 4, false, true, true, true);
                 renderFrame(device, pipeline, 5, false, false, true, true);
+            }
+            const std::string path(argv[i]);
+            const bool flatReference = path.find("/external-graph-") != std::string::npos &&
+                (path.find("/fsr1/") != std::string::npos ||
+                 path.find("/fsr-easu/") != std::string::npos ||
+                 path.find("/nis/") != std::string::npos ||
+                 path.find("/vectorscale/") != std::string::npos ||
+                 path.find("/vectorscale-single-aa/") != std::string::npos);
+            if (transfer && flatReference) {
+                renderFrame(device, pipeline, 6, false, true, pq, pq, scrgb, false, 0);
+                renderFrame(device, pipeline, 7, false, true, pq, pq, scrgb, false, 1);
+                std::cout << "PASS HDR flat-field black and color reference: " << path << std::endl;
             }
             pipeline.releaseGpu(); // all submissions completed before chain/device destruction
         }

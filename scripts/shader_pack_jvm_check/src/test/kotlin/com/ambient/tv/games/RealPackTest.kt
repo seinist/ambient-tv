@@ -52,13 +52,7 @@ class RealPackTest {
                     assertTrue(descriptor.isFile)
                     assertTrue(descriptor.readText().contains("shader0 = pass0.slang"))
                     assertTrue(File(descriptor.parentFile, "pass0.slang").isFile)
-                    // Export only verified, production-materialized descriptors to the
-                    // host GPU test. Never reconstruct unverified preset text in Python.
-                    System.getenv("SHADER_PACK_GPU_FIXTURES")?.let { output ->
-                        val destination = File(File(output, id), transfer)
-                        check(!destination.exists())
-                        assertTrue(descriptor.parentFile.copyRecursively(destination))
-                    }
+
                 }
                 assertNull(store.prepareNative(selection, "0".repeat(64), "pq"))
             }
@@ -70,6 +64,26 @@ class RealPackTest {
                 assertNotNull(store.prepareNative(extra, extraRevision, transfer))
             }
             assertEquals(36, File(root,"games/shader-pack-native-snapshots").listFiles()!!.count { it.isDirectory })
+
+            // Export every verified native closure, including all transfer variants,
+            // through the production materializer for the independent Vulkan job.
+            System.getenv("SHADER_PACK_GPU_FIXTURES")?.let { output ->
+                val native = store.installed().filter { it.nativeTransfers.isNotEmpty() }
+                assertEquals(28, native.size)
+                var exported = 0
+                for (preset in native) {
+                    val revision = store.resolve(preset.selection)!!.second
+                    for (transfer in preset.nativeTransfers.sorted()) {
+                        val descriptor = File(checkNotNull(store.prepareNative(preset.selection, revision, transfer)))
+                        val destination = File(File(output, preset.selection.substringAfter('/')), transfer)
+                        check(!destination.exists())
+                        assertTrue(descriptor.parentFile.copyRecursively(destination))
+                        exported++
+                    }
+                }
+                assertEquals(112, exported)
+                assertEquals(exported, File(root,"games/shader-pack-native-snapshots").listFiles()!!.count { it.isDirectory })
+            }
 
             // Unselected transfer corruption must not stall unrelated playback.
             // Every selected closure must still be rehashed, even if a snapshot exists.

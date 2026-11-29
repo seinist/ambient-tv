@@ -315,7 +315,7 @@ jobs:
     needs: games-changes
     if: needs.games-changes.outputs.slang == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - name: Install Vulkan host validation
@@ -348,28 +348,3 @@ jobs:
         run: |
           python3 scripts/test_game_vulkan_slang.py \
             --runtime third_party/.librashader-host-target/release/liblibrashader_capi.so
-      - uses: actions/checkout@v5
-        with:
-          repository: libretro/slang-shaders
-          ref: 02bf134555c4595bd6b69be89feaff923da83754
-          path: .shader-upstream
-          persist-credentials: false
-      - uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Materialize signed optional graph fixtures through production Kotlin
-        env:
-          SHADER_PACK_FIXTURES: ${{ runner.temp }}/external-packs
-          SHADER_PACK_GPU_FIXTURES: ${{ runner.temp }}/external-graphs
-        run: |
-          python3 scripts/test_game_shader_pack.py --upstream .shader-upstream --output-dir "$SHADER_PACK_FIXTURES"
-          ./gradlew --no-daemon -p scripts/shader_pack_jvm_check test
-      - name: Render verified external SDR and HDR graphs with production Vulkan host
-        env:
-          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
-          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
-        run: |
-          python3 scripts/test_game_vulkan_slang.py \
-            --runtime third_party/.librashader-host-target/release/liblibrashader_capi.so \
-            --external-dir "$RUNNER_TEMP/external-graphs"
