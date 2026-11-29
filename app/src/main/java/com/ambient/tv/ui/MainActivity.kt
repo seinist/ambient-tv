@@ -2673,6 +2673,15 @@ private fun AmbientTvApp(
         }
     }
 
+    fun returnFromGameDestination(entry: androidx.navigation.NavBackStackEntry) {
+        val previous = navController.previousBackStackEntry
+        if (previous != null && (previous.destination.route in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
+                previous.destination.route in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES)) {
+            com.ambient.tv.ui.common.NavigationPlaybackReturns.prepare(previous.id, entry.arguments?.getString("fileId"))
+        }
+        navigateBack()
+    }
+
     /** Reattach the already running session; never go through a new playback selection. */
     fun reopenBackgroundPlayer(): Boolean {
         val snapshot = BackgroundPlaybackSession.snapshot.value
@@ -3434,12 +3443,7 @@ private fun AmbientTvApp(
                         com.ambient.tv.ui.games.GameDetailScreen(
                             onBack = {
                                 if (navController.currentBackStackEntry === entry) {
-                                    val previous = navController.previousBackStackEntry
-                                    if (previous != null && (previous.destination.route in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
-                                            previous.destination.route in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES)) {
-                                        com.ambient.tv.ui.common.NavigationPlaybackReturns.prepare(previous.id, entry.arguments?.getString("fileId"))
-                                    }
-                                    navigateBack()
+                                    returnFromGameDestination(entry)
                                 }
                             },
                             onPlay = { game -> gameSelections.play(game.fileId) },
@@ -3459,12 +3463,7 @@ private fun AmbientTvApp(
                         com.ambient.tv.ui.games.GamePlayerScreen(
                             onBack = {
                                 if (navController.currentBackStackEntry === entry) {
-                                    val previous = navController.previousBackStackEntry
-                                    if (previous != null && (previous.destination.route in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
-                                            previous.destination.route in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES)) {
-                                        com.ambient.tv.ui.common.NavigationPlaybackReturns.prepare(previous.id, entry.arguments?.getString("fileId"))
-                                    }
-                                    navigateBack()
+                                    returnFromGameDestination(entry)
                                 }
                             },
                         )
@@ -3789,12 +3788,7 @@ private fun AmbientTvApp(
                         com.ambient.tv.ui.romm.RommGameDetailScreen(
                             onBack = {
                                 if (navController.currentBackStackEntry === entry) {
-                                    val previous = navController.previousBackStackEntry
-                                    if (previous != null && (previous.destination.route in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
-                                            previous.destination.route in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES)) {
-                                        com.ambient.tv.ui.common.NavigationPlaybackReturns.prepare(previous.id, entry.arguments?.getString("fileId"))
-                                    }
-                                    navigateBack()
+                                    returnFromGameDestination(entry)
                                 }
                             },
                             onPlay = { game -> playRommGame(game, false) },

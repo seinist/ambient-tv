@@ -154,11 +154,8 @@ fun GameLibraryScreen(
     // Compose saves this selection with the back stack entry while the player is open.
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
     var sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    var sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
     val focusedId = sectionFocus[selectedSection]
-    fun rememberFocus(id: String?) {
-        if (id == null || sectionFocus[selectedSection] == id) return
-        sectionFocus = HashMap(sectionFocus).apply { put(selectedSection, id) }
-    }
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -171,7 +168,7 @@ fun GameLibraryScreen(
         if (managing) model.openManager() else model.section(selectedSection)
     }
     LaunchedEffect(searchText, managing) { if (!managing) model.query(searchText) }
-    if (!embeddedManager) ReportSidebarContentReady(state.ready && state.section == selectedSection)
+    if (!embeddedManager) ReportSidebarContentReady(state.ready && state.section == selectedSection && state.query == searchText)
 
     fun handleBack() {
         when {
@@ -197,20 +194,39 @@ fun GameLibraryScreen(
     } else BackHandler { handleBack() }
     val sourcesById = remember(state.sources) { state.sources.associateBy { it.id } }
     // The repository returns just this section/search in final order, off the UI thread.
-    val games = state.games.takeIf { state.section == selectedSection && state.ready }.orEmpty()
+    val sectionReady = state.section == selectedSection && state.query == searchText && state.ready
+    val games = state.games.takeIf { sectionReady }.orEmpty()
+    val focusSection = selectedSection
+    val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
+    fun rememberFocus(id: String?) {
+        if (focusSection != selectedSection || id == null) return
+        val index = gamePositions[id] ?: return
+        if (sectionFocus[focusSection] != id) sectionFocus = HashMap(sectionFocus).apply { put(focusSection, id) }
+        if (sectionPosition[focusSection] != index) sectionPosition = HashMap(sectionPosition).apply { put(focusSection, index) }
+    }
     // Like the other libraries: entering from the sidebar or changing section, view or sort lands
     // on the remembered or first game, not on the header chips.
     if (!managing) com.ambient.tv.ui.common.BrowseFocusContentIdentity(
-        listOf(state.section, state.view, state.sortKey, state.sortDescending), restoreInitialTarget = true,
+        listOf(selectedSection, searchText, state.view, state.sortKey, state.sortDescending), restoreInitialTarget = true,
     )
-    val returned = if (!managing) com.ambient.tv.ui.common.rememberNavigationPlaybackReturn() else null
-    val returnedGame = returned?.let { event -> games.firstOrNull { it.fileId == event.itemId } }
-    val initialGame = returnedGame ?: games.firstOrNull { it.fileId == focusedId } ?: games.firstOrNull()
+    val event = if (!managing) com.ambient.tv.ui.common.rememberNavigationPlaybackReturn() else null
+    // An accepted return belongs to the category/search at entry, not a later user switch.
+    val returnContext = remember(event?.revision) { selectedSection to searchText }
+    var returnDismissed by remember(event?.revision) { mutableStateOf(false) }
+    val matchesReturnContext = returnContext == (selectedSection to searchText)
+    androidx.compose.runtime.SideEffect { if (!matchesReturnContext) returnDismissed = true }
+    val returned = event.takeIf { matchesReturnContext && !returnDismissed }
+    val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
+        games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
+    ))
+    val returnedGame = returned?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
+    val initialGame = returnedGame ?: fallbackGame
     if (!managing && initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
         initialGame.fileId, row = initialGame.systemId.takeIf { state.view == "rows" },
     )
+    if (!managing) com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady)
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
-        returned?.revision,
+        event?.revision,
         returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(it.systemId.takeIf { state.view == "rows" }, it.fileId, true) },
     )
     val sections = remember(state.folders, state.systems) {
@@ -287,7 +303,7 @@ fun GameLibraryScreen(
                         { onOpenGameSettings("library") }, icon = Icons.Filled.CreateNewFolder)
                 }
             } else if (games.isEmpty()) {
-                Text(if (state.busy) stringResource(R.string.player_loading)
+                Text(if (state.busy || !sectionReady) stringResource(R.string.player_loading)
                     else stringResource(R.string.game_library_no_results),
                     style = MaterialTheme.typography.bodyMedium)
             } else {

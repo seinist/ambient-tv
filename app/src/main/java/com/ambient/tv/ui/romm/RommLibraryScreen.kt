@@ -71,11 +71,8 @@ fun RommLibraryScreen(
 
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
     var sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    var sectionPosition by rememberSaveable { mutableStateOf(hashMapOf<String, Int>()) }
     val focusedId = sectionFocus[selectedSection]
-    fun rememberFocus(id: String?) {
-        if (id == null || sectionFocus[selectedSection] == id) return
-        sectionFocus = HashMap(sectionFocus).apply { put(selectedSection, id) }
-    }
     fun selectSection(key: String) {
         if (key == selectedSection) return
         selectedSection = key
@@ -86,21 +83,40 @@ fun RommLibraryScreen(
     )
     LaunchedEffect(initialSection) { model.section(selectedSection) }
     LaunchedEffect(searchText) { model.query(searchText) }
-    ReportSidebarContentReady(library.ready && library.section == selectedSection)
+    ReportSidebarContentReady(library.ready && library.section == selectedSection && library.query == searchText)
     BackHandler { if (controls.showOptions) controls.closeOptions() else onBack() }
 
-    val games = library.games.takeIf { library.section == selectedSection && library.ready }.orEmpty()
+    val sectionReady = library.section == selectedSection && library.query == searchText && library.ready
+    val games = library.games.takeIf { sectionReady }.orEmpty()
+    val focusSection = selectedSection
+    val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
+    fun rememberFocus(id: String?) {
+        if (focusSection != selectedSection || id == null) return
+        val index = gamePositions[id] ?: return
+        if (sectionFocus[focusSection] != id) sectionFocus = HashMap(sectionFocus).apply { put(focusSection, id) }
+        if (sectionPosition[focusSection] != index) sectionPosition = HashMap(sectionPosition).apply { put(focusSection, index) }
+    }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity(
-        listOf(library.section, library.view, library.sortKey, library.sortDescending), restoreInitialTarget = true,
+        listOf(selectedSection, searchText, library.view, library.sortKey, library.sortDescending), restoreInitialTarget = true,
     )
-    val returned = com.ambient.tv.ui.common.rememberNavigationPlaybackReturn()
-    val returnedGame = returned?.let { event -> games.firstOrNull { it.fileId == event.itemId } }
-    val initialGame = returnedGame ?: games.firstOrNull { it.fileId == focusedId } ?: games.firstOrNull()
+    val event = com.ambient.tv.ui.common.rememberNavigationPlaybackReturn()
+    // An accepted return belongs to the category/search at entry, not a later user switch.
+    val returnContext = remember(event?.revision) { selectedSection to searchText }
+    var returnDismissed by remember(event?.revision) { mutableStateOf(false) }
+    val matchesReturnContext = returnContext == (selectedSection to searchText)
+    androidx.compose.runtime.SideEffect { if (!matchesReturnContext) returnDismissed = true }
+    val returned = event.takeIf { matchesReturnContext && !returnDismissed }
+    val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
+        games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
+    ))
+    val returnedGame = returned?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
+    val initialGame = returnedGame ?: fallbackGame
     if (initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
         initialGame.fileId, row = rommRowKey(initialGame).takeIf { library.view == "rows" },
     )
+    com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady)
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
-        returned?.revision,
+        event?.revision,
         returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(rommRowKey(it).takeIf { library.view == "rows" }, it.fileId, true) },
     )
     val sections = remember(state.platforms) { listOf("all", "favorites", "recent") + state.platforms.map { it.section } }
@@ -140,7 +156,7 @@ fun RommLibraryScreen(
             }
             games.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(when {
-                    library.busy || !library.ready -> R.string.player_loading
+                    library.busy || !sectionReady -> R.string.player_loading
                     !state.hasCatalog -> R.string.romm_library_not_loaded
                     library.query.isNotBlank() || library.section != "all" -> R.string.game_library_no_results
                     else -> R.string.romm_library_empty
