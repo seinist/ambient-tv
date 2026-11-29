@@ -41,7 +41,9 @@ internal class MoonlightLinearBlockInput(
     private val active = AtomicBoolean(false)
     private val failed = AtomicBoolean(false)
     private val notified = AtomicBoolean(false)
-    private val latestFormat = java.util.concurrent.atomic.AtomicReference<MediaFormat?>(null)
+    // Only the callback looper accesses this flag. Never retain OutputFrame.format
+    // beyond releaseOutputBuffer: Android limits its lifetime to the owned slot.
+    private var formatDelivered = false
     private val pacer = MoonlightFramePacer(pacing, fps)
 
     private fun fail() {
@@ -76,12 +78,12 @@ internal class MoonlightLinearBlockInput(
                     val hardware = frame.hardwareBuffer
                     val hasPicture = hardware != null
                     hardware?.close()
-                    // Unexpected linear output must not leak its block or count as video.
-                    frame.linearBlock?.recycle()
-                    if (frame.changedKeys.isNotEmpty()) {
+                    // A Surface decoder yields graphic frames. getLinearBlock() throws
+                    // on graphic output, so never probe the other storage type here.
+                    if (active.get() && hasPicture && (!formatDelivered || frame.changedKeys.isNotEmpty())) {
                         pacer.reset()
-                        latestFormat.set(frame.format)
-                        if (active.get()) onFormat(frame.format)
+                        onFormat(frame.format)
+                        formatDelivered = true
                     }
                     val render = active.get() && !failed.get() && hasPicture &&
                         flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
@@ -94,8 +96,8 @@ internal class MoonlightLinearBlockInput(
             override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
                 if (!closing.get()) {
                     pacer.reset()
-                    latestFormat.set(format)
-                    if (active.get()) onFormat(format)
+                    // The next actual graphic frame delivers its own format synchronously.
+                    formatDelivered = false
                 }
             }
             override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) { fail() }
@@ -105,8 +107,6 @@ internal class MoonlightLinearBlockInput(
 
     override fun startOutput() {
         active.set(true)
-        // Serialize the initial cached format with subsequent format callbacks.
-        if (!handler.post { if (!closing.get()) latestFormat.get()?.let(onFormat) }) fail()
         notifyFailure()
     }
 

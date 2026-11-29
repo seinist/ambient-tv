@@ -397,3 +397,10 @@ readback is introduced. This is a source-level correction, not device evidence.
 The distribution inventory rejects mixed or duplicate ABI payloads, hashes the
 whole APK, and binds the dependency/POM evidence to the corresponding-source
 and update manifests. This integrity binding still does not grant legal clearance.
+
+API-contract follow-up: Android's OutputFrame.getLinearBlock throws for graphic
+output, and OutputFrame.getFormat is only valid until releaseOutputBuffer.
+The Surface path now only inspects the graphic buffer and consumes frame format
+synchronously on the callback looper, including the first actual picture after
+startup or a format notification. No OutputFrame/format reference escapes its
+owned slot. Reference: https://developer.android.com/reference/android/media/MediaCodec.OutputFrame
