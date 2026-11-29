@@ -35,6 +35,7 @@ if "Ambient endpoint inverse mapping" not in d:
           """            AVDOVIReshapingCurve *curve = &mapping->curves[c];
             uint64_t endpoints[AV_DOVI_MAX_PIECES + 1] = {0};
             bool linear_curve = false;
+            double float_endpoint = 0.0;
             for (int i = 0; i < curve->num_pivots - 1; i++) {""")
     stage("""                        if (linear_interp_flag) {
                             /* lack of documentation/samples */
@@ -48,8 +49,10 @@ if "Ambient endpoint inverse mapping" not in d:
                             // Mixed endpoint/polynomial curves have no unambiguous
                             // shared endpoint contract here. Reject them.
                             if (hdr->vdr_rpu_normalized_idc != 1 ||
-                                (i && !linear_curve))
+                                (i && !linear_curve)) {
+                                ff_dovi_ctx_unref(s);
                                 return AVERROR_PATCHWELCOME;
+                            }
                             linear_curve = true;
                             const uint64_t unit = UINT64_C(1) << hdr->coef_log2_denom;
                             int n = i == curve->num_pivots - 2 ? 2 : 1;
@@ -58,24 +61,32 @@ if "Ambient endpoint inverse mapping" not in d:
                                 uint64_t delta;
                                 if (hdr->coef_data_type == RPU_COEFF_FLOAT) {
                                     union { uint32_t bits; float value; } f;
-                                    if (get_bits_left(gb) < 32)
+                                    if (get_bits_left(gb) < 32) {
+                                        ff_dovi_ctx_unref(s);
                                         return AVERROR_INVALIDDATA;
+                                    }
                                     f.bits = get_bits_long(gb, 32);
-                                    // Comparisons also reject NaN and infinity.
-                                    if (!(f.value >= 0.0f && f.value < 1.0f))
+                                    if (!ambient_dovi_linear_float_endpoint(&float_endpoint, f.value,
+                                        hdr->coef_log2_denom, &endpoints[k])) {
+                                        ff_dovi_ctx_unref(s);
                                         return AVERROR_INVALIDDATA;
-                                    delta = (uint64_t)((double)f.value * unit + 0.5);
+                                    }
+                                    continue;
                                 } else {
                                     // Normalized, nonnegative deltas cannot have
                                     // an integer portion. Reject before shifting.
-                                    if (get_ue_golomb_long(gb) != 0 ||
-                                        get_bits_left(gb) < hdr->coef_log2_denom)
+                                    if (get_bits_left(gb) < 1 || get_ue_golomb_long(gb) != 0 ||
+                                        get_bits_left(gb) < hdr->coef_log2_denom) {
+                                        ff_dovi_ctx_unref(s);
                                         return AVERROR_INVALIDDATA;
+                                    }
                                     delta = get_bits_long(gb, hdr->coef_log2_denom);
                                 }
                                 uint64_t prev = k ? endpoints[k-1] : 0;
-                                if (get_bits_left(gb) < 0 || delta >= unit || prev >= unit - delta)
+                                if (get_bits_left(gb) < 0 || delta >= unit || prev >= unit - delta) {
+                                    ff_dovi_ctx_unref(s);
                                     return AVERROR_INVALIDDATA;
+                                }
                                 endpoints[k] = prev + delta;
                             }
                             if (i == curve->num_pivots - 2) {
@@ -83,15 +94,17 @@ if "Ambient endpoint inverse mapping" not in d:
                                 for (int k = 0; k <= i; k++)
                                     if (!ambient_dovi_linear_coeff(curve->pivots[k], curve->pivots[k+1],
                                         max_code, endpoints[k], endpoints[k+1],
-                                        hdr->coef_log2_denom, curve->poly_coef[k]))
+                                        hdr->coef_log2_denom, curve->poly_coef[k])) {
+                                        ff_dovi_ctx_unref(s);
                                         return AVERROR_INVALIDDATA;
+                                    }
                             }
                             break;
                         }""")
     stage("                    for (int k = 0; k <= curve->poly_order[i]; k++)",
-          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\n                    for (int k = 0; k <= curve->poly_order[i]; k++)")
+          "                    if (linear_curve) { ff_dovi_ctx_unref(s); return AVERROR_PATCHWELCOME; }\n                    for (int k = 0; k <= curve->poly_order[i]; k++)")
     stage("                    int mmr_order_minus1 = get_bits(gb, 2);",
-          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\n                    int mmr_order_minus1 = get_bits(gb, 2);")
+          "                    if (linear_curve) { ff_dovi_ctx_unref(s); return AVERROR_PATCHWELCOME; }\n                    int mmr_order_minus1 = get_bits(gb, 2);")
     rpudec.write_text(d)
 
 shutil.copyfile(root / "native/ambientmpv/ambient_mc_woven_contract.h",

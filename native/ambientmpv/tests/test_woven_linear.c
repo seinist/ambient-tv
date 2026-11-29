@@ -2,6 +2,7 @@
 #include "../ambient_mc_woven_contract.h"
 #include "../ambient_dovi_linear.h"
 #include <assert.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -31,6 +32,22 @@ int main(int argc,char **argv)
     assert(!ambient_woven_firmware("unqualified"));
     for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)assert(ambient_woven_queue_put(&q,i,true));
     assert(!ambient_woven_queue_put(&q,AMBIENT_WOVEN_QUEUE,true));
+
+    double sum=0;
+    uint64_t endpoint=99;
+    assert(ambient_dovi_linear_float_endpoint(&sum,0x1p-33f,32,&endpoint) && endpoint==0);
+    assert(ambient_dovi_linear_float_endpoint(&sum,0x1p-33f,32,&endpoint) && endpoint==1);
+    sum=0;
+    assert(ambient_dovi_linear_float_endpoint(&sum,0.75f,32,&endpoint) && endpoint==3221225472ULL);
+    assert(!ambient_dovi_linear_float_endpoint(&sum,0.25f,32,&endpoint));
+    assert(sum==0.75 && endpoint==3221225472ULL);
+    assert(!ambient_dovi_linear_float_endpoint(&sum,NAN,32,&endpoint));
+    assert(!ambient_dovi_linear_float_endpoint(&sum,INFINITY,32,&endpoint));
+    assert(!ambient_dovi_linear_float_endpoint(&sum,-0.1f,32,&endpoint));
+    assert(!ambient_dovi_linear_float_endpoint(&sum,0.1f,33,&endpoint));
+    sum=0;
+    assert(ambient_dovi_linear_float_endpoint(&sum,0x1.fffffep-1f,32,&endpoint));
+    assert(endpoint==4294967040ULL);
 
     int64_t c[3];
     assert(ambient_dovi_linear_coeff(0,1023,1023,1024,7168,13,c));

@@ -7,6 +7,24 @@
 #define AMBIENT_DOVI_LINEAR_H
 #include <stdint.h>
 #include <stdbool.h>
+/* Accumulate original floating-point deltas before fixed-point conversion.
+ * Reject an out-of-range sum even if rounding would conceal it. */
+static inline bool ambient_dovi_linear_float_endpoint(double *sum, float delta,
+    unsigned denom, uint64_t *out)
+{
+    if (!sum || !out || denom < 13 || denom > 32 ||
+        !(*sum >= 0.0 && *sum < 1.0) ||
+        !(delta >= 0.0f && delta < 1.0f))
+        return false;
+    double next = *sum + (double)delta;
+    if (!(next >= 0.0 && next < 1.0))
+        return false;
+    uint64_t unit = UINT64_C(1) << denom;
+    *out = (uint64_t)(next * (double)unit);
+    *sum = next;
+    return true;
+}
+
 static inline bool ambient_dovi_linear_coeff(uint32_t p0,uint32_t p1,
     uint32_t max_code,uint64_t y0,uint64_t y1,unsigned denom,int64_t out[3])
 {
