@@ -101,6 +101,33 @@ class MpvFrameTransportPolicyTest {
         assertFalse(mc.withFrameTransport(resident, true, true, planesSupported = true).residentInterop)
     }
 
+    @Test fun dolbyRequiresItsOwnNativeFeatureAndRawPlanes() {
+        assertFalse(mc.withFrameTransport(resident, true, true, planesSupported = true, dovi = true).residentInterop)
+        assertFalse(mc.withFrameTransport(resident, true, true, dovi = true, doviSupported = true).residentInterop)
+        val p = mc.withFrameTransport(resident, true, true, planesSupported = true, dovi = true, doviSupported = true)
+        assertTrue(p.residentInterop && p.residentPlanes && p.residentDovi)
+        assertFalse(p.residentHdr10Plus)
+        assertFalse(mc.withFrameTransport(resident.copy(frameTransport = "copy"), true, true,
+            planesSupported = true, dovi = true, doviSupported = true).residentDovi)
+    }
+
+    @Test fun nativeVulkanBwdifPreservesFieldRateAndUserAlgorithm() {
+        val vk = MpvAccelerationPlan("vulkan", "vulkan")
+        fun graph(key: String, single: Boolean = false, auto: Boolean = true,
+            plan: MpvAccelerationPlan = vk, supported: Boolean = true,
+            transport: String = "resident", cpu: Boolean = false) =
+            mpvVulkanDeinterlaceGraph(key, auto, single, supported, plan, transport, cpu)
+        assertEquals("bwdif_vulkan=mode=send_field:parity=auto:deint=interlaced", graph("auto"))
+        assertEquals("bwdif_vulkan=mode=send_frame:parity=auto:deint=all", graph("bwdif2x", single = true, auto = false))
+        assertEquals("bwdif_vulkan=mode=send_frame:parity=auto:deint=interlaced", graph("bwdif"))
+        assertNull(graph("yadif2x"))
+        assertNull(graph("nnedi2x"))
+        assertNull(graph("auto", plan = mc))
+        assertNull(graph("auto", supported = false))
+        assertNull(graph("auto", transport = "copy"))
+        assertNull(graph("auto", cpu = true))
+    }
+
     @Test fun forcedCopyBackOverridesSvpAndNativeVulkanButNotSoftware() {
         val copy = resident.copy(frameTransport = "copy", svpMode = "balanced",
             svp = SvpOptions(hardwareResident = true))
