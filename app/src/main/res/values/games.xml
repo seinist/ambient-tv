@@ -80,6 +80,7 @@
     <string name="game_message_load_other_core">This state was saved with another core version and could not be loaded</string>
     <string name="game_state_delete_confirm">Hold again to delete</string>
     <string name="game_state_other_core">Other core version</string>
+    <string name="game_state_load_unsupported">The current core cannot load save states right now.</string>
     <string name="game_fast_forward">Fast forward</string>
     <string name="game_panel_disc">Change disc</string>
     <string name="game_disc">Disc %1$d</string>
