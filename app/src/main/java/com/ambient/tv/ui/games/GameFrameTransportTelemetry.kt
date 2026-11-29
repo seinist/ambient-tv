@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal data class GameFrameTransportSnapshot(
     val vulkanBridgeCopies: Int? = null,
     val softwarePath: Int = 0,
+    val directNativeSource: Boolean = false,
 )
 
 /** Latest observed transport, scoped to the currently owned playback session. */
