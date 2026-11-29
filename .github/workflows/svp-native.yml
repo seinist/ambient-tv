@@ -251,6 +251,19 @@ jobs:
             native/ambientmpv/tests/test_dovi_mc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
             "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_dovi_mc"
           "$tmp/test_dovi_mc"
+          # External RPU data, pinned both to the source revision and Git blob.
+          # Never publish the downloaded media as project or build artifacts.
+          fixture_pin=41dae646193c12de152333ff5dbc33579cb9ef4a
+          fetch_rpu() {
+            local name="$1" blob="$2" profile="$3"
+            curl --proto '=https' --proto-redir '=https' -fSL --retry 3 --connect-timeout 15 --max-time 60 --max-filesize 65536 \
+              "https://raw.githubusercontent.com/quietvoid/dovi_tool/$fixture_pin/assets/tests/$name" -o "$tmp/$name"
+            [[ "$(git hash-object "$tmp/$name")" == "$blob" ]]
+            "$tmp/test_dovi_mc" "$tmp/$name" "$profile"
+          }
+          fetch_rpu profile5.bin b472e0b68bd588ddc2d3f573b4a604aee574d5bf 5
+          fetch_rpu profile8.bin 49ad0280ae55c4792391cc1fa9e4adba029e622d 8
+          fetch_rpu fel_orig.bin a7926febb39043d938ebc49dce0a4c043b5b32f0 7
           cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -I "$tmp/ffmpeg" \
             native/ambientmpv/tests/test_woven_avc_hevc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
             "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_woven_avc_hevc"
