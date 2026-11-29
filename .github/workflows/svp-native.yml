@@ -229,7 +229,7 @@ jobs:
           python3 scripts/prepare_mpv_dovi_mediacodec.py "$tmp/ffmpeg"
           python3 scripts/prepare_mpv_weave_vulkan.py "$tmp/ffmpeg"
           python3 scripts/prepare_mpv_weave_vulkan.py "$tmp/ffmpeg"
-          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h ambient_dovi_linear.h ambient_mc_woven_contract.h ambient_mc_woven_cbs.h; do
+          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h ambient_dovi_linear.h ambient_mc_woven_contract.h ambient_mc_woven_cbs.h ambient_dovi_tpb_wire.h ambient_dovi_tpb_reference.h; do
             test -s "$tmp/ffmpeg/libavcodec/$name"
           done
           grep -q 'ambient_raw_dovi' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"

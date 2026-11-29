@@ -294,3 +294,13 @@ insert("video/decode/vd_lavc.c",
        "    mp_svp_mediacodec_weave_reset(ctx->hwdec_dev);\n"
        "#endif\n    if (ctx->avctx && avcodec_is_open(ctx->avctx))\n        avcodec_flush_buffers(ctx->avctx);",
        "mp_svp_mediacodec_weave_reset(ctx->hwdec_dev)")
+
+# Type-3 private transport is staged alongside the decoder and renderer.
+for name in ("ambient_dovi_tpb_wire.h", "ambient_dovi_tpb_reference.h"):
+    shutil.copyfile(svp.parent / "ambientmpv" / name, source / "video" / name)
+insert("video/mp_image.c", "#include \"mp_image.h\"",
+       "#include \"mp_image.h\"\n#ifdef PL_AMBIENT_TPB_TAG\n#include \"ambient_dovi_tpb_wire.h\"\n#endif",
+       '"ambient_dovi_tpb_wire.h"')
+insert("video/mp_image.c", "            pl_map_avdovi_metadata(&dst->params.color, &dst->params.repr,\n                                    (void *)dst->dovi->data, metadata);",
+       "            pl_map_avdovi_metadata(&dst->params.color, &dst->params.repr,\n                                    (void *)dst->dovi->data, metadata);\n#ifdef PL_AMBIENT_TPB_TAG\n            // The decoder appends only a frame-owned, exact-PTS snapshot.\n            // Keep the legacy mapping intact as a fallback for invalid tails.\n            if (src->format == AV_PIX_FMT_VULKAN &&\n                sd->size >= sizeof(*metadata) + sizeof(struct ambient_tpb_wire) &&\n                av_dovi_get_header(metadata)->ext_mapping_idc_0_4 == 5 &&\n                av_dovi_get_header(metadata)->disable_residual_flag) {\n                struct ambient_tpb_wire wire;\n                memcpy(&wire, sd->data + sd->size - sizeof(wire), sizeof(wire));\n                if (ambient_tpb_wire_valid(&wire)) {\n                    struct pl_dovi_metadata *pl = (void *) dst->dovi->data;\n                    memcpy(pl->ambient_tpb.low, wire.low, sizeof(wire.low));\n                    memcpy(pl->ambient_tpb.high, wire.high, sizeof(wire.high));\n                    for (int c = 0; c < 3; c++) {\n                        struct pl_ambient_tpb_channel *ch = &pl->ambient_tpb.channel[c];\n                        memcpy(ch->knots, wire.channel[c].knots, sizeof(ch->knots));\n                        memcpy(ch->degree, wire.channel[c].degree, sizeof(ch->degree));\n                        ch->count = wire.channel[c].count;\n                        memcpy(ch->coef, wire.channel[c].coef, sizeof(ch->coef));\n                    }\n                    pl->ambient_tpb.tag = PL_AMBIENT_TPB_TAG;\n                }\n            }\n#endif",
+       "pl->ambient_tpb.tag = PL_AMBIENT_TPB_TAG;")
