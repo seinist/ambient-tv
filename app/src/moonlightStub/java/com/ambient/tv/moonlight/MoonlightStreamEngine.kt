@@ -38,6 +38,9 @@ class MoonlightStreamEngine @Inject constructor() {
     fun sendLocalMotion(owner: Any, port: Int, type: Byte, x: Float, y: Float, z: Float, assignment: Long) = Unit
     fun sendMouseMove(owner: Any, dx: Int, dy: Int) = Unit
     fun sendText(owner: Any, text: String) = Unit
+    fun setClipboardReception(owner: Any, generation: Long, enabled: Boolean) = Unit
+    suspend fun sendClipboard(owner: Any, generation: Long, text: String): Boolean = false
+    suspend fun takeClipboard(owner: Any, generation: Long): String? = null
     fun sendGamepad(owner: Any,
         port: Short, mask: Short, buttons: Int, lt: Byte, rt: Byte,
         lx: Short, ly: Short, rx: Short, ry: Short,

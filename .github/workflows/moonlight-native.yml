@@ -28,6 +28,7 @@ on:
       - 'scripts/build_moonlight_opus.sh'
       - 'scripts/ci_gradle_rate_limit_retry.sh'
       - 'scripts/tests/test_moonlight_fec_pool.py'
+      - 'scripts/tests/test_moonlight_clipboard_native.py'
       - 'scripts/tests/test_moonlight_enet_packets.py'
       - 'scripts/tests/test_moonlight_udp_burst.py'
       - 'scripts/tests/test_moonlight_direct_and_simd.py'
@@ -93,6 +94,8 @@ jobs:
         if: matrix.abi == 'arm64-v8a'
         shell: bash
         run: python3 scripts/tests/test_moonlight_fec_pool.py third_party/moonlight-android/app/src/main/jni/moonlight-core/moonlight-common-c/src/ControlStream.c
+      - name: Validate negotiated clipboard mailbox and wire bounds
+        run: python3 scripts/tests/test_moonlight_clipboard_native.py third_party/moonlight-android/app/src/main/jni/moonlight-core/moonlight-common-c/src/ControlStream.c
       - name: Test native ENet packet allocation and resize
         if: matrix.abi == 'arm64-v8a'
         shell: bash

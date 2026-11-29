@@ -7,6 +7,14 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ambient.tv.moonlight.MoonlightClipboardWire
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.runtime.getValue
@@ -57,6 +65,9 @@ internal fun BoxScope.MoonlightPlaybackPanel(
     onPage: (MoonlightPlaybackPage) -> Unit,
     onBack: () -> Unit,
     onSendText: (String) -> Unit,
+    onClipboardReception: (Long, Boolean) -> Unit,
+    onSendClipboard: suspend (Long, String) -> Boolean,
+    onTakeClipboard: suspend (Long) -> String?,
     onQuitRemote: () -> Unit,
     remoteQuitBusy: Boolean,
     remoteQuitError: Boolean,
@@ -159,6 +170,97 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                             onPage(MoonlightPlaybackPage.ROOT)
                         },
                     )
+                    RightPanelSectionTitle(stringResource(R.string.moonlight_clipboard_title))
+                    if (status.clipboardSupported &&
+                        status.phase == com.ambient.tv.moonlight.MoonlightStreamPhase.STREAMING) {
+                        val generation = status.generation
+                        val lifecycle = LocalLifecycleOwner.current.lifecycle
+                        val view = LocalView.current
+                        val scope = rememberCoroutineScope()
+                        var feedback by remember(generation) { mutableStateOf<Int?>(null) }
+                        var busy by remember(generation) { mutableStateOf(false) }
+                        fun foreground() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && view.hasWindowFocus()
+                        DisposableEffect(lifecycle, generation) {
+                            val observer = LifecycleEventObserver { _, event ->
+                                if (event == Lifecycle.Event.ON_PAUSE) {
+                                    onClipboardReception(generation, false)
+                                    feedback = null
+                                }
+                            }
+                            lifecycle.addObserver(observer)
+                            onDispose {
+                                lifecycle.removeObserver(observer)
+                                onClipboardReception(generation, false)
+                            }
+                        }
+                        RightPanelInfoRow(stringResource(R.string.moonlight_clipboard_hint))
+                        TvActionButton(
+                            text = stringResource(R.string.moonlight_clipboard_send),
+                            enabled = !busy,
+                            onClick = {
+                                if (foreground() && !busy) {
+                                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                    val text = runCatching {
+                                        clipboard?.primaryClip?.takeIf {
+                                            it.description.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) && it.itemCount == 1
+                                        }?.getItemAt(0)?.text?.takeIf { it.length <= MoonlightClipboardWire.MAX_TEXT_BYTES }?.toString()
+                                    }.getOrNull()
+                                    if (text == null) feedback = R.string.moonlight_clipboard_invalid
+                                    else {
+                                        busy = true
+                                        scope.launch {
+                                            try {
+                                                feedback = if (onSendClipboard(generation, text))
+                                                    R.string.moonlight_clipboard_sent else R.string.moonlight_clipboard_invalid
+                                            } finally { busy = false }
+                                        }
+                                    }
+                                }
+                            },
+                        )
+                        TvActionButton(
+                            text = stringResource(if (status.clipboardReceiving) R.string.moonlight_clipboard_stop_receive
+                                else R.string.moonlight_clipboard_start_receive),
+                            selected = status.clipboardReceiving,
+                            enabled = !busy,
+                            onClick = {
+                                if (foreground()) {
+                                    feedback = null
+                                    onClipboardReception(generation, !status.clipboardReceiving)
+                                }
+                            },
+                        )
+                        if (status.clipboardReceiving) RightPanelInfoRow(stringResource(R.string.moonlight_clipboard_receive_hint))
+                        TvActionButton(
+                            text = stringResource(R.string.moonlight_clipboard_copy_received),
+                            enabled = status.clipboardReceiving && !busy,
+                            onClick = {
+                                if (foreground() && !busy) {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            val text = onTakeClipboard(generation)
+                                            if (foreground()) {
+                                                feedback = if (text == null) R.string.moonlight_clipboard_empty
+                                                else {
+                                                    val copied = runCatching {
+                                                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                            ?: error("No clipboard")
+                                                        val clip = ClipData.newPlainText("Moonlight", text)
+                                                        if (android.os.Build.VERSION.SDK_INT >= 33) clip.description.extras =
+                                                            android.os.PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }
+                                                        clipboard.setPrimaryClip(clip)
+                                                    }.isSuccess
+                                                    if (copied) R.string.moonlight_clipboard_copied else R.string.moonlight_clipboard_empty
+                                                }
+                                            }
+                                        } finally { busy = false }
+                                    }
+                                }
+                            },
+                        )
+                        feedback?.let { RightPanelInfoRow(stringResource(it)) }
+                    } else RightPanelInfoRow(stringResource(R.string.moonlight_clipboard_unsupported))
                 }
                 MoonlightPlaybackPage.INFO -> {
                     RightPanelSectionTitle(stringResource(R.string.moonlight_player_info))

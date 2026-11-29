@@ -61,6 +61,7 @@ class MoonlightStreamEngine @Inject constructor(
         var video: MoonlightMediaCodecRenderer? = null,
         var audio: MoonlightAudioTrackRenderer? = null,
         var started: Boolean = false,
+        var clipboardReceiving: Boolean = false,
         @Volatile var cancelled: Boolean = false,
         @Volatile var networkPoor: Boolean = false,
         @Volatile var touchSupported: Boolean? = null,
@@ -262,8 +263,9 @@ class MoonlightStreamEngine @Inject constructor(
             session.stopIssued = true
             session.metricsJob?.cancel()
             session.trustJob?.cancel()
-            if (mutable.value.phase != MoonlightStreamPhase.FAILED)
-                mutable.value = mutable.value.copy(phase = MoonlightStreamPhase.STOPPING)
+            mutable.value = mutable.value.copy(
+                phase = if (mutable.value.phase == MoonlightStreamPhase.FAILED) MoonlightStreamPhase.FAILED else MoonlightStreamPhase.STOPPING,
+                clipboardSupported = false, clipboardReceiving = false)
         }
         val preparation = session.preparation
         preparation?.cancel()
@@ -284,6 +286,10 @@ class MoonlightStreamEngine @Inject constructor(
                 // A cancelled mailbox must not replay presses. Neutralize inputs already handed
                 // to the host before native stop (which may keep the remote game running).
                 if (connection != null && session.started) {
+                    if (session.clipboardReceiving) {
+                        runCatching { MoonBridge.setAmbientClipboardReception(false) }
+                        session.clipboardReceiving = false
+                    }
                     val mask = synchronized(lock) { desiredControllerMask() }.toShort()
                     for (port in 0..3) if (mask.toInt() and (1 shl port) != 0)
                         runCatching { connection.sendControllerInput(port.toShort(), mask, 0, 0, 0, 0, 0, 0, 0) }
@@ -786,6 +792,43 @@ class MoonlightStreamEngine @Inject constructor(
         }
     }
 
+    /** Clipboard operations share the input teardown gate and require the exact owner/generation. */
+    private fun clipboardSession(owner: Any, generation: Long): Active? = synchronized(lock) {
+        active?.takeIf { it.owner === owner && it.generation == generation && it.started &&
+            !it.cancelled && mutable.value.phase == MoonlightStreamPhase.STREAMING && mutable.value.clipboardSupported }
+    }
+
+    fun setClipboardReception(owner: Any, generation: Long, enabled: Boolean) {
+        enqueueInput(owner, "clipboard-reception") {
+            val session = clipboardSession(owner, generation) ?: return@enqueueInput
+            val accepted = runCatching { MoonBridge.setAmbientClipboardReception(enabled) }.getOrDefault(false)
+            session.clipboardReceiving = enabled && accepted
+            synchronized(lock) {
+                if (active === session && !session.cancelled)
+                    mutable.value = mutable.value.copy(clipboardReceiving = session.clipboardReceiving)
+            }
+        }
+    }
+
+    suspend fun sendClipboard(owner: Any, generation: Long, text: String): Boolean = withContext(Dispatchers.IO) {
+        val frame = MoonlightClipboardWire.encode(text, kotlin.random.Random.nextInt()) ?: return@withContext false
+        try {
+            synchronized(inputGate) {
+                if (clipboardSession(owner, generation) == null) false
+                else runCatching { MoonBridge.sendAmbientClipboard(frame) == 0 }.getOrDefault(false)
+            }
+        } finally { frame.fill(0) }
+    }
+
+    suspend fun takeClipboard(owner: Any, generation: Long): String? = withContext(Dispatchers.IO) {
+        synchronized(inputGate) {
+            val session = clipboardSession(owner, generation) ?: return@synchronized null
+            if (!session.clipboardReceiving) return@synchronized null
+            val frame = runCatching { MoonBridge.takeAmbientClipboard() }.getOrNull() ?: return@synchronized null
+            try { MoonlightClipboardWire.decode(frame) } finally { frame.fill(0) }
+        }
+    }
+
     private fun callbacks(session: Active): NvConnectionListener = object : NvConnectionListener {
         override fun stageStarting(stage: String) = Unit
         override fun stageComplete(stage: String) = Unit
@@ -797,7 +840,9 @@ class MoonlightStreamEngine @Inject constructor(
                 if (active !== session) return
                 session.started = true
                 if (!session.cancelled) {
-                    mutable.value = mutable.value.copy(phase = MoonlightStreamPhase.STREAMING)
+                    val clipboardSupported = runCatching { MoonBridge.ambientClipboardSupported() }.getOrDefault(false)
+                    mutable.value = mutable.value.copy(phase = MoonlightStreamPhase.STREAMING,
+                        clipboardSupported = clipboardSupported, clipboardReceiving = false)
                     libraryStore.recordLaunch(session.hostId, session.appId)
                 }
                 session.cancelled

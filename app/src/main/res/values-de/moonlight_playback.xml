@@ -32,4 +32,16 @@
     <string name="moonlight_hdr_output_mismatch">Farbmetadaten widersprüchlich</string>
     <string name="moonlight_hdr_output_unknown">Nicht gemeldet / SDR</string>
     <string name="moonlight_copy_diagnostics">Diagnose-Snapshot kopieren</string>
+    <string name="moonlight_clipboard_title">Zwischenablage</string>
+    <string name="moonlight_clipboard_hint">Nur Klartext bis 4 KiB. Inhalte der Zwischenablage werden niemals automatisch gesendet.</string>
+    <string name="moonlight_clipboard_send">Lokale Zwischenablage an PC senden</string>
+    <string name="moonlight_clipboard_start_receive">PC-Zwischenablage empfangen</string>
+    <string name="moonlight_clipboard_stop_receive">Empfang beenden</string>
+    <string name="moonlight_clipboard_receive_hint">Text am PC kopieren und dann die untere Schaltfläche verwenden. Der Empfang endet beim Verlassen dieser Seite.</string>
+    <string name="moonlight_clipboard_copy_received">Empfangenen PC-Text kopieren</string>
+    <string name="moonlight_clipboard_sent">Text an PC gesendet (keine Empfangsbestätigung).</string>
+    <string name="moonlight_clipboard_invalid">Kein unterstützter Text oder Übertragung fehlgeschlagen. Nur Klartext bis 4 KiB.</string>
+    <string name="moonlight_clipboard_empty">Kein neuer Text empfangen oder Zwischenablage nicht verfügbar.</string>
+    <string name="moonlight_clipboard_copied">Text in lokale Zwischenablage kopiert.</string>
+    <string name="moonlight_clipboard_unsupported">Die bidirektionale Zwischenablage erfordert einen kompatiblen Foundation-Sunshine-Host mit aktivierter Zwischenablage.</string>
 </resources>

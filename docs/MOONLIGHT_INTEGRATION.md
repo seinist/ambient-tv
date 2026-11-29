@@ -275,7 +275,34 @@ requires asynchronous callbacks rather than the current synchronous dequeue path
 
 Stock Sunshine does not currently implement a negotiated bidirectional clipboard;
 its text-only proposal was closed as not planned (Sunshine #5384). Foundation Sunshine
-has a separate control extension (0x5508), not part of stock GameStream. Supporting it
-requires a reviewed, capability-gated native protocol implementation; do not send
-clipboard data to unnegotiated peers or synchronize clipboard contents automatically.
-The existing explicit client-to-host text injection remains available.
+has a separate control extension (0x5508), not part of stock GameStream. Ambient TV's experimental text-only implementation is documented below; it does
+not send clipboard data to unnegotiated peers or synchronize clipboard contents
+automatically. The existing explicit client-to-host text injection remains available.
+
+### Experimental Foundation Sunshine text clipboard
+
+The optional bidirectional text clipboard uses Foundation Sunshine's negotiated
+control extension 0x5508: feature bit 0x04, v1/TEXT kind 1, little-endian 32-bit
+echo token and payload length, then UTF-8 bytes. Protocol reference:
+https://github.com/qiin2333/moonlight-common-c/blob/7f996093d20fad2d50029170da16506828b33152/src/Limelight.h
+Stock Sunshine and GameStream hosts keep the existing explicit text-injection
+path. Clipboard is offered only on Sunshine with negotiated control-v2
+encryption and the text feature bit. No images, references, files, HTML, URI
+coercion or background listener. The client caps text at 4096 UTF-8 bytes and
+rejects malformed or oversized frames rather than truncating them.
+
+The keyboard/text panel provides separate explicit send, enable-reception,
+stop-reception and copy-received actions. Enabling reception starts with an
+empty single-frame native mailbox. Only a new host copy is accepted; a second
+valid message replaces the first. Leaving the panel, pausing the Activity or
+ending the stream disables reception and discards buffered data. Local system
+clipboard writes only follow a foreground user click; outbound content is
+read only on a user click. Owner/generation checks and the native input gate
+prevent stale actions from reaching a subsequent session. No clipboard payload
+is persisted, included in diagnostics, or sent to an unnegotiated peer.
+
+Test on a paired Foundation host with clipboard text enabled, including
+Unicode/newline, 4096-byte boundary, empty/invalid messages, page/background
+exit, reconnect, hostile unsupported kinds and a regular Sunshine host.
+A successful ENet send is not a host clipboard acknowledgment. Device
+interop and performance testing remain required; no physical success claimed.
