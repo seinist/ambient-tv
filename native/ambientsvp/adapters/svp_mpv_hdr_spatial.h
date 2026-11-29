@@ -35,7 +35,7 @@ static inline bool svp_hdr_spatial_map(struct priv *p,const struct pl_frame *ima
 {
     struct mp_image *mpi=image->user_data;
     if(!mpi)return false;
-    bool native_planes=mpi->imgfmt==IMGFMT_VULKAN && image->num_planes==2 &&
+    bool native_planes=mpi->imgfmt==IMGFMT_VULKAN && (image->num_planes==2 || image->num_planes==3) &&
         image->repr.sys==PL_COLOR_SYSTEM_BT_2020_NC;
     bool generated=mpi->ambient_svp_hdr_generated && image->num_planes==1 &&
         image->repr.sys==PL_COLOR_SYSTEM_RGB;
