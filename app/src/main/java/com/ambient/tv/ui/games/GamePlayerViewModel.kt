@@ -194,7 +194,16 @@ class GamePlayerViewModel @Inject constructor(
                 mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE)
                 return@launch
             }
-            val chosen = selectedCore ?: settings.gameCore(game.system, game.saveKey)
+            // Remote firmware must be synchronized before selecting a compatible emulator.
+            if (game.remote != null) remoteData.syncFirmware(game)
+            val candidates = selectedCore?.let { listOf(it) } ?: settings.automaticCoreCandidates(
+                game.system, game.saveKey, GameSystems.extension(game.file.name),
+            )
+            val compatible = candidates.filter { GameCoreSource.AUTO.supportsCore(it, abi) }
+            val chosen = compatible.firstOrNull { candidate ->
+                bios.missingRequired(game.system, GameSystems.extension(game.file.name), candidate,
+                    storage.systemDirectory(game)) == null
+            } ?: compatible.firstOrNull() ?: candidates.first()
             if (chosen.supportedAbis.isNotEmpty() && abi !in chosen.supportedAbis) {
                 mutable.value = GameUiState.Failed(GameFailure.NO_ABI, chosen.name)
                 return@launch
@@ -205,15 +214,17 @@ class GamePlayerViewModel @Inject constructor(
                 mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name)
                 return@launch
             }
-            // A RomM game's firmware is its server's: matched to it before the check.
-            if (game.remote != null) remoteData.syncFirmware(game)
             bios.missingRequired(game.system, GameSystems.extension(game.file.name), chosen,
                 storage.systemDirectory(game))?.let { missing ->
                 mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, missing.file); return@launch
             }
             // Exact selections never silently fall back to another binary.
             val resolvedSource = try {
-                if (exactSource) source else cores.resolvePreferredSource(chosen, source)
+                when {
+                    exactSource -> source
+                    source == GameCoreSource.AUTO -> cores.resolveAutomaticSource(chosen, settings.coreStrategy)
+                    else -> cores.resolvePreferredSource(chosen, source)
+                }
             } catch (error: GameCoreBuildbotConsentRequired) {
                 mutable.value = GameUiState.ConfirmBuildbot(game, chosen, error.message.orEmpty())
                 return@launch
