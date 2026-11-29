@@ -9,7 +9,7 @@ import com.ambient.tv.ui.player.OsdPlayer
 /**
  * One in-memory snapshot governs the toolbar, its settings, state cards and execution guards.
  * Unsupported actions are omitted except transport speed controls, which remain disabled.
- * Core stamps are resolved by the session owner; rendering this policy performs no file access.
+ * Rendering this policy performs no file access; only the core validates the state format.
  */
 internal data class GameOsdAvailability(
     val loaded: Boolean = false,
@@ -26,8 +26,6 @@ internal data class GameOsdAvailability(
     val discCount: Int = 0,
     val states: List<GameStateEntry> = emptyList(),
     val coreId: String = "",
-    val coreStamp: String = "",
-    val legacyCoreStamp: String? = null,
     /** Includes the user's setting, the actual native buffer and core/session restrictions. */
     val rewindAvailable: Boolean = false,
 ) {
@@ -48,8 +46,7 @@ internal data class GameOsdAvailability(
     val discs get() = interactive && discCount > 1 && !netplay
     val rewind get() = interactive && rewindAvailable && frameExact && !hardcore && !netplay
 
-    fun compatible(entry: GameStateEntry): Boolean = coreId.isNotEmpty() && coreStamp.isNotEmpty() &&
-        GameStateStore.compatible(entry, coreId, coreStamp, legacyCoreStamp ?: coreStamp)
+    fun compatible(entry: GameStateEntry): Boolean = GameStateStore.compatible(entry, coreId)
 
     fun canLoad(entry: GameStateEntry): Boolean = load && compatible(entry)
 
