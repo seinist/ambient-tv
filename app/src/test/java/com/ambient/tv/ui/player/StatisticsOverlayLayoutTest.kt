@@ -88,6 +88,18 @@ class StatisticsOverlayLayoutTest {
         assertTrue(statisticsChildPages(emptyList(), 110, 3).isEmpty())
     }
 
+    @Test fun combinedCardsTouchAtBothEdgesWithoutOccupyingCenter() {
+        val cards = mapOf(StatisticsCardKind.FPS to request(w=200,h=80),
+            StatisticsCardKind.DROPS to request(w=200,h=120),
+            StatisticsCardKind.HARDWARE to request(w=200,h=90),
+            StatisticsCardKind.CORES to request(w=200,h=130))
+        val plan = placeStatisticsCards(area, 0, cards)
+        assertEquals(IntOffset(16, 16), plan[StatisticsCardKind.FPS])
+        assertEquals(IntOffset(16, 96), plan[StatisticsCardKind.DROPS])
+        assertEquals(IntOffset(784, 16), plan[StatisticsCardKind.HARDWARE])
+        assertEquals(IntOffset(784, 106), plan[StatisticsCardKind.CORES])
+    }
+
     @Test fun graphModesPreserveStableSelectionAndIssueFiltering() {
         val available = listOf("cpu", "gpu", "ram")
         val selected = setOf("gpu", "ram")

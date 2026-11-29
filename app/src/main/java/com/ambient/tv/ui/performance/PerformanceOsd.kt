@@ -164,6 +164,14 @@ internal fun PerformanceOsdControls(
             }
         }
     }
+    if (extraGraphMetrics.any { it.first.startsWith("stream:") }) {
+        com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(prefs, StatisticsCardKind.MOONLIGHT, inSettings)
+        val streamChoices = extraGraphMetrics.filter { it.first.startsWith("stream:") }
+        if (prefs.statisticsCardEnabled("moonlight", mode != 0))
+        com.ambient.tv.ui.player.StatisticsGraphControls(prefs, StatisticsCardKind.MOONLIGHT, streamChoices,
+            setOf(prefs.performanceGraphMetric.takeIf { key -> streamChoices.any { it.first == key } } ?: streamChoices.first().first),
+            inSettings, fallback = if (prefs.performanceGraphCpu) 1 else 0)
+    }
     if (mode == 0) return
 
     val player = com.ambient.tv.ui.player.OsdPlayer.MEDIA
@@ -206,13 +214,7 @@ internal fun PerformanceOsdControls(
             setOf(performanceGraphSelection(prefs.performanceGraphMetric, available)), inSettings,
             fallback = if (prefs.performanceGraphCpu) 1 else 0)
     }
-    if (extraGraphMetrics.any { it.first.startsWith("stream:") }) {
-        com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(prefs, StatisticsCardKind.MOONLIGHT, inSettings)
-        val streamChoices = extraGraphMetrics.filter { it.first.startsWith("stream:") }
-        com.ambient.tv.ui.player.StatisticsGraphControls(prefs, StatisticsCardKind.MOONLIGHT, streamChoices,
-            setOf(prefs.performanceGraphMetric.takeIf { key -> streamChoices.any { it.first == key } } ?: streamChoices.first().first),
-            inSettings, fallback = if (prefs.performanceGraphCpu) 1 else 0)
-    }
+
 }
 
 /** Shared with independently enabled frame-drop graphs. */
@@ -320,6 +322,33 @@ internal fun BoxScope.PerformanceOsd(
         3 -> supported.filter { it in setOf("app_cpu", "system_cpu", "gpu", "ram") }
         else -> supported.filter { !it.startsWith("core:") }
     }
+    if (streamingVisible) {
+        val streamPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.MOONLIGHT, prefs.statisticsCardPosition("moonlight"),
+            avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
+        val streamSelection = statisticsCardSelection(prefs, StatisticsCardKind.MOONLIGHT)
+        val streamMode = prefs.statisticsGraphMode("moonlight", if (prefs.performanceGraphCpu) 1 else 0)
+        val streamKeys = externalGraphMetrics.sorted()
+        val streamDefault = requestedMetric.takeIf { it in streamKeys } ?: streamKeys.first()
+        val selectedKeys = com.ambient.tv.ui.player.selectedStatisticsGraphs(streamMode, streamKeys,
+            streamKeys.filter { prefs.statisticsGraphSelected("moonlight", it, it == streamDefault) }.toSet(),
+            streamKeys.filter { it in setOf("stream:rtt", "stream:network_gap", "stream:callback_deficit") }.toSet(),
+            streamKeys.toSet())
+        StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(streamPlacement.modifier())
+            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, streamPlacement.combined),
+            streamPlacement.maxHeight, streamPlacement.position != null) {
+            StatisticsCardTitle(StatisticsCardKind.MOONLIGHT)
+            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsEngineMetricFilter provides (streamSelection::shows)) {
+                if (streamSelection.hasMetrics) externalContent?.invoke(streamSelection.collectionLevel)
+            }
+            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT,
+                com.ambient.tv.ui.player.LocalStatisticsEngineIssuesOnly provides (streamMode == 4)) {
+                selectedKeys.forEach { graph -> key(graph) {
+                    Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
+                } }
+            }
+        }
+    }
+    if (!hardwareVisible && !coreVisible && !threadVisible) return
     val level = selection.collectionLevel
     val handle = if (mediaPlayback && !gaming && externalContent == null) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()
@@ -380,32 +409,6 @@ internal fun BoxScope.PerformanceOsd(
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
-    if (streamingVisible) {
-        val streamPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.MOONLIGHT, prefs.statisticsCardPosition("moonlight"),
-            avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
-        val streamSelection = statisticsCardSelection(prefs, StatisticsCardKind.MOONLIGHT)
-        val streamMode = prefs.statisticsGraphMode("moonlight", if (prefs.performanceGraphCpu) 1 else 0)
-        val streamKeys = externalGraphMetrics.sorted()
-        val streamDefault = requestedMetric.takeIf { it in streamKeys } ?: streamKeys.first()
-        val selectedKeys = com.ambient.tv.ui.player.selectedStatisticsGraphs(streamMode, streamKeys,
-            streamKeys.filter { prefs.statisticsGraphSelected("moonlight", it, it == streamDefault) }.toSet(),
-            streamKeys.filter { it in setOf("stream:rtt", "stream:network_gap", "stream:callback_deficit") }.toSet(),
-            streamKeys.toSet())
-        StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(streamPlacement.modifier())
-            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, streamPlacement.combined),
-            streamPlacement.maxHeight, streamPlacement.position != null) {
-            StatisticsCardTitle(StatisticsCardKind.MOONLIGHT)
-            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsEngineMetricFilter provides streamSelection::shows) {
-                if (streamSelection.hasMetrics) externalContent?.invoke(streamSelection.collectionLevel)
-            }
-            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT,
-                com.ambient.tv.ui.player.LocalStatisticsEngineIssuesOnly provides (streamMode == 4)) {
-                selectedKeys.forEach { graph -> key(graph) {
-                    Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
-                } }
-            }
-        }
-    }
     if (hardwareVisible && (selection.hasMetrics || graphEnabled || (externalContent != null && !streaming))) {
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.HARDWARE, prefs.performanceOsdPosition,
         avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)

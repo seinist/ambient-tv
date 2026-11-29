@@ -36,6 +36,9 @@ class SettingsBackupExtrasTest {
         setStatisticsCardEnabled("threads", false)
         setStatisticsCardOption("nerds", "offset", 40)
         setStatisticsCardOption("drops", "window", 30)
+        statisticsCardsCombined = true
+        setStatisticsCardOption("moonlight", "graphMode", 2)
+        setStatisticsCardOption("moonlight", "graph_stream:rtt", 1)
         saveStatisticsProfile(2)
         performanceOsdOpacity = 40
         performanceGraphWindowSeconds = 120
@@ -78,6 +81,9 @@ class SettingsBackupExtrasTest {
         assertEquals(40, target.statisticsCardOption("nerds", "offset", 0))
         assertEquals(30, target.statisticsGraphWindow("drops"))
         assertTrue(target.hasStatisticsProfile(2))
+        assertTrue(target.statisticsCardsCombined)
+        assertEquals(2, target.statisticsGraphMode("moonlight", 0))
+        assertTrue(target.statisticsGraphSelected("moonlight", "stream:rtt", false))
         assertEquals(40, target.performanceOsdOpacity)
         assertEquals(120, target.performanceGraphWindowSeconds)
         assertFalse(target.performanceGraphSmooth)

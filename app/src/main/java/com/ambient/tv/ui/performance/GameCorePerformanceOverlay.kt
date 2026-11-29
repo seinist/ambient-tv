@@ -116,7 +116,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val pacingSelection = statisticsCardSelection(prefs, StatisticsCardKind.PACING)
     val transportSelection = statisticsCardSelection(prefs, StatisticsCardKind.TRANSPORT)
     val gameRequested = prefs.statisticsCardEnabled("game", mode != 0 || performance) && (selection.hasMetrics || mode in 1..2)
-    val pacingRequested = prefs.statisticsCardEnabled("pacing", performance || mode in 1..2) && pacingSelection.hasMetrics
+    val pacingRequested = prefs.statisticsCardEnabled("pacing", performance || mode in 1..2) &&
+        (pacingSelection.hasMetrics || prefs.statisticsGraphMode("pacing", if (mode in 1..2) 3 else 0) != 0)
     val transportRequested = prefs.statisticsCardEnabled("transport", performance) && transportSelection.hasMetrics
     if ((!gameRequested && !pacingRequested && !transportRequested) || !LocalPerformanceOsdAllowed.current) return
     val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
@@ -215,7 +216,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         pacingAvailable.filter { prefs.statisticsGraphSelected("pacing", it, it == "late") }.toSet(),
         pacingAvailable.toSet(), if (autoVisible) pacingAvailable.filter { key -> (if (key == "late") pacingPoints else wsiPoints).any { (it.percent ?: 0.0) > 0.0 } }.toSet() else emptySet())
     val showGraph = coreGraphs.isNotEmpty()
-    val showCore = gameRequested && (performance || mode == 3 || showGraph)
+    val showCore = gameRequested && (performance || mode == 2 || mode == 3 || (mode == 1 && autoVisible) || showGraph)
     val pacingActive = pacingRequested && (performance || pacingGraphs.isNotEmpty() || prefs.statisticsCardEnabled("pacing", false))
     val locale = Locale.getDefault()
     val configuration = LocalConfiguration.current
@@ -258,7 +259,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 }
             }
         }
-        else if (selection.shows("deficit")) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        if (selection.shows("deficit")) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
     }
     if (transportRequested && ((transportSelection.shows("bridge") && transport.vulkanBridgeCopies != null) ||
