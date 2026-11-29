@@ -82,6 +82,18 @@ jobs:
           python3 -m py_compile scripts/prepare_ahb_field_reference.py scripts/prepare_mpv_fel_libplacebo.py scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py scripts/prepare_svp_mpv_fel.py
           test "$(grep -c '^for arch in ' scripts/build_mpv_vulkan.sh)" = 1
           test "$(grep -c '^    grep -q .*CONFIG_BWDIF_VULKAN_FILTER' scripts/build_mpv_vulkan.sh)" = 1
+      - name: Test woven field association and Dolby endpoint coefficient bounds
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+            native/ambientmpv/tests/test_woven_linear.c -o /tmp/test_woven_linear
+          /tmp/test_woven_linear
+          if command -v ffmpeg >/dev/null; then
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_top -t 1 -c:v mpeg2video -flags +ilme+ildct -top 1 -f mpeg2video /tmp/woven-tff.m2v
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_bottom -t 1 -c:v mpeg2video -flags +ilme+ildct -top 0 -f mpeg2video /tmp/woven-bff.m2v
+            /tmp/test_woven_linear /tmp/woven-tff.m2v T
+            /tmp/test_woven_linear /tmp/woven-bff.m2v B
+          fi
       - name: Verify native player MediaCodec patch application and idempotence
         run: |
           set -euo pipefail
@@ -201,7 +213,7 @@ jobs:
             (cd "$tmp/ffmpeg" && git apply --check "$patch" && git apply "$patch")
           done
           python3 scripts/prepare_mpv_dovi_mediacodec.py "$tmp/ffmpeg"
-          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h; do
+          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h ambient_dovi_linear.h ambient_mc_woven_contract.h; do
             test -s "$tmp/ffmpeg/libavcodec/$name"
           done
           grep -q 'ambient_raw_dovi' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
