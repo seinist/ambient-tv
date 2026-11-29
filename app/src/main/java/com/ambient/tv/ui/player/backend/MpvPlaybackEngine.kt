@@ -140,6 +140,9 @@ internal class MpvPlaybackEngine(
     private val ownerStep: MpvOwnerStep? = null,
     private val zeroCopyScope: String? = null,
     private val expectedLibraryVideo: Boolean = false,
+    /** Shared with the controller so the UI thread can read it without the owner thread. */
+    private val preparationState: com.ambient.tv.ui.player.PlaybackPreparationState =
+        com.ambient.tv.ui.player.PlaybackPreparationState(),
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     init { check(android.os.Looper.myLooper() === workerHandler.looper) }
 
@@ -434,6 +437,17 @@ internal class MpvPlaybackEngine(
     private val imageScope = CoroutineScope(SupervisorJob() + workerHandler.asCoroutineDispatcher("mpv-control"))
     private var imageUpdateJob: Job? = null
     private val hdrSceneHold = HdrScenePlaybackHold()
+    override fun preparation(): com.ambient.tv.ui.player.PlaybackPreparation? = preparationState.current
+
+    /** Owner thread. The viewer chose to watch now: retire the analysis, keep playing. */
+    override fun skipPreparation(): Boolean {
+        if (released || !hdrSceneHold.active || hdrSceneJob?.isCompleted != false) return false
+        desiredPlayWhenReady = true
+        preparationState.clear()
+        // Before adoption the visible filter has no scene pass, so nothing else retires.
+        cancelHdrScenePassAndRetireFilter()
+        return true
+    }
     private var retiringNative = false
     internal fun analysisScopeCompletion(): Job = checkNotNull(imageScope.coroutineContext[Job])
     private fun nativeCommandsBlocked(): Boolean = released || (!retiringNative && nativeAudioReleases.hasUncertainOwnership())
@@ -2028,8 +2042,9 @@ internal class MpvPlaybackEngine(
                 hdrSceneHold.acquire()
                 held = true
                 if (!trySetProperty("pause", "yes") || positionMs() > 250L) return@launchHdrAnalysis
+                preparationState.report(com.ambient.tv.ui.player.PlaybackPreparationPhase.SCAN)
                 val result = try {
-                HdrScenePlanner.scan(context, url, headers, source, target, false, File(context.noBackupFilesDir, "hdr-scene"))
+                HdrScenePlanner.scan(context, url, headers, source, target, false, File(context.noBackupFilesDir, "hdr-scene"), preparationState)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { Timber.w(e, "HDR scene plan unavailable"); null }
                 if (result == null) { Timber.i("HDR10+ automatic scene plan not supported for this file"); return@launchHdrAnalysis }
@@ -2043,8 +2058,10 @@ internal class MpvPlaybackEngine(
                 val capture = base.removeSuffix(":hwresident=1") + result.mpvOptions() + ":hwresident=1"
                 val device = VideoAccelerationRuntime.capabilities.value.device.device
                 val profile = "mpv|$base|${acceleration.hwdec}|$device"
+                preparationState.report(com.ambient.tv.ui.player.PlaybackPreparationPhase.CAPTURE, 0f)
+                val captureProgress = preparationState.reporter(com.ambient.tv.ui.player.PlaybackPreparationPhase.CAPTURE)
                 val analyzed = try {
-                    result.withRangeCancellation { result.restoreCapture(profile) || HdrOffscreenAnalysis.mpv(result,capture,acceleration.hwdec,device) }
+                    result.withRangeCancellation { result.restoreCapture(profile) || HdrOffscreenAnalysis.mpv(result,capture,acceleration.hwdec,device,captureProgress) }
                 } catch (e: kotlinx.coroutines.CancellationException) { throw e }
                 catch (e: Exception) { Timber.w(e,"MPV offscreen HDR capture unavailable"); false }
                 coroutineContext.ensureActive()
@@ -2059,6 +2076,7 @@ internal class MpvPlaybackEngine(
                 adopted = true
                 if (!restartHdrScenePass()) cancelHdrScenePass()
             } finally {
+                preparationState.clear()
                 try { if (!adopted) owned?.cleanupAndAwait() }
                 finally { if (held) {
                     hdrSceneHold.release()

@@ -124,17 +124,21 @@ internal fun formatPlaybackFpsOverlay(
 @Composable
 fun rememberMedia3PlaybackFps(player: ExoPlayer, enabled: Boolean): Double? {
     var measured by remember(player) { mutableStateOf<Double?>(null) }
-    LaunchedEffect(player, enabled) {
+    val frameSource = rememberSharedFrameDropSource()
+    LaunchedEffect(player, enabled, frameSource) {
         if (!enabled) {
             measured = null
             return@LaunchedEffect
         }
         val tracker = RateTracker()
         while (isActive) {
-            val counters = player.videoDecoderCounters
-            counters?.ensureUpdated()
-            val rendered = counters?.renderedOutputBufferCount?.toLong()
-            val now = android.os.SystemClock.elapsedRealtime()
+            val handle = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
+            val shared = handle?.takeIf { it.player === player }?.let(frameSource::read)
+            val rendered = if (shared != null) shared.rendered else player.videoDecoderCounters?.let {
+                it.ensureUpdated()
+                it.renderedOutputBufferCount.toLong()
+            }
+            val now = shared?.realtimeMs ?: android.os.SystemClock.elapsedRealtime()
             val rate = tracker.observe(rendered, now)
             val container = player.videoFormat?.frameRate?.toDouble()?.takeIf { it.isFinite() && it > 0.0 }
             measured = rate?.takeIf { it > 0.5 } ?: container
@@ -211,6 +215,20 @@ internal object PlaybackStatsOverlayLayout {
     private var owner: Any? = null
     var fpsBounds by mutableStateOf<IntRect?>(null)
         private set
+    private var nerdOwner: Any? = null
+    var nerdBounds by mutableStateOf<IntRect?>(null)
+        private set
+
+    fun publishNerd(token: Any, bounds: IntRect) {
+        nerdOwner = token
+        if (nerdBounds != bounds) nerdBounds = bounds
+    }
+
+    fun clearNerd(token: Any) {
+        if (nerdOwner !== token) return
+        nerdOwner = null
+        nerdBounds = null
+    }
 
     fun publish(token: Any, bounds: IntRect) {
         owner = token

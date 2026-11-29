@@ -52,6 +52,8 @@ class MpvPlaybackController(
     private val thread = HandlerThread("mpv-control").apply { start() }
     private val worker = Handler(thread.looper)
     private var engine: MpvPlaybackEngine? = null // owner thread only
+    // Declared before the owner thread can start and construct the engine.
+    private val preparationState = com.ambient.tv.ui.player.PlaybackPreparationState()
     private var ownedSurface: Surface? = null // independent Surface reference; owner thread only
     private var surfaceIdentity: Surface? = null // UI's SurfaceHolder identity
     private var retiringSurfaceIdentity: Surface? = null // last requested detach, UI thread only
@@ -207,7 +209,7 @@ class MpvPlaybackController(
             engine = MpvPlaybackEngine(context, audioSession, worker, {
                 main.post { if (!released && BackgroundPlaybackSession.owns(this)) PlaybackOutputTransition.begin(context) }
             }, url, initialStartPositionMs, headers, audioPassthroughEnabled, videoOutputMode,
-                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo)
+                initialImageOptions, networkCache, decoderMode, knownAudioCodec, nativeHdrPreferred, hdrGpuPassthrough, liveStream, declaredHdr, audioOnly, preferOriginalAudio, reopeningTimeshift, broadcastSource, ownerStep, zeroCopyScope, expectedLibraryVideo, preparationState)
             ownerStep.mark("initialize:first_sample")
             sample()
         }
@@ -409,6 +411,18 @@ class MpvPlaybackController(
     fun durationMs() = state.status.durationMs
     fun isPlaying() = !released && state.status.playing
     fun isPaused() = !isPlaying()
+    override fun preparation(): com.ambient.tv.ui.player.PlaybackPreparation? =
+        preparationState.current.takeUnless { released }
+
+    /** The engine re-checks the hold on its owner thread; a finished analysis ignores this. */
+    override fun skipPreparation(): Boolean {
+        if (released || preparationState.current == null) return false
+        hostRequestedPlay = true
+        playIntent = true
+        preparationState.clear()
+        command("hdr-preparation") { this.skipPreparation() }
+        return true
+    }
     override fun play() { hostRequestedPlay = true; playIntent = true; command("play-state") { play() } }
     override fun pause() { hostRequestedPlay = false; playIntent = false; command("play-state") { pause() } }
     override fun setOutputMuted(muted: Boolean) { command("output-mute") { setOutputMuted(muted) } }

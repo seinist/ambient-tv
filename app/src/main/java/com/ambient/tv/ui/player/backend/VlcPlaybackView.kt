@@ -255,6 +255,18 @@ class VlcPlaybackController(
     private var ahbFallbackPending = false
     private val hdrSceneScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val hdrSceneHold = HdrScenePlaybackHold()
+    private val preparationState = com.ambient.tv.ui.player.PlaybackPreparationState()
+    override fun preparation(): com.ambient.tv.ui.player.PlaybackPreparation? = preparationState.current
+
+    /** The viewer chose to watch now: retire the analysis and resume with the visible player. */
+    override fun skipPreparation(): Boolean {
+        if (released || !hdrSceneHold.active || hdrSceneJob?.isCompleted != false) return false
+        desiredPlayWhenReady = true
+        preparationState.clear()
+        // The hold stays with the job; its retirement resumes playback through onIdle.
+        cancelHdrScenePass()
+        return true
+    }
     private var hdrSceneJob: Job? = null
     private val hdrTransitions = HdrTransitionBarrier(
         dispatch = { work -> android.os.Handler(android.os.Looper.getMainLooper()).post { work() } },
@@ -331,8 +343,9 @@ class VlcPlaybackController(
                 held = true
                 visiblePlayer.pause()
                 if (confirmedPlaybackTimeMs() > 250L) return@launchHdrAnalysis
+                preparationState.report(com.ambient.tv.ui.player.PlaybackPreparationPhase.SCAN)
                 val result = try {
-                HdrScenePlanner.scan(context, url, headers, source, target, true, File(context.noBackupFilesDir, "hdr-scene"))
+                HdrScenePlanner.scan(context, url, headers, source, target, true, File(context.noBackupFilesDir, "hdr-scene"), preparationState)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { Timber.w(e, "VLC HDR scene plan unavailable"); null }
                 if (result == null) { Timber.i("VLC automatic HDR10+ scene plan not supported for this file"); return@launchHdrAnalysis }
@@ -350,7 +363,9 @@ class VlcPlaybackController(
                     .map { "--"+it.removePrefix(":") } + route
                 coroutineContext.ensureActive()
                 val profile = "vlc|$effective|$target|${route.joinToString("|")}"
-                val analyzed = try { result.withRangeCancellation { result.restoreCapture(profile) || HdrOffscreenAnalysis.vlc(context,result,options) } }
+                preparationState.report(com.ambient.tv.ui.player.PlaybackPreparationPhase.CAPTURE, 0f)
+                val captureProgress = preparationState.reporter(com.ambient.tv.ui.player.PlaybackPreparationPhase.CAPTURE)
+                val analyzed = try { result.withRangeCancellation { result.restoreCapture(profile) || HdrOffscreenAnalysis.vlc(context,result,options,captureProgress) } }
                     catch (e: kotlinx.coroutines.CancellationException) { throw e }
                     catch (e: Exception) { Timber.w(e,"VLC offscreen HDR capture unavailable"); false }
                 coroutineContext.ensureActive()
@@ -363,6 +378,7 @@ class VlcPlaybackController(
                 adopted = true
                 restartHdrScenePass()
             } finally {
+                preparationState.clear()
                 try { if (!adopted) owned?.cleanupAndAwait() }
                 finally { if (held) {
                     val restoreVisiblePlayer = hdrSceneHold.active
