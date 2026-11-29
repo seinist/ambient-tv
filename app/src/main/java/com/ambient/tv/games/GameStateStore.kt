@@ -58,7 +58,13 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
 
     fun entry(game: PreparedGame, kind: GameStateKind): GameStateEntry? = list(game).firstOrNull { it.kind == kind }
 
+    private fun currentEntry(game: PreparedGame, entry: GameStateEntry): GameStateEntry? =
+        list(game).firstOrNull { it.id == entry.id && it.kind == entry.kind && it.createdAt == entry.createdAt &&
+            it.coreId == entry.coreId && it.coreStamp == entry.coreStamp }
+
     @Synchronized fun read(game: PreparedGame, entry: GameStateEntry): ByteArray? {
+        // AUTO/UNDO slots may have been replaced by a checkpoint or RomM sync.
+        if (currentEntry(game, entry) == null) return null
         val state = File(storage.statesDirectory(game), "${entry.id}.state")
         // Old states are untrusted local files. Never allocate an arbitrarily large ByteArray.
         if (!state.isFile || state.length() !in 1..MAX_STATE_BYTES) return null
@@ -167,8 +173,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     @Synchronized fun rename(game: PreparedGame, entry: GameStateEntry, label: String): GameStateEntry {
         val normalized = label.trim().takeIf(String::isNotEmpty)
         require(label.length <= MAX_LABEL && label.none(Char::isISOControl))
-        val current = list(game).firstOrNull { it.id == entry.id && it.createdAt == entry.createdAt &&
-            it.coreId == entry.coreId && it.coreStamp == entry.coreStamp }
+        val current = currentEntry(game, entry)
             ?: throw java.io.FileNotFoundException("Save state no longer exists or was replaced")
         val renamed = current.copy(label = normalized)
         storage.write(File(storage.statesDirectory(game), "${entry.id}.json"),
@@ -177,6 +182,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     }
 
     @Synchronized fun delete(game: PreparedGame, entry: GameStateEntry) {
+        if (currentEntry(game, entry) == null) return
         val directory = storage.statesDirectory(game)
         listOf("state", "jpg", "json").forEach { File(directory, "${entry.id}.$it").delete() }
     }
