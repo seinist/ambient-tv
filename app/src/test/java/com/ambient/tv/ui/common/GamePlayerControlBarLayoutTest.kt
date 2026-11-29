@@ -62,10 +62,11 @@ class GamePlayerControlBarLayoutTest {
     private var stopped = 0
     private var reset = 0
     private var fastForwarded = 0
-    private val rewind = mutableListOf<Boolean>()
+    private var rewind = 0
+    private var accelerated = 0
     private var openedSettings = 0
     private var availability by mutableStateOf(GameOsdAvailability(
-        loaded = true, stateAvailable = true, frameExact = true, rewindAvailable = true,
+        loaded = true, stateAvailable = true, frameExact = true, rewindAvailable = true, rewindHistoryFrames = 1200L,
         states = listOf(GameStateEntry("manual", GameStateKind.MANUAL, 1L, "core", "stamp")),
         coreId = "core",
     ))
@@ -84,9 +85,10 @@ class GamePlayerControlBarLayoutTest {
                             modifier = Modifier.testTag("bar"), player = OsdPlayer.GAMES,
                             leftContent = {
                                 GamePlayerTransportControls(availability = availability,
-                                    canResume = !availability.busy, fastForward = false, rewinding = false,
+                                    canResume = !availability.busy, fastForward = false,
                                     statesOpen = false, onResume = {}, onExit = { stopped++ }, onReset = { reset++ },
-                                    onFastForward = { fastForwarded++ }, onRewind = { rewind += it },
+                                    onFastForward = { fastForwarded++ }, onRewind = { rewind++; availability = availability.copy(rewindShownFrames = 60L) },
+                                    onAccelerate = { accelerated++ },
                                     onSave = {}, onLoad = {}, onStates = {},
                                     resumeModifier = Modifier.testTag("continue"))
                             },
@@ -109,8 +111,8 @@ class GamePlayerControlBarLayoutTest {
     private fun assertGroupsFillAvailableWidth() {
         val viewport = rule.onNodeWithTag("viewport").fetchSemanticsNode().boundsInRoot
         val bar = rule.onNodeWithTag("bar").fetchSemanticsNode().boundsInRoot
-        val actions = listOf(R.string.game_rewind_hold, R.string.game_continue, R.string.game_reset,
-            R.string.game_exit, R.string.game_fast_forward, R.string.game_save_state,
+        val actions = listOf(R.string.game_rewind, R.string.game_continue, R.string.game_reset,
+            R.string.game_exit, R.string.game_fast_forward, R.string.game_accelerate, R.string.game_save_state,
             R.string.game_quick_load, R.string.game_states).map { label ->
             action(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         }
@@ -138,7 +140,7 @@ class GamePlayerControlBarLayoutTest {
         assertGroupsFillAvailableWidth()
         rule.onNodeWithTag("continue").performSemanticsAction(SemanticsActions.RequestFocus) { it() }
         rule.onNodeWithTag("continue").performKeyInput { pressKey(Key.DirectionLeft) }
-        action(R.string.game_rewind_hold).assertIsFocused().performKeyInput {
+        action(R.string.game_rewind).assertIsFocused().performKeyInput {
             pressKey(Key.DirectionCenter)
             pressKey(Key.DirectionRight)
         }
@@ -154,7 +156,7 @@ class GamePlayerControlBarLayoutTest {
         }
         action(R.string.game_fast_forward).assertIsFocused().performKeyInput { pressKey(Key.Enter) }
         rule.runOnIdle {
-            assertEquals(listOf(true, false), rewind)
+            assertEquals(1, rewind)
             assertEquals(1, reset)
             assertEquals(1, stopped)
             assertEquals(1, fastForwarded)
@@ -164,10 +166,10 @@ class GamePlayerControlBarLayoutTest {
     @Test fun unavailableSpeedControlsStayVisibleWithoutExecutingAndOtherUnavailableActionsDisappear() {
         mount(handheld = false)
         rule.runOnIdle { availability = availability.copy(netplay = true, rewindAvailable = false) }
-        listOf(R.string.game_reset, R.string.game_quick_load).forEach { action(it).assertDoesNotExist() }
-        action(R.string.game_rewind_hold).assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
+        listOf(R.string.game_reset, R.string.game_quick_load).forEach { action(it).assertIsDisplayed().assertIsNotEnabled() }
+        action(R.string.game_rewind).assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         action(R.string.game_fast_forward).assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
-        rule.runOnIdle { assertTrue(rewind.isEmpty()); assertEquals(0, fastForwarded) }
+        rule.runOnIdle { assertEquals(0, rewind); assertEquals(0, fastForwarded) }
         action(R.string.game_continue).assertIsDisplayed()
         action(R.string.game_exit).assertIsDisplayed()
         action(R.string.game_save_state).assertIsDisplayed()
@@ -177,7 +179,7 @@ class GamePlayerControlBarLayoutTest {
             setOsdButtonVisible(videoImagePreferences(rule.activity), OsdPlayer.GAMES, OsdButton.GAME_RESET, false)
         }
         action(R.string.game_reset).assertDoesNotExist()
-        action(R.string.game_rewind_hold).assertIsDisplayed()
+        action(R.string.game_rewind).assertIsDisplayed()
         action(R.string.game_fast_forward).assertIsDisplayed()
     }
 
@@ -188,5 +190,15 @@ class GamePlayerControlBarLayoutTest {
         rule.onNodeWithTag("settings").assertIsNotDisplayed()
             .performScrollTo().assertIsDisplayed().performTouchInput { click() }
         rule.runOnIdle { assertEquals(1, openedSettings) }
+    }
+    @Test fun timelineBoundaryControlsAndIndependentAcceleration() {
+        mount(handheld = false)
+        action(R.string.game_fast_forward).assertIsDisplayed().assertIsNotEnabled()
+        action(R.string.game_rewind).performTouchInput { click() }
+        action(R.string.game_fast_forward).performTouchInput { click() }
+        rule.runOnIdle { availability = availability.copy(rewindShownFrames = 1200L) }
+        action(R.string.game_rewind).assertIsNotEnabled()
+        action(R.string.game_accelerate).performTouchInput { click() }
+        rule.runOnIdle { assertEquals(1, rewind); assertEquals(1, fastForwarded); assertEquals(1, accelerated) }
     }
 }
