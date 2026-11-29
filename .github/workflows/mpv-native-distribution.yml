@@ -57,6 +57,12 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends autoconf automake libtool pkg-config ninja-build unzip wget meson gperf nasm default-jdk cmake glslc jq python3-pip
+      - name: Install compatible Meson
+        run: |
+          python3 -m venv "$RUNNER_TEMP/mpv-meson"
+          "$RUNNER_TEMP/mpv-meson/bin/python" -m pip install "meson==1.11.0"
+          "$RUNNER_TEMP/mpv-meson/bin/meson" --version
+          echo "$RUNNER_TEMP/mpv-meson/bin" >> "$GITHUB_PATH"
       - name: Install pinned Android NDK and Rust
         run: |
           rustup toolchain install stable --profile minimal

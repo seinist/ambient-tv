@@ -3192,7 +3192,7 @@ internal class MpvPlaybackEngine(
                 if (!residentQueuedFrames.isFinite() || queued != residentQueuedFrames) {
                     residentQueuedFrames = queued
                     residentClockStalledSinceNs = nowWatch
-                } else if (containerFps() >= 1.0 &&
+                } else if ((containerFps() ?: 0.0) >= 1.0 &&
                     nowWatch - residentClockStalledSinceNs >= 10_000_000_000L && !zeroCopyRetried) {
                     failZeroCopy("resident_frame_queue_stalled", remember = false)
                     return true
