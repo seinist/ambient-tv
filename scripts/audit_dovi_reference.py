@@ -60,7 +60,7 @@ def nals(data):
             raise ValueError("Invalid HEVC header")
         yield nal
 
-def inventory(data):
+def inventory(data, raw_by_digest=None):
     counts = Counter()
     pairs = []
     picture = -1
@@ -95,6 +95,8 @@ def inventory(data):
         counts[typ] += 1
         item = {"type":typ, "picture":picture, "sha256":digest(rpu),
                 "rpu_format":((rpu[1]&3)<<9)|(rpu[2]<<1)|(rpu[3]>>7)}
+        if raw_by_digest is not None:
+            raw_by_digest[item["sha256"]] = rpu
         if typ == 3:
             pairs.append({"companion":item, "primary":prev if prev and prev["type"] == 2 and
                           prev["picture"] == picture and picture >= 0 else None})
@@ -103,7 +105,7 @@ def inventory(data):
             "invalid_rpus":invalid, "type3_pairs":pairs,
             "type3_status":"candidate_found_not_qualified" if counts[3] else "not_observed"}
 
-def inspect(source, expected_sha=None):
+def inspect(source, expected_sha=None, raw_by_digest=None):
     if not 0 < source.stat().st_size <= LIMIT:
         raise ValueError("Input must be a bounded clear test sample")
     original = source.read_bytes()
@@ -122,7 +124,7 @@ def inspect(source, expected_sha=None):
             if not 0 < out.stat().st_size < LIMIT:
                 raise ValueError("Incomplete or oversized elementary stream")
             data = out.read_bytes()
-    return {"source_sha256":sha, "elementary_sha256":digest(data), **inventory(data)}
+    return {"source_sha256":sha, "elementary_sha256":digest(data), **inventory(data, raw_by_digest)}
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
