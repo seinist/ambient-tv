@@ -58,7 +58,7 @@ class GameOsdOptionsTest {
         val actions = ready().copy(stateAvailable = false, frameExact = false,
             supportsCheats = false, supportsNetplay = false, rewindAvailable = false)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_REWIND,
+        listOf(OsdButton.GAME_SAVE, OsdButton.GAME_LOAD,
             OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_STATES in offered)
         assertFalse(actions.canLoad(manual))
@@ -67,7 +67,7 @@ class GameOsdOptionsTest {
     @Test fun hardcoreHidesLoadingCheatsRewindAndNewNetplayButKeepsSavingAndStateManagement() {
         val actions = ready().copy(hardcore = true)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_CHEATS, OsdButton.GAME_REWIND,
+        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_CHEATS,
             OsdButton.GAME_NETPLAY).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_SAVE in offered)
         assertTrue(OsdButton.GAME_STATES in offered)
@@ -77,8 +77,7 @@ class GameOsdOptionsTest {
     @Test fun netplayHidesTimelineAndCoreMutationsButRetainsDisconnectPanel() {
         val actions = ready().copy(netplay = true)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_RESET, OsdButton.GAME_FAST_FORWARD,
-            OsdButton.GAME_REWIND, OsdButton.GAME_CHEATS, OsdButton.GAME_CORE,
+        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_RESET, OsdButton.GAME_CHEATS, OsdButton.GAME_CORE,
             OsdButton.GAME_DISC).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_SAVE in offered)
         assertTrue(OsdButton.GAME_STATES in offered)
@@ -91,7 +90,7 @@ class GameOsdOptionsTest {
         for (actions in listOf(ready().copy(busy = true), ready().copy(loaded = false))) {
             val offered = actions.buttons()
             listOf(OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_RESET,
-                OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_REWIND, OsdButton.GAME_CORE,
+                OsdButton.GAME_CORE,
                 OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC)
                 .forEach { assertFalse(it in offered) }
             assertTrue(OsdButton.EXIT in offered)
@@ -126,6 +125,13 @@ class GameOsdOptionsTest {
     }
 
     @Test fun rewindAndNetplayRespectTheirSpecificContracts() {
+        for (actions in listOf(ready().copy(rewindAvailable = false), ready().copy(netplay = true), ready().copy(busy = true))) {
+            assertFalse(actions.rewind)
+            assertTrue(OsdButton.GAME_REWIND in actions.buttons())
+            assertTrue(OsdButton.GAME_FAST_FORWARD in actions.buttons())
+        }
+        assertFalse(ready().copy(netplay = true).fastForward)
+        assertFalse(ready().copy(busy = true).fastForward)
         assertFalse(ready().copy(rewindAvailable = false).rewind)
         assertFalse(ready().copy(frameExact = false).rewind)
         assertFalse(ready().copy(frameExact = false).netplaySetup)
