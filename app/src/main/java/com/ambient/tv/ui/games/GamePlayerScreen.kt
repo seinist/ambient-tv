@@ -2171,7 +2171,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (category == null && !model.testingCore && system.alternatives.isNotEmpty()) {
                                 // Which core plays this game; switching saves and starts it again.
                                 GamePanelHeading(stringResource(R.string.game_info_core_choice))
-                                val own = settings.ownGameCore(system, game.saveKey)
                                 system.cores.forEach { choice ->
                                     GamePanelChoice(
                                         text = choice.name,
@@ -2183,19 +2182,20 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                             stringResource(R.string.game_info_core_needs_bios).takeIf { choice.needsBios },
                                         ).joinToString(" · "),
                                         selected = choice.id == core.id,
-                                        enabled = !netplay.busy,
+                                        enabled = !netplay.busy && !exiting && android.os.Build.SUPPORTED_ABIS.any {
+                                            com.ambient.tv.games.GameCoreSource.AUTO.supportsCore(choice, it) &&
+                                                ((it == "arm64-v8a" || it == "x86_64") == android.os.Process.is64Bit())
+                                        },
                                         focusKey = "game-core-choice:${choice.id}",
                                         onClick = {
-                                            if (choice.id != core.id || own != null) {
+                                            if (choice.id != core.id && !exiting && !netplay.busy) {
                                                 GameSettings.update {
                                                     it.withGameCoreSelection(system, game.saveKey, choice, com.ambient.tv.games.GameCoreSource.AUTO)
                                                 }
-                                                if (choice.id != core.id && !exiting) {
-                                                    // Saves, ends this core and starts the game with the other one.
-                                                    exiting = true
-                                                    destroy()
-                                                    model.restart()
-                                                }
+                                                // Save and stop before starting the newly selected emulator.
+                                                exiting = true
+                                                destroy()
+                                                model.restart()
                                             }
                                         },
                                     )
