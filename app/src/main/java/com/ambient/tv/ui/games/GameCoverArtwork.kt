@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.ambient.tv.games.metadata.GameArtworkPriority
 import com.ambient.tv.games.metadata.SharedGameArtworkPriority
+import com.ambient.tv.games.metadata.SharedGameLandscapePriority
 import com.ambient.tv.ui.common.ArtworkFallback
 import com.ambient.tv.ui.common.ArtworkImage
 import com.ambient.tv.ui.common.isActiveNavigationDestination
@@ -38,6 +39,7 @@ fun GameCoverArtwork(
     /** Browse cards supply their indexed ID. A detail's standalone artwork needs no queue demand. */
     fileId: String? = null,
     contentScale: ContentScale = ContentScale.Fit,
+    landscapeDemand: Boolean = false,
 ) {
     val priority = LocalGameArtworkPriority.current
     val owner = remember(fileId) { Any() }
@@ -46,10 +48,14 @@ fun GameCoverArtwork(
     val active = isActiveNavigationDestination() && lifecycleState.isAtLeast(Lifecycle.State.STARTED)
     val visible = inViewport && active
     DisposableEffect(priority, owner) {
-        onDispose { priority.remove(owner) }
+        onDispose { priority.remove(owner); SharedGameLandscapePriority.remove(owner) }
     }
     SideEffect {
-        if (fileId != null) priority.update(owner, fileId, visible, focused)
+        if (fileId != null) {
+            priority.update(owner, fileId, visible, focused)
+            if (landscapeDemand) SharedGameLandscapePriority.update(owner, fileId, visible, focused)
+            else SharedGameLandscapePriority.remove(owner)
+        }
     }
     val artworkModifier = if (fileId == null) modifier else modifier.onGloballyPositioned { coordinates ->
         // boundsInWindow clips through nested lazy viewports. Composed/prefetched neighbours

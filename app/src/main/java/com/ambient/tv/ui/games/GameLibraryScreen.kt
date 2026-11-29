@@ -1153,7 +1153,7 @@ private fun GameBrowseArtwork(game: LibraryGame, landscape: Boolean, modifier: M
     if (landscape) {
         // Missing background art never stretches the cover or replaces the stored cover.
         GameCoverArtwork(game.backdropModel ?: game.coverModel, game.title, game.systemId,
-            modifier = modifier, focused = focused, fileId = game.fileId,
+            modifier = modifier, focused = focused, fileId = game.fileId, landscapeDemand = true,
             contentScale = if (game.backdropModel != null) androidx.compose.ui.layout.ContentScale.Crop
                 else androidx.compose.ui.layout.ContentScale.Fit)
     } else GameCoverArtwork(game.coverModel, game.title, game.systemId,
