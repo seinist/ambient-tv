@@ -55,7 +55,7 @@ enum class OsdPlayer(playerButtons: List<OsdButton>) {
         OsdButton.REPEAT, OsdButton.VOLUME, OsdButton.VISUALIZER)),
     RADIO(listOf(OsdButton.NEXT, OsdButton.STOP, OsdButton.EXIT, OsdButton.FAVORITE, OsdButton.AUDIO,
         OsdButton.VISUALIZER, OsdButton.SLEEP, OsdButton.DETAILS, OsdButton.TOOLS)),
-    GAMES(listOf(OsdButton.GAME_REWIND, OsdButton.GAME_RESET, OsdButton.EXIT, OsdButton.GAME_FAST_FORWARD,
+    GAMES(listOf(OsdButton.GAME_REWIND, OsdButton.GAME_RESET, OsdButton.EXIT, OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_ACCELERATE,
         OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_STATES, OsdButton.GAME_PICTURE, OsdButton.GAME_CORE,
         OsdButton.GAME_CONTROLS, OsdButton.GAME_ACHIEVEMENTS, OsdButton.GAME_CHEATS,
         OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC, OsdButton.GAME_INFO));
@@ -88,6 +88,7 @@ enum class OsdButton(@StringRes val label: Int, val optIn: Boolean = false) {
     HBBTV(R.string.player_hbbtv, optIn = true),
     GAME_SAVE(R.string.game_save_state), GAME_LOAD(R.string.game_quick_load), GAME_STATES(R.string.game_states),
     GAME_RESET(R.string.game_reset), GAME_FAST_FORWARD(R.string.game_fast_forward), GAME_REWIND(R.string.game_rewind),
+    GAME_ACCELERATE(R.string.game_accelerate, optIn = true),
     GAME_PICTURE(R.string.game_panel_picture), GAME_CORE(R.string.game_panel_core),
     GAME_CONTROLS(R.string.game_panel_controls), GAME_ACHIEVEMENTS(R.string.game_panel_achievements),
     GAME_CHEATS(R.string.game_panel_cheats), GAME_NETPLAY(R.string.game_panel_netplay),
