@@ -246,7 +246,7 @@ static void fillChart(void* output, uint32_t width, uint32_t height) {
 }
 
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false) {
+                        bool expectAllocationFailure = false, bool borrowInput = false) {
     // The second frame shrinks both source and output while retaining the chain.
     const uint32_t sourceWidth = frame == 0 ? 32 : 16;
     const uint32_t sourceHeight = frame == 0 ? 24 : 12;
@@ -257,6 +257,20 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     const uint32_t targetHeight = contentHeight + 2*border;
     Image input(d, sourceWidth, sourceHeight);
     Image target(d, targetWidth, targetHeight);
+    struct BorrowedView {
+        VkDevice device;
+        VkImageView view = VK_NULL_HANDLE;
+        ~BorrowedView() { if (view) vkDestroyImageView(device, view, nullptr); }
+    } borrowed {d.device};
+    if (borrowInput) {
+        require(pipeline.supportsBorrowedSource(), "missing borrowed-view runtime extension");
+        VkImageViewCreateInfo info {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
+        info.image = input.image;
+        info.viewType = VK_IMAGE_VIEW_TYPE_2D;
+        info.format = VK_FORMAT_R8G8B8A8_UNORM;
+        info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        check(vkCreateImageView(d.device, &info, nullptr, &borrowed.view), "create borrowed source view");
+    }
     fillChart(d.mapped, sourceWidth, sourceHeight);
     std::memset(static_cast<uint8_t*>(d.mapped) + Device::READBACK_OFFSET, 0xcd,
                 size_t(targetWidth)*targetHeight*4);
@@ -284,7 +298,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     const bool recorded = pipeline.record(d.commands, frame, input.image, VK_FORMAT_R8G8B8A8_UNORM,
                             sourceWidth, sourceHeight, target.image, VK_FORMAT_R8G8B8A8_UNORM,
                             targetWidth, targetHeight, float(border), float(border),
-                            contentWidth, contentHeight, 4.0f/3.0f, 60.0);
+                            contentWidth, contentHeight, 4.0f/3.0f, 60.0, borrowed.view);
     if (!recorded || expectAllocationFailure) {
         // These commands were never submitted. Discard them BEFORE releasing
         // the failed chain's views/framebuffers and the fixture's input images.
@@ -382,10 +396,14 @@ int main(int argc, char** argv) {
                                      vkGetInstanceProcAddr, &invalid) && pipeline.ready() && !pipeline.failed(),
                     "invalid resize destroyed or poisoned the ready chain");
             renderFrame(device, pipeline, 0);
-            renderFrame(device, pipeline, 1);
+            // The caller destroys the borrowed view after the submission, before
+            // the next record retires its residuals. The chain must not destroy it.
+            renderFrame(device, pipeline, 1, false, true);
+            renderFrame(device, pipeline, 2, false, true);
+            renderFrame(device, pipeline, 3);
             pipeline.releaseGpu(); // all submissions completed before chain/device destruction
         }
-        std::cout << "PASS " << argc-1 << " real Slang presets / " << 2*(argc-1)
+        std::cout << "PASS " << argc-1 << " real Slang presets / " << 4*(argc-1)
                   << " GPU frames; color-chart content, 16px black borders and shrinking source/target\n";
         allocationFailures(device, argv[1]);
         return 0;
