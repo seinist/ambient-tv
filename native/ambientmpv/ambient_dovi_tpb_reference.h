@@ -184,6 +184,22 @@ static inline bool ambient_tpb_evaluate(const struct ambient_tpb_payload *p,unsi
     }
     memcpy(out,result,sizeof(result));return true;
 }
+/* Independent metadata-only 3D LUT reference for GPU comparisons.
+ * Coordinates are normalized Y/Cb/Cr, X (component 0) varies fastest.
+ * Production TPB uses the direct Vulkan evaluator, not this CPU table. */
+static inline bool ambient_tpb_reference_lut(const struct ambient_tpb_payload *p,
+    unsigned partition,unsigned edge,float *out,size_t count)
+{
+    if(!p || !p->valid || !out || (edge!=17 && edge!=33) ||
+        count!=(size_t)edge*edge*edge*3 || partition>=p->nx*p->ny)return false;
+    size_t i=0;
+    for(unsigned z=0;z<edge;z++)for(unsigned y=0;y<edge;y++)for(unsigned x=0;x<edge;x++){
+        double in[3]={x/(double)(edge-1),y/(double)(edge-1),z/(double)(edge-1)},v[3];
+        if(!ambient_tpb_evaluate(p,partition,in,v))return false;
+        for(unsigned c=0;c<3;c++)out[i++]=(float)v[c];
+    }
+    return true;
+}
 /* Common NLQ parameter prefix from WO2017079132A1 Table A-1-8:
  * offset (EL bit depth), unsigned Exp-Golomb integer part for fixed
  * coefficients, then fractional bits (or IEEE binary32).
