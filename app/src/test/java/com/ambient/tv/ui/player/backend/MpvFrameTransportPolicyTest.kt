@@ -90,6 +90,17 @@ class MpvFrameTransportPolicyTest {
         assertTrue(mc.withFrameTransport(resident, true, true, staticHdrAllowed = true).residentInterop)
     }
 
+    @Test fun hdr10plusNeedsRawPlaneCapabilityAndExplicitPreference() {
+        assertFalse(mc.withFrameTransport(resident, true, true, hdr10Plus = true).residentInterop)
+        val plan = mc.withFrameTransport(resident, true, true, planesSupported = true, hdr10Plus = true)
+        assertTrue(plan.residentInterop)
+        assertTrue(plan.residentPlanes)
+        assertTrue(plan.residentHdr10Plus)
+        assertFalse(mc.withFrameTransport(resident.copy(frameTransport = "auto"), true, true,
+            planesSupported = true, hdr10Plus = true).residentHdr10Plus)
+        assertFalse(mc.withFrameTransport(resident, true, true, planesSupported = true).residentInterop)
+    }
+
     @Test fun forcedCopyBackOverridesSvpAndNativeVulkanButNotSoftware() {
         val copy = resident.copy(frameTransport = "copy", svpMode = "balanced",
             svp = SvpOptions(hardwareResident = true))
