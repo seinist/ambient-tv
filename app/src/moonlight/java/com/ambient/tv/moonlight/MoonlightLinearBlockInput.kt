@@ -57,7 +57,9 @@ internal class MoonlightLinearBlockInput(
 
     override fun configure(format: MediaFormat, surface: Surface) {
         // Probe allocation/mapping as well as advertised codec compatibility.
-        val probe = MediaCodec.LinearBlock.obtain(4096, names)
+        val probe = checkNotNull(MediaCodec.LinearBlock.obtain(4096, names)) {
+            "Codec cannot allocate a LinearBlock for the compatibility probe"
+        }
         try {
             val mapped = probe.map()
             check(!mapped.isReadOnly && mapped.isDirect && mapped.capacity() >= 4096)
@@ -119,7 +121,12 @@ internal class MoonlightLinearBlockInput(
         try {
             index = indices.poll(timeoutUs.coerceAtLeast(0), TimeUnit.MICROSECONDS) ?: return false
             if (closing.get() || failed.get()) return false
-            val acquired = MediaCodec.LinearBlock.obtain(length, names)
+            val acquired = MediaCodec.LinearBlock.obtain(length, names) ?: run {
+                // Android's allocator is nullable. Treat exhaustion as an experimental
+                // decoder failure and let the existing conservative reconnect handle it.
+                fail()
+                return false
+            }
             block = acquired
             val mapped = acquired.map()
             if (mapped.isReadOnly || mapped.capacity() < length || !mapped.isDirect) {
