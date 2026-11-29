@@ -34,8 +34,9 @@ static inline float ambient_hdrplus_weight(const struct ambient_hdrplus_mask *m,
     float u=(m->rotation[0]*dx+m->rotation[1]*dy)*m->ellipse[2];
     float v=(-m->rotation[1]*dx+m->rotation[0]*dy)*m->ellipse[3];
     float radius=hypotf(u,v);
-    if (radius>=1.f) return 0.f;
+    if (radius>1.f) return 0.f;
     if (radius<=m->rotation[2]) return 1.f;
+    if (radius>=1.f) return 0.f;
     float t=fmaxf(0.f,fminf(1.f,(radius-m->rotation[2])/fmaxf(1.f-m->rotation[2],1e-6f)));
     return 0.5f+0.5f*cosf(3.14159265358979323846f*t);
 }
@@ -208,8 +209,9 @@ static inline bool ambient_hdrplus_spatial_supported(const struct ambient_hdrplu
         if (i && !ambient_hdrplus_mask_init(&masks[i-1],&w->geometry,width,height))
             return false;
     }
-    // Different modes are harmless only when no pixel belongs to both
-    // selectors. AABB-only rejection incorrectly excluded rotated windows.
+    // SMPTE ST 2094-40:2020 section 6.7.1: overlapping selectors must
+    // use the same mode. Different modes are legal for disjoint selected
+    // pixels; AABB-only rejection incorrectly excluded rotated windows.
     if(m->window_count==3 && m->windows[1].geometry.overlap!=m->windows[2].geometry.overlap &&
         !ambient_hdrplus_masks_disjoint(masks))return false;
     return true;
