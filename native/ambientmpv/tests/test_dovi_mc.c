@@ -3,6 +3,7 @@
  * Real MediaCodec/AHB sampling still requires a physical Android device.
  */
 #include <assert.h>
+#include <stdbool.h>
 #include "libavcodec/avcodec.h"
 #include "libavutil/dovi_meta.h"
 #include "libavutil/mem.h"
@@ -60,11 +61,31 @@ static unsigned take_peak(struct ambient_mc_dovi *b,AVCodecContext *ctx,int64_t 
     av_frame_free(&f);
     return peak;
 }
+static AVPacket *extra_picture(const AVPacket *original)
+{
+    const uint8_t second[]={0,0,0,1,0x26,1,0x80};
+    AVPacket *pkt=av_packet_clone(original);assert(pkt);
+    int end=pkt->size;
+    assert(av_grow_packet(pkt,sizeof(second))==0);
+    memcpy(pkt->data+end,second,sizeof(second));
+    return pkt;
+}
+static void parameter_only(struct ambient_mc_dovi *b,AVCodecContext *ctx)
+{
+    const uint8_t aud[]={0,0,0,1,0x46,1,0x50};
+    AVPacket *pkt=av_packet_alloc();assert(pkt&&av_new_packet(pkt,sizeof(aud))==0);
+    memcpy(pkt->data,aud,sizeof(aud));pkt->pts=AV_NOPTS_VALUE;
+    int rc=b->hdrplus?ambient_mc_hdr10plus_packet(b,ctx,pkt):ambient_mc_dovi_packet(b,ctx,pkt);
+    assert(rc==0 && pkt->size==sizeof(aud) && !memcmp(pkt->data,aud,sizeof(aud)));
+    for(unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++)assert(!b->pending[i].metadata);
+    av_packet_free(&pkt);
+}
 static void test_hdr10plus(void)
 {
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
     ctx->codec_id=AV_CODEC_ID_HEVC;ctx->pkt_timebase=(AVRational){1,1000};
     struct ambient_mc_dovi b={0};assert(ambient_mc_hdr10plus_init(&b,ctx)==0);
+    parameter_only(&b,ctx);
     AVDynamicHDRPlus *m=av_dynamic_hdr_plus_alloc(NULL);assert(m);
     m->application_version=1;m->num_windows=2;
     m->targeted_system_display_maximum_luminance=(AVRational){1000,1};
@@ -100,6 +121,9 @@ static void test_hdr10plus(void)
     assert(ambient_mc_sei_emit(ebsp,sizeof(ebsp),&out,rbsp,pos));
     AVPacket *pkt=av_packet_alloc();assert(pkt&&av_new_packet(pkt,out)==0);
     memcpy(pkt->data,ebsp,out);pkt->pts=80;
+    AVPacket *multiple=extra_picture(pkt);
+    assert(ambient_mc_hdr10plus_packet(&b,ctx,multiple)<0);
+    av_packet_free(&multiple);
     assert(ambient_mc_hdr10plus_packet(&b,ctx,pkt)==0);
     assert(pkt->size==sizeof(prefix)+sizeof(other)+1);
     assert(!memcmp(pkt->data,prefix,sizeof(prefix)));
@@ -127,7 +151,11 @@ int main(void)
     *cfg=(AVDOVIDecoderConfigurationRecord){.dv_profile=8,.dv_bl_signal_compatibility_id=1,
         .rpu_present_flag=1,.bl_present_flag=1};
     struct ambient_mc_dovi b={0};assert(ambient_mc_dovi_init(&b,ctx)==0);
+    parameter_only(&b,ctx);
     AVPacket *a=fixture(0,3000),*c=fixture(40,3500),*duplicate=fixture(40,3000);
+    AVPacket *multiple=extra_picture(a);
+    assert(ambient_mc_dovi_packet(&b,ctx,multiple)<0);
+    av_packet_free(&multiple);
     assert(ambient_mc_dovi_packet(&b,ctx,a)==0 && a->size==7);
     assert(ambient_mc_dovi_packet(&b,ctx,c)==0 && c->size==7);
     assert(ambient_mc_dovi_packet(&b,ctx,duplicate)<0);
