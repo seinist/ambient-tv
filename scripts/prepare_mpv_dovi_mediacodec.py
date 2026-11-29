@@ -28,11 +28,37 @@ def replace(old, new):
 replace('#include "mediacodecdec_common.h"',
         '#include "mediacodecdec_common.h"\n#include "ambient_mpv_dovi_mc.h" // Ambient raw Dolby bridge')
 replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
-    int ambient_raw_dovi, ambient_raw_hdrplus;
+    int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el;
     struct ambient_mc_dovi dovi_bridge;""")
 replace("    ff_mediacodec_dec_close(avctx, s->ctx);",
         "    ambient_mc_dovi_close(&s->dovi_bridge);\n    ff_mediacodec_dec_close(avctx, s->ctx);")
-replace("    if (s->use_ndk_codec < 0)", """    if (s->ambient_raw_dovi || s->ambient_raw_hdrplus) {
+# MediaCodec exposes only an opaque hardware format. Preserve the actual
+# coded format and chroma position from the HEVC parameter sets, especially
+# for a virtual enhancement stream with no container pixel-format metadata.
+replace("        avctx->profile = sps->ptl.general_ptl.profile_idc;",
+        """        MediaCodecH264DecContext *raw = avctx->priv_data;
+        if (raw->ambient_raw_dovi || raw->ambient_raw_hdrplus || raw->ambient_raw_el) {
+            if (sps->chroma_format_idc != 1 || sps->bit_depth != 10 ||
+                sps->bit_depth_chroma != 10) {
+                ret = AVERROR_INVALIDDATA;
+                goto done;
+            }
+            avctx->sw_pix_fmt = sps->pix_fmt;
+            const H2645VUI *vui = &sps->vui.common;
+            avctx->color_range = vui->video_signal_type_present_flag &&
+                vui->video_full_range_flag ? AVCOL_RANGE_JPEG : AVCOL_RANGE_MPEG;
+            if (vui->colour_description_present_flag) {
+                avctx->color_primaries = vui->colour_primaries;
+                avctx->color_trc = vui->transfer_characteristics;
+                avctx->colorspace = vui->matrix_coeffs;
+            }
+            avctx->chroma_sample_location = vui->chroma_loc_info_present_flag ?
+                vui->chroma_location : AVCHROMA_LOC_LEFT;
+        }
+        avctx->profile = sps->ptl.general_ptl.profile_idc;""")
+replace("    if (s->use_ndk_codec < 0)", """    if (s->ambient_raw_el && (avctx->codec_id != AV_CODEC_ID_HEVC || s->dolbyvision ||
+        s->ambient_raw_dovi || s->ambient_raw_hdrplus)) return AVERROR_INVALIDDATA;
+    if (s->ambient_raw_dovi || s->ambient_raw_hdrplus) {
         if (s->dolbyvision || (s->ambient_raw_dovi && s->ambient_raw_hdrplus) ||
             (s->ambient_raw_dovi ? ambient_mc_dovi_init(&s->dovi_bridge, avctx) :
                 ambient_mc_hdr10plus_init(&s->dovi_bridge, avctx)) < 0)
@@ -62,5 +88,7 @@ replace('static const AVOption ff_mediacodec_vdec_options[] = {',
     { "ambient_raw_dovi", "Experimental HEVC/AV1 decoder with exact RPU side data",
       OFFSET(ambient_raw_dovi), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_raw_hdrplus", "Experimental HEVC HDR10+ raw decoder with exact SEI side data",
-      OFFSET(ambient_raw_hdrplus), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },''')
+      OFFSET(ambient_raw_hdrplus), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
+    { "ambient_raw_el", "Experimental raw HEVC enhancement-layer decoder",
+      OFFSET(ambient_raw_el), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },''')
 p.write_text(s)
