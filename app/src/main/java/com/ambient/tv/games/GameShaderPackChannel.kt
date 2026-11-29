@@ -5,7 +5,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -26,17 +25,16 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
     val available: Boolean get() = store.available &&
         BuildConfig.CORES_REPO.matches(Regex("[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"))
 
-    /** A release has exactly one named archive. Its contents are authenticated by the pinned key. */
+    /** The publisher updates one stable release; older formats remain available to older apps. */
     suspend fun installLatest(): GameShaderPackManifest = withContext(Dispatchers.IO) {
         if (!available) throw IOException("Signed shader pack channel unavailable")
         val repo = BuildConfig.CORES_REPO
-        val releases = json.decodeFromString(ListSerializer(Release.serializer()),
-            fetch("https://api.github.com/repos/" + repo + "/releases?per_page=40", 2 * 1024 * 1024)
+        val release = json.decodeFromString(Release.serializer(),
+            fetch("https://api.github.com/repos/" + repo + "/releases/tags/" + RELEASE_TAG, 2 * 1024 * 1024)
                 .decodeToString())
-        val release = releases.firstOrNull { !it.draft && !it.prerelease &&
-            it.tag.matches(Regex("shader-packs-[a-zA-Z0-9._-]{1,70}")) }
-            ?: throw IOException("No published shader packs")
-        // V1 remains published for older app builds. Prefer the richer signed V2 asset.
+        if (release.draft || release.prerelease || release.tag != RELEASE_TAG)
+            throw IOException("No published shader packs")
+        // Prefer the richest supported signed archive, retaining V1 compatibility.
         val name = listOf("shader-pack-v4.zip", "shader-pack-v3.zip", "shader-pack-v2.zip", "shader-pack.zip")
             .firstOrNull { candidate -> release.assets.any { it.name == candidate } }
             ?: throw IOException("Signed shader pack archive missing")
@@ -67,6 +65,10 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
             }
             return out.toByteArray()
         }
+    }
+
+    private companion object {
+        const val RELEASE_TAG = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
     }
 
     @Serializable

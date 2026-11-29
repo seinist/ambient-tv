@@ -11,28 +11,25 @@ on:
       - 'third_party_assets/game_shaders/**'
       - 'app/src/main/assets/games/slang/**'
       - 'cores/signing-public.pem'
-      # Workflow-only/display-title changes need not publish another identical pack.
-      # Use workflow_dispatch when a build-recipe change needs a fresh package.
+      - '.github/workflows/game-shaders.yml'
   workflow_dispatch:
-    inputs:
-      tag:
-        description: New immutable shader pack release tag (shader-packs-v1, etc.)
-        required: true
-        type: string
-        default: shader-packs-v1
 
 permissions:
   contents: write
 
 concurrency:
-  group: game-shader-publish-${{ inputs.tag || github.sha }}
+  group: game-shader-publish
   cancel-in-progress: false
 
 jobs:
   publish:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # Concurrent/queued runs always build the current main, not an older trigger.
+          ref: main
       - uses: actions/checkout@v5
         with:
           repository: libretro/slang-shaders
@@ -50,21 +47,11 @@ jobs:
       - name: Sign bounded pack and publish
         env:
           SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
-          RELEASE_TAG: ${{ inputs.tag || format('shader-packs-{0}', github.sha) }}
-          EVENT_NAME: ${{ github.event_name }}
+          # Reuse the original published release, including its legacy V1 URL.
+          RELEASE_TAG: shader-packs-37f9468720bc0a7146afea5be86c94142e78839e
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          [[ "$RELEASE_TAG" =~ ^shader-packs-[a-zA-Z0-9._-]{1,70}$ ]] || exit 1
-          # Automatic runs are idempotent; never replace an immutable published asset.
-          if [[ "$EVENT_NAME" == push ]] && existing="$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets)"; then
-            if jq -e '(.isDraft == false) and (.isPrerelease == false) and ([.assets[] | select(.name == "shader-pack.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "shader-pack-v2.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "shader-pack-v3.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "shader-pack-v4.zip" and .size > 0)] | length == 1)' <<< "$existing" >/dev/null; then
-              echo "Shader pack already published for this commit."
-              exit 0
-            fi
-            echo "::error::Existing shader release is incomplete; refusing to overwrite"
-            exit 1
-          fi
           test -n "$SIGNING_KEY" || { echo "::error::CORES_SIGNING_KEY unavailable"; exit 1; }
           umask 077
           key="$RUNNER_TEMP/shader-signing.pem"
@@ -89,7 +76,18 @@ jobs:
             openssl dgst -sha256 -verify cores/signing-public.pem \
               -signature "$RUNNER_TEMP/shader-manifest.sig" "$RUNNER_TEMP/shader-manifest.json"
           done
-          # New tags only. Keep Android app builds as the normal latest release.
-          gh release create "$RELEASE_TAG" dist/shader-pack.zip dist/shader-pack-v2.zip dist/shader-pack-v3.zip dist/shader-pack-v4.zip --target "$GITHUB_SHA" --latest=false \
-            --title "$(bash scripts/release_titles.sh "$RELEASE_TAG" "$(date -u +%F)")" \
-            --notes "Signed optional GLSL ES 100 presets (V1–V4 GLES and Slang graphs). No native code; source licenses in shaders."
+          # Build and verify every archive before touching the one public release.
+          build_sha="$(git rev-parse HEAD)"
+          title="$(bash scripts/release_titles.sh "$RELEASE_TAG" "$(date -u +%F)")"
+          notes="Signed optional game shaders (V1–V4 GLES and Slang graphs). Built from $build_sha. No native code; source licenses in shaders."
+          archives=(dist/shader-pack.zip dist/shader-pack-v2.zip dist/shader-pack-v3.zip dist/shader-pack-v4.zip)
+          if gh release view "$RELEASE_TAG" --json isDraft,isPrerelease > "$RUNNER_TEMP/shader-release.json"; then
+            jq -e '(.isDraft == false) and (.isPrerelease == false)' "$RUNNER_TEMP/shader-release.json" >/dev/null
+            # Keep stable filenames for older builds. All bytes have already been signed and verified.
+            gh release upload "$RELEASE_TAG" "${archives[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --latest=false --title "$title" --notes "$notes"
+          else
+            # Bootstrap only the fixed tag; never create a release for each build.
+            gh release create "$RELEASE_TAG" "${archives[@]}" --target "$build_sha" --latest=false \
+              --title "$title" --notes "$notes"
+          fi
