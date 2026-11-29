@@ -56,7 +56,7 @@ jobs:
           if grep -Eq '^(app/src/(main|test)/java/com/ambient/tv/(games|ui/games|ui/gamepad)/|app/src/main/assets/games/|third_party_assets/game_shaders/|libretrodroid_wrapper/|scripts/(patches/(libretrodroid|librashader)/|native_libretro_vulkan/|host_vulkan_stubs/|native_rewind/|native_game_.*_test\.cpp|test_game_(audio|frame_pacing|filter_renderer|content|rewind|vulkan_presentation|vulkan_color|vulkan_sync|vulkan_slang)\.py|game_(filter_audit_sources|shader_output_wrapper)\.py|import_game_upscalers\.py|fetch_libretrodroid\.sh|instrument_libretro_trace\.py|verify_libretro_native_profile\.py|build_librashader_android\.sh|apply_librashader_patches\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             native=true
           fi
-          if grep -Eq '^(app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/ui/games/|scripts/(native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
+          if grep -Eq '^(shader_packs/|app/src/main/assets/games/slang/|app/src/main/java/com/ambient/tv/games/GameShaderPack|app/src/main/java/com/ambient/tv/games/GameShaderNativeGraph|app/src/main/java/com/ambient/tv/ui/games/|scripts/(build_advanced_game_shader_pack\.py|game_shader_hdr_graphs\.py|shader_pack_jvm_check/|native_libretro_vulkan/|host_vulkan_stubs/|native_game_vulkan_slang_test\.cpp|test_game_vulkan_slang\.py|patches/(libretrodroid|librashader)/|build_librashader_android\.sh|apply_librashader_patches\.py|check_game_slang\.py|tests/test_check_game_slang\.py|test_librashader_preset_api\.py)|gradle/external-versions\.properties|\.github/workflows/pr-checks\.yml)' <<< "$files"; then
             slang=true
           fi
           printf 'native=%s\nslang=%s\n' "$native" "$slang" >> "$GITHUB_OUTPUT"
@@ -315,13 +315,13 @@ jobs:
     needs: games-changes
     if: needs.games-changes.outputs.slang == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - name: Install Vulkan host validation
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq g++ libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
+          sudo apt-get install -y -qq g++ libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers glslang-tools
       - name: Compile pinned host-side Slang C ABI and parse every bundled preset
         run: |
           set -euo pipefail
@@ -348,3 +348,28 @@ jobs:
         run: |
           python3 scripts/test_game_vulkan_slang.py \
             --runtime third_party/.librashader-host-target/release/liblibrashader_capi.so
+      - uses: actions/checkout@v5
+        with:
+          repository: libretro/slang-shaders
+          ref: 02bf134555c4595bd6b69be89feaff923da83754
+          path: .shader-upstream
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Materialize signed optional graph fixtures through production Kotlin
+        env:
+          SHADER_PACK_FIXTURES: ${{ runner.temp }}/external-packs
+          SHADER_PACK_GPU_FIXTURES: ${{ runner.temp }}/external-graphs
+        run: |
+          python3 scripts/test_game_shader_pack.py --upstream .shader-upstream --output-dir "$SHADER_PACK_FIXTURES"
+          ./gradlew --no-daemon -p scripts/shader_pack_jvm_check test
+      - name: Render verified external SDR and HDR graphs with production Vulkan host
+        env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+        run: |
+          python3 scripts/test_game_vulkan_slang.py \
+            --runtime third_party/.librashader-host-target/release/liblibrashader_capi.so \
+            --external-dir "$RUNNER_TEMP/external-graphs"

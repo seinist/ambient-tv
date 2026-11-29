@@ -34,7 +34,7 @@ class RealPackTest {
             assertTrue(passes[3].fragment.contains("PassPrev2Texture"))
             assertTrue(passes[5].fragment.contains("PassPrev5Texture"))
             assertTrue(passes.all { it.vertex.startsWith("#version 100\n#define VERTEX\n") })
-            for (id in listOf("native-scalefx","mmpx","artcnn-c4f16","fsr1","nis","nnedi3-nns16-luma")) {
+            for (id in listOf("native-scalefx","artcnn-c4f16","fsr1","nis","nnedi3-nns16-luma","cunny-nvl-veryfast","vectorscale","vectorscale-single-aa")) {
                 val selection = "ambient-extras/$id"
                 val resolved = store.resolve(selection)!!
                 for (transfer in listOf("sdr","pq","hlg","scrgb")) {
@@ -44,6 +44,13 @@ class RealPackTest {
                     assertTrue(descriptor.isFile)
                     assertTrue(descriptor.readText().contains("shader0 = pass0.slang"))
                     assertTrue(File(descriptor.parentFile, "pass0.slang").isFile)
+                    // Export only verified, production-materialized descriptors to the
+                    // host GPU test. Never reconstruct unverified preset text in Python.
+                    System.getenv("SHADER_PACK_GPU_FIXTURES")?.let { output ->
+                        val destination = File(File(output, id), transfer)
+                        check(!destination.exists())
+                        assertTrue(descriptor.parentFile.copyRecursively(destination))
+                    }
                 }
                 assertNull(store.prepareNative(selection, "0".repeat(64), "pq"))
             }

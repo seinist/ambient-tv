@@ -29,6 +29,7 @@ def main() -> None:
     parser.add_argument("--runtime", type=Path, help="Existing host librashader C-API shared library")
     parser.add_argument("--include", action="append", type=Path, default=[])
     parser.add_argument("--loader", default="-lvulkan", help="Vulkan loader path or linker flag")
+    parser.add_argument("--external-dir", type=Path, help="Verified production snapshots; test these plus one bundled fault fixture")
     parser.add_argument("--compile-only", action="store_true", help="Compile host source without claiming GPU coverage")
     args = parser.parse_args()
     if not args.compile_only and args.runtime is None:
@@ -41,6 +42,16 @@ def main() -> None:
         raise SystemExit("C++ compiler unavailable")
     validate_assets()
     presets = [(SHADERS / (name + ".slangp")).resolve(strict=True) for name in sorted(PRESETS)]
+    if args.external_dir:
+        snapshots = args.external_dir.resolve(strict=True)
+        ids = ("native-scalefx","artcnn-c4f16","fsr1","nis","nnedi3-nns16-luma",
+               "cunny-nvl-veryfast","vectorscale","vectorscale-single-aa")
+        expected = [snapshots / ident / transfer / f"external-graph-{transfer}.slangp"
+                    for ident in ids for transfer in ("sdr","pq","hlg","scrgb")]
+        if not all(path.is_file() for path in expected):
+            raise SystemExit("Missing production-materialized external shader fixture")
+        # Constructor failure injection needs a simple non-external first preset.
+        presets = [(SHADERS / "sharp-bilinear.slangp").resolve(strict=True)] + expected
     environment = os.environ.copy()
     if not args.compile_only and not environment.get("VK_ICD_FILENAMES") and not environment.get("VK_DRIVER_FILES"):
         candidates = sorted(Path("/usr/share/vulkan/icd.d").glob("*lvp*.json"))
@@ -78,7 +89,7 @@ def main() -> None:
             library_paths.append(environment["LD_LIBRARY_PATH"])
         environment["LD_LIBRARY_PATH"] = os.pathsep.join(library_paths)
         result = subprocess.run([str(executable), *map(str, presets)], cwd=root, env=environment,
-                                text=True, capture_output=True, timeout=300)
+                                text=True, capture_output=True, timeout=900 if args.external_dir else 300)
         print(result.stdout, end="")
         print(result.stderr, end="", file=sys.stderr)
         result.check_returncode()
