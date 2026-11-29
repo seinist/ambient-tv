@@ -188,7 +188,8 @@ internal fun MpvPlayerContent(
     val playFocusRequester = com.ambient.tv.ui.player.rememberPlayerPlayFocus()
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
-    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) || snapshot.confirmedAudioOnly
+    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) ||
+        (!libraryVideoExpected(state.mediaType, state.videoCodec) && snapshot.confirmedAudioOnly)
     val showProjectM = audioOnlyContent && state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
