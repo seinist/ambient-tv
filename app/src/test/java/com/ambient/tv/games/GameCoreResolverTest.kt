@@ -50,6 +50,13 @@ class GameCoreResolverTest {
         assertEquals(listOf(core), manual.automaticCoreCandidates(system, "game", "sfc"))
     }
 
+    @Test fun malformedStoredSourceDoesNotBecomeAnExplicitAutomaticOverride() {
+        val state = GameSettingsState(mapOf("gamecoresource.game" to "invalid"))
+            .withSystemCoreSelection(system, system.core, GameCoreSource.BUILDBOT)
+        assertNull(state.ownGameCoreSource("game"))
+        assertEquals(GameCoreSource.BUILDBOT, state.gameCoreSource(system, "game"))
+    }
+
     @Test fun automaticStrategyRetainsDefaultForUnknownContentAndFiltersAbi() {
         assertEquals(system.core, GameCoreResolver.cores(system, GameCoreStrategy.ACCURACY, "zip").first())
         val core = system.core
