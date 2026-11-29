@@ -2,6 +2,7 @@ package com.ambient.tv.ui.player.backend
 
 import com.ambient.tv.data.local.Media3ImageOptions
 import com.ambient.tv.data.local.MpvImageOptions
+import com.ambient.tv.data.local.withFrameTransport
 import com.ambient.tv.data.local.VlcImageOptions
 import com.ambient.tv.data.local.VideoImageCatalog
 import com.ambient.tv.ui.player.HdrStandard
@@ -700,7 +701,8 @@ internal fun effectiveMpvImageOptions(
     allowSvp: Boolean = false,
     cheapDefaults: Boolean = reducedEffects,
 ): MpvImageOptions {
-    val o = options.normalized().let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport)) }
+        .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects && !cheapDefaults) return o
     val d = MpvImageOptions()
     return o.copy(
@@ -716,7 +718,8 @@ internal fun effectiveMpvImageOptions(
 internal fun mpvSparsamReplacesDefault(stored: String, default: String, reduced: Boolean): Boolean = reduced && stored == default
 
 internal fun effectiveVlcImageOptions(options: VlcImageOptions, reducedEffects: Boolean, allowSvp: Boolean = false): VlcImageOptions {
-    val o = options.normalized().let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
+    val o = options.normalized().let { it.copy(svp = it.svp.withFrameTransport(it.frameTransport)) }
+        .let { if (allowSvp && !reducedEffects) it else it.copy(svpMode = "off") }
     if (!reducedEffects) return o
     return o.copy(
         softwareProcessing = false,
