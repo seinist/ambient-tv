@@ -342,6 +342,36 @@ static void test_av1_batch(struct ambient_mc_dovi *b,AVCodecContext *ctx)
     av_packet_free(&next);av_packet_free(&a);av_packet_free(&second);
     ambient_mc_dovi_flush(b);
 }
+static void test_av1_spatial_selection(struct ambient_mc_dovi *b,AVCodecContext *ctx)
+{
+    // Test the decoder-output contract independently of a hardware SVC decoder.
+    for(unsigned scenario=0;scenario<3;scenario++){
+        ambient_mc_dovi_flush(b);
+        for(unsigned i=0;i<2;i++){
+            size_t bytes=0;
+            AVDOVIMetadata *m=av_dovi_metadata_alloc(&bytes);assert(m);
+            av_dovi_get_color(m)->source_max_pq=3000+500*i;
+            AVBufferRef *ref=av_buffer_create((uint8_t*)m,bytes,NULL,NULL,0);assert(ref);
+            b->pending[i]=(struct ambient_mc_dovi_entry){.pts=400,.metadata=ref,
+                .width=i && scenario!=2?1920:960,.height=i && scenario!=2?1080:540};
+        }
+        AVFrame *f=av_frame_alloc();assert(f);
+        MediaCodecDecContext mock={400};
+        f->width=scenario==0?1920:scenario==1?1280:960;
+        f->height=scenario==0?1080:scenario==1?720:540;
+        int rc=ambient_mc_dovi_receive(b,ctx,&mock,f,false);
+        if(scenario==0){
+            assert(rc==0);
+            AVFrameSideData *side=av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA);assert(side);
+            assert(av_dovi_get_color((const AVDOVIMetadata*)side->data)->source_max_pq==3500);
+            for(unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++)assert(!b->pending[i].metadata);
+            av_frame_unref(f);f->width=960;f->height=540;
+            assert(ambient_mc_dovi_receive(b,ctx,&mock,f,false)<0);
+        }else assert(rc<0);
+        av_frame_free(&f);
+    }
+    ambient_mc_dovi_flush(b);
+}
 static void test_av1(void)
 {
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
@@ -358,6 +388,7 @@ static void test_av1(void)
     assert(ctx->sw_pix_fmt==AV_PIX_FMT_YUV420P10);
     assert(ctx->color_range==AVCOL_RANGE_MPEG);
     test_av1_batch(&b,ctx);
+    test_av1_spatial_selection(&b,ctx);
     AVPacket *a=av1_fixture(0,3000,false),*c=av1_fixture(40,3500,false);
     assert(ambient_mc_dovi_packet(&b,ctx,a)==0);
     assert(a->size==sizeof(av1_picture)&&!memcmp(a->data,av1_picture,sizeof(av1_picture)));
