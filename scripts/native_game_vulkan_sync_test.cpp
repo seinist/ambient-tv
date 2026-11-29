@@ -1628,13 +1628,31 @@ void nativeWsiMissRevokesPresentedStatus() {
             assert(!backend.nativePresentation.hasConfirmedGeneration());
             backend.pendingImage.image = image;
             backend.pendingImage.srcQueueFamily = queueFamily;
+            if (!missingImage) {
+                // A foreign image without an ownership wait takes the existing
+                // fail-closed color/source path: WSI is disabled until an
+                // explicit new surface attachment. A valid next frame must
+                // still render to GLES, not silently re-enable native output.
+                assert(backend.nativeSdrDisabled);
+                assert((backend.getNativeSdrStatus() & 8u) != 0);
+                backend.beginNativeStep();
+                assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+                assert(driver.presents == priorPresents);
+                assert((backend.getNativeSdrStatus() & 4u) == 0);
+                assert(backend.setNativeSdrSurface(object<ANativeWindow*>(28)));
+                assert(!backend.nativeSdrDisabled);
+            } else {
+                // Missing input only revokes the previous presentation proof.
+                assert(!backend.nativeSdrDisabled);
+            }
             backend.beginNativeStep();
             assert(backend.presentFrame(256,224,4.0F/3.0F,true));
             assert((backend.getNativeSdrStatus() & 4u) != 0);
+            assert(backend.nativePresentation.hasConfirmedGeneration());
         }
         backend.shutdown();
     }
-    std::puts("PASS missed WSI acquire and rejected ingress revoke presentation evidence; fresh frame recovers");
+    std::puts("PASS missed acquire and rejected ingress revoke WSI proof; explicit reattach recovers disabled WSI");
 }
 
 void nativeWsiAcknowledgementContracts() {
