@@ -298,7 +298,7 @@ fun BoxScope.TvhReferencePlayerChrome(
             leftContent = {
                 val seekJumpSeconds = (com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs) / 1000L).toInt().coerceAtLeast(1)
                 if (source.isLive) {
-                    PlayerIconButton(Icons.Filled.SkipPrevious, stringResource(R.string.tvh_previous_channel), { onZap(-1) }, osd = com.ambient.tv.ui.player.OsdButton.ZAP)
+                    PlayerIconButton(Icons.Filled.SkipPrevious, stringResource(R.string.tvh_previous_channel), { onZap(-1) }, enabled = !changingChannel, osd = com.ambient.tv.ui.player.OsdButton.ZAP)
                     if (showTimeshift) PlayerIconButton(Icons.Filled.FastRewind, stringResource(R.string.player_seek_back, seekJumpSeconds), {
                         if (canSeekBack) seekLiveTimeshiftBy(positionMs, -com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs))
                     }, enabled = canSeekBack, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
@@ -348,7 +348,7 @@ fun BoxScope.TvhReferencePlayerChrome(
                             osd = com.ambient.tv.ui.player.OsdButton.GO_LIVE,
                         )
                     }
-                    PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.tvh_next_channel), { onZap(1) }, osd = com.ambient.tv.ui.player.OsdButton.ZAP)
+                    PlayerIconButton(Icons.Filled.SkipNext, stringResource(R.string.tvh_next_channel), { onZap(1) }, enabled = !changingChannel, osd = com.ambient.tv.ui.player.OsdButton.ZAP)
                 } else {
                     PlayerIconButton(Icons.Filled.FastForward, stringResource(R.string.player_seek_forward, seekJumpSeconds), { if (canSeekForward) onSeekBy(com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(seekJumpMs)) }, enabled = canSeekForward, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
                 }
