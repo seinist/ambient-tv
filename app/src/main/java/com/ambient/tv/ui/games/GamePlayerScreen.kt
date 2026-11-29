@@ -534,6 +534,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var rewindSeekTargetMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var rewindSeekShownFrames by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var rewindSeekPending by remember { mutableStateOf(false) }
+    var rewindSeekInFlight by remember { mutableStateOf(false) }
+    val previewPending = rewindSeekPending || rewindSeekInFlight
     var rewindSeekRequestId by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     val rewindSeekRequests = remember { kotlinx.coroutines.channels.Channel<Pair<Long, Long>>(kotlinx.coroutines.channels.Channel.CONFLATED) }
     var stateDialogOpen by remember { mutableStateOf(false) }
@@ -587,7 +589,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         rewindAvailable = rewindPermitted && rewindHistory.available,
         rewindShownFrames = rewindSeekShownFrames,
         rewindHistoryFrames = rewindHistory.historyFrames,
-        previewPending = rewindSeekPending,
+        previewPending = previewPending,
     )
     val latestAvailability by rememberUpdatedState(availability)
 
@@ -799,7 +801,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
     val resume: () -> Unit = resume@ {
-        if (stateBusy || rewindSeekPending || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
+        if (stateBusy || rewindSeekPending || rewindSeekInFlight || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         gamePanels.dismissForResume()
         menuOpen = false
         osd.hideImmediately()
@@ -901,7 +903,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
 
     val saveManualState: () -> Unit = {
-        if (!stateBusy && !stateRecoveryRequired && !destroyed && !exiting && activityResumed && latestAvailability.save) {
+        if (!stateBusy && !rewindSeekPending && !rewindSeekInFlight && !stateRecoveryRequired && !destroyed && !exiting && activityResumed && latestAvailability.save) {
             osd.interact()
             stateBusy = true
             GameInputRouting.update(session, GameInputMode.BLOCKED)
@@ -923,7 +925,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
     /** Starts the game over; the moment before is kept as the undo state, like a load. */
     val resetGame: () -> Unit = resetGame@ {
-        if (stateBusy || destroyed || exiting || !latestAvailability.reset) return@resetGame
+        if (stateBusy || rewindSeekPending || rewindSeekInFlight || destroyed || exiting || !latestAvailability.reset) return@resetGame
         stateBusy = true
         GameInputRouting.update(session, GameInputMode.BLOCKED)
         val preview = snapshot
@@ -1087,27 +1089,40 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
         }
     }
+    val latestPreviewToneMap by rememberUpdatedState(toneMap)
+    val latestPreviewFloat by rememberUpdatedState(
+        nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer)
+    )
     LaunchedEffect(retroView, loaded, destroyed) {
         if (!loaded || destroyed) return@LaunchedEffect
         for ((id, target) in rewindSeekRequests) {
             if (id != rewindSeekRequestId) continue
-            if (rewindSeekAllowed) {
-                val shown = withContext(Dispatchers.Default) {
-                    runCatching { retroView.previewRewind(target) }.getOrDefault(-1L)
-                }
-                if (shown >= 0L && menuOpen && rewindPermitted && !destroyed && !exiting) {
-                    rewindSeekShownFrames = shown
-                    if (id == rewindSeekRequestId && rewindSeekAllowed) {
-                        snapshot = runCatching { retroView.preview(toneMap,
-                            nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer)) }.getOrNull()
+            rewindSeekInFlight = true
+            try {
+                if (rewindSeekAllowed) {
+                    val shown = withContext(Dispatchers.Default) {
+                        runCatching { retroView.previewRewind(target) }.getOrDefault(-1L)
                     }
-                } else if (shown < 0L && id == rewindSeekRequestId) {
+                    if (shown >= 0L && rewindSeekAllowed) {
+                        rewindSeekShownFrames = shown
+                        if (id == rewindSeekRequestId) {
+                            val image = try {
+                                retroView.preview(latestPreviewToneMap, latestPreviewFloat)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) { null }
+                            if (id == rewindSeekRequestId && rewindSeekAllowed) snapshot = image
+                        }
+                    } else if (id == rewindSeekRequestId) {
+                        rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
+                    }
+                } else if (id == rewindSeekRequestId) {
                     rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
                 }
-            } else if (id == rewindSeekRequestId) {
-                rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
+            } finally {
+                rewindSeekInFlight = false
+                if (id == rewindSeekRequestId) rewindSeekPending = false
             }
-            if (id == rewindSeekRequestId) rewindSeekPending = false
         }
     }
     // Continuing commits the preview and discards newer history in the native core.
@@ -1871,7 +1886,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         leftContent = {
                             GamePlayerTransportControls(
                                 availability = availability,
-                                canResume = !stateBusy && !rewindSeekPending && !stateRecoveryRequired && !netplay.synchronizing,
+                                canResume = !stateBusy && !previewPending && !stateRecoveryRequired && !netplay.synchronizing,
                                 fastForward = fastForward, statesOpen = statesOpen,
                                 onResume = resume, onExit = exit, onSave = saveManualState,
                                 onLoad = {
@@ -1913,7 +1928,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (availability.cheats) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
                                 gamePanels.open(GamePanel.CHEATS)
                             }, selected = panel == GamePanel.CHEATS, osd = OsdButton.GAME_CHEATS)
-                            if (availability.netplaySetup || (rewindSeekPending && availability.copy(previewPending = false).netplaySetup)) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
+                            if (availability.netplaySetup || (previewPending && availability.copy(previewPending = false).netplaySetup)) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
                                 gamePanels.open(GamePanel.NETPLAY)
                             }, selected = panel == GamePanel.NETPLAY, enabled = availability.netplaySetup, osd = OsdButton.GAME_NETPLAY)
                             if (discCount > 1) PlayerIconButton(Icons.Filled.Album, stringResource(R.string.game_panel_disc), {
