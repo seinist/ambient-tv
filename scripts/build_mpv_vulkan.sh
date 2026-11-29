@@ -12,9 +12,9 @@ fi
 command -v glslc >/dev/null || { echo "Host glslc is required for Vulkan BWDIF" >&2; exit 1; }
 JOBS="${NATIVE_JOBS:-8}"
 ABIS="${MPV_VULKAN_ABIS:-arm64 armv7l x86 x86_64}"
-bash "$ROOT/scripts/prepare_svp_sources.sh" mpv "$BUILD/deps/mpv"
 bash "$ROOT/scripts/enable_mpv_audio_encoder.sh" "$BUILD"
 bash "$ROOT/scripts/prepare_mpv_ffmpeg.sh" "$BUILD"
+bash "$ROOT/scripts/prepare_svp_sources.sh" mpv "$BUILD/deps/mpv"
 GLSLANG="$ROOT/.native/glslang"
 if [[ ! -d "$GLSLANG/.git" ]]; then
     git clone --depth 1 --branch 15.1.0 https://github.com/KhronosGroup/glslang.git "$GLSLANG"

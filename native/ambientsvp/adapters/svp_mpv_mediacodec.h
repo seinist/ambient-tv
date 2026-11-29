@@ -436,8 +436,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         (!s->allow_uhd && (uint64_t)src->width*src->height>1920u*1080u) ||
         // Only a complete, woven 4:2:0 frame with retained field flags is
         // eligible. Never interpolate single fields or dynamic HDR here.
-        ((src->flags&AV_FRAME_FLAG_INTERLACED) && (!s->raw_planes || s->require_dovi ||
-            s->require_hdr10plus || src->repeat_pict || (src->height&3))) ||
+        // MediaCodec does not currently prove woven layout/field order.
+        (src->flags&AV_FRAME_FLAG_INTERLACED) ||
         (dovi && !s->require_dovi) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
         (hdrplus && !s->require_hdr10plus)) return -1;

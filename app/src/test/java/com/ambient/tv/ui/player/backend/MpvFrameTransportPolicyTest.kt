@@ -129,16 +129,15 @@ class MpvFrameTransportPolicyTest {
         assertNull(graph("auto", cpu = true))
     }
 
-    @Test fun rawMediaCodecPlanesCanFeedBwdifWithoutCopyBack() {
+    @Test fun rawMediaCodecPlanesDoNotProveInterlacedFieldLayout() {
         val raw = mc.withFrameTransport(resident, true, false,
             planesSupported = true, preferDeinterlacePlanes = true)
         assertTrue(raw.residentInterop && raw.residentPlanes)
         assertEquals(MPV_ZERO_COPY_HWDEC, raw.hwdecForProcessing(false, false, cpuFrames = false))
-        assertTrue(mpvVulkanDeinterlaceDecoderEligible(raw, "mediacodec"))
+        assertFalse(mpvVulkanDeinterlaceDecoderEligible(raw, "mediacodec"))
         assertFalse(mpvVulkanDeinterlaceDecoderEligible(raw, "mediacodec-copy"))
         assertFalse(mpvVulkanDeinterlaceDecoderEligible(raw, "vulkan"))
-        assertEquals("bwdif_vulkan=mode=send_field:parity=auto:deint=interlaced",
-            mpvVulkanDeinterlaceGraph("auto", true, false, true, raw, "resident", false))
+        assertNull(mpvVulkanDeinterlaceGraph("auto", true, false, true, raw, "resident", false))
         assertNull(mpvVulkanDeinterlaceGraph("auto", true, false, true, raw, "resident", true))
         assertFalse(mpvVulkanDeinterlaceDecoderEligible(raw.copy(residentDovi = true), "mediacodec"))
         assertFalse(mpvVulkanDeinterlaceDecoderEligible(raw.copy(residentHdr10Plus = true), "mediacodec"))
@@ -170,6 +169,18 @@ class MpvFrameTransportPolicyTest {
         val selected = mc.copy(decoder = "vulkan").withFrameTransport(resident, true, true, dovi = true)
         assertEquals("vulkan", selected.hwdec)
         assertEquals("vulkan-copy", selected.hwdecForProcessing(true, false, cpuFrames = true))
+    }
+
+    @Test fun copyBackKeepsDynamicHdrMetadata() {
+        val copy = resident.copy(frameTransport = "copy")
+        for (dovi in listOf(false, true)) {
+            val mcPlan = mc.withFrameTransport(copy, true, true, dovi = dovi, hdr10Plus = !dovi)
+            assertTrue(mcPlan.preserveDynamicMetadata)
+            assertEquals("no", mcPlan.hwdec)
+            val vkPlan = mc.copy(decoder = "vulkan").withFrameTransport(copy, true, true, dovi = dovi, hdr10Plus = !dovi)
+            assertTrue(vkPlan.preserveDynamicMetadata)
+            assertEquals("vulkan-copy", vkPlan.hwdec)
+        }
     }
 
     @Test fun forcedCopyBackOverridesSvpAndNativeVulkanButNotSoftware() {

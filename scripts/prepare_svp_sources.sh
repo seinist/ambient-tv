@@ -14,6 +14,21 @@ fi
 case "${1:?mpv or vlc}" in
 mpv)
     SOURCE="${2:-$ROOT/.native/mpv-android/buildscripts/deps/mpv}"
+    # Version generated source edits independently of the dependency pin.
+    stage_hash="$(bash "$0" --hash mpv)"
+    stamp="$SOURCE/.ambient-svp-stage"
+    if [[ -d "$SOURCE/.git" ]] && grep -q 'SVP explicit lazy guard' "$SOURCE/video/out/gpu/hwdec.c" &&
+        { [[ ! -f "$stamp" || "$(cat "$stamp")" != "$stage_hash" ]] ||
+          ! grep -q 'SVP MediaCodec Vulkan import failed' "$SOURCE/video/decode/vd_lavc.c"; }; then
+        managed=(video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c
+            video/decode/vd_lavc.c video/out/vulkan/context.c demux/stheader.h filters/f_enhancement_pair.c
+            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c)
+        backup="$(mktemp "$SOURCE/.ambient-svp-previous.XXXXXX.patch")"
+        git -C "$SOURCE" diff HEAD -- "${managed[@]}" > "$backup"
+        git -C "$SOURCE" restore --source=HEAD --staged --worktree -- "${managed[@]}"
+        git -C "$SOURCE" apply "$ROOT/native/ambientmpv/patches/mpv-mediacodec-frame-rate.patch"
+        echo "Migrated generated MPV staging; previous diff: $backup" >&2
+    fi
     cp "$SVP/adapters/vf_ambientsvp.c" "$SOURCE/video/filter/vf_ambientsvp.c"
     cp "$SVP/adapters/svp_mpv_vulkan.h" "$SVP/include/ambientsvp_vulkan.h" "$SVP/include/svp_hdr_curve.h" "$SVP/include/ambientsvp_quality.h" "$SOURCE/video/filter/"
     cp "$SVP/include/ambientsvp.h" "$SVP/include/ambientsvp_loader.h" "$SVP/include/svp_retry.h" "$SVP/include/svp_planes.h" "$SOURCE/video/filter/"
@@ -30,6 +45,7 @@ mpv)
     python3 "$ROOT/scripts/prepare_svp_mpv_mediacodec.py" "$SOURCE"
     python3 "$ROOT/scripts/prepare_svp_mpv_fel.py" "$SOURCE"
     python3 "$ROOT/scripts/prepare_svp_mpv_hdr.py" "$SOURCE"
+    if [[ -d "$SOURCE/.git" ]]; then printf '%s\n' "$stage_hash" > "$stamp"; fi
     ;;
 vlc)
     SOURCE="${2:-$ROOT/.native/libvlcjni/vlc}"

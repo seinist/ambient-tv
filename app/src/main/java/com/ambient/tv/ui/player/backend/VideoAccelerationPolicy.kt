@@ -152,8 +152,15 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     preferDeinterlacePlanes: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
-    if (o.frameTransport == "copy") return copy(
-        zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false, forceCopyBack = gpu)
+    if (o.frameTransport == "copy") {
+        if (gpu && (dovi || hdr10Plus)) return copy(
+            decoder = if (decoder == "vulkan") "vulkan" else "software",
+            zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
+            residentHdr10Plus = false, residentDovi = false, forceCopyBack = true,
+            preserveDynamicMetadata = true)
+        return copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
+            residentHdr10Plus = false, residentDovi = false, forceCopyBack = gpu)
+    }
     if (o.frameTransport == "resident" && vulkan && decoder == "vulkan" && (dovi || hdr10Plus))
         return copy(preserveDynamicMetadata = true)
     val eligible = o.frameTransport == "resident" && supported &&

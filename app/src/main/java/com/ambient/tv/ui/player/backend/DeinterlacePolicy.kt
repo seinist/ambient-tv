@@ -88,10 +88,8 @@ internal fun mpvDeinterlaceGraph(key: String, automatic: Boolean, weightsPath: S
 internal fun mpvVulkanDeinterlaceDecoderEligible(plan: MpvAccelerationPlan, actualDecoder: String?): Boolean {
     if (!plan.vulkan || plan.forceCopyBack) return false
     val native = plan.decoder == "vulkan"
-    val imported = plan.decoder == "mediacodec" && plan.residentInterop && plan.residentPlanes &&
-        !plan.residentDovi && !plan.residentHdr10Plus
-    return (native || imported) && (actualDecoder.isNullOrBlank() ||
-        actualDecoder == if (native) "vulkan" else "mediacodec")
+    // A raw MediaCodec surface does not prove per-picture field order or woven layout.
+    return native && (actualDecoder.isNullOrBlank() || actualDecoder == "vulkan")
 }
 
 internal fun mpvVulkanDeinterlaceGraph(key: String, automatic: Boolean, singleRate: Boolean,
