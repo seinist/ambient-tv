@@ -813,7 +813,7 @@ private fun PlayerContent(
         )
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
-            fps = rememberMedia3PlaybackFps(exoPlayer, showFpsOverlay && !showNerdOverlay),
+            fps = rememberMedia3PlaybackFps(exoPlayer, showFpsOverlay),
             cadenceFps = exoPlayer.videoFormat?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,

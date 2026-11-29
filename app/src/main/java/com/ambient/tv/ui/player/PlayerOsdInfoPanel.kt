@@ -120,6 +120,11 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     value = stringResource(if (session.showFpsOverlay) R.string.player_on else R.string.player_off),
                     onClick = { session.showFpsOverlay = !session.showFpsOverlay },
                 )
+                if (session.showFpsOverlay) {
+                    StatisticsCardPositionControl(preferences, StatisticsCardKind.FPS)
+                    StatisticsCardDetailControl(preferences, StatisticsCardKind.FPS)
+                    StatisticsAdditionalGraphControls(preferences, StatisticsCardKind.FPS)
+                }
             }
             OsdInfoEntry.FRAME_DROPS -> audioSession?.let { session ->
                 PlayerPanelEntry(
@@ -141,9 +146,18 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     selectedKey = if (session.showFrameDropHistory) "history" else "compact",
                     onSelected = { session.showFrameDropHistory = it == "history" },
                 )
-                if (session.showFrameDropHistory) com.ambient.tv.ui.performance.PerformanceHistoryControls(preferences)
+                StatisticsCardPositionControl(preferences, StatisticsCardKind.DROPS)
+                StatisticsCardDetailControl(preferences, StatisticsCardKind.DROPS)
+                StatisticsIntervalControl(preferences, StatisticsCardKind.DROPS, fallback = 1000L)
+                StatisticsGraphControls(preferences, StatisticsCardKind.DROPS,
+                    statisticsDropGraphOptions(), setOf("drops"),
+                    fallback = if (session.showFrameDropHistory) 1 else 0)
             }
-            OsdInfoEntry.PERFORMANCE -> com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
+            OsdInfoEntry.PERFORMANCE -> {
+                com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
+                StatisticsAuxiliaryCardControls(preferences, StatisticsCardKind.CORES)
+                StatisticsAuxiliaryCardControls(preferences, StatisticsCardKind.THREADS)
+            }
             OsdInfoEntry.STATS -> audioSession?.let { session ->
                 PlayerPanelEntry(
                     icon = Icons.Filled.Info,
@@ -151,6 +165,11 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     value = stringResource(if (session.performanceHint) R.string.player_on else R.string.player_off),
                     onClick = { session.performanceHint = !session.performanceHint },
                 )
+                if (session.performanceHint) {
+                    StatisticsCardPositionControl(preferences, StatisticsCardKind.NERDS)
+                    StatisticsCardDetailControl(preferences, StatisticsCardKind.NERDS)
+                    StatisticsAdditionalGraphControls(preferences, StatisticsCardKind.NERDS)
+                }
             }
         }
     }

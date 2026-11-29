@@ -32,6 +32,34 @@ internal fun PlayerOsdSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = a
                 )
             },
         )
+        com.ambient.tv.ui.player.StatisticsCombinedControl(viewModel.preferences, inSettings = true)
+        SettingsSectionHeader(stringResource(R.string.statistics_profile_slot))
+        com.ambient.tv.ui.player.StatisticsProfileControls(viewModel.preferences, inSettings = true)
+        SettingsSectionHeader(stringResource(R.string.statistics_card_positions))
+        com.ambient.tv.ui.player.StatisticsCardKind.entries.filter { it !in setOf(com.ambient.tv.ui.player.StatisticsCardKind.HARDWARE, com.ambient.tv.ui.player.StatisticsCardKind.MOONLIGHT) }.forEach { kind ->
+            if (kind.key in setOf("pacing", "transport", "cores", "threads", "moonlight"))
+                com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(viewModel.preferences, kind, inSettings = true)
+            else {
+                com.ambient.tv.ui.player.StatisticsCardPositionControl(viewModel.preferences, kind, inSettings = true)
+                com.ambient.tv.ui.player.StatisticsCardDetailControl(viewModel.preferences, kind, inSettings = true)
+                com.ambient.tv.ui.player.StatisticsAdditionalGraphControls(viewModel.preferences, kind, inSettings = true)
+                when (kind) {
+                    com.ambient.tv.ui.player.StatisticsCardKind.DROPS -> {
+                        com.ambient.tv.ui.player.StatisticsIntervalControl(viewModel.preferences, kind, inSettings = true, fallback = 1000L)
+                        com.ambient.tv.ui.player.StatisticsGraphControls(viewModel.preferences, kind,
+                            com.ambient.tv.ui.player.statisticsDropGraphOptions(), setOf("drops"), inSettings = true,
+                            fallback = if (viewModel.preferences.frameDropOverlayHistory) 1 else 0)
+                    }
+                    com.ambient.tv.ui.player.StatisticsCardKind.GAME -> {
+                        com.ambient.tv.ui.player.StatisticsIntervalControl(viewModel.preferences, kind, inSettings = true)
+                        com.ambient.tv.ui.player.StatisticsGraphControls(viewModel.preferences, kind,
+                            com.ambient.tv.ui.player.statisticsGameGraphOptions(kind), setOf("deficit"), inSettings = true,
+                            fallback = when(viewModel.preferences.gameFrameDiagnosticsMode) { 1 -> 4; 2 -> 3; else -> 0 })
+                    }
+                    else -> Unit
+                }
+            }
+        }
         SettingsSectionHeader(stringResource(R.string.performance_osd_title))
         com.ambient.tv.ui.performance.PerformanceOsdControls(inSettings = true)
     }

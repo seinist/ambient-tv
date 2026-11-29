@@ -1781,7 +1781,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             )
             GameCorePerformanceOverlay(
                 running = running && !activeRewinding && !fastForward && coreReady,
-                sessionKey = retroView, avoidBottom = avoidTouchArea,
+                sessionKey = retroView, avoidBottom = avoidTouchArea, drawerOpen = panel != null,
             )
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()
@@ -2012,12 +2012,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 if (target == GamePanel.CORE) optionsVersion++
                                 gamePanels.open(target)
                             }
-                            GamePanelChoice(
-                                text = stringResource(R.string.player_osd_info),
-                                icon = Icons.Filled.ViewWeek,
-                                selected = false,
-                                onClick = { openSettingsPanel(GamePanel.OSD_INFO) },
-                            )
                             GamePanelChoice(stringResource(R.string.game_panel_picture), selected = false,
                                 icon = Icons.Filled.Wallpaper, onClick = { openSettingsPanel(GamePanel.PICTURE) })
                             if (availableGameModes.size > 1 || gameDisplayProfile.active) GamePanelChoice(
@@ -2038,6 +2032,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 icon = Icons.Filled.Groups,
                                 onClick = { openSettingsPanel(GamePanel.NETPLAY) })
                             if (availability.discs) GameDiscSelector(discCount, currentDisc, ::changeDisc)
+                            GamePanelChoice(
+                                text = stringResource(R.string.player_osd_info),
+                                icon = Icons.Filled.Tune,
+                                selected = false,
+                                onClick = { openSettingsPanel(GamePanel.OSD_INFO) },
+                            )
                             GamePanelChoice(stringResource(R.string.game_panel_info), selected = false,
                                 icon = Icons.Filled.Info, onClick = { openSettingsPanel(GamePanel.INFO) })
                             if (model.testingCore) GamePanelChoice(
@@ -2064,7 +2064,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 onClick = { gamePanels.open(GamePanel.OSD_BUTTONS) },
                             )
                             com.ambient.tv.ui.performance.GameCorePerformanceControls()
+                            if (performancePrefs.gameFrameDiagnosticsMode != 0 || performancePrefs.performanceOsdMode != 0) {
+                                com.ambient.tv.ui.player.StatisticsCardPositionControl(performancePrefs, com.ambient.tv.ui.player.StatisticsCardKind.GAME)
+                                com.ambient.tv.ui.player.StatisticsCardDetailControl(performancePrefs, com.ambient.tv.ui.player.StatisticsCardKind.GAME)
+                            }
                             com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { gamePanels.open(GamePanel.PERFORMANCE) }
+                            for (kind in listOf(com.ambient.tv.ui.player.StatisticsCardKind.PACING, com.ambient.tv.ui.player.StatisticsCardKind.TRANSPORT,
+                                com.ambient.tv.ui.player.StatisticsCardKind.CORES, com.ambient.tv.ui.player.StatisticsCardKind.THREADS)) {
+                                com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(performancePrefs, kind)
+                            }
                         }
                         open == GamePanel.PERFORMANCE -> {
                             com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = resume)

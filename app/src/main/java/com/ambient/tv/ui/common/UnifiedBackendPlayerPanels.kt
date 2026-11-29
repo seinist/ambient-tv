@@ -266,11 +266,6 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.TOOLS) },
                 )
             }
-            PlayerOsdInfoPanelEntry(
-                audioSession = audioSession,
-                hasVideo = hasVideo && audioSession?.audioOnly != true,
-                onOpen = { onPanelChange(UnifiedPlayerPanel.OSD_INFO) },
-            )
             if (hasVideo && settingsLevel == com.ambient.tv.ui.common.SettingsLevel.EXPERT) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.Save,
@@ -309,6 +304,11 @@ fun UnifiedBackendPlayerPanel(
             }
             settingsExtrasTitle?.let { RightPanelSectionTitle(it) }
             settingsExtras()
+            PlayerOsdInfoPanelEntry(
+                audioSession = audioSession,
+                hasVideo = hasVideo && audioSession?.audioOnly != true,
+                onOpen = { onPanelChange(UnifiedPlayerPanel.OSD_INFO) },
+            )
             // The final two entries stay at the bottom of the scrollable root settings,
             // never in subpage headers. Sleep is useful here even if its OSD chip is shown.
             PlayerPanelEntry(

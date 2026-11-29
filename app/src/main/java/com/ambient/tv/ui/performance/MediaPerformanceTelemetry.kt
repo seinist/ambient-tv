@@ -83,32 +83,32 @@ internal fun rememberMediaPerformance(handle: PlaybackHandle?, level: Int, hasVi
 }
 
 @Composable
-internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int, showFps: Boolean, hasVideo: Boolean = true) {
+internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int, showFps: Boolean, hasVideo: Boolean = true, visible: (String) -> Boolean = { true }) {
     reading ?: return
     if (showFps) {
         reading.frame?.let { frame ->
             val fps = formatFrameOutputFps(frame.actualFps)
             val value = if (frame.estimated) "≈" + fps else fps
-            PerformanceLine(stringResource(R.string.performance_media_output_fps), value)
-            if (level >= 1) frame.targetFps?.let { PerformanceLine(stringResource(R.string.performance_media_target_fps), formatFrameTargetFps(it)) }
+            if (visible("output")) PerformanceLine(stringResource(R.string.performance_media_output_fps), value)
+            if (level >= 1 && visible("target")) frame.targetFps?.let { PerformanceLine(stringResource(R.string.performance_media_target_fps), formatFrameTargetFps(it)) }
         }
     }
     if (level < 1) return
-    if (hasVideo) reading.dropped?.let { PerformanceLine(stringResource(R.string.performance_media_dropped), it.toString()) }
-    formatNerdDurationMs(reading.bufferMs)?.let { PerformanceLine(stringResource(R.string.performance_media_buffer), it) }
+    if (hasVideo && visible("dropped")) reading.dropped?.let { PerformanceLine(stringResource(R.string.performance_media_dropped), it.toString()) }
+    if (visible("buffer")) formatNerdDurationMs(reading.bufferMs)?.let { PerformanceLine(stringResource(R.string.performance_media_buffer), it) }
     if (!hasVideo || level == 2) {
-        reading.audioCodec?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.player_audio), it) }
-        formatNerdBitrate(reading.audioBitrate)?.let { PerformanceLine(stringResource(R.string.player_nerd_audio_bitrate), it) }
+        if (visible("audioCodec")) reading.audioCodec?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.player_audio), it) }
+        if (visible("audioBitrate")) formatNerdBitrate(reading.audioBitrate)?.let { PerformanceLine(stringResource(R.string.player_nerd_audio_bitrate), it) }
     }
     if (level < 2) return
-    reading.decoder?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.performance_media_decoder), it.take(35)) }
-    if (hasVideo) formatNerdFps(reading.sourceFps)?.let { PerformanceLine(stringResource(R.string.performance_media_source_fps), it) }
-    formatNerdBitrate(reading.bandwidthEstimate)?.let { PerformanceLine(stringResource(R.string.performance_media_bandwidth), it) }
-    formatNerdByteRate(reading.cacheBytesPerSecond)?.let { PerformanceLine(stringResource(R.string.performance_media_cache_rate), it) }
-    reading.audioUnderruns?.let { PerformanceLine(stringResource(R.string.performance_media_audio_underruns), it.toString()) }
-    reading.lostAudioBuffers?.let { PerformanceLine(stringResource(R.string.performance_media_lost_audio), it.toString()) }
-    if (hasVideo) formatNerdSeconds(reading.avSyncSeconds)?.let { PerformanceLine(stringResource(R.string.performance_media_av_sync), it) }
-    if (hasVideo) reading.averageProcessingOffsetUs?.let { PerformanceLine(stringResource(R.string.performance_media_processing_offset),
+    if (visible("decoder")) reading.decoder?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.performance_media_decoder), it.take(35)) }
+    if (hasVideo && visible("source")) formatNerdFps(reading.sourceFps)?.let { PerformanceLine(stringResource(R.string.performance_media_source_fps), it) }
+    if (visible("bandwidth")) formatNerdBitrate(reading.bandwidthEstimate)?.let { PerformanceLine(stringResource(R.string.performance_media_bandwidth), it) }
+    if (visible("cache")) formatNerdByteRate(reading.cacheBytesPerSecond)?.let { PerformanceLine(stringResource(R.string.performance_media_cache_rate), it) }
+    if (visible("underruns")) reading.audioUnderruns?.let { PerformanceLine(stringResource(R.string.performance_media_audio_underruns), it.toString()) }
+    if (visible("lostAudio")) reading.lostAudioBuffers?.let { PerformanceLine(stringResource(R.string.performance_media_lost_audio), it.toString()) }
+    if (hasVideo && visible("avSync")) formatNerdSeconds(reading.avSyncSeconds)?.let { PerformanceLine(stringResource(R.string.performance_media_av_sync), it) }
+    if (hasVideo && visible("processing")) reading.averageProcessingOffsetUs?.let { PerformanceLine(stringResource(R.string.performance_media_processing_offset),
         String.format(java.util.Locale.getDefault(), "%+.1f ms", it / 1000.0)) }
 }
 
