@@ -17,6 +17,8 @@
 #include <libavutil/hwcontext_mediacodec.h>
 #include <libavutil/pixdesc.h>
 #include <libavutil/hdr_dynamic_metadata.h>
+#include <libavutil/dovi_meta.h>
+#include <libavutil/opt.h>
 #include <libavutil/mathematics.h>
 #include "misc/jni.h"
 #include "ambientsvp_android_vulkan.h"
@@ -37,7 +39,7 @@ struct svp_mc_state {
     VkQueue queue;
     uint32_t family;
     unsigned width,height;
-    bool high_depth,allow_uhd,raw_planes,require_hdr10plus;
+    bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -145,7 +147,8 @@ static int svp_mc_init(struct ra_hwdec *hw)
     struct svp_mc_state *s=calloc(1,sizeof(*s));
     if (!s) return -1;
     s->require_hdr10plus=strcmp(hw->driver->name,"mediacodec-hdr10plus-vulkan")==0;
-    s->raw_planes=s->require_hdr10plus || strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
+    s->require_dovi=strcmp(hw->driver->name,"mediacodec-dovi-vulkan")==0;
+    s->raw_planes=s->require_dovi || s->require_hdr10plus || strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
     s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
     if (!s->lib) goto fail;
 #define LOAD(member,symbol) s->member=dlsym(s->lib,"ambient_svp_" #symbol); if(!s->member) goto fail
@@ -323,6 +326,13 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
     if (s->raw_planes && siting>2) return -1;
     const AVFrameSideData *hdrplus=av_frame_get_side_data(src,AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+    const AVFrameSideData *dovi=av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA);
+    if (s->require_dovi) {
+        int64_t raw=0;
+        if (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || hdrplus || !dovi ||
+            !avctx->priv_data || av_opt_get_int(avctx->priv_data,"ambient_raw_dovi",0,&raw)<0 || raw!=1 ||
+            src->color_range!=AVCOL_RANGE_MPEG) return -1;
+    }
     if (s->require_hdr10plus && (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || !svp_mc_hdr10plus_valid(hdrplus))) return -1;
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
@@ -335,7 +345,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         (src->width|src->height)&1 || src->width>3840 || src->height>2160 ||
         (!s->allow_uhd && (uint64_t)src->width*src->height>1920u*1080u) ||
         (src->flags&AV_FRAME_FLAG_INTERLACED) ||
-        av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA) ||
+        (dovi && !s->require_dovi) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
         (hdrplus && !s->require_hdr10plus)) return -1;
     // Reserve a slot and prepare the output pool before consuming decoder
