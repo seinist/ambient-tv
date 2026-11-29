@@ -585,6 +585,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         achievements = achievements.state != GameAchievementState.Off, discCount = discCount,
         states = saveStates, coreId = core.id,
         rewindAvailable = rewindPermitted && rewindHistory.available,
+        rewindShownFrames = rewindSeekShownFrames,
+        rewindHistoryFrames = rewindHistory.historyFrames,
     )
     val latestAvailability by rememberUpdatedState(availability)
 
@@ -1019,13 +1021,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val activeRewinding = rewindPermitted && (rewindPreview ||
         (running && rewindHistory.available && (rewinding || companionRewinding)))
     val emulating = running || rewindPreview
-    LaunchedEffect(emulating, activeRewinding, fastForward, netplay.synchronizing) {
+    LaunchedEffect(emulating, activeRewinding, fastForward, availability.accelerate, netplay.synchronizing) {
         // Set rewind before releasing the frame gate; an OSD hold must never advance one frame.
         if (!emulating) retroView.pauseEmulation()
         retroView.isRewinding = activeRewinding
-        retroView.frameSpeed = if (fastForward && !activeRewinding) 2 else 1
+        retroView.frameSpeed = if (fastForward && availability.accelerate && !activeRewinding) 2 else 1
         retroView.suppressAutoResume = !emulating
         if (emulating) retroView.resumeEmulation()
+    }
+    LaunchedEffect(availability.accelerate) {
+        if (!availability.accelerate) fastForward = false
     }
     LaunchedEffect(running, menuOpen, panel, statesOpen, availability.rewind) {
         if (!running || !availability.rewind) {
@@ -1352,7 +1357,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             },
             onMenu = { latestOpenMenu() },
             onRewind = { held -> rewinding = held && latestAvailability.rewind },
-            onFastForward = { if (latestAvailability.fastForward) fastForward = !fastForward },
+            onFastForward = { if (latestAvailability.accelerate) fastForward = !fastForward },
         )
     }
     var coreInputDescriptions by remember(retroView) { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -1887,8 +1892,22 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         resetConfirmOpen = true
                                     }
                                 },
-                                onFastForward = { if (latestAvailability.fastForward) fastForward = !fastForward },
-                                onRewind = setMenuRewind,
+                                onFastForward = {
+                                    if (latestAvailability.fastForward && rewindSeekAllowed) {
+                                        val target = (rewindSeekShownFrames - gameRewindSeekFrames(1000L, rewindFps)).coerceAtLeast(0L)
+                                        rewindSeekTargetMs = (target * 1000.0 / rewindFps).roundToInt().toLong()
+                                        rewindSeekRequests.trySend(target)
+                                    }
+                                },
+                                onRewind = {
+                                    if (latestAvailability.seekBack && rewindSeekAllowed) {
+                                        val target = (rewindSeekShownFrames + gameRewindSeekFrames(1000L, rewindFps))
+                                            .coerceAtMost(rewindHistory.historyFrames)
+                                        rewindSeekTargetMs = (target * 1000.0 / rewindFps).roundToInt().toLong()
+                                        rewindSeekRequests.trySend(target)
+                                    }
+                                },
+                                onAccelerate = { if (latestAvailability.accelerate) fastForward = !fastForward },
                                 resumeModifier = Modifier.focusRequester(playRequester),
                                 statesModifier = Modifier.focusRequester(statesRequester),
                             )
