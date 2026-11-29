@@ -109,6 +109,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     var wsiPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var pacingPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
+    val collectDetailedTiming by rememberUpdatedState(performance && prefs.performanceOsdLevel >= 1)
     LaunchedEffect(sessionKey, running) {
         sample = null
         timing = null
@@ -149,7 +150,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 val next = counter?.let { gameCoreSample(prior, it) }
                 previous = if (rateChanged) null else counter
                 sample = next
-                timing = if (next != null && performance && prefs.performanceOsdLevel >= 1) {
+                timing = if (next != null && collectDetailedTiming) {
                     val rawIntervals = runCatching { LibretroDroid.getCoreFrameIntervals() }.getOrNull()
                     if (rawIntervals != null) withContext(Dispatchers.Default) { coreFrameIntervalStats(rawIntervals) } else null
                 } else null

@@ -1297,6 +1297,8 @@ class AppPreferences @Inject constructor(
         set(value) = prefs.edit { putStringSet(KEY_OSD_HIDDEN_BUTTONS, value.toSet()) }
 
     private val performanceOsdRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    private val performanceActivationRevisionState = androidx.compose.runtime.mutableIntStateOf(0)
+    internal val performanceActivationRevision: Int get() = performanceActivationRevisionState.intValue
     /** 0 = off, 1 = manual, 2 = always. Legacy enabled settings migrate to always. */
     var performanceOsdMode: Int
         get() {
@@ -1305,7 +1307,9 @@ class AppPreferences @Inject constructor(
         }
         set(value) {
             val mode = value.coerceIn(0, 2)
+            if (mode == performanceOsdMode) return
             prefs.edit { putInt("performance_osd_activation", mode); putBoolean("performance_osd_enabled", mode == 2) }
+            performanceActivationRevisionState.intValue++
             performanceOsdRevision.intValue++
         }
     /** Compatibility with older backups and clients. Never represents a temporary session override. */

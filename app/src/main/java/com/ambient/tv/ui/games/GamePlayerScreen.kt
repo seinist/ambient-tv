@@ -1648,6 +1648,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         LocalPlayerChromeState provides chrome,
         LocalPlayerControlFocus provides chrome.focus,
         LocalPlayerPanelNavigation provides gamePanels.navigation,
+        com.ambient.tv.ui.performance.LocalPerformanceShowNow provides resume,
     ) {
         // The game is paused while its menu shows, so the menu never hides on its own.
         PlayerControlsAutoHide(
@@ -1753,7 +1754,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             val avoidTouchArea = handheld && touchControls &&
                 !(touchStyle.hideOnGamepadInput && hidingGamepadId != null)
             PerformanceOsd(
-                mediaPlayback = false, gaming = true, draw = !menuOpen && panel == null && !stateDialogOpen,
+                mediaPlayback = false, gaming = true, draw = (!menuOpen || panel != null) && !stateDialogOpen,
                 avoidBottom = avoidTouchArea,
             )
             GameCorePerformanceOverlay(
@@ -2034,7 +2035,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 icon = Icons.Filled.Stop, onClick = exit)
                         }
                         open == GamePanel.OSD_INFO -> {
-                            val offered = availability.buttons()
+                            val performancePrefs = com.ambient.tv.ui.player.videoImagePreferences(context)
+                            val offered = availability.buttons().filter { it != OsdButton.PERFORMANCE || performancePrefs.performanceOsdMode != 0 }
                             val hidden = osdHiddenButtons()
                             GamePanelChoice(
                                 text = stringResource(R.string.osd_buttons),

@@ -53,7 +53,9 @@ internal fun processCpuPercent(previous: PerformanceCpuReading?, current: Perfor
     return (100.0 * cpu / elapsed / cores).coerceIn(0.0, 100.0)
 }
 
+// Kept as a source-compatible extension for separately developed playback engines.
 internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { null }
+internal val LocalPerformanceShowNow = compositionLocalOf<(() -> Unit)?> { null }
 /** Persistent playback can retain its composition while minimized; never sample there. */
 internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
 
@@ -61,17 +63,20 @@ internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
 internal class PerformanceOsdSession {
     private var overrideVisible by mutableStateOf<Boolean?>(null)
     private var overrideMode by mutableIntStateOf(-1)
+    private var overrideRevision by mutableIntStateOf(-1)
 
-    fun visible(mode: Int): Boolean = mode != 0 &&
-        (overrideVisible.takeIf { overrideMode == mode } ?: (mode == 2))
+    fun visible(mode: Int, revision: Int = 0): Boolean = mode != 0 &&
+        (overrideVisible.takeIf { overrideMode == mode && overrideRevision == revision } ?: (mode == 2))
 
-    fun setVisible(mode: Int, visible: Boolean) {
+    fun setVisible(mode: Int, visible: Boolean, revision: Int = 0) {
         overrideMode = mode
+        overrideRevision = revision
         overrideVisible = if (mode == 0) null else visible
     }
 
     fun reset() {
         overrideMode = -1
+        overrideRevision = -1
         overrideVisible = null
     }
 }
@@ -83,7 +88,7 @@ internal fun performanceOsdSession(): PerformanceOsdSession? =
 
 @Composable
 internal fun performanceOsdVisible(prefs: com.ambient.tv.data.local.AppPreferences): Boolean =
-    performanceOsdSession()?.visible(prefs.performanceOsdMode) ?: (prefs.performanceOsdMode == 2)
+    performanceOsdSession()?.visible(prefs.performanceOsdMode, prefs.performanceActivationRevision) ?: (prefs.performanceOsdMode == 2)
 
 private val activationLabels = listOf(R.string.player_off, R.string.performance_activation_manual, R.string.performance_activation_always)
 
@@ -94,9 +99,15 @@ internal fun PerformanceOsdButton() {
     val session = performanceOsdSession()
     val mode = prefs.performanceOsdMode
     if (mode == 0 || session == null) return
+    val revision = prefs.performanceActivationRevision
+    val visible = session.visible(mode, revision)
+    val showNow = LocalPerformanceShowNow.current
     PlayerIconButton(Icons.Filled.Analytics, stringResource(R.string.performance_osd_title),
-        { session.setVisible(mode, !session.visible(mode)) },
-        selected = session.visible(mode), osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE)
+        {
+            session.setVisible(mode, !visible, revision)
+            if (!visible) showNow?.invoke()
+        },
+        selected = visible, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE)
 }
 
 @Composable
@@ -123,8 +134,10 @@ internal fun PerformanceOsdControls(
     PerformanceSelect(inSettings, stringResource(R.string.performance_activation), mode.toString(),
         activationLabels.mapIndexed { i, label -> i.toString() to stringResource(label) }) { key ->
         key.toIntOrNull()?.let { next ->
-            session?.reset()
-            prefs.performanceOsdMode = next
+            if (next != mode) {
+                session?.reset()
+                prefs.performanceOsdMode = next
+            }
         }
     }
     if (mode == 0) return
@@ -137,11 +150,12 @@ internal fun PerformanceOsdControls(
         com.ambient.tv.ui.player.setOsdButtonVisible(prefs, player, button, !buttonVisible)
     }
     if (!inSettings && session != null && onShowNow != null) {
-        val visible = session.visible(mode)
+        val revision = prefs.performanceActivationRevision
+        val visible = session.visible(mode, revision)
         com.ambient.tv.ui.common.PlayerPanelAction(Icons.Filled.Analytics,
             stringResource(if (visible) R.string.performance_hide_now else R.string.performance_show_now),
             onClick = {
-                session.setVisible(mode, !visible)
+                session.setVisible(mode, !visible, revision)
                 if (!visible) onShowNow()
             })
     }
@@ -234,6 +248,19 @@ internal fun BoxScope.PerformanceOsd(
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     if (!performanceOsdVisible(prefs) || !LocalPerformanceOsdAllowed.current || !draw) return
+    val panel = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current?.panel
+    if (panel == com.ambient.tv.ui.common.UnifiedPlayerPanel.DETAILS) return
+    val drawerOpen = panel != null && panel != com.ambient.tv.ui.common.UnifiedPlayerPanel.NONE
+    val configuration = LocalConfiguration.current
+    val windowDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+        .takeIf { it > 0 } ?: configuration.screenWidthDp
+    val panelWidth = if (drawerOpen) com.ambient.tv.ui.common.referenceRightPanelWidthDp(
+        windowDp, com.ambient.tv.ui.mobile.LocalHandheldUi.current,
+        configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE
+    ).toInt() else 0
+    val availableWidth = performanceOverlayAvailableWidth(windowDp, panelWidth)
+    // Portrait drawers can fill the window. Never collect data for an entirely covered overlay.
+    if (drawerOpen && availableWidth < 180) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
@@ -293,11 +320,10 @@ internal fun BoxScope.PerformanceOsd(
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
     val occupied = externalTopLeftOccupied || (!gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true))
-    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom)
+    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom, drawerOpen)
+    if (position == null) return
     val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
-    val windowDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
-        .takeIf { it > 0 } ?: LocalConfiguration.current.screenWidthDp
-    val sizing = diagnosticOverlaySizing(windowDp, gaming, 300)
+    val sizing = diagnosticOverlaySizing(availableWidth, gaming && !drawerOpen, 300)
     Column(Modifier.align(alignment).padding(sizing.marginDp.dp).widthIn(max = sizing.widthDp.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)

@@ -98,10 +98,21 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
 }
 
 /** Keep top-left playback diagnostics clear; game diagnostics use the opposite horizontal edge. */
-internal fun hardwareOverlayPosition(preferred: Int, topLeftOccupied: Boolean, avoidBottom: Boolean = false): Int {
+internal fun hardwareOverlayPosition(preferred: Int, topLeftOccupied: Boolean, avoidBottom: Boolean = false): Int =
+    hardwareOverlayPosition(preferred, topLeftOccupied, avoidBottom, rightPanelOpen = false) ?: 0
+
+/** A right-hand drawer never covers the overlay; a conflicting left corner uses the lower left. */
+internal fun hardwareOverlayPosition(preferred: Int, topLeftOccupied: Boolean, avoidBottom: Boolean, rightPanelOpen: Boolean): Int? {
     val corner = preferred.coerceIn(0, 3).let { if (avoidBottom && it >= 2) it - 2 else it }
-    return if (corner == 0 && topLeftOccupied) 1 else corner
+    if (!rightPanelOpen) return if (corner == 0 && topLeftOccupied) 1 else corner
+    val left = corner and 2
+    return if (left == 0 && topLeftOccupied) {
+        if (avoidBottom) null else 2
+    } else left
 }
+
+internal fun performanceOverlayAvailableWidth(windowWidthDp: Int, panelWidthDp: Int): Int =
+    (windowWidthDp.coerceAtLeast(0) - panelWidthDp.coerceAtLeast(0)).coerceAtLeast(0)
 
 internal fun gameDiagnosticsPosition(hardwareEnabled: Boolean, hardwarePosition: Int): Int =
     if (hardwareEnabled && hardwarePosition in listOf(0, 2)) 1 else 0

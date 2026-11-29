@@ -237,7 +237,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 onSeekForward = { seekBy(viewModel.seekJumpMs) },
             )
         }
-        PerformanceOsd(mediaPlayback = false, draw = panel == UnifiedPlayerPanel.NONE)
+        PerformanceOsd(mediaPlayback = false, draw = panel != UnifiedPlayerPanel.DETAILS)
         PlayerOverlayVisibility(visible = controlsVisible) {
             ReferencePlayerOverlayBackground()
             ReferencePlayerClock(

@@ -69,6 +69,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
             OsdInfoEntry.BUTTONS -> activeOsdPlayer?.let { player ->
                 val hidden = osdHiddenButtons()
                 val offered = filterVideoOnlyOsdButtons(player.offeredButtons(), hasVideo)
+                    .filter { it != OsdButton.PERFORMANCE || preferences.performanceOsdMode != 0 }
                 PlayerPanelEntry(
                     icon = Icons.Filled.ViewWeek,
                     title = stringResource(R.string.osd_buttons),

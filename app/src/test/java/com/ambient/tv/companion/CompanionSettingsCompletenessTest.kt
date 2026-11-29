@@ -93,6 +93,11 @@ class CompanionSettingsCompletenessTest {
             send(incoming(PortableSettingsExtras(performanceOsdEnabled = false)), target, mode)
             assertFalse(target.performanceOsdEnabled)
             assertEquals(120, target.performanceGraphWindowSeconds)
+            send(incoming(PortableSettingsExtras(performanceOsdEnabled = false, performanceOsdMode = 1)), target, mode)
+            assertEquals(1, target.performanceOsdMode)
+            assertFalse(target.performanceOsdEnabled)
+            send(incoming(PortableSettingsExtras()), target, mode)
+            assertEquals(1, target.performanceOsdMode)
         }
         val accounts = preferences()
         send(incoming(configured), accounts, "accounts", device = true)

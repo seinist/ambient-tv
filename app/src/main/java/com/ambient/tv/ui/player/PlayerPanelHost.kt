@@ -179,7 +179,7 @@ internal fun PersistentPlayerOverlays(
                 playerOsdIdentityMatches(model.sourceIdentity, expectedSourceIdentity)
             }
             if (!hideSourceInfo) {
-                PerformanceOsd(draw = navigation.panel == UnifiedPlayerPanel.NONE)
+                PerformanceOsd(draw = navigation.panel != UnifiedPlayerPanel.DETAILS)
                 activeModel?.Content(chrome.visible.value, navigation.panel)
                 if (activeModel != null || expectedSourceIdentity == null) {
                     chrome.panelModel.value?.let { PlayerPanelContent(it, navigation) }

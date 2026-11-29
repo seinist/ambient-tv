@@ -22,6 +22,16 @@ class PerformanceOsdSessionTest {
         assertTrue(session.visible(2))
     }
 
+    @Test fun modeChangedOutsidePlayerInvalidatesOldOverride() {
+        val session = PerformanceOsdSession()
+        session.setVisible(1, true, 2)
+        assertTrue(session.visible(1, 2))
+        assertFalse(session.visible(1, 4))
+        session.setVisible(2, false, 5)
+        assertFalse(session.visible(2, 5))
+        assertTrue(session.visible(2, 7))
+    }
+
     @Test fun unsupportedGraphUsesAppCpuWithoutChangingPreference() {
         assertEquals("app_cpu", performanceGraphSelection("gpu", basePerformanceGraphMetrics()))
         assertEquals("ram", performanceGraphSelection("ram", basePerformanceGraphMetrics()))
