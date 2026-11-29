@@ -333,6 +333,7 @@ internal data class PlayerOsdModel(
     val visualizerButton: Boolean = false,
     /** Hide video diagnostics immediately, even before runtime track detection updates the session. */
     val hasVideo: Boolean = true,
+    val canSeek: Boolean = true,
     /** The engine's technical badges (engine, mode, resolution, codecs). */
     val badges: @Composable () -> Unit,
 ) : PlayerOsdSpec {
@@ -392,12 +393,14 @@ private fun PlayerOsdContent(model: PlayerOsdModel, visible: Boolean, panel: Uni
             model.badges()
             val state = model.state
             val nextItem = state.nextAudioTrack ?: state.nextVideoItem
+            val canSeekBack = model.seekState.isActive && model.canSeek && model.seekState.positionMs > 0L
+            val canSeekForward = model.seekState.isActive && model.canSeek && durationMs > 0L && model.seekState.positionMs < durationMs
             PlayerControlBar(
                 player = com.ambient.tv.ui.player.OsdPlayer.MEDIA,
                 leftContent = {
                     val seekJumpMs = BackgroundPlaybackSession.seekJumpMs(state.seekJumpMs)
                     val seekJumpSeconds = (seekJumpMs / 1000L).toInt().coerceAtLeast(1)
-                    PlayerIconButton(Icons.Filled.FastRewind, stringResource(R.string.player_seek_back, seekJumpSeconds), { model.onSeekButton(-BackgroundPlaybackSession.seekJumpMs(state.seekJumpMs)) }, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
+                    PlayerIconButton(Icons.Filled.FastRewind, stringResource(R.string.player_seek_back, seekJumpSeconds), { if (canSeekBack) model.onSeekButton(-BackgroundPlaybackSession.seekJumpMs(state.seekJumpMs)) }, enabled = canSeekBack, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
                     PlayerIconButton(
                         if (model.isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                         stringResource(if (model.isPlaying) R.string.player_pause else R.string.player_play),
@@ -408,19 +411,19 @@ private fun PlayerOsdContent(model: PlayerOsdModel, visible: Boolean, panel: Uni
                     )
                     if (model.hasVideo) com.ambient.tv.ui.common.PlayerPlayFromStartButton(
                         onClick = {
-                            if (model.seekState.isActive) BackgroundPlaybackSession.userPlayFromStart()
+                            if (canSeekBack) BackgroundPlaybackSession.userPlayFromStart()
                         },
+                        enabled = canSeekBack,
                     )
                     PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.player_stop), BackgroundPlaybackSession::stop, osd = com.ambient.tv.ui.player.OsdButton.STOP)
-                    PlayerIconButton(Icons.Filled.FastForward, stringResource(R.string.player_seek_forward, seekJumpSeconds), { model.onSeekButton(BackgroundPlaybackSession.seekJumpMs(state.seekJumpMs)) }, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
-                    nextItem?.let { next ->
-                        PlayerIconButton(
-                            Icons.Filled.SkipNext,
-                            stringResource(if (state.nextEpisode != null) R.string.player_next_episode else R.string.player_next_item),
-                            { model.onPlayNext(next.ratingKey) },
-                            osd = com.ambient.tv.ui.player.OsdButton.NEXT,
-                        )
-                    }
+                    PlayerIconButton(Icons.Filled.FastForward, stringResource(R.string.player_seek_forward, seekJumpSeconds), { if (canSeekForward) model.onSeekButton(BackgroundPlaybackSession.seekJumpMs(state.seekJumpMs)) }, enabled = canSeekForward, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
+                    PlayerIconButton(
+                        Icons.Filled.SkipNext,
+                        stringResource(if (state.mediaType.equals("episode", ignoreCase = true)) R.string.player_next_episode else R.string.player_next_item),
+                        { nextItem?.ratingKey?.let(model.onPlayNext) },
+                        enabled = nextItem != null && !state.successorsLoading,
+                        osd = com.ambient.tv.ui.player.OsdButton.NEXT,
+                    )
                 },
                 rightContent = {
                     PlayerExitButton(model.onBack)

@@ -26,6 +26,7 @@ internal class PlayerControlFocus {
 
     fun buttonTarget(fallback: FocusRequester): FocusRequester =
         controls[lastButtonKey]?.requester ?: controls["play-pause"]?.requester ?: fallback
+    fun playbackFallback(): FocusRequester? = controls["play-pause"]?.requester ?: controls.values.firstOrNull()?.requester
     fun seekTarget(): FocusRequester? = controls["seek-bar"]?.requester
     fun compactTarget(): FocusRequester? = seekTarget() ?: controls["compact-info"]?.requester
     val compactFocused: Boolean get() = hasFocus && lastKey in COMPACT_CONTROLS

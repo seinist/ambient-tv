@@ -111,6 +111,25 @@ class GameVulkanSurfaceWorkTest {
             evidence.read({ key }) { 71 }.phase)
     }
 
+    @Test fun inUseWindowAfterResizeKeepsMeasuredFormatsOnlyWhileAttached() {
+        val work = GameVulkanSurfaceWork<String>()
+        assertEquals(3, work.rememberFormats(1, "sdr", 3))
+        work.attached(1)
+        // Resize: new revision, but the native swapchain still owns the window.
+        assertEquals(3, work.rememberFormats(2, "sdr", 0))
+        assertNull("an in-use fallback is never cached as a measurement", work.cachedFormats(2, "sdr"))
+        // Different display capabilities were never measured for this window.
+        assertEquals(0, work.rememberFormats(2, "hdr", 0))
+        work.detached()
+        assertEquals(0, work.rememberFormats(3, "sdr", 0))
+    }
+
+    @Test fun failedProbeWithoutAttachmentReportsUnavailable() {
+        val work = GameVulkanSurfaceWork<String>()
+        assertEquals(3, work.rememberFormats(1, "sdr", 3))
+        assertEquals(0, work.rememberFormats(2, "sdr", 0))
+    }
+
     @Test fun failedProbeIsNotCachedAndDetachDropsBothOwners() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(1)

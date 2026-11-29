@@ -827,6 +827,7 @@ private fun PlayerContent(
             hasVideo = !audioOnlyHint,
             showVisualizer = audioOnlyHint,
             exoPlayer = exoPlayer,
+            canSeek = exoPlayer.isCurrentMediaItemSeekable || viewModel.canResumeSeekViaSource(),
             currentTracks = currentTracks,
             positionMs = positionMs,
             durationMs = durationMs,
@@ -895,6 +896,7 @@ private fun PlayerControlsOverlay(
     hasVideo: Boolean,
     showVisualizer: Boolean = false,
     exoPlayer: ExoPlayer,
+    canSeek: Boolean,
     currentTracks: Tracks,
     positionMs: Long,
     durationMs: Long,
@@ -945,6 +947,7 @@ private fun PlayerControlsOverlay(
     PublishPlayerOsd(PlayerOsdModel(
         state = state,
         hasVideo = hasVideo,
+        canSeek = canSeek,
         positionMs = positionMs,
         durationMs = durationMs,
         clockEndPadding = deviceDp(48.dp, 16.dp),

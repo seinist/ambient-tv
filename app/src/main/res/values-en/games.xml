@@ -83,6 +83,7 @@
     <string name="game_state_load_unsupported">The current core cannot load save states right now.</string>
     <string name="game_state_recovery_failed">The previous game state could not be restored. Reset the game or load another save state before continuing.</string>
     <string name="game_fast_forward">Fast forward</string>
+    <string name="game_accelerate">Speed up</string>
     <string name="game_panel_disc">Change disc</string>
     <string name="game_disc">Disc %1$d</string>
     <string name="game_disc_number">Disc %1$d/%2$d</string>

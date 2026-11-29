@@ -11,8 +11,12 @@ import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ambient.tv.ui.player.backend.SURFACE_DETACH_WAIT_MS
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.LibretroDroid
+import timber.log.Timber
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A separate real Android Vulkan WSI Surface, initially only 1x1 in the UI.
@@ -44,6 +48,8 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var probeSerial = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     @Volatile private var disposed = false
+    // A rejected retirement may retain a live native window.
+    @Volatile private var nativeAttached = false
     @Volatile private var nativeSdrDiagnostic = false
     @Volatile private var nativeIntegerScaling = false
     @Volatile private var nativeIntegerScalingAuto = false
@@ -133,7 +139,7 @@ internal class GameVulkanSurfaceHost(
                 setNativeFullscreenGate(false)
                 activeSurface = null
                 refreshSurfaceWatchdog()
-                detachNativeSdrSurface()
+                awaitNativeDetach()
                 onFormats(GameVulkanSurfaceFormats())
                 onNativeStatus(GameVulkanSdrStatus())
                 // A view resize itself can destroy/recreate Surface. Only an
@@ -335,16 +341,30 @@ internal class GameVulkanSurfaceHost(
         probeSurface.layoutParams = LayoutParams(1, 1, Gravity.BOTTOM or Gravity.END)
     }
 
-    private fun detachNativeSdrSurface() {
-        if (!canProbe) return
-        runCatching { retro.queueEvent {
+    private fun detachNativeSdrSurface(): CountDownLatch? {
+        if (!canProbe) return null
+        val done = CountDownLatch(1)
+        return runCatching { retro.queueEvent {
             try {
                 LibretroDroid.setNativeVulkanFullscreenActive(false)
-                LibretroDroid.setNativeSdrVulkanSurface(null)
+                if (LibretroDroid.setNativeSdrVulkanSurface(null)) nativeAttached = false
             } finally {
                 surfaceWork.detached()
+                done.countDown()
             }
-        } }
+        } }.map { done }.getOrNull()
+    }
+
+    private fun awaitNativeDetach() {
+        if (!canProbe) return
+        val mustWait = nativeAttached || nativeSdrDiagnostic
+        val done = detachNativeSdrSurface()
+        if (!mustWait) return
+        val retired = done != null && runCatching {
+            done.await(SURFACE_DETACH_WAIT_MS, TimeUnit.MILLISECONDS)
+        }.getOrDefault(false) && !nativeAttached
+        if (!retired) Timber.w("Native Vulkan WSI retirement not confirmed after %d ms",
+            SURFACE_DETACH_WAIT_MS)
     }
 
     private fun setNativeFullscreenGate(enabled: Boolean) {
@@ -389,9 +409,8 @@ internal class GameVulkanSurfaceHost(
                         caps.minimumNits ?: 0f,
                         eotfs,
                     )
-                    LibretroDroid.probeVulkanSurfaceFormats(surface).also {
-                        surfaceWork.rememberFormats(revision, caps, it)
-                    }
+                    surfaceWork.rememberFormats(revision, caps,
+                        LibretroDroid.probeVulkanSurfaceFormats(surface))
                 }.getOrDefault(0)
                 if (nativeSdrDiagnostic && surfaceMatchesMode && current()) {
                     val accepted = runCatching {
@@ -409,6 +428,8 @@ internal class GameVulkanSurfaceHost(
                         if (!LibretroDroid.setNativeVulkanShaderPreset(shaderPath) || !current()) {
                             false
                         } else if (attach) {
+                            // A failed replacement can retain the old window.
+                            nativeAttached = true
                             val attached = LibretroDroid.setNativeSdrVulkanSurface(surface)
                             if (attached) surfaceWork.attached(revision, diagnostic)
                             else surfaceWork.detached()
@@ -443,10 +464,10 @@ internal class GameVulkanSurfaceHost(
         if (disposed) return
         fullscreenRequested = false
         demoteToProbe()
-        if (nativeSdrDiagnostic) detachNativeSdrSurface()
         disposed = true
         activeSurface = null
         generation++
         surfaceWatchdog.advance()
+        if (nativeSdrDiagnostic || nativeAttached) awaitNativeDetach()
     }
 }

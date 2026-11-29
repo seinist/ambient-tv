@@ -8,15 +8,22 @@ package com.ambient.tv.ui.games
 internal class GameVulkanSurfaceWork<C> {
     private data class Formats<C>(val revision: Long, val capabilities: C, val bits: Int)
     private var formats: Formats<C>? = null
+    private var attachedFormats: Formats<C>? = null
     private data class Attachment(val revision: Long, val diagnostic: Long)
     private var attachment: Attachment? = null
 
     fun cachedFormats(revision: Long, capabilities: C): Int? =
         formats?.takeIf { it.revision == revision && it.capabilities == capabilities }?.bits
 
-    fun rememberFormats(revision: Long, capabilities: C, bits: Int) {
-        // An unsuccessful probe may be transient; do not persist a negative result.
+    fun rememberFormats(revision: Long, capabilities: C, bits: Int): Int {
+        // Never cache a failed probe as a measurement.
         formats = if (bits != 0) Formats(revision, capabilities, bits) else null
+        if (bits != 0) {
+            attachedFormats = formats
+            return bits
+        }
+        // Android can reject a second surface for a still-connected window.
+        return attachedFormats?.takeIf { attachment != null && it.capabilities == capabilities }?.bits ?: 0
     }
 
     fun needsAttachment(revision: Long, diagnostic: Long = 0L): Boolean =
@@ -24,7 +31,7 @@ internal class GameVulkanSurfaceWork<C> {
     fun attached(revision: Long, diagnostic: Long = 0L) {
         attachment = Attachment(revision, diagnostic)
     }
-    fun detached() { attachment = null; formats = null }
+    fun detached() { attachment = null; formats = null; attachedFormats = null }
 }
 
 /** Only a successful native operation for the exact UI generation can authorize WSI.
