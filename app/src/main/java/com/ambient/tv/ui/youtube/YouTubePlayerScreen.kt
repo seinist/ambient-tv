@@ -807,6 +807,8 @@ private fun YouTubeMedia3Playback(
                     com.ambient.tv.youtube.YouTubeDeviceVideo.decodeCheck(context),
                 )?.let(::youtubeFamilyMimeType),
                 maxVideoFrameRate = target.fps,
+                // Only an explicit profile; "automatic" keeps Media3's adaptive selection.
+                youtubeQualityProfile = target.takeIf { com.ambient.tv.youtube.youtubeVideoPreset(presetKey) != null },
                 preferOriginalAudio = true,
                 centerYouTubeCaptions = true,
                 streamTuning = streamTuning,
@@ -896,6 +898,20 @@ private fun YouTubeMedia3Playback(
                     if ((BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)?.player !== player) return
                     // A failing image effect chain continues without effects instead of an error.
                     if (com.ambient.tv.ui.player.Media3ImageProcessing.recoverFromEffectFailure(player, e)) return
+                    // The desired profile picked a representation the decoder rejects: continue
+                    // once with Media3's automatic selection before any renderer fallback.
+                    if (com.ambient.tv.youtube.youtubeProfileDecoderFailure(e.errorCode) &&
+                        (player.trackSelector as? com.ambient.tv.youtube.YouTubeMedia3TrackSelector)?.abandonProfile() == true) {
+                        com.ambient.tv.diagnostics.DiagnosticLog.info("playback",
+                            "YouTube Media3 ${e.errorCodeName}: quality profile dropped, automatic selection")
+                        error = null
+                        val resume = player.currentPosition.coerceAtLeast(0L)
+                        val resumePlaying = player.playWhenReady
+                        if (!playback.isLive) player.seekTo(resume) else player.seekToDefaultPosition()
+                        player.prepare()
+                        player.playWhenReady = resumePlaying
+                        return
+                    }
                     // A sliding live HLS playlist can age out the segment we were reading.
                     // Retry from the *manifest's current default position*, not seekTo(0)
                     // or the old clock. Bound the attempt to avoid an endless recovery loop.
@@ -1118,14 +1134,13 @@ private fun YouTubeMedia3Playback(
     val audioLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     // Quality: Media3 adapts by itself ("automatic", bounded by the display); a choice pins one track.
     var pinnedVideo by remember(player) { mutableStateOf("auto") }
-    LaunchedEffect(player, tracks, pinnedVideo, target) {
-        val available = tracks ?: return@LaunchedEffect
+    // The desired profile is part of Media3's first track selection (YouTubeMedia3TrackSelector);
+    // "auto" only clears a manual pin and lets that selector decide again.
+    LaunchedEffect(player, tracks, pinnedVideo) {
+        if (tracks == null) return@LaunchedEffect
         if (pinnedVideo != "auto" && videoChoices.none { it.key == pinnedVideo }) {
             pinnedVideo = "auto"
             applyTrackChoice(player, videoChoices, "auto", C.TRACK_TYPE_VIDEO)
-        }
-        if (pinnedVideo == "auto" && com.ambient.tv.youtube.youtubeVideoPreset(presetKey) != null) {
-            applyYouTubeMedia3QualityProfile(player, available, target)
         }
     }
     val subtitleChoices = remember(tracks, context) { tracks?.let { ytTrackChoices(context, it, C.TRACK_TYPE_TEXT) }.orEmpty() }
@@ -1276,9 +1291,6 @@ private fun YouTubeMedia3Playback(
                     onQualitySelected = { key ->
                         pinnedVideo = key
                         applyTrackChoice(player, videoChoices, key, C.TRACK_TYPE_VIDEO)
-                        if (key == "auto" && com.ambient.tv.youtube.youtubeVideoPreset(presetKey) != null) {
-                            tracks?.let { applyYouTubeMedia3QualityProfile(player, it, target) }
-                        }
                     },
                     audioOptions = when {
                         audioLanguages.size > 1 -> audioLanguages.map { it.option.key to com.ambient.tv.youtube.youtubeAudioLabel(it.option, audioLocale, audioKinds, audioFallback) }
@@ -2493,37 +2505,6 @@ private fun applyYouTubeDefaultAudioTrack(player: ExoPlayer, tracks: Tracks, pre
             .sortedBy { if (it.option.original) 0 else 1 }.firstOrNull()
     }
     (preferred ?: languages.firstOrNull { it.option.original })?.let { applyYtAudioLanguage(player, it) }
-}
-
-private fun applyYouTubeMedia3QualityProfile(
-    player: ExoPlayer,
-    tracks: Tracks,
-    target: com.ambient.tv.youtube.YouTubeVideoPreset,
-) {
-    val candidates = buildList {
-        tracks.groups.forEachIndexed { gi, group ->
-            if (group.type != C.TRACK_TYPE_VIDEO) return@forEachIndexed
-            repeat(group.length) { ti ->
-                if (!group.isTrackSupported(ti)) return@repeat
-                val format = group.getTrackFormat(ti)
-                val codec = format.codecs ?: format.sampleMimeType ?: return@repeat
-                if (format.width <= 0 || format.height <= 0) return@repeat
-                add(com.ambient.tv.youtube.YouTubeMedia3TrackCandidate(gi, ti,
-                    com.ambient.tv.youtube.YouTubeAdaptiveFormat(
-                        mimeType = codec, url = null, height = format.height, width = format.width,
-                        fps = format.frameRate.toInt(), frameRate = format.frameRate.toDouble(),
-                        bitrate = format.bitrate.toLong(),
-                    )
-                ))
-            }
-        }
-    }
-    val choice = com.ambient.tv.youtube.youtubeMedia3QualitySelection(candidates, target) ?: return
-    val group = tracks.groups.getOrNull(choice.group) ?: return
-    val override = TrackSelectionOverride(group.mediaTrackGroup, choice.indices)
-    val parameters = player.trackSelectionParameters
-    if (parameters.overrides[override.mediaTrackGroup] == override) return
-    player.trackSelectionParameters = parameters.buildUpon().setOverrideForType(override).build()
 }
 
 private fun applyTrackChoice(player: ExoPlayer, options: List<YtTrackChoice>, key: String, type: Int) {
