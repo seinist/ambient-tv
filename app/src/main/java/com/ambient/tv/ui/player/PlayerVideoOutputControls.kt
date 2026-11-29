@@ -62,8 +62,12 @@ internal fun PlayerVideoOutputControls(backend: String) {
     val nativeHdr = !softwareDvAv1 && playerVideoOutputNativeHdr(backend, metadata.handheldHdrStandard, metadata.hdrBaseLayer,
         mpvSource, display, hdrGpu.gpu)
     val output = if (softwareDvAv1) {
-        if (activeMpv?.supportsGpuFilters == true && settings.mpvOutput == "gpu") "gpu"
-        else if (settings.mpvOutput != "gpu" && caps.mpvVulkanOutput) "vulkan" else "gpu"
+        when (activeMpv?.configuredVideoOutput()) {
+            "gpu-next / Vulkan" -> "vulkan"
+            "gpu" -> "gpu"
+            else -> if (settings.mpvOutput != "gpu" && caps.mpvVulkanOutput &&
+                activeMpv?.accelerationFallback?.contains("OpenGL") != true) "vulkan" else "gpu"
+        }
     } else if (mpv) settings.mpvOutput else settings.vlcOutput
     // Unlike native passthrough, the opt-in VLC route renders supported
     // HDR sources into a characterized PQ or HLG swapchain.
