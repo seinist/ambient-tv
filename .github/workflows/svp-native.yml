@@ -88,6 +88,11 @@ jobs:
           python3 -m py_compile scripts/prepare_mpv_weave_vulkan.py scripts/prepare_ahb_field_reference.py scripts/prepare_mpv_fel_libplacebo.py scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py scripts/prepare_svp_mpv_fel.py
           test "$(grep -c '^for arch in ' scripts/build_mpv_vulkan.sh)" = 1
           test "$(grep -c '^    grep -q .*CONFIG_BWDIF_VULKAN_FILTER' scripts/build_mpv_vulkan.sh)" = 1
+      - name: Test Type-3 TPB reference and AHB evidence validation
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined native/ambientmpv/tests/test_dovi_tpb.c -lm -o /tmp/test_dovi_tpb
+          /tmp/test_dovi_tpb
+          python3 -m unittest discover -s scripts/tests -p test_ahb_field_qualification.py
       - name: Test woven field association and Dolby endpoint coefficient bounds
         run: |
           set -euo pipefail
