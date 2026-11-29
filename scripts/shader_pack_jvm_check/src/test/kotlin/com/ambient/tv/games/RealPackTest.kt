@@ -174,6 +174,22 @@ class RealPackTest {
             assertTrue(recovered.remove("ambient-extras"))
             assertTrue(GameShaderPackStore(context).installed().isEmpty())
             assertFalse(previous.exists())
+
+            // Death immediately after the atomic removal, before cleanup:
+            // a still signed retired directory must never become active again.
+            File(fixtures, "v4.zip").inputStream().use(recovered::install)
+            val removed = File(dir, ".removed-pack-ambient-extras")
+            assertTrue(target.renameTo(removed))
+            val afterRemoval = GameShaderPackStore(context)
+            assertNull(afterRemoval.resolve(selection))
+            assertTrue(afterRemoval.installed().isEmpty())
+            assertFalse(removed.exists())
+            assertFalse(afterRemoval.remove("ambient-extras"))
+            assertEquals(0L, afterRemoval.revision.value)
+            File(fixtures, "v4.zip").inputStream().use(afterRemoval::install)
+            assertNotNull(afterRemoval.resolve(selection))
+            assertTrue(afterRemoval.remove("ambient-extras"))
+            assertEquals(2L, afterRemoval.revision.value)
         } finally { root.deleteRecursively() }
     }
 

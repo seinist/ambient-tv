@@ -338,6 +338,15 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     val revision = changes.asStateFlow()
 
     private fun previous(root: File, id: String) = File(root, ".previous-pack-$id")
+    private fun removed(root: File, id: String) = File(root, ".removed-pack-$id")
+
+    // A removed directory is never a recovery candidate. Reclaim it before
+    // admitting another install so failed cleanup cannot grow the disk budget.
+    private fun reclaimRemoved(root: File): Boolean {
+        val retired = root.listFiles()?.filter { it.name.startsWith(".removed-pack-") }
+            ?: return !root.exists()
+        return retired.all { it.deleteRecursively() }
+    }
 
     private fun recoverPrevious(root: File, id: String): Boolean {
         val backup = previous(root, id)
@@ -355,6 +364,7 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         // A build without the publisher key cannot distinguish corrupted data
         // from a valid previous installation. It must not delete either.
         if (!available || !root.isDirectory) return
+        reclaimRemoved(root)
         root.listFiles().orEmpty().filter { it.name.startsWith(".previous-pack-") }.forEach { backup ->
             val id = backup.name.removePrefix(".previous-pack-")
             if (GameShaderPackArchive.validId(id)) recoverPrevious(root, id)
@@ -388,6 +398,7 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     fun install(input: InputStream): GameShaderPackManifest {
         val verified = GameShaderPackArchive.verify(input, key)
         directory.mkdirs()
+        if (!reclaimRemoved(directory)) throw IOException("Cannot reclaim removed shader pack")
         val id = verified.manifest.id
         val target = File(directory, id)
         if (!recoverPrevious(directory, id)) throw IOException("Cannot recover previous shader pack")
@@ -442,9 +453,19 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         // silently resurrect an explicitly removed pack on the next launch.
         val backup = previous(directory, packId)
         if (backup.exists() && !backup.deleteRecursively()) return false
-        val removed = File(directory, packId).takeIf { it.isDirectory }?.deleteRecursively() ?: false
-        if (removed) changes.value += 1
-        return removed
+        val target = File(directory, packId)
+        if (!target.isDirectory) return false
+        val retired = removed(directory, packId)
+        if (retired.exists() && !retired.deleteRecursively()) return false
+        // Commit removal by a same-directory rename, not a partial recursive
+        // delete of the published pack. Readers see either the old directory
+        // or no pack; even process death during cleanup cannot resurrect it.
+        if (!target.renameTo(retired)) return false
+        changes.value += 1
+        // Native snapshots are independent immutable closures. Cleanup is
+        // best effort; remaining bytes block subsequent installs until reclaimed.
+        retired.deleteRecursively()
+        return true
     }
 
     /** Small, lazily verified installed catalog; no HTTP traffic when opening a game. */
