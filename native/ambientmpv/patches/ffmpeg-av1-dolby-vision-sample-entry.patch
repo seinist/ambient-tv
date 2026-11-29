@@ -1,12 +1,14 @@
 Ambient TV: recognize the Dolby Vision AV1 non-backwards-compatible MP4 sample
-entry dav1. Keep av01 first so ordinary AV1 muxing is unchanged. The existing
+entry dav1. Backport upstream commit 4c6d67fe0fc6b9a0bd9b2032f3e948d481206d9c
+(Vincent Herbst); cover both demux and explicit-tag remux. Keep av01 first so
+ordinary AV1 muxing is unchanged. The existing
 dvvC parser supplies the configuration record; the AV1 decoder parses the RPU
 metadata OBUs. This alias is not permission to discard or reinterpret the RPU.
 
 diff --git a/libavformat/isom_tags.c b/libavformat/isom_tags.c
 --- a/libavformat/isom_tags.c
 +++ b/libavformat/isom_tags.c
-@@ -154,6 +154,7 @@
+@@ -155,6 +155,7 @@
      { AV_CODEC_ID_VP8,  MKTAG('v', 'p', '0', '8') }, /* VP8 */
      { AV_CODEC_ID_VP9,  MKTAG('v', 'p', '0', '9') }, /* VP9 */
      { AV_CODEC_ID_AV1,  MKTAG('a', 'v', '0', '1') }, /* AV1 */
@@ -14,3 +16,14 @@ diff --git a/libavformat/isom_tags.c b/libavformat/isom_tags.c
  
      { AV_CODEC_ID_MPEG1VIDEO, MKTAG('m', '1', 'v', ' ') },
      { AV_CODEC_ID_MPEG1VIDEO, MKTAG('m', '1', 'v', '1') }, /* Apple MPEG-1 Camcorder */
+diff --git a/libavformat/movenc.c b/libavformat/movenc.c
+--- a/libavformat/movenc.c
++++ b/libavformat/movenc.c
+@@ -9251,6 +9251,7 @@
+     { AV_CODEC_ID_TSCC2,           MKTAG('m', 'p', '4', 'v') },
+     { AV_CODEC_ID_VP9,             MKTAG('v', 'p', '0', '9') },
+     { AV_CODEC_ID_AV1,             MKTAG('a', 'v', '0', '1') },
++    { AV_CODEC_ID_AV1,             MKTAG('d', 'a', 'v', '1') },
+     { AV_CODEC_ID_AAC,             MKTAG('m', 'p', '4', 'a') },
+     { AV_CODEC_ID_ALAC,            MKTAG('a', 'l', 'a', 'c') },
+     { AV_CODEC_ID_MP4ALS,          MKTAG('m', 'p', '4', 'a') },
