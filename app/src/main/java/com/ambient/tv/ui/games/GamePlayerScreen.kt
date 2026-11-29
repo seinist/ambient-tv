@@ -1286,6 +1286,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 GameFrameTransportTelemetry.publish(owner, GameFrameTransportSnapshot(
                     vulkanBridgeCopies = if (session.vulkan) vulkanFrameStatus.bridgeCopies else null,
                     softwarePath = if (!session.vulkan) softwareFramebufferStatus else 0,
+                    directNativeSource = session.vulkan && vulkanFrameStatus.directNativeSource,
                 ))
             }
             // Readiness and sampled frame notifications are independent. A completed
@@ -2076,6 +2077,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 val copies = vulkanFrameStatus.bridgeCopies
                                 GamePanelInfo(if (copies == null) stringResource(R.string.game_transport_pending)
                                     else stringResource(R.string.game_transport_copies, copies))
+                                if (vulkanFrameStatus.directNativeSource) GamePanelInfo(stringResource(R.string.game_transport_native_source))
                             } else if (softwareFramebufferStatus != 0 || !core.hardware) {
                                 GamePanelInfo(stringResource(when (softwareFramebufferStatus) {
                                     1 -> R.string.game_transport_software_shared
@@ -2517,6 +2519,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 val bridgeCopies = vulkanFrameStatus.bridgeCopies
                                 GamePanelInfo(if (bridgeCopies == null) stringResource(R.string.game_transport_pending)
                                     else stringResource(R.string.game_transport_copies, bridgeCopies))
+                                if (vulkanFrameStatus.directNativeSource) GamePanelInfo(stringResource(R.string.game_transport_native_source))
                                 GamePanelInfo(stringResource(when {
                                     coreHdrHandshake.hdr10Accepted -> R.string.game_info_hdr_core_accepts_pq
                                     coreHdrHandshake.hdr10Requested -> R.string.game_info_hdr_core_rejects_pq
