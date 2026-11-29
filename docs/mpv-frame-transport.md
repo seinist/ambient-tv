@@ -20,7 +20,7 @@ protected content, fence/timestamp validation and existing native fallback
 remain authoritative. Old native libraries retain the HD limit.
 
 This is GPU-resident transport, not a promise of zero GPU-side writes or
-allocations. The RGB bridge cannot supply independent YUV planes. A separate experimental native plane bridge handles eligible explicit NV12/P010 buffers. CPU filters, interlacing and incompatible formats still use copy-back. Dolby Vision retains established routes.
+allocations. The RGB bridge cannot supply independent YUV planes. A separate experimental native plane bridge handles eligible explicit NV12/P010 buffers. CPU filters and incompatible formats still use copy-back. Native Vulkan BWDIF and explicitly supported dynamic HDR have separate experimental routes.
 Standard SVP and the experimental SVP-specific choice remain available under Auto. The SVP editor explains when Output overrides it.
 
 Device validation (not a measured result): use exact new native libraries,
@@ -46,7 +46,7 @@ GPU load, CPU load, dropped frames, and power on representative devices.
   expose a switch between decoder CPU copy-back and hardware-buffer transport.
   No unsupported option is presented as operational.
 - Native Vulkan Video already supplies actual YUV planes and preserves supported
-  dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ variant requires validated single-window metadata on each decoded frame. CPU deinterlacing and Dolby Vision MediaCodec metadata routing still require further native work.
+  dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ and Dolby Vision P8.1 variants use exact-PTS metadata extracted before MediaCodec submission. Native Vulkan BWDIF supports compatible resident decoding; interlaced MediaCodec surfaces retain the established route.
 
 ## Physical test runner
 
@@ -84,13 +84,37 @@ and the new native submission ABI. The old RGB route remains separately
 selectable by the planner. YUV-dependent shader choices at playback open
 select the raw path; live incompatible filters can still fall back.
 
-The separate `mediacodec-hdr10plus-vulkan` path requires PQ P010 and
-valid decoded single-window HDR10+ metadata on every frame. It copies
-FFmpeg frame side data along with the untouched source color properties;
-missing, unsupported, spatial/multi-window, or malformed metadata rejects
-the import. This is not a new bitstream metadata parser: devices/decoders
-that do not deliver this metadata cannot use the route. Dolby Vision RPU
-and enhancement-layer sources remain explicitly rejected by this importer.
+The separate HDR10+ and Dolby Vision P8.1 paths require PQ P010.
+The HEVC packet bridge extracts ST2094-40 SEI or CRC-validated Dolby RPU
+before MediaCodec input, removes the corresponding dynamic metadata from
+the submitted bitstream, and associates parsed FFmpeg side data with the
+exact output PTS. Dolby uses ordinary HEVC decoding rather than vendor
+Dolby decoding. Duplicate, missing, ambiguous or stale metadata fails
+closed. Seek/flush clears the bounded pending queue. Unrelated SEI messages
+are retained. Dolby profiles other than single-layer P8.1 and residual
+enhancement layers retain established fallback routes.
+
+The shared HDR10+ spatial renderer accepts eligible P010 Y/UV textures and
+validated one-to-three-window metadata, including supported ellipse masks,
+overlap processing, tone curves and peak grids. Unsupported geometry,
+mixed overlap configurations or target characteristics retain the existing
+safe renderer/fallback. Spatial mapping yields RGB; subsequent processing
+is not guaranteed to retain access to the original YUV planes. This is
+not a claim of full standards conformance or device color accuracy.
+
+GPU deinterlacing uses FFmpeg's native bwdif_vulkan filter for eligible
+native Vulkan Video frames. Automatic, BWDIF and BWDIF 2x preserve their
+field cadence. Runtime feature checks, incompatible CPU filters and
+decoder changes gate the GPU route. Other algorithms and interlaced
+MediaCodec AHB frames still use their established paths.
+
+The pinned-parser host tests exercise RPU removal, reordered exact PTS,
+duplicate/missing metadata, flush, CRC and enhancement-layer rejection,
+and HDR10+ two-window SEI preservation. Kotlin policy tests exercise
+native capability gating and BWDIF cadence. These are added tests, not
+recorded successful runs. Validate physical P8.1 versus software reference,
+HDR10+ moving multi-window patterns and BWDIF field order/cadence on actual
+hardware before treating these routes as verified.
 
 Set TEST_MEDIACODEC_PLANES=1 for strict native frame-format assertions in
 the device matrix (NV12 for SDR, P010 for HDR). At native 4K scale an upscaler
