@@ -6,6 +6,8 @@ import com.ambient.tv.ui.games.GameUpscaleShaderSources
 import com.swordfish.libretrodroid.ShaderConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -310,6 +312,8 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         }
     }
     val available: Boolean get() = key.isNotBlank()
+    private val changes = MutableStateFlow(0L)
+    val revision = changes.asStateFlow()
 
     /** Fully validate the archive, then install atomically. An invalid pack never replaces a valid one. */
     @Synchronized
@@ -340,6 +344,7 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
                 throw IOException("Cannot finish shader pack install")
             }
             if (hadOld) backup.deleteRecursively()
+            changes.value += 1
             return verified.manifest
         } finally {
             staging.deleteRecursively()
@@ -349,7 +354,9 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     @Synchronized
     fun remove(packId: String): Boolean {
         if (!GameShaderPackArchive.validId(packId)) return false
-        return File(directory, packId).takeIf { it.isDirectory }?.deleteRecursively() ?: false
+        val removed = File(directory, packId).takeIf { it.isDirectory }?.deleteRecursively() ?: false
+        if (removed) changes.value += 1
+        return removed
     }
 
     /** Small, lazily verified installed catalog; no HTTP traffic when opening a game. */

@@ -251,6 +251,19 @@ if (vulkanVlcAar.isFile) {
 }
 
 
+// The advanced native source tree remains in Git for pinned provenance and
+// release-pack compilation, but is never copied into an Android variant.
+val optionalShaderAssetRoot = layout.buildDirectory.dir("generated/filteredMainAssets")
+val prepareFilteredMainAssets = tasks.register<Sync>("prepareFilteredMainAssets") {
+    from(layout.projectDirectory.dir("src/main/assets")) {
+        exclude("games/slang/upstream/**", "games/slang/hdr-derived/**")
+    }
+    into(optionalShaderAssetRoot)
+}
+tasks.configureEach {
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(prepareFilteredMainAssets)
+}
+
 android {
     namespace = "com.ambient.tv"
     testOptions {
@@ -399,6 +412,7 @@ android {
 
     sourceSets {
         named("main") {
+            assets.setSrcDirs(listOf(optionalShaderAssetRoot.get().asFile))
             jniLibs.directories.add(layout.buildDirectory.dir("generated/vulkan/jniLibs").get().asFile.path)
             jniLibs.directories.add(layout.buildDirectory.dir("generated/localAudio/jniLibs").get().asFile.path)
         }
