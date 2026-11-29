@@ -245,7 +245,7 @@ static inline int ambient_mc_hdr10plus_packet(struct ambient_mc_dovi *b,AVCodecC
         if(!b->pending[i].metadata && slot==AMBIENT_MC_DOVI_CAPACITY)slot=i;
     }
     if(slot==AMBIENT_MC_DOVI_CAPACITY){av_buffer_unref(&metadata);return AVERROR(ENOBUFS);}
-    b->pending[slot]=(struct ambient_mc_dovi_entry){pkt->pts,metadata};
+    b->pending[slot]=(struct ambient_mc_dovi_entry){.pts=pkt->pts,.metadata=metadata};
     return 0;
 }
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
@@ -311,6 +311,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     AVPacket edited={0};
     AVBufferRef *metadata[4]={0},*prefix=NULL;
     unsigned widths[4]={0},heights[4]={0};
+    bool exact_geometry[4]={0};
     int rc=b->av1_needs_csd?ambient_mc_dovi_av1_csd(b,avctx):0;
     if(rc<0)goto done;
     rc=ff_cbs_read_packet(b->av1,&frag,pkt);
@@ -340,11 +341,8 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
                     rpu_temporal!=obu->header.temporal_id){rc=AVERROR_INVALIDDATA;goto done;}
                 widths[spatial]=(unsigned)h->frame_width_minus_1+1;
                 heights[spatial]=(unsigned)h->frame_height_minus_1+1;
-                if((spatial || displayed) &&
-                    (h->render_width_minus_1!=h->frame_width_minus_1 ||
-                     h->render_height_minus_1!=h->frame_height_minus_1)){
-                    rc=AVERROR_INVALIDDATA;goto done;
-                }
+                exact_geometry[spatial]=h->render_width_minus_1==h->frame_width_minus_1 &&
+                    h->render_height_minus_1==h->frame_height_minus_1;
                 metadata[spatial]=prefix;prefix=NULL;
                 display_mask|=1u<<spatial;displayed++;
             }else{
@@ -406,7 +404,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     // exactly one MediaCodec output per temporal unit, as in ordinary SVC.
     const bool geometry=display_mask!=1;
     if(geometry)for(unsigned i=0;i<4;i++)if(metadata[i]){
-        if(!widths[i] || !heights[i]){rc=AVERROR_INVALIDDATA;goto done;}
+        if(!widths[i] || !heights[i] || !exact_geometry[i]){rc=AVERROR_INVALIDDATA;goto done;}
         for(unsigned j=i+1;j<4;j++)if(metadata[j] &&
             widths[i]==widths[j] && heights[i]==heights[j]){
             rc=AVERROR_INVALIDDATA;goto done;
@@ -492,6 +490,8 @@ static inline int ambient_mc_dovi_av1_batch(struct ambient_mc_dovi *b,AVCodecCon
         rc=av_packet_copy_props(unit,pkt);
         if(rc<0)goto fail;
         unit->pts=pkt->pts+(int64_t)i*step;unit->duration=step;
+        for(unsigned j=0;j<AMBIENT_MC_DOVI_CAPACITY;j++)
+            if(b->pending[j].metadata && b->pending[j].pts==unit->pts){rc=AVERROR_INVALIDDATA;goto fail;}
         if(i){unit->dts=AV_NOPTS_VALUE;unit->flags&=~AV_PKT_FLAG_KEY;}
         rc=ambient_mc_dovi_av1_packet(b,avctx,unit);
         if(rc<0)goto fail;
@@ -517,7 +517,7 @@ fail:
 static inline bool ambient_mc_dovi_take_av1_batch(struct ambient_mc_dovi *b,AVPacket *pkt)
 {
 #if CONFIG_AV1_DECODER
-    if(b->av1_ready_next<b->av1_ready_count){
+    if(!b->failed && b->av1_ready_next<b->av1_ready_count){
         av_packet_move_ref(pkt,&b->av1_ready[b->av1_ready_next++]);
         if(b->av1_ready_next==b->av1_ready_count)b->av1_ready_next=b->av1_ready_count=0;
         return true;
@@ -589,7 +589,7 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
         av_shrink_packet(pkt,bytes);
     }
     // Original PTS and other packet properties are unchanged.
-    b->pending[slot]=(struct ambient_mc_dovi_entry){pkt->pts,ref};
+    b->pending[slot]=(struct ambient_mc_dovi_entry){.pts=pkt->pts,.metadata=ref};
     return 0;
 #else
     return AVERROR(ENOSYS);
