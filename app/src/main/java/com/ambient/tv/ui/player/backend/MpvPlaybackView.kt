@@ -172,16 +172,22 @@ fun rememberMpvPlaybackController(
         explicitDirect = explicitDirect, effectsActive = effectsActive, tvDevice = tvDevice)
     // Dolby Vision read by the running player wins at once, before the server/runtime HDR10 of
     // its base layer can route this file onto the passthrough.
-    val hdrGpu = decide(mpvHdrGpuSourceStandard(declaredHdr, MpvHdrGpuSession.detectedHdr(mediaKey),
+    val softwareCaps = if (softwareDvAv1) remember(url, settings.mpvOutput, softwareDvAv1) {
+        VideoAccelerationRuntime.current(context)
+    } else capabilities
+    val hdrGpu = if (softwareDvAv1) mpvSoftwareDvHdr10Decision(
+        ready?.let { com.ambient.tv.ui.player.dolbyVision10CompatibleBase(it.videoCodec, it.videoDynamicRange, it.videoProfile) },
+        displayHdr, softwareCaps, settings.mpvOutput, hdrFailure)
+    else decide(mpvHdrGpuSourceStandard(declaredHdr, MpvHdrGpuSession.detectedHdr(mediaKey),
         dolbyVisionRuntime = activeSame?.dolbyVisionDetected == true))
     // A recorded failure plays "Direkt" without a session override, so nothing reaches the title store.
     val outputMode = if (softwareDvAv1) {
-        // Freeze automatic selection for this acquisition; a late capability probe must not reopen it.
-        remember(url, settings.mpvOutput, softwareDvAv1) {
-            if (settings.mpvOutput != "gpu" && VideoAccelerationRuntime.current(context).mpvVulkanOutput) "vulkan" else "gpu"
-        }
+        // The capability snapshot is fixed until a deliberate output change; only a verified
+        // HDR10 route or its recorded runtime failure may change the negotiated output.
+        if (hdrGpu.gpu) if (hdrGpu.openGl) "gpu" else "vulkan"
+        else if (settings.mpvOutput != "gpu" && softwareCaps.mpvVulkanOutput && hdrFailure != MpvHdrGpuReason.VULKAN_FALLBACK) "vulkan" else "gpu"
     } else mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
-    val hdrGpuPassthrough = !softwareDvAv1 && hdrGpu.gpu
+    val hdrGpuPassthrough = hdrGpu.gpu
     val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpuPassthrough
     val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken)
     val controller = remember(metadata?.route, key) {
