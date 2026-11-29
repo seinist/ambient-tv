@@ -112,19 +112,17 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +                          nativeSdrWindow == nullptr || nativeSdrDisabled || !nativeSlang.requested() ||
 +                              (borrowCoreSource && nativeSlang.supportsBorrowedSource()),
                            preferDirectBridge.load(std::memory_order_relaxed));
-@@ -2040,3 +2040,5 @@
+@@ -2040,9 +2040,11 @@
              VkImageMemoryBarrier sampledBarrier { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
 -            sampledBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
 +            const bool borrowed = borrowCoreSource && nativeSlang.supportsBorrowedSource();
 +            sampledBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
 +            if (borrowed) sampledBarrier.srcAccessMask |= VK_ACCESS_MEMORY_WRITE_BIT;
              sampledBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
-@@ -2046,3 +2046,3 @@
-             sampledBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 -            sampledBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 +            sampledBarrier.oldLayout = borrowed ? sourceLayout : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
              sampledBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-@@ -2051,3 +2051,3 @@
+             sampledBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
              sampledBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
 -            sampledBarrier.image = normalized.image;
 +            sampledBarrier.image = borrowed ? pendingImage.image : normalized.image;
@@ -148,14 +146,12 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +                borrowed ? pendingImage.image : normalized.image,
 +                borrowed ? pendingImage.format : normalized.format, normalized.width, normalized.height,
                  target, nativeSdrFormat, nativeSdrExtent.width, nativeSdrExtent.height,
-@@ -2074,3 +2074,5 @@
+@@ -2074,5 +2074,20 @@
                  static_cast<uint32_t>(dstW), static_cast<uint32_t>(dstH),
 -                coreAspect, Environment::getInstance().getGameTimingFps());
 +                coreAspect, Environment::getInstance().getGameTimingFps(),
 +                borrowed ? pendingImage.view : VK_NULL_HANDLE);
 +            directNativeSource = borrowed && shaderRecorded;
-             shaderFailed = !shaderRecorded;
-@@ -2079,3 +2079,16 @@
              shaderFailed = !shaderRecorded;
 -            if (normalized.sharedBridge) {
 +            if (borrowed) {
