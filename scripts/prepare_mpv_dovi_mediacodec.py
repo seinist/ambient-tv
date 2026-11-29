@@ -30,8 +30,8 @@ if "Ambient endpoint inverse mapping" not in d:
             raise SystemExit("Dolby linear mapping anchor mismatch: " + old[:80])
         d = d.replace(old, new, 1)
     stage('#include "dovi_rpu.h"',
-          '#include "dovi_rpu.h"\\n#include "ambient_dovi_linear.h" // Ambient endpoint inverse mapping')
-    stage("            AVDOVIReshapingCurve *curve = &mapping->curves[c];\\n            for (int i = 0; i < curve->num_pivots - 1; i++) {",
+          '#include "dovi_rpu.h"\n#include "ambient_dovi_linear.h" // Ambient endpoint inverse mapping')
+    stage("            AVDOVIReshapingCurve *curve = &mapping->curves[c];\n            for (int i = 0; i < curve->num_pivots - 1; i++) {",
           """            AVDOVIReshapingCurve *curve = &mapping->curves[c];
             uint64_t endpoints[AV_DOVI_MAX_PIECES + 1] = {0};
             bool linear_curve = false;
@@ -48,15 +48,26 @@ if "Ambient endpoint inverse mapping" not in d:
                             // Mixed endpoint/polynomial curves have no unambiguous
                             // shared endpoint contract here. Reject them.
                             if (hdr->vdr_rpu_normalized_idc != 1 ||
-                                (i && !linear_curve) ||
-                                hdr->coef_data_type != RPU_COEFF_FIXED)
+                                (i && !linear_curve))
                                 return AVERROR_PATCHWELCOME;
                             linear_curve = true;
                             const uint64_t unit = UINT64_C(1) << hdr->coef_log2_denom;
                             int n = i == curve->num_pivots - 2 ? 2 : 1;
                             for (int j = 0; j < n; j++) {
                                 int k = i + j;
-                                uint64_t delta = get_ue_coef(gb, hdr);
+                                uint64_t delta;
+                                if (hdr->coef_data_type == RPU_COEFF_FLOAT) {
+                                    union { uint32_t bits; float value; } f;
+                                    if (get_bits_left(gb) < 32)
+                                        return AVERROR_INVALIDDATA;
+                                    f.bits = get_bits_long(gb, 32);
+                                    // Comparisons also reject NaN and infinity.
+                                    if (!(f.value >= 0.0f && f.value < 1.0f))
+                                        return AVERROR_INVALIDDATA;
+                                    delta = (uint64_t)((double)f.value * unit + 0.5);
+                                } else {
+                                    delta = get_ue_coef(gb, hdr);
+                                }
                                 uint64_t prev = k ? endpoints[k-1] : 0;
                                 if (get_bits_left(gb) < 0 || delta >= unit || prev >= unit - delta)
                                     return AVERROR_INVALIDDATA;
@@ -73,9 +84,9 @@ if "Ambient endpoint inverse mapping" not in d:
                             break;
                         }""")
     stage("                    for (int k = 0; k <= curve->poly_order[i]; k++)",
-          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\\n                    for (int k = 0; k <= curve->poly_order[i]; k++)")
+          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\n                    for (int k = 0; k <= curve->poly_order[i]; k++)")
     stage("                    int mmr_order_minus1 = get_bits(gb, 2);",
-          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\\n                    int mmr_order_minus1 = get_bits(gb, 2);")
+          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\n                    int mmr_order_minus1 = get_bits(gb, 2);")
     rpudec.write_text(d)
 
 p = lavc / "mediacodecdec.c"
