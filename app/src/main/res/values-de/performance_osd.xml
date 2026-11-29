@@ -64,4 +64,7 @@
     <string name="game_frame_pacing_late">Verspätete Pacing-Prüfungen: %1$.1f %%</string>
     <string name="game_frame_pacing_elapsed">Verstrichene Pacing-Termine: %1$d</string>
     <string name="game_frame_pacing_history">Verspätete Pacing-Prüfungen</string>
+    <string name="performance_game_bridge_copies">Vulkan-Bridge: %1$d Kopien</string>
+    <string name="performance_game_software_shared">Software: gemeinsamer GPU-Puffer</string>
+    <string name="performance_game_software_upload">Software: Textur-Upload</string>
 </resources>
