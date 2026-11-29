@@ -406,7 +406,26 @@ class CoreBuildPolicyTest(unittest.TestCase):
             cmake = root / "CMakeLists.txt"
             cmake.write_text("\n".join(f'target_compile_options({target} PRIVATE "-O2")'
                                        for target in ("udis86", "cityhash", "zlib")))
+            presentation = root / "libretro/LibretroVulkanPresentation.cpp"
+            presentation.parent.mkdir(parents=True)
+            presentation.write_text(
+                '#include "Common/GPU/Vulkan/VulkanContext.h"\n'
+                'info.format = format_;\n'
+                'info.extent = { extent_.width, extent_.height, 1 };\n'
+                'info.mipLevels = 1;\ninfo.arrayLayers = 1;\n'
+                'info.samples = VK_SAMPLE_COUNT_1_BIT;\n'
+                'info.tiling = VK_IMAGE_TILING_OPTIMAL;\n'
+                'info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;\n'
+                'img.retroImage.create_info.format = format_;\n'
+                '\tvulkan_->set_image(vulkan_->handle, &images_[imageIndex].retroImage, 0, nullptr, vulkan_->queue_index);\n'
+            )
             prepare_cmake(root, "ppsspp", "optimized-a57")
+            self.assertIn("0x24154u", presentation.read_text())
+            self.assertLess(presentation.read_text().index("vulkan_->set_image("),
+                            presentation.read_text().index("Libretro::environ_cb(0x24154u"))
+            from core_hotpath_patches import patched_sources
+            self.assertIn("libretro/LibretroVulkanPresentation.cpp",
+                          patched_sources("ppsspp", "arm64-v8a", "baseline"))
             self.assertIn("#include <cstdlib>", source.read_text())
             self.assertEqual(decoder.read_text(), r'"1:\n"' + "\n" +
                              r'"blo 1b\n"' + "\n")
