@@ -588,7 +588,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val latestAvailability by rememberUpdatedState(availability)
 
     val owner = remember { GameLifecycleOwner() }
+    DisposableEffect(owner) {
+        onDispose { GameFrameTransportTelemetry.clear(owner) }
+    }
     val retroView = remember {
+        GameFrameTransportTelemetry.begin(owner)
         // Set the atomic transport preference before the new renderer can submit.
         LibretroDroid.setPreferDirectBridge(settings.directBridge)
         LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
@@ -1279,6 +1283,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     if (nativeSdrStatus != direct) nativeSdrStatus = direct
                 }
                 }
+                GameFrameTransportTelemetry.publish(owner, GameFrameTransportSnapshot(
+                    vulkanBridgeCopies = if (session.vulkan) vulkanFrameStatus.bridgeCopies else null,
+                    softwarePath = if (!session.vulkan) softwareFramebufferStatus else 0,
+                ))
             }
             // Readiness and sampled frame notifications are independent. A completed
             // frame also proves that native initialization succeeded.
