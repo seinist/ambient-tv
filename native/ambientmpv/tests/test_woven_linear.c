@@ -41,7 +41,10 @@ int main(int argc,char **argv)
     assert(ambient_woven_queue_take(&q,0,&top) && !top);
     assert(ambient_woven_queue_take(&q,40,&top) && top);
     assert(!ambient_woven_queue_take(&q,40,&top));
-    assert(!ambient_woven_match("unqualified","mpeg2",1920,1080));
+    assert(!ambient_woven_match("unqualified","mpeg2","mpeg2video",1920,1080));
+    assert(!ambient_woven_match("unqualified","h264","h264",1920,1080));
+    assert(!ambient_woven_match("unqualified","hevc","hevc",1920,1080));
+    assert(!ambient_woven_match("unqualified","generic",NULL,1920,1080));
     assert(!ambient_woven_firmware("unqualified"));
     for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)assert(ambient_woven_queue_put(&q,i,true));
     assert(!ambient_woven_queue_put(&q,AMBIENT_WOVEN_QUEUE,true));

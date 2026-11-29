@@ -10,20 +10,20 @@
 #include <stddef.h>
 #include <string.h>
 struct ambient_woven_device {
-    const char *fingerprint, *decoder;
+    const char *fingerprint, *decoder, *codec;
     unsigned width,height;
 };
 static const struct ambient_woven_device ambient_woven_devices[]={
     // No production hardware has passed the exact-field acceptance matrix.
-    {NULL,NULL,0,0}
+    {NULL,NULL,NULL,0,0}
 };
 static inline bool ambient_woven_match(const char *fingerprint,const char *decoder,
-    unsigned width,unsigned height)
+    const char *codec,unsigned width,unsigned height)
 {
-    if(!fingerprint || !*fingerprint || !decoder || !*decoder)return false;
+    if(!fingerprint || !*fingerprint || !decoder || !*decoder || !codec || !*codec)return false;
     for(const struct ambient_woven_device *p=ambient_woven_devices;p->fingerprint;p++)
-        if(!strcmp(p->fingerprint,fingerprint) && !strcmp(p->decoder,decoder) &&
-            p->width==width && p->height==height)return true;
+        if(p->decoder && p->codec && !strcmp(p->fingerprint,fingerprint) && !strcmp(p->decoder,decoder) &&
+            !strcmp(p->codec,codec) && p->width==width && p->height==height)return true;
     return false;
 }
 static inline bool ambient_woven_firmware(const char *fingerprint)

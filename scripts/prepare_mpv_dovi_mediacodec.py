@@ -277,7 +277,7 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
             s->ambient_field_reference || s->ambient_raw_dovi ||
             s->ambient_raw_hdrplus || s->ambient_raw_el || s->ambient_raw_split ||
             !s->ctx->surface || !ambient_woven_fingerprint(fingerprint) ||
-            !ambient_woven_match(fingerprint,s->ctx->codec_name,avctx->width,avctx->height)) {
+            !ambient_woven_match(fingerprint,s->ctx->codec_name,avcodec_get_name(avctx->codec_id),avctx->width,avctx->height)) {
             ret = AVERROR_INVALIDDATA;
             goto done;
         }

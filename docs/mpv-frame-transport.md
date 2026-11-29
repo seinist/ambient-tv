@@ -197,3 +197,5 @@ The normalized floating-point endpoint variant now permits signed differences wh
 The linked host CI additionally encodes single-slice AVC TFF/BFF and HEVC frame-coded woven pictures. The HEVC fixture writer changes only the test-only picture timing source-scan bit; the unmodified progressive-signaled picture is a negative test. This verifies coded syntax and parser integration, not Android decoder layout.
 
 The linked host regression also downloads the external dovi_tool test RPU corpus (revision 41dae646193c12de152333ff5dbc33579cb9ef4a, each Git blob verified), parses profile 5, profile 8 and profile 7 FEL with strict CRC checks, and compares directly parsed polynomial, MMR and residual metadata with exact-PTS metadata delivered by the mocked MediaCodec route. Actual calibrated reconstruction and physical decoder validation remain separate acceptance criteria. No downloaded RPU is distributed in Ambient TV.
+
+Device qualification keys now include the coded codec ID in addition to the selected component name, fingerprint and dimensions; a generic decoder component cannot transfer its MPEG-2 qualification to AVC or HEVC. The allowlist remains empty.
