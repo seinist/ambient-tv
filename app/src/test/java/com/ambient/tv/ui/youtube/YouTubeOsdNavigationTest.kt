@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -424,5 +425,29 @@ class YouTubeOsdNavigationTest {
         restartButton().assertDoesNotExist()
         previousButton().assertDoesNotExist()
         nextButton().assertDoesNotExist()
+    }
+    @Test fun seekButtonsStayVisibleAndRejectActionsAtTimelineBounds() {
+        val fixture = mount()
+        val deltas = mutableListOf<Long>()
+        val jump = (com.ambient.tv.ui.player.BackgroundPlaybackSession.seekJumpMs(10_000L) / 1_000L).toInt().coerceAtLeast(1)
+        val back = rule.onNodeWithContentDescription(rule.activity.getString(R.string.player_seek_back, jump))
+        val forward = rule.onNodeWithContentDescription(rule.activity.getString(R.string.player_seek_forward, jump))
+        rule.runOnIdle {
+            fixture.model.value = fixture.model.value.copy(position = 0L, duration = 120_000L, onSeek = { deltas += it })
+        }
+        back.assertIsDisplayed().assertIsNotEnabled()
+        forward.assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertTrue(deltas.single() > 0L)
+            fixture.model.value = fixture.model.value.copy(position = 120_000L)
+        }
+        forward.assertIsDisplayed().assertIsNotEnabled()
+        back.assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertTrue(deltas.last() < 0L)
+            fixture.model.value = fixture.model.value.copy(canSeek = false)
+        }
+        back.assertIsNotEnabled()
+        forward.assertIsNotEnabled()
     }
 }
