@@ -89,31 +89,31 @@ internal class GameVulkanSurfaceHost(
         addView(retro, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         probeSurface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
+                surfaceRevision++
+                generation++
                 fullscreenSurfaceReady = false
                 setNativeFullscreenGate(false)
                 activeSurface = holder.surface
-                surfaceRevision++
-                generation++
                 tryProbe()
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
                 // Resize revokes the old presentation before another frame may
                 // skip GLES. The tiny capability probe never qualifies.
+                surfaceRevision++
+                generation++
                 fullscreenSurfaceReady = fullscreenVisible && width > 16 && height > 16
                 setNativeFullscreenGate(false)
                 activeSurface = holder.surface
-                surfaceRevision++
-                generation++
                 tryProbe()
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                surfaceRevision++
+                generation++
                 fullscreenSurfaceReady = false
                 setNativeFullscreenGate(false)
                 activeSurface = null
-                surfaceRevision++
-                generation++
                 detachNativeSdrSurface()
                 onFormats(GameVulkanSurfaceFormats())
                 onNativeStatus(GameVulkanSdrStatus())
@@ -158,9 +158,9 @@ internal class GameVulkanSurfaceHost(
     fun updateShaderPreset(path: String?) {
         val selected = path.orEmpty()
         if (disposed || nativeShaderPreset == selected) return
-        nativeShaderPreset = selected
         presetRevision++
         generation++
+        nativeShaderPreset = selected
         // Revoke both a visible surface and a previously armed promotion.
         // A new preset requires fresh proof and an explicit fullscreen choice.
         val wasRequested = fullscreenRequested || fullscreenVisible
@@ -212,9 +212,10 @@ internal class GameVulkanSurfaceHost(
             onDiagnosticLost()
             return
         }
-        nativeSdrDiagnostic = enabled
-        // Invalidate any queued GL probe/attachment from the previous mode.
+        // Invalidate any queued GL probe/attachment from the previous mode
+        // before exposing a newly enabled diagnostic.
         generation++
+        nativeSdrDiagnostic = enabled
         if (!enabled) {
             setFullscreenRequested(false)
             detachNativeSdrSurface()
@@ -359,7 +360,8 @@ internal class GameVulkanSurfaceHost(
                 }.getOrDefault(0)
                 if (nativeSdrDiagnostic && current()) {
                     val accepted = runCatching {
-                        val attach = surfaceWork.needsAttachment(revision)
+                        val attach = surfaceWork.needsAttachment(revision) ||
+                            LibretroDroid.getNativeSdrVulkanStatus() and 1 == 0
                         if (attach) LibretroDroid.setNativeVulkanFullscreenActive(false)
                         // The setters retain native compatibility/retirement checks. A
                         // shader, scaling or metadata change is not itself a new window.
@@ -381,11 +383,11 @@ internal class GameVulkanSurfaceHost(
                         }
                     }.getOrDefault(false)
                     if (current() && evidenceKey() == key) {
-                        if (!accepted) {
-                            LibretroDroid.setNativeVulkanFullscreenActive(false)
-                            surfaceWork.detached()
-                        }
                         presentationEvidence.record(key, accepted)
+                        if (!accepted) {
+                            surfaceWork.detached()
+                            runCatching { LibretroDroid.setNativeVulkanFullscreenActive(false) }
+                        }
                     }
                 }
                 main.post {

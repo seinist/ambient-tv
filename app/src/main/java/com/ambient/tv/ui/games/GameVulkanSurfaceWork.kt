@@ -40,9 +40,8 @@ internal class GameVulkanPresentationEvidence {
     fun read(current: () -> Key?, nativeBits: () -> Int): GameVulkanSdrStatus {
         val key = current() ?: return GameVulkanSdrStatus()
         val proof = decision
-        if (proof?.key != key) return GameVulkanSdrStatus(1)
-        if (!proof.accepted) return GameVulkanSdrStatus(9)
-        val bits = runCatching(nativeBits).getOrDefault(9)
+        if (proof == null || proof.key != key) return GameVulkanSdrStatus(1)
+        val bits = if (proof.accepted) runCatching(nativeBits).getOrDefault(9) else 9
         val after = current()
         return when {
             after == null -> GameVulkanSdrStatus()

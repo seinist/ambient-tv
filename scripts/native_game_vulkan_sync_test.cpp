@@ -1586,7 +1586,9 @@ void filteredPresetSwitchRetainsSwapchain() {
 }
 
 void nativeWsiAcknowledgementContracts() {
-    for (bool changePreset : {false, true}) for (bool fail : {false, true}) {
+    for (bool changePreset : {false, true})
+        for (auto idle : {VK_SUCCESS, VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_DEVICE_LOST}) {
+        const bool fail = idle != VK_SUCCESS;
         VulkanBackend backend;
         setup(backend);
         auto* oldWindow = object<ANativeWindow*>(18);
@@ -1595,7 +1597,7 @@ void nativeWsiAcknowledgementContracts() {
         assert(backend.setNativeShaderPresetPath("shader-a"));
         assert(backend.presentFrame(256,224,4.0F/3.0F,true));
         assert((backend.getNativeSdrStatus() & 71u) == 71u);
-        if (fail) driver.idles = {VK_ERROR_OUT_OF_HOST_MEMORY};
+        if (fail) driver.idles = {idle};
         const auto releases = driver.windowReleases;
         const bool accepted = changePreset ? backend.setNativeShaderPresetPath("shader-b")
                                            : backend.setNativeSdrSurface(newWindow);
