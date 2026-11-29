@@ -29,7 +29,13 @@ object GameCoreResolver {
             GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT, GameCoreSource.OPTIMIZED_A57)
         val performance = listOf(GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT,
             GameCoreSource.OPTIMIZED_A57, GameCoreSource.OPTIMIZED, GameCoreSource.AMBIENT)
-        return (if (strategy == GameCoreStrategy.PERFORMANCE) performance else standard)
+        val compatibility = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED,
+            GameCoreSource.OPTIMIZED_A57, GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT)
+        return (when (strategy) {
+            GameCoreStrategy.PERFORMANCE -> performance
+            GameCoreStrategy.COMPATIBILITY -> compatibility
+            else -> standard
+        })
             .filter { it.supportsCore(core, abi) && (it != GameCoreSource.OPTIMIZED_A57 || cortexA57) } +
             listOf(GameCoreSource.BUILDBOT).filter { it.supportsCore(core, abi) }
     }
