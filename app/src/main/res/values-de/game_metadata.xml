@@ -112,4 +112,5 @@
     <string name="games_storage_metadata_reset">Automatische Spielinformationen zurücksetzen</string>
     <string name="games_storage_metadata_reset_hint">Automatisch geladene Informationen werden entfernt. Manuelle Zuordnungen, Bearbeitungen, Bilder, ROMs und Spielstände bleiben erhalten.</string>
     <string name="games_storage_metadata_refresh">Spielinformationen aktualisieren</string>
+    <string name="games_storage_core_variant">Installiert · %1$s · Entfernen</string>
 </resources>
