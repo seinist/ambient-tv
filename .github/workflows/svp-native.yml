@@ -6,6 +6,7 @@ on:
       - 'native/ambientsvp/**'
       - 'native/ambientmpv/**'
       - 'scripts/prepare_mpv_dovi_mediacodec.py'
+      - 'scripts/tests/stage_dovi_endpoint_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
       - 'scripts/prepare_mpv_fel_libplacebo.py'
       - 'scripts/prepare_ahb_field_reference.py'
@@ -32,6 +33,7 @@ on:
       - 'native/ambientsvp/**'
       - 'native/ambientmpv/**'
       - 'scripts/prepare_mpv_dovi_mediacodec.py'
+      - 'scripts/tests/stage_dovi_endpoint_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
       - 'scripts/mpv_patch_hash.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
@@ -233,6 +235,7 @@ jobs:
             (cd "$tmp/ffmpeg" && git apply --check "$patch" && git apply "$patch")
           done
           python3 scripts/prepare_mpv_dovi_mediacodec.py "$tmp/ffmpeg"
+          python3 scripts/tests/stage_dovi_endpoint_fixture.py "$tmp/ffmpeg"
           (
             cd "$tmp/ffmpeg"
             ./configure --disable-all --disable-autodetect --disable-x86asm --disable-programs --disable-doc \
@@ -242,7 +245,7 @@ jobs:
           )
           grep -q '^#define CONFIG_DOVI_RPUENC 1$' "$tmp/ffmpeg/config.h"
           grep -q '^#define CONFIG_AV1_DECODER 1$' "$tmp/ffmpeg/config_components.h"
-          cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -I "$tmp/ffmpeg" -I "$tmp/ffmpeg/libavcodec" \
+          cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -DAMBIENT_TEST_ENDPOINT_RPU -I "$tmp/ffmpeg" -I "$tmp/ffmpeg/libavcodec" \
             native/ambientmpv/tests/test_dovi_mc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
             "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_dovi_mc"
           "$tmp/test_dovi_mc"
