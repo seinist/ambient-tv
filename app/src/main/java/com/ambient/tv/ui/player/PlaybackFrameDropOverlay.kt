@@ -89,6 +89,7 @@ internal class SharedFrameDropSource {
     private var sampledAt = Long.MIN_VALUE
     var overlayVisible by mutableStateOf(false)
     var overlayBottomPx by mutableIntStateOf(0)
+    var overlayBounds by mutableStateOf<IntRect?>(null)
 
     fun read(handle: PlaybackHandle?): FrameDropReading {
         val now = android.os.SystemClock.elapsedRealtime()
@@ -148,7 +149,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val frameSource = rememberSharedFrameDropSource()
     DisposableEffect(frameSource) {
         frameSource.overlayVisible = true
-        onDispose { frameSource.overlayVisible = false; frameSource.overlayBottomPx = 0 }
+        onDispose { frameSource.overlayVisible = false; frameSource.overlayBottomPx = 0; frameSource.overlayBounds = null }
     }
     var targetFps by remember(handle) { mutableStateOf<Double?>(null) }
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
@@ -182,12 +183,17 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
     val graphWidth = minOf(320.dp, (windowWidth - 48.dp).coerceAtLeast(200.dp))
     // The FPS overlay sits in the same corner; stack below it instead of drawing on top.
-    val fpsBounds = PlaybackStatsOverlayLayout.fpsBounds
+    val fpsBounds = listOfNotNull(PlaybackStatsOverlayLayout.fpsBounds, PlaybackStatsOverlayLayout.nerdBounds)
+        .filter { it.width > 0 && it.height > 0 }.maxByOrNull { it.bottom }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
     val windowSize = LocalWindowInfo.current.containerSize
     var popupSize by remember { mutableStateOf(IntSize.Zero) }
     SideEffect {
         val offset = stackedStatsPopupOffset(inset, popupSize, windowSize, fpsBounds, gap)
         frameSource.overlayBottomPx = offset.y + popupSize.height
+        frameSource.overlayBounds = if (popupSize.width > 0 && popupSize.height > 0)
+            IntRect(offset.x, offset.y, offset.x + popupSize.width, offset.y + popupSize.height) else null
     }
     val position = remember(inset, gap, fpsBounds) { object : PopupPositionProvider {
         override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
@@ -199,8 +205,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                 modifier = Modifier
                     .onSizeChanged { popupSize = it }
                     .then(if (showHistory) Modifier.width(graphWidth) else Modifier)
-                    .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .statisticsCardSurface(prefs.performanceOsdOpacity),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(width = 96.dp, height = 4.dp)) {
@@ -213,8 +218,9 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                     Text(
                         text = label,
                         color = Color.White.copy(alpha = 0.7f),
-                        fontSize = 10.sp,
-                        lineHeight = 12.sp,
+                        fontSize = 11.sp,
+                        lineHeight = 14.sp,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier.padding(start = 6.dp),

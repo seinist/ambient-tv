@@ -1994,12 +1994,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 if (target == GamePanel.CORE) optionsVersion++
                                 gamePanels.open(target)
                             }
-                            GamePanelChoice(
-                                text = stringResource(R.string.player_osd_info),
-                                icon = Icons.Filled.ViewWeek,
-                                selected = false,
-                                onClick = { openSettingsPanel(GamePanel.OSD_INFO) },
-                            )
                             GamePanelChoice(stringResource(R.string.game_panel_picture), selected = false,
                                 icon = Icons.Filled.Wallpaper, onClick = { openSettingsPanel(GamePanel.PICTURE) })
                             if (availableGameModes.size > 1 || gameDisplayProfile.active) GamePanelChoice(
@@ -2020,6 +2014,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 icon = Icons.Filled.Groups,
                                 onClick = { openSettingsPanel(GamePanel.NETPLAY) })
                             if (availability.discs) GameDiscSelector(discCount, currentDisc, ::changeDisc)
+                            GamePanelChoice(
+                                text = stringResource(R.string.player_osd_info),
+                                icon = Icons.Filled.Tune,
+                                selected = false,
+                                onClick = { openSettingsPanel(GamePanel.OSD_INFO) },
+                            )
                             GamePanelChoice(stringResource(R.string.game_panel_info), selected = false,
                                 icon = Icons.Filled.Info, onClick = { openSettingsPanel(GamePanel.INFO) })
                             if (model.testingCore) GamePanelChoice(

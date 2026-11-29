@@ -528,6 +528,8 @@ fun BoxScope.PlaybackNerdStatsOverlay(
 ) {
     // The details dialog over the picture hides the stats until it is closed.
     if (!enabled || model == null || model.isEmpty || playerDetailsOpen()) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
     val token = remember { Any() }
     androidx.compose.runtime.DisposableEffect(token) { onDispose { PlaybackStatsOverlayLayout.clearNerd(token) } }
     Column(
@@ -535,7 +537,7 @@ fun BoxScope.PlaybackNerdStatsOverlay(
             .align(alignment)
             .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
             .padding(start = 16.dp, top = 16.dp, end = 16.dp)
-            .widthIn(min = 220.dp, max = 340.dp)
+            .widthIn(max = 340.dp)
             .onGloballyPositioned { coordinates ->
                 val origin = coordinates.positionInWindow()
                 val x = origin.x.roundToInt()
@@ -545,9 +547,7 @@ fun BoxScope.PlaybackNerdStatsOverlay(
             .focusProperties { canFocus = false }
             .focusable(false)
             .clearAndSetSemantics { }
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .statisticsCardSurface(prefs.performanceOsdOpacity),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
@@ -580,8 +580,7 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
         )
         rows.forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = row.label,
@@ -590,7 +589,7 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.widthIn(max = 130.dp),
                 )
                 Text(
                     text = row.value,
@@ -598,6 +597,7 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (row.warn) FontWeight.SemiBold else FontWeight.Normal,
+                    modifier = Modifier.weight(1f, fill = false),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

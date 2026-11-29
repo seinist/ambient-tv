@@ -22,6 +22,8 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontFamily
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.playbackProfileAudio
+import com.ambient.tv.ui.player.statisticsCardSurface
+import com.ambient.tv.ui.player.statsUpperLeftOccupied
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -302,12 +304,12 @@ internal fun BoxScope.PerformanceOsd(
     } else null
     val session = playbackProfileAudio(handle)
     val dropSource = com.ambient.tv.ui.player.rememberSharedFrameDropSource()
-    val automaticDrops = panel?.let { it.isVideo || it == com.ambient.tv.ui.common.UnifiedPlayerPanel.RENDERER } == true
-    val occupied = externalTopLeftOccupied || (!gaming && mediaPlayback && (session?.performanceHint == true || session?.showFpsOverlay == true ||
-        session?.showFrameDropOverlay == true || automaticDrops ||
-        com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.fpsBounds != null ||
-        com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.nerdBounds != null ||
-        dropSource.overlayVisible))
+    val windowSize = LocalWindowInfo.current.containerSize
+    val occupied = externalTopLeftOccupied || (!gaming && mediaPlayback && statsUpperLeftOccupied(
+        windowSize.width, windowSize.height,
+        com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.fpsBounds,
+        com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.nerdBounds,
+        dropSource.overlayBounds))
     val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom, drawerOpen)
     if (position == null) return
     val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
@@ -371,8 +373,7 @@ internal fun BoxScope.PerformanceOsd(
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
     Column(Modifier.align(alignment).padding(sizing.marginDp.dp).widthIn(max = sizing.widthDp.dp)
-        .heightIn(max = heightBudget.dp).clipToBounds().background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
-        RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        .heightIn(max = heightBudget.dp).clipToBounds().statisticsCardSurface(prefs.performanceOsdOpacity), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
         if (externalContent != null) externalContent(level)
@@ -408,8 +409,8 @@ internal fun BoxScope.PerformanceOsd(
             current.counters.cores.take(minOf(16, rows)).forEach { core ->
                 val details = listOfNotNull(core.busy?.let(::percent), core.khz?.let(::frequency),
                     core.maximumKhz?.let { " / " + frequency(it) }).joinToString("  ")
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Box(Modifier.weight(1f)) { PerformanceLine("CPU ${core.id}", details) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    PerformanceLine("CPU ${core.id}", details)
                     core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
                 }
             }

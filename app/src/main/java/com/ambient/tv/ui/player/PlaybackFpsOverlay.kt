@@ -28,6 +28,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -70,10 +71,13 @@ fun BoxScope.PlaybackFpsOverlay(
     // Publish the window bounds so the dropped-frames popup can stack below instead of overlapping.
     val token = remember { Any() }
     DisposableEffect(token) { onDispose { PlaybackStatsOverlayLayout.clear(token) } }
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
     Text(
         text = text,
         color = Color.White.copy(alpha = 0.92f),
-        fontSize = 13.sp,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         fontFamily = FontFamily.Monospace,
         modifier = modifier
@@ -90,9 +94,7 @@ fun BoxScope.PlaybackFpsOverlay(
                     origin.x.roundToInt() + coordinates.size.width, origin.y.roundToInt() + coordinates.size.height,
                 ))
             }
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .statisticsCardSurface(prefs.performanceOsdOpacity),
     )
 }
 
@@ -261,3 +263,14 @@ internal fun stackedStatsPopupOffset(
     }
     return IntOffset(x, y.coerceAtMost((windowSize.height - popupSize.height).coerceAtLeast(0)))
 }
+
+/** Common passive diagnostic surface; the caller owns placement and size constraints. */
+internal fun Modifier.statisticsCardSurface(opacity: Int): Modifier = this
+    .background(Color.Black.copy(alpha = opacity.coerceIn(0, 100) / 100f), RoundedCornerShape(8.dp))
+    .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
+    .padding(horizontal = 10.dp, vertical = 8.dp)
+
+/** Only measured, nonempty rectangles may reserve the upper left edge. */
+internal fun statsUpperLeftOccupied(windowWidth: Int, windowHeight: Int, vararg bounds: IntRect?): Boolean =
+    bounds.any { it != null && it.width > 0 && it.height > 0 &&
+        it.left < windowWidth / 2 && it.right > 0 && it.top < windowHeight / 2 && it.bottom > 0 }
