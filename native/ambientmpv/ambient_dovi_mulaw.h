@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <math.h>
+#include "ambient_dovi_tpb_reference.h"
 
 struct ambient_mulaw {
     double mu, residual_max, offset, code_half_range;
@@ -32,9 +33,10 @@ static inline bool ambient_mulaw_expand(struct ambient_mulaw m,double code,
     double q=fmin(1.0,distance/m.code_half_range);
     // log1p/expm1 avoid loss of precision near zero. For tiny mu the
     // continuous limit is linear, without a division by zero.
-    double v=m.mu<1e-12?q:expm1(q*log1p(m.mu))/m.mu;
-    *residual=copysign(fmin(1.0,v)*m.residual_max,centered);
-    return isfinite(*residual);
+    double v;
+    if(!ambient_mu_law_inverse(q,0,m.mu<1e-12?0:m.mu,m.residual_max,1,&v))return false;
+    *residual=copysign(fmin(m.residual_max,v),centered);
+    return true;
 }
 static inline bool ambient_mulaw_compress(struct ambient_mulaw m,double residual,double *code)
 {
