@@ -251,8 +251,10 @@ static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
 #endif
 #if CONFIG_AV1_DECODER
 /* Parse AV1 using the same pinned CBS parser as FFmpeg's native decoder.
- * Only one displayed picture per timestamp; hidden/reference-only and
- * show-existing packets need a different association contract.
+ * A packet may contain reference-only pictures before its one displayed
+ * picture. A show-existing header also counts as a display operation.
+ * Require an explicit RPU immediately associated with that display's layer;
+ * never infer metadata from reference slots or attach one PTS to two outputs.
  */
 static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
@@ -272,15 +274,29 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     if(frag.nb_units<=0 || frag.nb_units>4096){rc=AVERROR_INVALIDDATA;goto done;}
     rc=av_new_packet(&edited,pkt->size);
     if(rc<0)goto done;
-    unsigned pictures=0;size_t out=0;
+    unsigned displayed=0;size_t out=0;
+    unsigned rpu_temporal=0;
+    bool awaiting_display=false;
     for(int i=0;i<frag.nb_units;i++){
         CodedBitstreamUnit *u=&frag.units[i];
         const AV1RawOBU *obu=u->content;
+        // A single MediaCodec output surface cannot identify spatial layers.
+        // Temporal layers are allowed only with an explicitly matching RPU.
+        if(obu && obu->header.spatial_id){rc=AVERROR_INVALIDDATA;goto done;}
+        if(awaiting_display && (u->type==AV1_OBU_TEMPORAL_DELIMITER ||
+            u->type==AV1_OBU_SEQUENCE_HEADER)){rc=AVERROR_INVALIDDATA;goto done;}
         if(u->type==AV1_OBU_FRAME || u->type==AV1_OBU_FRAME_HEADER){
             if(!obu){rc=AVERROR_INVALIDDATA;goto done;}
             const AV1RawFrameHeader *h=u->type==AV1_OBU_FRAME?&obu->obu.frame.header:&obu->obu.frame_header;
-            if(++pictures!=1 || !h->show_frame || h->show_existing_frame ||
-                obu->header.spatial_id || obu->header.temporal_id){rc=AVERROR_INVALIDDATA;goto done;}
+            if(h->show_frame || h->show_existing_frame){
+                if(++displayed!=1 || !awaiting_display ||
+                    rpu_temporal!=obu->header.temporal_id){rc=AVERROR_INVALIDDATA;goto done;}
+                awaiting_display=false;
+            }else if(displayed || awaiting_display){
+                // A prefix RPU must not be silently moved from a hidden
+                // picture to a later display. Keep the native fallback.
+                rc=AVERROR_INVALIDDATA;goto done;
+            }
         }
         if(u->type==AV1_OBU_METADATA){
             if(!obu){rc=AVERROR_INVALIDDATA;goto done;}
@@ -291,7 +307,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
                 int parsed=ff_itut_t35_parse_buffer(&info,t->payload,t->payload_size,FF_ITUT_T35_FLAG_COUNTRY_CODE);
                 if(parsed<0){rc=parsed;goto done;}
                 if(parsed>0 && info.provider_code==ITU_T_T35_PROVIDER_CODE_DOLBY){
-                    if(metadata || pictures || obu->header.spatial_id || obu->header.temporal_id ||
+                    if(metadata || displayed ||
                         ff_dovi_rpu_parse(&b->parser,info.payload,info.payload_size,AV_EF_CRCCHECK|AV_EF_EXPLODE)<0 ||
                         !ambient_mc_dovi_rpu_supported(&b->parser)){rc=AVERROR_INVALIDDATA;goto done;}
                     AVDOVIMetadata *dv=NULL;
@@ -299,6 +315,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
                     if(bytes<=0){rc=bytes<0?bytes:AVERROR_INVALIDDATA;goto done;}
                     metadata=av_buffer_create((uint8_t *)dv,bytes,NULL,NULL,0);
                     if(!metadata){av_free(dv);rc=AVERROR(ENOMEM);goto done;}
+                    rpu_temporal=obu->header.temporal_id;awaiting_display=true;
                     continue; // omit the complete Dolby OBU, retain unrelated metadata
                 }
             }
@@ -306,8 +323,8 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
         if(!u->data || !u->data_size || u->data_size>(size_t)pkt->size-out){rc=AVERROR_INVALIDDATA;goto done;}
         memcpy(edited.data+out,u->data,u->data_size);out+=u->data_size;
     }
-    if(!pictures && !metadata){rc=0;goto done;}
-    if(pictures!=1 || !metadata || !out || pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
+    if(!displayed && !metadata){rc=0;goto done;}
+    if(displayed!=1 || awaiting_display || !metadata || !out || pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
         !avctx->pkt_timebase.num || !avctx->pkt_timebase.den ||
         av_rescale_q(av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q),AV_TIME_BASE_Q,avctx->pkt_timebase)!=pkt->pts){
         rc=AVERROR_INVALIDDATA;goto done;
