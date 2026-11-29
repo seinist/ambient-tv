@@ -91,6 +91,44 @@ static inline bool ambient_woven_mpeg2_picture(const uint8_t *data,size_t size,b
     if(pictures!=1 || coding!=1 || !slices)return false;
     *top_first=parity;return true;
 }
+/* Post-BSF Annex B. Restrict initial AVC/HEVC support to a single complete
+ * slice beginning a picture, rejecting aggregated pictures, dependent slices,
+ * extension layers and trailing parameter/timing NALs. The pinned codec parser
+ * must independently prove picture structure, timing, pixel format and size. */
+#define AMBIENT_WOVEN_PARSER_FLAG 0x100000
+static inline bool ambient_woven_annexb_picture(const uint8_t *data,size_t size,bool hevc)
+{
+    if(!data || size<5 || size>64u*1024u*1024u)return false;
+    size_t i=0;
+    while(i<size && !data[i])i++;
+    if(i<2 || i>=size || data[i]!=1)return false;
+    unsigned pictures=0;
+    while(i<size){
+        size_t start=i+1,end=start;
+        while(end+2<size && (data[end] || data[end+1] || data[end+2]!=1))end++;
+        bool next=end+2<size;
+        if(!next)end=size;
+        while(end>start && !data[end-1])end--;
+        if(end-start<(hevc?3u:2u) || (data[start]&0x80))return false;
+        unsigned type=hevc?(data[start]>>1)&63:data[start]&31;
+        if(hevc && ((data[start]&1)||(data[start+1]&0xf8)||!(data[start+1]&7)))return false;
+        if(hevc?type<=31:(type==1||type==5)){
+            if(++pictures!=1 || !(data[start+(hevc?2:1)]&0x80))return false;
+            if(hevc && !(type<=9 || (type>=16 && type<=21)))return false;
+        }else if(hevc?(type<32||type>39||type==36||type==37):
+                       !(type==6||type==7||type==8||type==9||type==12)){
+            return false;
+        }else if(pictures && (hevc?type!=38:type!=12)){
+            return false;
+        }
+        if(!next)break;
+        i=end;
+        // The end may have been trimmed across the next start-code zeros.
+        while(i<size && !data[i])i++;
+        if(i>=size || data[i]!=1)return false;
+    }
+    return pictures==1;
+}
 #define AMBIENT_WOVEN_QUEUE 64
 struct ambient_woven_picture {int64_t pts;bool used,top_first;};
 struct ambient_woven_queue {struct ambient_woven_picture pending[AMBIENT_WOVEN_QUEUE];};

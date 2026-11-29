@@ -1238,7 +1238,7 @@ internal class MpvPlaybackEngine(
         // Live TS reports interlaced channels at the field rate and decodes one picture per
         // field. Doubling those again (2x methods, mpv's send_field built-in) produced 100 fps.
         val provenWoven = acceleration.ahbFieldAudit || (acceleration.ahbFieldCertified &&
-            getPropertyString("hwdec-current") == "mediacodec" && getPropertyString("video-codec-name") == "mpeg2video")
+            getPropertyString("hwdec-current") == "mediacodec" && getPropertyString("video-codec-name") in setOf("mpeg2video", "h264", "hevc"))
         val singleRate = enabled && !provenWoven && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
         val graph = if (enabled) mpvDeinterlaceGraph(effectiveFilter, automatic, weights, singleRate) else null
         val previousGpu = deinterlaceGpu

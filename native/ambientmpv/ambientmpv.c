@@ -186,7 +186,9 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     char fingerprint[256];
     if (woven && *woven == 1 && planes && *planes == 1 && svp_lib &&
         dlsym(svp_lib,"ambient_svp_ahb_submit_planes") &&
-        decoder_option("mpeg2_mediacodec","ambient_woven_fields") &&
+        (decoder_option("mpeg2_mediacodec","ambient_woven_fields") ||
+          decoder_option("h264_mediacodec","ambient_woven_fields") ||
+          decoder_option("hevc_mediacodec","ambient_woven_fields")) &&
         ambient_woven_fingerprint(fingerprint) && ambient_woven_firmware(fingerprint))
         strncat(features,"mpv-woven-resident,",sizeof(features)-strlen(features)-1);
     void *avfilter = dlopen("libavfilter.so", RTLD_NOW | RTLD_LOCAL);

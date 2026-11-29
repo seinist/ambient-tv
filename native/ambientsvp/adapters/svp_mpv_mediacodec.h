@@ -168,7 +168,7 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
     if(s)s->certified_fields=false;
     int64_t woven=0;
     if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_woven_fields",0,&woven)>=0 && woven){
-        if(!s || avctx->codec_id!=AV_CODEC_ID_MPEG2VIDEO){
+        if(!s || (avctx->codec_id!=AV_CODEC_ID_MPEG2VIDEO && avctx->codec_id!=AV_CODEC_ID_H264 && avctx->codec_id!=AV_CODEC_ID_HEVC)){
             if(av_opt_set_int(avctx->priv_data,"ambient_woven_fields",0,0)<0)return -1;
         }else{
             if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement)return -1;

@@ -88,9 +88,9 @@ internal fun mpvDeinterlaceGraph(key: String, automatic: Boolean, weightsPath: S
 internal fun mpvVulkanDeinterlaceDecoderEligible(plan: MpvAccelerationPlan, actualDecoder: String?, actualCodec: String? = null): Boolean {
     if (!plan.vulkan || plan.forceCopyBack) return false
     val native = plan.decoder == "vulkan"
-    // Production is limited to qualified MPEG-2 decoders. Native FFmpeg
+    // Production is limited to qualified frame-coded MPEG-2, AVC and HEVC decoders. Native FFmpeg
     // additionally verifies the exact decoder, dimensions and per-picture PTS.
-    val qualified = plan.ahbFieldCertified && (actualDecoder == null || actualCodec == "mpeg2video")
+    val qualified = plan.ahbFieldCertified && (actualDecoder == null || actualCodec in setOf("mpeg2video", "h264", "hevc"))
     val auditedAhb = (plan.ahbFieldAudit || qualified) && plan.decoder == "mediacodec" &&
         plan.residentInterop && plan.residentPlanes && !plan.residentDynamicHdr
     return (native && (actualDecoder.isNullOrBlank() || actualDecoder == "vulkan")) ||

@@ -109,6 +109,76 @@ if "Ambient endpoint inverse mapping" not in d:
 
 shutil.copyfile(root / "native/ambientmpv/ambient_mc_woven_contract.h",
                 lavc / "ambient_mc_woven_contract.h")
+# The stock HEVC parser discards pic_struct 3/4; retain them separately
+# without changing its public behavior for other callers. The private parser
+# flag is set only by the qualified AHB route on its own parser context.
+def patch_field_source(path, edits):
+    src = path.read_text()
+    for old, new in edits:
+        if src.count(old) != 1:
+            raise SystemExit("Woven parser anchor mismatch: " + str(path) + ": " + old[:80])
+        src = src.replace(old, new, 1)
+    path.write_text(src)
+
+patch_field_source(lavc / "h264_parser.c", [
+    ('#include "parser.h"', '#include "parser.h"\n#include "ambient_mc_woven_contract.h"'),
+    ('            if (sps->timing_info_present_flag) {',
+     '''            if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) &&
+                (!sps->pic_struct_present_flag || !p->sei.picture_timing.present ||
+                 p->picture_structure != PICT_FRAME ||
+                 (p->sei.picture_timing.pic_struct != H264_SEI_PIC_STRUCT_TOP_BOTTOM &&
+                  p->sei.picture_timing.pic_struct != H264_SEI_PIC_STRUCT_BOTTOM_TOP) ||
+                 get_bits_left(&nal.gb) < 0))
+                s->field_order = AV_FIELD_UNKNOWN;
+            if (sps->timing_info_present_flag) {'''),
+    ('    parse_nal_units(s, avctx, buf, buf_size);',
+     '''    int ambient_parse_result = parse_nal_units(s, avctx, buf, buf_size);
+    if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ambient_parse_result < 0)
+        s->field_order = AV_FIELD_UNKNOWN;'''),
+])
+patch_field_source(lavc / "hevc/sei.h", [
+    ('    int picture_struct;', '    int picture_struct;\n    int ambient_woven_timing;'),
+    ('    sei->timecode.present = 0;',
+     '    sei->picture_timing.ambient_woven_timing = 0;\n    sei->timecode.present = 0;'),
+])
+patch_field_source(lavc / "hevc/sei.c", [
+    ('    if (sps->vui.frame_field_info_present_flag) {\n        int pic_struct = get_bits(gb, 4);',
+     '''    if (sps->vui.frame_field_info_present_flag) {
+        if (get_bits_left(gb) < 7)
+            return AVERROR_INVALIDDATA;
+        int pic_struct = get_bits(gb, 4);
+        // Peek at source_scan_type and duplicate_flag without changing the
+        // ordinary parser's bit position. Only explicit interlaced sources.
+        int scan_duplicate = show_bits(gb, 3);
+        if (h->ambient_woven_timing)
+            h->ambient_woven_timing = -1;
+        else
+            h->ambient_woven_timing =
+                ((pic_struct == 3 || pic_struct == 4) && !scan_duplicate) ? pic_struct : -1;'''),
+])
+patch_field_source(lavc / "hevc/parser.c", [
+    ('#include "libavcodec/parser.h"', '#include "libavcodec/parser.h"\n#include "libavcodec/ambient_mc_woven_contract.h"'),
+    ('    return 1; /* no need to evaluate the rest */',
+     '''    if (s->flags & AMBIENT_WOVEN_PARSER_FLAG) {
+        int timing = sei->picture_timing.ambient_woven_timing;
+        s->field_order = AV_FIELD_UNKNOWN;
+        s->picture_structure = AV_PICTURE_STRUCTURE_UNKNOWN;
+        if (first_slice_in_pic_flag && !sps->vui.field_seq_flag &&
+            sps == ps->sps_list[sei->active_seq_parameter_set_id] &&
+            (timing == 3 || timing == 4) && get_bits_left(gb) >= 0) {
+            s->picture_structure = AV_PICTURE_STRUCTURE_FRAME;
+            s->field_order = timing == 3 ? AV_FIELD_TT : AV_FIELD_BB;
+            s->repeat_pict = 1;
+        }
+    }
+    return 1; /* no need to evaluate the rest */'''),
+    ('    if (!is_dummy_buf)\n        parse_nal_units(s, buf, buf_size, avctx);',
+     '''    if (!is_dummy_buf) {
+        int ambient_parse_result = parse_nal_units(s, buf, buf_size, avctx);
+        if ((s->flags & AMBIENT_WOVEN_PARSER_FLAG) && ambient_parse_result != 1)
+            s->field_order = AV_FIELD_UNKNOWN;
+    }'''),
+])
 p = lavc / "mediacodecdec.c"
 s = p.read_text()
 if "Ambient raw Dolby bridge" in s:
@@ -127,9 +197,11 @@ replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
     unsigned woven_width, woven_height;
     bool woven_certified;
     struct ambient_woven_queue woven;
+    AVCodecParserContext *woven_parser;
+    AVCodecContext *woven_parse_ctx;
     struct ambient_mc_dovi dovi_bridge;""")
 replace("    ff_mediacodec_dec_close(avctx, s->ctx);",
-        "    ambient_mc_dovi_close(&s->dovi_bridge);\n    ff_mediacodec_dec_close(avctx, s->ctx);")
+        "    av_parser_close(s->woven_parser);\n    avcodec_free_context(&s->woven_parse_ctx);\n    ambient_mc_dovi_close(&s->dovi_bridge);\n    ff_mediacodec_dec_close(avctx, s->ctx);")
 # MediaCodec exposes only an opaque hardware format. Preserve the actual
 # coded format and chroma position from the HEVC parameter sets, especially
 # for a virtual enhancement stream with no container pixel-format metadata.
@@ -173,7 +245,7 @@ replace("    if (s->use_ndk_codec < 0)", """    if (s->ambient_raw_el && (avctx-
 replace("    sdk_int = ff_Build_SDK_INT(avctx);",
         """    if (s->ambient_woven_fields) {
         char fingerprint[256];
-        if (avctx->codec_id != AV_CODEC_ID_MPEG2VIDEO ||
+        if ((avctx->codec_id != AV_CODEC_ID_MPEG2VIDEO && avctx->codec_id != AV_CODEC_ID_H264 &&\n             avctx->codec_id != AV_CODEC_ID_HEVC) ||
             s->ambient_field_reference || s->ambient_raw_dovi ||
             s->ambient_raw_hdrplus || s->ambient_raw_el || s->ambient_raw_split ||
             !s->ctx->surface || !ambient_woven_fingerprint(fingerprint) ||
@@ -181,13 +253,50 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
             ret = AVERROR_INVALIDDATA;
             goto done;
         }
+        if (avctx->codec_id != AV_CODEC_ID_MPEG2VIDEO) {
+            s->woven_parser = av_parser_init(avctx->codec_id);
+            s->woven_parse_ctx = avcodec_alloc_context3(NULL);
+            if (!s->woven_parser || !s->woven_parse_ctx) {
+                ret = AVERROR(ENOMEM);
+                goto done;
+            }
+            s->woven_parse_ctx->codec_id = avctx->codec_id;
+            s->woven_parse_ctx->pkt_timebase = avctx->pkt_timebase;
+            s->woven_parser->flags |= PARSER_FLAG_COMPLETE_FRAMES | AMBIENT_WOVEN_PARSER_FLAG;
+        }
         s->woven_certified = true;
         s->woven_width = avctx->width;
         s->woven_height = avctx->height;
     }
     sdk_int = ff_Build_SDK_INT(avctx);""")
 replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)",
-        """static int ambient_mc_receive(AVCodecContext *avctx, MediaCodecH264DecContext *s,
+        """static bool ambient_mc_woven_picture(AVCodecContext *avctx, MediaCodecH264DecContext *s,
+                                      const AVPacket *pkt, bool *top)
+{
+    if (avctx->codec_id == AV_CODEC_ID_MPEG2VIDEO)
+        return ambient_woven_mpeg2_picture(pkt->data,pkt->size,top);
+    if (!s->woven_parser || !s->woven_parse_ctx ||
+        !ambient_woven_annexb_picture(pkt->data,pkt->size,avctx->codec_id==AV_CODEC_ID_HEVC))
+        return false;
+    AVCodecParserContext *parser=s->woven_parser;
+    parser->field_order=AV_FIELD_UNKNOWN;
+    parser->picture_structure=AV_PICTURE_STRUCTURE_UNKNOWN;
+    parser->repeat_pict=-1;
+    uint8_t *out=NULL;
+    int size=0;
+    int used=av_parser_parse2(parser,s->woven_parse_ctx,&out,&size,pkt->data,pkt->size,
+                              pkt->pts,pkt->dts,pkt->pos);
+    if (used!=pkt->size || size!=pkt->size || !out ||
+        parser->picture_structure!=AV_PICTURE_STRUCTURE_FRAME || parser->repeat_pict!=1 ||
+        parser->format!=AV_PIX_FMT_YUV420P ||
+        parser->width!=(int)s->woven_width || parser->height!=(int)s->woven_height ||
+        (parser->field_order!=AV_FIELD_TT && parser->field_order!=AV_FIELD_BB))
+        return false;
+    *top=parser->field_order==AV_FIELD_TT;
+    return true;
+}
+
+static int ambient_mc_receive(AVCodecContext *avctx, MediaCodecH264DecContext *s,
                               AVFrame *frame, bool wait)
 {
     int rc = ambient_mc_dovi_receive(&s->dovi_bridge,avctx,s->ctx,frame,wait);
@@ -232,7 +341,7 @@ replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
             AVPacket *pkt = &s->buffered_pkt;
             bool top;
             if (ambient_mc_packet_configuration_changed(pkt) ||
-                !ambient_woven_mpeg2_picture(pkt->data,pkt->size,&top) ||
+                !ambient_mc_woven_picture(avctx,s,pkt,&top) ||
                 pkt->pts < 0 || avctx->pkt_timebase.num <= 0 || avctx->pkt_timebase.den <= 0 ||
                 av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q) < 0 ||
                 av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q) > INT64_MAX/1000 ||
@@ -259,10 +368,10 @@ replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
             }
         }""")
 replace("    ff_mediacodec_dec_flush(avctx, s->ctx);",
-        "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    memset(&s->woven,0,sizeof(s->woven));\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
+        "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    memset(&s->woven,0,sizeof(s->woven));\n    if (s->woven_parser) {\n        av_parser_close(s->woven_parser);\n        s->woven_parser=av_parser_init(avctx->codec_id);\n        if (s->woven_parser) s->woven_parser->flags |= PARSER_FLAG_COMPLETE_FRAMES | AMBIENT_WOVEN_PARSER_FLAG;\n    }\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
 replace('static const AVOption ff_mediacodec_vdec_options[] = {',
         '''static const AVOption ff_mediacodec_vdec_options[] = {
-    { "ambient_woven_fields", "Qualified native MPEG-2 woven surface contract",
+    { "ambient_woven_fields", "Qualified native frame-coded woven surface contract",
       OFFSET(ambient_woven_fields), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_field_reference", "Isolated woven-field audit reference (not a device capability)",
       OFFSET(ambient_field_reference), AV_OPT_TYPE_STRING, {.str = NULL}, 0, 0, VD },

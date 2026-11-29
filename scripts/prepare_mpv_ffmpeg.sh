@@ -41,6 +41,9 @@ if grep -q "Ambient endpoint inverse mapping" "$BUILD/deps/ffmpeg/libavcodec/dov
     git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/dovi_rpudec.c
 fi
 apply_series "$BUILD/deps/ffmpeg" ffmpeg
+if grep -q 'AMBIENT_WOVEN_PARSER_FLAG' "$BUILD/deps/ffmpeg/libavcodec/h264_parser.c"; then
+    git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/h264_parser.c libavcodec/hevc/parser.c libavcodec/hevc/sei.c libavcodec/hevc/sei.h
+fi
 python3 "$ROOT/scripts/prepare_mpv_dovi_mediacodec.py" "$BUILD/deps/ffmpeg"
 apply_series "$BUILD/deps/mpv" mpv
 
