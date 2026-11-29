@@ -340,7 +340,7 @@ internal class MpvPlaybackEngine(
     private var deinterlaceGpu = false
     private var deinterlaceGpuRejected = false
     private var pendingCpuDeinterlaceRestore = false
-     private var residentVideoMissingSinceNs = 0L
+    private var residentVideoMissingSinceNs = 0L
     private var residentVideoClock = Double.NaN
     private var residentAudioClock = Double.NaN
     private var residentClockStalledSinceNs = 0L

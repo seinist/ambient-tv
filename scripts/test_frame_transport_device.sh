@@ -41,7 +41,7 @@ run_case() {
     adb_ push "$file" "$remote" >/dev/null
     adb_ shell chmod 644 "$remote"
     adb_ shell am force-stop "$package"
-    if [[ -n "$required_evidence" ]]; then
+    if [[ -n "$required_evidence" || "$observed_transport" == ahb-* ]]; then
         start_log="$(adb_ shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')"
     fi
     local rc=0
@@ -52,10 +52,17 @@ run_case() {
         -e scaler "$scaler" -e denoise "$denoise" -e sampleMs 15000 "${format_arg[@]}" "${deint_arg[@]}" "${transport_arg[@]}" \
         -e strictSmoothness true "$runner" > "$results/$name.txt" 2>&1 || rc=$?
     adb_ shell dumpsys meminfo "$package" > "$results/$name.meminfo.txt" || true
-    if [[ -n "$required_evidence" ]]; then
+    if [[ -n "$start_log" ]]; then
         adb_ logcat -d -T "$start_log" -s AmbientMPV:I > "$results/$name.native.txt"
-        if ! grep -Fq "$required_evidence" "$results/$name.native.txt"; then
+        if [[ -n "$required_evidence" ]] && ! grep -Fq "$required_evidence" "$results/$name.native.txt"; then
             echo "Missing native evidence: $required_evidence" >&2; rc=1
+        fi
+        if [[ "$observed_transport" == ahb-* ]]; then
+            local pattern='rgba(8|16f)'
+            if [[ "$observed_transport" == ahb-planes ]]; then pattern="$required_format"; fi
+            if ! grep -Eq "Ambient AHB GPU import submitted: $pattern ${width}x${height}" "$results/$name.native.txt"; then
+                echo "Missing native GPU import evidence for $name" >&2; rc=1
+            fi
         fi
     fi
     adb_ shell rm -f "$remote"
