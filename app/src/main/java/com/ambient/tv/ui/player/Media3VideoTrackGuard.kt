@@ -31,13 +31,17 @@ internal fun Media3VideoTrackGuard(player: ExoPlayer, expectVideo: Boolean = fal
     DisposableEffect(player) {
         val handler = Handler(player.applicationLooper)
         var reported = false
-        val check = Runnable {
-            if (!reported && player.playbackState == Player.STATE_READY && player.videoFormat == null &&
-                (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)?.player === player &&
-                media3HasUnsupportedVideo(player.currentTracks,
-                    C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes, expectedVideo)) {
-                reported = true
-                callback()
+        val check = object : Runnable {
+            override fun run() {
+                val handle = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
+                if (!reported && handle?.player === player &&
+                    ((expectedVideo && handle.expectedVideoFailed) || (player.playbackState == Player.STATE_READY &&
+                        player.videoFormat == null && media3HasUnsupportedVideo(player.currentTracks,
+                            C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes, expectedVideo)))) {
+                    reported = true
+                    callback()
+                }
+                if (!reported && expectedVideo) handler.postDelayed(this, 1_000L)
             }
         }
         fun schedule() { handler.removeCallbacks(check); handler.postDelayed(check, 800) }
