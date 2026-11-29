@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Stage the opt-in P8.1 BL-only MediaCodec decoder path on pinned FFmpeg.
+"""Stage opt-in HEVC and AV1 Dolby metadata extraction on pinned FFmpeg.
 
-The HEVC MediaCodec decoder already runs hevc_mp4toannexb. Extract and
-parse RPU before sending each AU; never give Dolby NALs to the hardware.
+The HEVC decoder runs hevc_mp4toannexb; AV1 uses the pinned CBS parser.
+Extract RPU before hardware submission; never send Dolby NALs or OBUs.
 """
 from pathlib import Path
 import shutil
@@ -59,7 +59,7 @@ replace("    ff_mediacodec_dec_flush(avctx, s->ctx);",
         "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
 replace('static const AVOption ff_mediacodec_vdec_options[] = {',
         '''static const AVOption ff_mediacodec_vdec_options[] = {
-    { "ambient_raw_dovi", "Experimental P8.1 base-layer decoder with exact RPU side data",
+    { "ambient_raw_dovi", "Experimental HEVC/AV1 decoder with exact RPU side data",
       OFFSET(ambient_raw_dovi), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_raw_hdrplus", "Experimental HEVC HDR10+ raw decoder with exact SEI side data",
       OFFSET(ambient_raw_hdrplus), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },''')
