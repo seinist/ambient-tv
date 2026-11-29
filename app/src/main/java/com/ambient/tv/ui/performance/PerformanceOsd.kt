@@ -131,7 +131,13 @@ private data class HardwareSample(val appCpu: Double?, val totalRam: Long, val a
     val pssKb: Long?, val thermal: Int?, val counters: DeviceCounters)
 
 @Composable
-internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
+internal fun BoxScope.PerformanceOsd(
+    gaming: Boolean = false,
+    // Dedicated playback engines (e.g. Moonlight) own their sampled telemetry.
+    // The slot is only composed while the shared overlay is enabled and resumed.
+    externalContent: (@Composable (level: Int) -> Unit)? = null,
+    externalTopLeftOccupied: Boolean = false,
+) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     if (!prefs.performanceOsdEnabled) return
@@ -141,8 +147,10 @@ internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
     val graphMetric = prefs.performanceGraphMetric
     val graphEnabled = prefs.performanceGraphCpu
     val level = prefs.performanceOsdLevel
-    val playback by BackgroundPlaybackSession.snapshot.collectAsState()
-    val handle = if (!gaming && playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
+    val handle = if (!gaming && externalContent == null) {
+        val playback by BackgroundPlaybackSession.snapshot.collectAsState()
+        if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
+    } else null
     val session = playbackProfileAudio(handle)
     val media = rememberMediaPerformance(handle, level == 2)
     val interval = prefs.performanceOsdInterval
@@ -186,14 +194,15 @@ internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
-    val occupied = !gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true)
+    val occupied = externalTopLeftOccupied || (!gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true))
     val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied)
     val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
     Column(Modifier.align(alignment).padding(24.dp).widthIn(max = 300.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
-        MediaPerformanceLines(media, level, showFps = session?.showFpsOverlay != true && session?.performanceHint != true)
+        if (externalContent != null) externalContent(level)
+        else MediaPerformanceLines(media, level, showFps = session?.showFpsOverlay != true && session?.performanceHint != true)
         current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
         current.counters.gpuBusy?.let { PerformanceLine("GPU", percent(it)) }
         if (level >= 1) {
