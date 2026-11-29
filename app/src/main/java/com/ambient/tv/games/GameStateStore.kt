@@ -20,7 +20,7 @@ enum class GameStateKind {
 
 /**
  * One save state: the core's serialized state, a screenshot and when/with which core it was made.
- * [coreStamp] identifies the core build; another build may not read the state.
+ * [coreStamp] records build provenance, not a save-format version. The core validates the bytes.
  */
 @Serializable
 data class GameStateEntry(
@@ -187,8 +187,8 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
             return "sha256:" + digest.digest().joinToString("") { "%02x".format(it) }
         }
 
-        /** Old timestamp-based saves migrate only when they match the installed core. */
-        fun compatible(entry: GameStateEntry, coreId: String, stamp: String, legacyStamp: String): Boolean =
-            entry.coreId == coreId && (entry.coreStamp == stamp || entry.coreStamp == legacyStamp)
+        /** Same emulator may attempt a persisted load; only retro_unserialize knows its format. */
+        fun compatible(entry: GameStateEntry, coreId: String): Boolean =
+            coreId.isNotBlank() && entry.coreId == coreId
     }
 }
