@@ -83,7 +83,9 @@ fun SpotifyPlayerScreen(onBack: (String?) -> Unit, viewModel: SpotifyPlayerViewM
     }.collectAsState(initial = viewModel.state.value.current?.id)
     var lastTrackId by remember { mutableStateOf(trackId) }
     SideEffect { if (trackId != null) lastTrackId = trackId }
-    com.ambient.tv.ui.player.PersistentPlayerChrome(viewModel) {
+    com.ambient.tv.ui.player.PersistentPlayerChrome(viewModel, observeMediaPerformanceIdentity = false) {
+        val chrome = com.ambient.tv.ui.player.LocalPlayerChromeState.current
+        SideEffect { chrome?.panels?.performanceSession?.observeItem(trackId) }
         SpotifyPlayerContent({ onBack(lastTrackId) }, viewModel)
     }
 }
@@ -237,7 +239,14 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 onSeekForward = { seekBy(viewModel.seekJumpMs) },
             )
         }
-        PerformanceOsd(mediaPlayback = false, draw = panel != UnifiedPlayerPanel.DETAILS)
+        PerformanceOsd(mediaPlayback = false, draw = track != null && panel != UnifiedPlayerPanel.DETAILS,
+            externalContent = { level ->
+                if (level >= 1) {
+                    com.ambient.tv.ui.performance.PerformanceLine(
+                        stringResource(R.string.settings_spotify_audio_quality),
+                        stringResource(R.string.unit_kbps, com.ambient.tv.ui.player.videoImagePreferences(androidx.compose.ui.platform.LocalContext.current).spotifyBitrateKbps))
+                }
+            })
         PlayerOverlayVisibility(visible = controlsVisible) {
             ReferencePlayerOverlayBackground()
             ReferencePlayerClock(

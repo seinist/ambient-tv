@@ -141,6 +141,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     selectedKey = if (session.showFrameDropHistory) "history" else "compact",
                     onSelected = { session.showFrameDropHistory = it == "history" },
                 )
+                if (session.showFrameDropHistory) com.ambient.tv.ui.performance.PerformanceHistoryControls(preferences)
             }
             OsdInfoEntry.PERFORMANCE -> com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
             OsdInfoEntry.STATS -> audioSession?.let { session ->

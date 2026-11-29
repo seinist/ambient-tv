@@ -91,6 +91,7 @@ internal fun GameCorePerformanceControls() {
         options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
         selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
         onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value } })
+    if (prefs.gameFrameDiagnosticsMode in 1..2) PerformanceHistoryControls(prefs)
 }
 
 /** Counts completed core runs, not EGL swaps or display presents. Pause/seek/FF invalidate the window. */
@@ -110,6 +111,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     var pacingPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
     val collectDetailedTiming by rememberUpdatedState(performance && prefs.performanceOsdLevel >= 1)
+    val interval by rememberUpdatedState(if (mode == 1) minOf(1000L, prefs.performanceOsdInterval) else prefs.performanceOsdInterval)
     LaunchedEffect(sessionKey, running) {
         sample = null
         timing = null
@@ -117,13 +119,13 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         if (!running) {
             val now = SystemClock.elapsedRealtime()
             intervals = (intervals + FrameDropHistoryPoint(now, null, false))
-                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
             pacingPoints = (pacingPoints + FrameDropHistoryPoint(now, null, false))
-                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
             wsiPoints = (wsiPoints + FrameDropHistoryPoint(now, null, false))
-                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
             points = (points + FrameDropHistoryPoint(now, null, true))
-                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
             return@LaunchedEffect
         }
         if (runCatching { LibretroDroid.setCorePerformanceEnabled(true) }.isFailure) return@LaunchedEffect
@@ -155,13 +157,13 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                     if (rawIntervals != null) withContext(Dispatchers.Default) { coreFrameIntervalStats(rawIntervals) } else null
                 } else null
                 intervals = (intervals + FrameDropHistoryPoint(now, next?.intervalMs, false))
-                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
                 points = (points + FrameDropHistoryPoint(now, next?.deficit, true))
-                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
                 wsiPoints = (wsiPoints + FrameDropHistoryPoint(now, next?.wsiFailurePercent, false))
-                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
                 pacingPoints = (pacingPoints + FrameDropHistoryPoint(now, next?.pacingLatePercent, false))
-                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
                 if (next != null && (next.deficit >= 5.0 || (next.wsiFailurePercent ?: 0.0) >= 1.0 || (next.pacingLatePercent ?: 0.0) >= 5.0)) {
                     bad++; good = 0
                     if (bad >= 2) autoVisible = true
@@ -172,7 +174,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                     bad = 0; good = 0
                     autoVisible = false
                 }
-                delay(1000)
+                delay(interval)
             }
         } finally {
             runCatching { LibretroDroid.setCorePerformanceEnabled(false) }

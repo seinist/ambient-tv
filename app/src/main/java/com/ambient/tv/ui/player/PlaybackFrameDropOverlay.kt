@@ -81,6 +81,32 @@ internal fun readFrameDrops(handle: PlaybackHandle?): FrameDropReading {
     return reading.copy(realtimeMs = android.os.SystemClock.elapsedRealtime(), generation = generation)
 }
 
+/** Shared short-lived reading on the player looper, scoped to the player chrome. */
+internal class SharedFrameDropSource {
+    private var owner = java.lang.ref.WeakReference<PlaybackHandle>(null)
+    private var sample: FrameDropReading? = null
+    private var sampledAt = Long.MIN_VALUE
+
+    fun read(handle: PlaybackHandle?): FrameDropReading {
+        val now = android.os.SystemClock.elapsedRealtime()
+        val cached = sample
+        if (handle != null && owner.get() === handle && cached != null && now - sampledAt in 0L..150L) return cached
+        return readFrameDrops(handle).also {
+            owner = java.lang.ref.WeakReference<PlaybackHandle>(handle)
+            sample = it
+            sampledAt = now
+        }
+    }
+}
+
+@Composable
+internal fun rememberSharedFrameDropSource(): SharedFrameDropSource =
+    LocalPlayerChromeState.current?.frameDropSource ?: remember { SharedFrameDropSource() }
+
+// The popup can still be visible during its fade-out; reserve its corner until disposal.
+internal var performanceFrameDropVisible by mutableStateOf(false)
+    private set
+
 private val frameDropColorStops = listOf(
     0.0 to Color(0xFF66BB6A),
     0.5 to Color(0xFFA5D66B),
@@ -114,13 +140,18 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         playback.metadata?.hasVideo == true && session?.audioOnly != true &&
         (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
     if (!visibility.currentState && !visibility.targetState) return
+    DisposableEffect(Unit) {
+        performanceFrameDropVisible = true
+        onDispose { performanceFrameDropVisible = false }
+    }
+    val frameSource = rememberSharedFrameDropSource()
     var targetFps by remember(handle) { mutableStateOf<Double?>(null) }
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
     var historyPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
-    LaunchedEffect(handle) {
+    LaunchedEffect(handle, frameSource) {
         val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS)
         while (isActive) {
-            val current = readFrameDrops(handle)
+            val current = frameSource.read(handle)
             smoothed = smoothFrameDrop(smoothed, history.record(current))
             historyPoints = history.points
             targetFps = current.targetFps
@@ -195,8 +226,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
     val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
     val ceiling = if (milliseconds) (kotlin.math.ceil(maxOf(peak, (targetMs ?: 16.67) * 2) / 10.0) * 10.0).coerceAtLeast(10.0)
-        else if (utilization) 100.0 else if (prefs.performanceGraphAutoScale)
-        (kotlin.math.ceil(peak / 10.0) * 10.0).coerceIn(20.0, 100.0) else FRAME_DROP_HISTORY_MAX_PERCENT
+        else performanceGraphCeiling(peak, utilization, prefs.performanceGraphAutoScale)
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -292,3 +322,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
         Text(stringResource(R.string.player_frame_drop_history_now), color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
     }
 }
+
+internal fun performanceGraphCeiling(peak: Double, utilization: Boolean, autoScale: Boolean): Double =
+    if (autoScale) (kotlin.math.ceil(peak / 10.0) * 10.0).coerceIn(20.0, 100.0)
+    else if (utilization) 100.0 else FRAME_DROP_HISTORY_MAX_PERCENT

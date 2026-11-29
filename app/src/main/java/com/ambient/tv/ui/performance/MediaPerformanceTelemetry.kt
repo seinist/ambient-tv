@@ -27,45 +27,47 @@ internal data class MediaPerformanceReading(
 
 /** Backend methods belong on the player/main looper. Hardware IO is collected separately. */
 @Composable
-internal fun rememberMediaPerformance(handle: PlaybackHandle?, detailed: Boolean): MediaPerformanceReading? {
+internal fun rememberMediaPerformance(handle: PlaybackHandle?, level: Int, hasVideo: Boolean, interval: Long): MediaPerformanceReading? {
     if (handle == null) return null
+    val detailed = level == 2
+    val frameSource = rememberSharedFrameDropSource()
     val media3 = handle as? Media3PlaybackHandle
     val stats = if (media3 != null && detailed) rememberMedia3NerdStats(media3.player, true) else null
     val currentStats by rememberUpdatedState(stats)
-    var reading by remember(handle, detailed) { mutableStateOf<MediaPerformanceReading?>(null) }
-    LaunchedEffect(handle, detailed) {
+    var reading by remember(handle, level, hasVideo) { mutableStateOf<MediaPerformanceReading?>(null) }
+    LaunchedEffect(handle, level, hasVideo, interval, frameSource) {
         var previous: FrameDropReading? = null
         while (isActive) {
             reading = runCatching {
-                val current = readFrameDrops(handle)
-                val frame = frameDropWindow(previous, current)
+                val current = if (hasVideo) frameSource.read(handle) else null
+                val frame = current?.let { frameDropWindow(previous, it) }
                 previous = current
                 when (handle) {
                     is Media3PlaybackHandle -> {
                         val s = currentStats
                         MediaPerformanceReading(frame = frame, decoder = s?.videoDecoderName ?: s?.audioDecoderName,
-                            sourceFps = handle.player.videoFormat?.frameRate?.toDouble()?.takeIf { it > 0 },
+                            sourceFps = if (hasVideo && detailed) handle.player.videoFormat?.frameRate?.toDouble()?.takeIf { it > 0 } else null,
                             bufferMs = handle.player.totalBufferedDuration.takeIf { it >= 0L },
                             bandwidthEstimate = s?.bandwidthEstimateBitsPerSecond,
-                            dropped = current.dropped, audioUnderruns = s?.audioUnderruns?.toLong(),
+                            dropped = current?.dropped, audioUnderruns = s?.audioUnderruns?.toLong(),
                             averageProcessingOffsetUs = s?.averageVideoProcessingOffsetUs)
                     }
                     is MpvPlaybackController -> MediaPerformanceReading(frame = frame,
                         decoder = if (detailed) handle.decoder() else null,
-                        sourceFps = handle.containerFps(),
-                        bufferMs = if (detailed) handle.cacheDurationSeconds()?.takeIf { it.isFinite() && it >= 0 }?.let { (it * 1000).toLong() } else null,
+                        sourceFps = if (hasVideo && detailed) handle.containerFps() else null,
+                        bufferMs = if (level >= 1) handle.cacheDurationSeconds()?.takeIf { it.isFinite() && it >= 0 }?.let { (it * 1000).toLong() } else null,
                         cacheBytesPerSecond = if (detailed) handle.cacheSpeedBytesPerSecond() else null,
-                        dropped = current.dropped, avSyncSeconds = if (detailed) handle.avSyncSeconds() else null)
+                        dropped = current?.dropped, avSyncSeconds = if (hasVideo && detailed) handle.avSyncSeconds() else null)
                     is VlcPlaybackController -> {
                         val s = if (detailed) handle.runtimeStats() else null
                         MediaPerformanceReading(frame = frame, sourceFps = s?.videoFps,
-                            dropped = current.dropped, lostAudioBuffers = s?.lostAudioBuffers?.toLong())
+                            dropped = current?.dropped, lostAudioBuffers = s?.lostAudioBuffers?.toLong())
                     }
                     else -> null
                 }
             }.getOrNull()
             if (reading == null) previous = null
-            delay(1000)
+            delay(interval)
         }
     }
     return reading
@@ -141,3 +143,9 @@ internal fun gameDiagnosticGraphs(heightDp: Int, pacingIssue: Boolean, wsiIssue:
         if (intervalAvailable) add(GameDiagnosticGraph.INTERVAL)
     }.take(budget)
 }
+
+internal fun performanceHeightBudget(windowHeight: Int, avoidBottom: Boolean): Int =
+    (windowHeight - if (avoidBottom) (windowHeight / 3).coerceAtLeast(48) else 48).coerceAtLeast(1)
+
+internal fun performanceDetailRows(heightBudget: Int, graph: Boolean): Int =
+    ((heightBudget - if (graph) 250 else 160) / 17).coerceIn(0, 22)
