@@ -530,6 +530,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var rewindSeekVersion by remember { mutableIntStateOf(0) }
     val rewindSeekRequests = remember { kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED) }
     var stateDialogOpen by remember { mutableStateOf(false) }
+    val stateSelection = remember(session) { GameStateStripSelection() }
     var resetConfirmOpen by remember { mutableStateOf(false) }
     var removeCoreConfirmOpen by remember { mutableStateOf(false) }
     var discCount by remember { mutableIntStateOf(0) }
@@ -1559,7 +1560,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(osd.visible.value) { if (!osd.visible.value && panel == null) menuOpen = false }
     RequestGameOsdFocus(menuOpen && activityResumed, gamePanels, playRequester, settingsRequester)
     // Back while playing (a device whose Back does not play) opens the menu; in the menu it continues.
-    BackHandler(enabled = panel == null) {
+    BackHandler(enabled = panel == null && !stateDialogOpen) {
         when {
             statesOpen -> gamePanels.closeStates()
             menuOpen -> resume()
@@ -1657,6 +1658,23 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 Modifier.align(Alignment.TopCenter).padding(top = 32.dp),
             )
 
+            // Modal windows must not inherit the action bar's translated/animated subtree.
+            val renameGameState: (GameStateEntry, String) -> Unit = { entry, label ->
+                scope.launch {
+                    try { model.renameState(game, entry, label) }
+                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { message = context.getString(R.string.game_message_save_failed) }
+                }
+            }
+            GameStateStripDialog(
+                selection = stateSelection, open = menuOpen && statesOpen && panel == null,
+                enabled = !stateBusy && activityResumed && !destroyed && !exiting,
+                states = saveStates, title = ::stateTitle, canLoad = availability::canLoad,
+                onLoad = loadState, onDelete = { model.deleteState(game, it) },
+                onRename = renameGameState, onClose = { gamePanels.closeStates() },
+                onDialogVisibilityChanged = { stateDialogOpen = it },
+            )
+
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()
                 ReferencePlayerClock(modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 48.dp))
@@ -1746,21 +1764,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             open = statesOpen,
                             canLoad = availability::canLoad,
                             compatible = availability::compatible,
-                            onDialogVisibilityChanged = { stateDialogOpen = it },
+                            selection = stateSelection, hostDialog = false,
                             states = saveStates,
                             coreStamp = session.coreStamp,
                             title = ::stateTitle,
                             screenshot = { model.screenshot(game, it) },
                             onLoad = loadState,
                             onDelete = { model.deleteState(game, it) },
-                            onRename = { entry, label ->
-                                scope.launch {
-                                    try { model.renameState(game, entry, label) }
-                                    catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                    catch (_: Exception) { message = context.getString(R.string.game_message_save_failed) }
-                                }
-                            },
-                            enabled = !stateBusy,
+                            onRename = renameGameState,
+                            enabled = !stateBusy && activityResumed && !destroyed && !exiting,
                             onClose = { gamePanels.closeStates() },
                         )
                         },
