@@ -91,4 +91,13 @@
     <string name="game_name_databases_matching">Spielenamen werden zugeordnet…</string>
     <string name="game_name_databases_matching_progress">Spielenamen werden zugeordnet: %1$d / %2$d</string>
     <string name="game_name_databases_loading">Spielenamen werden geladen…</string>
+    <string name="game_name_databases_manage">Namensdatenbanken</string>
+    <string name="game_name_databases_summary">%1$d Systeme · %2$s Namen</string>
+    <string name="game_name_databases_update">Datenbank aktualisieren</string>
+    <string name="game_name_databases_load_missing">Fehlende Datenbanken laden</string>
+    <string name="game_name_databases_update_all">Datenbanken der Bibliothek aktualisieren</string>
+    <string name="game_name_databases_remove_all">Alle Namensdatenbanken entfernen</string>
+    <string name="game_name_databases_remove_title">Namensdatenbanken entfernen?</string>
+    <string name="game_name_databases_remove_hint">Spieldateien, Spielstände, Favoriten und manuelle Zuordnungen bleiben erhalten. Entfernte Datenbanken werden nicht automatisch geladen.</string>
+    <string name="game_name_databases_removed">Namensdatenbanken entfernt.</string>
 </resources>
