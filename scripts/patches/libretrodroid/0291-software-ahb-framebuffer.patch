@@ -60,7 +60,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,284 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <libretro.h>
@@ -129,14 +129,10 @@ new file mode 100644
 +            failed_ = true;
 +            return false; // context generation changed; do not touch foreign GL objects
 +        }
-+        // The other slot may have been sampled by rendering or screenshot code.
-+        // Establish completion before mapping or replacing it; future native
-+        // fences can replace this conservative proof without changing ownership.
-+        if (slot.needsGpuCompletion) {
-+            glFinish();
-+            if (glGetError() != GL_NO_ERROR) { failed_ = true; return false; }
-+            slot.needsGpuCompletion = false;
-+        }
++        // The fence was inserted when this slot ceased to be the displayed
++        // texture, not immediately before the CPU map. Only wait for that
++        // slot's previous reads, never for newer work on the other slot.
++        if (!slot.readyForCpu()) return false; // ordinary upload this run
 +        if (!slot.matches(frame->width, frame->height, format)) {
 +            slot.release();
 +            if (!slot.create(display, context, frame->width, frame->height, format, linear)) {
@@ -169,7 +165,7 @@ new file mode 100644
 +        const auto& slot = slots_[writer_];
 +        const int result = SoftwareMappedFrame::classify(data, slot.address, width, height, pitch,
 +            slot.width, slot.height, slot.pitch);
-+        if (result >= 0) selected_ = result == 1;
++        selected_ = result == 1;
 +        return result;
 +    }
 +    // The mapping remains readable/writable until retro_run returns, even
@@ -188,11 +184,12 @@ new file mode 100644
 +        slot.locked = false;
 +        slot.address = nullptr;
 +        if (!selected) return false;
++        retireActive();
 +        active_ = index;
 +        slot.needsGpuCompletion = true;
 +        return true;
 +    }
-+    void useUploaded() noexcept { active_ = -1; selected_ = false; }
++    void useUploaded() noexcept { retireActive(); selected_ = false; }
 +    unsigned texture() const noexcept { return active_ < 0 ? 0u : slots_[active_].texture; }
 +    unsigned width() const noexcept { return active_ < 0 ? 0u : slots_[active_].width; }
 +    unsigned height() const noexcept { return active_ < 0 ? 0u : slots_[active_].height; }
@@ -214,9 +211,35 @@ new file mode 100644
 +        void* address = nullptr;
 +        bool locked = false;
 +        bool needsGpuCompletion = false;
++        GLsync retirement = nullptr;
 +        bool samplingLinear = false;
 +        bool matches(unsigned w, unsigned h, int f) const noexcept {
 +            return buffer && texture && width == w && height == h && format == f && !locked;
++        }
++        void fenceReads() noexcept {
++            if (!needsGpuCompletion || retirement || eglGetCurrentContext() != context ||
++                eglGetCurrentDisplay() != display) return;
++            retirement = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++            if (retirement) glFlush(); // allow the GPU to finish while the core runs
++        }
++        bool readyForCpu() noexcept {
++            if (!needsGpuCompletion) return true;
++            if (eglGetCurrentContext() != context || eglGetCurrentDisplay() != display) return false;
++            if (retirement) {
++                // Bounded wait: a slow GPU must not stall emulation indefinitely.
++                // Keep the fence and the allocation alive on timeout/error.
++                const GLenum result = glClientWaitSync(retirement, GL_SYNC_FLUSH_COMMANDS_BIT, 2'000'000ull);
++                if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) return false;
++                glDeleteSync(retirement);
++                retirement = nullptr;
++            } else {
++                // No fence was created (e.g. resource exhaustion): preserve
++                // the conservative synchronization contract.
++                glFinish();
++                if (glGetError() != GL_NO_ERROR) return false;
++            }
++            needsGpuCompletion = false;
++            return true;
 +        }
 +        void setSampling(bool linear) noexcept {
 +            if (linear == samplingLinear || !texture || eglGetCurrentContext() != context) return;
@@ -233,8 +256,10 @@ new file mode 100644
 +                if (AHardwareBuffer_unlock(buffer, nullptr) != 0) return;
 +                locked = false;
 +            }
-+            if (texture && eglGetCurrentContext() == context && eglGetCurrentDisplay() == display)
-+                glDeleteTextures(1, &texture);
++            if (eglGetCurrentContext() == context && eglGetCurrentDisplay() == display) {
++                if (retirement) glDeleteSync(retirement);
++                if (texture) glDeleteTextures(1, &texture);
++            }
 +            if (image != EGL_NO_IMAGE_KHR && destroyImage && display != EGL_NO_DISPLAY)
 +                destroyImage(display, image);
 +            if (buffer) AHardwareBuffer_release(buffer);
@@ -300,6 +325,10 @@ new file mode 100644
 +        frame->format = static_cast<retro_pixel_format>(slot.format);
 +        frame->memory_flags = 0; // do not promise cached CPU memory
 +        return true;
++    }
++    void retireActive() noexcept {
++        if (active_ >= 0) slots_[active_].fenceReads();
++        active_ = -1;
 +    }
 +    std::array<Slot, 2> slots_;
 +    int active_ = -1, writer_ = -1;
