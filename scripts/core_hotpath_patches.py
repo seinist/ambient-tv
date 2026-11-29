@@ -323,6 +323,8 @@ def patched_sources(core, abi, profile):
     if core in PATCHES:
         files = {path for path, old, _ in PATCHES[core]
                  if full or (core == "noods" and noods_compatibility_patch(path, old))}
+        if core == "ppsspp":
+            files.add("libretro/LibretroVulkanPresentation.cpp")
         if core == "picodrive" and not (abi == "armeabi-v7a" or
                 (abi == "arm64-v8a" and profile in {"picodrive-sh2", "optimized",
                                                     "optimized-a57", "pgo-generate", "pgo-use"})):
