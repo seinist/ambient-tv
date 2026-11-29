@@ -101,6 +101,10 @@ internal fun initialMpvAccelerationPlan(
     val ahbAudit = context.packageName.endsWith(".renderaudit") &&
         java.io.File(context.cacheDir, "ahb-field-reference.txt").isFile && sourceHdr == null &&
         !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired
+    val ahbCertified = !ahbAudit && preferDeinterlacePlanes && sourceHdr == null &&
+        !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired &&
+        MpvNativeFeatures.WOVEN_RESIDENT in MpvNativeFeatures.current &&
+        MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current
     return planMpvAcceleration(videoOutputMode, decoderMode, VideoAccelerationRuntime.current(context),
         // Auto uses the GPU for explicit image processing, but never starts opaque zero-copy
         // when a configured LUMA/CHROMA shader will need readable hardware-decoded frames.
@@ -124,9 +128,12 @@ internal fun initialMpvAccelerationPlan(
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
-                    preferDeinterlacePlanes = ahbAudit,
+                    preferDeinterlacePlanes = ahbAudit || ahbCertified,
                     nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode)
-                .let { it.copy(ahbFieldAudit = ahbAudit && it.residentInterop && it.residentPlanes && !it.residentDynamicHdr) }
+                .let {
+                    val eligible = it.residentInterop && it.residentPlanes && !it.residentDynamicHdr
+                    it.copy(ahbFieldAudit = ahbAudit && eligible, ahbFieldCertified = ahbCertified && eligible)
+                }
         }
 }
 
@@ -671,6 +678,7 @@ internal class MpvPlaybackEngine(
         listOf(decoderOptions, when {
             acceleration.ahbFieldAudit -> "dolbyvision=0,ambient_field_reference=" +
                 java.io.File(context.cacheDir, "ahb-field-reference.txt").absolutePath
+            acceleration.ahbFieldCertified -> "dolbyvision=0,ambient_woven_fields=1"
             acceleration.residentDovi -> "dolbyvision=0,ambient_raw_dovi=1"
             acceleration.residentHdr10Plus -> "dolbyvision=0,ambient_raw_hdrplus=1"
             else -> ""
@@ -1203,7 +1211,9 @@ internal class MpvPlaybackEngine(
         }
         // Live TS reports interlaced channels at the field rate and decodes one picture per
         // field. Doubling those again (2x methods, mpv's send_field built-in) produced 100 fps.
-        val singleRate = enabled && !acceleration.ahbFieldAudit && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
+        val provenWoven = acceleration.ahbFieldAudit || (acceleration.ahbFieldCertified &&
+            getPropertyString("hwdec-current") == "mediacodec" && getPropertyString("video-codec-name") == "mpeg2video")
+        val singleRate = enabled && !provenWoven && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
         val graph = if (enabled) mpvDeinterlaceGraph(effectiveFilter, automatic, weights, singleRate) else null
         val previousGpu = deinterlaceGpu
         val previousEnabled = deinterlaceRequested
@@ -1226,7 +1236,7 @@ internal class MpvPlaybackEngine(
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
         val gpuGraph = if (enabled && preferGpu && !deinterlaceGpuRejected &&
-            mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"))) mpvVulkanDeinterlaceGraph(
+            mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"), getPropertyString("video-codec-name"))) mpvVulkanDeinterlaceGraph(
             effectiveFilter, automatic, singleRate, MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current,
             acceleration, imageOptions.frameTransport, cpuFramesNeeded || imageOptions.svpMode != "off") else null
         deinterlaceGpu = gpuGraph != null
@@ -2239,7 +2249,7 @@ internal class MpvPlaybackEngine(
             return
         }
         if (!gpuQualityMode) return
-        if (fileReady && deinterlaceGpu && !mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"))) {
+        if (fileReady && deinterlaceGpu && !mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"), getPropertyString("video-codec-name"))) {
             deinterlaceGpuRejected = true
             applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
         }
@@ -3285,7 +3295,7 @@ internal class MpvPlaybackEngine(
         Timber.w("%s MPV zero-copy %s (%s); reopening on safe decoder", HDR_AUDIT_TAG,
             if (remember) "failed" else "not used", reason)
         val wasResidentDynamicHdr = acceleration.residentDynamicHdr
-        val wasFieldAudit = acceleration.ahbFieldAudit
+        val wasFieldAudit = acceleration.ahbFieldAudit || acceleration.ahbFieldCertified
         val preserveDynamicHdr = wasResidentDynamicHdr || reason == "dynamic_hdr_discovered"
         // Profile-specific incompatibility must not lock every MediaCodec source.
         if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
@@ -3308,7 +3318,7 @@ internal class MpvPlaybackEngine(
                 deinterlaceRequested || imageOptions.frameTransport == "copy" ||
                     reason in setOf("dynamic_hdr_filter_copyback", "gpu_filter_copyback"))
         } else acceleration.copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
-            residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false)
+            residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false, ahbFieldCertified = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
@@ -3363,8 +3373,8 @@ internal class MpvPlaybackEngine(
         fallbackTrackSelection = captureOutputRestartState()
         val previousOutput = if (acceleration.vulkan) "Vulkan" else "MediaCodec Surface"
         val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
-        val wasFieldAudit = acceleration.ahbFieldAudit
-        acceleration = fallbackMpvAcceleration(acceleration, reason).copy(ahbFieldAudit = false)
+        val wasFieldAudit = acceleration.ahbFieldAudit || acceleration.ahbFieldCertified
+        acceleration = fallbackMpvAcceleration(acceleration, reason).copy(ahbFieldAudit = false, ahbFieldCertified = false)
         accelerationFallback = "$previousOutput → OpenGL / ${acceleration.decoder}: $reason"
         Timber.w("MPV output fallback: %s", reason)
         loadedShaderKeys = emptyList()
