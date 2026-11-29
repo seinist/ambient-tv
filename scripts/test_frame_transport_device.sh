@@ -20,8 +20,9 @@ adb_ shell setprop debug.ambienttv.mpv.log info
 run_case() {
     local name="$1" file="$2" hdr="$3" decoder="$4" transport="$5" expect="$6" scaler="$7" denoise="$8"
     local required_format="${9:-}" width="${10:-3840}" height="${11:-2160}" deint="${12:-}" cadence="${13:-}"
-    local required_evidence="${14:-}" start_log=""
-    local -a format_arg=() deint_arg=() transport_arg=()
+    local required_evidence="${14:-}" start_log="" required_pass="${15:-}"
+    local -a format_arg=() deint_arg=() transport_arg=() pass_arg=()
+    if [[ -n "$required_pass" ]]; then pass_arg=(-e requiredRenderPass "$required_pass"); fi
     local observed_transport=""
     if [[ "$expect" == mediacodec && "$transport" == resident ]]; then
         observed_transport=ahb-rgb
@@ -49,7 +50,7 @@ run_case() {
         -e clip "file:$remote" -e output vulkan -e decoder "$decoder" \
         -e frameTransport "$transport" -e hdr "$hdr" \
         -e requiredDecoder "$expect" -e requiredWidth "$width" -e requiredHeight "$height" \
-        -e scaler "$scaler" -e denoise "$denoise" -e sampleMs 15000 "${format_arg[@]}" "${deint_arg[@]}" "${transport_arg[@]}" \
+        -e scaler "$scaler" -e denoise "$denoise" -e sampleMs 15000 "${format_arg[@]}" "${deint_arg[@]}" "${transport_arg[@]}" "${pass_arg[@]}" \
         -e strictSmoothness true "$runner" > "$results/$name.txt" 2>&1 || rc=$?
     adb_ shell dumpsys meminfo "$package" > "$results/$name.meminfo.txt" || true
     if [[ -n "$start_log" ]]; then
@@ -86,6 +87,12 @@ if [[ "${TEST_MEDIACODEC_PLANES:-0}" == 1 ]]; then
     done
     run_case hdr10-planes "$fixtures/hdr10.mp4" HDR10 mediacodec resident mediacodec fsr off p010
     run_case hdr10plus-planes "$fixtures/hdr10plus.mp4" HDR10_PLUS mediacodec resident mediacodec bilinear off p010
+fi
+# Optional real upscaling cases: use a 4K output with a 1080p source, not a
+# native-size 4K source. Assert actual render-pass descriptions, not selection.
+if [[ "${TEST_SHADER_PASSES:-0}" == 1 ]]; then
+    run_case shader-artcnn "$fixtures/sdr1080p.mp4" SDR mediacodec resident mediacodec artcnn16 off nv12 1920 1080 "" "" "" "ArtCNN"
+    run_case shader-fsr "$fixtures/sdr1080p.mp4" SDR mediacodec resident mediacodec fsr off nv12 1920 1080 "" "" "" "FidelityFX Super Resolution"
 fi
 # Native Vulkan Video BWDIF only; MediaCodec field layout remains unproven.
 if [[ "${TEST_NATIVE_VULKAN_DEINTERLACE:-0}" == 1 ]]; then

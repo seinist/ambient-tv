@@ -230,3 +230,27 @@ insert("video/out/vulkan/context.c",
        "            .shaderInt16 = true,\n#ifdef __ANDROID__\n"
        "            .shaderStorageImageExtendedFormats = true, // SVP optional raw YUV storage\n#endif",
        "SVP optional raw YUV storage")
+
+# Observe the real video queue independently of the audio/playback clock.
+insert("player/command.c",
+       "static int mp_property_avsync(void *ctx, struct m_property *prop,",
+       """static int ambient_video_frames(void *ctx, struct m_property *prop, int action, void *arg)
+{
+    MPContext *mpctx = ctx;
+    return m_property_int64_ro(action, arg, mpctx->shown_vframes);
+}
+static int ambient_video_pts(void *ctx, struct m_property *prop, int action, void *arg)
+{
+    MPContext *mpctx = ctx;
+    if (mpctx->video_pts == MP_NOPTS_VALUE)
+        return M_PROPERTY_UNAVAILABLE;
+    return m_property_double_ro(action, arg, mpctx->video_pts);
+}
+static int mp_property_avsync(void *ctx, struct m_property *prop,""",
+       "static int ambient_video_frames(")
+insert("player/command.c",
+       '    {"avsync", mp_property_avsync},',
+       '    {"ambient-video-frames", ambient_video_frames},\n'
+       '    {"ambient-video-pts", ambient_video_pts},\n'
+       '    {"avsync", mp_property_avsync},',
+       '"ambient-video-frames"')

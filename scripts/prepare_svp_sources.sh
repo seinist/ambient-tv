@@ -22,7 +22,7 @@ mpv)
           ! grep -q 'SVP MediaCodec Vulkan import failed' "$SOURCE/video/decode/vd_lavc.c"; }; then
         managed=(video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c
             video/decode/vd_lavc.c video/out/vulkan/context.c demux/stheader.h filters/f_enhancement_pair.c
-            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c)
+            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c)
         backup="$(mktemp "$SOURCE/.ambient-svp-previous.XXXXXX.patch")"
         git -C "$SOURCE" diff HEAD -- "${managed[@]}" > "$backup"
         git -C "$SOURCE" restore --source=HEAD --staged --worktree -- "${managed[@]}"

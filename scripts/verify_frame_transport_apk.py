@@ -39,12 +39,14 @@ def elf_identity(data):
             start = nxt
     return cls, machine, None
 
-def verify(apk, source):
+def verify(apk, source, expected_abis=None):
     with zipfile.ZipFile(apk) as z:
         names = z.namelist()
         abis = {name.split("/")[1] for name in names if name.startswith("lib/") and name.endswith(".so")}
         if not abis or not abis.issubset(ABIS):
             raise ValueError(f"unexpected APK ABIs: {abis}")
+        if expected_abis is not None and abis != expected_abis:
+            raise ValueError(f"APK ABIs {abis} differ from expected {expected_abis}")
         for abi in sorted(abis):
             for lib in LIBS:
                 name = f"lib/{abi}/{lib}"
@@ -63,9 +65,9 @@ def verify(apk, source):
             print(f"Verified APK native MPV/SVP build identities: {abi}")
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        raise SystemExit("usage: verify_frame_transport_apk.py APK SOURCE_JNILIBS")
+    if len(sys.argv) not in (3, 4):
+        raise SystemExit("usage: verify_frame_transport_apk.py APK SOURCE_JNILIBS [ABI,ABI...]")
     try:
-        verify(sys.argv[1], pathlib.Path(sys.argv[2]))
+        verify(sys.argv[1], pathlib.Path(sys.argv[2]), set(sys.argv[3].split(",")) if len(sys.argv) == 4 else None)
     except (OSError, ValueError, struct.error, zipfile.BadZipFile) as exc:
         raise SystemExit(f"APK native verification failed: {exc}")

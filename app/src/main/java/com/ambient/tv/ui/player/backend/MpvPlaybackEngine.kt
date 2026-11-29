@@ -342,11 +342,13 @@ internal class MpvPlaybackEngine(
     private var pendingCpuDeinterlaceRestore = false
     private var residentVideoMissingSinceNs = 0L
     private var residentVideoClock = Double.NaN
+    private var residentQueuedFrames = Double.NaN
     private var residentAudioClock = Double.NaN
     private var residentClockStalledSinceNs = 0L
     private fun resetResidentVideoWatch() {
         residentVideoMissingSinceNs = 0L
         residentVideoClock = Double.NaN
+        residentQueuedFrames = Double.NaN
         residentAudioClock = Double.NaN
         residentClockStalledSinceNs = 0L
     }
@@ -1227,6 +1229,9 @@ internal class MpvPlaybackEngine(
             enabled && !deinterlaceGpu,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFramesNeeded)) {
+            // A deliberate reopen owns restoration; do not roll back the
+            // viewer's newly requested deinterlace selection underneath it.
+            if (!fileReady && pendingCpuDeinterlaceRestore && !filterRetirementFailed) return true
             deinterlaceGpu = previousGpu
             deinterlaceRequested = previousEnabled
             deinterlaceAutomatic = previousAutomatic
@@ -1894,9 +1899,13 @@ internal class MpvPlaybackEngine(
         val current = getPropertyString("hwdec")
         if (current == desired) return true
         if (acceleration.residentDynamicHdr && desired != acceleration.hwdec) {
-            // The stripping contract belongs to the custom native device. A CPU filter
-            // change must not leave the experimental decoder options on the replacement.
+            // The stripping contract belongs to the custom native device.
             failZeroCopy("dynamic_hdr_filter_copyback", remember = false)
+            return false
+        }
+        if (fileReady && acceleration.residentInterop && desired != acceleration.hwdec) {
+            // Do not change only hwdec beneath the running AHB/filter chain.
+            failZeroCopy("gpu_filter_copyback", remember = false)
             return false
         }
         if (deferHdrTransition("decoder") { refreshImageSource();updateImageOptions(imageOptions) }) return false
@@ -3172,9 +3181,23 @@ internal class MpvPlaybackEngine(
                     return true
                 }
             } else residentVideoMissingSinceNs = 0L
-            val video = getPropertyDouble("time-pos", Double.NaN)
+            val queued = getPropertyDouble("ambient-video-frames", Double.NaN)
+            val video = getPropertyDouble("ambient-video-pts", Double.NaN)
+                .takeIf { it.isFinite() } ?: getPropertyDouble("time-pos", Double.NaN)
             val audio = getPropertyDouble("audio-pts", Double.NaN)
-            if (video.isFinite() && audio.isFinite()) {
+            if (queued.isFinite()) {
+                // A video-only source has no independent audio clock. Observe
+                // frames actually queued by the player, with a larger grace
+                // period for low cadence sources and slow startup.
+                if (!residentQueuedFrames.isFinite() || queued != residentQueuedFrames) {
+                    residentQueuedFrames = queued
+                    residentClockStalledSinceNs = nowWatch
+                } else if (containerFps() >= 1.0 &&
+                    nowWatch - residentClockStalledSinceNs >= 10_000_000_000L && !zeroCopyRetried) {
+                    failZeroCopy("resident_frame_queue_stalled", remember = false)
+                    return true
+                }
+            } else if (video.isFinite() && audio.isFinite()) {
                 if (!residentVideoClock.isFinite() || kotlin.math.abs(video - residentVideoClock) > 0.001 ||
                     audio < residentAudioClock) {
                     residentVideoClock = video
@@ -3261,7 +3284,7 @@ internal class MpvPlaybackEngine(
         acceleration = if (wasResidentDynamicHdr) {
             acceleration.dynamicHdrFallback(VideoAccelerationRuntime.current(context).mpvVulkanDecode,
                 deinterlaceRequested || reason == "dynamic_hdr_filter_copyback")
-        } else acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false,
+        } else acceleration.copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
             residentHdr10Plus = false, residentDovi = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.

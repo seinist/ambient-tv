@@ -71,6 +71,7 @@ jobs:
           python3 scripts/svp_dependency.py
           bash scripts/tests/test_svp_pgo_metadata.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
+          python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
       - name: Validate MPV distribution build scripts
         run: |
           for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh; do
@@ -97,7 +98,7 @@ jobs:
           }
           fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c filters/f_enhancement_pair.c demux/stheader.h \
             video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c video/decode/vd_lavc.c video/out/vulkan/context.c \
-            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c
+            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c
           mkdir -p "$tmp/mpv/video/filter"
           fetch_source vlc videolan/vlc "$vlc_pin" modules/codec/Makefile.am modules/video_filter/Makefile.am src/video_output/video_output.c \
             modules/video_output/android/utils.h modules/codec/omxil/mediacodec.c modules/video_output/android/display.c modules/video_output/opengl/interop_aimage.c
