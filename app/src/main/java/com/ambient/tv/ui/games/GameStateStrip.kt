@@ -90,8 +90,8 @@ internal fun GameStateStrip(
     }
     SideEffect { requesters.keys.retainAll(states.mapTo(hashSetOf()) { it.id }) }
     LaunchedEffect(open, states.isEmpty()) {
-        selection.selectedId = null
-        if (open && states.isNotEmpty()) {
+        if (!open || states.isEmpty()) selection.returnFocusId = null
+        if (open && states.isNotEmpty() && selection.selectedId == null && selection.returnFocusId == null) {
             withFrameNanos { }
             runCatching { requesters[states.first().id]?.requestFocus() }
         }
@@ -142,8 +142,8 @@ internal fun GameStateStrip(
                         .onFocusChanged { focused = it.isFocused }
                         .clip(shape).background(Color.Black.copy(alpha = if (focused) 0.72f else 0.5f))
                         .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color.White.copy(alpha = 0.12f), shape)
-                        .activateOnTvKey(onClick = { if (enabled) selection.selectedId = entry.id })
-                        .clickable(enabled = enabled, role = Role.Button) { selection.selectedId = entry.id },
+                        .activateOnTvKey(onClick = { if (open && enabled) selection.selectedId = entry.id })
+                        .clickable(enabled = open && enabled, role = Role.Button) { selection.selectedId = entry.id },
                 ) {
                     Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(Color.Black)) {
                         if (file != null) AsyncImage(image, contentDescription = null, modifier = Modifier.fillMaxSize())
