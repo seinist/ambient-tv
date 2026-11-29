@@ -53,6 +53,16 @@ internal data class GameOsdAvailability(
 
     fun canLoad(entry: GameStateEntry): Boolean = load && compatible(entry)
 
+    /** Explain disabled loads rather than leaving only the destructive action visible. */
+    fun loadBlockedReason(entry: GameStateEntry): Int? = when {
+        hardcore -> com.ambient.tv.R.string.game_message_hardcore_blocked
+        netplay -> com.ambient.tv.R.string.game_message_netplay_blocked
+        !loaded || busy -> com.ambient.tv.R.string.game_state_working
+        !stateAvailable -> com.ambient.tv.R.string.game_state_load_unsupported
+        !compatible(entry) -> com.ambient.tv.R.string.game_message_load_other_core
+        else -> null
+    }
+
     /** Quickload never selects an incompatible newer file over a usable manual checkpoint. */
     val latestLoadableManual: GameStateEntry? = if (!load) null else states.asSequence()
         .filter { it.kind == GameStateKind.MANUAL && compatible(it) }
