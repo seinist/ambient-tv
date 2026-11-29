@@ -44,6 +44,9 @@ android {
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_static")
+                if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+                    cppFlags += "-DAMBIENT_CORE_APP_AUDIT=1"
+                }
             }
         }
         ndk {

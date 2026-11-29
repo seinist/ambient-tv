@@ -19,9 +19,18 @@ typedef struct {
     int (*stats)(const AmbientSvp *, AmbientSvpStats *);
     void (*bypass)(AmbientSvp *, uint32_t);
     int (*enabled)(void);
+    int (*prepare_start)(const AmbientSvpConfig *, AmbientSvpPrepare **);
+    int (*prepare_poll)(AmbientSvpPrepare *, AmbientSvp **);
+    void (*prepare_cancel)(AmbientSvpPrepare *);
 } SvpApi;
 static inline int svp_load(SvpApi *api) {
-    api->lib = dlopen("libambientsvp.so", RTLD_NOW | RTLD_LOCAL);
+    int flags = RTLD_NOW | RTLD_LOCAL;
+#if defined(__ANDROID__) && defined(RTLD_NODELETE)
+    // A cancelled async worker may still be compiling a driver pipeline.
+    // Keep only the library mapping, not the player or its engine, alive.
+    flags |= RTLD_NODELETE;
+#endif
+    api->lib = dlopen("libambientsvp.so", flags);
     if (!api->lib) return 0;
     uint32_t (*abi)(void) = dlsym(api->lib, "ambient_svp_abi");
 #define SVP_LOAD(name) api->name = dlsym(api->lib, "ambient_svp_" #name); if (!api->name) goto fail
@@ -36,8 +45,36 @@ static inline int svp_load(SvpApi *api) {
     api->receive_visit = dlsym(api->lib, "ambient_svp_receive_visit");
     api->push_ahardwarebuffer = dlsym(api->lib, "ambient_svp_push_ahardwarebuffer");
     api->receive_ahardwarebuffer = dlsym(api->lib, "ambient_svp_receive_ahardwarebuffer");
+#if defined(__ANDROID__) && defined(RTLD_NODELETE)
+    api->prepare_start = dlsym(api->lib, "ambient_svp_prepare_start");
+    api->prepare_poll = dlsym(api->lib, "ambient_svp_prepare_poll");
+    api->prepare_cancel = dlsym(api->lib, "ambient_svp_prepare_cancel");
+    if (!api->prepare_start || !api->prepare_poll || !api->prepare_cancel) {
+        api->prepare_start = NULL;
+        api->prepare_poll = NULL;
+        api->prepare_cancel = NULL;
+    }
+#endif
     return 1;
 fail:
     dlclose(api->lib); memset(api, 0, sizeof(*api)); return 0;
+}
+static inline void svp_cancel_preparation(SvpApi *api, AmbientSvpPrepare **job) {
+    if (*job) { api->prepare_cancel(*job); *job = NULL; }
+}
+/* 1 ready, 0 pending, -1 error. Older engines retain synchronous creation. */
+static inline int svp_prepare_engine(SvpApi *api, const AmbientSvpConfig *cfg,
+        AmbientSvpPrepare **job, AmbientSvp **engine) {
+    if (!api->prepare_start || cfg->backend == 1) {
+        *engine = api->create(cfg);
+        return *engine ? 1 : -1;
+    }
+    if (!*job) {
+        int rc = api->prepare_start(cfg, job);
+        if (rc <= 0) return rc;
+    }
+    int rc = api->prepare_poll(*job, engine);
+    if (rc != 0) svp_cancel_preparation(api, job);
+    return rc;
 }
 #endif

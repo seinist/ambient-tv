@@ -324,9 +324,10 @@ class RommLibrary @Inject constructor(
             metadataYear = rom.releaseYear,
             coverPath = cover,
             backdropPath = screenshotUrls(account, rom).firstOrNull(),
-            // Server covers are mostly portrait boxes (IGDB, SteamGridDB); the image keeps its own shape.
-            coverWidth = if (cover != null) 3 else null,
-            coverHeight = if (cover != null) 4 else null,
+            // RomM does not report image bounds here. Use the console/region format rather than
+            // fabricating 3:4 dimensions for every cover. Fit always preserves the remote image.
+            coverWidth = null,
+            coverHeight = null,
             metadataRegion = rom.regions.firstOrNull(),
             metadataPlatform = platform?.title ?: GameSystems.byId(system.id)?.name,
         )

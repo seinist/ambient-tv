@@ -79,6 +79,7 @@ internal fun GameMetadataSettingsDialog(
     var credentials by remember { mutableStateOf(initialCredentials) }
     var invalid by remember { mutableStateOf(false) }
     var accountOpen by remember { mutableStateOf(false) }
+    androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalLinearSettingsFocus provides true) {
     AppDialog(
         onDismiss = onDismiss,
         title = stringResource(R.string.game_metadata_settings_title),
@@ -189,4 +190,5 @@ internal fun GameMetadataSettingsDialog(
                 style = MaterialTheme.typography.bodySmall)
         }
     }
+}
 }

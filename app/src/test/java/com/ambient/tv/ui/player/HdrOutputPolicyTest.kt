@@ -63,4 +63,24 @@ class HdrOutputPolicyTest {
         assertEquals(HdrStandard.HLG, dolbyVisionBaseLayer("DoVi/HLG"))
         assertNull(dolbyVisionBaseLayer("Dolby Vision"))
     }
+
+    @Test fun profile10BaseRequiresExplicitCompatibilityEvidence() {
+        assertEquals(HdrStandard.HDR10, dolbyVision10CompatibleBase("av1", "Dolby Vision P10.1"))
+        assertEquals(HdrStandard.HLG, dolbyVision10CompatibleBase("av1", "Dolby Vision P10.4"))
+        assertEquals(HdrStandard.HDR10, dolbyVision10CompatibleBase("dav1.10.09/db1p", null))
+        assertEquals(HdrStandard.HLG, dolbyVision10CompatibleBase("av1", null, "dav1.10.09/db4h"))
+        assertNull(dolbyVision10CompatibleBase("dav1.10.01", "Dolby Vision P10"))
+        assertNull(dolbyVision10CompatibleBase("av1", "Dolby Vision P10.0"))
+        assertNull(dolbyVision10CompatibleBase("hevc", "Dolby Vision P8.1"))
+        assertNull(dolbyVision10CompatibleBase("av1", "HDR10"))
+    }
+
+    @Test fun profile10RoutingKeepsNativeDolbyVisionGuard() {
+        assertTrue(RendererCapabilityPolicy.isDolbyVision("av1", null, "Profile 10.1"))
+        assertFalse(RendererCapabilityPolicy.isDolbyVision("av1", "HDR10", "Main 10"))
+        assertEquals("media3", RendererCapabilityPolicy.effectiveBackend("mpv", "av1", "Dolby Vision P10.4", null))
+        assertEquals("mpv", RendererCapabilityPolicy.effectiveBackend("mpv", "av1", "Dolby Vision P10.4", null, videoTranscoded = true))
+        assertEquals(HdrStandard.HLG, hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, dolbyVisionBaseLayer("Dolby Vision P10.4"), hdr10Tv))
+        assertNull(hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, null, hdr10Tv))
+    }
 }

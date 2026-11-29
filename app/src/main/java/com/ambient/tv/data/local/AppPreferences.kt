@@ -1,5 +1,6 @@
 package com.ambient.tv.data.local
 
+import com.ambient.tv.games.library.GameLibraryViewModes
 import android.content.SharedPreferences
 import kotlinx.coroutines.channels.awaitClose
 import androidx.core.content.edit
@@ -240,16 +241,26 @@ class AppPreferences @Inject constructor(
         get() = mapOf(
             "view" to (prefs.getString("game_library_view_style", "grid") ?: "grid"),
             "title" to (prefs.getString("game_library_title_style", "auto") ?: "auto"),
-            "grid" to prefs.getInt("game_library_grid_columns", 8).toString(),
+            "grid" to prefs.getInt(GameLibraryViewModes.COVER_DENSITY_KEY, 8).toString(),
+            "landscapeGrid" to prefs.getInt(GameLibraryViewModes.LANDSCAPE_DENSITY_KEY, 8).toString(),
             "list" to prefs.getInt("game_library_list_rows", 7).toString(),
             "sort" to (prefs.getString("game_library_sort", "name") ?: "name"),
             "descending" to prefs.getBoolean("game_library_descending", false).toString(),
-        )
+        ) + prefs.all.entries.asSequence().mapNotNull { (key, value) ->
+            val section = key.removePrefix("${GameLibraryViewModes.VIEW_KEY}.")
+            if (GameLibraryViewModes.scopedKey(section) != key || value !is String || value !in GameLibraryViewModes.values) null
+            else "view.$section" to value
+        }.take(1000).toMap()
         set(settings) {
             prefs.edit {
-                settings["view"]?.takeIf { it in setOf("grid", "list", "rows") }?.let { putString("game_library_view_style", it) }
+                settings["view"]?.takeIf { it in GameLibraryViewModes.values }?.let { putString(GameLibraryViewModes.VIEW_KEY, it) }
+                settings.asSequence().filter { it.key.startsWith("view.") }.take(1000).forEach { (key, value) ->
+                    val scoped = GameLibraryViewModes.scopedKey(key.removePrefix("view."))
+                    if (scoped != null && value in GameLibraryViewModes.values) putString(scoped, value)
+                }
                 settings["title"]?.takeIf { it in setOf("auto", "internal", "filename") }?.let { putString("game_library_title_style", it) }
-                settings["grid"]?.toIntOrNull()?.let { putInt("game_library_grid_columns", it.coerceIn(4, 12)) }
+                settings["grid"]?.toIntOrNull()?.let { putInt(GameLibraryViewModes.COVER_DENSITY_KEY, it.coerceIn(4, 12)) }
+                settings["landscapeGrid"]?.toIntOrNull()?.let { putInt(GameLibraryViewModes.LANDSCAPE_DENSITY_KEY, it.coerceIn(4, 12)) }
                 settings["list"]?.toIntOrNull()?.let { putInt("game_library_list_rows", it.coerceIn(4, 10)) }
                 settings["sort"]?.takeIf { it in setOf("name", "system", "recent") }?.let { putString("game_library_sort", it) }
                 settings["descending"]?.toBooleanStrictOrNull()?.let { putBoolean("game_library_descending", it) }

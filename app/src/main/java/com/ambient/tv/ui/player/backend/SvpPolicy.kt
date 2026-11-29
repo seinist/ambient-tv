@@ -187,6 +187,7 @@ internal object SvpNativeReason {
     const val PASSTHROUGH_UNAVAILABLE = 2
     const val PASSTHROUGH_TIMING = 3
     const val PASSTHROUGH_ERROR = 4
+    const val PASSTHROUGH_STARTING = 5
 }
 
 /** Adapter/engine signals turned into an inactive reason; null while interpolating. */
@@ -194,6 +195,7 @@ internal fun svpRuntimeReason(bypass: Int, passthrough: Int): SvpInactiveReason?
     bypass == SvpNativeReason.BYPASS_OVERLOAD -> SvpInactiveReason.OVERLOAD
     passthrough == SvpNativeReason.PASSTHROUGH_FORMAT -> SvpInactiveReason.FORMAT
     passthrough == SvpNativeReason.PASSTHROUGH_TIMING -> SvpInactiveReason.TIMING
+    passthrough == SvpNativeReason.PASSTHROUGH_STARTING -> SvpInactiveReason.STARTING
     passthrough != 0 -> SvpInactiveReason.PASSTHROUGH
     bypass == SvpNativeReason.BYPASS_GATE -> SvpInactiveReason.PERFORMANCE_MODE
     bypass != 0 -> SvpInactiveReason.PASSTHROUGH

@@ -213,7 +213,11 @@ fun DetailScreen(
                 )
             }
             is DetailUiState.Loaded -> {
-                if (!state.connectionVerified || state.offline || state.removed) {
+                if (state.metadataRefreshing && !state.connectionVerified && !state.offline && !state.removed) {
+                    BrowseFocusHoldEntry(true)
+                    ReportSidebarContentReady(false)
+                    DetailLoadingSkeleton(onBack = onBack, onOpenSettings = onOpenSettings, requestInitialFocus = false)
+                } else if (!state.connectionVerified || state.offline || state.removed) {
                     BrowseFocusHoldEntry(false)
                     ReportSidebarContentReady(true)
                     LockedDetailPreview(

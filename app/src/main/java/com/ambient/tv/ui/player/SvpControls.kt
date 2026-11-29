@@ -24,6 +24,7 @@ import com.ambient.tv.ui.common.PlayerPanelEntry
 import com.ambient.tv.ui.player.backend.SvpInactiveReason
 import com.ambient.tv.ui.player.backend.SvpState
 import com.ambient.tv.ui.player.backend.svpRates
+import com.ambient.tv.ui.player.backend.svpTransportLabel
 
 /** Preset name for notifications and overviews. Stored "auto" was the light preset. */
 internal fun svpModeLabelRes(mode: String): Int = when (mode) {
@@ -97,7 +98,8 @@ internal fun svpSummary(mode: String, options: SvpOptions, state: SvpState?, una
     val reason = unavailable ?: state?.reason
     if (reason != null) return svpReasonText(reason, options)
     val label = svpModeLabel(mode, options.isCustom)
-    return listOfNotNull(label, svpRates(state?.sourceFps, state?.targetFps)).joinToString(" · ")
+    val backend = when (state?.backend) { 1 -> "CPU"; 2 -> "Vulkan"; else -> null }
+    return listOfNotNull(label, svpRates(state?.sourceFps, state?.targetFps), backend, svpTransportLabel(state?.transport)).joinToString(" · ")
 }
 
 /** Live state, refreshed once per second while shown. */
@@ -157,14 +159,16 @@ internal fun SvpMainPage(
         change(nextMode, nextOptions)
         if (choice == "custom") onOpenAdvanced()
     }
+    // Transport is configurable before enabling SVP, including in the shared
+    // handheld player panel. Selecting it must not implicitly start SVP.
+    ImageChoice(R.string.svp_transport, if (o.hardwareResident) "resident" else "standard", listOf(
+        "standard" to stringResource(R.string.svp_transport_standard),
+        "resident" to stringResource(R.string.svp_transport_resident),
+    )) { change(mode, o.copy(hardwareResident = it == "resident")) }
+    if (o.hardwareResident) ImageHint(stringResource(R.string.svp_transport_hint))
     if (mode != "off") {
         if (mode == "adaptive") ImageHint(stringResource(R.string.svp_adaptive_hint))
-        ImageChoice(R.string.svp_transport, if (o.hardwareResident) "resident" else "standard", listOf(
-            "standard" to stringResource(R.string.svp_transport_standard),
-            "resident" to stringResource(R.string.svp_transport_resident),
-        )) { change(mode, o.copy(hardwareResident = it == "resident")) }
         if (o.hardwareResident) {
-            ImageHint(stringResource(R.string.svp_transport_hint))
             ImageChoice(R.string.svp_hdr_two_pass, if (o.hdrTwoPass) "on" else "off", listOf(
                 "off" to stringResource(R.string.player_off),
                 "on" to stringResource(R.string.svp_hdr_two_pass_on),

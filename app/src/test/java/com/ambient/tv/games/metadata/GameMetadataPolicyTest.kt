@@ -61,9 +61,59 @@ class GameMetadataPolicyTest {
         assertEquals(guessed.canonicalTitle, corrected.canonicalTitle)
     }
 
+    @Test fun numberedDsNamesAreCleanForAutomaticLookupEvenAfterLeadingReleaseTags() {
+        val rom = game().copy(systemId = "nds", filename = "[Release] 0123 - Mario Kart DS (Europe) [!].nds",
+            title = "Mario Kart DS", verifiedTitle = null, customTitle = null,
+            metadataTitle = "0123 - Mario Kart DS (Europe)")
+        val old = GameMetadata(provider = GameMetadataProviderIds.LIBRETRO,
+            canonicalTitle = "0123 - Mario Kart DS (Europe)", providerGameId = "Nintendo - Nintendo DS|0123 - Mario Kart DS (Europe)")
+        val query = gameMetadataQuery(rom, old, "de", "eu", "0123ABCD", provider = GameMetadataProviderIds.LIBRETRO)
+        assertEquals("Mario Kart DS", query.title)
+        assertNull(query.providerGameId)
+        assertNull(query.canonicalTitle)
+        assertEquals("0123ABCD", query.crc32)
+        assertEquals("Mario Kart DS", gameMetadataLookupTitle("nds", "[Release] 0123 - Mario Kart DS (Europe)", true))
+        assertEquals("1942 - Joint Strike", gameMetadataLookupTitle("psp", "1942 - Joint Strike (USA)", true))
+        assertEquals(old.providerGameId, gameMetadataQuery(rom, old.copy(matchLocked = true), "de", "eu", null,
+            provider = GameMetadataProviderIds.LIBRETRO).providerGameId)
+    }
+
+    @Test fun descriptiveFilenameIsPreferredAndOpaqueNamesStillNeedProbing() {
+        assertEquals("Mario Kart DS", gameFilenameLookupTitle("nds", "0123 - Mario Kart DS (Europe).nds"))
+        assertTrue(hasDescriptiveGameFilename("nds", "0123 - Mario Kart DS (Europe).nds"))
+        assertTrue(hasDescriptiveGameFilename("psp", "1942 - Joint Strike.iso"))
+        for (name in listOf("0123.nds", "ABCD1234.nds", "game_001.nds", "unknown.nds", "DEADBEEF.nds")) {
+            assertFalse(name, hasDescriptiveGameFilename("nds", name))
+        }
+        val rom = game().copy(customTitle = null, verifiedTitle = null, metadataTitle = null)
+        assertEquals("Original", gameMetadataQuery(rom, null, "en", "eu", null).title)
+        assertEquals("SHORT ROM LABEL", gameMetadataQuery(rom, null, "en", "eu", null, preferInternal = true).title)
+    }
+
+    @Test fun nameOnlyLookupRequiresOneCompleteMatchingTitle() {
+        val query = GameMetadataQuery("nds", "Mario Kart DS", "Mario Kart DS (Europe).nds")
+        val exact = GameMetadataCandidate(GameMetadata(title = "Mario Kart DS", providerGameId = "1"))
+        val different = GameMetadataCandidate(GameMetadata(title = "Mario Kart DS 2", providerGameId = "2"))
+        val american = GameMetadataCandidate(GameMetadata(title = "Mario Kart DS (USA)", providerGameId = "3"))
+        assertEquals(exact, uniqueGameNameCandidate(query, listOf(exact, different, american)))
+        assertNull(uniqueGameNameCandidate(query, listOf(different, american)))
+        assertNull(uniqueGameNameCandidate(query, listOf(exact, exact.copy(metadata = exact.metadata.copy(providerGameId = "4")))))
+    }
+
+    @Test fun filenameLookupPreservesMeaningfulParentheticalTitlesAndRejectsStaleCachedMatches() {
+        val rom = game().copy(customTitle = null, verifiedTitle = null, metadataTitle = null,
+            filename = "Game (The Lost Levels) (Europe).sfc")
+        val query = gameMetadataQuery(rom, null, "en", "eu", null)
+        assertEquals("Game (The Lost Levels)", query.title)
+        assertFalse(gameMetadataMatchesQueryIdentity(GameMetadata(title = "Game (Other Levels)"), query))
+        assertTrue(gameMetadataMatchesQueryIdentity(GameMetadata(title = "Game (The Lost Levels) (Europe)"), query))
+        assertNull(uniqueGameNameCandidate(query, listOf(GameMetadataCandidate(
+            GameMetadata(title = "Game (Other Levels)", providerGameId = "42")))))
+    }
+
     @Test fun manualRenameNeverBecomesAutomaticSearchOrCoverIdentity() {
         val query = gameMetadataQuery(game(), null, "de", "eu", "0123ABCD")
-        assertEquals("Original (Europe)", query.title)
+        assertEquals("Original", query.title)
         assertEquals("Original (Europe)", query.canonicalTitle)
         assertEquals("0123ABCD", query.crc32)
         assertFalse(query.title.contains("nickname"))
