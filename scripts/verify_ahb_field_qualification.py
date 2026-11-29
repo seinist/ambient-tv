@@ -92,5 +92,11 @@ if __name__ == "__main__":
     # Never leave a stale pass if a rerun fails.
     candidate.unlink(missing_ok=True)
     report=verify(args.results,args.codec,args.mode)
-    candidate.write_text(json.dumps(report,indent=2)+"\n")
+    # Publish only a complete JSON document; an interrupted write is not evidence.
+    pending=candidate.with_suffix(".json.tmp")
+    try:
+        pending.write_text(json.dumps(report,indent=2)+"\n")
+        pending.replace(candidate)
+    finally:
+        pending.unlink(missing_ok=True)
     print(candidate)

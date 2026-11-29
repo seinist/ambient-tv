@@ -495,8 +495,11 @@ static int svp_mc_weave(struct svp_mc_state *s,AVFrame *f,AVRational tb)
 {
     const AVDictionaryEntry *phase=av_dict_get(f->metadata,"ambient.weave.phase",NULL,0);
     const AVDictionaryEntry *pair=av_dict_get(f->metadata,"ambient.weave.pair",NULL,0);
-    if(!phase && !pair)return s->weave_pending?-1:1;
-    if(!s->certified_fields || !phase || !pair || !f->hw_frames_ctx)return -1;
+    if(!phase && !pair){
+        if(s->weave_pending || s->half_field_audit)goto fail;
+        return 1;
+    }
+    if(!s->certified_fields || !phase || !pair || !f->hw_frames_ctx)goto fail;
     bool first=!strcmp(phase->value,"1"),second=!strcmp(phase->value,"2");
     char *end=NULL;errno=0;int64_t pts=strtoll(pair->value,&end,10);
     bool top=!!(f->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST);
@@ -619,6 +622,19 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         (dovi && !s->require_dovi && !(s->enhancement && s->split_track)) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
         (hdrplus && !s->require_hdr10plus)) return -1;
+    // Reject malformed separate-field output before consuming the AImage.
+    // In audit mode every field must have a decoder-authored phase and pair
+    // and be exactly half the independently established full height.
+    if(s->certified_fields){
+        const AVDictionaryEntry *phase=av_dict_get(src->metadata,"ambient.weave.phase",NULL,0);
+        const AVDictionaryEntry *pair=av_dict_get(src->metadata,"ambient.weave.pair",NULL,0);
+        if((!phase != !pair) || (s->weave_pending && !phase) ||
+           (s->half_field_audit && (!phase || !s->field_reference ||
+             src->width!=s->field_reference->width || src->height!=s->field_reference->height/2))){
+            svp_mc_weave_reset(s);
+            return -1;
+        }
+    }
     // MediaCodec submits presentation time in integer microseconds.
     // The dynamic-HDR and independent EL paths require that timestamp to
     // round-trip without loss, and the AImage timestamp to match exactly.

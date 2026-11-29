@@ -8,6 +8,20 @@ results="${3:?Missing results directory}"
 package=com.ambient.tv.renderaudit
 runner="$package.test/com.ambient.tv.ui.player.PlaybackAuditInstrumentation"
 mkdir -p "$results"
+# Invalidate earlier evidence before touching the device: even a disconnected
+# ADB session or missing audit APK must not leave a stale pass candidate.
+if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
+    codec="${AHB_QUAL_CODEC:?Set AHB_QUAL_CODEC to mpeg2video, h264 or hevc}"
+    case "$codec" in mpeg2video|h264|hevc) ;; *) echo "Unsupported qualification codec" >&2; exit 2;; esac
+    rm -f "$results/$codec.qualification-candidate.json" "$results/$codec.separate.qualification-candidate.json"
+    # Old logs cannot be combined with a failed or incomplete new run.
+    for parity in T B; do
+        rm -f "$results/$codec-$parity.reference.txt" "$results/$codec-$parity.fixture.sha256"
+        for rate in 25 50; do
+            rm -f "$results/$codec-$parity-$rate.txt" "$results/$codec-$parity-$rate.native.txt" "$results/$codec-$parity-$rate.meminfo.txt"
+        done
+    done
+fi
 adb_() { adb -s "$serial" "$@"; }
 adb_ get-state | grep -qx device
 adb_ shell pm path "$package" | grep -q '^package:'
@@ -81,10 +95,9 @@ if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
     root="$(cd "$(dirname "$0")/.." && pwd)"
     codec="${AHB_QUAL_CODEC:?Set AHB_QUAL_CODEC to mpeg2video, h264 or hevc}"
     case "$codec" in mpeg2video|h264|hevc) ;; *) echo "Unsupported qualification codec" >&2; exit 2;; esac
-    # A failed rerun cannot leave a previous pass available for review.
+    # Previous candidates and evidence were invalidated before ADB access.
     mode="${AHB_QUAL_MODE:-woven}"
     case "$mode" in woven) cache=ahb-field-reference.txt; evidence="Ambient AHB woven field verified";; separate) cache=ahb-field-half-reference.txt; evidence="Ambient AHB separate field weave verified";; *) exit 2;; esac
-    rm -f "$results/$codec.qualification-candidate.json" "$results/$codec.separate.qualification-candidate.json"
     cleanup_fields() {
         adb_ shell am force-stop "$package" >/dev/null 2>&1 || true
         adb_ shell run-as "$package" rm -f cache/ahb-field-reference.txt cache/ahb-field-half-reference.txt >/dev/null 2>&1 || true
