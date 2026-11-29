@@ -34,7 +34,7 @@ internal fun Media3VideoTrackGuard(player: ExoPlayer, expectVideo: Boolean = fal
         val check = object : Runnable {
             override fun run() {
                 val handle = BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle
-                if (!reported && handle?.player === player &&
+                if (!reported && handle != null && handle.player === player &&
                     ((expectedVideo && handle.expectedVideoFailed) || (player.playbackState == Player.STATE_READY &&
                         player.videoFormat == null && media3HasUnsupportedVideo(player.currentTracks,
                             C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes, expectedVideo)))) {
