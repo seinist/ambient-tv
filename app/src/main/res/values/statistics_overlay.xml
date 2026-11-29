@@ -35,4 +35,5 @@
     <string name="statistics_core_max">CPU maximum clock</string>
     <string name="statistics_pacing_card">Frame pacing</string>
     <string name="statistics_cores_card">CPU cores</string>
+    <string name="statistics_last_sample">Last reading · paused</string>
 </resources>

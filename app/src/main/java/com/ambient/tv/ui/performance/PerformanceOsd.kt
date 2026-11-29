@@ -280,9 +280,11 @@ internal fun BoxScope.PerformanceOsd(
     val threadVisible = prefs.statisticsCardEnabled("threads", hardwareVisible && selection.level == 3) && threadSelection.hasMetrics
     if ((!hardwareVisible && !coreVisible && !threadVisible) || !LocalPerformanceOsdAllowed.current || !draw) return
     if (!coreVisible && !threadVisible && !selection.hasMetrics && !prefs.performanceGraphCpu && externalContent == null) return
-    val panel = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current?.panel
+    val navigation = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
+        ?: com.ambient.tv.ui.player.LocalPlayerChromeState.current?.panels
+    val panel = navigation?.panel
     if (panel == com.ambient.tv.ui.common.UnifiedPlayerPanel.DETAILS) return
-    val drawerOpen = LocalPerformanceDrawerOpen.current ||
+    val drawerOpen = LocalPerformanceDrawerOpen.current || navigation?.externalPage != null ||
         (panel != null && panel != com.ambient.tv.ui.common.UnifiedPlayerPanel.NONE)
     val configuration = LocalConfiguration.current
     val windowDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
@@ -293,7 +295,7 @@ internal fun BoxScope.PerformanceOsd(
     ).toInt() else 0
     val availableWidth = performanceOverlayAvailableWidth(windowDp, panelWidth)
     // Portrait drawers can fill the window. Never collect data for an entirely covered overlay.
-    if (drawerOpen && availableWidth < 180) return
+    if (drawerOpen && availableWidth < 96) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return

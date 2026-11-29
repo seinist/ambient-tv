@@ -43,6 +43,35 @@ class StatisticsOverlayLayoutTest {
         assertEquals(16, placeStatisticsCards(area, 6, mapOf(hardware to request(1)), false)[hardware]?.x)
     }
 
+    @Test fun rightDrawerMovesAllRightAnchorsToLeftAndClosingRestoresThem() {
+        val window = IntSize(1000, 600)
+        val closed = statisticsSafeArea(window, 16, 0, false)
+        val opened = statisticsSafeArea(window, 16, 380, false)
+        val cards = mapOf(
+            StatisticsCardKind.FPS to request(0, h=90),
+            StatisticsCardKind.HARDWARE to request(1, h=90),
+            StatisticsCardKind.CORES to request(3, h=90),
+            StatisticsCardKind.THREADS to request(5, h=90),
+        )
+        val before = placeStatisticsCards(closed, 6, cards)
+        assertEquals(784, before.getValue(StatisticsCardKind.HARDWARE).x)
+        val pages = placeStatisticsCardPages(opened, 6, cards, rightEdgeAllowed = false)
+        assertEquals(cards.keys, pages.flatMap { it.keys }.toSet())
+        for (page in pages) for ((kind, offset) in page) {
+            assertEquals(16, offset.x)
+            assertTrue(offset.x + cards.getValue(kind).size.width <= opened.right)
+        }
+        assertEquals(before, placeStatisticsCards(closed, 6, cards))
+        assertEquals(1, cards.getValue(StatisticsCardKind.HARDWARE).anchor)
+        assertEquals(3, cards.getValue(StatisticsCardKind.CORES).anchor)
+        assertEquals(5, cards.getValue(StatisticsCardKind.THREADS).anchor)
+    }
+
+    @Test fun drawerThatConsumesWindowNeverPlacesCardsBehindIt() {
+        val area = statisticsSafeArea(IntSize(320,600), 8, 320, false)
+        assertTrue(placeStatisticsCardPages(area, 6, mapOf(StatisticsCardKind.HARDWARE to request()), false).isEmpty())
+    }
+
     @Test fun overflowPagesCoverEveryFittingCardWithoutOverlap() {
         val cards = StatisticsCardKind.entries.associateWith { request(w=200, h=300) }
         val pages = placeStatisticsCardPages(area, 6, cards)

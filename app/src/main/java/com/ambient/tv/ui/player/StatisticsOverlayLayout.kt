@@ -43,6 +43,12 @@ internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, 
 
 internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize)
 
+internal fun statisticsSafeArea(window: IntSize, margin: Int, drawerWidth: Int, avoidBottom: Boolean): IntRect {
+    val right = (window.width - drawerWidth.coerceAtLeast(0) - margin).coerceAtLeast(margin)
+    val bottom = (window.height - margin - if (avoidBottom) window.height / 3 else 0).coerceAtLeast(margin)
+    return IntRect(margin, margin, right, bottom)
+}
+
 /** Only actual, measured cards enter this plan. No setting or auto-mode flag reserves space. */
 internal fun placeStatisticsCards(
     area: IntRect,
@@ -149,9 +155,10 @@ internal fun rememberStatisticsCardPlacement(
     val fallback = remember { StatisticsOverlayLayout() }
     val session = performanceOsdSession()
     val layout = chrome?.statisticsLayout ?: session?.statisticsLayout ?: fallback
-    val panel = LocalPlayerPanelNavigation.current?.panel ?: chrome?.panels?.panel
+    val navigation = LocalPlayerPanelNavigation.current ?: chrome?.panels
     val drawer = drawerOpenOverride || LocalPerformanceDrawerOpen.current ||
-        (panel != null && panel != UnifiedPlayerPanel.NONE)
+        navigation?.externalPage != null ||
+        (navigation?.panel?.let { it != UnifiedPlayerPanel.NONE } == true)
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val configuration = LocalConfiguration.current
@@ -162,9 +169,9 @@ internal fun rememberStatisticsCardPlacement(
         referenceRightPanelWidthDp(widthDp, LocalHandheldUi.current,
             configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE).dp.roundToPx()
     } else 0
-    val right = (window.width - drawerWidth - margin).coerceAtLeast(margin)
-    val bottom = (window.height - margin - if (avoidBottom) window.height / 3 else 0).coerceAtLeast(margin)
-    val area = IntRect(margin, margin, right, bottom)
+    val area = statisticsSafeArea(window, margin, drawerWidth, avoidBottom)
+    // A right-hand drawer never becomes the new right anchor. All cards use the left
+    // edge while it is open, but their saved anchor is not modified.
     val maxWidthPx = if (!drawer && widthDp >= 680) (area.width - gap) / 2 else area.width
     val maxWidth = with(density) { maxWidthPx.coerceAtLeast(1).toDp() }
     val reserved = if (externalTopLeftOccupied) listOf(IntRect(0, 0, window.width / 2, window.height / 2)) else emptyList()

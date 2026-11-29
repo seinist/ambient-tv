@@ -1759,7 +1759,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             )
             GameCorePerformanceOverlay(
                 running = running && !activeRewinding && !fastForward && coreReady,
-                sessionKey = retroView, avoidBottom = avoidTouchArea,
+                sessionKey = retroView, avoidBottom = avoidTouchArea, drawerOpen = panel != null,
             )
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()
