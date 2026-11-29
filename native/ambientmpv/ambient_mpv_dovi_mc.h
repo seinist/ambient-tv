@@ -75,6 +75,7 @@ static inline int ambient_mc_hdr10plus_init(struct ambient_mc_dovi *b,AVCodecCon
 }
 static inline int ambient_mc_hdr10plus_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
+    if(!b->active || !b->hdrplus || b->failed)return AVERROR_INVALIDDATA;
     AVBufferRef *metadata=NULL;
     int rc=ambient_mc_hdr10plus_edit(pkt,&metadata);
     if(rc<=0)return rc;
@@ -96,28 +97,42 @@ static inline int ambient_mc_hdr10plus_packet(struct ambient_mc_dovi *b,AVCodecC
 #if CONFIG_HEVC_DECODER
 /* Require exactly one recognized RPU on each base-layer picture and reject
  * unknown type-62/63 units as well. The BSF supplies Annex B, not hvcC. */
-static inline bool ambient_mc_dovi_au(const AVPacket *pkt,struct ambient_rpu_au *au)
+static inline int ambient_mc_dovi_au(const AVPacket *pkt,struct ambient_rpu_au *au)
 {
-    if (!pkt || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT ||
-        ambient_rpu_find(pkt->data,pkt->size,0,au)!=AMBIENT_RPU_FOUND ||
-        !au->has_vcl || au->has_nonbase_layer) return false;
+    if (!pkt || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT)
+        return AVERROR_INVALIDDATA;
+    enum ambient_rpu_status status=ambient_rpu_find(pkt->data,pkt->size,0,au);
+    if(status==AMBIENT_RPU_INVALID || au->has_nonbase_layer)
+        return AVERROR_INVALIDDATA;
+    unsigned pictures=0,nals=0;
     for (size_t cursor=0;cursor<(size_t)pkt->size;) {
         size_t data,end,prefix;
         size_t start=ambient_rpu_start_code(pkt->data,pkt->size,cursor,&prefix);
-        if (!prefix || !ambient_fel_nal_bounds(pkt->data,pkt->size,cursor,0,&data,&end)) return false;
+        if (++nals>4096 || !prefix || !ambient_fel_nal_bounds(pkt->data,pkt->size,cursor,0,&data,&end))
+            return AVERROR_INVALIDDATA;
         unsigned type=(pkt->data[data]>>1)&63;
-        if (type>=62 && (type!=62 || start!=au->nal_start || end!=au->nal_end)) return false;
+        if (type>=62 && (type!=62 || status!=AMBIENT_RPU_FOUND ||
+                         start!=au->nal_start || end!=au->nal_end))
+            return AVERROR_INVALIDDATA;
+        if(type<=31){
+            if(end-data<3)return AVERROR_INVALIDDATA;
+            if(pkt->data[data+2]&0x80){if(++pictures!=1)return AVERROR_INVALIDDATA;}
+            else if(!pictures)return AVERROR_INVALIDDATA;
+        }
         cursor=end;
     }
-    return true;
+    if(!au->has_vcl && status==AMBIENT_RPU_NONE)return 0;
+    return pictures==1 && status==AMBIENT_RPU_FOUND?1:AVERROR_INVALIDDATA;
 }
 #endif
 static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
 #if CONFIG_HEVC_DECODER
-    struct ambient_rpu_au au;
-    if (!b->active || !ambient_mc_dovi_au(pkt,&au) ||
-        pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 || !avctx->pkt_timebase.num ||
+    struct ambient_rpu_au au={0};
+    if (!b->active || b->hdrplus || b->failed)return AVERROR_INVALIDDATA;
+    int picture=ambient_mc_dovi_au(pkt,&au);
+    if(picture<=0)return picture;
+    if (pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 || !avctx->pkt_timebase.num ||
         !avctx->pkt_timebase.den) return AVERROR_INVALIDDATA;
     // MediaCodec's timestamp is in microseconds. Require a lossless roundtrip.
     int64_t pts=av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q);
