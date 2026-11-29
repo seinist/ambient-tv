@@ -17,3 +17,12 @@ The Android build and tests have not been executed locally. CI for the final rev
 - Very tall single cards and hardware media/graph content can still exceed available height; row pagination is not yet universal. Title-only cards can still occur for unsupported selected hardware/game metrics.
 - Verify exact menu placement in all dedicated systems and preference migration with real existing configurations.
 - No merge until outstanding scope and integration/CI review are resolved.
+
+
+## Follow-up implementation
+- Joined mode fixes the width of edge groups and removes inter-card gaps. Manual anchors, side preferences and priority remain independent. It does not create one single composable for a group; renderer and popup windows remain separate.
+- Graph configuration now has Off, Single, Multiple, Automatic and On issues, persistent metric choices, window, height, smoothing and scaling for the graph-capable cards. A single hardware sampling loop populates the selected histories. Frame drops and actual cadence deficit have separate histories, with missing target data represented as gaps. Small graph viewports fall back to the latest numerical value rather than drawing a clipped chart.
+- Shared measured content pagination keeps titles visible, packs rows and entire graph children by measured height and shows page count. Very short or fully covered viewports still cannot guarantee readable statistics; TV/phone testing remains essential.
+- Dedicated Moonlight card uses the existing stream metric subscription, with stable per-metric filtering and graph issue policy on PR #494 (commit 695c0bcdac9b8a0180ffaf552f800c8f18e83e54). The contract file is identical in both branches. The host can show the stream card without polling hardware. Moonlight needs both PRs for the full behavior.
+- Added deterministic tests for joined placement, measured pagination, graph selection and backup persistence. No Android execution has been verified for the final branch.
+- Device verification and successful CI remain release gates. Profiles remain three numbered persistent slots; FPS/Nerds/transport/threads do not gain additional independent graph telemetry, and manual session visibility is not fully captured by profiles.

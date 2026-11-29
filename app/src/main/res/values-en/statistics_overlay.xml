@@ -49,9 +49,6 @@
     <string name="statistics_profile_load">Load profile</string>
     <string name="statistics_profile_action">Profile action</string>
     <string name="statistics_moonlight">Moonlight streaming</string>
-    <string name="statistics_stream_basic">Streaming FPS</string>
-    <string name="statistics_stream_network">Network and queues</string>
-    <string name="statistics_stream_decoder">Decoder and timing</string>
     <string name="statistics_card_display">Statistics display</string>
     <string name="statistics_cards_separate">Separate cards</string>
     <string name="statistics_cards_combined">Combined edge groups</string>
