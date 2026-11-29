@@ -19,6 +19,10 @@ internal fun gameMetadataQuery(
 ): GameMetadataQuery {
     val explicit = searchText?.trim()?.takeIf(String::isNotEmpty)
     val matched = existing?.takeIf { provider == null || it.provider == provider }
+        // Old automatic Libretro guesses can contain scene numbering in both title and image ID.
+        // Never discard an explicit match or an actual remote provider ID.
+        ?.takeUnless { it.provider == GameMetadataProviderIds.LIBRETRO && !it.matchLocked &&
+            stripGameReleaseNumber(game.systemId, it.canonicalTitle) != it.canonicalTitle }
     // Newly loaded DAT names are the identity used by Libretro thumbnails. An earlier
     // guessed title or another provider's display name must not hide that correction.
     val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
@@ -26,10 +30,11 @@ internal fun gameMetadataQuery(
         ?: matched?.canonicalTitle?.takeIf(String::isNotBlank)
         ?: verified
         ?: game.metadataTitle?.takeIf(String::isNotBlank)
+            ?.takeUnless { stripGameReleaseNumber(game.systemId, it) != it }
     val filename = gameCatalogFilename(game.systemId, game.filename)
     return GameMetadataQuery(
         systemId = game.systemId,
-        title = explicit ?: canonical ?: filename,
+        title = explicit ?: gameMetadataLookupTitle(game.systemId, canonical ?: filename, canonical != null),
         filename = game.filename,
         size = game.size,
         crc32 = if (explicit == null) crc32 else null,
@@ -42,11 +47,24 @@ internal fun gameMetadataQuery(
     )
 }
 
+/** DS scene numbering is not part of a game title, even after leading release tags. */
+private fun stripGameReleaseNumber(systemId: String, value: String): String {
+    if (systemId != "nds") return value
+    return value.replace(Regex("""^((?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)*)\d{4,5}\s*[-_.]\s*(?=\S)"""), "$1")
+}
+
+/** Shared search suggestion; retain genuine subtitles in authoritative catalog names. */
+internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical: Boolean): String {
+    val numbered = stripGameReleaseNumber(systemId, value.trim())
+    val leading = Regex("""^(?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)+""")
+    val clean = numbered.replace(leading, "").trim().ifBlank { numbered }
+    return if (canonical) gameMetadataCatalogBase(clean) else gameMetadataSearchName(clean)
+}
+
 /** Remove known DS release numbering, not genuine numeric names on other platforms. */
 internal fun gameCatalogFilename(systemId: String, filename: String): String {
     val stem = filename.substringAfterLast('/').substringBeforeLast('.')
-    return (if (systemId == "nds") stem.replace(Regex("""^\d{4,5}\s*[-_.]\s*"""), "") else stem)
-        .replace('_', ' ').trim()
+    return stripGameReleaseNumber(systemId, stem).replace('_', ' ').trim()
 }
 
 /** Search-only fallback: strip edge release annotations without altering the ROM, DAT name
@@ -122,7 +140,8 @@ internal fun catalogDisplayMetadata(game: LibraryGame, previous: GameMetadata?, 
     if (previous != null && previous.title.isNotBlank()) {
         // Do not replace a real provider or curated sidecar title. Repair only an earlier
         // automatic Libretro guess that used the ROM header or raw filename as its label.
-        val guessed = listOfNotNull(game.internalTitle, gameCatalogFilename(game.systemId, game.filename))
+        val guessed = listOfNotNull(game.internalTitle, gameCatalogFilename(game.systemId, game.filename),
+            game.filename.substringAfterLast('/').substringBeforeLast('.'))
             .map(::gameDatSearchKey)
         if (previous.provider != GameMetadataProviderIds.LIBRETRO ||
             gameDatSearchKey(previous.title) !in guessed) return null
@@ -145,7 +164,7 @@ internal fun gameMetadataDigest(value: String): String = MessageDigest.getInstan
 
 /** Invalidate previous lookup misses after changing search normalization for all providers. */
 internal fun gameMetadataLookupFingerprint(provider: String, fingerprint: String): String =
-    gameMetadataDigest("rom-search:v5:$provider:$fingerprint")
+    gameMetadataDigest("rom-search:v6:$provider:$fingerprint")
 
 /** A cached success for a query is usable only while its saved identity still answers it. */
 internal fun gameMetadataMatchesQueryIdentity(metadata: GameMetadata, query: GameMetadataQuery): Boolean =

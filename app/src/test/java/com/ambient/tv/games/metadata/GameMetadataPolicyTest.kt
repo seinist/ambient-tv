@@ -60,9 +60,26 @@ class GameMetadataPolicyTest {
         assertEquals(guessed.canonicalTitle, corrected.canonicalTitle)
     }
 
+    @Test fun numberedDsNamesAreCleanForAutomaticLookupEvenAfterLeadingReleaseTags() {
+        val rom = game().copy(systemId = "nds", filename = "[Release] 0123 - Mario Kart DS (Europe) [!].nds",
+            title = "Mario Kart DS", verifiedTitle = null, customTitle = null,
+            metadataTitle = "0123 - Mario Kart DS (Europe)")
+        val old = GameMetadata(provider = GameMetadataProviderIds.LIBRETRO,
+            canonicalTitle = "0123 - Mario Kart DS (Europe)", providerGameId = "Nintendo - Nintendo DS|0123 - Mario Kart DS (Europe)")
+        val query = gameMetadataQuery(rom, old, "de", "eu", "0123ABCD", provider = GameMetadataProviderIds.LIBRETRO)
+        assertEquals("Mario Kart DS", query.title)
+        assertNull(query.providerGameId)
+        assertNull(query.canonicalTitle)
+        assertEquals("0123ABCD", query.crc32)
+        assertEquals("Mario Kart DS", gameMetadataLookupTitle("nds", "[Release] 0123 - Mario Kart DS (Europe)", true))
+        assertEquals("1942 - Joint Strike", gameMetadataLookupTitle("psp", "1942 - Joint Strike (USA)", true))
+        assertEquals(old.providerGameId, gameMetadataQuery(rom, old.copy(matchLocked = true), "de", "eu", null,
+            provider = GameMetadataProviderIds.LIBRETRO).providerGameId)
+    }
+
     @Test fun manualRenameNeverBecomesAutomaticSearchOrCoverIdentity() {
         val query = gameMetadataQuery(game(), null, "de", "eu", "0123ABCD")
-        assertEquals("Original (Europe)", query.title)
+        assertEquals("Original", query.title)
         assertEquals("Original (Europe)", query.canonicalTitle)
         assertEquals("0123ABCD", query.crc32)
         assertFalse(query.title.contains("nickname"))

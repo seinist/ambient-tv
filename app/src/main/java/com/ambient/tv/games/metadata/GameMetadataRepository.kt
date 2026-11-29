@@ -138,7 +138,7 @@ class GameMetadataRepository @Inject constructor(
             if (request.title.isBlank()) emptyList()
             else {
                 val candidates = if (provider == GameMetadataProviderIds.LIBRETRO) {
-                    val clean = gameMetadataSearchName(request.title)
+                    val clean = gameMetadataLookupTitle(current.systemId, request.title, canonical = false)
                     val titles = library.searchDatTitles(current.systemId, request.title).ifEmpty {
                         if (clean != request.title) library.searchDatTitles(current.systemId, clean) else emptyList()
                     }
