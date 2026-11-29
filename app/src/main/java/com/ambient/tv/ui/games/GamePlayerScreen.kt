@@ -496,7 +496,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val backgroundVideo by BackgroundPlaybackSession.snapshot.collectAsState()
     val videoOwnsDisplay = backgroundVideo.active || backgroundVideo.replacingSource
     /** The native Vulkan image format, not merely the user's requested graphics mode. */
-    var vulkanFrameStatus by remember { mutableStateOf(GameVulkanFrameStatus()) }
+    var vulkanFrameStatus by remember(session) { mutableStateOf(GameVulkanFrameStatus()) }
     /** Native VkImage pixel layout, NOT color transfer or HDR source provenance. */
     var vulkanCoreSourceFormat by remember { mutableStateOf(GameVulkanCoreSourceFormat()) }
     /** Actual libretro SET_PIXEL_FORMAT acceptance, independent of user settings. */
@@ -588,6 +588,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
     val owner = remember { GameLifecycleOwner() }
     val retroView = remember {
+        // Set the atomic transport preference before the new renderer can submit.
+        if (session.vulkan) LibretroDroid.setPreferDirectBridge(settings.directBridge)
         GLRetroView(context, GLRetroViewData(context).apply {
             coreFilePath = session.coreFile.absolutePath
             if (game.direct) {
@@ -1991,7 +1993,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             )
                             GamePanelChoice(stringResource(R.string.game_panel_picture), selected = false,
                                 icon = Icons.Filled.Wallpaper, onClick = { openSettingsPanel(GamePanel.PICTURE) })
-                            if (availableGameModes.size > 1 || gameDisplayProfile.active) GamePanelChoice(
+                            if (session.vulkan || availableGameModes.size > 1 || gameDisplayProfile.active) GamePanelChoice(
                                 stringResource(R.string.game_display_title), selected = false,
                                 icon = Icons.Filled.Tv, onClick = { openSettingsPanel(GamePanel.DISPLAY) })
                             if (availability.coreOptions) GamePanelChoice(stringResource(R.string.game_panel_core), selected = false,
@@ -2028,10 +2030,30 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             player = OsdPlayer.GAMES,
                             offered = availability.buttons(),
                         )
-                        open == GamePanel.DISPLAY -> GameDisplayPanel(
-                            core.id, game.saveKey, availableGameModes, handheld, displayFormat, actualGameMode,
-                            displaySwitching, displayFailed, netplay.busy,
-                        )
+                        open == GamePanel.DISPLAY -> {
+                            if (session.vulkan) {
+                                GamePanelHeading(stringResource(R.string.game_transport_title))
+                                listOf(true, false).forEach { direct ->
+                                    GamePanelChoice(
+                                        text = stringResource(if (direct) R.string.game_transport_auto else R.string.game_transport_compatible),
+                                        subtitle = stringResource(if (direct) R.string.game_transport_auto_hint else R.string.game_transport_compatible_hint),
+                                        selected = settings.directBridge == direct,
+                                        enabled = !netplay.busy && !exiting && !destroyed,
+                                        onClick = {
+                                            GameSettings.update { it.withDirectBridge(direct) }
+                                            LibretroDroid.setPreferDirectBridge(direct)
+                                        },
+                                    )
+                                }
+                                val copies = vulkanFrameStatus.bridgeCopies
+                                GamePanelInfo(if (copies == null) stringResource(R.string.game_transport_pending)
+                                    else stringResource(R.string.game_transport_copies, copies))
+                            }
+                            GameDisplayPanel(
+                                core.id, game.saveKey, availableGameModes, handheld, displayFormat, actualGameMode,
+                                displaySwitching, displayFailed, netplay.busy,
+                            )
+                        }
                         open == GamePanel.PICTURE -> {
                             if (session.vulkan && (nativeSdrDiagnostic || nativeSdrFullscreenRequested) && !nativePictureSupported) {
                                 GamePanelText(stringResource(R.string.game_picture_native_limit))
@@ -2451,6 +2473,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (session.vulkan) {
                                 GamePanelInfo(stringResource(R.string.game_info_vulkan_surface_pairs, vulkanSurfaceFormats.candidateTypesLabel()))
                                 GamePanelInfo(stringResource(R.string.game_info_vulkan_core_source_format, vulkanCoreSourceFormat.label))
+                                val bridgeCopies = vulkanFrameStatus.bridgeCopies
+                                GamePanelInfo(if (bridgeCopies == null) stringResource(R.string.game_transport_pending)
+                                    else stringResource(R.string.game_transport_copies, bridgeCopies))
                                 GamePanelInfo(stringResource(when {
                                     coreHdrHandshake.hdr10Accepted -> R.string.game_info_hdr_core_accepts_pq
                                     coreHdrHandshake.hdr10Requested -> R.string.game_info_hdr_core_rejects_pq
