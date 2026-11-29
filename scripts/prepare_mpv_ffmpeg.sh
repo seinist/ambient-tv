@@ -43,6 +43,9 @@ fi
 apply_series "$BUILD/deps/ffmpeg" ffmpeg
 if grep -q 'AMBIENT_WOVEN_PARSER_FLAG' "$BUILD/deps/ffmpeg/libavcodec/h264_parser.c"; then
     git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/h264_parser.c libavcodec/hevc/parser.c libavcodec/hevc/sei.c libavcodec/hevc/sei.h
+    if grep -q 'h264_parser cbs_h264"' "$BUILD/deps/ffmpeg/configure"; then
+        git -C "$BUILD/deps/ffmpeg" checkout HEAD -- configure
+    fi
 fi
 python3 "$ROOT/scripts/prepare_mpv_dovi_mediacodec.py" "$BUILD/deps/ffmpeg"
 apply_series "$BUILD/deps/mpv" mpv

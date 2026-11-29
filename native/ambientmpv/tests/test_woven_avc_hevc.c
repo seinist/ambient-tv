@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include "libavcodec/avcodec.h"
 #include "libavutil/mem.h"
-#include "../ambient_mc_woven_contract.h"
+#include "ambient_mc_woven_cbs.h"
 
 int main(int argc,char **argv)
 {
@@ -21,6 +21,11 @@ int main(int argc,char **argv)
     assert(ambient_woven_annexb_picture(buf,n,hevc));
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
     ctx->codec_id=codec;ctx->pkt_timebase=(AVRational){1,1000};
+    CodedBitstreamContext *cbs=NULL;assert(!ff_cbs_init(&cbs,codec,ctx));
+    AVPacket pkt={.data=buf,.size=n};
+    struct ambient_woven_identity id={0};
+    assert(ambient_woven_cbs_picture(cbs,&pkt,hevc,&id) && !id.field);
+    ff_cbs_close(&cbs);
     AVCodecParserContext *parser=av_parser_init(codec);assert(parser);
     parser->flags|=PARSER_FLAG_COMPLETE_FRAMES|AMBIENT_WOVEN_PARSER_FLAG;
     parser->field_order=AV_FIELD_UNKNOWN;parser->picture_structure=AV_PICTURE_STRUCTURE_UNKNOWN;

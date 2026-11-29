@@ -91,10 +91,9 @@ static inline bool ambient_woven_mpeg2_picture(const uint8_t *data,size_t size,b
     if(pictures!=1 || coding!=1 || !slices)return false;
     *top_first=parity;return true;
 }
-/* Post-BSF Annex B. Restrict initial AVC/HEVC support to a single complete
- * slice beginning a picture, rejecting aggregated pictures, dependent slices,
- * extension layers and trailing parameter/timing NALs. The pinned codec parser
- * must independently prove picture structure, timing, pixel format and size. */
+/* Post-BSF Annex B: exactly one first slice and one or more continuations.
+ * The CBS validator must additionally verify the identity of every slice.
+ * Reject extension layers and trailing parameter/timing NALs here. */
 #define AMBIENT_WOVEN_PARSER_FLAG 0x100000
 static inline bool ambient_woven_annexb_picture(const uint8_t *data,size_t size,bool hevc)
 {
@@ -102,7 +101,7 @@ static inline bool ambient_woven_annexb_picture(const uint8_t *data,size_t size,
     size_t i=0;
     while(i<size && !data[i])i++;
     if(i<2 || i>=size || data[i]!=1)return false;
-    unsigned pictures=0;
+    unsigned pictures=0,slices=0;
     while(i<size){
         size_t start=i+1,end=start;
         while(end+2<size && (data[end] || data[end+1] || data[end+2]!=1))end++;
@@ -113,7 +112,10 @@ static inline bool ambient_woven_annexb_picture(const uint8_t *data,size_t size,
         unsigned type=hevc?(data[start]>>1)&63:data[start]&31;
         if(hevc && ((data[start]&1)||(data[start+1]&0xf8)||!(data[start+1]&7)))return false;
         if(hevc?type<=31:(type==1||type==5)){
-            if(++pictures!=1 || !(data[start+(hevc?2:1)]&0x80))return false;
+            bool first=(data[start+(hevc?2:1)]&0x80)!=0;
+            if(first){if(++pictures!=1)return false;}
+            else if(pictures!=1)return false;
+            if(++slices>4096)return false;
             if(hevc && !(type<=9 || (type>=16 && type<=21)))return false;
         }else if(hevc?(type<32||type>39||type==36||type==37):
                        !(type==6||type==7||type==8||type==9||type==12)){

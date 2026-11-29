@@ -217,7 +217,7 @@ jobs:
             (cd "$tmp/ffmpeg" && git apply --check "$patch" && git apply "$patch")
           done
           python3 scripts/prepare_mpv_dovi_mediacodec.py "$tmp/ffmpeg"
-          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h ambient_dovi_linear.h ambient_mc_woven_contract.h; do
+          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h ambient_dovi_linear.h ambient_mc_woven_contract.h ambient_mc_woven_cbs.h; do
             test -s "$tmp/ffmpeg/libavcodec/$name"
           done
           grep -q 'ambient_raw_dovi' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
@@ -242,7 +242,7 @@ jobs:
             cd "$tmp/ffmpeg"
             ./configure --disable-all --disable-autodetect --disable-x86asm --disable-programs --disable-doc \
               --disable-network --enable-avcodec --enable-avutil --enable-static --disable-shared \
-              --enable-decoder=hevc,av1 --enable-parser=h264,hevc --enable-bsf=dovi_rpu > "$tmp/configure.log" 2>&1 || { cat "$tmp/configure.log"; exit 1; }
+              --enable-decoder=hevc,av1 --enable-parser=h264,hevc --enable-bsf=dovi_rpu,h264_metadata,hevc_metadata > "$tmp/configure.log" 2>&1 || { cat "$tmp/configure.log"; exit 1; }
             make -j"$(nproc)" libavcodec/libavcodec.a libavutil/libavutil.a > "$tmp/build.log" 2>&1 || { tail -n 150 "$tmp/build.log"; exit 1; }
           )
           grep -q '^#define CONFIG_DOVI_RPUENC 1$' "$tmp/ffmpeg/config.h"
@@ -264,7 +264,7 @@ jobs:
           fetch_rpu profile5.bin b472e0b68bd588ddc2d3f573b4a604aee574d5bf 5
           fetch_rpu profile8.bin 49ad0280ae55c4792391cc1fa9e4adba029e622d 8
           fetch_rpu fel_orig.bin a7926febb39043d938ebc49dce0a4c043b5b32f0 7
-          cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -I "$tmp/ffmpeg" \
+          cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -I "$tmp/ffmpeg" -I "$tmp/ffmpeg/libavcodec" \
             native/ambientmpv/tests/test_woven_avc_hevc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
             "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_woven_avc_hevc"
           for parity in T B; do
@@ -272,6 +272,9 @@ jobs:
             ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
               -c:v libx264 -threads 1 -flags +ilme+ildct -x264-params "$order=1:pic-struct=1:slices=1" -f h264 "$tmp/$parity.h264"
             "$tmp/test_woven_avc_hevc" h264 "$tmp/$parity.h264" "$parity"
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
+              -c:v libx264 -threads 1 -flags +ilme+ildct -x264-params "$order=1:pic-struct=1:slices=2" -f h264 "$tmp/$parity-multi.h264"
+            "$tmp/test_woven_avc_hevc" h264 "$tmp/$parity-multi.h264" "$parity"
             ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
               -c:v libx265 -threads 1 -x265-params "pools=none:frame-threads=1:log-level=error:pic-struct=$pic:hrd=1:vbv-maxrate=1000:vbv-bufsize=1000" -f hevc "$tmp/$parity-progressive.hevc"
             "$tmp/test_woven_avc_hevc" hevc "$tmp/$parity-progressive.hevc" N

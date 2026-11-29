@@ -207,6 +207,15 @@ patch_field_source(lavc / "hevc/parser.c", [
             s->field_order = AV_FIELD_UNKNOWN;
     }'''),
 ])
+shutil.copyfile(root / "native/ambientmpv/ambient_mc_woven_cbs.h",
+                lavc / "ambient_mc_woven_cbs.h")
+configure = lavc.parent / "configure"
+patch_field_source(configure, [
+    ('h264_mediacodec_decoder_select="h264_mp4toannexb_bsf h264_parser"',
+     'h264_mediacodec_decoder_select="h264_mp4toannexb_bsf h264_parser cbs_h264"'),
+    ('hevc_mediacodec_decoder_select="hevc_mp4toannexb_bsf hevc_parser"',
+     'hevc_mediacodec_decoder_select="hevc_mp4toannexb_bsf hevc_parser cbs_h265"'),
+])
 p = lavc / "mediacodecdec.c"
 s = p.read_text()
 if "Ambient raw Dolby bridge" in s:
@@ -217,7 +226,7 @@ def replace(old, new):
         raise SystemExit("Dolby MediaCodec anchor mismatch: " + old[:100])
     s = s.replace(old, new, 1)
 replace('#include "mediacodecdec_common.h"',
-        '#include "mediacodecdec_common.h"\n#include "ambient_mpv_dovi_mc.h" // Ambient raw Dolby bridge\n#include "ambient_mc_woven_contract.h"')
+        '#include "mediacodecdec_common.h"\n#include "ambient_mpv_dovi_mc.h" // Ambient raw Dolby bridge\n#include "ambient_mc_woven_contract.h"\n#include "ambient_mc_woven_cbs.h"')
 replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
     int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el, ambient_raw_split;
     char *ambient_field_reference;
@@ -226,10 +235,11 @@ replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
     bool woven_certified;
     struct ambient_woven_queue woven;
     AVCodecParserContext *woven_parser;
+    CodedBitstreamContext *woven_cbs;
     AVCodecContext *woven_parse_ctx;
     struct ambient_mc_dovi dovi_bridge;""")
 replace("    ff_mediacodec_dec_close(avctx, s->ctx);",
-        "    av_parser_close(s->woven_parser);\n    avcodec_free_context(&s->woven_parse_ctx);\n    ambient_mc_dovi_close(&s->dovi_bridge);\n    ff_mediacodec_dec_close(avctx, s->ctx);")
+        "    av_parser_close(s->woven_parser);\n    ff_cbs_close(&s->woven_cbs);\n    avcodec_free_context(&s->woven_parse_ctx);\n    ambient_mc_dovi_close(&s->dovi_bridge);\n    ff_mediacodec_dec_close(avctx, s->ctx);")
 # MediaCodec exposes only an opaque hardware format. Preserve the actual
 # coded format and chroma position from the HEVC parameter sets, especially
 # for a virtual enhancement stream with no container pixel-format metadata.
@@ -288,6 +298,10 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
                 ret = AVERROR(ENOMEM);
                 goto done;
             }
+            if (ff_cbs_init(&s->woven_cbs,avctx->codec_id,avctx)<0) {
+                ret=AVERROR_INVALIDDATA;
+                goto done;
+            }
             s->woven_parse_ctx->codec_id = avctx->codec_id;
             s->woven_parse_ctx->pkt_timebase = avctx->pkt_timebase;
             s->woven_parser->flags |= PARSER_FLAG_COMPLETE_FRAMES | AMBIENT_WOVEN_PARSER_FLAG;
@@ -303,8 +317,10 @@ replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *fra
 {
     if (avctx->codec_id == AV_CODEC_ID_MPEG2VIDEO)
         return ambient_woven_mpeg2_picture(pkt->data,pkt->size,top);
+    struct ambient_woven_identity identity={0};
     if (!s->woven_parser || !s->woven_parse_ctx ||
-        !ambient_woven_annexb_picture(pkt->data,pkt->size,avctx->codec_id==AV_CODEC_ID_HEVC))
+        !ambient_woven_cbs_picture(s->woven_cbs,pkt,avctx->codec_id==AV_CODEC_ID_HEVC,&identity) ||
+        identity.field)
         return false;
     AVCodecParserContext *parser=s->woven_parser;
     parser->field_order=AV_FIELD_UNKNOWN;
@@ -396,7 +412,7 @@ replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
             }
         }""")
 replace("    ff_mediacodec_dec_flush(avctx, s->ctx);",
-        "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    memset(&s->woven,0,sizeof(s->woven));\n    if (s->woven_parser) {\n        av_parser_close(s->woven_parser);\n        s->woven_parser=av_parser_init(avctx->codec_id);\n        if (s->woven_parser) s->woven_parser->flags |= PARSER_FLAG_COMPLETE_FRAMES | AMBIENT_WOVEN_PARSER_FLAG;\n    }\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
+        "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    memset(&s->woven,0,sizeof(s->woven));\n    if (s->woven_cbs) ff_cbs_flush(s->woven_cbs);\n    if (s->woven_parser) {\n        av_parser_close(s->woven_parser);\n        s->woven_parser=av_parser_init(avctx->codec_id);\n        if (s->woven_parser) s->woven_parser->flags |= PARSER_FLAG_COMPLETE_FRAMES | AMBIENT_WOVEN_PARSER_FLAG;\n    }\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
 replace('static const AVOption ff_mediacodec_vdec_options[] = {',
         '''static const AVOption ff_mediacodec_vdec_options[] = {
     { "ambient_woven_fields", "Qualified native frame-coded woven surface contract",

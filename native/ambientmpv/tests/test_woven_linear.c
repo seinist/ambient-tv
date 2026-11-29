@@ -29,6 +29,10 @@ int main(int argc,char **argv)
     assert(ambient_woven_annexb_picture(avc,sizeof(avc),false));
     assert(ambient_woven_annexb_picture(hevc,sizeof(hevc),true));
     assert(!ambient_woven_annexb_picture(two,sizeof(two),false));
+    const uint8_t multi[]={0,0,1,0x65,0x80,0,0,1,0x65,0x40};
+    const uint8_t hevc_multi[]={0,0,1,0x26,1,0x80,0,0,1,0x26,1,0x40};
+    assert(ambient_woven_annexb_picture(multi,sizeof(multi),false));
+    assert(ambient_woven_annexb_picture(hevc_multi,sizeof(hevc_multi),true));
     assert(!ambient_woven_annexb_picture(incomplete,sizeof(incomplete),false));
     assert(!ambient_woven_annexb_picture(layer,sizeof(layer),true));
     assert(!ambient_woven_annexb_picture(late_sei,sizeof(late_sei),true));
