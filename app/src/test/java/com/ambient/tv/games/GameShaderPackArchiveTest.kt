@@ -37,6 +37,7 @@ class GameShaderPackArchiveTest {
         version: Int = 1,
         sourceFormat: String = "fragment",
         scale: Int = 1,
+        nativePasses: List<GameShaderNativePass> = emptyList(),
     ): ByteArray {
         val metadata = GameShaderPackManifest(
             version = version,
@@ -45,7 +46,7 @@ class GameShaderPackArchiveTest {
             presets = listOf(GameShaderPackPreset(
                 id = "pixel", title = "Pixel", category = "scaling",
                 sha256 = signedHash, license = "MIT", sourceUrl = "https://example.org/source",
-                sourceFormat = sourceFormat, scale = scale,
+                sourceFormat = sourceFormat, scale = scale, nativePasses = nativePasses,
             )),
         )
         val manifest = Json.encodeToString(metadata).toByteArray()
@@ -117,6 +118,43 @@ class GameShaderPackArchiveTest {
         assertThrows(IOException::class.java) { verify(archive(1, "retroarch-glsl", 2)) }
         assertThrows(IOException::class.java) { verify(archive(2, "retroarch-glsl", 10)) }
         assertThrows(IOException::class.java) { verify(archive(2, "slang", 1)) }
+    }
+
+    @Test fun signedNativeClosureMustBeCompleteAndBounded() {
+        val program = """
+            #if defined(VERTEX)
+            attribute vec4 VertexCoord;
+            attribute vec4 TexCoord;
+            void main() { gl_Position = VertexCoord; }
+            #elif defined(FRAGMENT)
+            precision highp float;
+            uniform sampler2D Texture;
+            void main() { gl_FragColor = texture2D(Texture, vec2(0.0)); }
+            #endif
+        """.trimIndent().toByteArray()
+        val slang = """
+            #version 450
+            #pragma stage vertex
+            void main() {}
+            #pragma stage fragment
+            void main() {}
+        """.trimIndent().toByteArray()
+        val nativePass = GameShaderNativePass(GameShaderPackArchive.digest(slang), 1, false)
+        fun archive(version: Int = 3, stages: List<GameShaderNativePass> = listOf(nativePass),
+                    entry: Pair<String, ByteArray>? = "slang/pixel-0.slang" to slang) =
+            signedZip(fragmentBytes = program, signedHash = GameShaderPackArchive.digest(program),
+                version = version, sourceFormat = "retroarch-glsl", nativePasses = stages, add = entry)
+        assertEquals(2, verify(archive()).shaderSources.size)
+        assertThrows(IOException::class.java) { verify(archive(version = 2)) }
+        assertThrows(IOException::class.java) { verify(archive(entry = null)) }
+        assertThrows(IOException::class.java) { verify(archive(entry = "slang/pixel-0.slang" to (slang + 1.toByte()))) }
+        assertThrows(IOException::class.java) { verify(archive(stages = listOf(nativePass.copy(scale = 4)))) }
+        assertThrows(IOException::class.java) { verify(archive(stages = List(3) { nativePass })) }
+        val include = slang + "\n#include \"../escape.slang\"".toByteArray()
+        assertThrows(IOException::class.java) {
+            verify(archive(stages = listOf(nativePass.copy(sha256 = GameShaderPackArchive.digest(include))),
+                entry = "slang/pixel-0.slang" to include))
+        }
     }
 
     @Test fun missingTrustedKeyFailsClosed() {

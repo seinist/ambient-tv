@@ -36,3 +36,18 @@ rather than the upstream fixed-scale preset.
   this change into that branch, not main, after reconciling its final head and validating CI.
 
 FSR 1.0 EASU (without RCAS) and Jinc2 are also included in the GLES pack. The full FSR chain remains open.
+
+## Phase 2: signed native Slang (V3)
+V3 preserves all V1/V2 selections and adds a signed closure of one viewport program,
+or one fixed 2x/3x source pass plus a viewport resolve. No downloaded preset, include,
+history, LUT, custom framebuffer format, native code or arbitrary paths are accepted.
+Android materializes an immutable, verified, bounded process-lifetime snapshot of the
+selected SDR chain and constructs its descriptor itself. Missing or unsupported
+native chains continue through the existing authenticated GLES fallback. Native geometry
+classification uses the generated fixed-scale filenames. No change to #568's core transport.
+MMPX, CleanEdge, OmniScale Legacy and Sharp Shimmerless have native variants; FSR EASU and
+Jinc2 join the GLES catalog. The package check builds V1/V2/V3 and compiles native stages.
+Native variants are SDR-only until transfer-specific adaptation and verification.
+DDT's current upstream Slang implementation differs algorithmically from the old GLES
+port and is intentionally not paired yet. General multipass, neural feature/LUT support,
+HDR, device verification and packaging existing built-ins remain open.

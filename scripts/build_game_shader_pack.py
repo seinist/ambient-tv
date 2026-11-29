@@ -21,7 +21,8 @@ ALLOWED = {"scaling", "crt", "handheld", "signal", "effects"}
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 MAX_SOURCE = 16 * 1024
 
-def build(root: Path, output: Path, signing_key: Path, extended: bool = False) -> None:
+def build(root: Path, output: Path, signing_key: Path, extended: bool = False, native: bool = False) -> None:
+    assert not native or extended
     catalog = json.loads((root / "catalog.json").read_text("utf-8"))
     if extended:
         extra = json.loads((root / "upscalers/catalog.json").read_text("utf-8"))
@@ -66,7 +67,33 @@ def build(root: Path, output: Path, signing_key: Path, extended: bool = False) -
         })
         if kind == "retroarch-glsl":
             manifest_presets[-1].update({k: p[k] for k in ("sourceFormat", "scale", "inputLinear", "resolveLinear")})
-    manifest = {"version": 2 if extended else 1, "id": catalog["id"], "title": catalog["title"],
+        if native and p.get("nativePasses"):
+            passes = p["nativePasses"]
+            assert kind == "retroarch-glsl" and len(passes) in (1, 2)
+            assert ([stage["scale"] for stage in passes] == [1] and p["scale"] == 1) or (
+                p["scale"] in (2, 3) and [stage["scale"] for stage in passes] == [p["scale"], 1])
+            native_manifest = []
+            for index, stage in enumerate(passes):
+                filename = name + "-" + str(index) + ".slang"
+                data = (root / "slang" / filename).read_bytes()
+                assert 0 < len(data) <= MAX_SOURCE
+                source = data.decode("utf-8")
+                assert source.startswith("#version 450") and not re.search(
+                    r"(?m)^\s*#\s*(include|extension|reference|pragma\s+format)\b", source)
+                assert not re.search(r"\b(?:OriginalHistory|PassFeedback)\d*\b", source)
+                header, rest = source.split("#pragma stage vertex")
+                vertex, fragment = rest.split("#pragma stage fragment")
+                with tempfile.TemporaryDirectory() as tmp:
+                    for suffix, code in (("vert", vertex), ("frag", fragment)):
+                        path = Path(tmp) / (filename + "." + suffix)
+                        path.write_text(header + code, encoding="utf-8")
+                        subprocess.run(["glslangValidator", "-V", "--target-env", "vulkan1.0",
+                                        "-S", suffix, "-o", str(path) + ".spv", str(path)], check=True)
+                entries["slang/" + filename] = data
+                native_manifest.append({"sha256": hashlib.sha256(data).hexdigest(),
+                                        "scale": stage["scale"], "linear": stage["linear"]})
+            manifest_presets[-1]["nativePasses"] = native_manifest
+    manifest = {"version": 3 if native else 2 if extended else 1, "id": catalog["id"], "title": catalog["title"],
                 "presets": manifest_presets}
     raw = json.dumps(manifest, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     assert len(raw) <= 32 * 1024
@@ -94,5 +121,6 @@ if __name__ == "__main__":
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--key", required=True, type=Path)
     ap.add_argument("--extended", action="store_true", help="Include validated RetroArch GLES programs (V2)")
+    ap.add_argument("--native", action="store_true", help="Include signed Slang dependencies (V3)")
     a = ap.parse_args()
-    build(a.input, a.output, a.key, a.extended)
+    build(a.input, a.output, a.key, a.extended or a.native, a.native)

@@ -27,6 +27,10 @@ def inspect(path, public, tmp, version):
             name = "shaders/" + preset["id"] + ".frag"
             expected.add(name)
             assert hashlib.sha256(archive.read(name)).hexdigest() == preset["sha256"]
+            for i, stage in enumerate(preset.get("nativePasses", [])):
+                name = "slang/" + preset["id"] + "-" + str(i) + ".slang"
+                expected.add(name)
+                assert hashlib.sha256(archive.read(name)).hexdigest() == stage["sha256"]
         assert set(archive.namelist()) == expected
         assert len(archive.namelist()) == len(expected)
         return {p["id"]: p for p in manifest["presets"]}
@@ -39,15 +43,20 @@ def main():
         subprocess.run(["openssl", "ecparam", "-name", "prime256v1", "-genkey", "-noout",
                         "-out", str(private)], check=True)
         subprocess.run(["openssl", "ec", "-in", str(private), "-pubout", "-out", str(public)], check=True)
-        for version in (1, 2):
-            build(ROOT, tmp / f"v{version}.zip", private, extended=version == 2)
+        for version in (1, 2, 3):
+            build(ROOT, tmp / f"v{version}.zip", private, extended=version >= 2, native=version == 3)
         v1 = inspect(tmp / "v1.zip", public, tmp, 1)
         v2 = inspect(tmp / "v2.zip", public, tmp, 2)
         assert all(v2[key] == value for key, value in v1.items()), "Legacy presets changed"
         expected = {p["id"] for p in json.loads((ROOT / "upscalers/catalog.json").read_text())["presets"]}
         assert set(v2) - set(v1) == expected
         assert all(v2[p]["sourceFormat"] == "retroarch-glsl" for p in expected)
-        print(f"Verified legacy and extended packs; {len(expected)} optional upscalers.")
+        v3 = inspect(tmp / "v3.zip", public, tmp, 3)
+        assert set(v2) == set(v3)
+        assert all({k: v for k, v in v3[key].items() if k != "nativePasses"} == value for key, value in v2.items())
+        expected_native = {p["id"] for p in json.loads((ROOT / "upscalers/catalog.json").read_text())["presets"] if p.get("nativePasses")}
+        assert {k for k, v in v3.items() if v.get("nativePasses")} == expected_native
+        print(f"Verified all three formats; {len(expected)} optional GLES and {len(expected_native)} native Slang upscalers.")
 
 if __name__ == "__main__":
     main()
