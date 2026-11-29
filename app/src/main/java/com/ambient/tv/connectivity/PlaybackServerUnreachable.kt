@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.ambient.tv.connectivity
 
 import androidx.media3.common.PlaybackException
@@ -45,7 +47,7 @@ object PlaybackServerUnreachable {
             .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
             .firstOrNull()?.responseCode
 
-    private fun isGatewayStatus(code: Int): Boolean = code in setOf(502, 503, 504)
+    internal fun isGatewayStatus(code: Int): Boolean = code in setOf(502, 503, 504)
 
     fun isNetworkish(error: PlaybackException): Boolean {
         httpResponseCode(error)?.let { return isGatewayStatus(it) }
