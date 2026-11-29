@@ -591,8 +591,8 @@ struct AmbientVulkanFrameSource {
     bool ambientLeaseDisabled_ = false;
     bool ambientLeaseEnabled_ = false;""", "PPSSPP stable image storage")
     h = replace_once(h, "return images_[index].image;", "return images_[index]->image;", "PPSSPP image accessor")
-    source = replace_once(source, include, include + "#include <new>\\n", "PPSSPP allocation header")
-    source = replace_once(source, "namespace {\\nstruct AmbientVulkanFrameSource", """namespace {
+    source = replace_once(source, include, include + "#include <new>\n", "PPSSPP allocation header")
+    source = replace_once(source, "namespace {\nstruct AmbientVulkanFrameSource", """namespace {
 struct AmbientVulkanFrameLease {
     uint32_t version, size;
     VkImage image;
