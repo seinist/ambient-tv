@@ -131,11 +131,14 @@ class PointerVisibilityTest {
     }
 
     @Test fun changingTimeoutUsesTheLastActivityAndOffDisablesIdleHiding() {
+        val trace = mutableListOf<String>()
+        PointerVisibility.traceForTests = trace
         motion(MotionEvent.ACTION_HOVER_MOVE)
         advance(1_000)
         PointerVisibility.configure(5)
         advance(3_999)
-        assertFalse(PointerVisibility.hideNativePointer)
+        PointerVisibility.traceForTests = null
+        assertFalse("TRACE\n" + trace.joinToString("\n"), PointerVisibility.hideNativePointer)
         advance(1)
         assertTrue(PointerVisibility.hideNativePointer)
 

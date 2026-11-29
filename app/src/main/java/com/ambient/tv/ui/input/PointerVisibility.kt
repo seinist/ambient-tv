@@ -41,7 +41,16 @@ internal object PointerVisibility {
     var companionVisible by mutableStateOf(false)
         private set
 
+    // TEMPORARY CI diagnostics, removed before merge.
+    internal var traceForTests: MutableList<String>? = null
+    private fun trace(what: String) {
+        traceForTests?.add("${SystemClock.uptimeMillis()} $what visible=${idle.visible} deadline=${idle.deadlineMs} " +
+            "scheduled=$scheduledDeadline owners=${foregroundOwners.size} companion=$companionOwnsPointer " +
+            "caller=${Throwable().stackTrace.drop(2).take(4).joinToString("<") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }}")
+    }
+
     private val expire = Runnable {
+        trace("expire")
         scheduledDeadline = null
         idle.onTimeout(SystemClock.uptimeMillis())
         publish()
@@ -88,6 +97,7 @@ internal object PointerVisibility {
     }
 
     fun configure(timeoutSeconds: Int) {
+        trace("configure($timeoutSeconds)")
         idle.setTimeoutMillis(MousePointerSettings.normalize(timeoutSeconds) * 1_000L, SystemClock.uptimeMillis())
         publish()
         scheduleExpiry()
@@ -187,6 +197,7 @@ internal object PointerVisibility {
     }
 
     private fun publish() {
+        trace("publish")
         val wasVisible = publishedVisible
         publishedVisible = idle.visible
         companionVisible = idle.visible && companionOwnsPointer
