@@ -36,8 +36,16 @@ class GameOsdOptionsTest {
             hidden = osdHiddenAfterToggle(hidden, OsdPlayer.GAMES, button, visible = true)
         }
         assertEquals(setOf("MEDIA/EXIT", "YOUTUBE/NEXT"),
-            hidden.filterNot { it.removePrefix("+").startsWith("GAMES/") }.toSet())
+            hidden.filterNot { it.removePrefix("+").startsWith("GAMES/") || it.endsWith("/PERFORMANCE") }.toSet())
         OsdPlayer.GAMES.buttons.forEach { assertTrue(osdButtonVisible(it, OsdPlayer.GAMES, hidden)) }
+    }
+
+    @Test fun performanceToggleIsSharedAcrossPlayers() {
+        val enabled = osdHiddenAfterToggle(emptySet(), OsdPlayer.GAMES, OsdButton.PERFORMANCE, true)
+        OsdPlayer.entries.forEach { assertTrue(osdButtonVisible(OsdButton.PERFORMANCE, it, enabled)) }
+        val disabled = osdHiddenAfterToggle(enabled, OsdPlayer.RADIO, OsdButton.PERFORMANCE, false)
+        OsdPlayer.entries.forEach { assertFalse(osdButtonVisible(OsdButton.PERFORMANCE, it, disabled)) }
+        assertTrue(disabled.isEmpty())
     }
 
     @Test fun supportedActionsUseTheSameOrderingAsTheSharedGameBar() {

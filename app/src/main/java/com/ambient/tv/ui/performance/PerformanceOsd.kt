@@ -95,7 +95,7 @@ internal fun PerformanceOsdControls(extraGraphMetrics: List<Pair<String, String>
         options = positions.mapIndexed { i, label -> i.toString() to stringResource(label) },
         selectedKey = prefs.performanceOsdPosition.toString(),
         onSelected = { it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos } })
-    val opacities = (0..100 step 10).toList()
+    val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
     com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
         label = stringResource(R.string.performance_osd_opacity), value = "${prefs.performanceOsdOpacity} %",
         options = opacities.map { it.toString() to "$it %" }, selectedKey = prefs.performanceOsdOpacity.toString(),
@@ -147,7 +147,7 @@ internal fun BoxScope.PerformanceOsd(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
-    if (!prefs.performanceOsdEnabled || !LocalPerformanceOsdAllowed.current) return
+    if (!prefs.performanceOsdEnabled || !LocalPerformanceOsdAllowed.current || !draw) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
@@ -200,7 +200,6 @@ internal fun BoxScope.PerformanceOsd(
         }
         }
     }
-    if (!draw) return
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"

@@ -190,7 +190,8 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val windowMs = prefs.performanceGraphWindowSeconds * 1000L
-    val smoothScroll = prefs.performanceGraphSmooth && !com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
+    val profile = com.ambient.tv.ui.performance.LocalPerformanceProfile.current
+    val smoothScroll = prefs.performanceGraphSmooth && !profile.reducedEffects && !profile.reducedPlayback
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
     val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
     val ceiling = if (milliseconds) (kotlin.math.ceil(maxOf(peak, (targetMs ?: 16.67) * 2) / 10.0) * 10.0).coerceAtLeast(10.0)
@@ -199,8 +200,9 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
-    LaunchedEffect(smoothScroll, lifecycleState) {
-        if (smoothScroll && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
+    val hasSamples = points.any { it.percent != null }
+    LaunchedEffect(smoothScroll, lifecycleState, hasSamples) {
+        if (smoothScroll && hasSamples && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
             withFrameNanos { graphNow.longValue = android.os.SystemClock.elapsedRealtime() }
         }
     }
@@ -237,8 +239,8 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
             val top = 6.dp.toPx()
             val bottom = size.height - top
             val plotHeightPx = bottom - top
-            for (fraction in listOf(0f, 0.5f, 1f)) {
-                val y = top + plotHeightPx * fraction
+            for (i in 0..2) {
+                val y = top + plotHeightPx * i / 2f
                 drawLine(Color.White.copy(alpha = 0.15f), Offset(0f, y), Offset(size.width, y), 0.75.dp.toPx())
             }
             if (milliseconds && targetMs != null && targetMs in 0.0..ceiling) {
@@ -261,6 +263,12 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
                 val y = bottom - (percent / ceiling).coerceIn(0.0, 1.0).toFloat() * plotHeightPx
                 val position = Offset(x, y)
                 val pointColor = colors[index] ?: continue
+                if (x < 0f) {
+                    previous = position
+                    previousEstimated = point.estimated
+                    continue
+                }
+                if (x > size.width) break
                 if (previous != null && previousEstimated == point.estimated) {
                     drawLine(pointColor, previous, position, 1.75.dp.toPx(), cap = StrokeCap.Round,
                         pathEffect = if (point.estimated) dashed else null)

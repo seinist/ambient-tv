@@ -144,7 +144,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 val next = counter?.let { gameCoreSample(prior, it) }
                 previous = if (rateChanged) null else counter
                 sample = next
-                timing = if (next != null) {
+                timing = if (next != null && performance && prefs.performanceOsdLevel >= 1) {
                     val rawIntervals = runCatching { LibretroDroid.getCoreFrameIntervals() }.getOrNull()
                     if (rawIntervals != null) withContext(Dispatchers.Default) { coreFrameIntervalStats(rawIntervals) } else null
                 } else null
@@ -159,9 +159,12 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 if (next != null && (next.deficit >= 5.0 || (next.wsiFailurePercent ?: 0.0) >= 1.0 || (next.pacingLatePercent ?: 0.0) >= 5.0)) {
                     bad++; good = 0
                     if (bad >= 2) autoVisible = true
-                } else {
+                } else if (next != null) {
                     bad = 0; good++
                     if (good >= 3) autoVisible = false
+                } else {
+                    bad = 0; good = 0
+                    autoVisible = false
                 }
                 delay(1000)
             }
