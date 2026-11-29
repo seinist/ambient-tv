@@ -99,7 +99,8 @@ private fun CoreSelector(
     var selectedCore by remember(system.id) { mutableStateOf<GameCore?>(null) }
     var selectedSource by remember(system.id) { mutableStateOf<GameCoreSource?>(null) }
     val sourceLabel = stringResource(currentSource.titleRes())
-    val summary = currentCore.name + " · " + sourceLabel
+    val summary = if (currentSource == GameCoreSource.AUTO) sourceLabel + " · " + currentCore.name
+        else currentCore.name + " · " + sourceLabel
     SettingsNavigationRow(
         title = stringResource(R.string.games_core_selector),
         summary = if (inherited) stringResource(R.string.games_core_source_inherit, summary) else summary,
