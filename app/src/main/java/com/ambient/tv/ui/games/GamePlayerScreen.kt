@@ -1,7 +1,9 @@
 package com.ambient.tv.ui.games
 
 import android.graphics.Bitmap
+import com.ambient.tv.ui.performance.GameCorePerformanceOverlay
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.ui.performance.PerformanceOsd
 import com.ambient.tv.ui.player.AmbientSurfaceBackdropLayer
 import com.ambient.tv.ui.player.osdButtonVisible
 import com.ambient.tv.ui.player.osdHiddenButtons
@@ -1751,11 +1753,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
             val avoidTouchArea = handheld && touchControls &&
                 !(touchStyle.hideOnGamepadInput && hidingGamepadId != null)
-            com.ambient.tv.ui.performance.PerformanceOsd(
+            PerformanceOsd(
                 mediaPlayback = false, gaming = true, draw = !menuOpen && panel == null && !stateDialogOpen,
                 avoidBottom = avoidTouchArea,
             )
-            com.ambient.tv.ui.performance.GameCorePerformanceOverlay(
+            GameCorePerformanceOverlay(
                 running = running && !activeRewinding && !fastForward && coreReady,
                 sessionKey = retroView, avoidBottom = avoidTouchArea,
             )

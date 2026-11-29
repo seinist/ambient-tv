@@ -21,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import com.ambient.tv.ui.performance.LocalPerformanceProfile
+import com.ambient.tv.ui.performance.PerformanceOsd
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
@@ -236,7 +237,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 onSeekForward = { seekBy(viewModel.seekJumpMs) },
             )
         }
-        com.ambient.tv.ui.performance.PerformanceOsd(mediaPlayback = false, draw = panel == UnifiedPlayerPanel.NONE)
+        PerformanceOsd(mediaPlayback = false, draw = panel == UnifiedPlayerPanel.NONE)
         PlayerOverlayVisibility(visible = controlsVisible) {
             ReferencePlayerOverlayBackground()
             ReferencePlayerClock(
