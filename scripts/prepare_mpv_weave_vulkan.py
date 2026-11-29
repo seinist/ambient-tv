@@ -21,6 +21,7 @@ edits = {
         AVHWFramesContext *fc = in->hw_frames_ctx ? (AVHWFramesContext *)in->hw_frames_ctx->data : NULL;
         if (!fc || in->width != inlink->w || in->height != inlink->h ||
             in->format != AV_PIX_FMT_VULKAN || in->pts == AV_NOPTS_VALUE ||
+            in->repeat_pict || (in->flags & AV_FRAME_FLAG_CORRUPT) ||
             (s->cur && (s->cur->pts >= in->pts ||
              s->cur->hw_frames_ctx->data != in->hw_frames_ctx->data ||
              s->cur->color_range != in->color_range ||

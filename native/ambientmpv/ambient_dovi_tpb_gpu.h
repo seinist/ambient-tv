@@ -91,8 +91,8 @@ static inline bool ambient_tpb_gpu_render(pl_gpu gpu,pl_dispatch dp,
     vars[0].var.dim_a=vars[1].var.dim_a=3;
     pl_dispatch_reset_frame(dp);
     pl_shader sh=pl_dispatch_begin(dp);
-    pl_shader_sample_direct(sh,pl_sample_src(.tex=input));
-    bool ok=pl_shader_custom(sh,&(struct pl_custom_shader){
+    if(!sh){pl_tex_destroy(gpu,&tex);return false;}
+    bool ok=pl_shader_sample_direct(sh,pl_sample_src(.tex=input)) && pl_shader_custom(sh,&(struct pl_custom_shader){
         .description="Ambient experimental Type-3 TPB reconstruction",
         .input=PL_SHADER_SIG_COLOR,.output=PL_SHADER_SIG_COLOR,
         .header=ambient_tpb_gpu_header,
