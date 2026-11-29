@@ -100,7 +100,6 @@ sealed interface PlayerUiState {
         val sourceHeight: Int? = null,
         val runtimeHdrStandard: HdrStandard? = null,
         val runtimeHdrKnown: Boolean = false,
-        val forceMpvSoftware: Boolean = false,
         val timelineSeekToken: Long = 0,
         val timelineSeekMs: Long? = null,
         val requestedRatingKey: String = sourceRatingKey,
@@ -117,6 +116,7 @@ sealed interface PlayerUiState {
         /** The metadata this state was built from, kept for the player's details dialog (no new request). */
         val item: MediaItem? = null,
         val sourceAccessIdentity: String? = null,
+        val forceMpvSoftware: Boolean = false,
     ) : PlayerUiState {
         val nextVideoItem: MediaItem? get() = nextEpisode ?: nextCollectionItem
         /** What the engine was built from: the item's own stream, or the first of a gapless chain. */
@@ -1337,7 +1337,7 @@ class PlayerViewModel @Inject constructor(
         val active = if (current.playbackBackendKey == "auto") "media3" else current.playbackBackendKey
         audioFallbackBackends.add(active)
         val localBackend = if (serverAudioFallbackCodec != null && current.playbackMode == PlaybackMode.DIRECT_STREAM) null else LocalAudioFallbackPolicy.nextBackend(
-            active, audioFallbackBackends, MpvBackendAvailability.isAvailable,
+            active, audioFallbackBackends + localDvFallbackBackends, MpvBackendAvailability.isAvailable,
             enabled = routedAudioOptions().localFallback != "off",
             videoCodec = current.videoCodec, dynamicRange = current.videoDynamicRange, videoProfile = current.videoProfile,
             detectedDolbyVision = current.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
@@ -1468,7 +1468,7 @@ class PlayerViewModel @Inject constructor(
         if (videoFallbackJob?.isActive == true) return
         if (tryLocalDolbyVisionFallback(current, positionMs, cause)) return
         if (videoFallbackAttempted || current.playbackMode == PlaybackMode.TRANSCODE) {
-            reportPlaybackError(context.getString(R.string.player_video_compatibility_failed))
+            terminalVideoFailure(current, context.getString(R.string.player_video_compatibility_failed))
             return
         }
         videoFallbackAttempted = true
@@ -1550,13 +1550,14 @@ class PlayerViewModel @Inject constructor(
                 dolbyVision10CompatibleBase(current.videoCodec, current.videoDynamicRange, current.videoProfile) != null).canSelect(normalized)) return
         if (!persistForTitle && !makeGlobal && normalized == "vlc" && dolbyVision &&
             dolbyVision10CompatibleBase(current.videoCodec, current.videoDynamicRange, current.videoProfile) == null) return
-        cancelVideoFallback()
+        if (!persistForTitle && !makeGlobal && normalized in localDvFallbackBackends) return
+        if (persistForTitle || makeGlobal) resetVideoRecovery() else cancelVideoFallback()
         BackgroundPlaybackSession.cancelResumeRewind()
         if (makeGlobal) appPreferences.playbackBackendKey = normalized
         val requested = (if (normalized == "auto" && !makeGlobal) ResolutionVideoProfileStore.rendererFor(
             context, current.sourceWidth, appPreferences.playbackBackendKey,
         ) else normalized).let { if (it == "mpv" && !MpvBackendAvailability.isAvailable) "media3" else it }
-            .also { requestedBackendKey = it }
+            .also { if (persistForTitle || makeGlobal) requestedBackendKey = it }
         val effective = RendererCapabilityPolicy.effectiveBackend(
             requested = requested,
             videoCodec = current.videoCodec,
@@ -1682,9 +1683,10 @@ class PlayerViewModel @Inject constructor(
     fun vlcScalingFilter(): String = appPreferences.vlcScalingFilterKey
 
     /** The UI state changes before Compose replaces the outgoing native controller. */
-    fun acceptsPlaybackEvents(backendKey: String): Boolean {
+    fun acceptsPlaybackEvents(backendKey: String, forceSoftware: Boolean? = null): Boolean {
         if (changingItem) return false
         val current = _uiState.value as? PlayerUiState.Ready ?: return false
+        if (forceSoftware != null && current.forceMpvSoftware != forceSoftware) return false
         return com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(current.playbackBackendKey) ==
             com.ambient.tv.ui.player.backend.PlaybackBackendResolver.resolve(backendKey)
     }
@@ -1692,13 +1694,14 @@ class PlayerViewModel @Inject constructor(
     fun reportPlaybackError(message: String, cause: Throwable? = null) {
         if (changingItem) return
         val current = _uiState.value as? PlayerUiState.Ready
-        if (current != null && message.trim() == "MPV: -13" &&
+        if (current != null && message.trim() == "MPV: -13" && "mpv" !in localDvFallbackBackends &&
             restoreOriginalForNative(current, "mpv", current.startPositionMs, allowCompatibleDolbyVision = true)) return
         val httpStatus = PlaybackServerUnreachable.httpResponseCode(cause)
         if (current != null && httpStatus != null && httpStatus in 400..499) {
             if (current.playbackMode == PlaybackMode.TRANSCODE && httpStatus in setOf(400, 406, 415, 422) &&
                 RendererCapabilityPolicy.nativeDolbyVisionAllowed(current.videoCodec, current.videoDynamicRange, current.videoProfile) &&
-                MpvBackendAvailability.isAvailable && restoreOriginalForNative(current, "mpv", current.startPositionMs)) return
+                MpvBackendAvailability.isAvailable && "mpv" !in localDvFallbackBackends &&
+                restoreOriginalForNative(current, "mpv", current.startPositionMs)) return
             terminalVideoFailure(current, if (current.playbackMode == PlaybackMode.TRANSCODE)
                 context.getString(R.string.player_video_compatibility_failed) else message)
             return
