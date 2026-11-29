@@ -476,8 +476,13 @@ class GameLibraryViewModel @Inject constructor(
     fun refreshNameCatalogs() {
         viewModelScope.launch {
             try {
+                // A scan owns its catalog result; do not overwrite it with an earlier read.
+                val before = work.progress.value
                 val catalogSizes = library.datCatalogSizes()
-                updateScan { it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) }
+                work.progress.update {
+                    if (it === before) it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) else it
+                }
+                applyScanProgress()
             }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { showError(error, R.string.game_error_library) }
@@ -532,6 +537,25 @@ class GameLibraryViewModel @Inject constructor(
                 showScanError(error, nameDatabaseErrorFallback(R.string.game_error_name_databases))
             }
             finally { finishNameDatabaseWork(refreshCatalogs = !catalogsCurrent) }
+        }
+    }
+
+    /** Enrich indexed games only: no ROM header reads, NAS listings or name downloads. */
+    fun refreshAllMetadata() {
+        if (scan?.isCompleted == false) return
+        scan = work.scope.launch {
+            resetMetadataFailures()
+            updateScan { it.copy(busy = true, scanning = true, error = null, message = null,
+                scanPhase = GameLibraryScanPhase.METADATA, scanProcessed = 0, scanDiscovered = 0) }
+            try {
+                for (folder in library.folders()) {
+                    if (folder.id !in mutable.value.removingFolders &&
+                        library.folders().any { it.id == folder.id }) scanAndEnrich(folder, scanFiles = false)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { showScanError(error, R.string.game_error_search) }
+            finally { updateScan { it.copy(busy = false, scanning = false,
+                activeScanFolderId = null, enriching = false) } }
         }
     }
 
