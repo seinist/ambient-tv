@@ -60,8 +60,64 @@ static unsigned take_peak(struct ambient_mc_dovi *b,AVCodecContext *ctx,int64_t 
     av_frame_free(&f);
     return peak;
 }
+static void test_hdr10plus(void)
+{
+    AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
+    ctx->codec_id=AV_CODEC_ID_HEVC;ctx->pkt_timebase=(AVRational){1,1000};
+    struct ambient_mc_dovi b={0};assert(ambient_mc_hdr10plus_init(&b,ctx)==0);
+    AVDynamicHDRPlus *m=av_dynamic_hdr_plus_alloc(NULL);assert(m);
+    m->application_version=1;m->num_windows=2;
+    m->targeted_system_display_maximum_luminance=(AVRational){1000,1};
+    for(unsigned i=0;i<2;i++){
+        AVHDRPlusColorTransformParams *w=&m->params[i];
+        for(unsigned j=0;j<3;j++)w->maxscl[j]=(AVRational){10000,100000};
+        w->average_maxrgb=(AVRational){5000,100000};
+        w->fraction_bright_pixels=(AVRational){0,1000};
+        if(i){
+            w->window_upper_left_corner_x=w->window_upper_left_corner_y=(AVRational){4,1};
+            w->window_lower_right_corner_x=w->window_lower_right_corner_y=(AVRational){40,1};
+            w->center_of_ellipse_x=w->center_of_ellipse_y=22;
+            w->semimajor_axis_internal_ellipse=8;
+            w->semimajor_axis_external_ellipse=16;
+            w->semiminor_axis_external_ellipse=12;
+            w->overlap_process_option=1;
+        }
+    }
+    uint8_t *body=NULL;size_t n=0;
+    assert(av_dynamic_hdr_plus_to_t35(m,&body,&n)==0);
+    uint8_t rbsp[2048],ebsp[4096];size_t pos=0,out=0;
+    const uint8_t other[]={144,4,1,2,3,4};
+    const uint8_t sig[]={0xb5,0,0x3c,0,1,4};
+    memcpy(rbsp,other,sizeof(other));pos+=sizeof(other);
+    rbsp[pos++]=4;size_t size=n+sizeof(sig);
+    while(size>=255){rbsp[pos++]=255;size-=255;}
+    rbsp[pos++]=size;
+    assert(pos+sizeof(sig)+n+1<sizeof(rbsp));
+    memcpy(rbsp+pos,sig,sizeof(sig));pos+=sizeof(sig);
+    memcpy(rbsp+pos,body,n);pos+=n;rbsp[pos++]=0x80;
+    const uint8_t prefix[]={0,0,0,1,0x26,1,0x80,0,0,0,1,0x4e,1};
+    memcpy(ebsp,prefix,sizeof(prefix));out=sizeof(prefix);
+    assert(ambient_mc_sei_emit(ebsp,sizeof(ebsp),&out,rbsp,pos));
+    AVPacket *pkt=av_packet_alloc();assert(pkt&&av_new_packet(pkt,out)==0);
+    memcpy(pkt->data,ebsp,out);pkt->pts=80;
+    assert(ambient_mc_hdr10plus_packet(&b,ctx,pkt)==0);
+    assert(pkt->size==sizeof(prefix)+sizeof(other)+1);
+    assert(!memcmp(pkt->data,prefix,sizeof(prefix)));
+    assert(!memcmp(pkt->data+sizeof(prefix),other,sizeof(other)));
+    assert(pkt->data[pkt->size-1]==0x80);
+    AVFrame *frame=av_frame_alloc();assert(frame);
+    MediaCodecDecContext mock={80};
+    assert(ambient_mc_dovi_receive(&b,ctx,&mock,frame,false)==0);
+    AVFrameSideData *side=av_frame_get_side_data(frame,AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+    assert(side&&((AVDynamicHDRPlus *)side->data)->num_windows==2);
+    assert(!av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA));
+    assert(ambient_mc_hdr10plus_packet(&b,ctx,pkt)<0);
+    ambient_mc_dovi_close(&b);av_frame_free(&frame);av_packet_free(&pkt);
+    av_free(body);av_free(m);avcodec_free_context(&ctx);
+}
 int main(void)
 {
+    test_hdr10plus();
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
     ctx->codec_id=AV_CODEC_ID_HEVC;ctx->pkt_timebase=(AVRational){1,1000};
     AVPacketSideData *side=av_packet_side_data_new(&ctx->coded_side_data,
@@ -81,10 +137,12 @@ int main(void)
     MediaCodecDecContext mock={40};
     assert(ambient_mc_dovi_receive(&b,ctx,&mock,missing,false)<0);
     assert(!av_frame_get_side_data(missing,AV_FRAME_DATA_DOVI_METADATA));
+    ambient_mc_dovi_flush(&b);
     AVPacket *pending=fixture(80,3200);
     assert(ambient_mc_dovi_packet(&b,ctx,pending)==0);
     ambient_mc_dovi_flush(&b);mock.pts=80;
     assert(ambient_mc_dovi_receive(&b,ctx,&mock,missing,false)<0);
+    ambient_mc_dovi_flush(&b);
     AVPacket *invalid=fixture(120,3200);invalid->data[invalid->size-2]^=1;
     assert(ambient_mc_dovi_packet(&b,ctx,invalid)<0);
     ambient_mc_dovi_close(&b);
