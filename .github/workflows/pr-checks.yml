@@ -148,6 +148,9 @@ jobs:
           python3 scripts/import_game_upscalers.py --check --validate
           python3 scripts/check_game_slang.py
 
+      - name: Verify filtered Android shader assets
+        run: ./gradlew --no-daemon :app:verifyOptionalShaderAssets
+
       - name: Native input contracts
         # Real patched input code; fast host tests complement the existing Android ABI build.
         run: python3 scripts/test_libretro_input.py --sanitize

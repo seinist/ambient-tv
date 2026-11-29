@@ -999,6 +999,8 @@ package_release_variant_output() {
             fail "APK metadata does not match the reserved build version."
     fi
     [[ -n "$src" && -f "$src" ]] || fail "${variant} release APK was not created under app/build/outputs/apk/release/."
+    python3 "$ROOT_DIR/scripts/check_optional_shader_assets.py" \
+        --source "$ROOT_DIR/app/src/main/assets/games/slang" --apk "$src"
 
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"

@@ -260,8 +260,23 @@ val prepareFilteredMainAssets = tasks.register<Sync>("prepareFilteredMainAssets"
     }
     into(optionalShaderAssetRoot)
 }
+val verifyOptionalShaderAssets = tasks.register<Exec>("verifyOptionalShaderAssets") {
+    group = "verification"
+    description = "Verify retained built-in shader assets and exclusion of optional upscalers."
+    dependsOn(prepareFilteredMainAssets)
+    val script = rootProject.file("scripts/check_optional_shader_assets.py")
+    val sources = layout.projectDirectory.dir("src/main/assets/games/slang")
+    val filtered = optionalShaderAssetRoot.map { it.dir("games/slang") }
+    inputs.file(script)
+    inputs.dir(sources)
+    inputs.dir(filtered)
+    executable = "python3"
+    argumentProviders.add(CommandLineArgumentProvider {
+        listOf(script.path, "--source", sources.asFile.path, "--filtered", filtered.get().asFile.path)
+    })
+}
 tasks.configureEach {
-    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(prepareFilteredMainAssets)
+    if (name.startsWith("merge") && name.endsWith("Assets")) dependsOn(verifyOptionalShaderAssets)
 }
 
 android {
