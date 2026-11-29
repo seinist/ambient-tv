@@ -31,7 +31,6 @@ class PointerVisibilityTest {
     private val mouseDeviceId = deviceIds.incrementAndGet()
 
     @Before fun setUp() {
-        PointerVisibility.resetForTests()
         PointerVisibility.start(owner, 2)
     }
 
@@ -39,7 +38,6 @@ class PointerVisibilityTest {
         subscriptions.forEach { it() }
         PointerVisibility.configure(2)
         owners.asReversed().forEach(PointerVisibility::stop)
-        PointerVisibility.resetForTests()
     }
 
     @Test fun onlyRealMouseActivityWakesThePointerIncludingFingerToolTrackpads() {
@@ -131,14 +129,13 @@ class PointerVisibilityTest {
     }
 
     @Test fun changingTimeoutUsesTheLastActivityAndOffDisablesIdleHiding() {
-        val trace = mutableListOf<String>()
-        PointerVisibility.traceForTests = trace
+        val activity = SystemClock.uptimeMillis()
         motion(MotionEvent.ACTION_HOVER_MOVE)
         advance(1_000)
         PointerVisibility.configure(5)
-        advance(3_999)
-        PointerVisibility.traceForTests = null
-        assertFalse("TRACE\n" + trace.joinToString("\n"), PointerVisibility.hideNativePointer)
+        // Robolectric's clock can run a few ms past an idle step: anchor on the actual activity.
+        advance(activity + 4_999 - SystemClock.uptimeMillis())
+        assertFalse(PointerVisibility.hideNativePointer)
         advance(1)
         assertTrue(PointerVisibility.hideNativePointer)
 

@@ -20,7 +20,7 @@ internal object PointerVisibility {
     // In-process events only; keeps companion hover delivery from waking a second native cursor.
     const val COMPANION_DEVICE_ID = -20_026
 
-    private var idle = PointerIdleState()
+    private val idle = PointerIdleState()
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val foregroundOwners = mutableSetOf<Any>()
     private val nativeListeners = mutableSetOf<(Boolean) -> Unit>()
@@ -41,16 +41,7 @@ internal object PointerVisibility {
     var companionVisible by mutableStateOf(false)
         private set
 
-    // TEMPORARY CI diagnostics, removed before merge.
-    internal var traceForTests: MutableList<String>? = null
-    private fun trace(what: String) {
-        traceForTests?.add("${SystemClock.uptimeMillis()} $what visible=${idle.visible} deadline=${idle.deadlineMs} " +
-            "scheduled=$scheduledDeadline owners=${foregroundOwners.size} companion=$companionOwnsPointer " +
-            "caller=${Throwable().stackTrace.drop(2).take(4).joinToString("<") { it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber }}")
-    }
-
     private val expire = Runnable {
-        trace("expire")
         scheduledDeadline = null
         idle.onTimeout(SystemClock.uptimeMillis())
         publish()
@@ -60,31 +51,6 @@ internal object PointerVisibility {
     fun start(owner: Any, timeoutSeconds: Int) {
         foregroundOwners.add(owner)
         configure(timeoutSeconds)
-    }
-
-    /**
-     * Robolectric runs many test classes in one process. A foreground owner left registered by
-     * another test (an activity that never stopped, say) would otherwise carry its timeout,
-     * positions, deduplication key and companion ownership into the next test.
-     */
-    @androidx.annotation.VisibleForTesting
-    internal fun resetForTests() {
-        cancelExpiry()
-        foregroundOwners.clear()
-        nativeListeners.clear()
-        idle = PointerIdleState()
-        companionOwnsPointer = false
-        publishedVisible = false
-        lastEventTime = Long.MIN_VALUE
-        lastDevice = 0
-        lastAction = -1
-        lastButtons = 0
-        lastX = Float.NaN
-        lastY = Float.NaN
-        lastScrollX = 0f
-        lastScrollY = 0f
-        hideNativePointer = true
-        companionVisible = false
     }
 
     fun stop(owner: Any) {
@@ -97,7 +63,6 @@ internal object PointerVisibility {
     }
 
     fun configure(timeoutSeconds: Int) {
-        trace("configure($timeoutSeconds)")
         idle.setTimeoutMillis(MousePointerSettings.normalize(timeoutSeconds) * 1_000L, SystemClock.uptimeMillis())
         publish()
         scheduleExpiry()
@@ -197,7 +162,6 @@ internal object PointerVisibility {
     }
 
     private fun publish() {
-        trace("publish")
         val wasVisible = publishedVisible
         publishedVisible = idle.visible
         companionVisible = idle.visible && companionOwnsPointer
