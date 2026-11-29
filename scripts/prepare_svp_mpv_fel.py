@@ -28,6 +28,31 @@ def patch(path, edits, marker):
             raise SystemExit("SVP FEL anchor mismatch: " + path + " " + old[:80])
         s = s.replace(old, new)
     p.write_text(s)
+# MPV's stock pair matcher regards an unknown timestamp as equal. That
+# is unsafe for FEL: the EL carries a signed residual for exactly one BL.
+# Keep the existing missing-layer fallback, but never combine unknown or
+# non-finite times. A malformed BL is emitted unpaired, a malformed EL
+# is discarded, and the next valid timestamps are matched normally.
+patch("filters/f_enhancement_pair.c", [
+    ('#include "video/mp_image.h"',
+     '#include "video/mp_image.h"\n#include <math.h> // Ambient exact FEL timestamps'),
+    ("        struct mp_image *bl = p->bl_pending[0];\n        int cmp",
+     """        struct mp_image *bl = p->bl_pending[0];
+        if (!isfinite(bl->pts) || bl->pts == MP_NOPTS_VALUE) {
+            take_head(&p->bl_pending, &p->num_bl_pending);
+            bl->enhancement_layer = NULL;
+            MP_WARN(f, "FEL base frame has no valid PTS; emitting without residual.\\n");
+            mp_pin_in_write(out, MAKE_FRAME(MP_FRAME_VIDEO, bl));
+            continue;
+        }
+        if (p->num_el_pending > 0 &&
+            (!isfinite(p->el_pending[0]->pts) || p->el_pending[0]->pts == MP_NOPTS_VALUE)) {
+            MP_WARN(f, "FEL enhancement frame has no valid PTS; dropping.\\n");
+            pop_head(&p->el_pending, &p->num_el_pending);
+            continue;
+        }
+        int cmp"""),
+], "Ambient exact FEL timestamps")
 patch("video/mp_image.h", [
     ("    struct mp_image *enhancement_layer;",
      "    struct mp_image *enhancement_layer;\n    struct AVBufferRef *ambient_svp_pair; // SVP FEL private source pair"),
