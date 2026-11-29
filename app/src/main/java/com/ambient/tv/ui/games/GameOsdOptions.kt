@@ -8,7 +8,7 @@ import com.ambient.tv.ui.player.OsdPlayer
 
 /**
  * One in-memory snapshot governs the toolbar, its settings, state cards and execution guards.
- * Unsupported or temporarily unavailable actions are omitted, rather than shown disabled.
+ * Unsupported actions are omitted except transport speed controls, which remain disabled.
  * Core stamps are resolved by the session owner; rendering this policy performs no file access.
  */
 internal data class GameOsdAvailability(
@@ -75,5 +75,5 @@ internal data class GameOsdAvailability(
     }
 
     /** Keep Games settings independent of whichever video's action bar was composed last. */
-    fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter(::available)
+    fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter { it == OsdButton.GAME_REWIND || it == OsdButton.GAME_FAST_FORWARD || available(it) }
 }
