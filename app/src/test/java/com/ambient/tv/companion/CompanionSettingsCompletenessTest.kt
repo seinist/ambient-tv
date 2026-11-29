@@ -105,6 +105,23 @@ class CompanionSettingsCompletenessTest {
         assertEquals(60, accounts.performanceGraphWindowSeconds)
     }
 
+    @Test fun handheldZoomPreferencesTravelWithPortableSettings() {
+        val target = preferences()
+        val incoming = source().copy(extras = SettingsBackupExtras(portable = PortableSettingsExtras(
+            handheldVideoZoomGestures = false, handheldVideoZoomSnap = false,
+            handheldVideoAutoFill = true, handheldVideoKeepZoom = true)))
+        send(incoming, target, "preferences")
+        assertFalse(target.handheldVideoZoomGestures)
+        assertFalse(target.handheldVideoZoomSnap)
+        assertTrue(target.handheldVideoAutoFill)
+        assertTrue(target.handheldVideoKeepZoom)
+        val exported = snapshot(target).extras?.portable
+        assertEquals(false, exported?.handheldVideoZoomGestures)
+        assertEquals(true, exported?.handheldVideoKeepZoom)
+        receive("""{"schemaVersion":79,"exportedAtEpochMs":0}""", target)
+        assertTrue(target.handheldVideoAutoFill)
+    }
+
     @Test fun minimalNextUpLayoutTravelsAsAPortablePreferenceAndOmittedValuesStayOmitted() {
         val target = preferences()
         fun incoming(minimal: Boolean) = source().copy(extras = SettingsBackupExtras(

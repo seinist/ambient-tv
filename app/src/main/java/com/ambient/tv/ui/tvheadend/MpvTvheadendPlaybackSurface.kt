@@ -72,6 +72,8 @@ import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.PlayerPinchZoom
 import com.ambient.tv.ui.player.VideoPresentation
+import com.ambient.tv.ui.player.resizeKey
+import com.ambient.tv.ui.player.aspectKey
 import com.ambient.tv.ui.player.videoAspectRatio
 import com.ambient.tv.ui.player.videoResizeMode
 import com.ambient.tv.ui.player.PlayerBufferingSpinner
@@ -221,11 +223,11 @@ internal fun MpvTvheadendPlaybackSurface(
             seek.seekBy(deltaMs, snapshot.durationMs)
         }
     }
-    var resizeKey by remember(playbackKey) { mutableStateOf("fit") }
-    var aspectKey by remember(playbackKey) { mutableStateOf("auto") }
-    var zoomFactor by remember(playbackKey) { mutableStateOf(1f) }
-    var panX by remember(playbackKey) { mutableStateOf(0f) }
-    var panY by remember(playbackKey) { mutableStateOf(0f) }
+    var resizeKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
+    var aspectKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoomFactor by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember(playbackKey) { mutableStateOf(1f) }
     LaunchedEffect(controller.bitstreamPermitted) { if (controller.bitstreamPermitted) speed = 1f }
     val performance = LocalPerformanceProfile.current

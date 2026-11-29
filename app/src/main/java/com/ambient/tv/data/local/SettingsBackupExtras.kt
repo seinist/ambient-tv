@@ -18,6 +18,10 @@ data class SettingsBackupExtras(
 
 @Serializable
 data class PortableSettingsExtras(
+    val handheldVideoZoomGestures: Boolean? = null,
+    val handheldVideoZoomSnap: Boolean? = null,
+    val handheldVideoAutoFill: Boolean? = null,
+    val handheldVideoKeepZoom: Boolean? = null,
     val allContinueSystems: Set<String>? = null,
     val filterBarShown: Boolean? = null,
     val launcherIntegrationEnabled: Boolean? = null,

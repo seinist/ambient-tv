@@ -139,6 +139,16 @@ class PlayerPinchZoomGestureTest {
         assertTrue(input.canPan(200, 200, 2f))
     }
 
+    @Test fun snapCanBeDisabledAndInitialPictureFollowsHandheldPolicy() {
+        val pinch = PlayerPinchZoomGesture(PlayerZoomEdges(1f, 1.25f), VideoPresentation(), snapEnabled = false)
+        assertEquals(1.23f, pinch.scaleBy(1.23f).zoom, .0001f)
+        val previous = VideoPresentation(zoom = 2f, panX = .2f)
+        assertEquals(previous, handheldInitialVideoPresentation(previous, true, true, true))
+        assertEquals(VideoPresentation(), handheldInitialVideoPresentation(previous, true, false, false))
+        assertEquals(AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+            handheldInitialVideoPresentation(previous, false, true, true).resizeMode)
+    }
+
     @Test fun sameAspectHasOneStableSnapAndEdgesFollowNewViewport() {
         val landscape = requireNotNull(playerZoomEdges(1920, 1080, 16f / 9f))
         assertEquals(landscape.width, landscape.height, 0f)

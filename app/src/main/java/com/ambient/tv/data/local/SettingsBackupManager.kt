@@ -623,6 +623,10 @@ class SettingsBackupManager @Inject constructor(
             networkBufferKey = preferences.networkBufferKey,
             extras = SettingsBackupExtras(
                 portable = PortableSettingsExtras(
+                    handheldVideoZoomGestures = preferences.handheldVideoZoomGestures,
+                    handheldVideoZoomSnap = preferences.handheldVideoZoomSnap,
+                    handheldVideoAutoFill = preferences.handheldVideoAutoFill,
+                    handheldVideoKeepZoom = preferences.handheldVideoKeepZoom,
                     allContinueSystems = preferences.allContinueSystems,
                     filterBarShown = preferences.filterBarShown,
                     launcherIntegrationEnabled = preferences.launcherIntegrationEnabled,
@@ -1197,6 +1201,10 @@ class SettingsBackupManager @Inject constructor(
             settings.teletextSubtitleChoice?.let { preferences.teletextSubtitleChoice = it }
             settings.lyricsVisible?.let { preferences.lyricsVisible = it }
             settings.lyricsOnlineEnabled?.let { preferences.lyricsOnlineEnabled = it }
+            settings.handheldVideoZoomGestures?.let { preferences.handheldVideoZoomGestures = it }
+            settings.handheldVideoZoomSnap?.let { preferences.handheldVideoZoomSnap = it }
+            settings.handheldVideoAutoFill?.let { preferences.handheldVideoAutoFill = it }
+            settings.handheldVideoKeepZoom?.let { preferences.handheldVideoKeepZoom = it }
             settings.frameDropOverlayHistory?.let { preferences.frameDropOverlayHistory = it }
             if (settings.performanceOsdMode != null) preferences.performanceOsdMode = settings.performanceOsdMode
             else settings.performanceOsdEnabled?.let { preferences.performanceOsdEnabled = it }

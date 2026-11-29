@@ -2527,4 +2527,14 @@
     <string name="youtube_quality_priority_fps">Higher frame rate</string>
     <string name="youtube_current_playback">Current playback</string>
     <string name="youtube_quality_reset">Reset</string>
+    <string name="handheld_video_zoom_title">Video zoom</string>
+    <string name="handheld_video_zoom_gestures">Zoom and pan gestures</string>
+    <string name="handheld_video_zoom_gestures_hint">Use two fingers to zoom and drag an enlarged picture.</string>
+    <string name="handheld_video_zoom_snap">Snap to picture edges</string>
+    <string name="handheld_video_zoom_snap_hint">Snap at original and screen-filling sizes.</string>
+    <string name="handheld_video_auto_fill">Fill screen on start</string>
+    <string name="handheld_video_auto_fill_hint">Start new videos with a proportional crop.</string>
+    <string name="handheld_video_keep_zoom">Keep zoom between videos</string>
+    <string name="handheld_video_keep_zoom_hint">Retain the crop while switching videos in the same playback session.</string>
+    <string name="handheld_video_reset_crop">Reset picture crop</string>
 </resources>

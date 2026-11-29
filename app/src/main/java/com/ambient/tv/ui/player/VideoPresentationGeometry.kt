@@ -41,7 +41,8 @@ internal fun VideoPresentation.clampPan(width: Int, height: Int, ratio: Float?):
 }
 
 internal fun VideoPresentation.canPan(width: Int, height: Int, ratio: Float?): Boolean {
-    if (normalized().zoom <= 1f) return false
+    val effective = normalized()
+    if (effective.zoom <= 1f && effective.resizeMode != AspectRatioFrameLayout.RESIZE_MODE_ZOOM) return false
     val (w, h) = videoPresentationSize(width, height, this, ratio)
     return w > width || h > height
 }

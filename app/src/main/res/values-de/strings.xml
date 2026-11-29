@@ -2526,4 +2526,14 @@
     <string name="youtube_quality_priority_fps">Höhere Bildrate</string>
     <string name="youtube_current_playback">Aktuelle Wiedergabe</string>
     <string name="youtube_quality_reset">Zurücksetzen</string>
+    <string name="handheld_video_zoom_title">Videozoom</string>
+    <string name="handheld_video_zoom_gestures">Zoom- und Verschiebegesten</string>
+    <string name="handheld_video_zoom_gestures_hint">Mit zwei Fingern zoomen und das vergrößerte Bild verschieben.</string>
+    <string name="handheld_video_zoom_snap">An Bildrändern einrasten</string>
+    <string name="handheld_video_zoom_snap_hint">Bei Originalgröße und bildschirmfüllender Größe einrasten.</string>
+    <string name="handheld_video_auto_fill">Bildschirm automatisch füllen</string>
+    <string name="handheld_video_auto_fill_hint">Neue Videos proportional bildschirmfüllend starten.</string>
+    <string name="handheld_video_keep_zoom">Zoom beim Videowechsel beibehalten</string>
+    <string name="handheld_video_keep_zoom_hint">Bildausschnitt beim Videowechsel innerhalb derselben Wiedergabesitzung beibehalten.</string>
+    <string name="handheld_video_reset_crop">Bildausschnitt zurücksetzen</string>
 </resources>

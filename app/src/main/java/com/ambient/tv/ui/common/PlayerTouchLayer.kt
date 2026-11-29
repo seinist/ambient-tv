@@ -84,6 +84,12 @@ fun PlayerTouchLayer(
     pinchZoom: PlayerPinchZoom? = null,
 ) {
     val handheld = LocalHandheldUi.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val zoomPreferences = remember(context, handheld) {
+        if (handheld) runCatching { com.ambient.tv.ui.player.videoImagePreferences(context) }.getOrNull() else null
+    }
+    val gesturesEnabled = zoomPreferences?.handheldVideoZoomGestures ?: true
+    val snapEnabled = zoomPreferences?.handheldVideoZoomSnap ?: true
     val osd = LocalPlayerChromeState.current?.osd
     val panelOpen = LocalPlayerPanelNavigation.current?.panel?.let { it != UnifiedPlayerPanel.NONE } == true
     // The pointerInput(Unit) detector lives across panel and renderer transitions.
@@ -100,7 +106,7 @@ fun PlayerTouchLayer(
     val currentSwipeNext by rememberUpdatedState(itemControls?.next)
     val currentSwipePrevious by rememberUpdatedState(itemControls?.previous?.takeIf { itemControls.hasPreviousItem })
     val pinchAvailable = LocalHandheldUi.current && pinchZoom != null
-    val pinchEnabled = pinchAvailable && pinchZoom.enabled == true
+    val pinchEnabled = pinchAvailable && pinchZoom.enabled == true && gesturesEnabled
     var viewport by remember(pinchZoom?.key) { mutableStateOf(IntSize.Zero) }
     var lastPinchPresentation by remember(pinchZoom?.key) { mutableStateOf<VideoPresentation?>(null) }
     var feedback by remember(pinchZoom?.key) { mutableStateOf<Float?>(null) }
@@ -135,7 +141,7 @@ fun PlayerTouchLayer(
                 }
                 viewport = next
             }
-            .pointerInput(pinchEnabled, pinchZoom?.key, viewport) {
+            .pointerInput(pinchEnabled, pinchZoom?.key, viewport, snapEnabled) {
                 if (!pinchEnabled) return@pointerInput
                 try {
                 awaitEachGesture {
@@ -157,7 +163,7 @@ fun PlayerTouchLayer(
                             if (gesture == null) {
                                 val config = currentPinch
                                 val edges = playerZoomEdges(size.width, size.height, config?.sourceAspectRatio?.invoke())
-                                if (edges != null && config != null) gesture = PlayerPinchZoomGesture(edges, config.presentation)
+                                if (edges != null && config != null) gesture = PlayerPinchZoomGesture(edges, config.presentation, snapEnabled)
                             }
                             val factor = if (two) event.calculateZoom() else 1f
                             if (factor.isFinite() && factor > 0f) {
@@ -191,12 +197,12 @@ fun PlayerTouchLayer(
                 }
                 } finally { feedbackActive = false }
             }
-            .pointerInput(handheld) {
+            .pointerInput(handheld, gesturesEnabled) {
                 if (!handheld) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val config = currentPinch
-                    if (config?.enabled == true && config.presentation.canPan(size.width, size.height, config.sourceAspectRatio())) return@awaitEachGesture
+                    if (gesturesEnabled && config?.enabled == true && config.presentation.canPan(size.width, size.height, config.sourceAspectRatio())) return@awaitEachGesture
                     var dx = 0f
                     var dy = 0f
                     var multiTouch = false

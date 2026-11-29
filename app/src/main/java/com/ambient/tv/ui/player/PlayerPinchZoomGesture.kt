@@ -24,8 +24,9 @@ internal fun playerZoomEdges(width: Int, height: Int, sourceAspectRatio: Float?)
 internal class PlayerPinchZoomGesture(
     private val edges: PlayerZoomEdges,
     initial: VideoPresentation,
+    snapEnabled: Boolean = true,
 ) {
-    private val snapPoints = listOf(edges.width, edges.height)
+    private val snapPoints = (if (snapEnabled) listOf(edges.width, edges.height) else emptyList())
         .filter { it.isFinite() && it in VIDEO_MIN_ZOOM..VIDEO_MAX_ZOOM }.distinct().sorted()
     private var rawZoom = initial.normalized().let { effective ->
         when {

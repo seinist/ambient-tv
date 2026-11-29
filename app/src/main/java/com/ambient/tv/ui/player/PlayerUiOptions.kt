@@ -108,3 +108,12 @@ data class SleepTimerConfig(
     val timedDeadlineMs: Long?
         get() = listOfNotNull(deadlineRealtimeMs?.takeIf { kind == SleepTimerKind.DURATION }, alsoStopRealtimeMs).minOrNull()
 }
+
+/** The outgoing crop only carries over between moving-video items when explicitly enabled. */
+internal fun handheldInitialVideoPresentation(previous: VideoPresentation, previousHasVideo: Boolean,
+    autoFill: Boolean, keepZoom: Boolean): VideoPresentation =
+    when {
+        keepZoom && previousHasVideo -> previous.normalized()
+        autoFill -> VideoPresentation(resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM)
+        else -> VideoPresentation()
+    }

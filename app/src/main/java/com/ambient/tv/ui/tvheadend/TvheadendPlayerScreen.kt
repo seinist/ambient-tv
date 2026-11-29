@@ -571,11 +571,11 @@ private fun TvheadendPlaybackSurface(
     var fallbackRequested by remember(player) { mutableStateOf(false) }
     var preferencesApplied by remember(player) { mutableStateOf(player.currentTracks.groups.isNotEmpty()) }
     var playbackEnded by remember(player) { mutableStateOf(false) }
-    var playerResizeMode by remember(player) { mutableStateOf(PlayerResizeMode.FIT) }
-    var aspectPreset by remember(player) { mutableStateOf(PlayerAspectPreset.AUTO) }
-    var videoZoom by remember(player) { mutableStateOf(1f) }
-    var panX by remember(player) { mutableStateOf(0f) }
-    var panY by remember(player) { mutableStateOf(0f) }
+    var playerResizeMode by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.playerResizeMode()) }
+    var aspectPreset by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.playerAspectPreset()) }
+    var videoZoom by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(player) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember(player) { mutableStateOf(player.playbackParameters.speed) }
     LaunchedEffect(com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted) { speed = player.playbackParameters.speed }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(player)

@@ -374,6 +374,13 @@ object BackgroundPlaybackSession {
         "Playback must be accessed on the main looper"
     }
 
+    private fun nextVideoPresentation(context: Context?, previous: PlaybackMetadata?, next: PlaybackMetadata): VideoPresentation {
+        if (context == null || !next.hasVideo || com.ambient.tv.ui.mobile.isTelevision(context)) return VideoPresentation()
+        val prefs = runCatching { videoImagePreferences(context) }.getOrNull() ?: return VideoPresentation()
+        return handheldInitialVideoPresentation(mutableVideoPresentation.value, previous?.hasVideo == true,
+            prefs.handheldVideoAutoFill, prefs.handheldVideoKeepZoom)
+    }
+
     fun <T : PlaybackHandle> acquire(
         context: Context,
         metadata: PlaybackMetadata,
@@ -384,7 +391,7 @@ object BackgroundPlaybackSession {
         checkThread()
         val current = snapshot.value
         if (current.metadata?.route != metadata.route) {
-            mutableVideoPresentation.value = VideoPresentation()
+            mutableVideoPresentation.value = nextVideoPresentation(context, current.metadata, metadata)
         }
         if (handle != null && current.metadata?.route == metadata.route &&
             current.backend == backend && identity == key) {
@@ -560,7 +567,7 @@ object BackgroundPlaybackSession {
         AudioEngineRedirectGuard.reset()
         videoSettingsOverride = null
         AbRepeat.clear()
-        mutableVideoPresentation.value = VideoPresentation()
+        setVideoPresentation(nextVideoPresentation(appContext, current.metadata, metadata))
         SleepSession.itemChanged(sleepTarget)
         mutableSnapshot.value = current.copy(metadata = metadata, generation = ++generation, requestedTimelinePositionMs = null,
             completedByNavigation = false,
@@ -612,7 +619,10 @@ object BackgroundPlaybackSession {
         handle = null
         identity = null
         videoSettingsOverride = null
-        mutableVideoPresentation.value = VideoPresentation()
+        // A renderer change or stream refresh keeps the same picture. A new item follows the handheld preference.
+        if (replacementMetadata != null && (replacementMetadata.route != current.metadata?.route || replacementMetadata.mediaId != current.metadata?.mediaId)) {
+            mutableVideoPresentation.value = nextVideoPresentation(appContext, current.metadata, replacementMetadata)
+        }
         AudioEngineRedirectGuard.reset()
         SleepSession.itemChanged(sleepTarget)
         mutableSnapshot.value = current.copy(
