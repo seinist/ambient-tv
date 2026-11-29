@@ -66,7 +66,12 @@ if "Ambient endpoint inverse mapping" not in d:
                                         return AVERROR_INVALIDDATA;
                                     delta = (uint64_t)((double)f.value * unit + 0.5);
                                 } else {
-                                    delta = get_ue_coef(gb, hdr);
+                                    // Normalized, nonnegative deltas cannot have
+                                    // an integer portion. Reject before shifting.
+                                    if (get_ue_golomb_long(gb) != 0 ||
+                                        get_bits_left(gb) < hdr->coef_log2_denom)
+                                        return AVERROR_INVALIDDATA;
+                                    delta = get_bits_long(gb, hdr->coef_log2_denom);
                                 }
                                 uint64_t prev = k ? endpoints[k-1] : 0;
                                 if (get_bits_left(gb) < 0 || delta >= unit || prev >= unit - delta)
