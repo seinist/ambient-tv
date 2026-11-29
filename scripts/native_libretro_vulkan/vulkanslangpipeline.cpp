@@ -71,6 +71,7 @@ bool VulkanSlangPipeline::loadLibrary() {
     LOAD_MEMBER(freePreset, preset_free);
     LOAD_MEMBER(createChain, vk_filter_chain_create);
     LOAD_MEMBER(render, vk_filter_chain_frame);
+    renderBorrowed = reinterpret_cast<RenderBorrowed>(dlsym(dynamicLibrary, "libra_vk_filter_chain_frame_borrowed_view"));
     LOAD_MEMBER(freeChain, vk_filter_chain_free);
     LOAD_MEMBER(freeError, error_free);
     LOAD_MEMBER(writeError, error_write);
@@ -162,7 +163,7 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
                                   uint32_t targetWidth, uint32_t targetHeight,
                                   float viewportX, float viewportY,
                                   uint32_t viewportWidth, uint32_t viewportHeight,
-                                  float sourceAspect, double coreFps) {
+                                  float sourceAspect, double coreFps, VkImageView borrowed) {
     const SlangFrameGeometry geometry {sourceWidth, sourceHeight, targetWidth, targetHeight,
         viewportX, viewportY, viewportWidth, viewportHeight};
     if (chain == nullptr || errorForThisPreset || commands == VK_NULL_HANDLE ||
@@ -192,8 +193,12 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
     options.color_space = LIBRA_COLOR_SPACE_SDR;
     options.brightness_nits = 200.0f;
 
-    libra_error_t error = render(&chain, commands, static_cast<size_t>(frameCount),
-                                 source, output, &viewport, nullptr, &options);
+    if (borrowed != VK_NULL_HANDLE && !renderBorrowed) return false;
+    libra_error_t error = borrowed != VK_NULL_HANDLE
+        ? renderBorrowed(&chain, commands, static_cast<size_t>(frameCount),
+                         source, borrowed, output, &viewport, nullptr, &options)
+        : render(&chain, commands, static_cast<size_t>(frameCount),
+                 source, output, &viewport, nullptr, &options);
     if (error != nullptr) {
         logError("Vulkan frame shader", error);
         errorForThisPreset = true;
@@ -221,6 +226,7 @@ void VulkanSlangPipeline::releaseLibrary() {
     freePreset = nullptr;
     createChain = nullptr;
     render = nullptr;
+    renderBorrowed = nullptr;
     freeChain = nullptr;
     freeError = nullptr;
     writeError = nullptr;
