@@ -208,6 +208,8 @@ data class MpvImageOptions(
      * decoder/driver converted with the SD matrix (red, too warm), "709_to_601" the reverse.
      */
     val colorMatrix: String = "auto",
+    /** Decoder-to-renderer transport preference; applied when opening playback. */
+    val frameTransport: String = "auto",
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -228,6 +230,7 @@ data class MpvImageOptions(
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",
+            frameTransport = frameTransport.takeIf { it in setOf("auto", "resident", "copy") } ?: "auto",
         )
     }
 }
