@@ -326,10 +326,12 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         else set("vulkan.${core.id}", "1".takeIf { on })
 
     /** Prefer the direct bridge copy when the native format and extent allow it. */
-    val directBridge: Boolean get() = values["transport.direct"] != "0"
+    val frameTransportMode: String get() = values["transport.direct"].takeIf { it == "0" || it == "1" } ?: "auto"
+    val directBridge: Boolean get() = frameTransportMode != "0"
+    val softwareFramebufferEnabled: Boolean get() = frameTransportMode == "1"
 
-    fun withDirectBridge(enabled: Boolean): GameSettingsState =
-        set("transport.direct", "0".takeIf { !enabled })
+    fun withFrameTransportMode(mode: String): GameSettingsState =
+        set("transport.direct", mode.takeIf { it == "0" || it == "1" })
 
     /** Manual PQ/HLG input decoding is meaningful only for a Vulkan hardware core. */
     fun hdrToneMap(core: GameCore): GameHdrToneMap =
