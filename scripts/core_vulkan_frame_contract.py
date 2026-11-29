@@ -106,6 +106,14 @@ def prepare_swanstation(root):
   if (m_frame_texture.GetWidth() == width && m_frame_texture.GetHeight() == height &&
       m_frame_framebuffer != VK_NULL_HANDLE)
     return true;""", "SwanStation unpinned frame selection")
+    p = replace(p, """  g_vulkan_context->DeferFramebufferDestruction(m_frame_framebuffer);
+  m_frame_texture.Destroy(true);""", """  // DeferFramebufferDestruction takes the handle by value. Detach it
+  // before a fallible allocation so retry/teardown cannot retire it twice.
+  if (m_frame_framebuffer != VK_NULL_HANDLE)
+    g_vulkan_context->DeferFramebufferDestruction(m_frame_framebuffer);
+  m_frame_framebuffer = VK_NULL_HANDLE;
+  m_frame_view = {};
+  m_frame_texture.Destroy(true);""", "SwanStation transactional resize retirement")
     for field, member in (("m_frame_texture", "texture"), ("m_frame_view", "view"),
                           ("m_frame_framebuffer", "framebuffer")):
         p = p.replace(field, "m_ambient_frames[m_ambient_frame_index]." + member)
