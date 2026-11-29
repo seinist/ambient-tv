@@ -92,6 +92,8 @@ jobs:
         run: |
           cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined native/ambientmpv/tests/test_dovi_tpb.c -lm -o /tmp/test_dovi_tpb
           /tmp/test_dovi_tpb
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined native/ambientmpv/tests/test_dovi_mulaw.c -lm -o /tmp/test_dovi_mulaw
+          /tmp/test_dovi_mulaw
           python3 -m unittest discover -s scripts/tests -p test_ahb_field_qualification.py
       - name: Test woven field association and Dolby endpoint coefficient bounds
         run: |
