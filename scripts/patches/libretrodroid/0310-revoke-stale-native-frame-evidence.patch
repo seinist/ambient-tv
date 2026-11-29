@@ -1,14 +1,7 @@
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -209,5 +209,5 @@
-     // own work completes; the old EGL lease independently owns its AHB reference.
-     bool retireBridgeForContextReplacement() {
--        nativePresentation.invalidateFrame();
-+        invalidateNativeFrame();
-         if (hasFatalError() || shutdownReady) return false;
-         // A bridge-free source is owned by a core lease, not by the dead
-@@ -240,6 +240,11 @@
+@@ -170,6 +170,11 @@
      bool setNativeShaderPresetPath(const std::string& path);
      void setNativeFullscreenActive(bool active) { nativePresentation.setFullscreenActive(active); }
      void beginNativeStep() { nativePresentation.beginStep(); }
@@ -21,6 +14,13 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 +    }
      // Outside retro_run, explicit serialization/restore/reset cannot assume
      // that only the current index owns frontend GPU work.
+@@ -209,5 +214,5 @@
+     // own work completes; the old EGL lease independently owns its AHB reference.
+     bool retireBridgeForContextReplacement() {
+-        nativePresentation.invalidateFrame();
++        invalidateNativeFrame();
+         if (hasFatalError() || shutdownReady) return false;
+         // A bridge-free source is owned by a core lease, not by the dead
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp

@@ -1,7 +1,7 @@
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -608,24 +608,25 @@
+@@ -608,25 +608,26 @@
  }
  
 -void VulkanBackend::setNativeSdrSurface(ANativeWindow* ownedWindow) {
@@ -26,6 +26,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      if (nativeSdrWindow != nullptr) ANativeWindow_release(nativeSdrWindow);
      nativeSdrWindow = ownedWindow;
      nativeSdrDisabled = false;
+     nativeWsiDepth.reset();
      nativeSdrStatus.store(nativeSdrWindow != nullptr ? 1u : 0u, std::memory_order_release);
 +    return true;
  }
@@ -130,7 +131,7 @@ diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/
      /** Experimental SDR Vulkan WSI backend: GL thread only. Null detaches. Default off. */
 -    public static native void setNativeSdrVulkanSurface(android.view.Surface surface);
 +    public static native boolean setNativeSdrVulkanSurface(android.view.Surface surface);
-     /** Native status: bit 0 surface requested, 1 swapchain built, 2 presented, 3 fallback. */
+     /** Explicit native transfer: 0 SDR, 1 PQ/BT.2020, 2 HLG/BT.2020; GL thread only. */
 @@ -169,3 +169,3 @@
      /** A verified app-private Slang preset path; empty string returns to raw nearest output. */
 -    public static native void setNativeVulkanShaderPreset(String path);
