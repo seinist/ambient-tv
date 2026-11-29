@@ -42,8 +42,8 @@ internal class GameShaderPackChoice(
  * let an unapplied effect block a native-only pack. Migrated GLES chains
  * retain the effect behavior of their original built-in selection. */
 internal object GameShaderPackPicturePolicy {
-    fun effectiveEffect(selection: String?, stored: GameShader?): GameShader? =
-        stored.takeIf { selection == null || GameShaderPackMigration.legacyKey(selection) != null }
+    fun effectiveEffect(selection: String?, stored: GameShader?, hdrInput: Boolean = false): GameShader? =
+        stored.takeIf { !hdrInput && (selection == null || GameShaderPackMigration.legacyKey(selection) != null) }
 
     fun fallbackShader(selection: String?, builtIn: GameShader): GameShader =
         if (selection == null) builtIn else GameShader.PIXEL

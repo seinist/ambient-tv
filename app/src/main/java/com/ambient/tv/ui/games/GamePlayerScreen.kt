@@ -345,7 +345,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val selectedPack = settings.packShader(system, game.saveKey)
     val migratedUpscaler = com.ambient.tv.games.GameShaderPackMigration.legacyKey(selectedPack) != null
     // The extra effect needs the GLES chain and its single prefix; packs and HDR conversion keep theirs.
-    val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, settings.effect(system, game.saveKey))
+    val storedEffect = settings.effect(system, game.saveKey)
     val fallbackShader = GameShaderPackPicturePolicy.fallbackShader(selectedPack, shader)
     val gamePictureScope = settings.gamePictureScope(game.saveKey)
     var resolvedPack by remember(session) {
@@ -392,6 +392,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // after switching the same core back to OpenGL ES.
     val toneMap = if (session.vulkan) settings.hdrToneMap(core) else GameHdrToneMap.OFF
     val nativeTransfer = GameVulkanTransferMode.forInput(toneMap)
+    val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
     val touchControls = settings.touchControls(system)
@@ -731,8 +732,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     LaunchedEffect(nativeSlangPath, nativeSlangPending, vulkanSurfaceHost) {
         // Disarm fullscreen before replacing the active shader. Do not publish
         // a transient empty (raw Pixel) preset while an IO request is pending.
-        if (nativeSlangPending) vulkanSurfaceHost?.setFullscreenRequested(false)
-        else vulkanSurfaceHost?.updateShaderPreset(nativeSlangPath)
+        if (nativeSlangPending) {
+            // A pending new pack cannot inherit the old preset's user approval.
+            nativeSdrFullscreenRequested = false
+            vulkanSurfaceHost?.setFullscreenRequested(false)
+            nativeSdrStatus = GameVulkanSdrStatus(1)
+        } else vulkanSurfaceHost?.updateShaderPreset(nativeSlangPath)
     }
     LaunchedEffect(coreReady, vulkanSurfaceHost) {
         if (coreReady) vulkanSurfaceHost?.coreReady()
@@ -1305,9 +1310,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 }.getOrDefault(0))
                 if (coreHdrHandshake != handshake) coreHdrHandshake = handshake
                 if (nativeSdrDiagnostic) {
-                    val direct = GameVulkanSdrStatus(runCatching {
-                        LibretroDroid.getNativeSdrVulkanStatus()
-                    }.getOrDefault(0))
+                    val direct = vulkanSurfaceHost?.readNativeStatus() ?: GameVulkanSdrStatus()
                     if (nativeSdrStatus != direct) nativeSdrStatus = direct
                 }
                 }

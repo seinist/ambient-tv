@@ -11,6 +11,10 @@ class GameShaderPackPicturePolicyTest {
         assertEquals(effect, GameShaderPackPicturePolicy.effectiveEffect("ambient-extras/native-scalefx", effect))
         assertNull(GameShaderPackPicturePolicy.effectiveEffect("ambient-extras/fsr1", effect))
         assertNull(GameShaderPackPicturePolicy.effectiveEffect("ambient-extras/artcnn-c4f16", effect))
+        // The HDR conversion owns the sole GLES prefix; an inactive stored
+        // effect must not prevent the native HDR filter from being selected.
+        assertNull(GameShaderPackPicturePolicy.effectiveEffect(null, effect, hdrInput = true))
+        assertNull(GameShaderPackPicturePolicy.effectiveEffect("ambient-extras/native-scalefx", effect, hdrInput = true))
     }
 
     @Test fun missingPackUsesPixelInsteadOfInheritedShader() {
