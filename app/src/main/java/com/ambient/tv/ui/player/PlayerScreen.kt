@@ -164,7 +164,7 @@ internal data class PlayerTrackOption(
 
 /** The session and the screen must agree when a renderer has to be acquired again. */
 private fun PlayerUiState.Ready.acquisitionKey(mimeType: String? = directPlaybackMimeType(container, playbackMode)) =
-    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType)
+    listOf(playbackBackendKey, playerStreamUrl, playerStartPositionMs, streamHeaders, audioPassthroughEnabled, mimeType, forceMpvSoftware)
 
 @Composable
 fun PlayerScreen(
