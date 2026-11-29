@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'native/ambientsvp/**'
+      - 'native/ambientmpv/**'
+      - 'scripts/prepare_mpv_dovi_mediacodec.py'
+      - 'scripts/prepare_mpv_ffmpeg.sh'
+      - 'scripts/mpv_patch_hash.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
@@ -24,6 +28,10 @@ on:
     branches: [main]
     paths:
       - 'native/ambientsvp/**'
+      - 'native/ambientmpv/**'
+      - 'scripts/prepare_mpv_dovi_mediacodec.py'
+      - 'scripts/prepare_mpv_ffmpeg.sh'
+      - 'scripts/mpv_patch_hash.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
@@ -63,6 +71,14 @@ jobs:
           python3 scripts/svp_dependency.py
           bash scripts/tests/test_svp_pgo_metadata.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
+      - name: Validate MPV distribution build scripts
+        run: |
+          for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh; do
+            bash -n "$script"
+          done
+          python3 -m py_compile scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py
+          test "$(grep -c '^for arch in ' scripts/build_mpv_vulkan.sh)" = 1
+          test "$(grep -c '^    grep -q .*CONFIG_BWDIF_VULKAN_FILTER' scripts/build_mpv_vulkan.sh)" = 1
       - name: Verify native player MediaCodec patch application and idempotence
         run: |
           set -euo pipefail
@@ -177,6 +193,16 @@ jobs:
             -DSVP_METADATA_TEST -I "$tmp/ffmpeg" -I native/ambientsvp/include \
             native/ambientsvp/tests/svp_mpv_vulkan_compile_test.c -Wl,--gc-sections -ldl -lm -o "$tmp/metadata"
           "$tmp/metadata"
+          # Validate the actual generated decoder source, not a synthetic anchor fixture.
+          for patch in "$GITHUB_WORKSPACE"/native/ambientmpv/patches/ffmpeg-*.patch; do
+            (cd "$tmp/ffmpeg" && git apply --check "$patch" && git apply "$patch")
+          done
+          python3 scripts/prepare_mpv_dovi_mediacodec.py "$tmp/ffmpeg"
+          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h; do
+            test -s "$tmp/ffmpeg/libavcodec/$name"
+          done
+          grep -q 'ambient_raw_dovi' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
+          grep -q 'ambient_raw_hdrplus' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
       - name: Cross-check shared libplacebo quality bridge against pinned headers
         if: ${{ !cancelled() }}
         run: |
