@@ -333,6 +333,7 @@ internal data class PlayerOsdModel(
     val visualizerButton: Boolean = false,
     /** Hide video diagnostics immediately, even before runtime track detection updates the session. */
     val hasVideo: Boolean = true,
+    val canSeek: Boolean = true,
     /** The engine's technical badges (engine, mode, resolution, codecs). */
     val badges: @Composable () -> Unit,
 ) : PlayerOsdSpec {
@@ -392,8 +393,8 @@ private fun PlayerOsdContent(model: PlayerOsdModel, visible: Boolean, panel: Uni
             model.badges()
             val state = model.state
             val nextItem = state.nextAudioTrack ?: state.nextVideoItem
-            val canSeekBack = model.seekState.isActive && durationMs > 0L && model.seekState.positionMs > 0L
-            val canSeekForward = model.seekState.isActive && durationMs > 0L && model.seekState.positionMs < durationMs
+            val canSeekBack = model.seekState.isActive && model.canSeek && model.seekState.positionMs > 0L
+            val canSeekForward = model.seekState.isActive && model.canSeek && durationMs > 0L && model.seekState.positionMs < durationMs
             PlayerControlBar(
                 player = com.ambient.tv.ui.player.OsdPlayer.MEDIA,
                 leftContent = {
