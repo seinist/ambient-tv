@@ -18,7 +18,7 @@ import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.player.FrameDropHistoryPoint
-import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_WINDOW_MS
+import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
 import com.ambient.tv.ui.player.PlaybackFrameDropHistory
 import com.ambient.tv.ui.player.videoImagePreferences
 import com.swordfish.libretrodroid.LibretroDroid
@@ -80,7 +80,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 previous = counter
                 sample = next
                 points = (points + FrameDropHistoryPoint(now, next?.deficit, true))
-                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_WINDOW_MS }.takeLast(61)
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
                 if (next != null && next.deficit >= 5.0) {
                     bad++; good = 0
                     if (bad >= 2) autoVisible = true
@@ -106,7 +106,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp)
         }
         if (showGraph) PlaybackFrameDropHistory(points, locale,
-            stringResource(R.string.game_frame_deficit_history, (FRAME_DROP_HISTORY_WINDOW_MS / 1000).toInt()))
+            stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds))
         else if (mode == 3) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp)
     }
 }

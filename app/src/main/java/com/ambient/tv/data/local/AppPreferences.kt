@@ -1303,6 +1303,24 @@ class AppPreferences @Inject constructor(
     var gameFrameDiagnosticsMode: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
         set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdPosition: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", 1).coerceIn(0, 3) }
+        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdOpacity: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
+        set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }
+    var performanceGraphWindowSeconds: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_graph_window", 60).takeIf { it in listOf(15, 30, 60, 120) } ?: 60 }
+        set(value) { prefs.edit { putInt("performance_graph_window", value.takeIf { it in listOf(15, 30, 60, 120) } ?: 60) }; performanceOsdRevision.intValue++ }
+    var performanceGraphSmooth: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_smooth", true) }
+        set(value) { prefs.edit { putBoolean("performance_graph_smooth", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphAutoScale: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_auto_scale", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_auto_scale", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphCpu: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_cpu", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_cpu", value) }; performanceOsdRevision.intValue++ }
     var performanceOsdLevel: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_level", 1).coerceIn(0, 2) }
         set(value) { prefs.edit { putInt("performance_osd_level", value.coerceIn(0, 2)) }; performanceOsdRevision.intValue++ }

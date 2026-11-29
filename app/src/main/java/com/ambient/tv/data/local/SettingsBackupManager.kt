@@ -638,6 +638,12 @@ class SettingsBackupManager @Inject constructor(
                     performanceOsdEnabled = preferences.performanceOsdEnabled,
                     performanceOsdLevel = preferences.performanceOsdLevel,
                     gameFrameDiagnosticsMode = preferences.gameFrameDiagnosticsMode,
+                    performanceOsdPosition = preferences.performanceOsdPosition,
+                    performanceOsdOpacity = preferences.performanceOsdOpacity,
+                    performanceGraphWindowSeconds = preferences.performanceGraphWindowSeconds,
+                    performanceGraphSmooth = preferences.performanceGraphSmooth,
+                    performanceGraphAutoScale = preferences.performanceGraphAutoScale,
+                    performanceGraphCpu = preferences.performanceGraphCpu,
                     performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
@@ -1187,6 +1193,12 @@ class SettingsBackupManager @Inject constructor(
             settings.performanceOsdEnabled?.let { preferences.performanceOsdEnabled = it }
             settings.performanceOsdLevel?.let { preferences.performanceOsdLevel = it }
             settings.gameFrameDiagnosticsMode?.let { preferences.gameFrameDiagnosticsMode = it }
+            settings.performanceOsdPosition?.let { preferences.performanceOsdPosition = it }
+            settings.performanceOsdOpacity?.let { preferences.performanceOsdOpacity = it }
+            settings.performanceGraphWindowSeconds?.let { preferences.performanceGraphWindowSeconds = it }
+            settings.performanceGraphSmooth?.let { preferences.performanceGraphSmooth = it }
+            settings.performanceGraphAutoScale?.let { preferences.performanceGraphAutoScale = it }
+            settings.performanceGraphCpu?.let { preferences.performanceGraphCpu = it }
             settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }

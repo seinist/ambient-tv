@@ -26,4 +26,14 @@
     <string name="game_frame_core_work">Core-Verarbeitung: %1$.2f ms</string>
     <string name="game_frame_deficit_history">Core-FPS-Defizit · %1$d s</string>
     <string name="game_frame_deficit">Core-FPS-Defizit: %1$.1f %%</string>
+    <string name="performance_osd_position">Position</string>
+    <string name="performance_osd_top_left">Oben links</string>
+    <string name="performance_osd_top_right">Oben rechts</string>
+    <string name="performance_osd_bottom_left">Unten links</string>
+    <string name="performance_osd_bottom_right">Unten rechts</string>
+    <string name="performance_osd_opacity">Hintergrunddeckkraft</string>
+    <string name="performance_graph_window">Graph-Zeitfenster</string>
+    <string name="performance_graph_smooth">Flüssiges Scrollen</string>
+    <string name="performance_graph_auto_scale">Automatische Frame-Drop-Skalierung</string>
+    <string name="performance_graph_cpu">App-CPU-Verlauf</string>
 </resources>

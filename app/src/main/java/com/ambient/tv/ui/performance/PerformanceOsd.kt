@@ -19,6 +19,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.ambient.tv.ui.player.FrameDropHistoryPoint
+import com.ambient.tv.ui.player.PlaybackFrameDropHistory
+import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
 import androidx.tv.material3.Text
 import com.ambient.tv.R
 import com.ambient.tv.ui.common.PlayerIconButton
@@ -62,6 +68,29 @@ internal fun PerformanceOsdControls() {
         options = levels.mapIndexed { i, label -> i.toString() to stringResource(label) },
         selectedKey = prefs.performanceOsdLevel.toString(),
         onSelected = { it.toIntOrNull()?.let { level -> prefs.performanceOsdLevel = level } })
+    val positions = listOf(R.string.performance_osd_top_left, R.string.performance_osd_top_right,
+        R.string.performance_osd_bottom_left, R.string.performance_osd_bottom_right)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.performance_osd_position), value = stringResource(positions[prefs.performanceOsdPosition]),
+        options = positions.mapIndexed { i, label -> i.toString() to stringResource(label) },
+        selectedKey = prefs.performanceOsdPosition.toString(),
+        onSelected = { it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos } })
+    val opacities = (0..100 step 10).toList()
+    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.performance_osd_opacity), value = "${prefs.performanceOsdOpacity} %",
+        options = opacities.map { it.toString() to "$it %" }, selectedKey = prefs.performanceOsdOpacity.toString(),
+        onSelected = { it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value } })
+    val windows = listOf(15, 30, 60, 120)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.performance_graph_window), value = "${prefs.performanceGraphWindowSeconds} s",
+        options = windows.map { it.toString() to "$it s" }, selectedKey = prefs.performanceGraphWindowSeconds.toString(),
+        onSelected = { it.toIntOrNull()?.let { value -> prefs.performanceGraphWindowSeconds = value } })
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_smooth),
+        if (prefs.performanceGraphSmooth) on else off, { prefs.performanceGraphSmooth = !prefs.performanceGraphSmooth })
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_auto_scale),
+        if (prefs.performanceGraphAutoScale) on else off, { prefs.performanceGraphAutoScale = !prefs.performanceGraphAutoScale })
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_cpu),
+        if (prefs.performanceGraphCpu) on else off, { prefs.performanceGraphCpu = !prefs.performanceGraphCpu })
     val intervals = listOf(500L, 1000L, 2000L, 5000L)
     com.ambient.tv.ui.common.PlayerDropUpSelector(
         icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_interval),
@@ -82,7 +111,12 @@ internal fun BoxScope.PerformanceOsd() {
     val level = prefs.performanceOsdLevel
     val interval = prefs.performanceOsdInterval
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
-    LaunchedEffect(interval, level, context) {
+    var history by remember { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(interval, level, context, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        sample = null
+        history = emptyList()
         val app = context.applicationContext
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -107,13 +141,18 @@ internal fun BoxScope.PerformanceOsd() {
                     counters.sample(now, level == 2))
             }
             sample = result
+            val now = SystemClock.elapsedRealtime()
+            history = (history + FrameDropHistoryPoint(now, result.appCpu, false))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
             delay(interval)
+        }
         }
     }
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
-    Column(Modifier.align(Alignment.TopEnd).padding(24.dp).background(Color.Black.copy(alpha = 0.72f),
+    val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[prefs.performanceOsdPosition]
+    Column(Modifier.align(alignment).padding(24.dp).widthIn(max = 300.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
@@ -130,6 +169,11 @@ internal fun BoxScope.PerformanceOsd() {
                         1, 2 -> R.string.performance_osd_thermal_warm
                         else -> R.string.performance_osd_thermal_hot
                     }))
+            }
+        }
+        if (prefs.performanceGraphCpu) {
+            Box(Modifier.width(240.dp)) {
+                PlaybackFrameDropHistory(history, Locale.getDefault(), stringResource(R.string.performance_graph_cpu), utilization = true)
             }
         }
         if (level == 2) {

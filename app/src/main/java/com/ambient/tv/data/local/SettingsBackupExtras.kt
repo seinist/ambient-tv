@@ -33,6 +33,12 @@ data class PortableSettingsExtras(
     val performanceOsdEnabled: Boolean? = null,
     val performanceOsdLevel: Int? = null,
     val gameFrameDiagnosticsMode: Int? = null,
+    val performanceOsdPosition: Int? = null,
+    val performanceOsdOpacity: Int? = null,
+    val performanceGraphWindowSeconds: Int? = null,
+    val performanceGraphSmooth: Boolean? = null,
+    val performanceGraphAutoScale: Boolean? = null,
+    val performanceGraphCpu: Boolean? = null,
     val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,
