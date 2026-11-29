@@ -6,6 +6,9 @@ on:
       - 'shader_packs/**'
       - 'scripts/build_game_shader_pack.py'
       - 'scripts/build_advanced_game_shader_pack.py'
+      - 'scripts/game_shader_hdr_graphs.py'
+      - 'scripts/import_game_upscalers.py'
+      - 'third_party_assets/game_shaders/**'
       - 'app/src/main/assets/games/slang/**'
       - 'cores/signing-public.pem'
       # Workflow-only/display-title changes need not publish another identical pack.

@@ -5,6 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 import subprocess
+import shutil
 import tempfile
 import zipfile
 
@@ -53,6 +54,7 @@ def inspect(path, public, tmp, version):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--upstream', type=Path)
+    parser.add_argument('--output-dir', type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
@@ -100,6 +102,10 @@ def main():
                 assert graph["passes"][-2]["scaleX"] == graph["passes"][-2]["scaleY"] == 3.0
                 assert graph["passes"][-1]["typeX"] == graph["passes"][-1]["typeY"] == "viewport"
             print(f"V4 verified: {len(v4)-len(v3)} additional native presets")
+        if args.output_dir:
+            args.output_dir.mkdir(parents=True, exist_ok=True)
+            for path in [public, *tmp.glob("v*.zip")]:
+                shutil.copyfile(path, args.output_dir / path.name)
 
 if __name__ == "__main__":
     main()

@@ -1,0 +1,77 @@
+package com.ambient.tv.games
+
+import android.content.Context
+import com.ambient.tv.BuildConfig
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+
+class RealPackTest {
+    @Test fun productionVerifierAcceptsEveryGeneratedArchiveAndResolvesRealNativeAndGlesChains() {
+        val fixtures = File(checkNotNull(System.getenv("SHADER_PACK_FIXTURES")))
+        val key = File(fixtures, "public.pem").readLines().filterNot { it.startsWith("-----") }.joinToString("")
+        BuildConfig.CORES_PUBLIC_KEY = key
+        val root = Files.createTempDirectory("shader-pack-store").toFile()
+        try {
+            val store = GameShaderPackStore(Context(root))
+            for (version in 1..4) {
+                val file = File(fixtures, "v$version.zip")
+                val verified = file.inputStream().use { GameShaderPackArchive.verify(it, key) }
+                assertEquals(version, verified.manifest.version)
+                val installed = file.inputStream().use(store::install)
+                assertEquals(version, installed.version)
+                assertEquals(version.toLong(), store.revision.value)
+                assertEquals(installed.presets.size, store.installed().size)
+            }
+            val scale = GameShaderPackMigration.selection("scalefx")!!
+            val pair = store.resolve(scale)!!
+            val passes = pair.first.passes
+            assertEquals(7, passes.size)
+            assertEquals(listOf(1f,1f,1f,1f,1f,3f,1f), passes.map { it.scale })
+            assertEquals(listOf(false,true,true,false,false,false,false), passes.map { it.floatFramebuffer })
+            assertTrue(passes[3].fragment.contains("PassPrev2Texture"))
+            assertTrue(passes[5].fragment.contains("PassPrev5Texture"))
+            assertTrue(passes.all { it.vertex.startsWith("#version 100\n#define VERTEX\n") })
+            for (id in listOf("native-scalefx","mmpx","artcnn-c4f16","fsr1","nis","nnedi3-nns16-luma")) {
+                val selection = "ambient-extras/$id"
+                val resolved = store.resolve(selection)!!
+                for (transfer in listOf("sdr","pq","hlg","scrgb")) {
+                    val path = store.prepareNative(selection, resolved.second, transfer)
+                    assertNotNull("$id/$transfer failed native preparation", path)
+                    val descriptor = File(path!!)
+                    assertTrue(descriptor.isFile)
+                    assertTrue(descriptor.readText().contains("shader0 = pass0.slang"))
+                    assertTrue(File(descriptor.parentFile, "pass0.slang").isFile)
+                }
+                assertNull(store.prepareNative(selection, "0".repeat(64), "pq"))
+            }
+            assertTrue(store.remove("ambient-extras"))
+            assertEquals(5L,store.revision.value)
+            assertNull(store.resolve(scale))
+            assertEquals(scale,GameShaderPackMigration.selection("scalefx"))
+            // Existing native snapshots survive uninstall while a renderer may still hold them.
+            assertTrue(File(root,"games/shader-pack-native-snapshots").listFiles()!!.isNotEmpty())
+            assertThrows(IOException::class.java) {
+                File(fixtures,"v4.zip").inputStream().use { GameShaderPackArchive.verify(it, "not-a-key") }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun graphPolicyRejectsUnbudgetedOrAmbiguousMetadata() {
+        val pass = GameShaderGraphPass("0".repeat(64),"viewport","viewport",1.0,1.0)
+        val valid = GameShaderNativeGraph(listOf(pass))
+        assertTrue(GameShaderGraphPolicy.valid(valid))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(passes = List(17){pass})))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(passes = listOf(pass.copy(scaleX = Double.NaN)))))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(passes = listOf(pass.copy(typeX = "source")))))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(parameters = mapOf("shader0" to 1.0))))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(textures = listOf(GameShaderGraphTexture("shader0","0".repeat(64))))))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(method="unrecognized")))
+        assertNull(GameShaderPackMigration.selection("pixel"))
+        GameShader.entries.filter(GameShaderPackMigration::isExternal).forEach {
+            assertEquals(it.key,GameShaderPackMigration.legacyKey(GameShaderPackMigration.selection(it.key)))
+        }
+    }
+}
