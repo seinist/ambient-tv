@@ -17,10 +17,9 @@ new file mode 100644
 +    using Finish = void (*)(void*, bool) noexcept;
 +    SoftwareFramebufferScope(void* owner, Request request, Finish finish) noexcept
 +        : owner_(owner), finish_(finish) {
-+        if (current_) {
-+            previous_ = current_;
-+            current_ = nullptr; // nested retro_run must not borrow the outer lease
-+        } else if (owner && request && finish) {
++        previous_ = current_;
++        current_ = nullptr; // nested retro_run must not borrow the outer lease
++        if (++depth_ == 1 && owner && request && finish) {
 +            request_ = request;
 +            current_ = this;
 +        }
@@ -29,12 +28,12 @@ new file mode 100644
 +    SoftwareFramebufferScope& operator=(const SoftwareFramebufferScope&) = delete;
 +    void complete() noexcept { completed_ = true; }
 +    ~SoftwareFramebufferScope() {
-+        if (previous_) {
-+            current_ = previous_;
-+        } else if (current_ == this) {
++        if (current_ == this) {
 +            current_ = nullptr; // no callback can obtain another lease during retirement
 +            finish_(owner_, completed_);
 +        }
++        current_ = previous_;
++        --depth_;
 +    }
 +    static bool provide(void* data) noexcept {
 +        if (!current_ || !data) return false;
@@ -54,13 +53,14 @@ new file mode 100644
 +    SoftwareFramebufferScope* previous_ = nullptr;
 +    bool completed_ = false;
 +    inline static thread_local SoftwareFramebufferScope* current_ = nullptr;
++    inline static thread_local unsigned depth_ = 0;
 +};
 +} // namespace libretrodroid
 diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -0,0 +1,242 @@
+@@ -0,0 +1,255 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <libretro.h>
@@ -76,6 +76,24 @@ new file mode 100644
 +#endif
 +
 +namespace libretrodroid {
++// Validate the libretro callback's exact mapped-pointer/geometry contract without
++// dereferencing an untrusted pointer. Shared by the Android path and host tests.
++struct SoftwareMappedFrame {
++    static int classify(const void* data, const void* address, unsigned width, unsigned height,
++                        size_t pitch, unsigned expectedWidth, unsigned expectedHeight,
++                        size_t expectedPitch) noexcept {
++        if (!data || !address) return 0;
++        const auto pointer = reinterpret_cast<uintptr_t>(data);
++        const auto base = reinterpret_cast<uintptr_t>(address);
++        if (pointer == base || (pointer > base && expectedPitch && expectedHeight &&
++            (pointer - base) / expectedPitch < expectedHeight)) {
++            return pointer == base && width == expectedWidth && height == expectedHeight &&
++                pitch == expectedPitch ? 1 : -1;
++        }
++        return 0;
++    }
++};
++
 +// A pair of independently owned exact-size sources. A core may abandon a
 +// requested framebuffer or submit a normal CPU frame instead. The last
 +// published texture is never mapped by the CPU during that retro_run.
@@ -149,15 +167,10 @@ new file mode 100644
 +    int queue(const void* data, unsigned width, unsigned height, size_t pitch) noexcept {
 +        if (writer_ < 0 || !data) return 0;
 +        const auto& slot = slots_[writer_];
-+        const uintptr_t pointer = reinterpret_cast<uintptr_t>(data);
-+        const uintptr_t base = reinterpret_cast<uintptr_t>(slot.address);
-+        if (pointer == base || (pointer > base && pointer - base < slot.pitch * slot.height)) {
-+            if (pointer != base || width != slot.width || height != slot.height || pitch != slot.pitch) return -1;
-+            selected_ = true;
-+            return 1;
-+        }
-+        selected_ = false;
-+        return 0;
++        const int result = SoftwareMappedFrame::classify(data, slot.address, width, height, pitch,
++            slot.width, slot.height, slot.pitch);
++        if (result >= 0) selected_ = result == 1;
++        return result;
 +    }
 +    // The mapping remains readable/writable until retro_run returns, even
 +    // after video_refresh. Unlock before any GPU sampling of this source.
