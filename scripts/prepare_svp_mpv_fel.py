@@ -66,14 +66,32 @@ patch("filters/f_enhancement_pair.c", [
      """            if (bl->ambient_mc_fel && (!el->ambient_mc_el || bl->ambient_mc_el ||
                 el->ambient_mc_fel || bl->params.no_enhancement_layer ||
                 bl->imgfmt != IMGFMT_VULKAN || el->imgfmt != IMGFMT_VULKAN ||
-                el->enhancement_layer || el->ambient_svp_pair || el->dovi ||
+                el->enhancement_layer || el->ambient_svp_pair ||
+                bl->ambient_mc_split!=el->ambient_mc_split ||
+                (bl->ambient_mc_split ? (!!bl->dovi==!!el->dovi) : !!el->dovi) ||
                 (el->fields&MP_IMGFIELD_INTERLACED) || (bl->fields&MP_IMGFIELD_INTERLACED) ||
                 el->w<=0 || el->h<=0 || bl->w<=0 || bl->h<=0 ||
                 !((el->w==bl->w && el->h==bl->h) ||
                 ((bl->w|bl->h)%2==0 && el->w==bl->w/2 && el->h==bl->h/2)))) {
                 talloc_free(bl); talloc_free(el); mp_filter_internal_mark_failed(f); return;
             }
-            inherit_dovi_from_el(bl, el);"""),
+            inherit_dovi_from_el(bl, el);
+            if(bl->ambient_mc_fel && bl->ambient_mc_split) {
+                if(!bl->dovi || bl->params.no_dovi ||
+                    bl->params.repr.sys!=PL_COLOR_SYSTEM_DOLBYVISION ||
+                    !bl->params.repr.dovi || !bl->params.repr.dovi->nlq_active) {
+                    talloc_free(bl); talloc_free(el); mp_filter_internal_mark_failed(f); return;
+                }
+                // The RPU now belongs to the BL. EL is an original residual
+                // codeword image, not a second Dolby Vision display image.
+                if(el->dovi) {
+                    el->params.repr.dovi=NULL;
+                    el->params.repr.sys=el->params.sys_orig;
+                    el->params.color.primaries=el->params.primaries_orig;
+                    el->params.color.transfer=el->params.transfer_orig;
+                    av_buffer_unref(&el->dovi);
+                }
+            }"""),
     ("        if (!give_up)\n            return;",
      """        if(bl->ambient_mc_fel && (give_up || p->num_bl_pending>=QUEUE_MAX)) {
             mp_filter_internal_mark_failed(f); return;
@@ -83,7 +101,7 @@ patch("filters/f_enhancement_pair.c", [
 ], "Ambient exact FEL timestamps")
 patch("video/mp_image.h", [
     ("    struct mp_image *enhancement_layer;",
-     "    struct mp_image *enhancement_layer;\n    bool ambient_mc_fel, ambient_mc_el; // strict imported layer roles\n    struct AVBufferRef *ambient_svp_pair; // SVP FEL private source pair"),
+     "    struct mp_image *enhancement_layer;\n    bool ambient_mc_fel, ambient_mc_el, ambient_mc_split; // strict imported layer roles\n    struct AVBufferRef *ambient_svp_pair; // SVP FEL private source pair"),
 ], "SVP FEL private source pair")
 patch("video/mp_image.c", [
     ("    mp_image_unrefp(&mpi->enhancement_layer);",
@@ -93,7 +111,7 @@ patch("video/mp_image.c", [
     ("    new->enhancement_layer = NULL;\n    return new;",
      "    new->enhancement_layer = NULL;\n    new->ambient_svp_pair = NULL;\n    return new;"),
     ("    mp_image_setrefp(&dst->enhancement_layer, src->enhancement_layer);",
-     "    mp_image_setrefp(&dst->enhancement_layer, src->enhancement_layer);\n    dst->ambient_mc_fel=src->ambient_mc_fel;\n    dst->ambient_mc_el=src->ambient_mc_el;\n    assign_bufref(&dst->ambient_svp_pair, src->ambient_svp_pair);"),
+     "    mp_image_setrefp(&dst->enhancement_layer, src->enhancement_layer);\n    dst->ambient_mc_fel=src->ambient_mc_fel;\n    dst->ambient_mc_el=src->ambient_mc_el;\n    dst->ambient_mc_split=src->ambient_mc_split;\n    assign_bufref(&dst->ambient_svp_pair, src->ambient_svp_pair);"),
 ], "SVP FEL ownership")
 patch("video/out/vo_gpu_next.c", [
     ("    struct hwdec_slot el_hwdec;",
