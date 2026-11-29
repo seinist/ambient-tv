@@ -51,7 +51,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
 @@ -36,2 +36,3 @@
- #include "vulkancolorcopy.h"
+ #include "vulkancoresyncindices.h"
 +#include "ambientcoreframe.h"
  #include "nativepresentation.h"
 @@ -100,4 +100,12 @@
@@ -129,6 +129,14 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 -            sampledBarrier.image = normalized.image;
 +            sampledBarrier.image = borrowed ? pendingImage.image : normalized.image;
              sampledBarrier.subresourceRange = targetRange;
+@@ -2058,4 +2058,5 @@
+-            vk.cmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+-                                  VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
++            vk.cmdPipelineBarrier(commandBuffer,
++                                  borrowed ? VK_PIPELINE_STAGE_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_TRANSFER_BIT,
++                                  VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+                                   0, 0, nullptr, 0, nullptr, 1, &sampledBarrier);
+             vk.cmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
 @@ -2065,5 +2065,6 @@
              if (!nativeSlangUse.begin(slotIndex))
                  return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "overlapping Slang history");
