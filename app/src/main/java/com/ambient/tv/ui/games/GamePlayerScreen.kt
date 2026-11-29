@@ -870,7 +870,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     }
                     val wasRecoveryRequired = stateRecoveryRequired
                     if (!wasRecoveryRequired && entry.kind != GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
-                    if (destroyed || exiting || !activityResumed || hardcoreRules || netplay.busy) return@launch
+                    if (destroyed || exiting || !activityResumed || achievements.hardcore || (hardcoreRequested && !achievementsInitialized) || netplay.busy) return@launch
                     val restored = withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
                         restoreGameState(bytes, previous, retroView::unserializePersistedState)
                     }
@@ -1185,6 +1185,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
             if (!serializationPolicy.persistentStates) pendingAuto = null
             if (!stateAvailable) return
+            if (!activityResumed || destroyed || exiting || stateBusy || netplay.busy) return
             pendingAuto?.let { bytes ->
                 pendingAuto = null
                 stateBusy = true
@@ -1219,8 +1220,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 message = context.getString(R.string.game_state_recovery_failed)
                             }
                         }
-                    } else protectAutoState = true
-                    if (protectAutoState && !destroyed && !exiting) {
+                    } else {
+                        // No restore took place: keep the original AUTO, not a rejected archive.
+                        protectAutoState = true
+                        pendingAuto = bytes
+                    }
+                    if (protectAutoState && pendingAuto == null && !destroyed && !exiting) {
                         protectAutoState = try {
                             !model.archiveRejectedAuto(session, bytes)
                         } catch (cancelled: kotlinx.coroutines.CancellationException) {
@@ -1299,8 +1304,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 achievements.start(retroView, game, !game.direct && core.achievements && GameSettings.state.achievements, hardcoreRequested)
                 achievementsInitialized = true
             } else if (event == GLRetroView.GLRetroEvents.FrameRendered && loaded &&
-                !stateAvailable && core.saveStates && serializationPolicy.persistentStates &&
-                serializationPolicy.mustInitialize && now - lastInitializationPollMs >= 1_000L) {
+                core.saveStates && serializationPolicy.persistentStates &&
+                ((!stateAvailable && serializationPolicy.mustInitialize) ||
+                    (pendingAuto != null && activityResumed && !stateBusy && !netplay.busy)) &&
+                now - lastInitializationPollMs >= 1_000L) {
                 // A slow-starting core gets another probe after a second of real elapsed time,
                 // independent of notification sampling or the emulated system's frame rate.
                 lastInitializationPollMs = now
