@@ -60,7 +60,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -0,0 +1,406 @@
+@@ -0,0 +1,431 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <libretro.h>
@@ -81,6 +81,17 @@ new file mode 100644
 +#include <unistd.h>
 +
 +namespace libretrodroid {
++struct SoftwareAhbPixelFormat {
++    static constexpr unsigned bytesPerPixel(int format) noexcept {
++        return format == RETRO_PIXEL_FORMAT_RGB565 ? 2u :
++            format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u :
++            format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u : 0u;
++    }
++    static constexpr bool swapsRedBlue(int format) noexcept {
++        return format == RETRO_PIXEL_FORMAT_XRGB8888;
++    }
++};
++
 +// Validate the libretro callback's exact mapped-pointer/geometry contract without
 +// dereferencing an untrusted pointer. Shared by the Android path and host tests.
 +struct SoftwareMappedFrame {
@@ -96,6 +107,13 @@ new file mode 100644
 +                pitch == expectedPitch ? 1 : -1;
 +        }
 +        return 0;
++    }
++    static int classifyFormat(const void* data, const void* address, unsigned width, unsigned height,
++                              size_t pitch, unsigned expectedWidth, unsigned expectedHeight,
++                              size_t expectedPitch, int format, int expectedFormat) noexcept {
++        const int result = classify(data, address, width, height, pitch,
++            expectedWidth, expectedHeight, expectedPitch);
++        return result == 1 && format != expectedFormat ? -1 : result;
 +    }
 +};
 +
@@ -167,8 +185,8 @@ new file mode 100644
 +            frame->width > 4096 || frame->height > 4096 ||
 +            !(frame->access_flags & RETRO_MEMORY_ACCESS_WRITE) ||
 +            (frame->access_flags & ~(RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE))) return false;
-+        if (format != RETRO_PIXEL_FORMAT_RGB565 && format != RETRO_PIXEL_FORMAT_XRGB8888) return false;
-+        const unsigned bpp = format == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u;
++        const unsigned bpp = SoftwareAhbPixelFormat::bytesPerPixel(format);
++        if (!bpp || (unavailableFormats_ & (1u << unsigned(format)))) return false;
 +        if (uint64_t(frame->width) * frame->height * bpp > maxBytes) return false;
 +        const auto display = eglGetCurrentDisplay();
 +        const auto context = eglGetCurrentContext();
@@ -204,7 +222,9 @@ new file mode 100644
 +        if (!slot.matches(frame->width, frame->height, format)) {
 +            slot.release();
 +            if (!slot.create(display, context, frame->width, frame->height, format, linear)) {
-+                failed_ = true;
++                // Unsupported FP16 allocation/import must not disable later
++                // RGB565/XRGB mappings. Ownership failures remain global.
++                unavailableFormats_ |= 1u << unsigned(format);
 +                return false;
 +            }
 +        }
@@ -233,11 +253,11 @@ new file mode 100644
 +    }
 +
 +    // 0: ordinary source, 1: matching mapped source, -1: invalid mapped source.
-+    int queue(const void* data, unsigned width, unsigned height, size_t pitch) noexcept {
++    int queue(const void* data, unsigned width, unsigned height, size_t pitch, int format) noexcept {
 +        if (writer_ < 0 || !data) return 0;
 +        const auto& slot = slots_[writer_];
-+        const int result = SoftwareMappedFrame::classify(data, slot.address, width, height, pitch,
-+            slot.width, slot.height, slot.pitch);
++        const int result = SoftwareMappedFrame::classifyFormat(data, slot.address, width, height, pitch,
++            slot.width, slot.height, slot.pitch, format, slot.format);
 +        selected_ = result == 1;
 +        return result;
 +    }
@@ -388,9 +408,12 @@ new file mode 100644
 +                eglGetProcAddress("glEGLImageTargetTexture2DOES"));
 +            if (!getClient || !createImage || !destroyImage || !imageTarget) return false;
 +            const bool rgb565 = f == RETRO_PIXEL_FORMAT_RGB565;
++            const bool fp16 = f == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
++            const auto ahbFormat = rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM :
++                fp16 ? AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
 +            AHardwareBuffer_Desc desc {};
 +            desc.width = w; desc.height = h; desc.layers = 1;
-+            desc.format = rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
++            desc.format = ahbFormat;
 +            desc.usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
 +                         AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
 +            if (!AHardwareBuffer_isSupported(&desc) || AHardwareBuffer_allocate(&desc, &buffer) != 0 || !buffer) {
@@ -407,9 +430,9 @@ new file mode 100644
 +                waitProducerSync = reinterpret_cast<PFNEGLWAITSYNCKHRPROC>(eglGetProcAddress("eglWaitSyncKHR"));
 +            }
 +            AHardwareBuffer_describe(buffer, &desc);
-+            const unsigned bpp = rgb565 ? 2u : 4u;
-+            if (desc.width != w || desc.height != h || desc.stride < w ||
-+                desc.format != (rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM) ||
++            const unsigned bpp = SoftwareAhbPixelFormat::bytesPerPixel(f);
++            if (!bpp || desc.width != w || desc.height != h || desc.layers != 1 || desc.stride < w ||
++                desc.format != ahbFormat ||
 +                uint64_t(desc.stride) * h * bpp > maxBytes) { release(); return false; }
 +            width = w; height = h; format = f; pitch = size_t(desc.stride) * bpp;
 +            const auto client = getClient(buffer);
@@ -427,7 +450,8 @@ new file mode 100644
 +            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
 +            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 +            // Libretro XRGB8888 bytes are B,G,R,X on little-endian Android.
-+            if (!rgb565) {
++            // Linear FP16 has RGBA channel order and retains signed samples.
++            if (SoftwareAhbPixelFormat::swapsRedBlue(f)) {
 +                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
 +                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
 +                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
@@ -454,10 +478,11 @@ new file mode 100644
 +    // A third slot absorbs GPU overlap without increasing the 64 MiB pool cap.
 +    std::array<Slot, SoftwareAhbPoolPolicy::count> slots_;
 +    int active_ = -1, writer_ = -1;
++    unsigned unavailableFormats_ = 0;
 +    bool selected_ = false, failed_ = false;
 +#else
 +    bool request(retro_framebuffer*, int, bool) noexcept { return false; }
-+    int queue(const void*, unsigned, unsigned, size_t) noexcept { return 0; }
++    int queue(const void*, unsigned, unsigned, size_t, int) noexcept { return 0; }
 +    bool finish(bool) noexcept { return false; }
 +    void useUploaded() noexcept {}
 +    unsigned texture() const noexcept { return 0; }
@@ -596,9 +621,10 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
  #include "environment.h"
 +#include "softwareframebufferscope.h"
  #include "contentaspect.h"
-@@ -330,2 +330,6 @@
+@@ -330,2 +330,7 @@
 +        case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
 +            if (useHWAcceleration || useVulkan) return false;
++            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && !canNegotiateScRgb()) return false;
 +            return libretrodroid::SoftwareFramebufferScope::provide(data);
 +
          case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
