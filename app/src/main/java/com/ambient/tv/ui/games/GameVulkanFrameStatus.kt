@@ -18,6 +18,8 @@ internal data class GameVulkanFrameStatus(val bits: Int = 0) {
     val bridgeCopies: Int? get() = if (!active || bits and 16 == 0) null
         else if (bits and 32 != 0) 1 else 2
 
+    val directNativeSource: Boolean get() = bridgeCopies != null && bits and 64 != 0
+
     fun badge(requestedVulkan: Boolean): String = when {
         !requestedVulkan -> "OpenGL ES"
         !active -> "Vulkan → GLES · pending"
