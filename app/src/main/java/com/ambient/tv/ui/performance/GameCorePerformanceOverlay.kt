@@ -200,6 +200,9 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             transport.vulkanBridgeCopies?.let {
                 Text(stringResource(R.string.performance_game_bridge_copies, it), color = Color.White, fontSize = 11.sp)
             }
+            if (transport.directNativeSource) {
+                Text(stringResource(R.string.performance_game_native_source), color = Color.White, fontSize = 11.sp)
+            }
             when (transport.softwarePath) {
                 1 -> Text(stringResource(R.string.performance_game_software_shared), color = Color.White, fontSize = 11.sp)
                 2 -> Text(stringResource(R.string.performance_game_software_upload), color = Color.White, fontSize = 11.sp)
