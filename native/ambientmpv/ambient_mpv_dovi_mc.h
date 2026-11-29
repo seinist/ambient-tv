@@ -8,6 +8,7 @@
 #include <limits.h>
 #include "config_components.h"
 #include "libavutil/dovi_meta.h"
+#include "libavutil/crc.h"
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
 #include "ambient_mpv_dovi_au.h"
@@ -249,37 +250,85 @@ static inline int ambient_mc_hdr10plus_packet(struct ambient_mc_dovi *b,AVCodecC
     return 0;
 }
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
-/* Require exactly one recognized RPU on each base-layer picture and reject
- * unknown type-62/63 units as well. The BSF supplies Annex B, not hvcC. */
-static inline int ambient_mc_dovi_au(const AVPacket *pkt,struct ambient_rpu_au *au,bool mel,bool split)
+/* MPV-specific strict access-unit scanner. Keep the shared VLC helper's
+ * single-RPU contract unchanged. A type-3 companion must be the immediately
+ * following NAL after a type-2 RPU, never a later AU or a second picture. */
+struct ambient_mc_rpu_pair {
+    struct ambient_rpu_au primary;
+    size_t companion_start,companion_size,strip_end;
+};
+static inline int ambient_mc_dovi_pair_au(const AVPacket *pkt,struct ambient_mc_rpu_pair *pair,
+                                          bool mel,bool split)
 {
-    if (!pkt || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT)
+    if (!pkt || !pair || !pkt->data || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT)
         return AVERROR_INVALIDDATA;
-    enum ambient_rpu_status status=ambient_rpu_find(pkt->data,pkt->size,0,au);
-    if(status==AMBIENT_RPU_INVALID || (au->has_nonbase_layer && !mel))
-        return AVERROR_INVALIDDATA;
-    unsigned pictures=0,nals=0;
+    *pair=(struct ambient_mc_rpu_pair){0};
+    struct ambient_rpu_au *au=&pair->primary;
+    unsigned pictures=0,nals=0,previous=0;
     for (size_t cursor=0;cursor<(size_t)pkt->size;) {
         size_t data,end,prefix;
         size_t start=ambient_rpu_start_code(pkt->data,pkt->size,cursor,&prefix);
         if (++nals>4096 || !prefix || !ambient_fel_nal_bounds(pkt->data,pkt->size,cursor,0,&data,&end))
             return AVERROR_INVALIDDATA;
         unsigned type=(pkt->data[data]>>1)&63;
-        if (type>=62 && !(type==63 && mel) && (type!=62 || status!=AMBIENT_RPU_FOUND ||
-                         start!=au->nal_start || end!=au->nal_end))
-            return AVERROR_INVALIDDATA;
-        if(type<=31){
+        unsigned current=0;
+        if(type==63){
+            if(!mel)return AVERROR_INVALIDDATA;
+            au->has_nonbase_layer=true;
+        }else if(type==62){
+            if(pkt->data[data+1]!=1 || end-data<8 || end-data>65536 ||
+                pkt->data[data+2]!=25)return AVERROR_INVALIDDATA;
+            current=pkt->data[data+3]>>2;
+            if(current==2 && !au->payload_size){
+                au->nal_start=start;au->nal_end=end;
+                au->payload_start=data+2;au->payload_size=end-data-2;
+                pair->strip_end=end;
+            }else if(current==3 && previous==2 && au->payload_size &&
+                     !pair->companion_size && start==au->nal_end && !mel && !split){
+                pair->companion_start=data+2;pair->companion_size=end-data-2;
+                pair->strip_end=end;
+            }else return AVERROR_INVALIDDATA;
+        }else if(type<=31){
             if(end-data<3)return AVERROR_INVALIDDATA;
+            au->has_vcl=true;
             if(pkt->data[data+2]&0x80){if(++pictures!=1)return AVERROR_INVALIDDATA;}
             else if(!pictures)return AVERROR_INVALIDDATA;
         }
+        previous=current;
         cursor=end;
     }
-    if(!au->has_vcl && status==AMBIENT_RPU_NONE)return 0;
+    if(!au->has_vcl && !au->payload_size)return 0;
     if(pictures!=1)return AVERROR_INVALIDDATA;
-    return status==AMBIENT_RPU_FOUND?1:split && status==AMBIENT_RPU_NONE?2:AVERROR_INVALIDDATA;
+    return au->payload_size?1:split?2:AVERROR_INVALIDDATA;
 }
-static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
+static inline int ambient_mc_dovi_au(const AVPacket *pkt,struct ambient_rpu_au *au,bool mel,bool split)
+{
+    struct ambient_mc_rpu_pair pair;
+    int rc=ambient_mc_dovi_pair_au(pkt,&pair,mel,split);
+    if(rc<0 || pair.companion_size)return AVERROR_INVALIDDATA;
+    *au=pair.primary;
+    return rc;
+}
+/* Strict common RPU CRC subset: prefix 0x19, type 3, 32-bit MPEG CRC,
+ * terminal 0x80, optional Annex-B trailing zero padding. Validate the entire
+ * unescaped envelope, without guessing where its Type-3 payload starts.
+ * The legacy reconstruction is allowed only after the CRC check succeeds. */
+static inline bool ambient_mc_dovi_companion_crc(const uint8_t *src,size_t bytes)
+{
+    if(!src || bytes<8 || bytes>65536)return false;
+    uint8_t *rpu=av_malloc(bytes);
+    if(!rpu)return false;
+    size_t n=0;
+    bool ok=ambient_rpu_unescape(src,bytes,rpu,bytes,&n);
+    if(ok){
+        while(n && !rpu[n-1])n--;
+        ok=n>=8 && rpu[0]==25 && (rpu[1]>>2)==3 && rpu[n-1]==0x80 &&
+            av_crc(av_crc_get_table(AV_CRC_32_IEEE),UINT32_MAX,rpu+1,n-2)==0;
+    }
+    av_free(rpu);
+    return ok;
+}
+static inline bool ambient_mc_dovi_rpu_supported_pair(const DOVIContext *parser,bool companion)
 {
     if(!parser || !parser->mapping || !parser->color)return false;
     const AVDOVIRpuDataHeader *h=&parser->header;
@@ -293,13 +342,17 @@ static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
     // unsupported. Mode 5 requires its own paired Type-3 RPU contract.
     unsigned ext=h->ext_mapping_idc_0_4;
     return residual && h->bl_bit_depth==10 &&
-        !!h->bl_video_full_range_flag==full && ext!=5 &&
+        !!h->bl_video_full_range_flag==full && (ext==5)==companion &&
         (ext!=1 || h->disable_residual_flag) &&
         !h->ext_mapping_idc_5_7 && (mel || !h->el_spatial_resampling_filter_flag);
 }
-static inline int ambient_mc_dovi_get_metadata(DOVIContext *parser,AVDOVIMetadata **out)
+static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
 {
-    if(!ambient_mc_dovi_rpu_supported(parser))return AVERROR_INVALIDDATA;
+    return ambient_mc_dovi_rpu_supported_pair(parser,false);
+}
+static inline int ambient_mc_dovi_get_metadata_pair(DOVIContext *parser,AVDOVIMetadata **out,bool companion)
+{
+    if(!ambient_mc_dovi_rpu_supported_pair(parser,companion))return AVERROR_INVALIDDATA;
     int size=ff_dovi_get_metadata(parser,out);
     if(size<=0)return size;
     // Modify only this immutable picture snapshot, never the prediction or
@@ -320,6 +373,10 @@ static inline int ambient_mc_dovi_get_metadata(DOVIContext *parser,AVDOVIMetadat
         }
     }
     return size;
+}
+static inline int ambient_mc_dovi_get_metadata(DOVIContext *parser,AVDOVIMetadata **out)
+{
+    return ambient_mc_dovi_get_metadata_pair(parser,out,false);
 }
 #endif
 #if CONFIG_AV1_DECODER
@@ -557,13 +614,14 @@ static inline bool ambient_mc_dovi_take_av1_batch(struct ambient_mc_dovi *b,AVPa
 static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
-    struct ambient_rpu_au au={0};
+    struct ambient_mc_rpu_pair pair={0};
     if (!b->active || b->hdrplus || b->failed || ambient_mc_packet_configuration_changed(pkt))return AVERROR_INVALIDDATA;
 #if CONFIG_AV1_DECODER
     if(b->parser.cfg.dv_profile==10)return ambient_mc_dovi_av1_batch(b,avctx,pkt);
 #endif
     const bool mel=b->parser.cfg.dv_profile==7;
-    int picture=ambient_mc_dovi_au(pkt,&au,mel && !b->split_track,b->split_track);
+    int picture=ambient_mc_dovi_pair_au(pkt,&pair,mel && !b->split_track,b->split_track);
+    struct ambient_rpu_au au=pair.primary;
     // Parameter-only MEL packets may contain wrapped EL parameters.
     // They never reach the hardware decoder with those units attached.
     if(picture<0)return picture;
@@ -599,17 +657,19 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
         ? ff_dovi_rpu_parse(&b->parser,rpu,written,AV_EF_CRCCHECK|AV_EF_EXPLODE)
         : AVERROR_INVALIDDATA;
     av_free(rpu);
-    if (rc<0 || !ambient_mc_dovi_rpu_supported(&b->parser) ||
+    bool companion=pair.companion_size!=0;
+    if (rc<0 || !ambient_mc_dovi_rpu_supported_pair(&b->parser,companion) ||
+        (companion && !ambient_mc_dovi_companion_crc(pkt->data+pair.companion_start,pair.companion_size)) ||
         (b->split_track && b->parser.header.disable_residual_flag)) return AVERROR_INVALIDDATA;
     AVDOVIMetadata *metadata=NULL;
-    int size=ambient_mc_dovi_get_metadata(&b->parser,&metadata);
+    int size=ambient_mc_dovi_get_metadata_pair(&b->parser,&metadata,companion);
     if (size<=0) return size<0?size:AVERROR_INVALIDDATA;
     AVBufferRef *ref=av_buffer_create((uint8_t *)metadata,size,NULL,NULL,0);
     if (!ref) { av_free(metadata); return AVERROR(ENOMEM); }
     rc=av_packet_make_writable(pkt);
     if (rc<0) { av_buffer_unref(&ref); return rc; }
-    memmove(pkt->data+au.nal_start,pkt->data+au.nal_end,pkt->size-au.nal_end);
-    av_shrink_packet(pkt,pkt->size-(au.nal_end-au.nal_start));
+    memmove(pkt->data+au.nal_start,pkt->data+pair.strip_end,pkt->size-pair.strip_end);
+    av_shrink_packet(pkt,pkt->size-(pair.strip_end-au.nal_start));
     if(mel && au.has_nonbase_layer){
         size_t bytes=pkt->size;
         if(!ambient_fel_strip_el(pkt->data,&bytes)){

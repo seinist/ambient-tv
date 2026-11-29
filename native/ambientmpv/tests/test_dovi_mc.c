@@ -146,6 +146,31 @@ static void test_hdr10plus(void)
     ambient_mc_dovi_close(&b);av_frame_free(&frame);av_packet_free(&pkt);
     av_free(body);av_free(m);avcodec_free_context(&ctx);
 }
+/* Synthetic common-envelope test only: no assertion that the bytes are an
+ * actual Dolby Type-3 payload. Uses an independent MPEG-2 CRC generator. */
+static uint32_t companion_crc(const uint8_t *p,size_t n)
+{
+    uint32_t crc=UINT32_MAX;
+    for(size_t i=0;i<n;i++){
+        crc^=(uint32_t)p[i]<<24;
+        for(unsigned j=0;j<8;j++)crc=(crc<<1)^((crc>>31)?UINT32_C(0x04c11db7):0);
+    }
+    return crc;
+}
+static void append_companion(AVPacket *pkt,bool corrupt)
+{
+    uint8_t raw[]={25,0x0c,0x55,0x22,0,0,0,0,0x80};
+    uint32_t crc=companion_crc(raw+1,3);
+    for(unsigned i=0;i<4;i++)raw[4+i]=crc>>(24-8*i);
+    if(corrupt)raw[2]^=1;
+    uint8_t escaped[32]={0,0,0,1,0x7c,1};unsigned n=6,zeros=0;
+    for(unsigned i=0;i<sizeof(raw);i++){
+        if(zeros>=2 && raw[i]<=3){escaped[n++]=3;zeros=0;}
+        escaped[n++]=raw[i];zeros=raw[i]?0:zeros+1;
+    }
+    int old=pkt->size;
+    assert(!av_grow_packet(pkt,n));memcpy(pkt->data+old,escaped,n);
+}
 static void test_extended_mapping(void)
 {
     // Test actual generated/parsed type-2 syntax through the exact-PTS bridge.
@@ -172,8 +197,24 @@ static void test_extended_mapping(void)
             .dv_profile=8,.dv_bl_signal_compatibility_id=1,.rpu_present_flag=1,.bl_present_flag=1};
         struct ambient_mc_dovi b={0};assert(!ambient_mc_dovi_init(&b,ctx));
         int rc=ambient_mc_dovi_packet(&b,ctx,pkt);
-        if(mode==5)assert(rc<0);
-        else{
+        if(mode==5){
+            assert(rc<0);
+            AVPacket *bad=av_packet_clone(pkt);assert(bad);
+            append_companion(bad,true);
+            assert(ambient_mc_dovi_packet(&b,ctx,bad)<0);
+            av_packet_free(&bad);
+            ambient_mc_dovi_flush(&b);
+            append_companion(pkt,false);
+            struct ambient_mc_rpu_pair pair={0};
+            assert(ambient_mc_dovi_pair_au(pkt,&pair,false,false)==1 && pair.companion_size);
+            assert(ambient_mc_dovi_companion_crc(pkt->data+pair.companion_start,pair.companion_size));
+            AVPacket *dup=av_packet_clone(pkt);assert(dup);
+            append_companion(dup,false);
+            assert(ambient_mc_dovi_packet(&b,ctx,dup)<0);
+            av_packet_free(&dup);
+            rc=ambient_mc_dovi_packet(&b,ctx,pkt);
+        }
+        {
             assert(rc==0 && pkt->size==7);
             AVFrame *f=av_frame_alloc();assert(f);
             MediaCodecDecContext mock={40};
