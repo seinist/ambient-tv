@@ -93,6 +93,8 @@ internal class PointerIdleState(
     }
 
     fun onFocusLost() {
+        // The last foreground owner ended; window focus transfer is handled separately.
+        positions.clear()
         pressedSources.clear()
         visible = timeoutMillis == 0L
         deadlineMs = null
