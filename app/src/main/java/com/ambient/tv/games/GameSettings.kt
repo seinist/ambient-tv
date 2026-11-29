@@ -370,6 +370,18 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     fun withSystemCore(system: GameSystem, core: GameCore): GameSettingsState =
         set("syscore.${system.id}", core.id.takeIf { core.id != system.core.id && system.core(core.id) != null })
+            .set("syscoreexact.${system.id}", null)
+
+    fun withSystemCoreSelection(system: GameSystem, core: GameCore?, source: GameCoreSource?): GameSettingsState {
+        if (core != null && system.core(core.id) == null) return this
+        if (source != null && source !in GameCoreSource.regular) return this
+        return set("syscore.${system.id}", core?.id)
+            .withSystemCoreSource(system, source)
+            .set("syscoreexact.${system.id}", "1".takeIf { core != null && source != null && source != GameCoreSource.AUTO })
+    }
+
+    fun exactSystemCoreSource(system: GameSystem): Boolean = values["syscoreexact.${system.id}"] == "1"
+    fun ownSystemCore(system: GameSystem): GameCore? = system.core(values["syscore.${system.id}"])
 
     /** The core for one game ([gameKey]): its own choice, else the system's. */
     fun gameCore(system: GameSystem, gameKey: String): GameCore = system.core(values["gamecore.$gameKey"]) ?: systemCore(system)
@@ -390,7 +402,9 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     }
 
     fun exactGameCoreSource(system: GameSystem, gameKey: String): Boolean =
-        ownGameCore(system, gameKey) != null && values["gamecoreexact.$gameKey"] == "1"
+        if (ownGameCore(system, gameKey) != null || ownGameCoreSource(gameKey) != null)
+            ownGameCore(system, gameKey) != null && values["gamecoreexact.$gameKey"] == "1"
+        else exactSystemCoreSource(system)
 
     /** Where cores are loaded from (the app's signed build, the libretro buildbot, or the first that has it). */
     val coreSource: GameCoreSource get() = GameCoreSource.fromKey(values["core_source"])
@@ -406,6 +420,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun systemCoreSource(system: GameSystem): GameCoreSource = ownSystemCoreSource(system) ?: coreSource
     fun withSystemCoreSource(system: GameSystem, source: GameCoreSource?): GameSettingsState =
         set("syscoresource.${system.id}", source?.takeIf { it in GameCoreSource.regular }?.key)
+            .set("syscoreexact.${system.id}", null)
 
     fun ownGameCoreSource(gameKey: String): GameCoreSource? = ownCoreSource("gamecoresource.$gameKey")
     fun gameCoreSource(system: GameSystem, gameKey: String): GameCoreSource =
