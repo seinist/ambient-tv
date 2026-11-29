@@ -275,7 +275,7 @@ internal fun mpvStartupRequiresCopyBack(effective: MpvImageOptions): Boolean {
  * A GPU/YUV effect selected *during* playback cannot depend on mpv switching the running
  * MediaCodec decoder from opaque zero-copy to copy-back just by setting the hwdec property.
  * Reopen the same media once with an explicit copy-back plan; never mark this as a device
- * failure. Vulkan/native software routes are unaffected.
+ * failure. Native Vulkan Video decoding and software routes are unaffected.
  */
 internal fun mpvProcessingNeedsCopyBackReopen(
     plan: MpvAccelerationPlan,
@@ -283,7 +283,8 @@ internal fun mpvProcessingNeedsCopyBackReopen(
     shaderKeys: Collection<String>,
     cpuFilters: Boolean,
     deinterlaceEnabled: Boolean,
-): Boolean = plan.output == "gpu" && plan.zeroCopy && decoderInUse?.trim() == "mediacodec" &&
+): Boolean = (plan.output == "gpu" && plan.zeroCopy || plan.vulkan && plan.residentInterop) &&
+    decoderInUse?.trim() == "mediacodec" &&
     mpvCopyBackNeeded(shaderKeys, cpuFilters, deinterlaceEnabled)
 
 /**
