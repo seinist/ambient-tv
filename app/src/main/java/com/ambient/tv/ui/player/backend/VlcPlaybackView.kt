@@ -151,6 +151,7 @@ class VlcPlaybackController(
     private val preferOriginalAudio: Boolean = false,
     private val reopeningTimeshift: Boolean = false,
     private val sourceHdrBaseLayer: HdrStandard? = null,
+    private val expectedLibraryVideo: Boolean = false,
 ) : PlaybackHandle, VideoPresentationTarget, com.ambient.tv.ui.player.SubtitleDelayTarget {
     // Snapshot device settings at controller creation; a settings change
     // applies on the next playback/reopen, not mid-native-player lifetime.
@@ -2106,6 +2107,35 @@ class VlcPlaybackController(
         return true
     }
 
+    private val missingVideoProgress = com.ambient.tv.ui.player.MissingVideoProgress()
+    private var lastPictureCheckMs = 0L
+    private var lastPictureCounter: Int? = null
+    private var pictureCounterGeneration = -1
+
+    private fun checkExpectedPicture() {
+        if (!expectedLibraryVideo || userVideoDisabled || attachedView?.holder?.surface?.isValid != true ||
+            !frameDropSampleReady() || !desiredPlayWhenReady || hdrSceneHold.active) {
+            missingVideoProgress.reset()
+            lastPictureCounter = null
+            return
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastPictureCheckMs < 1_000L) return
+        lastPictureCheckMs = now
+        val generation = frameDropSampleGeneration()
+        if (pictureCounterGeneration != generation) { lastPictureCounter = null; pictureCounterGeneration = generation }
+        val frames = runtimeStats()?.displayedPictures
+        val missing = if (trackAccess.currentVideoTrack == null) true
+            else frames?.let { it == 0 || lastPictureCounter == it }
+        lastPictureCounter = frames
+        if (missingVideoProgress.observe(now, confirmedPlaybackTimeMs(), generation.toLong(), missing)) {
+            if (vulkanOutput) { fallbackVulkan("no_video_frames"); missingVideoProgress.reset(); return }
+            player.pause() // do not clear desiredPlayWhenReady during automatic recovery
+            errorMessage = context.getString(R.string.player_error_video_decoder)
+            missingVideoProgress.reset()
+        }
+    }
+
     override fun status(): PlaybackStatus {
         if (released) return PlaybackStatus()
         if (nativeAudioReleases.hasUncertainOwnership()) {
@@ -2156,7 +2186,10 @@ class VlcPlaybackController(
         // watchdog runs. Never read the old player after either transition.
         if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending)
             return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
-        return PlaybackStatus(confirmedPlaybackTimeMs().coerceAtLeast(0), player.length.coerceAtLeast(0), player.isPlaying && (!dvPrimeActive || desiredPlayWhenReady), ended, errorMessage)
+        checkExpectedPicture()
+        if (restartStopFailed || vulkanFallbackPosted || restartStop != null || dvRetirementPending)
+            return PlaybackStatus(pendingRestorePositionMs ?: lastPlaybackTimeMs, restartDurationMs, false, false, errorMessage)
+        return PlaybackStatus(confirmedPlaybackTimeMs().coerceAtLeast(0), player.length.coerceAtLeast(0), player.isPlaying && errorMessage == null && (!dvPrimeActive || desiredPlayWhenReady), ended, errorMessage)
     }
 
     fun seekBy(deltaMs: Long) {
@@ -2893,7 +2926,10 @@ fun rememberVlcPlaybackController(
             val create = { VlcPlaybackController(context.applicationContext, url, resumeMs, headers,
                 deinterlaceMode, deinterlaceFilter, initialScalingFilter, initialAudioVisualization, initialAudioPassthrough, imageOptions, networkCache, videoOutputMode, audioSlaveUrl, nativeHdr,
                 liveStream = metadata?.isLive == true, sourceHdrStandard = metadata?.handheldHdrStandard, audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
-                reopeningTimeshift = previous?.url == url, sourceHdrBaseLayer = metadata?.hdrBaseLayer).also {
+                reopeningTimeshift = previous?.url == url, sourceHdrBaseLayer = metadata?.hdrBaseLayer,
+                expectedLibraryVideo = (metadata?.resumeState as? com.ambient.tv.ui.player.PlayerUiState.Ready)?.let {
+                    com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec)
+                } == true).also {
                 it.saveImageDefaults = saveDefaults
                 if (previous == null) title?.vlcOverloadContinueSignature?.let(it::restoreOverloadContinue)
                 else previous.overloadContinueSignature?.let(it::restoreOverloadContinue)
