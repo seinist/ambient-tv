@@ -125,6 +125,7 @@
     <string name="game_picture_hdr_off">Aus (normales SDR)</string>
     <string name="game_picture_hdr_pq">PQ-/HDR10-Eingabe</string>
     <string name="game_picture_hdr_hlg">HLG-Eingabe</string>
+    <string name="game_picture_hdr_scrgb">Lineares scRGB (FP16)</string>
     <string name="game_picture_hdr_hint">Geeignete HDR-Spiele werden für SDR-Bildschirme angepasst. SDR-Spiele behalten ihre Farben. Das Spiel startet neu.</string>
     <string name="game_picture_hdr_unconfirmed">HDR konnte für dieses Spiel nicht bestätigt werden. Die Farben bleiben unverändert.</string>
     <string name="game_picture_hdr_filter_note">Nach der HDR-zu-SDR-Umwandlung bleiben Bildfilter mit OpenGL ES verfügbar. Die direkte Vulkan-Ausgabe unterstützt nur bestimmte Bildeinstellungen.</string>
@@ -259,7 +260,8 @@
     <string name="game_info_native_picture_requires_gles">Natives RAW-Vulkan-Vollbild unterstützt Core-/gewähltes Seitenverhältnis und ganzzahlige Skalierung, aber nur den Pixel-Filter. Andere Bildshader bleiben bei GLES.</string>
     <string name="game_info_hdr_core_accepts_pq">Libretro-HDR10-Quellformat: vom Core angefordert und vom Frontend akzeptiert (kein Nachweis eines HDR-Ausgangssignals).</string>
     <string name="game_info_hdr_core_rejects_pq">Der Core hat HDR10 angefordert, das Frontend hat das Quellformat jedoch abgelehnt. Natives HDR ist nicht verfügbar.</string>
-    <string name="game_info_hdr_core_rejects_scrgb">Der Core hat scRGB FP16 angefordert; dieses Quellformat wird noch nicht unterstützt.</string>
+    <string name="game_info_hdr_core_rejects_scrgb">Der Core hat scRGB FP16 angefordert; die Vulkan-Quellformat-Aushandlung wurde abgelehnt.</string>
+    <string name="game_info_hdr_core_accepts_scrgb">Lineares scRGB-FP16-Quellformat ausgehandelt (kein Nachweis eines HDR-Ausgangssignals).</string>
     <string name="game_info_hdr_core_not_negotiated">Der Core hat kein HDR-Quellformat ausgehandelt. Die Quellkodierung bleibt unbekannt.</string>
     <string name="game_shader_cut2">CUT2-Upscaling</string>
     <string name="game_shader_cut2_hint">Schärfere Kanten beim Vergrößern (mittlere Last)</string>

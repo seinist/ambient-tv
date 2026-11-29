@@ -1,0 +1,109 @@
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -62,3 +62,3 @@
+ void Environment::setConfiguredHdrOutput(unsigned mode) {
+-    configuredHdrOutput = mode == 1u ? 1u : 0u;
++    configuredHdrOutput = mode <= 2u ? mode : 0u;
+     hdrSourceStatus.store(0u, std::memory_order_release);
+@@ -500,11 +500,22 @@
+                 // A refused request leaves the previously accepted pixel format
+                 // intact. Preserve its transfer contract until an accepted change.
+-                hdrSourceStatus.fetch_or(accepted ? 3u : 1u, std::memory_order_acq_rel);
++                const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
++                hdrSourceStatus.store(accepted ? ((previous & 5u) | 3u) : (previous | 1u),
++                    std::memory_order_release);
+                 if (!accepted) return false;
+                 pixelFormat = requested;
+                 return true;
+             }
+             if (requested == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) {
+-                hdrSourceStatus.fetch_or(4u, std::memory_order_acq_rel);
+-                return false; // No safe linear FP16 software input path.
++                // Only an explicitly configured Vulkan hardware context may
++                // negotiate scRGB. The actual FP16 bridge and image are checked
++                // again at video_refresh, before any pixels are copied.
++                const bool accepted = configuredHdrOutput == 2u && useVulkan &&
++                    libretrodroid::VulkanBackend::getInstance().isAvailable();
++                const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
++                hdrSourceStatus.store(accepted ? ((previous & 5u) | 12u) : (previous | 4u),
++                    std::memory_order_release);
++                if (!accepted) return false;
++                pixelFormat = requested;
++                return true;
+             }
+@@ -550,3 +560,6 @@
+             if (configuredHdrOutput == 1u && useVulkan &&
+                 libretrodroid::VulkanBackend::getInstance().isAvailable())
+                 state.source_formats = RETRO_HDR_SOURCE_FORMAT_HDR10_2101010;
++            if (configuredHdrOutput == 2u && useVulkan &&
++                libretrodroid::VulkanBackend::getInstance().isAvailable())
++                state.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
+@@ -565,3 +578,12 @@
+                 // max_cll/max_fall remain zero: core content metadata unknown.
+             }
++            if (configuredHdrOutput == 2u || ((status & 135u) == 135u && (status & 8u) == 0u)) {
++                state.output_mode = 2u; // linear Rec.709, 80 nits per source unit
++                state.color_primaries = 1u;
++                state.transfer_function = 8u;
++                state.paper_white_nits = 203.0f;
++                state.max_nits = hdrDisplayPeakNits;
++                state.min_nits = hdrDisplayMinNits;
++                state.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
++            }
+             std::memcpy(query, &state, sizeof(state));
+@@ -593,3 +615,14 @@
+                 state.hdr.passthrough = true;
+             }
++            if (configuredHdrOutput == 2u || ((status & 135u) == 135u && (status & 8u) == 0u)) {
++                state.hdr.output_mode = 2u;
++                state.hdr.color_primaries = 1u;
++                state.hdr.transfer_function = 8u;
++                state.hdr.paper_white_nits = 203.0f;
++                state.hdr.max_nits = hdrDisplayPeakNits;
++                state.hdr.min_nits = hdrDisplayMinNits;
++                state.hdr.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
++                if (useVulkan && libretrodroid::VulkanBackend::getInstance().isAvailable())
++                    state.hdr.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
++            }
+             // A v1 output_mode has no HLG enum; do not falsely call HLG PQ.
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -101,4 +101,9 @@
+     void setPreferDirectBridge(bool enabled) noexcept {
+         preferDirectBridge.store(enabled, std::memory_order_relaxed);
+     }
++    // Per-frame source evidence takes precedence over asynchronous UI polling.
++    void setScRgbFrameEvidence(bool verified) {
++        if (verified) setNativeCoreSourceTransfer(3u);
++        else if (nativeCoreSourceTransfer == 3u) setNativeCoreSourceTransfer(0u);
++    }
+     bool describePendingCoreImage(const AmbientVulkanFrameSource& proof) noexcept {
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1670,3 +1670,12 @@
+             nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
++            if ((environment.getHdrSourceStatus() & 12u) == 12u) {
++                // Never reinterpret signed scRGB as packed PQ or SDR, and
++                // never pass a software FP16 pointer to an SDR upload path.
++                if (!vulkanImage || format != VK_FORMAT_R16G16B16A16_SFLOAT) {
++                    VulkanBackend::getInstance().rejectBridgeImport();
++                    return;
++                }
++                nextSourceTransfer = 3u;
++            }
+         }
+         if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
+@@ -1697,5 +1706,10 @@
+             // Both the native-fence path and the CPU fallback must protect the
+             // allocation Vulkan is about to write, not merely any selected EGL
+             // texture. Fail before exporting/importing a mismatched read fence.
++            if (nextSourceTransfer == 3u && !backend.isFp16Frame()) {
++                backend.rejectBridgeImport();
++                return;
++            }
++            backend.setScRgbFrameEvidence(nextSourceTransfer == 3u);
+             if (backend.takeDeferredSparePreparation(nativePictureCompatible() &&
+                     !secondaryOutput.hasWindow() && !rewinding.load()))

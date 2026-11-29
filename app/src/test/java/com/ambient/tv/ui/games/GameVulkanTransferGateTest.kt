@@ -14,6 +14,7 @@ class GameVulkanTransferGateTest {
         assertEquals(GameVulkanTransferMode.SDR, GameVulkanTransferMode.forInput(GameHdrToneMap.OFF))
         assertEquals(GameVulkanTransferMode.PQ_BT2020, GameVulkanTransferMode.forInput(GameHdrToneMap.PQ))
         assertEquals(GameVulkanTransferMode.HLG_BT2020, GameVulkanTransferMode.forInput(GameHdrToneMap.HLG))
+        assertEquals(GameVulkanTransferMode.SCRGB_LINEAR, GameVulkanTransferMode.forInput(GameHdrToneMap.SCRGB))
         assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.SDR, allDisplay, allSurface))
         assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.PQ_BT2020, allDisplay, allSurface))
         assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.HLG_BT2020, allDisplay, allSurface))
@@ -31,6 +32,12 @@ class GameVulkanTransferGateTest {
             GameHdrToneMap.PQ, allDisplay, vulkanCore = false))
         assertEquals(0, GameVulkanTransferGate.configuredCoreOutputMode(
             GameHdrToneMap.HLG, allDisplay, vulkanCore = true))
+        assertEquals(2, GameVulkanTransferGate.configuredCoreOutputMode(
+            GameHdrToneMap.SCRGB, allDisplay, vulkanCore = true))
+        assertEquals(2, GameVulkanTransferGate.configuredCoreOutputMode(
+            GameHdrToneMap.SCRGB, allDisplay.copy(hdr10 = false, hlg = false), vulkanCore = true))
+        assertEquals(0, GameVulkanTransferGate.configuredCoreOutputMode(
+            GameHdrToneMap.SCRGB, allDisplay, vulkanCore = false))
         assertEquals(0, GameVulkanTransferGate.configuredCoreOutputMode(
             GameHdrToneMap.OFF, allDisplay, vulkanCore = true))
     }

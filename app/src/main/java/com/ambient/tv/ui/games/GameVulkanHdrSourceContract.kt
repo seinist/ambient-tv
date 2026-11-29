@@ -9,8 +9,8 @@ package com.ambient.tv.ui.games
  * core image is packed 10-bit UNORM or Beetle's documented PQ-encoded FP16 fallback. This does not verify a TV HDR signal or
  * supply authored mastering metadata, MaxCLL or MaxFALL.
  *
- * No HLG or scRGB core is whitelisted until its own source contract is known.
- * Unknown/buildbot/older cores retain GLES, not speculative HDR passthrough.
+ * scRGB requires the explicit experimental Vulkan FP16 handshake and the
+ * observed FP16 image. Unknown/older cores are never inferred from bit depth.
  */
 internal data class GameVulkanHdrSourceContract(
     val transfer: GameVulkanTransferMode? = null,
@@ -40,6 +40,13 @@ internal object GameVulkanHdrSourceEvidence {
         observedFormat: GameVulkanCoreSourceFormat,
         handshake: GameCoreHdrPixelHandshake = GameCoreHdrPixelHandshake(),
     ): GameVulkanHdrSourceContract {
+        if (vulkan && observedFormat.code == 97 && handshake.scrgbAccepted)
+            return GameVulkanHdrSourceContract(
+                transfer = GameVulkanTransferMode.SCRGB_LINEAR,
+                origin = "Negotiated linear scRGB Vulkan FP16 source",
+                primariesH273 = 1,
+                transferH273 = 8,
+            )
         // The core must explicitly request HDR10 via libretro and receive an
         // affirmative reply from the frontend. Format packing and a menu
         // option are only corroborating evidence, never the whole contract.

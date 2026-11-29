@@ -18,6 +18,7 @@ internal enum class GameVulkanTransferMode(val nativeCode: Int) {
             GameHdrToneMap.OFF -> SDR
             GameHdrToneMap.PQ -> PQ_BT2020
             GameHdrToneMap.HLG -> HLG_BT2020
+            GameHdrToneMap.SCRGB -> SCRGB_LINEAR
         }
     }
 }
@@ -28,13 +29,19 @@ internal object GameVulkanTransferGate {
      * Libretro cores can query a configured HDR presenter during retro_init, before
      * the Vulkan device/surface can be probed. This is NOT an active HDR signal
      * and does not advertise software HDR source pixel-format support.
-     * The v1 libretro metadata contract only defines PQ (not HLG) output mode.
+     * The v1 contract uses 1 for PQ and 2 for linear scRGB, not the native
+     * WSI transfer codes. A configured mode is not proof of actual presentation.
      */
     fun configuredCoreOutputMode(
         input: GameHdrToneMap,
         display: GameHdrDisplayCapabilities,
         vulkanCore: Boolean,
-    ): Int = if (vulkanCore && input == GameHdrToneMap.PQ && display.hdr10) 1 else 0
+    ): Int = when {
+        !vulkanCore -> 0
+        input == GameHdrToneMap.PQ && display.hdr10 -> 1
+        input == GameHdrToneMap.SCRGB -> 2 // FP16 source can also be tone-mapped to SDR.
+        else -> 0
+    }
 
     fun supported(
         transfer: GameVulkanTransferMode,

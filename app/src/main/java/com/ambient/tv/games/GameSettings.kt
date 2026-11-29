@@ -64,6 +64,7 @@ enum class GameHdrToneMap(val key: String, @StringRes val titleRes: Int) {
     OFF("off", R.string.game_picture_hdr_off),
     PQ("pq", R.string.game_picture_hdr_pq),
     HLG("hlg", R.string.game_picture_hdr_hlg),
+    SCRGB("scrgb", R.string.game_picture_hdr_scrgb),
     ;
 
     companion object {

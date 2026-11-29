@@ -298,7 +298,8 @@ private suspend fun GLRetroView.preview(
         val height = (frame.height * 480 / frame.width.toFloat()).roundToInt().coerceAtLeast(1)
         Bitmap.createScaledBitmap(frame, 480, height, true).also { if (it !== frame) frame.recycle() }
     }
-    if (!verifiedHdrSource || input == GameHdrToneMap.OFF) return@withContext scaled
+    // Native capture already converts signed scRGB before RGBA8 quantization.
+    if (!verifiedHdrSource || input == GameHdrToneMap.OFF || input == GameHdrToneMap.SCRGB) return@withContext scaled
     // CaptureRawFrame is before GLES shaders: do not write a raw PQ frame into
     // a conventional SDR save-state preview when the HDR source is confirmed.
     GameHdrPreviewToneMap.transformSmallBitmap(scaled, input).also {
@@ -445,6 +446,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             nativeTransfer == GameVulkanTransferMode.PQ_BT2020 && displayHdr.hdr10 ->
                 android.view.Display.HdrCapabilities.HDR_TYPE_HDR10
             nativeTransfer == GameVulkanTransferMode.HLG_BT2020 && displayHdr.hlg ->
+                android.view.Display.HdrCapabilities.HDR_TYPE_HLG
+            nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR && displayHdr.hdr10 ->
+                android.view.Display.HdrCapabilities.HDR_TYPE_HDR10
+            nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR && displayHdr.hlg ->
                 android.view.Display.HdrCapabilities.HDR_TYPE_HLG
             else -> null
         }
@@ -2223,8 +2228,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             }))
                             // HDR is offered only where a core is known to output it (or to switch it off again).
                             val hdrOption = GameVulkanHdrSourceEvidence.hdrOption(core.id)
-                            if (session.vulkan && core.hardware && core.supportsVulkan && !netplay.busy && !exiting &&
-                                (hdrOption != null || toneMap != GameHdrToneMap.OFF)) {
+                            if (session.vulkan && core.hardware && core.supportsVulkan && !netplay.busy && !exiting) {
                                 GamePanelHeading(stringResource(R.string.game_picture_hdr))
                                 if (hdrOption != null) GamePanelText(stringResource(R.string.game_picture_hdr_steps))
                                 GameHdrToneMap.entries.filter { it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG }.forEach { choice ->
@@ -2521,6 +2525,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     else stringResource(R.string.game_transport_copies, bridgeCopies))
                                 if (vulkanFrameStatus.directNativeSource) GamePanelInfo(stringResource(R.string.game_transport_native_source))
                                 GamePanelInfo(stringResource(when {
+                                    coreHdrHandshake.scrgbAccepted -> R.string.game_info_hdr_core_accepts_scrgb
                                     coreHdrHandshake.hdr10Accepted -> R.string.game_info_hdr_core_accepts_pq
                                     coreHdrHandshake.hdr10Requested -> R.string.game_info_hdr_core_rejects_pq
                                     coreHdrHandshake.scrgbRequested -> R.string.game_info_hdr_core_rejects_scrgb

@@ -18,6 +18,7 @@ using libretrodroid::traceGameCall;
 // Vulkan's stable VkFormat numeric ABI; no Vulkan device is used in this API test.
 constexpr uint32_t VK_FORMAT_A2R10G10B10_UNORM_PACK32 = 58;
 constexpr uint32_t VK_FORMAT_A2B10G10R10_UNORM_PACK32 = 64;
+constexpr uint32_t VK_FORMAT_R16G16B16A16_SFLOAT = 97;
 static unsigned glFinishes = 0;
 void glFinish() { ++glFinishes; }
 #define LOGW(...) ((void)0)
@@ -106,6 +107,8 @@ struct VulkanBackend {
         return true;
     }
     bool isFp16Frame() const { return fp16; }
+    bool verifiedScRgb = false;
+    void setScRgbFrameEvidence(bool verified) { verifiedScRgb = verified; }
     bool ensureFrameBuffer(unsigned w, unsigned h) {
         assert(drains > 0 && !fatal);
         ++allocations;
@@ -630,6 +633,26 @@ int main() {
     readFenceHandoffContracts();
     bridgeIdentityContracts();
     bridgeAccessContracts();
+    // An accepted scRGB declaration must not publish a clamped, non-FP16
+    // or software frame. The old picture and its transfer survive rejection.
+    for (unsigned mode : {0u, 1u, 2u, 3u}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        backend.format = mode == 1 ? 64 : 97;
+        backend.fp16 = mode != 2;
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        Video video;
+        LibretroDroid host {&video};
+        const uint64_t pixel = 0;
+        host.handleVideoRefresh(mode == 3 ? static_cast<const void*>(&pixel) : RETRO_HW_FRAME_BUFFER_VALID,
+            256,224,2048);
+        assert(video.transfer == (mode == 0 ? 3u : 2u));
+        assert(video.frameCalls == unsigned(mode == 0));
+        assert(backend.submissions == unsigned(mode == 0));
+        assert(backend.fatal == (mode != 0));
+        assert(backend.verifiedScRgb == (mode == 0));
+    }
+    Environment::getInstance() = {};
     enum class Input { Vulkan, Software, Duplicate, GlesHardware };
     struct Case {
         const char* name;

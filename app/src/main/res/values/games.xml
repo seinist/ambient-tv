@@ -125,6 +125,7 @@
     <string name="game_picture_hdr_off">Off (normal SDR)</string>
     <string name="game_picture_hdr_pq">PQ / HDR10 input</string>
     <string name="game_picture_hdr_hlg">HLG input</string>
+    <string name="game_picture_hdr_scrgb">Linear scRGB (FP16)</string>
     <string name="game_picture_hdr_hint">Compatible HDR games are adapted for SDR screens. SDR games retain their colors. The game restarts.</string>
     <string name="game_picture_hdr_unconfirmed">HDR could not be confirmed for this game. Colors remain unchanged.</string>
     <string name="game_picture_hdr_filter_note">Image filters remain available in OpenGL ES after HDR-to-SDR conversion. Direct Vulkan output supports only certain picture settings.</string>
@@ -259,7 +260,8 @@
     <string name="game_info_native_picture_requires_gles">Native RAW Vulkan fullscreen supports core/forced aspect ratio and integer pixel scaling, but only the Pixel filter. Other picture shaders stay in GLES.</string>
     <string name="game_info_hdr_core_accepts_pq">Libretro HDR10 source format: accepted by the core and frontend (not proof of an HDR display signal).</string>
     <string name="game_info_hdr_core_rejects_pq">Core requested HDR10, but the frontend rejected the source format. Native HDR is unavailable.</string>
-    <string name="game_info_hdr_core_rejects_scrgb">Core requested scRGB FP16; this source format is not yet supported.</string>
+    <string name="game_info_hdr_core_rejects_scrgb">Core requested scRGB FP16; Vulkan source negotiation was rejected.</string>
+    <string name="game_info_hdr_core_accepts_scrgb">Linear scRGB FP16 source negotiated (not proof of an HDR display signal).</string>
     <string name="game_info_hdr_core_not_negotiated">Core has not negotiated an HDR source format. Source transfer remains unknown.</string>
     <string name="game_shader_cut2">CUT2 upscale</string>
     <string name="game_shader_cut2_hint">Sharper edges when scaling up (moderate cost)</string>
