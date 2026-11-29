@@ -39,6 +39,14 @@ class RpuInventory(unittest.TestCase):
         self.assertEqual(r["invalid_rpus"],1)
         self.assertEqual(r["rpu_types"],{2:1})
 
+    def test_ordered_rpu_digest(self):
+        first=audit.inventory(picture+rpu(2)+rpu(3))
+        same=audit.inventory(picture+rpu(2)[1:]+rpu(3)[1:])
+        reversed_order=audit.inventory(picture+rpu(3)+rpu(2))
+        self.assertEqual(first["ordered_rpu_sha256"],same["ordered_rpu_sha256"])
+        self.assertEqual(first["rpu_types"],reversed_order["rpu_types"])
+        self.assertNotEqual(first["ordered_rpu_sha256"],reversed_order["ordered_rpu_sha256"])
+
     def test_crc_known(self):
         self.assertEqual(audit.crc32_mpeg(b"123456789"),0x0376e6e7)
 

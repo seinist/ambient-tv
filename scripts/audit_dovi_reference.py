@@ -62,6 +62,7 @@ def nals(data):
 
 def inventory(data, raw_by_digest=None):
     counts = Counter()
+    sequence = hashlib.sha256()
     pairs = []
     picture = -1
     prev = None
@@ -93,6 +94,10 @@ def inventory(data, raw_by_digest=None):
             continue
         typ = rpu[1] >> 2
         counts[typ] += 1
+        # Domain-separated, length-delimited ordered RPU digest. Ignore only
+        # Annex B start-code and emulation-prevention representation.
+        sequence.update(len(rpu).to_bytes(4,"big"))
+        sequence.update(rpu)
         item = {"type":typ, "picture":picture, "sha256":digest(rpu),
                 "rpu_format":((rpu[1]&3)<<9)|(rpu[2]<<1)|(rpu[3]>>7)}
         if raw_by_digest is not None:
@@ -103,6 +108,7 @@ def inventory(data, raw_by_digest=None):
         prev = item
     return {"pictures":picture+1, "rpu_types":dict(sorted(counts.items())),
             "invalid_rpus":invalid, "type3_pairs":pairs,
+            "ordered_rpu_sha256":sequence.hexdigest(),
             "type3_status":"candidate_found_not_qualified" if counts[3] else "not_observed"}
 
 def inspect(source, expected_sha=None, raw_by_digest=None, *, limit=LIMIT):

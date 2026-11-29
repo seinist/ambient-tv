@@ -5,6 +5,7 @@ on:
       - 'scripts/audit_dovi_reference.py'
       - 'scripts/audit_dolby_manufacturer.py'
       - 'scripts/dolby_manufacturer_manifest.json'
+      - 'scripts/tests/test_dovi_reference_inventory.py'
       - '.github/workflows/dolby-manufacturer-reference.yml'
   workflow_dispatch:
     inputs:
@@ -33,6 +34,16 @@ jobs:
       - uses: actions/checkout@v5
         with:
           persist-credentials: false
+      - name: Build Dolby's published reference demuxer
+        if: endsWith(matrix.sample, '1080p') || inputs.include_4k == true
+        run: |
+          set -euo pipefail
+          pin=fd5ddf9bab4c54c4abe10e3b508ce04346362f67
+          git init "$RUNNER_TEMP/dolby-demux"
+          git -C "$RUNNER_TEMP/dolby-demux" fetch --depth 1 https://github.com/DolbyLaboratories/dlb_mp4demux.git "$pin"
+          git -C "$RUNNER_TEMP/dolby-demux" checkout --detach FETCH_HEAD
+          test "$(git -C "$RUNNER_TEMP/dolby-demux" rev-parse HEAD)" = "$pin"
+          make -C "$RUNNER_TEMP/dolby-demux/make/mp4demuxer/linux_amd64" -j2 mp4demuxer_release
       - name: Check manufacturer source and independent metadata
         if: endsWith(matrix.sample, '1080p') || inputs.include_4k == true
         env:
@@ -42,7 +53,9 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg
           mkdir -p reference-results
-          python3 scripts/audit_dolby_manufacturer.py "$SAMPLE" --report "reference-results/$SAMPLE.json"
+          python3 -m unittest discover -s scripts/tests -p test_dovi_reference_inventory.py
+          python3 scripts/audit_dolby_manufacturer.py "$SAMPLE" --report "reference-results/$SAMPLE.json" \
+            --dolby-demux "$RUNNER_TEMP/dolby-demux/make/mp4demuxer/linux_amd64/mp4demuxer_release"
       - uses: actions/upload-artifact@v5
         if: always() && (endsWith(matrix.sample, '1080p') || inputs.include_4k == true)
         with:
@@ -73,6 +86,7 @@ jobs:
           expected = 6 if os.environ.get("INCLUDE_4K") == "true" else 3
           assert os.environ["SAMPLE_RESULT"] == "success" and len(reports) == expected
           assert all(r["source_kind"] == "manufacturer_published_original" and not r["type3_qualification"] for r in reports)
+          assert all(r["manufacturer_demux"]["matches_ffmpeg"] for r in reports)
           candidates=sum(r["paired_type3_candidates"] for r in reports)
           for r in reports:
               print(r["sample"], r["inventory"]["rpu_types"], r["type3_status"])
