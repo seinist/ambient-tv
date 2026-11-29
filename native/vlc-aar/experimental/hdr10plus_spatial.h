@@ -153,7 +153,7 @@ static const char ambient_hdrplus_mask_glsl[] =
     "  vec4 r=ahp_rect[i], e=ahp_ellipse[i], t=ahp_rotation[i];\n"
     "  if(t.w==0.0 || any(lessThan(p,r.xy)) || any(greaterThan(p,r.zw))) return 0.0;\n"
     "  vec2 q=p-e.xy; vec2 v=vec2(dot(t.xy,q),dot(vec2(-t.y,t.x),q))*e.zw;\n"
-    "  float d=length(v); if(d>=1.0) return 0.0; if(d<=t.z) return 1.0;\n"
+    "  float d=length(v); if(d>1.0) return 0.0; if(d<=t.z) return 1.0; if(d>=1.0) return 0.0;\n"
     "  float u=clamp((d-t.z)/max(1.0-t.z,1e-6),0.0,1.0);\n"
     "  return 0.5+0.5*cos(3.141592653589793*u);\n"
     "}\n"
