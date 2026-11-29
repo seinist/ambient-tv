@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/moonlight-distribution.yml'
       - 'scripts/package_moonlight_sources.py'
+      - 'scripts/moonlight_distribution_inventory.py'
       - 'scripts/generate_update_manifest.py'
       - 'scripts/tests/test_generate_update_manifest.py'
       - 'scripts/tests/test_moonlight_sources.py'
@@ -106,6 +107,14 @@ jobs:
             "$ANDROID_HOME/build-tools/37.0.0/zipalign" -c -P 16 -v 4 "$apk"
           done
 
+      - name: Collect combined release dependency evidence
+        run: |
+          set -euo pipefail
+          mkdir -p dist/dependency-evidence
+          ./gradlew :app:dependencies --configuration releaseRuntimeClasspath --console=plain > dist/dependency-evidence/gradle-release-runtime.txt
+          cp gradle/external-versions.properties dist/dependency-evidence/
+          python3 scripts/moonlight_distribution_inventory.py dist > dist/dependency-evidence/apk-inventory.json
+
       - name: Archive pinned Moonlight source and license packages
         run: python3 scripts/package_moonlight_sources.py
 
@@ -116,5 +125,6 @@ jobs:
             dist/*.apk
             dist/update.json
             dist/moonlight-sources/
+            dist/dependency-evidence/
           if-no-files-found: error
           compression-level: 0

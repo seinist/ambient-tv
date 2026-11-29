@@ -78,6 +78,17 @@ fun MoonlightStreamSettingsSection(
                 selectorKey = "moonlight-pacing", onSelected = { update(profile.copy(pacing = it)) })
             Text(stringResource(R.string.moonlight_pacing_hint),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                val blockOptions = listOf("off" to stringResource(R.string.moonlight_input_standard),
+                    "on" to stringResource(R.string.moonlight_input_linear_block))
+                val blockKey = if (profile.experimentalLinearBlock) "on" else "off"
+                PlayerDropUpSelector(label = stringResource(R.string.moonlight_input_title),
+                    value = blockOptions.first { it.first == blockKey }.second,
+                    options = blockOptions, selectedKey = blockKey, dropUp = false,
+                    selectorKey = "moonlight-input-path", onSelected = { update(profile.copy(experimentalLinearBlock = it == "on")) })
+                Text(stringResource(R.string.moonlight_input_hint),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             val adaptOptions = listOf("off" to stringResource(R.string.moonlight_quality_hdr_off),
                 "on" to stringResource(R.string.moonlight_quality_hdr_on))
             val adaptKey = if (profile.adaptiveQuality) "on" else "off"

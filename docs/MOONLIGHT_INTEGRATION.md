@@ -306,3 +306,23 @@ Unicode/newline, 4096-byte boundary, empty/invalid messages, page/background
 exit, reconnect, hostile unsupported kinds and a regular Sunshine host.
 A successful ENet send is not a host clipboard acknowledgment. Device
 interop and performance testing remain required; no physical success claimed.
+
+## Experimental block-model input (2026-11-29)
+
+Select Decoder input → LinearBlock (experimental) in the shared stream quality
+settings (Android 11+). The default remains standard input. A compatible codec
+is tried with the callback-only block model; configuration failure retries with
+standard input. Runtime codec failure ends the stream: reconnect with Standard
+if necessary. The diagnostic compressed_input_path distinguishes linear_block
+from codec_input_buffer. RTP/FEC data still needs a synchronous copy into the
+mapped block; the codec compatibility signal is not proof of end-to-end zero-copy.
+Compare both paths on the same codec, host, resolution and bitrate, including
+IDR recovery, HDR transitions, rapid disconnect/reconnect, frame pacing and
+input-to-photon. No device or distribution acceptance is implied by this change.
+
+For clipboard acceptance, use a Sunshine host that advertises the matching
+clipboard capability. Verify ASCII, Unicode, newline and maximum-size UTF-8
+text in both directions, explicit send/receive, no automatic Android clipboard
+write, revocation on focus loss/stop, and no delivery after reconnect. Record
+host and client versions and pass/fail without retaining clipboard contents.
+An unsupported host is not a successful clipboard test.

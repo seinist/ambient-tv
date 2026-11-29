@@ -102,4 +102,8 @@
     <string name="moonlight_adaptive_quality_hint">Bei anhaltendem Paketverlust kann das laufende Spiel mit geringerer Bitrate neu verbunden werden. Gespeicherte Host-Einstellungen bleiben unverändert.</string>
     <string name="moonlight_stats_av_queue_difference">Lokale Pufferdifferenz (Audio minus Video, geschätzt): %1$.1f ms</string>
     <string name="moonlight_stats_audio_queue_reduction">Adaptives Audio-Pufferziel um %1$d ms reduziert</string>
+    <string name="moonlight_input_title">Decoder-Eingabe</string>
+    <string name="moonlight_input_standard">Standard</string>
+    <string name="moonlight_input_linear_block">LinearBlock (experimentell)</string>
+    <string name="moonlight_input_hint">Gilt ab der nächsten Verbindung. Nicht unterstützte Decoder verwenden die Standardeingabe.</string>
 </resources>

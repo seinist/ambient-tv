@@ -102,4 +102,8 @@
     <string name="moonlight_adaptive_quality_hint">When enabled, sustained packet loss can reconnect the running game at a lower bitrate. Saved host settings are unchanged.</string>
     <string name="moonlight_stats_av_queue_difference">Local queue difference (audio minus video, estimated): %1$.1f ms</string>
     <string name="moonlight_stats_audio_queue_reduction">Adaptive audio queue target reduced by %1$d ms</string>
+    <string name="moonlight_input_title">Decoder input</string>
+    <string name="moonlight_input_standard">Standard</string>
+    <string name="moonlight_input_linear_block">LinearBlock (experimental)</string>
+    <string name="moonlight_input_hint">Applies on the next connection. Unsupported decoders use standard input.</string>
 </resources>

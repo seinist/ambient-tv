@@ -17,6 +17,12 @@ class MoonlightStreamProfileTest {
         assertThrows(IllegalArgumentException::class.java) { MoonlightStreamProfile(pacing = "unknown").validated() }
     }
 
+    @Test fun linearBlockIsOptInAndSurvivesBitrateFallback() {
+        assertFalse(MoonlightStreamProfile().experimentalLinearBlock)
+        val profile = MoonlightStreamProfile(experimentalLinearBlock = true, adaptiveQuality = true)
+        assertTrue(profile.validated().reducedNetworkBitrate().experimentalLinearBlock)
+    }
+
     @Test fun adaptiveBitrateIsOptInAndBounded() {
         assertEquals(20000, MoonlightStreamProfile().reducedNetworkBitrate().bitrateKbps)
         val requested = MoonlightStreamProfile(bitrateKbps = 20000, adaptiveQuality = true)

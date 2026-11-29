@@ -21,6 +21,7 @@ class MoonlightMediaCodecRenderer(
     @Volatile private var codec: MediaCodec? = null
     private var outputThread: Thread? = null
     private var outputRunning: AtomicBoolean? = null
+    private var blockInput: MoonlightLinearBlockInput? = null
     @Volatile private var playing = false
     @Volatile private var closing = false
     private val failed = AtomicBoolean(false)
@@ -42,7 +43,8 @@ class MoonlightMediaCodecRenderer(
     private data class OutputColor(val generation: Long = 0, val hdr: Boolean = false,
                                    val pending: Boolean = true, val standard: Int? = null, val transfer: Int? = null,
                                    val range: Int? = null, val hdrStaticBytes: Int? = null,
-                                   val linearBlockCopyFreeCompatible: Boolean? = null)
+                                   val linearBlockCopyFreeCompatible: Boolean? = null,
+                                   val inputPath: String = "codec_input_buffer")
     private val outputColor = java.util.concurrent.atomic.AtomicReference(OutputColor())
 
     private fun captureOutputColor(decoder: MediaCodec) {
@@ -127,19 +129,33 @@ class MoonlightMediaCodecRenderer(
                     MediaCodecHelper.setDecoderLowLatencyOptions(format, info, attempt)
                 }
                 val decoder = runCatching { MediaCodec.createByCodecName(info.name) }.getOrNull() ?: break
+                var experimental: MoonlightLinearBlockInput? = null
                 try {
-                    decoder.configure(format, surface, null, 0)
-                    decoder.start()
-                    codecStarted = true
-                    decoderName = info.name
-                    // This is a codec capability probe, not the active input path. Even a
-                    // copy-free LinearBlock still needs compressed RTP/FEC data transferred
-                    // into that block. Do not equate the result with end-to-end zero-copy.
+                    // Only try the experimental block model once per candidate. If configure
+                    // fails, release this codec and retry with conventional input buffers.
                     val blockCompatible = if (android.os.Build.VERSION.SDK_INT >= 30)
                         runCatching { MediaCodec.LinearBlock.isCodecCopyFreeCompatible(arrayOf(info.name)) }.getOrNull()
                         else null
+                    if (attempt == 0 && requested.experimentalLinearBlock &&
+                        android.os.Build.VERSION.SDK_INT >= 30 && blockCompatible == true) {
+                        experimental = MoonlightLinearBlockInput(decoder, info.name, requested.pacing, decodedFps,
+                            onFormat = { captureOutputColor(decoder) },
+                            onReleased = { pts ->
+                                rendered.incrementAndGet()
+                                val elapsed = (System.nanoTime() / 1000L - pts).coerceIn(0L, 10_000_000L)
+                                decodeMicros.addAndGet(elapsed)
+                                releaseLatency.recordUs(elapsed)
+                            },
+                            onFailure = { reportFailure("Moonlight LinearBlock decoder failed; reconnect with standard input") })
+                        experimental.configure(format, surface)
+                    } else decoder.configure(format, surface, null, 0)
+                    decoder.start()
+                    blockInput = experimental
+                    codecStarted = true
+                    decoderName = info.name
                     outputColor.set(OutputColor(outputColor.get().generation + 1, activeHdr, pending = false,
-                        linearBlockCopyFreeCompatible = blockCompatible))
+                        linearBlockCopyFreeCompatible = blockCompatible,
+                        inputPath = if (experimental != null) "linear_block" else "codec_input_buffer"))
                     presentationSample = PresentationSample()
                     val handlerThread = presentationThread ?: android.os.HandlerThread("moonlight-frame-presented").also {
                         it.start()
@@ -164,6 +180,14 @@ class MoonlightMediaCodecRenderer(
                     }
                     return decoder
                 } catch (_: Exception) {
+                    // Callback owner must be quiescent before freeing the decoder.
+                    if (experimental?.close() == false) {
+                        blockInput = experimental
+                        codec = decoder
+                        reportFailure("Moonlight LinearBlock callback did not stop")
+                        return null
+                    }
+                    blockInput = null
                     if (runCatching { decoder.release() }.isFailure) {
                         // Keep the handle for explicit teardown. Never open another codec over it.
                         codec = decoder
@@ -178,6 +202,7 @@ class MoonlightMediaCodecRenderer(
     }
 
     private fun startDrain(decoder: MediaCodec) {
+        blockInput?.let { it.startOutput(); return }
         val running = AtomicBoolean(true)
         outputRunning = running
         outputThread = Thread({ drainOutput(decoder, running) }, "moonlight-decoder-output").apply {
@@ -189,6 +214,10 @@ class MoonlightMediaCodecRenderer(
 
     /** No decoder is stopped or freed while its output thread still accesses it. */
     private fun stopDrain(): Boolean {
+        blockInput?.let {
+            if (!it.close()) return false
+            blockInput = null
+        }
         outputRunning?.set(false)
         val worker = outputThread ?: return true
         worker.interrupt()
@@ -342,12 +371,13 @@ class MoonlightMediaCodecRenderer(
         else { dropped.incrementAndGet(); MoonBridge.DR_NEED_IDR }
     }
 
-    private inline fun queueInput(length: Int, timestamp: Long, flags: Int,
+    private fun queueInput(length: Int, timestamp: Long, flags: Int,
                                   fill: (java.nio.ByteBuffer) -> Boolean): Boolean {
         val decoder = codec ?: return false
         return try {
             val timeout = moonlightDecoderInputTimeoutUs(requested.pacing, decodedFps, directSubmit,
                 flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0)
+            blockInput?.let { return it.queue(length, timestamp, flags, timeout, fill) }
             val index = decoder.dequeueInputBuffer(timeout)
             if (index < 0) return false
             val buffer = decoder.getInputBuffer(index)
@@ -443,7 +473,7 @@ class MoonlightMediaCodecRenderer(
         signal, negotiatedHdr10, transition, color.generation,
         assemblyLatency.snapshot(), releaseLatency.snapshot(), presentationLatency.snapshot(),
         linearBlockCopyFreeCompatible = color.linearBlockCopyFreeCompatible.takeUnless { transition },
-        compressedInputPath = "codec_input_buffer",
+        compressedInputPath = color.inputPath,
         nativeDirectPictures = nativeDirectPictures.get(),
         nativeArrayFallbackPictures = nativeArrayFallbackPictures.get(),
         legacyArrayPictures = legacyArrayPictures.get(),

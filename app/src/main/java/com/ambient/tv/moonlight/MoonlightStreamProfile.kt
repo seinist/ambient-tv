@@ -20,6 +20,8 @@ data class MoonlightStreamProfile(
     val preferDoubleDisplayRefresh: Boolean = false,
     val pacing: String = "balanced",
     val adaptiveQuality: Boolean = false,
+    /** Opt-in API 30+ block-model decoder; standard input remains the default. */
+    val experimentalLinearBlock: Boolean = false,
 ) {
     fun validated(): MoonlightStreamProfile {
         require(width in 640..7680 && height in 360..4320)
