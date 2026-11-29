@@ -76,7 +76,7 @@ jobs:
           for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh; do
             bash -n "$script"
           done
-          python3 -m py_compile scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py
+          python3 -m py_compile scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py scripts/prepare_svp_mpv_fel.py
           test "$(grep -c '^for arch in ' scripts/build_mpv_vulkan.sh)" = 1
           test "$(grep -c '^    grep -q .*CONFIG_BWDIF_VULKAN_FILTER' scripts/build_mpv_vulkan.sh)" = 1
       - name: Verify native player MediaCodec patch application and idempotence
@@ -95,7 +95,7 @@ jobs:
               curl -fsSL --retry 3 "https://raw.githubusercontent.com/$repo/$pin/$path" -o "$tmp/$player/$path"
             done
           }
-          fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c filters/f_enhancement_pair.c \
+          fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c filters/f_enhancement_pair.c demux/stheader.h \
             video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c video/decode/vd_lavc.c video/out/vulkan/context.c \
             video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c
           mkdir -p "$tmp/mpv/video/filter"
