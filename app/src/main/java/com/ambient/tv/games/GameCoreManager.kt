@@ -57,9 +57,40 @@ class GameCoreManager @Inject constructor(
     fun installed(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File? =
         file(core, source).takeIf { it.isFile && it.length() > 0 && sourceMatches(source, infoFile(core, source)) }
 
+    /** Only select an A57-tuned build automatically for a known matching SoC. */
+    private val cortexA57: Boolean get() =
+        (Build.HARDWARE.contains("tegra", ignoreCase = true) && Build.MODEL.contains("shield", ignoreCase = true))
+
+    private fun automaticBuilds(core: GameCore, currentAbi: String, strategy: GameCoreStrategy) =
+        GameCoreResolver.builds(core, currentAbi, strategy, cortexA57)
+
+    /** Installed accepted binaries may be used offline. Never silently fetch unsigned code. */
+    suspend fun resolveAutomaticSource(core: GameCore, strategy: GameCoreStrategy, preferInstalled: Boolean = true): GameCoreSource {
+        val currentAbi = abi ?: throw GameCoreIncompatibleException("No core build for this ABI")
+        val candidates = automaticBuilds(core, currentAbi, strategy)
+        if (candidates.isEmpty()) throw GameCoreIncompatibleException("No compatible build for ${core.name}")
+        if (preferInstalled) {
+            candidates.firstOrNull { installed(core, it) != null }?.let { return it }
+            // Preserve a previously installed user-imported core.
+            if (installed(core, GameCoreSource.AUTO) != null) return GameCoreSource.AUTO
+        }
+        if (channel.available) {
+            firstAvailableCoreSource(candidates.filter { it != GameCoreSource.BUILDBOT }) {
+                channel.build(core, currentAbi, it) != null
+            }?.let { return it }
+        }
+        if (installed(core, GameCoreSource.BUILDBOT) != null) return GameCoreSource.BUILDBOT
+        throw GameCoreBuildbotConsentRequired("No signed ${core.id} build for $currentAbi. Confirm the libretro buildbot explicitly.")
+    }
+
     /** For presentation and management of an already installed preferred variant. */
     fun installedPreferredSource(core: GameCore, source: GameCoreSource): GameCoreSource? =
-        abi?.let { currentAbi -> source.preferredSources(core, currentAbi, includeInstalledBuildbot = true).firstOrNull { installed(core, it) != null } }
+        abi?.let { currentAbi ->
+            val candidates = if (source == GameCoreSource.AUTO)
+                automaticBuilds(core, currentAbi, GameSettings.state.coreStrategy) + GameCoreSource.AUTO
+            else source.preferredSources(core, currentAbi, includeInstalledBuildbot = true)
+            candidates.firstOrNull { installed(core, it) != null }
+        }
 
     /**
      * Resolve normal optimized playback or a management download to the actual signed channel.
