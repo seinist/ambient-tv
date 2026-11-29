@@ -38,14 +38,14 @@ internal data class GameOsdAvailability(
     /** Existing files can still be renamed/deleted when the current core cannot load them. */
     val manageStates get() = !busy && states.isNotEmpty()
     val reset get() = interactive && !netplay
-    val fastForward get() = interactive && !netplay
-    val coreOptions get() = interactive && supportsCoreOptions && !netplay
-    val cheats get() = interactive && supportsCheats && !hardcore && !netplay
+    val fastForward get() = interactive && !netplay && !recoveryRequired
+    val coreOptions get() = interactive && supportsCoreOptions && !netplay && !recoveryRequired
+    val cheats get() = interactive && supportsCheats && !hardcore && !netplay && !recoveryRequired
     /** An existing session must retain its disconnect controls if a capability changes. */
     val netplaySetup get() = interactive && (netplay ||
-        (supportsNetplay && stateAvailable && frameExact && !directContent && !hardcore))
-    val discs get() = interactive && discCount > 1 && !netplay
-    val rewind get() = interactive && rewindAvailable && frameExact && !hardcore && !netplay
+        (supportsNetplay && stateAvailable && frameExact && !directContent && !hardcore && !recoveryRequired))
+    val discs get() = interactive && discCount > 1 && !netplay && !recoveryRequired
+    val rewind get() = interactive && rewindAvailable && frameExact && !hardcore && !netplay && !recoveryRequired
 
     fun compatible(entry: GameStateEntry): Boolean = GameStateStore.compatible(entry, coreId)
 
