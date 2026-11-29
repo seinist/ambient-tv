@@ -55,6 +55,17 @@ int main(void)
             for(unsigned i=0;i<n;i++){assert(b[i]>=-1e-12);sum+=b[i];}
             assert(fabs(sum-1)<1e-12);
         }
+    const unsigned edge=17;
+    const size_t count=(size_t)edge*edge*edge*3;
+    float *lut=malloc(count*sizeof(*lut));assert(lut);
+    assert(ambient_tpb_lut(m,edge,lut,count));
+    for(unsigned z=0;z<edge;z++)for(unsigned j=0;j<edge;j++)for(unsigned i=0;i<edge;i++){
+        float want=(float)(0.5*fmax(256.0/1023,i/16.0));
+        size_t pos=((size_t)z*edge*edge+j*edge+i)*3;
+        for(unsigned c=0;c<3;c++)assert(fabsf(lut[pos+c]-want)<1e-7f);
+    }
+    assert(!ambient_tpb_lut(m,edge,lut,count-1));
+    free(lut);
     for(size_t bits=0;bits<w.pos;bits++)assert(!ambient_tpb_parse(m,w.data,bits,5,1,1));
     assert(!ambient_tpb_parse(m,w.data,w.pos,6,1,1));
     assert(!ambient_tpb_parse(m,w.data,w.pos,5,2,1));
