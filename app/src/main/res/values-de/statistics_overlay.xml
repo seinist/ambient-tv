@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="statistics_middle_left">Mitte links</string>
+    <string name="statistics_middle_right">Mitte rechts</string>
+    <string name="statistics_position_auto">Automatisch</string>
+    <string name="statistics_position_for">%1$s · Position</string>
+    <string name="statistics_card_positions">Statistik-Positionen</string>
+</resources>

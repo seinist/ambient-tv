@@ -530,20 +530,13 @@ fun BoxScope.PlaybackNerdStatsOverlay(
     if (!enabled || model == null || model.isEmpty || playerDetailsOpen()) return
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
-    val token = remember { Any() }
-    androidx.compose.runtime.DisposableEffect(token) { onDispose { PlaybackStatsOverlayLayout.clearNerd(token) } }
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.NERDS, prefs.statisticsCardPosition("nerds"))
     Column(
         modifier = modifier
-            .align(alignment)
+            .align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
             .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp)
+            .then(placement.modifier())
             .widthIn(max = 340.dp)
-            .onGloballyPositioned { coordinates ->
-                val origin = coordinates.positionInWindow()
-                val x = origin.x.roundToInt()
-                val y = origin.y.roundToInt()
-                PlaybackStatsOverlayLayout.publishNerd(token, IntRect(x, y, x + coordinates.size.width, y + coordinates.size.height))
-            }
             .focusProperties { canFocus = false }
             .focusable(false)
             .clearAndSetSemantics { }

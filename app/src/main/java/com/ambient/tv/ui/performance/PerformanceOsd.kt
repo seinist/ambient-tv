@@ -23,7 +23,10 @@ import androidx.compose.ui.text.font.FontFamily
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.playbackProfileAudio
 import com.ambient.tv.ui.player.statisticsCardSurface
-import com.ambient.tv.ui.player.statsUpperLeftOccupied
+import com.ambient.tv.ui.player.StatisticsOverlayLayout
+import com.ambient.tv.ui.player.StatisticsCardKind
+import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
+import com.ambient.tv.ui.player.statisticsPositionOptions
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -65,6 +68,7 @@ internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
 
 /** Overrides belong to the fullscreen navigation owner, not to the renderer or saved settings. */
 internal class PerformanceOsdSession {
+    internal val statisticsLayout = StatisticsOverlayLayout()
     private var identity: Any? = null
     private var initialized = false
     private var overrideVisible by mutableStateOf<Boolean?>(null)
@@ -177,12 +181,8 @@ internal fun PerformanceOsdControls(
         levels.mapIndexed { i, label -> i.toString() to stringResource(label) }) {
         it.toIntOrNull()?.let { level -> prefs.performanceOsdLevel = level }
     }
-    val positions = listOf(R.string.performance_osd_top_left, R.string.performance_osd_top_right,
-        R.string.performance_osd_bottom_left, R.string.performance_osd_bottom_right)
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_position), prefs.performanceOsdPosition.toString(),
-        positions.mapIndexed { i, label -> i.toString() to stringResource(label) }) {
-        it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos }
-    }
+        statisticsPositionOptions()) { it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos } }
     val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_opacity), prefs.performanceOsdOpacity.toString(),
         opacities.map { it.toString() to "$it %" }) {
@@ -303,27 +303,9 @@ internal fun BoxScope.PerformanceOsd(
         if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
     } else null
     val session = playbackProfileAudio(handle)
-    val dropSource = com.ambient.tv.ui.player.rememberSharedFrameDropSource()
-    val windowSize = LocalWindowInfo.current.containerSize
-    val occupied = externalTopLeftOccupied || (!gaming && mediaPlayback && statsUpperLeftOccupied(
-        windowSize.width, windowSize.height,
-        com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.fpsBounds,
-        com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.nerdBounds,
-        dropSource.overlayBounds))
-    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom, drawerOpen)
-    if (position == null) return
-    val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
-    val sizing = diagnosticOverlaySizing(availableWidth, gaming && !drawerOpen, 300)
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenHeightDp
-    val measuredTop = if (mediaPlayback && occupied) with(LocalDensity.current) {
-        maxOf(com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.fpsBounds?.bottom ?: 0,
-            com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.nerdBounds?.bottom ?: 0,
-            dropSource.overlayBottomPx).toDp().value.toInt()
-    } else 0
-    // A lower-left fallback must stay below actual upper-left diagnostics, even if they grow.
-    val heightBudget = minOf(performanceHeightBudget(windowHeight, avoidBottom),
-        if (position == 2 && occupied) (windowHeight - measuredTop - 2 * sizing.marginDp).coerceAtLeast(0) else windowHeight)
+    val heightBudget = performanceHeightBudget(windowHeight, avoidBottom)
     if (heightBudget < 80) return
     val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
     val interval = prefs.performanceOsdInterval
@@ -372,7 +354,9 @@ internal fun BoxScope.PerformanceOsd(
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
-    Column(Modifier.align(alignment).padding(sizing.marginDp.dp).widthIn(max = sizing.widthDp.dp)
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.HARDWARE, prefs.performanceOsdPosition,
+        avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
+    Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier()).widthIn(max = 300.dp)
         .heightIn(max = heightBudget.dp).clipToBounds().statisticsCardSurface(prefs.performanceOsdOpacity), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)

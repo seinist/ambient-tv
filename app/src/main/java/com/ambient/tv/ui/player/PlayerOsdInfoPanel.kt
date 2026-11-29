@@ -120,6 +120,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     value = stringResource(if (session.showFpsOverlay) R.string.player_on else R.string.player_off),
                     onClick = { session.showFpsOverlay = !session.showFpsOverlay },
                 )
+                if (session.showFpsOverlay) StatisticsCardPositionControl(preferences, StatisticsCardKind.FPS)
             }
             OsdInfoEntry.FRAME_DROPS -> audioSession?.let { session ->
                 PlayerPanelEntry(
@@ -141,6 +142,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     selectedKey = if (session.showFrameDropHistory) "history" else "compact",
                     onSelected = { session.showFrameDropHistory = it == "history" },
                 )
+                StatisticsCardPositionControl(preferences, StatisticsCardKind.DROPS)
                 if (session.showFrameDropHistory) com.ambient.tv.ui.performance.PerformanceHistoryControls(preferences)
             }
             OsdInfoEntry.PERFORMANCE -> com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
@@ -151,6 +153,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                     value = stringResource(if (session.performanceHint) R.string.player_on else R.string.player_off),
                     onClick = { session.performanceHint = !session.performanceHint },
                 )
+                if (session.performanceHint) StatisticsCardPositionControl(preferences, StatisticsCardKind.NERDS)
             }
         }
     }

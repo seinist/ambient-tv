@@ -42,10 +42,7 @@ import androidx.tv.material3.Text
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-/**
- * Compact live FPS + display refresh overlay. Non-focusable so OSD / panels keep input.
- * Hidden while the full Stats-for-Nerds panel is open ([nerdStatsVisible]).
- */
+/** Compact live FPS + display refresh overlay. Independent of other diagnostics. */
 @Composable
 fun BoxScope.PlaybackFpsOverlay(
     enabled: Boolean,
@@ -58,7 +55,7 @@ fun BoxScope.PlaybackFpsOverlay(
     sourceFps: Double? = null,
     svpStatus: String? = null,
 ) {
-    if (!enabled || nerdStatsVisible || playerDetailsOpen()) return
+    if (!enabled || playerDetailsOpen()) return
     val display = rememberPlaybackDisplayOutput()
     val video = rememberPlaybackVideoResolution(enabled)
     val hz = display.refreshHz ?: refreshHz
@@ -68,11 +65,9 @@ fun BoxScope.PlaybackFpsOverlay(
         androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_cadence_pulldown),
     )
     val text = formatPlaybackFpsOverlay(fps, hz, video, display.resolution, cadence, sourceFps, svpStatus) ?: return
-    // Publish the window bounds so the dropped-frames popup can stack below instead of overlapping.
-    val token = remember { Any() }
-    DisposableEffect(token) { onDispose { PlaybackStatsOverlayLayout.clear(token) } }
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.FPS, prefs.statisticsCardPosition("fps"))
     Text(
         text = text,
         color = Color.White.copy(alpha = 0.92f),
@@ -81,19 +76,12 @@ fun BoxScope.PlaybackFpsOverlay(
         fontWeight = FontWeight.Medium,
         fontFamily = FontFamily.Monospace,
         modifier = modifier
-            .align(alignment)
+            .align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
             .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp)
+            .then(placement.modifier())
             .focusProperties { canFocus = false }
             .focusable(false)
             .clearAndSetSemantics { }
-            .onGloballyPositioned { coordinates ->
-                val origin = coordinates.positionInWindow()
-                PlaybackStatsOverlayLayout.publish(token, IntRect(
-                    origin.x.roundToInt(), origin.y.roundToInt(),
-                    origin.x.roundToInt() + coordinates.size.width, origin.y.roundToInt() + coordinates.size.height,
-                ))
-            }
             .statisticsCardSurface(prefs.performanceOsdOpacity),
     )
 }

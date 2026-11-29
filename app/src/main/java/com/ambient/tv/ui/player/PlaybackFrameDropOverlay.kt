@@ -22,6 +22,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
@@ -177,34 +178,29 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
         stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
     }
-    val inset = with(LocalDensity.current) { IntOffset(24.dp.roundToPx(), 28.dp.roundToPx()) }
-    val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
     val showHistory = session?.showFrameDropHistory == true
-    val windowWidth = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val graphWidth = minOf(320.dp, (windowWidth - 48.dp).coerceAtLeast(200.dp))
-    // The FPS overlay sits in the same corner; stack below it instead of drawing on top.
-    val fpsBounds = listOfNotNull(PlaybackStatsOverlayLayout.fpsBounds, PlaybackStatsOverlayLayout.nerdBounds)
-        .filter { it.width > 0 && it.height > 0 }.maxByOrNull { it.bottom }
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
-    val windowSize = LocalWindowInfo.current.containerSize
-    var popupSize by remember { mutableStateOf(IntSize.Zero) }
-    SideEffect {
-        val offset = stackedStatsPopupOffset(inset, popupSize, windowSize, fpsBounds, gap)
-        frameSource.overlayBottomPx = offset.y + popupSize.height
-        frameSource.overlayBounds = if (popupSize.width > 0 && popupSize.height > 0)
-            IntRect(offset.x, offset.y, offset.x + popupSize.width, offset.y + popupSize.height) else null
-    }
-    val position = remember(inset, gap, fpsBounds) { object : PopupPositionProvider {
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.DROPS, prefs.statisticsCardPosition("drops"))
+    val graphWidth = minOf(320.dp, placement.maxWidth)
+    val sourceDensity = LocalDensity.current.density
+    val position = remember(placement) { object : PopupPositionProvider {
         override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
-            stackedStatsPopupOffset(inset, popupContentSize, windowSize, fpsBounds, gap)
+            placement.positionFor(popupContentSize) ?: IntOffset.Zero
     } }
     Popup(popupPositionProvider = position, properties = PopupProperties(focusable = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        val popupDensity = LocalDensity.current.density
         AnimatedVisibility(visibility, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
             Column(
                 modifier = Modifier
-                    .onSizeChanged { popupSize = it }
+                    .widthIn(max = placement.maxWidth)
+                    .onSizeChanged { size ->
+                        val scale = sourceDensity / popupDensity
+                        placement.recordSize(IntSize(kotlin.math.round(size.width * scale).toInt(),
+                            kotlin.math.round(size.height * scale).toInt()))
+                    }
                     .then(if (showHistory) Modifier.width(graphWidth) else Modifier)
+                    .graphicsLayer { alpha = if (placement.position == null) 0f else 1f }
                     .statisticsCardSurface(prefs.performanceOsdOpacity),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

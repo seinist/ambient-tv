@@ -1230,7 +1230,7 @@ private fun YouTubeMedia3Playback(
         )
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
-            fps = rememberMedia3PlaybackFps(player, showFpsOverlay && !showNerdOverlay),
+            fps = rememberMedia3PlaybackFps(player, showFpsOverlay),
             cadenceFps = player.videoFormat?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,

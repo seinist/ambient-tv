@@ -49,6 +49,7 @@ class PlayerChromeState(initialZapOsd: Boolean = false) {
     internal val panelKeys = mutableStateOf<((androidx.compose.ui.input.key.KeyEvent) -> Boolean)?>(null)
     val panels = PlayerPanelNavigation()
     internal val frameDropSource = SharedFrameDropSource()
+    internal val statisticsLayout = StatisticsOverlayLayout()
     internal val focus = PlayerControlFocus()
     val playFocus = FocusRequester()
     val seekFocus = FocusRequester()

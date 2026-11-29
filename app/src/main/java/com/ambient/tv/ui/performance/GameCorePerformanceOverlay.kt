@@ -26,6 +26,8 @@ import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
 import com.ambient.tv.ui.player.PlaybackFrameDropHistory
 import com.ambient.tv.ui.player.videoImagePreferences
 import com.ambient.tv.ui.player.statisticsCardSurface
+import com.ambient.tv.ui.player.StatisticsCardKind
+import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
 import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -186,17 +188,17 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val showGraph = mode == 2 || (mode == 1 && autoVisible)
     if (!performance && mode != 3 && !showGraph) return
     val locale = Locale.getDefault()
-    val position = gameDiagnosticsPosition(performance, hardwareOverlayPosition(prefs.performanceOsdPosition, false, avoidBottom))
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.GAME, prefs.statisticsCardPosition("game"), avoidBottom = avoidBottom)
     val configuration = LocalConfiguration.current
     val windowSize = LocalWindowInfo.current.containerSize
     val windowWidthDp = with(LocalDensity.current) { windowSize.width.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenWidthDp
     val windowHeightDp = with(LocalDensity.current) { windowSize.height.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenHeightDp
-    val sizing = diagnosticOverlaySizing(windowWidthDp, performance, 280)
-    Column(Modifier.align(if (position == 0) Alignment.TopStart else Alignment.TopEnd).padding(sizing.marginDp.dp)
-        .widthIn(max = sizing.widthDp.dp)
-        .then(if (showGraph) Modifier.width(sizing.widthDp.dp) else Modifier)
+    val cardWidth = minOf(280.dp, placement.maxWidth)
+    Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
+        .widthIn(max = cardWidth)
+        .then(if (showGraph) Modifier.width(cardWidth) else Modifier)
         .statisticsCardSurface(prefs.performanceOsdOpacity)) {
         Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         if (performance) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)

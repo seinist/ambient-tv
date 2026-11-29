@@ -2046,6 +2046,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 onClick = { gamePanels.open(GamePanel.OSD_BUTTONS) },
                             )
                             com.ambient.tv.ui.performance.GameCorePerformanceControls()
+                            if (performancePrefs.gameFrameDiagnosticsMode != 0 || performancePrefs.performanceOsdMode != 0)
+                                com.ambient.tv.ui.player.StatisticsCardPositionControl(performancePrefs, com.ambient.tv.ui.player.StatisticsCardKind.GAME)
                             com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { gamePanels.open(GamePanel.PERFORMANCE) }
                         }
                         open == GamePanel.PERFORMANCE -> {

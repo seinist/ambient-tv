@@ -1320,8 +1320,28 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
         set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
     var performanceOsdPosition: Int
-        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", 0).coerceIn(0, 3) }
-        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", -1).coerceIn(-1, 5) }
+        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(-1, 5)) }; performanceOsdRevision.intValue++ }
+    /** Stable per-card anchor keys, independent of activation and renderer. */
+    var statisticsCardPositions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_positions", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in -1..5 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_positions", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardPosition(card: String): Int =
+        if (card == "hardware") performanceOsdPosition
+        else statisticsCardPositions.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in -1..5 } ?: -1
+    fun setStatisticsCardPosition(card: String, anchor: Int) {
+        if (card == "hardware") { performanceOsdPosition = anchor; return }
+        statisticsCardPositions = statisticsCardPositions.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${anchor.coerceIn(-1, 5)}"
+    }
     var performanceOsdOpacity: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
         set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }
