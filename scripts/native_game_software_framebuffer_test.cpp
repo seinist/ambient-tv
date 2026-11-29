@@ -2,6 +2,9 @@
 #include "softwareframebufferscope.h"
 #include "renderers/es3/softwareahbframes.h"
 #include <cassert>
+#include <cerrno>
+#include <fcntl.h>
+#include <unistd.h>
 #include <cstdio>
 #include <stdexcept>
 #include <thread>
@@ -86,6 +89,26 @@ int main() {
     assert(classify(bytes + 127) == -1);
     assert(classify(nullptr) == 0);
     assert(classify(unrelated) == 0);
+    using Fence = libretrodroid::SoftwareProducerFence;
+    assert(Fence(-1).wait(0));
+    assert(!Fence(-2).wait(0));
+    int fds[2] = {-1, -1};
+    assert(pipe(fds) == 0);
+    {
+        Fence producer(fds[0]);
+        assert(!producer.wait(0));
+        assert(write(fds[1], "x", 1) == 1);
+        assert(producer.wait(0));
+    }
+    errno = 0;
+    assert(fcntl(fds[0], F_GETFD) == -1 && errno == EBADF);
+    close(fds[1]);
+    assert(pipe(fds) == 0);
+    {
+        Fence abandoned(fds[0]);
+        close(fds[1]);
+        assert(!abandoned.wait(0)); // hangup without completion is not proof
+    }
     using Pool = libretrodroid::SoftwareAhbPoolPolicy;
     std::array<Pool::State, Pool::count> slots {{{20, false, true}, {20, false, true}, {0, true, false}}};
     auto choice = Pool::choose(slots, 0, 20, 64);

@@ -60,7 +60,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,406 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <libretro.h>
@@ -72,8 +72,13 @@ new file mode 100644
 +#include <EGL/eglext.h>
 +#include <GLES3/gl3.h>
 +#include <GLES2/gl2ext.h>
++#include <cstring>
++#include <fcntl.h>
 +#endif
 +#include <array>
++#include <cerrno>
++#include <poll.h>
++#include <unistd.h>
 +
 +namespace libretrodroid {
 +// Validate the libretro callback's exact mapped-pointer/geometry contract without
@@ -92,6 +97,27 @@ new file mode 100644
 +        }
 +        return 0;
 +    }
++};
++
++// Own a CPU producer sync fd. Only a positive POLLIN without an error
++// proves that the mapped image is ready. Linux/Android sync_file uses poll.
++struct SoftwareProducerFence {
++    explicit SoftwareProducerFence(int fd) noexcept : fd_(fd) {}
++    ~SoftwareProducerFence() { if (fd_ >= 0) close(fd_); }
++    SoftwareProducerFence(const SoftwareProducerFence&) = delete;
++    SoftwareProducerFence& operator=(const SoftwareProducerFence&) = delete;
++    int get() const noexcept { return fd_; }
++    bool wait(int timeoutMs) const noexcept {
++        if (fd_ == -1) return true;
++        if (fd_ < 0) return false;
++        struct pollfd pfd {fd_, POLLIN, 0};
++        int result;
++        do { result = poll(&pfd, 1, timeoutMs); } while (result < 0 && errno == EINTR && timeoutMs < 0);
++        return result == 1 && (pfd.revents & POLLIN) &&
++            !(pfd.revents & (POLLERR | POLLNVAL));
++    }
++private:
++    int fd_;
 +};
 +
 +// Host-testable selection: never reuse/trim the displayed or GPU-busy slot.
@@ -224,12 +250,10 @@ new file mode 100644
 +        writer_ = -1;
 +        const bool selected = selected_ && publishFrame;
 +        selected_ = false;
-+        if (AHardwareBuffer_unlock(slot.buffer, nullptr) != 0) {
++        if (!slot.unlockForGpu(selected)) {
 +            failed_ = true;
 +            return false; // preserve the previously displayed source
 +        }
-+        slot.locked = false;
-+        slot.address = nullptr;
 +        if (!selected) return false;
 +        retireActive();
 +        active_ = index;
@@ -252,6 +276,9 @@ new file mode 100644
 +        EGLContext context = EGL_NO_CONTEXT;
 +        EGLImageKHR image = EGL_NO_IMAGE_KHR;
 +        PFNEGLDESTROYIMAGEKHRPROC destroyImage = nullptr;
++        PFNEGLCREATESYNCKHRPROC createProducerSync = nullptr;
++        PFNEGLDESTROYSYNCKHRPROC destroyProducerSync = nullptr;
++        PFNEGLWAITSYNCKHRPROC waitProducerSync = nullptr;
 +        GLuint texture = 0;
 +        unsigned width = 0, height = 0;
 +        size_t pitch = 0;
@@ -262,6 +289,48 @@ new file mode 100644
 +        GLsync retirement = nullptr;
 +        bool samplingLinear = false;
 +        uint64_t bytes() const noexcept { return buffer ? uint64_t(pitch) * height : 0; }
++        static bool hasExtension(const char* list, const char* name) noexcept {
++            if (!list || !name || !*name) return false;
++            const size_t length = std::strlen(name);
++            for (const char* p = list; (p = std::strstr(p, name)) != nullptr; p += length)
++                if ((p == list || p[-1] == ' ') && (p[length] == ' ' || p[length] == '\0')) return true;
++            return false;
++        }
++        bool unlockForGpu(bool selected) noexcept {
++            if (!locked || !buffer) return false;
++            const bool serverWait = selected && createProducerSync && destroyProducerSync && waitProducerSync &&
++                eglGetCurrentContext() == context && eglGetCurrentDisplay() == display;
++            // Without a native-fence import path, ask AHB to complete the
++            // release synchronously, as before. Abandoned mappings are never
++            // published and do not enqueue a GLES wait.
++            int fd = -1;
++            const int result = AHardwareBuffer_unlock(buffer, serverWait ? &fd : nullptr);
++            SoftwareProducerFence fence(fd);
++            if (result != 0) return false;
++            locked = false;
++            address = nullptr;
++            if (!serverWait || fence.wait(0)) return true;
++            // Import a duplicate, not the original. EGL consumes the duplicate
++            // on the create call (also on error); retain the original for a
++            // safe CPU wait if creation or server-side waiting fails.
++            const int imported = fcntl(fence.get(), F_DUPFD_CLOEXEC, 0);
++            if (imported >= 0) {
++                const EGLint attrs[] = { EGL_SYNC_NATIVE_FENCE_FD_ANDROID, imported, EGL_NONE };
++                const EGLSyncKHR sync = createProducerSync(display, EGL_SYNC_NATIVE_FENCE_ANDROID, attrs);
++                if (sync != EGL_NO_SYNC_KHR) {
++                    const bool queued = waitProducerSync(display, sync, 0) == EGL_TRUE;
++                    const bool destroyed = destroyProducerSync(display, sync) == EGL_TRUE;
++                    if (queued && destroyed) return true;
++                }
++            }
++            // Failed import must not publish incomplete CPU writes. Disable
++            // this optional optimization for the allocation. A synchronous
++            // wait here is the same conservative contract as unlock(nullptr).
++            createProducerSync = nullptr;
++            destroyProducerSync = nullptr;
++            waitProducerSync = nullptr;
++            return fence.wait(-1);
++        }
 +        bool matches(unsigned w, unsigned h, int f) const noexcept {
 +            return buffer && texture && width == w && height == h && format == f && !locked;
 +        }
@@ -329,6 +398,14 @@ new file mode 100644
 +                return false;
 +            }
 +            display = d; context = c;
++            const char* extensions = eglQueryString(display, EGL_EXTENSIONS);
++            if (hasExtension(extensions, "EGL_KHR_fence_sync") &&
++                hasExtension(extensions, "EGL_ANDROID_native_fence_sync") &&
++                hasExtension(extensions, "EGL_KHR_wait_sync")) {
++                createProducerSync = reinterpret_cast<PFNEGLCREATESYNCKHRPROC>(eglGetProcAddress("eglCreateSyncKHR"));
++                destroyProducerSync = reinterpret_cast<PFNEGLDESTROYSYNCKHRPROC>(eglGetProcAddress("eglDestroySyncKHR"));
++                waitProducerSync = reinterpret_cast<PFNEGLWAITSYNCKHRPROC>(eglGetProcAddress("eglWaitSyncKHR"));
++            }
 +            AHardwareBuffer_describe(buffer, &desc);
 +            const unsigned bpp = rgb565 ? 2u : 4u;
 +            if (desc.width != w || desc.height != h || desc.stride < w ||
