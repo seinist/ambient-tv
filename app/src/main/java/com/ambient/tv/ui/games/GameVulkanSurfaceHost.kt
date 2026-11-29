@@ -54,11 +54,11 @@ internal class GameVulkanSurfaceHost(
 
     private fun evidenceKey(): GameVulkanPresentationEvidence.Key? =
         if (disposed || !nativeSdrDiagnostic || activeSurface?.isValid != true ||
-            (fullscreenVisible && !fullscreenSurfaceReady)) null
+            !surfaceMatchesMode) null
         else GameVulkanPresentationEvidence.Key(generation, surfaceRevision, presetRevision)
 
     fun readNativeStatus(): GameVulkanSdrStatus {
-        if (!disposed && nativeSdrDiagnostic && fullscreenVisible && !fullscreenSurfaceReady)
+        if (!disposed && nativeSdrDiagnostic && !surfaceMatchesMode)
             return GameVulkanSdrStatus(1)
         return presentationEvidence.read(::evidenceKey) {
             LibretroDroid.getNativeSdrVulkanStatus()
@@ -77,7 +77,8 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var fullscreenRequested = false
     @Volatile private var fullscreenVisible = false
     @Volatile private var fullscreenSurfaceReady = false
-    private var fullscreenAttempt = 0L
+    @Volatile private var surfaceMatchesMode = false
+    private val surfaceWatchdog = GameVulkanSurfaceWatchdog()
     private var lastStatus = GameVulkanSdrStatus()
 
     private val probeSurface = SurfaceView(context).apply {
@@ -99,8 +100,11 @@ internal class GameVulkanSurfaceHost(
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
+                surfaceMatchesMode = false
                 setNativeFullscreenGate(false)
                 activeSurface = holder.surface
+                refreshSurfaceWatchdog()
+                onNativeStatus(readNativeStatus())
                 tryProbe()
             }
 
@@ -109,9 +113,12 @@ internal class GameVulkanSurfaceHost(
                 // skip GLES. The tiny capability probe never qualifies.
                 surfaceRevision++
                 generation++
-                fullscreenSurfaceReady = fullscreenVisible && width > 16 && height > 16
+                surfaceMatchesMode = GameVulkanSurfaceWatchdog.matchesMode(fullscreenVisible, width, height)
+                fullscreenSurfaceReady = fullscreenVisible && surfaceMatchesMode
                 setNativeFullscreenGate(false)
                 activeSurface = holder.surface
+                refreshSurfaceWatchdog()
+                onNativeStatus(readNativeStatus())
                 tryProbe()
             }
 
@@ -119,8 +126,10 @@ internal class GameVulkanSurfaceHost(
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
+                surfaceMatchesMode = false
                 setNativeFullscreenGate(false)
                 activeSurface = null
+                refreshSurfaceWatchdog()
                 detachNativeSdrSurface()
                 onFormats(GameVulkanSurfaceFormats())
                 onNativeStatus(GameVulkanSdrStatus())
@@ -274,10 +283,11 @@ internal class GameVulkanSurfaceHost(
             !confirmed(lastStatus)) return
         setNativeFullscreenGate(false)
         fullscreenSurfaceReady = false
+        surfaceMatchesMode = false
         generation++
         fullscreenVisible = true
         presentation = probeSurface
-        val attempt = ++fullscreenAttempt
+        refreshSurfaceWatchdog()
         // Trigger a real Surface resize and Vulkan swapchain recreation.
         // Compose overlays remain visible; GLRetroView still receives input.
         probeSurface.holder.setSizeFromLayout()
@@ -287,9 +297,14 @@ internal class GameVulkanSurfaceHost(
         // Do not carry a "PRESENTING" badge from the old 16px swapchain into
         // the newly resized fullscreen surface before its first native frame.
         onNativeStatus(lastStatus)
+    }
+
+    private fun refreshSurfaceWatchdog() {
+        val attempt = surfaceWatchdog.advance()
+        if (!fullscreenVisible || disposed) return
         main.postDelayed({
-            if (!disposed && fullscreenVisible && fullscreenAttempt == attempt &&
-                lastStatus.phase != GameVulkanSdrStatus.Phase.PRESENTING) {
+            if (surfaceWatchdog.shouldDemote(attempt, !disposed && fullscreenVisible,
+                    fullscreenSurfaceReady && confirmed(readNativeStatus()))) {
                 fullscreenRequested = false
                 demoteToProbe()
                 onFullscreenLost()
@@ -301,10 +316,11 @@ internal class GameVulkanSurfaceHost(
         setNativeFullscreenGate(false)
         fullscreenSurfaceReady = false
         if (!fullscreenVisible) return
+        surfaceMatchesMode = false
         fullscreenVisible = false
         presentation = retro
         generation++
-        fullscreenAttempt++
+        surfaceWatchdog.advance()
         probeSurface.holder.setFixedSize(16, 16)
         probeSurface.layoutParams = LayoutParams(1, 1, Gravity.BOTTOM or Gravity.END)
     }
@@ -367,7 +383,7 @@ internal class GameVulkanSurfaceHost(
                         surfaceWork.rememberFormats(revision, caps, it)
                     }
                 }.getOrDefault(0)
-                if (nativeSdrDiagnostic && current()) {
+                if (nativeSdrDiagnostic && surfaceMatchesMode && current()) {
                     val accepted = runCatching {
                         val attach = surfaceWork.needsAttachment(revision, diagnostic) ||
                             LibretroDroid.getNativeSdrVulkanStatus() and 1 == 0
@@ -421,6 +437,6 @@ internal class GameVulkanSurfaceHost(
         disposed = true
         activeSurface = null
         generation++
-        fullscreenAttempt++
+        surfaceWatchdog.advance()
     }
 }

@@ -29,6 +29,22 @@ class GameVulkanSurfaceWorkTest {
         assertTrue(work.needsAttachment(11))
     }
 
+    @Test fun resizeAndReplacementRearmFullscreenWatchdogAndRejectOldSize() {
+        val watchdog = GameVulkanSurfaceWatchdog()
+        val initial = watchdog.advance()
+        val replacement = watchdog.advance()
+        assertFalse(watchdog.shouldDemote(initial, true, false))
+        assertTrue(watchdog.shouldDemote(replacement, true, false))
+        assertFalse(watchdog.shouldDemote(replacement, true, true))
+        assertFalse(watchdog.shouldDemote(replacement, false, false))
+        watchdog.advance()
+        assertFalse(watchdog.shouldDemote(replacement, true, false))
+        assertFalse(GameVulkanSurfaceWatchdog.matchesMode(true, 16, 16))
+        assertTrue(GameVulkanSurfaceWatchdog.matchesMode(true, 1920, 1080))
+        assertFalse(GameVulkanSurfaceWatchdog.matchesMode(false, 1920, 1080))
+        assertTrue(GameVulkanSurfaceWatchdog.matchesMode(false, 16, 16))
+    }
+
     @Test fun reenabledDiagnosticRequiresNewAttachmentEvenWhenDetachWasNotExecuted() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(10, 1)

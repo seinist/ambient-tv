@@ -1798,6 +1798,7 @@ void retainedCoreLeaseContracts() {
             const auto allocations = driver.allocations;
             assert(backend.retireBridgeForContextReplacement());
             assert(!backend.nativePresentation.hasPresentedFrame());
+            assert((backend.getNativeSdrStatus() & (4u | 16u | 32u | 64u | 128u)) == 0);
             assert(refs == 1 && backend.primaryBridgeDeferred() && !backend.getFrameBuffer());
             assert(driver.allocations == allocations && driver.bridgeRecords == eagerCopies);
         }

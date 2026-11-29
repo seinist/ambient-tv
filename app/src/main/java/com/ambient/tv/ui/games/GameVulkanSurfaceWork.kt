@@ -54,3 +54,18 @@ internal class GameVulkanPresentationEvidence {
         }
     }
 }
+
+/** UI-thread-only timeout token. Every Surface callback invalidates its predecessor. */
+internal class GameVulkanSurfaceWatchdog {
+    private var epoch = 0L
+
+    fun advance(): Long = ++epoch
+
+    fun shouldDemote(token: Long, fullscreen: Boolean, confirmed: Boolean): Boolean =
+        token == epoch && fullscreen && !confirmed
+
+    companion object {
+        fun matchesMode(fullscreen: Boolean, width: Int, height: Int): Boolean =
+            if (fullscreen) width > 16 && height > 16 else width == 16 && height == 16
+    }
+}
