@@ -53,12 +53,12 @@ internal fun moonlightPerformanceSample(
     val released = delta(x.rendered, y.rendered) ?: return null
     val rejected = delta(x.inputRejected, y.inputRejected) ?: return null
     val discarded = delta(x.outputDiscarded, y.outputDiscarded) ?: return null
-    val presented = delta(x.presented, y.presented) ?: return null
+    val presented = delta(x.presentationCallbacksInGeneration, y.presentationCallbacksInGeneration) ?: return null
     val seconds = elapsed / 1e9
     val target = y.fps.toDouble()
     // Require callback evidence on both interval endpoints. Zero before any
     // callbacks is unknown; zero after observed callbacks is a valid observation.
-    val callbackFps = if (x.presented > 0) presented / seconds else null
+    val callbackFps = if (x.presentationCallbacksInGeneration > 0) presented / seconds else null
     fun ratio(n: Long, other: Long): Double? {
         val total = n.toDouble() + other.toDouble()
         return if (total > 0.0) n * 100.0 / total else null

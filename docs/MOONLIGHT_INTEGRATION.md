@@ -368,3 +368,11 @@ and the shared performance subpanel/optional action. Use the existing shared gra
 for cadence deficit (estimated, not a drop count) or output-discard share (local
 codec output only); unsupported callback telemetry remains a gap. The provider
 must only be composed when the shared overlay is enabled and streaming.
+
+Clipboard receive consent is revoked on actual window focus loss as well as
+pause/stop and panel disposal. The Java-side permit is invalidated immediately;
+queued native toggles cannot publish an obsolete acknowledgement. A receive
+operation discards data if the permit changes while it runs, and the panel
+rejects a late result even if the window has regained focus. Already submitted
+network sends cannot be recalled. Render-callback evidence is now scoped to the
+current decoder generation rather than cumulative session history.

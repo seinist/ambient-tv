@@ -10,7 +10,7 @@ class MoonlightPerformanceSampleTest {
         MoonlightStreamStatus(phase = MoonlightStreamPhase.STREAMING, owner = owner, generation = generation,
             metrics = MoonlightStreamMetrics(sampledAtNanos = t, measurementId = "session",
                 video = MoonlightVideoMetrics(fps = 60, received = received, missing = missing,
-                    rendered = released, presented = presented, inputRejected = rejected,
+                    rendered = released, presented = presented, presentationCallbacksInGeneration = presented, inputRejected = rejected,
                     outputDiscarded = discarded, decoderGeneration = 1, compressedInputPath = "codec_input_buffer")))
 
     @Test fun distinctCountersAndRatios() {
@@ -32,6 +32,15 @@ class MoonlightPerformanceSampleTest {
         val sample = requireNotNull(moonlightPerformanceSample(a, b, owner))
         assertNull(sample.callbackFps)
         assertNull(sample.cadenceDeficitPercent)
+    }
+
+    @Test fun oldDecoderCallbacksDoNotCountAsCurrentEvidence() {
+        val a = state(1_000_000_000, 100, 0, 90, 80)
+        val b = state(2_000_000_000, 160, 0, 150, 80)
+        fun newDecoder(s: MoonlightStreamStatus) = s.copy(metrics = s.metrics.copy(
+            video = s.metrics.video.copy(decoderGeneration = 2, presentationCallbacksInGeneration = 0)))
+        val sample = requireNotNull(moonlightPerformanceSample(newDecoder(a), newDecoder(b), owner))
+        assertNull(sample.callbackFps)
     }
 
     @Test fun invalidatesCrossSessionDecoderAndCounterResets() {

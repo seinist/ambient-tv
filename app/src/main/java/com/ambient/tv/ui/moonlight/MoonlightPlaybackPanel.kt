@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import android.view.ViewTreeObserver
 import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -179,18 +181,29 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         val scope = rememberCoroutineScope()
                         var feedback by remember(generation) { mutableStateOf<Int?>(null) }
                         var busy by remember(generation) { mutableStateOf(false) }
+                        val access = remember(generation) { com.ambient.tv.moonlight.MoonlightClipboardConsent() }
+                        val reception by rememberUpdatedState(onClipboardReception)
                         fun foreground() = lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && view.hasWindowFocus()
-                        DisposableEffect(lifecycle, generation) {
-                            val observer = LifecycleEventObserver { _, event ->
-                                if (event == Lifecycle.Event.ON_PAUSE) {
-                                    onClipboardReception(generation, false)
-                                    feedback = null
-                                }
+                        DisposableEffect(lifecycle, view, generation) {
+                            fun revoke() {
+                                access.request(false)
+                                reception(generation, false)
+                                feedback = null
                             }
+                            val observer = LifecycleEventObserver { _, event ->
+                                if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) revoke()
+                            }
+                            val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
+                                if (!focused) revoke()
+                            }
+                            val tree = view.viewTreeObserver
+                            tree.addOnWindowFocusChangeListener(focus)
                             lifecycle.addObserver(observer)
                             onDispose {
                                 lifecycle.removeObserver(observer)
-                                onClipboardReception(generation, false)
+                                if (tree.isAlive) tree.removeOnWindowFocusChangeListener(focus)
+                                else if (view.viewTreeObserver.isAlive) view.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
+                                revoke()
                             }
                         }
                         RightPanelInfoRow(stringResource(R.string.moonlight_clipboard_hint))
@@ -208,10 +221,14 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                                     if (text == null) feedback = R.string.moonlight_clipboard_invalid
                                     else {
                                         busy = true
+                                        val action = access.request(true)
                                         scope.launch {
                                             try {
-                                                feedback = if (onSendClipboard(generation, text))
-                                                    R.string.moonlight_clipboard_sent else R.string.moonlight_clipboard_invalid
+                                                if (foreground() && access.isCurrent(action)) {
+                                                    val sent = onSendClipboard(generation, text)
+                                                    if (foreground() && access.isCurrent(action))
+                                                        feedback = if (sent) R.string.moonlight_clipboard_sent else R.string.moonlight_clipboard_invalid
+                                                }
                                             } finally { busy = false }
                                         }
                                     }
@@ -237,10 +254,11 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                             onClick = {
                                 if (foreground() && !busy) {
                                     busy = true
+                                    val action = access.request(true)
                                     scope.launch {
                                         try {
-                                            val text = onTakeClipboard(generation)
-                                            if (foreground()) {
+                                            val text = if (foreground() && access.isCurrent(action)) onTakeClipboard(generation) else null
+                                            if (foreground() && access.isCurrent(action)) {
                                                 feedback = if (text == null) R.string.moonlight_clipboard_empty
                                                 else {
                                                     val copied = runCatching {

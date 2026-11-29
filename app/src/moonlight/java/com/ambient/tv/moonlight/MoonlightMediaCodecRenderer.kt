@@ -45,7 +45,8 @@ class MoonlightMediaCodecRenderer(
                                    val pending: Boolean = true, val standard: Int? = null, val transfer: Int? = null,
                                    val range: Int? = null, val hdrStaticBytes: Int? = null,
                                    val linearBlockCopyFreeCompatible: Boolean? = null,
-                                   val inputPath: String = "codec_input_buffer")
+                                   val inputPath: String = "codec_input_buffer",
+                                   val generationCallbacks: AtomicLong = AtomicLong())
     private val outputColor = java.util.concurrent.atomic.AtomicReference(OutputColor())
 
     private fun captureOutputColor(decoder: MediaCodec, callbackFormat: MediaFormat? = null) {
@@ -156,9 +157,11 @@ class MoonlightMediaCodecRenderer(
                     blockInput = experimental
                     codecStarted = true
                     decoderName = info.name
+                    val generationCallbacks = AtomicLong()
                     outputColor.set(OutputColor(outputColor.get().generation + 1, activeHdr, pending = false,
                         linearBlockCopyFreeCompatible = blockCompatible,
-                        inputPath = if (experimental != null) "linear_block" else "codec_input_buffer"))
+                        inputPath = if (experimental != null) "linear_block" else "codec_input_buffer",
+                        generationCallbacks = generationCallbacks))
                     presentationSample = PresentationSample()
                     val handlerThread = presentationThread ?: android.os.HandlerThread("moonlight-frame-presented").also {
                         it.start()
@@ -166,7 +169,9 @@ class MoonlightMediaCodecRenderer(
                     }
                     runCatching {
                         decoder.setOnFrameRenderedListener({ renderedCodec, presentationUs, renderNanos ->
-                            if (codec === renderedCodec && !closing) {
+                            if (codec === renderedCodec && !closing &&
+                                outputColor.get().generationCallbacks === generationCallbacks) {
+                                generationCallbacks.incrementAndGet()
                                 presented.incrementAndGet()
                                 val elapsed = renderNanos / 1000L - presentationUs
                                 presentationLatency.recordUs(elapsed)
@@ -499,6 +504,7 @@ class MoonlightMediaCodecRenderer(
         nativeArrayFallbackPictures = nativeArrayFallbackPictures.get(),
         legacyArrayPictures = legacyArrayPictures.get(),
         inputRejected = inputRejected.get(), outputDiscarded = outputDiscarded.get(),
+        presentationCallbacksInGeneration = color.generationCallbacks.get(),
         )
     }
 

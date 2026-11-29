@@ -52,6 +52,8 @@ data class MoonlightVideoMetrics(
     /** Local input rejection and deliberate output discard; neither is a display drop. */
     val inputRejected: Long = 0L,
     val outputDiscarded: Long = 0L,
+    /** Callback evidence belongs to the current decoder, not a previous HDR generation. */
+    val presentationCallbacksInGeneration: Long = 0L,
 ) {
     // Android COLOR_STANDARD_BT2020=6, COLOR_TRANSFER_ST2084=6.
     // Decoder metadata is evidence only, not a physical HDMI/panel measurement.

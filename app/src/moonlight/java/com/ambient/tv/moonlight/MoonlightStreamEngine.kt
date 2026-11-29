@@ -62,6 +62,7 @@ class MoonlightStreamEngine @Inject constructor(
         var audio: MoonlightAudioTrackRenderer? = null,
         var started: Boolean = false,
         var clipboardReceiving: Boolean = false,
+        val clipboardConsent: MoonlightClipboardConsent = MoonlightClipboardConsent(),
         @Volatile var cancelled: Boolean = false,
         @Volatile var networkPoor: Boolean = false,
         @Volatile var touchSupported: Boolean? = null,
@@ -261,6 +262,7 @@ class MoonlightStreamEngine @Inject constructor(
         synchronized(lock) {
             if (active !== session || session.stopIssued) return
             session.cancelled = true
+            session.clipboardConsent.request(false)
             session.inputMailbox.close()
             session.stopIssued = true
             session.metricsJob?.cancel()
@@ -801,13 +803,22 @@ class MoonlightStreamEngine @Inject constructor(
     }
 
     fun setClipboardReception(owner: Any, generation: Long, enabled: Boolean) {
+        val (session, request) = synchronized(lock) {
+            val target = clipboardSession(owner, generation) ?: return
+            val request = target.clipboardConsent.request(enabled)
+            // Revoke Java-side access immediately, even when native input is busy.
+            mutable.value = mutable.value.copy(clipboardReceiving = false)
+            target to request
+        }
         enqueueInput(owner, "clipboard-reception") {
-            val session = clipboardSession(owner, generation) ?: return@enqueueInput
+            if (clipboardSession(owner, generation) !== session ||
+                !session.clipboardConsent.isCurrent(request)) return@enqueueInput
             val accepted = runCatching { MoonBridge.setAmbientClipboardReception(enabled) }.getOrDefault(false)
             session.clipboardReceiving = enabled && accepted
             synchronized(lock) {
-                if (active === session && !session.cancelled)
-                    mutable.value = mutable.value.copy(clipboardReceiving = session.clipboardReceiving)
+                if (active === session && !session.cancelled &&
+                    session.clipboardConsent.acknowledge(request, accepted))
+                    mutable.value = mutable.value.copy(clipboardReceiving = session.clipboardConsent.canReceive())
             }
         }
     }
@@ -825,9 +836,13 @@ class MoonlightStreamEngine @Inject constructor(
     suspend fun takeClipboard(owner: Any, generation: Long): String? = withContext(Dispatchers.IO) {
         synchronized(inputGate) {
             val session = clipboardSession(owner, generation) ?: return@synchronized null
+            val permit = session.clipboardConsent.receivePermit() ?: return@synchronized null
             if (!session.clipboardReceiving) return@synchronized null
             val frame = runCatching { MoonBridge.takeAmbientClipboard() }.getOrNull() ?: return@synchronized null
-            try { MoonlightClipboardWire.decode(frame) } finally { frame.fill(0) }
+            try {
+                if (session.clipboardConsent.receivePermit() == permit && clipboardSession(owner, generation) === session)
+                    MoonlightClipboardWire.decode(frame) else null
+            } finally { frame.fill(0) }
         }
     }
 
