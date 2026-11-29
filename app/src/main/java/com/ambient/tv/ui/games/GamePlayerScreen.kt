@@ -573,7 +573,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         settings.rewindForPlayback && !hardcoreRules && !netplay.busy
     val availability = GameOsdAvailability(
         loaded = loaded && coreReady && activityResumed && !exiting && !destroyed,
-        busy = stateBusy || displayHold, stateAvailable = stateAvailable, frameExact = serializationPolicy.frameExact,
+        busy = stateBusy || displayHold, recoveryRequired = stateRecoveryRequired, stateAvailable = stateAvailable, frameExact = serializationPolicy.frameExact,
         hardcore = hardcoreRules, netplay = netplay.busy,
         supportsCheats = core.cheats, supportsNetplay = core.netplay, directContent = game.direct,
         // The core panel also chooses and removes the core, so it is always there.
@@ -863,7 +863,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         return@launch
                     }
                     val previous = withContext(Dispatchers.Default) { runCatching { retroView.serializeState() }.getOrNull() }
-                    if (previous.isNullOrEmpty()) {
+                    if (previous == null || previous.isEmpty()) {
                         message = context.getString(R.string.game_message_load_failed)
                         return@launch
                     }
@@ -1190,7 +1190,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     val previous = withContext(Dispatchers.Default) {
                         runCatching { retroView.serializeState() }.getOrNull()
                     }
-                    if (previous.isNullOrEmpty()) {
+                    if (previous == null || previous.isEmpty()) {
                         protectAutoState = true
                         message = context.getString(R.string.game_message_load_failed)
                     } else if (!destroyed && !exiting && activityResumed) {
