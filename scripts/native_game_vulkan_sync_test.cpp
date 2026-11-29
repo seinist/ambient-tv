@@ -1596,6 +1596,45 @@ void borrowedCoreSourceContracts() {
     std::puts("PASS frame-scoped source proof and borrowed Slang fallback");
 }
 
+void retainedCoreLeaseContracts() {
+    VulkanBackend backend;
+    setup(backend); window(backend);
+    backend.setNativeShaderPresetPath("shader-a");
+    backend.nativePresentation.setFullscreenActive(true);
+    backend.pendingImage.view = object<VkImageView>(700);
+    backend.pendingImage.range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    backend.pendingImage.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    libretrodroid::AmbientVulkanFrameSource proof;
+    proof.image = backend.pendingImage.image;
+    proof.view = backend.pendingImage.view;
+    proof.backingFormat = backend.pendingImage.format;
+    proof.width = 256; proof.height = 224;
+    proof.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    proof.mipLevels = proof.arrayLayers = 1;
+    unsigned refs = 0;
+    libretrodroid::AmbientVulkanFrameLease lease;
+    lease.image = proof.image; lease.view = proof.view; lease.token = &refs;
+    lease.retain = +[](void* p) { ++*static_cast<unsigned*>(p); };
+    lease.release = +[](void* p) { auto& n = *static_cast<unsigned*>(p); assert(n); --n; };
+    backend.nativeSlang.renderBorrowed = +[](libra_vk_filter_chain_t*, VkCommandBuffer,
+        size_t, libra_image_vk_t, VkImageView, libra_image_vk_t,
+        const libra_viewport_t*, const float*, const frame_vk_opt_t*) -> libra_error_t { return nullptr; };
+    assert(!backend.describePendingCoreLease(lease));
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+    backend.coreFrameSubmitted = false;
+    backend.pendingImage.descriptionPending = true;
+    assert(backend.describePendingCoreImage(proof));
+    assert(backend.describePendingCoreLease(lease));
+    assert(!backend.describePendingCoreLease(lease));
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+    assert(refs == 1 && (backend.getFrameStatus() & 128u));
+    const auto submits = driver.submits;
+    assert(backend.waitForPublishedBridge());
+    assert(refs == 0 && !(backend.getFrameStatus() & 128u) && driver.submits == submits + 1);
+    assert(backend.waitForPublishedBridge() && driver.submits == submits + 1);
+    std::puts("PASS retained core lease and on-demand bridge materialization");
+}
+
 void reusableSubmitStorage() {
     for (bool direct : {false, true}) {
         VulkanBackend backend;
@@ -2443,6 +2482,7 @@ int main() {
     nativeSlangHistoryContracts();
     filteredPresetSwitchRetainsSwapchain();
     borrowedCoreSourceContracts();
+    retainedCoreLeaseContracts();
     reusableSubmitStorage();
     readFenceQueueContracts();
     writeFenceQueueContracts();

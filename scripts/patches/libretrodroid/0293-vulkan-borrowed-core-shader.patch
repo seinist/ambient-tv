@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/vulkan/ambientcoreframe.h b/src/main/cpp/vulkan/ambien
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/vulkan/ambientcoreframe.h
-@@ -0,0 +1,48 @@
+@@ -0,0 +1,64 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <vulkan/vulkan.h>
@@ -13,6 +13,22 @@ new file mode 100644
 +// A core sends it immediately after set_image, before video_refresh. No pointer
 +// or core-owned allocation is retained past the matching frontend submission.
 +constexpr unsigned AmbientDescribeVulkanFrame = 0x24154u;
++constexpr unsigned AmbientRetainVulkanFrame = 0x24155u;
++// A distinct lifetime proof: retain keeps the image, its view AND its
++// contents stable until release. Both callbacks run on the emulation thread.
++struct AmbientVulkanFrameLease {
++    uint32_t version = 1;
++    uint32_t size = sizeof(AmbientVulkanFrameLease);
++    VkImage image = VK_NULL_HANDLE;
++    VkImageView view = VK_NULL_HANDLE;
++    void* token = nullptr;
++    void (*retain)(void*) = nullptr;
++    void (*release)(void*) = nullptr;
++    bool matches(VkImage i, VkImageView v) const noexcept {
++        return version == 1 && size == sizeof(*this) && image && view &&
++            image == i && view == v && token && retain && release;
++    }
++};
 +struct AmbientVulkanFrameSource {
 +    uint32_t version = 1;
 +    uint32_t size = sizeof(AmbientVulkanFrameSource);
@@ -58,7 +74,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
  #include "vulkancoresyncindices.h"
 +#include "ambientcoreframe.h"
  #include "nativepresentation.h"
-@@ -100,4 +100,17 @@
+@@ -100,4 +100,25 @@
      void setPreferDirectBridge(bool enabled) noexcept {
          preferDirectBridge.store(enabled, std::memory_order_relaxed);
      }
@@ -75,18 +91,37 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 +        pendingImage.exactSource = proof;
 +        return true;
 +    }
++    bool describePendingCoreLease(const AmbientVulkanFrameLease& lease) noexcept {
++        if (!isStarted() || shutdownReady || hasFatalError() || coreFrameSubmitted ||
++            pendingImageIndex != coreSync.index() || pendingImage.lease.token ||
++            !pendingImage.exactSource.image ||
++            !lease.matches(pendingImage.image, pendingImage.view)) return false;
++        pendingImage.lease = lease;
++        return true;
++    }
      // Actual VkFormat of the latest libretro Vulkan core image; not its EOTF.
-@@ -200,3 +200,6 @@
+@@ -200,3 +200,17 @@
++    struct RetainedBridgeSource {
++        AmbientVulkanFrameLease lease {};
++        VulkanColorCopy::Source source {};
++    } retainedBridge;
++    bool materializeRetainedBridge();
++    void releaseRetainedBridge() noexcept {
++        const auto lease = retainedBridge.lease;
++        retainedBridge = {};
++        if (lease.token) lease.release(lease.token);
++    }
      struct PendingImage {
          VkImage image = VK_NULL_HANDLE;
 +        VkImageView view = VK_NULL_HANDLE;
 +        AmbientVulkanFrameSource exactSource {};
++        AmbientVulkanFrameLease lease {};
 +        bool descriptionPending = false;
          VkFormat format = VK_FORMAT_UNDEFINED;
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
-@@ -330,5 +330,14 @@
+@@ -330,5 +330,21 @@
          case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
              if (useHWAcceleration || useVulkan) return false;
              return libretrodroid::SoftwareFramebufferScope::provide(data);
@@ -99,15 +134,24 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +            return libretrodroid::VulkanBackend::getInstance().describePendingCoreImage(
 +                *static_cast<const libretrodroid::AmbientVulkanFrameSource*>(data));
 +        }
++        case libretrodroid::AmbientRetainVulkanFrame: {
++            if (!useVulkan || !data) return false;
++            const auto* prefix = static_cast<const uint32_t*>(data);
++            if (prefix[0] != 1 || prefix[1] != sizeof(libretrodroid::AmbientVulkanFrameLease)) return false;
++            return libretrodroid::VulkanBackend::getInstance().describePendingCoreLease(
++                *static_cast<const libretrodroid::AmbientVulkanFrameLease*>(data));
++        }
 +
          case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1860,3 +1860,15 @@
+@@ -1860,3 +1860,17 @@
          pendingImage.range, width, height
      };
 +    const auto exactSource = pendingImage.exactSource;
++    const auto sourceLease = pendingImage.lease;
++    pendingImage.lease = {};
 +    pendingImage.exactSource = {}; // never reuse a proof on a later callback
 +    pendingImage.descriptionPending = false;
 +    const bool borrowCoreSource = preferDirectBridge.load(std::memory_order_relaxed) &&
@@ -183,16 +227,18 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &restore);
 +            } else if (normalized.sharedBridge) {
                  bridgeLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-@@ -2300,3 +2300,5 @@
+@@ -2300,3 +2300,6 @@
      if (!isStarted()) return true; // software/GLES core: no Vulkan index to reserve
      coreFrameSubmitted = false;
 +    pendingImage.exactSource = {};
++    pendingImage.lease = {};
 +    pendingImage.descriptionPending = false;
      if (!coreSync.begin())
-@@ -2350,3 +2350,6 @@
+@@ -2350,3 +2350,7 @@
      self->pendingImageIndex = self->coreSync.index();
      self->pendingImage.image = image->create_info.image;
 +    self->pendingImage.view = image->image_view;
 +    self->pendingImage.exactSource = {};
++    self->pendingImage.lease = {};
 +    self->pendingImage.descriptionPending = true;
      self->pendingImage.format = image->create_info.format;

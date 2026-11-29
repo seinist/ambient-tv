@@ -16,7 +16,7 @@ internal data class GameVulkanFrameStatus(val bits: Int = 0) {
     // Only accepted bridge submissions are reported; allocation is not evidence.
     // Includes normalization/bridge writes, not shader passes or display writes.
     val bridgeCopies: Int? get() = if (!active || bits and 16 == 0) null
-        else if (bits and 32 != 0) 1 else 2
+        else if (bits and 128 != 0) 0 else if (bits and 32 != 0) 1 else 2
 
     val directNativeSource: Boolean get() = bridgeCopies != null && bits and 64 != 0
 

@@ -118,7 +118,7 @@ struct VulkanBackend {
         return !fatal;
     }
     bool canExportBridgeWriteFence() const { return writeFenceSupported; }
-    bool presentFrame(unsigned, unsigned, float aspect, bool compatible, int* writeFd = nullptr) {
+    bool presentFrame(unsigned, unsigned, float aspect, bool compatible, int* writeFd = nullptr, bool = false) {
         assert(!fatal && aspect == 4.0F / 3.0F && compatible);
         ++submissions;
         frameConfirmed = false;

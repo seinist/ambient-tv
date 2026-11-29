@@ -159,12 +159,32 @@ def prepare_parallel_n64(root):
 def prepare_beetle_psx(root):
     path = root / "rhi/rhi_lib_vulkan.c"
     source = path.read_text()
+    # The pinned scanout cache only recycles an image when it is its sole
+    # owner. An extra reference therefore protects both lifetime and pixels.
+    require(source, ("if (c->reference_count.count != 1)\n         continue;",
+        "static void image_add_reference(struct Image *self) { counter_add_ref(&self->reference_count); }",
+        "static void image_release_reference(struct Image *self);"), "Beetle PSX retained scanout")
+    lease = """
+struct AmbientVulkanFrameLease {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    void *token;
+    void (*retain)(void *);
+    void (*release)(void *);
+};
+"""
     source = replace(source, '#include "libretro_vulkan.h"\n',
-                     '#include "libretro_vulkan.h"\n' + C_DESCRIPTOR,
+                     '#include "libretro_vulkan.h"\n' + C_DESCRIPTOR + lease,
                      "Beetle PSX descriptor")
+    release = "static void image_release_reference(struct Image *self);"
+    source = replace(source, release, release + """
+static void ambient_scanout_retain(void *p) { image_add_reference((struct Image *)p); }
+static void ambient_scanout_release(void *p) { image_release_reference((struct Image *)p); }
+""", "Beetle PSX scanout reference callbacks")
     anchor = "vulkan->set_image(vulkan->handle, image, 0,\n         NULL, VK_QUEUE_FAMILY_IGNORED);"
     source = replace(source, anchor, anchor + """
-   if (environ_cb && !psx_hdr_scrgb) {
+   if (environ_cb && !psx_hdr_scrgb && !show_vram) {
       const ImageCreateInfo *info = image_get_create_info(ih_get(&scanout));
       const ImageViewCreateInfo *view = imageview_get_create_info(image_get_view(ih_get(&scanout)));
       if (info->type == VK_IMAGE_TYPE_2D && info->depth == 1 &&
@@ -182,7 +202,14 @@ def prepare_beetle_psx(root):
             info->width, info->height, info->usage,
             info->levels, info->layers, info->samples
          };
-         (void)environ_cb(0x24154u, &proof);
+         if (environ_cb(0x24154u, &proof)) {
+            struct AmbientVulkanFrameLease lease = {
+               1u, (uint32_t)sizeof(struct AmbientVulkanFrameLease),
+               proof.image, proof.view, ih_get(&scanout),
+               ambient_scanout_retain, ambient_scanout_release
+            };
+            (void)environ_cb(0x24155u, &lease);
+         }
       }
    }""", "Beetle PSX per-frame source proof")
     path.write_text(source)

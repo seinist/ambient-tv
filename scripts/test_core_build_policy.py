@@ -588,12 +588,20 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 source = header + (callback + "\n") * count
+                if core == "mednafen_psx_hw":
+                    source += ("if (c->reference_count.count != 1)\n         continue;\n"
+                        "static void image_add_reference(struct Image *self) { counter_add_ref(&self->reference_count); }\n"
+                        "static void image_release_reference(struct Image *self);\n")
                 path.write_text(source)
                 prepare_ndk(root, core, "baseline")
                 patched = path.read_text()
                 self.assertEqual(patched.count("AmbientVulkanFrameSource proof"), count)
                 self.assertEqual(patched.count("environ_cb(0x24154u, &proof)"), count)
                 self.assertIn(usage, patched)
+                if core == "mednafen_psx_hw":
+                    self.assertIn("environ_cb(0x24155u, &lease)", patched)
+                    self.assertIn("ambient_scanout_retain, ambient_scanout_release", patched)
+                    self.assertIn("!show_vram", patched)
                 self.assertLess(patched.index(callback), patched.index("AmbientVulkanFrameSource proof"))
                 self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "baseline"))
                 broken = source.replace("->set_image(", "->other_callback(")

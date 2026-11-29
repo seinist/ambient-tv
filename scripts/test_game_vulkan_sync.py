@@ -57,6 +57,7 @@ def main():
         "bool VulkanBackend::destroyNativeSdrSwapchain(",
         "void VulkanBackend::disableNativeSdrSwapchain(",
         "bool VulkanBackend::ensureNativeSdrSwapchain(",
+        "bool VulkanBackend::materializeRetainedBridge(",
         "bool VulkanBackend::presentFrame(",
         "bool VulkanBackend::beginCoreFrame(",
         "bool VulkanBackend::prepareCoreStateAccess(",

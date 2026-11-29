@@ -38,6 +38,8 @@ class GameVulkanFrameStatusTest {
         assertEquals(null, GameVulkanFrameStatus(16 or 32).bridgeCopies)
         assertEquals(null, GameVulkanFrameStatus(1 or 32).bridgeCopies)
         assertEquals(2, GameVulkanFrameStatus(1 or 16).bridgeCopies)
+        assertEquals(0, GameVulkanFrameStatus(1 or 16 or 64 or 128).bridgeCopies)
+        assertEquals(null, GameVulkanFrameStatus(1 or 128).bridgeCopies)
         assertEquals(1, GameVulkanFrameStatus(1 or 16 or 32).bridgeCopies)
         assertEquals(1, GameVulkanFrameStatus(1 or 2 or 4 or 16 or 32).bridgeCopies)
     }

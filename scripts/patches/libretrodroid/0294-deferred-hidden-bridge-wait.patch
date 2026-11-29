@@ -27,7 +27,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 +            if (!waitForSlotFrame(spareFrameSlot)) return false;
 +            deferredBridgeReads &= ~2u;
 +        }
-+        return true;
++        return materializeRetainedBridge();
 +    }
      bool isStarted() const { return device != VK_NULL_HANDLE; }
 @@ -450,3 +474,4 @@
