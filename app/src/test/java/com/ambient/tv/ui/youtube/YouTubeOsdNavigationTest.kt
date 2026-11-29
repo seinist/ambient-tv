@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.annotation.DelicateCoilApi
@@ -193,9 +195,9 @@ class YouTubeOsdNavigationTest {
 
     @Test fun navigationButtonsStayVisibleAndCallOnlyAvailableActionsForEveryRendererLabel() {
         val fixture = mount()
-        previousButton().assertIsDisplayed().performClick()
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         restartButton().assertDoesNotExist()
-        nextButton().assertIsDisplayed().performClick()
+        nextButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         rule.runOnIdle {
             assertEquals(0, fixture.restarts)
             assertEquals(0, fixture.previousVideos)
@@ -220,9 +222,9 @@ class YouTubeOsdNavigationTest {
         }
 
         rule.runOnIdle { fixture.model.value = fixture.model.value.copy(itemControls = PlaybackItemControls()) }
-        // Disabled TV controls deliberately remain focusable; clicks must have no effect.
-        previousButton().assertIsDisplayed().performClick()
-        nextButton().assertIsDisplayed().performClick()
+        // Disabled TV controls remain visible but have no active click target.
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
+        nextButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         rule.runOnIdle {
             assertEquals(0, fixture.restarts)
             assertEquals(3, fixture.previousVideos)
@@ -318,14 +320,14 @@ class YouTubeOsdNavigationTest {
                 restart = { fixture.restarts++ }, previous = null, hasPreviousItem = true,
             ))
         }
-        previousButton().assertIsDisplayed().performClick()
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         restartButton().assertDoesNotExist()
         rule.runOnIdle {
             assertEquals(3, fixture.previousVideos)
             assertEquals(0, fixture.restarts)
             fixture.model.value = fixture.model.value.copy(itemControls = PlaybackItemControls(restart = { fixture.restarts++ }))
         }
-        previousButton().assertIsDisplayed().performClick()
+        previousButton().assertIsDisplayed().assertIsNotEnabled().performTouchInput { click() }
         restartButton().assertDoesNotExist()
         rule.runOnIdle {
             assertEquals(0, fixture.restarts)
