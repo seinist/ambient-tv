@@ -1072,6 +1072,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Paused timeline seek like a timeshift: native shows the chosen stored state without
     // consuming history; continuing play keeps that point and drops the newer history.
     // Requests are conflated, so fast scrubbing renders only the latest target.
+    val rewindPreviewValid by rememberUpdatedState(menuOpen && rewindPermitted && rewindHistory.available &&
+        activityResumed && !destroyed && !exiting)
     val rewindSeekAllowed by rememberUpdatedState(
         menuOpen && panel == null && !statesOpen && !stateBusy && !running &&
             availability.rewind && !destroyed && !exiting,
@@ -1103,7 +1105,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     val shown = withContext(Dispatchers.Default) {
                         runCatching { retroView.previewRewind(target) }.getOrDefault(-1L)
                     }
-                    if (shown >= 0L && rewindSeekAllowed) {
+                    if (shown >= 0L && rewindPreviewValid) {
                         rewindSeekShownFrames = shown
                         if (id == rewindSeekRequestId) {
                             val image = try {
@@ -1111,7 +1113,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                                 throw cancelled
                             } catch (_: Exception) { null }
-                            if (id == rewindSeekRequestId && rewindSeekAllowed) snapshot = image
+                            if (id == rewindSeekRequestId && rewindPreviewValid) snapshot = image
                         }
                     } else if (id == rewindSeekRequestId) {
                         rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
@@ -1914,10 +1916,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             PlayerIconButton(Icons.Filled.Wallpaper, stringResource(R.string.game_panel_picture), {
                                 gamePanels.open(GamePanel.PICTURE)
                             }, selected = panel == GamePanel.PICTURE, osd = OsdButton.GAME_PICTURE)
-                            if (availability.coreOptions) PlayerIconButton(Icons.Filled.Tune, stringResource(R.string.game_panel_core), {
+                            if (availability.coreOptions || (previewPending && availability.copy(previewPending = false).coreOptions)) PlayerIconButton(Icons.Filled.Tune, stringResource(R.string.game_panel_core), {
                                 optionsVersion++
                                 gamePanels.open(GamePanel.CORE)
-                            }, selected = panel == GamePanel.CORE, osd = OsdButton.GAME_CORE)
+                            }, selected = panel == GamePanel.CORE, enabled = availability.coreOptions, osd = OsdButton.GAME_CORE)
                             PlayerIconButton(Icons.Filled.SportsEsports, stringResource(R.string.game_panel_controls), {
                                 gamePanels.open(GamePanel.CONTROLS)
                             }, selected = panel == GamePanel.CONTROLS, osd = OsdButton.GAME_CONTROLS)
@@ -1925,9 +1927,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 Icons.Filled.EmojiEvents, stringResource(R.string.game_panel_achievements), {
                                     gamePanels.open(GamePanel.ACHIEVEMENTS)
                                 }, selected = panel == GamePanel.ACHIEVEMENTS, osd = OsdButton.GAME_ACHIEVEMENTS)
-                            if (availability.cheats) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
+                            if (availability.cheats || (previewPending && availability.copy(previewPending = false).cheats)) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
                                 gamePanels.open(GamePanel.CHEATS)
-                            }, selected = panel == GamePanel.CHEATS, osd = OsdButton.GAME_CHEATS)
+                            }, selected = panel == GamePanel.CHEATS, enabled = availability.cheats, osd = OsdButton.GAME_CHEATS)
                             if (availability.netplaySetup || (previewPending && availability.copy(previewPending = false).netplaySetup)) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
                                 gamePanels.open(GamePanel.NETPLAY)
                             }, selected = panel == GamePanel.NETPLAY, enabled = availability.netplaySetup, osd = OsdButton.GAME_NETPLAY)
