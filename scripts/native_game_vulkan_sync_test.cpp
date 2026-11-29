@@ -95,7 +95,7 @@ bool VulkanSlangPipeline::ensure(VkInstance, VkPhysicalDevice, VkDevice, VkQueue
     return true;
 }
 bool VulkanSlangPipeline::record(VkCommandBuffer, uint64_t, VkImage, VkFormat, uint32_t, uint32_t,
-    VkImage, VkFormat, uint32_t, uint32_t, float, float, uint32_t, uint32_t, float, double) {
+    VkImage, VkFormat, uint32_t, uint32_t, float, float, uint32_t, uint32_t, float, double, VkImageView) {
     return driver.slangRecordAccepted;
 }
 bool VulkanColorCopy::validSubresource(const Source&) { return true; }
