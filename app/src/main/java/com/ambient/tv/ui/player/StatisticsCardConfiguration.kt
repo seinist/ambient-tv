@@ -197,6 +197,8 @@ internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: Statis
     if (enabled) {
         StatisticsCardPositionControl(prefs, kind, inSettings)
         StatisticsCardDetailControl(prefs, kind, inSettings)
+        if (kind == StatisticsCardKind.PACING)
+            com.ambient.tv.ui.performance.PerformanceHistoryControls(prefs, inSettings, card = kind)
     }
 }
 
@@ -237,7 +239,7 @@ internal fun StatisticsLayoutOptions(prefs: AppPreferences, kind: StatisticsCard
 internal fun StatisticsIntervalControl(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false, fallback: Long = prefs.performanceOsdInterval) {
     StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_interval_for, stringResource(kind.title)),
         prefs.statisticsCardInterval(kind.key, fallback).toString(),
-        listOf(1000L, 2000L, 5000L).map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) }) {
+        listOf(500L, 1000L, 2000L, 5000L).map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) }) {
         it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "interval", value) }
     }
 }

@@ -160,15 +160,18 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     var lastReading by remember(handle) { mutableStateOf<FrameDropReading?>(null) }
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
     var historyPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
-    LaunchedEffect(handle, frameSource) {
-        val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS)
+    val interval = prefs.statisticsCardInterval("drops", 1000L)
+    LaunchedEffect(handle, frameSource, interval) {
+        smoothed = null
+        historyPoints = emptyList()
+        val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval)
         while (isActive) {
             val current = frameSource.read(handle)
             lastReading = current
             smoothed = smoothFrameDrop(smoothed, history.record(current))
             historyPoints = history.points
             targetFps = current.targetFps
-            delay(1_000)
+            delay(interval)
         }
     }
     val fill by animateFloatAsState(frameDropBarFill(smoothed?.deficitPercent), tween(900, easing = FastOutSlowInEasing), label = "frameDropFill")

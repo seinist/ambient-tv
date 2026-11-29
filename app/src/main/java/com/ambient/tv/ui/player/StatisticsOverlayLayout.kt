@@ -211,8 +211,11 @@ internal fun rememberStatisticsCardPlacement(
     val position = positionFor(size)
     val animate = prefs.statisticsCardOption(kind.key, "animate", 1) != 0 && !com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
     val opacity = remember { Animatable(1f) }
-    LaunchedEffect(position, animate) {
-        if (position != null && animate) { opacity.snapTo(0f); opacity.animateTo(1f, tween(180)) }
+    // Changing numbers can slightly change measured width. Fade only on side/page changes,
+    // never on each measurement tick.
+    val side = position?.let { if (it.x == area.left) 0 else 1 }
+    LaunchedEffect(side, animate) {
+        if (side != null && animate) { opacity.snapTo(0f); opacity.animateTo(1f, tween(180)) }
         else opacity.snapTo(1f)
     }
     return StatisticsCardPlacement(maxWidth, with(density) { area.height.toDp() }, position, { size = it }, positionFor, opacity.value)

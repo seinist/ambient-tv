@@ -59,13 +59,13 @@ internal fun wsiSubmissionFailurePercent(attempts: Long?, rejected: Long?): Doub
     if (attempts == null || rejected == null || attempts <= 0 || rejected !in 0L..attempts) null
     else rejected * 100.0 / attempts
 
-internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter): GameCoreSample? {
+internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter, maxElapsedMs: Long = 2500L): GameCoreSample? {
     if (previous == null || !previous.target.isFinite() || !current.target.isFinite() || current.target !in 1.0..240.0 ||
         kotlin.math.abs(previous.target - current.target) > current.target * 0.005) return null
     val time = current.timeMs - previous.timeMs
     val frames = current.frames - previous.frames
     val work = current.workNs - previous.workNs
-    if (time !in 500L..2500L || frames < 0 || work < 0) return null
+    if (time !in 500L..maxElapsedMs.coerceIn(2500L, 6000L) || frames < 0 || work < 0) return null
     fun delta(old: Long?, new: Long?): Long? = if (old != null && new != null && old >= 0 && new >= old) new - old else null
     val intervals = delta(previous.intervalCount, current.intervalCount)
     val sum = delta(previous.intervalSumNs, current.intervalSumNs)
@@ -126,8 +126,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val interval by rememberUpdatedState(if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"))
     LaunchedEffect(sessionKey, running, drawerOpen) {
         // Game playback is paused by its settings menu. Keep the last valid measurement
-        // only for that menu, without polling or inventing new FPS samples during pause.
-        if (running || !drawerOpen) {
+        // across the pause before opening the drawer, without polling or inventing new FPS samples during pause.
+        if (running) {
             sample = null
             timing = null
             autoVisible = false
@@ -165,7 +165,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                     // Low-FPS history must never mix two distinct nominal core cadences.
                     runCatching { LibretroDroid.setCorePerformanceEnabled(true) }
                 }
-                val next = counter?.let { gameCoreSample(prior, it) }
+                val next = counter?.let { gameCoreSample(prior, it, maxOf(2500L, interval + 1000L)) }
                 previous = if (rateChanged) null else counter
                 sample = next
                 timing = if (next != null && collectDetailedTiming) {
