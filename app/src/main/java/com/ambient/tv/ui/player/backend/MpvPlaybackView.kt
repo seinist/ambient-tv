@@ -200,7 +200,8 @@ fun rememberMpvPlaybackController(
                 liveStream = metadata?.isLive == true, declaredHdr = declaredHdr, audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
                 reopeningTimeshift = previous?.url == url,
                 broadcastSource = metadata?.isLive == true || metadata?.liveTvSourceId != null,
-                hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope).also {
+                hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope,
+                expectedLibraryVideo = ready?.let { com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec) } == true).also {
                 it.saveImageDefaults = saveDefaults
                 restoreOutputState?.invoke(it)
                 if (previous == null) (title?.mpvDeinterlaceMode ?: resolution?.mpvDeinterlaceMode)?.let { mode ->
