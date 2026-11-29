@@ -107,6 +107,38 @@ class PlayerPinchZoomGestureTest {
         }
     }
 
+    @Test fun zoomKeepsTheFingerAnchorAndPanCannotExposeBlankSpace() {
+        val pinch = PlayerPinchZoomGesture(PlayerZoomEdges(1f, 1f), VideoPresentation(zoom = 2f))
+        val zoom = pinch.transform(2f, .25f, -.25f, 0f, 0f)
+        assertEquals(4f, zoom.zoom, .0001f)
+        assertEquals(-.25f, zoom.panX, .0001f)
+        assertEquals(.25f, zoom.panY, .0001f)
+        val moved = pinch.transform(1f, 0f, 0f, 100f, -100f)
+        assertEquals(1.5f, moved.panX, .0001f)
+        assertEquals(-1.5f, moved.panY, .0001f)
+        val reset = pinch.transform(.25f, 0f, 0f, 0f, 0f)
+        assertEquals(VideoPresentation(), reset)
+    }
+
+    @Test fun panningDoesNotSnapOrChangeZoomAndUnfilledAxisStaysCentred() {
+        val pinch = PlayerPinchZoomGesture(PlayerZoomEdges(1f, 2f), VideoPresentation(zoom = 1.99f))
+        val moved = pinch.transform(1f, 0f, 0f, .2f, .2f)
+        assertEquals(1.99f, moved.zoom, .0001f)
+        assertEquals(.2f, moved.panX, .0001f)
+        assertEquals(0f, moved.panY, .0001f)
+    }
+
+    @Test fun geometryClampsTranslationIndependentlyAndRejectsNonFiniteValues() {
+        val input = VideoPresentation(zoom = 2f, panX = 4f, panY = Float.NaN)
+        val output = input.clampPan(200, 200, 2f)
+        assertEquals(.5f, output.panX, .0001f)
+        assertEquals(0f, output.panY, 0f)
+        assertEquals(100f, videoPanPixels(200, 400f, 4f), .0001f)
+        assertEquals(0f, videoPanPixels(200, 100f, .5f), 0f)
+        assertFalse(VideoPresentation().canPan(200, 200, 2f))
+        assertTrue(input.canPan(200, 200, 2f))
+    }
+
     @Test fun sameAspectHasOneStableSnapAndEdgesFollowNewViewport() {
         val landscape = requireNotNull(playerZoomEdges(1920, 1080, 16f / 9f))
         assertEquals(landscape.width, landscape.height, 0f)

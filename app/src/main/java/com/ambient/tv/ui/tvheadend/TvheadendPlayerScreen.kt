@@ -989,6 +989,7 @@ private fun TvheadendPlaybackSurface(
                 zoomFactor = videoZoom,
                 speed = speed,
                 onScalingChanged = { key ->
+                    panX = 0f; panY = 0f
                     playerResizeMode = when (key) {
                         "zoom" -> PlayerResizeMode.ZOOM
                         "stretch" -> PlayerResizeMode.STRETCH
@@ -996,6 +997,7 @@ private fun TvheadendPlaybackSurface(
                     }
                 },
                 onAspectChanged = { key ->
+                    panX = 0f; panY = 0f
                     aspectPreset = when (key) {
                         "16:9" -> PlayerAspectPreset.RATIO_16_9
                         "4:3" -> PlayerAspectPreset.RATIO_4_3
@@ -1003,7 +1005,7 @@ private fun TvheadendPlaybackSurface(
                         else -> PlayerAspectPreset.AUTO
                     }
                 },
-                onZoomChanged = { videoZoom = it },
+                onZoomChanged = { videoZoom = it; panX = 0f; panY = 0f },
                 onSpeedChanged = if (source.isLive || (com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted ?: audioPassthroughEnabled)) null else ({ value -> speed = value; player.setPlaybackSpeed(value) }),
                 audioOptions = audioPairs.ifEmpty { listOf("default" to stringResource(R.string.player_default_track)) },
                 selectedAudio = audioOptions.indexOfFirst { it.selected }.takeIf { it >= 0 }?.toString() ?: "default",

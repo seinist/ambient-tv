@@ -113,20 +113,31 @@ fun PlayerTouchLayer(
             .fillMaxSize()
             .pointerHoverIcon(PointerIcon.Hand)
             .onSizeChanged { next ->
-                // A crop fitted to portrait must not become an extreme crop after rotation or
-                // entering split-screen. A later manual choice wins, even on the same player.
+                // Refit an exact fill snap and clamp a free crop after rotation or split-screen.
+                // A later manual choice still wins, even on the same player.
                 if (pinchAvailable && viewport != IntSize.Zero && viewport != next) {
                     val lastPinch = lastPinchPresentation
                     val current = currentPinch
                     lastPinchPresentation = null
                     if (lastPinch != null && current != null && current.presentation.normalized() == lastPinch) {
-                        current.onChanged(VideoPresentation())
+                        val ratio = current.sourceAspectRatio()
+                        val oldEdges = playerZoomEdges(viewport.width, viewport.height, ratio)
+                        val newEdges = playerZoomEdges(next.width, next.height, ratio)
+                        val oldFill = oldEdges?.let { maxOf(it.width, it.height) }
+                        val newFill = newEdges?.let { maxOf(it.width, it.height) }
+                        val resized = if (oldFill != null && newFill != null && oldFill > 1.001f &&
+                            abs(lastPinch.zoom - oldFill) < .001f) lastPinch.copy(zoom = newFill)
+                        else lastPinch
+                        val adjusted = resized.clampPan(next.width, next.height, ratio)
+                        lastPinchPresentation = adjusted
+                        if (adjusted != lastPinch) current.onChanged(adjusted)
                     }
                 }
                 viewport = next
             }
             .pointerInput(pinchEnabled, pinchZoom?.key, viewport) {
                 if (!pinchEnabled) return@pointerInput
+                try {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     var multiTouch = false
@@ -135,7 +146,7 @@ fun PlayerTouchLayer(
                     var cumulativePan = Offset.Zero
                     var pastSlop = false
                     val downConfig = currentPinch
-                    var dragging = downConfig?.presentation?.canPan(size.width, size.height, downConfig.sourceAspectRatio()) == true
+                    val dragging = downConfig?.let { it.presentation.canPan(size.width, size.height, it.sourceAspectRatio()) } == true
                     do {
                         // Cancel the tap detector as soon as a second finger joins, even if
                         // neither finger moves. Otherwise releasing a pinch can pause or seek.
@@ -178,6 +189,7 @@ fun PlayerTouchLayer(
                     } while (event.changes.any { it.pressed })
                     feedbackActive = false
                 }
+                } finally { feedbackActive = false }
             }
             .pointerInput(handheld) {
                 if (!handheld) return@pointerInput
@@ -191,7 +203,7 @@ fun PlayerTouchLayer(
                     var horizontal = false
                     do {
                         val event = awaitPointerEvent()
-                        if (event.changes.count { it.pressed } >= 2 || event.changes.any { it.isConsumed }) multiTouch = true
+                        if (event.changes.count { it.pressed } >= 2) multiTouch = true
                         event.changes.firstOrNull { it.id == down.id }?.let { change ->
                             val delta = change.position - change.previousPosition
                             dx += delta.x

@@ -36,8 +36,8 @@ internal class PlayerPinchZoomGesture(
             else -> effective.zoom
         }
     }.coerceIn(VIDEO_MIN_ZOOM, VIDEO_MAX_ZOOM)
-    private var snapped = nearestSnap(rawZoom)
-    var zoom: Float = snapped ?: rawZoom
+    private var snapped = nearestSnap(rawZoom)?.takeIf { abs(it - rawZoom) < .0001f }
+    var zoom: Float = rawZoom
         private set
 
     private var panX = initial.normalized().panX
@@ -46,7 +46,8 @@ internal class PlayerPinchZoomGesture(
     /** Transform around the old finger centroid and follow its translation. */
     fun transform(factor: Float, anchorX: Float, anchorY: Float, dx: Float, dy: Float): VideoPresentation {
         val oldZoom = zoom
-        scaleBy(factor)
+        if (!anchorX.isFinite() || !anchorY.isFinite() || !dx.isFinite() || !dy.isFinite()) return presentation()
+        if (factor != 1f) scaleBy(factor)
         val scale = zoom / oldZoom
         val limitX = ((zoom / edges.width - 1f) / 2f).coerceAtLeast(0f)
         val limitY = ((zoom / edges.height - 1f) / 2f).coerceAtLeast(0f)
