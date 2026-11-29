@@ -11,7 +11,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
          return false;
 @@ -510,2 +510,4 @@
          if (!formatSupported) continue;
-+        if (nativeSlang.requested() && nativeOutputTransfer == 1u &&
++        if (nativeSlang.requested() && nativeOutputTransfer != 0u &&
 +            candidate.format != VK_FORMAT_A2B10G10R10_UNORM_PACK32) continue;
          VkFormatProperties properties {};
 @@ -1875,4 +1877,4 @@
@@ -25,7 +25,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
              : (normalized.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
 -               normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32);
 +               (normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 && !nativeSlang.requested()) ||
-+               (nativeOutputTransfer == 1u && borrowCoreSource && nativeSlang.requested() &&
++               (nativeOutputTransfer != 0u && borrowCoreSource && nativeSlang.requested() &&
 +                normalized.format == VK_FORMAT_R16G16B16A16_SFLOAT));
          // AHB transport may be padded or FP16. The normalizer instead provides a
          // tightly sized SAMPLED source, so resolution changes retain the preset.

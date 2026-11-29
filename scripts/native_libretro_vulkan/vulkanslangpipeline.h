@@ -23,13 +23,18 @@ public:
     // The path is app-private, selected from installed signed content or pinned built-in resources.
     void setPresetPath(const std::string& path);
     bool requested() const { return !presetPath.empty(); }
-    // Only the audited PQ-preserving scaler may accept native HDR. Other
-    // presets have SDR assumptions and must not be fed HDR code values.
+    // Explicit built-in variants only. A 10-bit target alone never proves a
+    // transfer, and unmodified SDR effects must not see HDR code values.
     bool supportsTransfer(uint32_t transfer) const noexcept {
-        constexpr std::string_view pqSuffix = "/sharp-bilinear-pq.slangp";
-        const bool pq = presetPath.size() >= pqSuffix.size() &&
-            std::string_view(presetPath).substr(presetPath.size() - pqSuffix.size()) == pqSuffix;
-        return transfer == 0 ? !pq : transfer == 1 && pq;
+        const auto ends = [&](std::string_view suffix) {
+            return presetPath.size() >= suffix.size() &&
+                std::string_view(presetPath).substr(presetPath.size() - suffix.size()) == suffix;
+        };
+        const bool pq = ends("/sharp-bilinear-pq.slangp") || ends("/color-boost-pq.slangp");
+        const bool hlg = ends("/sharp-bilinear-hlg.slangp") || ends("/color-boost-hlg.slangp");
+        const bool scrgb = ends("/sharp-bilinear-scrgb.slangp") || ends("/color-boost-scrgb.slangp");
+        return transfer == 0 ? !pq && !hlg && !scrgb :
+               transfer == 1 ? pq : transfer == 2 ? hlg : transfer == 3 && scrgb;
     }
     bool ready() const { return chain != nullptr; }
     bool failed() const { return errorForThisPreset; }

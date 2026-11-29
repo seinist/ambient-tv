@@ -128,7 +128,11 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
 
     LIBRA_COLOR_SPACE sourceColor = LIBRA_COLOR_SPACE_SDR;
     error = presetColorSpace(&preset, &sourceColor);
-    const auto expectedColor = transfer == 1 ? LIBRA_COLOR_SPACE_HDR10 : LIBRA_COLOR_SPACE_SDR;
+    // The pinned runtime derives this enum from the final pass storage
+    // format. Its ABI has no HLG enum. Our HLG shaders explicitly implement
+    // HLG and never consume the runtime's HDRMode uniform.
+    const auto expectedColor = transfer == 3 ? LIBRA_COLOR_SPACE_SC_RGB :
+        transfer != 0 ? LIBRA_COLOR_SPACE_HDR10 : LIBRA_COLOR_SPACE_SDR;
     if (error != nullptr || sourceColor != expectedColor) {
         logError("preset color-space query", error);
         __android_log_print(ANDROID_LOG_WARN, TAG,
@@ -173,10 +177,12 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
         input == VK_NULL_HANDLE || target == VK_NULL_HANDLE ||
         !SlangGeometryPolicy::allows(geometryBudget, geometry, maxImageDimension)) return false;
 
-    if (activeTransfer == 1 &&
+    if ((activeTransfer == 1 || activeTransfer == 2) &&
         ((inputFormat != VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&
           inputFormat != VK_FORMAT_R16G16B16A16_SFLOAT) ||
          targetFormat != VK_FORMAT_A2B10G10R10_UNORM_PACK32)) return false;
+    if (activeTransfer == 3 && (inputFormat != VK_FORMAT_R16G16B16A16_SFLOAT ||
+                               targetFormat != VK_FORMAT_R16G16B16A16_SFLOAT)) return false;
     libra_image_vk_t source { input, inputFormat, sourceWidth, sourceHeight };
     libra_image_vk_t output { target, targetFormat, targetWidth, targetHeight };
     libra_viewport_t viewport { viewportX, viewportY, viewportWidth, viewportHeight };
@@ -197,7 +203,10 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
     }
     previousFrameTime = now;
     hasPreviousFrameTime = true;
-    options.color_space = activeTransfer == 1 ? LIBRA_COLOR_SPACE_HDR10 : LIBRA_COLOR_SPACE_SDR;
+    // HLG uses its explicit shader transfer, not HDRMode. Do not label
+    // HLG pixels PQ in the runtime uniform.
+    options.color_space = activeTransfer == 3 ? LIBRA_COLOR_SPACE_SC_RGB :
+        activeTransfer == 1 ? LIBRA_COLOR_SPACE_HDR10 : LIBRA_COLOR_SPACE_SDR;
     options.brightness_nits = 200.0f;
 
     if (borrowed != VK_NULL_HANDLE && !renderBorrowed) return false;

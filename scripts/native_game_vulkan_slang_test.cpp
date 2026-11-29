@@ -89,7 +89,7 @@ struct Device {
     VkDeviceMemory stagingMemory {};
     void* mapped {};
     static constexpr VkDeviceSize READBACK_OFFSET = 65536;
-    static constexpr VkDeviceSize STAGING_SIZE = READBACK_OFFSET + 256 * 256 * 4;
+    static constexpr VkDeviceSize STAGING_SIZE = READBACK_OFFSET + 256 * 256 * 8;
 
     Device() {
         VkApplicationInfo app { VK_STRUCTURE_TYPE_APPLICATION_INFO };
@@ -246,7 +246,7 @@ static void fillChart(void* output, uint32_t width, uint32_t height) {
 }
 
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false) {
+                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false) {
     // The second frame shrinks both source and output while retaining the chain.
     const uint32_t sourceWidth = frame == 0 ? 32 : 16;
     const uint32_t sourceHeight = frame == 0 ? 24 : 12;
@@ -255,8 +255,10 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     const uint32_t border = 16;
     const uint32_t targetWidth = contentWidth + 2*border;
     const uint32_t targetHeight = contentHeight + 2*border;
-    const VkFormat format = pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
+    const VkFormat format = scrgb ? VK_FORMAT_R16G16B16A16_SFLOAT :
+        pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
     const auto inputFormat = fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : format;
+    const size_t pixelBytes = scrgb ? 8 : 4;
     Image input(d, sourceWidth, sourceHeight, inputFormat);
     Image target(d, targetWidth, targetHeight, format);
     struct BorrowedView {
@@ -274,10 +276,10 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         check(vkCreateImageView(d.device, &info, nullptr, &borrowed.view), "create borrowed source view");
     }
     fillChart(d.mapped, sourceWidth, sourceHeight);
-    if (fp16) {
+    if (fp16 || scrgb) {
         // Exactly representable PQ code values; channels deliberately differ.
         // 0.125/0.25/0.5/0.75/1.0 are IEEE binary16 bit patterns.
-        const uint16_t levels[] = {0x3000, 0x3400, 0x3800, 0x3a00};
+        const uint16_t levels[] = {uint16_t(scrgb ? 0xb800 : 0x3000), 0x3400, 0x3800, uint16_t(scrgb ? 0x4400 : 0x3a00)};
         auto* bytes = static_cast<uint8_t*>(d.mapped);
         for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
             const size_t x = i % sourceWidth;
@@ -295,7 +297,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         }
     }
     std::memset(static_cast<uint8_t*>(d.mapped) + Device::READBACK_OFFSET, 0xcd,
-                size_t(targetWidth)*targetHeight*4);
+                size_t(targetWidth)*targetHeight*pixelBytes);
     d.begin();
     d.barrier(input.image, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
               0, VK_ACCESS_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -345,20 +347,31 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
     host.buffer = d.staging;
     host.offset = Device::READBACK_OFFSET;
-    host.size = size_t(targetWidth)*targetHeight*4;
+    host.size = size_t(targetWidth)*targetHeight*pixelBytes;
     vkCmdPipelineBarrier(d.commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT,
                          0, 0, nullptr, 1, &host, 0, nullptr);
     d.submit();
     const auto* pixels = static_cast<const uint8_t*>(d.mapped) + Device::READBACK_OFFSET;
     std::set<uint32_t> contentColors;
     size_t visible = 0;
+    bool extended = false, negative = false;
     for (uint32_t y = 0; y < targetHeight; ++y) {
         for (uint32_t x = 0; x < targetWidth; ++x) {
-            const auto* pixel = pixels + (size_t(y)*targetWidth+x)*4;
+            const auto* pixel = pixels + (size_t(y)*targetWidth+x)*pixelBytes;
             uint32_t packed = 0;
             std::memcpy(&packed, pixel, 4);
-            const uint32_t rgb = pq ? packed & 0x3fffffffu :
+            uint32_t rgb = pq ? packed & 0x3fffffffu :
                 (uint32_t(pixel[0]) << 16 | uint32_t(pixel[1]) << 8 | pixel[2]);
+            if (scrgb) {
+                uint16_t channels[4];
+                std::memcpy(channels,pixel,8);
+                rgb = (channels[0]&0x7fffu) | (channels[1]&0x7fffu) | (channels[2]&0x7fffu);
+                for (unsigned c=0;c<3;c++) {
+                    require((channels[c]&0x7c00u)!=0x7c00u,"nonfinite FP16 output");
+                    extended |= !(channels[c]&0x8000u) && channels[c]>0x3c00u;
+                    negative |= (channels[c]&0x8000u) && (channels[c]&0x7fffu);
+                }
+            }
             const bool outside = x < border || x >= border+contentWidth ||
                                  y < border || y >= border+contentHeight;
             if (outside) {
@@ -369,6 +382,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
             }
         }
     }
+    if (scrgb) require(extended && negative, "scRGB lost highlights or signed gamut values");
     require(contentColors.size() >= 2, "shader produced a uniform/empty image");
     require(visible > size_t(contentWidth)*contentHeight/4, "shader produced mostly empty content");
     // Alpha is deliberately not asserted: librashader clears RGBA(0,0,0,0),
@@ -410,10 +424,12 @@ int main(int argc, char** argv) {
             std::cout << "Slang GPU: " << argv[i] << std::endl;
             VulkanSlangPipeline pipeline;
             pipeline.setPresetPath(argv[i]);
-            const bool pq = !pipeline.supportsTransfer(0) && pipeline.supportsTransfer(1);
-            const uint32_t transfer = pq ? 1u : 0u;
+            const uint32_t transfer = pipeline.supportsTransfer(1) ? 1u :
+                pipeline.supportsTransfer(2) ? 2u : pipeline.supportsTransfer(3) ? 3u : 0u;
+            const bool pq = transfer == 1 || transfer == 2;
+            const bool scrgb = transfer == 3;
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
-                                     vkGetInstanceProcAddr, nullptr, pq ? 0u : 1u),
+                                     vkGetInstanceProcAddr, nullptr, transfer ? 0u : 1u),
                     "wrong transfer must not allocate a filter chain");
             const libretrodroid::SlangFrameGeometry invalid {32, 24, 160, 128, 16, 16, 160, 96};
             const libretrodroid::SlangFrameGeometry valid {32, 24, 160, 128, 16, 16, 128, 96};
@@ -425,12 +441,12 @@ int main(int argc, char** argv) {
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
                                      vkGetInstanceProcAddr, &invalid, transfer) && pipeline.ready() && !pipeline.failed(),
                     "invalid resize destroyed or poisoned the ready chain");
-            renderFrame(device, pipeline, 0, false, false, pq);
+            renderFrame(device, pipeline, 0, false, false, pq, false, scrgb);
             // The caller destroys the borrowed view after the submission, before
             // the next record retires its residuals. The chain must not destroy it.
-            renderFrame(device, pipeline, 1, false, true, pq);
-            renderFrame(device, pipeline, 2, false, true, pq);
-            renderFrame(device, pipeline, 3, false, false, pq);
+            renderFrame(device, pipeline, 1, false, true, pq, false, scrgb);
+            renderFrame(device, pipeline, 2, false, true, pq, false, scrgb);
+            renderFrame(device, pipeline, 3, false, false, pq, false, scrgb);
             if (pq) {
                 renderFrame(device, pipeline, 4, false, true, true, true);
                 renderFrame(device, pipeline, 5, false, false, true, true);

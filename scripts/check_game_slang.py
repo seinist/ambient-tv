@@ -36,6 +36,11 @@ ORIGINAL_PRESETS = {
     "color-boost": ("color-boost",),
     "sharp-bilinear": ("sharp-bilinear",),
     "sharp-bilinear-pq": ("sharp-bilinear-pq",),
+    "color-boost-pq": ("color-boost-pq",),
+    "sharp-bilinear-hlg": ("sharp-bilinear-hlg",),
+    "color-boost-hlg": ("color-boost-hlg",),
+    "sharp-bilinear-scrgb": ("sharp-bilinear-scrgb",),
+    "color-boost-scrgb": ("color-boost-scrgb",),
 }
 UPSTREAM_PRESETS = {
     UPSTREAM_ROOT + "scalefx/scalefx": ("upstream/stock",) + tuple(
@@ -89,10 +94,10 @@ def validate_assets():
     # shared bicubic or reference pass must fail CI instead of failing on the TV.
     registry = KOTLIN.read_text(encoding="utf-8")
     entries = re.findall(r'GameShader\.\w+\s+to\s+preset\((.*?)\),', registry, re.S)
-    pq = re.findall(r'private val pqSharpBilinear\s*=\s*preset\((.*?)\)', registry)
-    assert len(pq) == 1, "Missing explicit PQ preset"
+    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost)\s*=\s*preset\((.*?)\)', registry)
+    assert len(hdr) == 6, "Missing explicit HDR preset"
     copied = {}
-    for entry in entries + pq:
+    for entry in entries + hdr:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
         assert paths and paths[0].endswith(".slangp"), "Invalid Kotlin Slang entry"
         copied[paths[0][:-7]] = tuple(path[:-6] for path in paths[1:])

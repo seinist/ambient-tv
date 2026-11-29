@@ -158,12 +158,12 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    pendingImage.descriptionPending = false;
 +    const bool exactCoreSource = preferDirectBridge.load(std::memory_order_relaxed) &&
 +        (nativeOutputTransfer == 0u ||
-+            (nativeOutputTransfer == 1u && nativeCoreSourceTransfer == 1u)) &&
++            (nativeOutputTransfer <= 2u && nativeCoreSourceTransfer == nativeOutputTransfer)) &&
 +        pendingImage.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
 +        (pendingImage.srcQueueFamily == VK_QUEUE_FAMILY_IGNORED || pendingImage.srcQueueFamily == queueFamily) &&
 +        exactSource.exact(pendingImage.image, pendingImage.view, pendingImage.format,
 +            pendingImage.viewType, pendingImage.components, pendingImage.range, width, height,
-+            nativeOutputTransfer == 1u);
++            nativeOutputTransfer != 0u);
 +    const bool borrowCoreSource = exactCoreSource && nativeSlang.requested() &&
 +        nativeSlang.supportsTransfer(nativeOutputTransfer);
      const bool foreignSource = pendingImage.srcQueueFamily != VK_QUEUE_FAMILY_IGNORED &&
