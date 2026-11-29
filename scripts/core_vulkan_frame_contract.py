@@ -325,7 +325,60 @@ static void ambient_scanout_release(void *p) { image_release_reference((struct I
    }""", "Beetle PSX per-frame source proof")
     path.write_text(source)
 
+def prepare_mupen64plus(root):
+    # prepare-ndk receives the libretro/ build directory for this core.
+    path = root.parent / "mupen64plus-video-paraLLEl/rdp.cpp"
+    source = path.read_text()
+    source = replace(source, "extern retro_environment_t environ_cb;\n",
+                     "extern retro_environment_t environ_cb;\n" + DESCRIPTOR + C_LEASE_DESCRIPTOR,
+                     "Mupen64Plus Vulkan descriptor")
+    anchor = "vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);"
+    if source.count(anchor) != 2:
+        raise ValueError("Mupen64Plus: pinned scanout callbacks changed")
+    # Granite allocates a new scanout for valid frames and only samples the
+    # previous scanout for field blending. Invalid-input persistence returns
+    # that same image without rewriting its pixels. The intrusive reference
+    # keeps the image, its owned view and allocation alive across sync slots.
+    # Do not advertise a guessed backing format, usage, extent or swizzle.
+    source = source.replace(anchor, anchor + """
+    if (environ_cb && image) {
+        const auto &info = image->get_create_info();
+        const auto &view = image->get_view().get_create_info();
+        const auto identity = [](VkComponentSwizzle value, VkComponentSwizzle channel) {
+            return value == VK_COMPONENT_SWIZZLE_IDENTITY || value == channel;
+        };
+        if (info.type == VK_IMAGE_TYPE_2D && info.depth == 1 &&
+            info.format == VK_FORMAT_R8G8B8A8_UNORM && view.format == info.format &&
+            view.base_level == 0 && view.base_layer == 0 &&
+            info.levels == 1 && info.layers == 1 && info.samples == VK_SAMPLE_COUNT_1_BIT &&
+            view.view_type == VK_IMAGE_VIEW_TYPE_2D &&
+            (info.usage & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)) ==
+                (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) &&
+            identity(view.swizzle.r, VK_COMPONENT_SWIZZLE_R) &&
+            identity(view.swizzle.g, VK_COMPONENT_SWIZZLE_G) &&
+            identity(view.swizzle.b, VK_COMPONENT_SWIZZLE_B) &&
+            identity(view.swizzle.a, VK_COMPONENT_SWIZZLE_A)) {
+            AmbientVulkanFrameSource proof {
+                1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameSource)),
+                image->get_image(), image->get_view().get_view(), info.format,
+                info.width, info.height, info.usage, info.levels, info.layers, info.samples
+            };
+            if (environ_cb(0x24154u, &proof)) {
+                AmbientVulkanFrameLease lease {
+                    1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameLease)),
+                    proof.image, proof.view, image.get(),
+                    +[](void* token) { static_cast<Vulkan::Image*>(token)->add_reference(); },
+                    +[](void* token) { static_cast<Vulkan::Image*>(token)->release_reference(); }
+                };
+                (void)environ_cb(0x24155u, &lease);
+            }
+        }
+    }""")
+    path.write_text(source)
+
+
 CORE_SOURCES = {
+    "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
     "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
     "mednafen_psx_hw": {"rhi/rhi_lib_vulkan.c"},
     "swanstation": {"src/common/vulkan/texture.h", "src/common/vulkan/texture.cpp", "src/core/gpu_hw_vulkan.cpp", "src/core/gpu_hw_vulkan.h"},
@@ -333,7 +386,9 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core == "swanstation":
+    if core == "mupen64plus_next_gles3":
+        prepare_mupen64plus(root)
+    elif core == "swanstation":
         prepare_swanstation(root)
     elif core == "flycast":
         prepare_flycast(root)
