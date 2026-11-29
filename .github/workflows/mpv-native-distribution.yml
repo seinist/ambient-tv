@@ -32,20 +32,25 @@ jobs:
         include:
           - arch: arm64
             abi: arm64-v8a
+            rust_target: aarch64-linux-android
             machine: AArch64
           - arch: armv7l
             abi: armeabi-v7a
+            rust_target: armv7-linux-androideabi
             machine: ARM
           - arch: x86
             abi: x86
+            rust_target: i686-linux-android
             machine: Intel 80386
           - arch: x86_64
             abi: x86_64
+            rust_target: x86_64-linux-android
             machine: Advanced Micro Devices X86-64
     env:
       MPV_ANDROID_ABIS: ${{ matrix.arch }}
       MPV_VULKAN_ABIS: ${{ matrix.arch }}
       SVP_ABIS: ${{ matrix.abi }}
+      SVP_RUST_TARGET: ${{ matrix.rust_target }}
       ELF_MACHINE: ${{ matrix.machine }}
       NDK_VERSION: '30.0.16248370'
       MPV_SKIP_HOST_DEPS: '1'
@@ -67,6 +72,8 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
+          rustup target add --toolchain stable "$SVP_RUST_TARGET"
+          rustup target list --toolchain stable --installed | grep -Fx "$SVP_RUST_TARGET"
           cargo install cargo-ndk --locked
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           yes | "$sdkmanager" --licenses >/dev/null 2>&1 || true
