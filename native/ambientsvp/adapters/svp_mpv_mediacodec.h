@@ -9,6 +9,7 @@
 #define SVP_MPV_MEDIACODEC_H
 #include <dlfcn.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <math.h>
 #include <libavcodec/avcodec.h>
@@ -23,7 +24,7 @@
 struct svp_mc_job {
     AmbientSvpAhbJob *job;
     AVFrame *frame;
-    VkImageView view;
+    VkImageView view,uv_view;
 };
 struct svp_mc_state {
     void *lib;
@@ -35,7 +36,7 @@ struct svp_mc_state {
     VkQueue queue;
     uint32_t family;
     unsigned width,height;
-    bool high_depth,allow_uhd;
+    bool high_depth,allow_uhd,raw_planes;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -52,6 +53,8 @@ struct svp_mc_state {
     int (*release)(AmbientSvpAhbJob *,VkFence);
     int (*submit_format)(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **,uint32_t,
         const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
+    int (*submit_planes)(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **,uint32_t,uint32_t,
+        const AmbientSvpAhbDestination *,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
     PFN_vkCreateImageView create_view;
     PFN_vkDestroyImageView destroy_view;
     struct svp_mc_job jobs[MC_SLOTS];
@@ -70,6 +73,7 @@ static unsigned svp_mc_reap(struct svp_mc_state *s)
         if (!j->job) continue;
         if (s->release(j->job,VK_NULL_HANDLE)==1) {
             s->destroy_view(s->vkdev->act_dev,j->view,NULL);
+            if (j->uv_view) s->destroy_view(s->vkdev->act_dev,j->uv_view,NULL);
             av_frame_free(&j->frame);
             *j=(struct svp_mc_job){0};
         } else n++;
@@ -139,6 +143,7 @@ static int svp_mc_init(struct ra_hwdec *hw)
         return -1;
     struct svp_mc_state *s=calloc(1,sizeof(*s));
     if (!s) return -1;
+    s->raw_planes=strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
     s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
     if (!s->lib) goto fail;
 #define LOAD(member,symbol) s->member=dlsym(s->lib,"ambient_svp_" #symbol); if(!s->member) goto fail
@@ -153,6 +158,7 @@ static int svp_mc_init(struct ra_hwdec *hw)
     s->avdev=(AVHWDeviceContext *)s->vkref->data;
     s->vkdev=s->avdev->hwctx;
     if (!s->vkdev || !svp_mc_features(s->vkdev) ||
+        (s->raw_planes && !s->vkdev->device_features.features.shaderStorageImageExtendedFormats) ||
         (s->vkdev->queue_flags&VK_DEVICE_QUEUE_CREATE_PROTECTED_BIT)) goto fail;
     bool found=false;
     for (int i=0;i<s->vkdev->nb_qf && i<64;i++) {
@@ -196,6 +202,10 @@ static int svp_mc_init(struct ra_hwdec *hw)
         s->reader=s->reader_create(64,64);
     }
     if (!s->reader) goto fail;
+    if (s->raw_planes) {
+        s->submit_planes=dlsym(s->lib,"ambient_svp_ahb_submit_planes");
+        if (!s->submit_planes || !s->allow_uhd) goto fail;
+    }
     JNIEnv *env=MP_JNI_GET_ENV(hw);
     if (!env || (*env)->GetJavaVM(env,&s->vm)!=JNI_OK) goto fail;
     jobject local=s->reader_surface(s->reader,env);
@@ -232,7 +242,8 @@ static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
     AVBufferRef *ref=av_hwframe_ctx_alloc(s->vkref);
     if (!ref) return false;
     AVHWFramesContext *fc=(AVHWFramesContext *)ref->data;
-    fc->format=AV_PIX_FMT_VULKAN;fc->sw_format=high?AV_PIX_FMT_RGBAF16:AV_PIX_FMT_RGBA;
+    fc->format=AV_PIX_FMT_VULKAN;
+    fc->sw_format=s->raw_planes?(high?AV_PIX_FMT_P010:AV_PIX_FMT_NV12):(high?AV_PIX_FMT_RGBAF16:AV_PIX_FMT_RGBA);
     fc->width=w;fc->height=h;
     AVVulkanFramesContext *v=fc->hwctx;
     v->usage=VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
@@ -266,6 +277,9 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
                       (src->colorspace==AVCOL_SPC_BT709 || src->colorspace==AVCOL_SPC_BT470BG ||
                        src->colorspace==AVCOL_SPC_SMPTE170M);
     int depth=high?10:8;
+    unsigned siting=src->chroma_location==AVCHROMA_LOC_LEFT?0:
+        src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
+    if (s->raw_planes && siting>2) return -1;
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
         desc->log2_chroma_w!=1 || desc->log2_chroma_h!=1 ||
@@ -292,19 +306,26 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     }
     if (slot==MC_SLOTS || !svp_mc_pool(s,src->width,src->height,high)) return -1;
     AVFrame *out=av_frame_alloc(),*retained=NULL;
-    VkImageView view=VK_NULL_HANDLE;
+    VkImageView view=VK_NULL_HANDLE,uv_view=VK_NULL_HANDLE;
     AmbientSvpMediaFrame *frame=NULL;
     AmbientSvpAhbJob *job=NULL;
     if (!out || av_hwframe_get_buffer(s->frames,out,0)<0 || av_frame_copy_props(out,src)<0) goto fail;
     AVHWFramesContext *fc=(AVHWFramesContext *)out->hw_frames_ctx->data;
     AVVulkanFramesContext *v=fc->hwctx;
     AVVkFrame *vkf=(AVVkFrame *)out->data[0];
-    VkFormat format=high?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
-    if (!vkf || !vkf->img[0] || vkf->img[1] || v->format[0]!=format) goto fail;
+    VkFormat format=s->raw_planes?(high?VK_FORMAT_R16_UNORM:VK_FORMAT_R8_UNORM):
+        (high?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM);
+    VkFormat uv_format=high?VK_FORMAT_R16G16_UNORM:VK_FORMAT_R8G8_UNORM;
+    if (!vkf || !vkf->img[0] || v->format[0]!=format ||
+        (s->raw_planes?(!vkf->img[1] || vkf->img[2] || v->format[1]!=uv_format):vkf->img[1]!=VK_NULL_HANDLE)) goto fail;
     VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=vkf->img[0],
         .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=format,
         .subresourceRange={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.levelCount=1,.layerCount=1}};
     if (s->create_view(s->vkdev->act_dev,&vi,NULL,&view)!=VK_SUCCESS) goto fail;
+    if (s->raw_planes) {
+        vi.image=vkf->img[1];vi.format=uv_format;
+        if (s->create_view(s->vkdev->act_dev,&vi,NULL,&uv_view)!=VK_SUCCESS) goto fail;
+    }
     retained=av_frame_clone(out);
     if (!retained) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
@@ -328,7 +349,12 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     s->vkdev->lock_queue(s->avdev,s->family,0);
-    int rc=high?s->submit_format(s->importer,&frame,src->color_range==AVCOL_RANGE_JPEG?6:4,&dest,&job):
+    int rc;
+    if (s->raw_planes) {
+        AmbientSvpAhbDestination uv={vkf->img[1],uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
+            vkf->queue_family[1],s->width/2,s->height/2};
+        rc=s->submit_planes(s->importer,&frame,depth,siting,&dest,&uv,&job);
+    } else rc=high?s->submit_format(s->importer,&frame,src->color_range==AVCOL_RANGE_JPEG?6:4,&dest,&job):
         s->submit(s->importer,&frame,1,&dest,&job);
     s->vkdev->unlock_queue(s->avdev,s->family,0);
 #pragma GCC diagnostic pop
@@ -336,12 +362,19 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         vkf->layout[0]=VK_IMAGE_LAYOUT_GENERAL;
         vkf->access[0]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
         vkf->sem_value[0]++;
+        if (s->raw_planes) {
+            vkf->layout[1]=VK_IMAGE_LAYOUT_GENERAL;
+            vkf->access[1]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            vkf->sem_value[1]++;
+        }
     }
     v->unlock_frame(fc,vkf);
     if (rc) goto fail;
-    s->jobs[slot]=(struct svp_mc_job){job,retained,view};
-    out->colorspace=AVCOL_SPC_RGB;out->color_range=AVCOL_RANGE_JPEG;
-    out->chroma_location=AVCHROMA_LOC_UNSPECIFIED;
+    s->jobs[slot]=(struct svp_mc_job){job,retained,view,uv_view};
+    if (!s->raw_planes) {
+        out->colorspace=AVCOL_SPC_RGB;out->color_range=AVCOL_RANGE_JPEG;
+        out->chroma_location=AVCHROMA_LOC_UNSPECIFIED;
+    }
     out->crop_left=out->crop_top=out->crop_right=out->crop_bottom=0;
     av_frame_unref(src);
     av_frame_move_ref(src,out);
@@ -350,12 +383,27 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
 fail:
     if (frame) s->discard(frame);
     if (view) s->destroy_view(s->vkdev->act_dev,view,NULL);
+    if (uv_view) s->destroy_view(s->vkdev->act_dev,uv_view,NULL);
     av_frame_free(&retained);av_frame_free(&out);
     return -1;
 }
 
 const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_vulkan={
     .name="mediacodec-svp-vulkan",
+    .priv_size=sizeof(struct svp_mc_driver),
+    .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
+    .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
+    .explicit_only=true,
+    .init=svp_mc_init,.uninit=svp_mc_uninit,
+    .mapper=&(const struct ra_hwdec_mapper_driver){
+        .priv_size=sizeof(struct vulkan_mapper_priv),
+        .init=mapper_init,.uninit=mapper_uninit,.map=mapper_map,.unmap=mapper_unmap,
+        .begin_access=mapper_begin_access,.end_access=mapper_end_access,
+    },
+};
+
+const struct ra_hwdec_driver ra_hwdec_mediacodec_planes_vulkan={
+    .name="mediacodec-planes-vulkan",
     .priv_size=sizeof(struct svp_mc_driver),
     .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
     .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
