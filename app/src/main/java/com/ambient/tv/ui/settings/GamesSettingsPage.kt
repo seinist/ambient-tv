@@ -140,6 +140,7 @@ internal fun GamesSettingsScreen(
     val coreManager = entry.cores()
     val selectedCore = selectedCoreId?.let { id -> GameSystems.cores.firstOrNull { it.id == id } }
 
+    androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalLinearSettingsFocus provides true) {
     savedPages.SaveableStateProvider(page.name + ":" + selectedSystemId.orEmpty() + ":" + selectedCoreId.orEmpty()) {
         if (page == GamesSettingsPage.LIBRARY) {
             com.ambient.tv.ui.games.GameLibraryScreen(
@@ -404,6 +405,7 @@ internal fun GamesSettingsScreen(
         }
     }
     if (metadataDialog) GameMetadataSettingsPanel(onDismiss = { metadataDialog = false })
+    }
 }
 
 @Composable
