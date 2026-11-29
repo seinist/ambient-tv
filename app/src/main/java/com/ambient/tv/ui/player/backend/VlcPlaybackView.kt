@@ -5,6 +5,7 @@ import com.ambient.tv.ui.player.withTitle
 import com.ambient.tv.ui.player.withResolution
 import com.ambient.tv.R
 import com.ambient.tv.data.local.VlcImageOptions
+import com.ambient.tv.data.local.withFrameTransport
 import com.ambient.tv.data.local.vlcOptions
 import com.ambient.tv.ui.player.reducedVideoEffects
 import com.ambient.tv.ui.player.videoImagePreferences
@@ -174,7 +175,7 @@ class VlcPlaybackController(
     private val nightProcessing = VlcNightProcessing(context)
     // A separate default-off preference permits characterized HDR output
     // via Vulkan, including Auto. Explicit Android output remains direct.
-    private val hdrPlusTarget = if (!audioOnly && sourceHdrStandard != null &&
+    private val hdrPlusTarget = if (!audioOnly && initialImageOptions.frameTransport != "copy" && sourceHdrStandard != null &&
         experimentalFeaturesEnabled &&
         vlcOptionsForNativeHdr(effectiveVlcImageOptions(initialImageOptions,
             reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred,
@@ -306,7 +307,7 @@ class VlcPlaybackController(
         if (hdrSceneAttempted || hdrSceneJob != null || released || !prepared || openingOrRestarting ||
             liveStream || audioOnly || startPositionMs > 0 || !nativeHdrPreferred ||
             sourceHdrStandard != HdrStandard.HDR10_PLUS || !imageOptions.svp.hdrTwoPass ||
-            !imageOptions.svp.hardwareResident || imageOptions.svpMode == "off" || !vlcSvpAllowed(context) ||
+            !imageOptions.svp.withFrameTransport(imageOptions.frameTransport).hardwareResident || imageOptions.svpMode == "off" || !vlcSvpAllowed(context) ||
             residentRejected || nativeCommandsBlocked() || audioSlaveUrl != null || hdrSceneOutputOptions() == null || !player.isSeekable || attachedView?.holder?.surface?.isValid != true ||
             !HdrScenePlanner.supportedSource(url) ||
             SvpNative.residentOutputsOrNull() == null || !VideoAccelerationRuntime.current(context).let { it.checked && it.device.render }) return
@@ -437,7 +438,7 @@ class VlcPlaybackController(
         svp = configuredSvpOptions, softwareProcessing = configuredSoftwareProcessing), configuredDeinterlaceMode)
     // Serialize the posted fallback with Surface callbacks and other reopens.
     private var vulkanFallbackPosted = false
-    private val ahbExperimentActive: Boolean get() = configuredFrameTransport != "copy" && vlcAhbExperimentEligible(
+    private val ahbExperimentActive: Boolean get() = (configuredFrameTransport != "copy" || hdrPlusTarget != null) && vlcAhbExperimentEligible(
         com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT &&
             experimentalFeaturesEnabled && VlcNativeRetirement.supported,
         vulkanOutput, preserveHdrSource,
