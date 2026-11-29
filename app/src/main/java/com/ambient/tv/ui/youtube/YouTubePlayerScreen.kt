@@ -2125,6 +2125,8 @@ internal data class YouTubeOsdModel(
             fallbackDurationMs = if (playback.isLive) 0L else playback.durationMs,
         )
         val seekPositionMs = if (playback.isLive) liveDvrWindow?.displayPositionMs(position) ?: 0L else position
+        val canSeekBack = seekable && seekDurationMs > 0L && seekPositionMs > 0L
+        val canSeekForward = seekable && seekDurationMs > 0L && seekPositionMs < seekDurationMs
         val publication = if (playback.isLive) null else playback.publishedAtMs?.let {
             com.ambient.tv.ui.common.relativePublishedLabel(it)
         } ?: com.ambient.tv.youtube.youtubePublicationText(playback.publishedDate)
@@ -2185,7 +2187,7 @@ internal data class YouTubeOsdModel(
                                 osd = com.ambient.tv.ui.player.OsdButton.NEXT)
                         }
                         val seekJumpSeconds = (BackgroundPlaybackSession.seekJumpMs(seekJumpMs) / 1000L).toInt().coerceAtLeast(1)
-                        if (seekable) PlayerIconButton(Icons.Filled.FastRewind, stringResource(R.string.player_seek_back, seekJumpSeconds), { onSeek(-BackgroundPlaybackSession.seekJumpMs(seekJumpMs)) }, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
+                        if (seekable) PlayerIconButton(Icons.Filled.FastRewind, stringResource(R.string.player_seek_back, seekJumpSeconds), { if (canSeekBack) onSeek(-BackgroundPlaybackSession.seekJumpMs(seekJumpMs)) }, enabled = canSeekBack, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
                         PlayerIconButton(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                             stringResource(if (playing) R.string.player_pause else R.string.player_play),
@@ -2195,10 +2197,10 @@ internal data class YouTubeOsdModel(
                             loading = loading,
                         )
                         if (!playback.isLive && hasVideo) onPlayFromStart?.let { restart ->
-                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart)
+                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart, enabled = canSeekBack)
                         }
                         PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.player_stop), BackgroundPlaybackSession::stop, osd = com.ambient.tv.ui.player.OsdButton.STOP)
-                        if (seekable) PlayerIconButton(Icons.Filled.FastForward, stringResource(R.string.player_seek_forward, seekJumpSeconds), { onSeek(BackgroundPlaybackSession.seekJumpMs(seekJumpMs)) }, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
+                        if (seekable) PlayerIconButton(Icons.Filled.FastForward, stringResource(R.string.player_seek_forward, seekJumpSeconds), { if (canSeekForward) onSeek(BackgroundPlaybackSession.seekJumpMs(seekJumpMs)) }, enabled = canSeekForward, osd = com.ambient.tv.ui.player.OsdButton.SEEK)
                         if (liveDvrWindow != null && onGoLive != null) {
                             // Keep the button mounted while at the live edge so TV focus does not jump.
                             PlayerIconButton(Icons.Filled.LiveTv, stringResource(R.string.timeshift_go_live),
