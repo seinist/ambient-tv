@@ -438,10 +438,10 @@ class GameLibraryRepository @Inject constructor(
         return GameSystems.sortIdsByName(systems)
     }
 
-    fun gridColumns(): Int = prefs.getInt("game_library_grid_columns", 8).coerceIn(4, 12)
+    fun gridColumns(section: String = "all"): Int = prefs.getInt(GameLibraryViewModes.densityKey(viewStyle(section)), 8).coerceIn(4, 12)
     fun listRows(): Int = prefs.getInt("game_library_list_rows", 7).coerceIn(4, 10)
-    fun setGridColumns(value: Int) {
-        prefs.edit().putInt("game_library_grid_columns", value.coerceIn(4, 12)).apply()
+    fun setGridColumns(value: Int, section: String = "all") {
+        prefs.edit().putInt(GameLibraryViewModes.densityKey(viewStyle(section)), value.coerceIn(4, 12)).apply()
         changed(catalog = false)
     }
     fun setListRows(value: Int) {
@@ -456,10 +456,15 @@ class GameLibraryRepository @Inject constructor(
         changed(catalog = false)
     }
 
-    fun viewStyle(): String = prefs.getString("game_library_view_style", "grid").orEmpty()
-    fun setViewStyle(style: String) {
-        require(style in setOf("grid", "landscape", "list", "landscape_list", "cover_info", "landscape_info", "cover_wall", "landscape_wall", "cover_cinematic", "landscape_cinematic", "rows", "landscape_rows"))
-        prefs.edit().putString("game_library_view_style", style).apply()
+    fun viewStyle(section: String = "all"): String {
+        val fallback = prefs.getString(GameLibraryViewModes.VIEW_KEY, "grid")
+            ?.takeIf { it in GameLibraryViewModes.values } ?: "grid"
+        return GameLibraryViewModes.scopedKey(section)?.let { prefs.getString(it, null) }
+            ?.takeIf { it in GameLibraryViewModes.values } ?: fallback
+    }
+    fun setViewStyle(style: String, section: String = "all") {
+        require(style in GameLibraryViewModes.values)
+        prefs.edit().putString(GameLibraryViewModes.scopedKey(section) ?: GameLibraryViewModes.VIEW_KEY, style).apply()
         changed(catalog = false)
     }
 

@@ -223,7 +223,7 @@ internal fun GameLibraryViewOptionsPanel(
     CompositionLocalProvider(LocalFilterFocusState provides controls.filterFocus) {
     RightPanelOverlay(onOutsideTap = controls::closeOptions) {
         Box(Modifier.align(Alignment.TopEnd)) {
-            val ratio = gameLibraryCoverPreviewRatio(state.games, state.section)
+            val ratio = remember(state.games, state.section) { gameLibraryCoverPreviewRatio(state.games, state.section) }
             ViewOptionsPanel(
                 views = listOf(
                     ViewOption("grid", stringResource(R.string.game_view_cover), ViewPreview.POSTER, ratio),
@@ -236,7 +236,7 @@ internal fun GameLibraryViewOptionsPanel(
                     ViewOption("cover_wall", stringResource(R.string.library_view_poster_wall), ViewPreview.POSTER_WALL, ratio),
                     ViewOption("landscape_cinematic", stringResource(R.string.library_view_cinematic), ViewPreview.CINEMATIC, GAME_LANDSCAPE_RATIO),
                     ViewOption("cover_cinematic", stringResource(R.string.game_view_cover_cinematic), ViewPreview.POSTER_CINEMATIC, ratio),
-                    ViewOption("rows", stringResource(R.string.game_view_cover_rows), ViewPreview.GRID, ratio),
+                    ViewOption("rows", stringResource(R.string.game_view_cover_rows), ViewPreview.ROWS, ratio, densityPreview = ViewPreview.POSTER),
                     ViewOption("landscape_rows", stringResource(R.string.game_view_landscape_rows), ViewPreview.ROWS, GAME_LANDSCAPE_RATIO),
                 ),
                 showDensity = !gameCinematicView(state.view),

@@ -38,7 +38,7 @@ import com.ambient.tv.ui.theme.appControlSurface
 
 enum class ViewPreview { POSTER, LANDSCAPE, LIST, INFO_LIST, WALL, CINEMATIC, GRID, ROWS, POSTER_LIST, POSTER_INFO_LIST, POSTER_WALL, POSTER_CINEMATIC }
 data class PanelOption(val key: String, val title: String)
-data class ViewOption(val key: String, val title: String, val preview: ViewPreview, val gameArtworkRatio: Float? = null)
+data class ViewOption(val key: String, val title: String, val preview: ViewPreview, val gameArtworkRatio: Float? = null, val densityPreview: ViewPreview? = null)
 data class PanelOptionGroup(val id: String, val title: String, val options: List<PanelOption>, val selectedKey: String)
 
 /** Landscape artwork is twice as wide as poster artwork, so the shared density preference maps
@@ -145,7 +145,8 @@ fun ViewOptionsPanel(
                 }
             }
         }
-        val preview = views.firstOrNull { it.key == selectedView }?.preview ?: densityPreview
+        val selectedOption = views.firstOrNull { it.key == selectedView }
+        val preview = selectedOption?.densityPreview ?: selectedOption?.preview ?: densityPreview
         if (showDensity && preview != null) {
             RightPanelSectionTitle(stringResource(R.string.library_layout_density))
             if (preview in setOf(ViewPreview.LIST, ViewPreview.INFO_LIST, ViewPreview.POSTER_LIST, ViewPreview.POSTER_INFO_LIST)) {
@@ -297,8 +298,18 @@ fun ViewLayoutPreview(mode: ViewPreview, modifier: Modifier = Modifier, gameArtw
                     block(.02f, .02f, .96f, .44f, true)
                     repeat(4) { art(.02f + it * .25f, .52f, .22f, .46f) }
                 }
-                else -> {
+                ViewPreview.ROWS -> repeat(2) { row ->
+                    block(.02f, .02f + row * .49f, .28f, .05f)
                     val count = if (gameArtworkRatio > 1.2f) 3 else 4
+                    repeat(count) { col -> art(.02f + col * .98f / count, .10f + row * .49f,
+                        .90f / count, .36f, row == 0 && col == 0) }
+                }
+                else -> {
+                    val count = when (mode) {
+                        ViewPreview.WALL -> 5
+                        ViewPreview.POSTER_WALL -> 7
+                        else -> if (gameArtworkRatio > 1.2f) 3 else 4
+                    }
                     repeat(2) { row -> repeat(count) { col ->
                         art(.02f + col * .98f / count, .04f + row * .49f, .90f / count, .40f, row == 0 && col == 0)
                     } }

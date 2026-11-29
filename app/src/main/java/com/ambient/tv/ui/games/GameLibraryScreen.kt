@@ -94,6 +94,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import com.ambient.tv.ui.sound.rememberUiSoundAction
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
+import com.ambient.tv.ui.mobile.deviceGridCells
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -565,13 +566,17 @@ internal fun GameLibraryGames(
             } else {
                 RegisterBrowseFocusGrid(gridState, gameIds)
                 TvLazyVerticalGrid(
-                    columns = if (landscape) deviceDensityGridCells((gridColumns / 2).coerceIn(2, 6), 260.dp, 4)
-                        else deviceDensityGridCells(gridColumns, 150.dp, 8),
+                    columns = when {
+                        wall && landscape -> deviceGridCells((gridColumns + 2).coerceIn(6, 14), 144.dp)
+                        wall -> deviceGridCells((gridColumns + 4).coerceIn(8, 16), 96.dp)
+                        landscape -> deviceDensityGridCells((gridColumns / 2).coerceIn(2, 6), 260.dp, 4)
+                        else -> deviceDensityGridCells(gridColumns, 144.dp, 8)
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight().focusGroup(),
                     state = gridState,
                     contentPadding = PaddingValues(bottom = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (wall) 4.dp else 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (wall) 4.dp else 12.dp),
                 ) {
                     items(games, key = { it.fileId }) { game ->
                         GameTile(game,
@@ -1122,7 +1127,7 @@ private fun GameFavoriteButton(game: LibraryGame, onFavorite: () -> Unit, modifi
 
 
 internal const val GAME_LANDSCAPE_RATIO = 16f / 9f
-internal fun gameLandscapeView(view: String) = view.startsWith("landscape")
+internal fun gameLandscapeView(view: String) = com.ambient.tv.games.library.GameLibraryViewModes.landscape(view)
 internal fun gameListView(view: String) = view in setOf("list", "landscape_list", "cover_info", "landscape_info")
 internal fun gameRowsView(view: String) = view in setOf("rows", "landscape_rows")
 internal fun gameWallView(view: String) = view.endsWith("_wall")
