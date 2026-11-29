@@ -107,7 +107,7 @@ internal fun moonlightConservativeAudioQueue(headEstimateMs: Double, written: Lo
 
 /** PCM callbacks may be shorter than a negotiated packet, never larger or channel-misaligned. */
 internal fun moonlightValidPcmPacket(samples: Int, framesPerPacket: Int, channels: Int): Boolean =
-    framesPerPacket in 1..8192 && channels in setOf(2, 6, 8) &&
+    framesPerPacket in 1..8192 && (channels == 2 || channels == 6 || channels == 8) &&
         samples in channels..(framesPerPacket * channels) && samples % channels == 0
 
 /** Bound native and local queue together, including a tail written earlier in this callback. */

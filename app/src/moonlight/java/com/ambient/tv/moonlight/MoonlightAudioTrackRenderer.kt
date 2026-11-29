@@ -219,7 +219,10 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 // requirement. Sample it at the same 20 ms cadence as the local playback
                 // head instead of taking a JNI/native lock for every decoded PCM callback.
                 if (lastQueueSample == 0L || now - lastQueueSample >= 20_000_000L) {
-                    nativeQueuedMs = MoonBridge.getPendingAudioDuration().coerceAtLeast(0)
+                    // An unavailable diagnostic must not turn a healthy PCM sink into a
+                    // recovery loop. Retain the last estimate until the next sample.
+                    runCatching { MoonBridge.getPendingAudioDuration() }.getOrNull()
+                        ?.takeIf { it >= 0 }?.let { nativeQueuedMs = it }
                     val head = t.playbackHeadPosition.toLong() and 0xffffffffL
                     if (head < lastHead && lastHead - head > 0x80000000L) headEpoch += 0x100000000L
                     lastHead = head
@@ -377,28 +380,52 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 val released = runCatching { old?.release() }.isSuccess
                 val rebuilt = if (released) runCatching { createTrack(outputChannels, rate, frameSamples) }.getOrNull() else null
                 var failed = false
-                synchronized(lock) {
-                    if (!released) track = old // preserve failed release for explicit teardown
-                    else if (rebuilt != null) {
-                        track = rebuilt
-                        minimumFrames = minimumBufferFrames(outputChannels, rate, frameSamples, rebuilt)
-                        resetQueue()
-                        lastUnderruns = 0
-                        stableIntervals = 0
-                        failures = 0
-                        if (!closing && playing && !muted) failed = runCatching { rebuilt.play() }.isFailure
-                    } else failed = true
-                    failed = failed || !released
-                    sinkFailed = failed || closing
-                    if (failed) playing = false
-                    recovering = false
-                    // Publish only after the recovery flag and new generation agree.
-                    if (rebuilt != null) publishSnapshot(rebuilt)
+                val report = synchronized(lock) {
+                    try {
+                        if (!released) {
+                            track = old // preserve failed release for explicit teardown
+                            failed = true
+                        } else if (rebuilt != null) {
+                            // Transfer ownership even on initialization failure so cleanup can release it.
+                            track = rebuilt
+                            if (!closing) {
+                                minimumFrames = minimumBufferFrames(outputChannels, rate, frameSamples, rebuilt)
+                                resetQueue()
+                                lastUnderruns = 0
+                                stableIntervals = 0
+                                failures = 0
+                                if (playing && !muted) rebuilt.play()
+                            }
+                        } else failed = true
+                    } catch (_: Exception) {
+                        failed = true
+                    } finally {
+                        sinkFailed = failed || closing
+                        if (sinkFailed) playing = false
+                        recovering = false
+                        // A failed/closing sink must not publish plausible-looking old queue data.
+                        if (sinkFailed) snapshot = MoonlightAudioMetrics(
+                            droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
+                        else if (rebuilt != null) publishSnapshot(rebuilt)
+                    }
+                    failed && !closing
                 }
-                if (failed) onError("Moonlight audio device could not be restored")
+                if (report) onError("Moonlight audio device could not be restored")
             }, "moonlight-audio-recovery").apply { isDaemon = true }
             recoveryThread = worker
-            worker.start()
+            try {
+                worker.start()
+            } catch (_: Exception) {
+                // Starting a recovery thread can fail before it acquires the old sink.
+                // Restore ownership and allow the normal teardown to release it.
+                recoveryThread = null
+                track = old
+                recovering = false
+                playing = false
+                sinkFailed = true
+                snapshot = MoonlightAudioMetrics(droppedSamples = lostSamples.get(), audioGeneration = audioGeneration)
+                if (!closing) onError("Moonlight audio recovery worker could not start")
+            }
         } else if (++failures >= 3) onError("Moonlight audio write failed ($code)")
     }
 
