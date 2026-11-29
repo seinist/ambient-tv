@@ -57,6 +57,13 @@ int main(void) {
     assert(ambient_hdrplus_weight(&masks[0],140,100)==0.f);
     assert(ambient_hdrplus_weight(&masks[0],100,130)==0.f);
     // Fig. 1 uses clockwise angles in y-down image coordinates.
+    // Section 6.1 allows equal inner and outer semimajor axes.
+    // The boundary pixel is then inside the internal hard selector.
+    m.windows[1].geometry.semimajor_inner=40;
+    assert(ambient_hdrplus_spatial_supported(&m,200,200,masks,&layering));
+    assert(ambient_hdrplus_weight(&masks[0],140,100)==1.f);
+    assert(ambient_hdrplus_weight(&masks[0],141,100)==0.f);
+    m.windows[1].geometry.semimajor_inner=20;
     m.windows[1].geometry.angle=45;
     assert(ambient_hdrplus_spatial_supported(&m,200,200,masks,&layering));
     assert(ambient_hdrplus_weight(&masks[0],120,120)>0.5f);
