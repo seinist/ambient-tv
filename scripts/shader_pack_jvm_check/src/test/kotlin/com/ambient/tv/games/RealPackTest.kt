@@ -117,6 +117,59 @@ class RealPackTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun interruptedPublicationRecoversOnlyAuthenticatedCommittedVersions() {
+        val fixtures = File(checkNotNull(System.getenv("SHADER_PACK_FIXTURES")))
+        BuildConfig.CORES_PUBLIC_KEY = File(fixtures, "public.pem").readLines()
+            .filterNot { it.startsWith("-----") }.joinToString("")
+        val root = Files.createTempDirectory("shader-pack-recovery").toFile()
+        try {
+            val context = Context(root)
+            val dir = File(root, "games/shader-packs")
+            val target = File(dir, "ambient-extras")
+            val previous = File(dir, ".previous-pack-ambient-extras")
+            val incoming = File(dir, ".incoming-interrupted")
+            File(fixtures, "v4.zip").inputStream().use(GameShaderPackStore(context)::install)
+            val selection = GameShaderPackMigration.selection("scalefx")!!
+            val original = GameShaderPackStore(context).resolve(selection)!!.second
+
+            // Death between rename(old, backup) and rename(staging, target).
+            assertTrue(target.copyRecursively(incoming))
+            assertTrue(target.renameTo(previous))
+            var recovered = GameShaderPackStore(context)
+            assertEquals(original, recovered.resolve(selection)!!.second)
+            assertFalse(previous.exists())
+            assertFalse(incoming.exists())
+
+            // Death after successful publish, before removing the retired version.
+            assertTrue(target.copyRecursively(previous))
+            File(fixtures, "v3.zip").inputStream().use { input ->
+                // Simulate the published new directory using a separate store.
+                val other = File(root, "other")
+                GameShaderPackStore(Context(other)).install(input)
+                assertTrue(target.deleteRecursively())
+                assertTrue(File(other, "games/shader-packs/ambient-extras").renameTo(target))
+            }
+            recovered = GameShaderPackStore(context)
+            assertTrue(recovered.installed().isNotEmpty())
+            assertNull(recovered.resolve(selection)) // V3 lacks the migrated filter.
+            assertFalse(previous.exists())
+
+            // Corrupt new target, valid retired version: roll back.
+            File(fixtures, "v4.zip").inputStream().use(recovered::install)
+            assertTrue(target.copyRecursively(previous))
+            File(target, "manifest.sig").writeText("invalid")
+            recovered = GameShaderPackStore(context)
+            assertEquals(original, recovered.resolve(selection)!!.second)
+            assertFalse(previous.exists())
+
+            // Explicit removal cannot resurrect a retired version.
+            assertTrue(target.copyRecursively(previous))
+            assertTrue(recovered.remove("ambient-extras"))
+            assertTrue(GameShaderPackStore(context).installed().isEmpty())
+            assertFalse(previous.exists())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun graphPolicyRejectsUnbudgetedOrAmbiguousMetadata() {
         val pass = GameShaderGraphPass("0".repeat(64),"viewport","viewport",1.0,1.0)
         val valid = GameShaderNativeGraph(listOf(pass))

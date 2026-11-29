@@ -302,7 +302,11 @@ internal object GameShaderPackArchive {
 
 @Singleton
 class GameShaderPackStore @Inject constructor(@ApplicationContext private val context: Context) {
-    private val directory: File get() = File(context.noBackupFilesDir, "games/shader-packs")
+    // Recovery happens once per process, under the store's synchronized API.
+    // Never promote uncommitted incoming data, even when its signature is valid.
+    private val directory: File by lazy {
+        File(context.noBackupFilesDir, "games/shader-packs").also(::recoverInterruptedInstalls)
+    }
     private val key: String get() = BuildConfig.CORES_PUBLIC_KEY
     private val json = Json { ignoreUnknownKeys = false }
     // Process-lifetime immutable snapshots: native parsing can outlive a UI choice,
@@ -333,13 +337,58 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     private val changes = MutableStateFlow(0L)
     val revision = changes.asStateFlow()
 
-    /** Fully validate the archive, then install atomically. An invalid pack never replaces a valid one. */
+    private fun previous(root: File, id: String) = File(root, ".previous-pack-$id")
+
+    private fun recoverPrevious(root: File, id: String): Boolean {
+        val backup = previous(root, id)
+        if (!backup.exists()) return true
+        val target = File(root, id)
+        // If publication already happened, keep the fully authenticated new
+        // version. Otherwise restore only a fully authenticated old version.
+        if (validateInstalled(target, id) != null) return backup.deleteRecursively()
+        if (validateInstalled(backup, id) == null) return backup.deleteRecursively()
+        if (target.exists() && !target.deleteRecursively()) return false
+        return backup.renameTo(target)
+    }
+
+    private fun recoverInterruptedInstalls(root: File) {
+        if (!root.isDirectory) return
+        root.listFiles().orEmpty().filter { it.name.startsWith(".previous-pack-") }.forEach { backup ->
+            val id = backup.name.removePrefix(".previous-pack-")
+            if (GameShaderPackArchive.validId(id)) recoverPrevious(root, id)
+        }
+        // Older versions used an anonymous backup directory. Recover it only
+        // if its signed catalog identifies the missing target unambiguously.
+        root.listFiles().orEmpty().filter {
+            it.name.startsWith(".previous-") && !it.name.startsWith(".previous-pack-")
+        }.sortedByDescending { it.lastModified() }.forEach { backup ->
+            val id = runCatching {
+                val file = File(backup, "manifest.json")
+                check(file.length() in 1..262144)
+                json.decodeFromString<GameShaderPackManifest>(file.readText()).id
+            }.getOrNull()
+            if (id == null || !GameShaderPackArchive.validId(id) ||
+                validateInstalled(backup, id) == null) {
+                backup.deleteRecursively()
+            } else {
+                val target = File(root, id)
+                if (validateInstalled(target, id) != null) backup.deleteRecursively()
+                else if (!target.exists() || target.deleteRecursively()) backup.renameTo(target)
+            }
+        }
+        root.listFiles().orEmpty().filter { it.name.startsWith(".incoming-") }
+            .forEach { it.deleteRecursively() }
+    }
+
+    /** Fully validate the archive, then install with recoverable publication.
+     * An invalid pack never replaces a valid one. */
     @Synchronized
     fun install(input: InputStream): GameShaderPackManifest {
         val verified = GameShaderPackArchive.verify(input, key)
         directory.mkdirs()
         val id = verified.manifest.id
         val target = File(directory, id)
+        if (!recoverPrevious(directory, id)) throw IOException("Cannot recover previous shader pack")
         // Installed packs must have a hard disk/count budget, independent of archive limits.
         if (!target.exists() && directory.listFiles().orEmpty().count {
                 it.isDirectory && GameShaderPackArchive.validId(it.name)
@@ -354,11 +403,14 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
             }
             // A local/backup-corrupted pack cannot become the active shader.
             validateInstalled(staging, id) ?: throw IOException("Shader pack validation failed")
-            val backup = File(directory, ".previous-" + UUID.randomUUID().toString())
+            val backup = previous(directory, id)
             val hadOld = target.exists()
             if (hadOld && !target.renameTo(backup)) throw IOException("Cannot retain previous shader pack")
             if (!staging.renameTo(target)) {
-                if (hadOld) backup.renameTo(target)
+                if (hadOld && !backup.renameTo(target)) {
+                    // Preserve the signed backup for the next recovery attempt.
+                    throw IOException("Cannot finish shader pack install; previous version retained for recovery")
+                }
                 throw IOException("Cannot finish shader pack install")
             }
             if (hadOld) backup.deleteRecursively()
@@ -372,6 +424,10 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     @Synchronized
     fun remove(packId: String): Boolean {
         if (!GameShaderPackArchive.validId(packId)) return false
+        // Delete a retired backup first, so an interrupted removal cannot
+        // silently resurrect an explicitly removed pack on the next launch.
+        val backup = previous(directory, packId)
+        if (backup.exists() && !backup.deleteRecursively()) return false
         val removed = File(directory, packId).takeIf { it.isDirectory }?.deleteRecursively() ?: false
         if (removed) changes.value += 1
         return removed
