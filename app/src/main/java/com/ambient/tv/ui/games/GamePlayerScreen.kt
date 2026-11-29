@@ -516,7 +516,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var stateBusy by remember { mutableStateOf(false) }
     var stateLoadInProgress by remember { mutableStateOf(false) }
     var stateRecoveryRequired by remember { mutableStateOf(false) }
-    var protectAutoState by remember { mutableStateOf(false) }
+    var protectAutoState by remember { mutableStateOf(session.autoState != null) }
     var serializationPolicy by remember { mutableStateOf(GameSerializationPolicy()) }
     var message by remember { mutableStateOf<String?>(null) }
     var optionsVersion by remember { mutableIntStateOf(0) }
@@ -867,7 +867,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         message = context.getString(R.string.game_message_load_failed)
                         return@launch
                     }
-                    if (!stateRecoveryRequired) model.saveState(session, GameStateKind.UNDO, previous, preview)
+                    if (!stateRecoveryRequired && entry.kind != GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
                     if (destroyed || exiting || !activityResumed || achievements.hardcore || netplay.busy) return@launch
                     val restored = withContext(Dispatchers.Default) {
                         restoreGameState(bytes, previous, retroView::unserializePersistedState)
@@ -875,6 +875,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     when (restored) {
                         GameStateRestoreResult.RESTORED -> {
                             stateRecoveryRequired = false
+                            if (entry.kind == GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
                             message = null; stateBusy = false; resume()
                         }
                         GameStateRestoreResult.REJECTED -> message = context.getString(R.string.game_message_load_failed)
@@ -1171,6 +1172,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         var lastStatusPollMs = -2_000L
         var lastInitializationPollMs = -1_000L
         var pendingAuto = session.autoState.takeUnless { hardcoreRequested }
+        if (hardcoreRequested) protectAutoState = false
         suspend fun refreshStateSupport() {
             serializationPolicy = GameSerializationPolicy(runCatching { LibretroDroid.getSerializationQuirks() }.getOrDefault(0L))
             stateAvailable = core.saveStates && serializationPolicy.persistentStates && withContext(Dispatchers.Default) {
@@ -1192,13 +1194,17 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     }
                     if (previous == null || previous.isEmpty()) {
                         protectAutoState = true
+                        openMenu()
                         message = context.getString(R.string.game_message_load_failed)
                     } else if (!destroyed && !exiting && activityResumed) {
                         val restored = withContext(Dispatchers.Default) {
                             restoreGameState(bytes, previous, retroView::unserializePersistedState)
                         }
                         when (restored) {
-                            GameStateRestoreResult.RESTORED -> message = context.getString(R.string.game_message_continued)
+                            GameStateRestoreResult.RESTORED -> {
+                                protectAutoState = false
+                                message = context.getString(R.string.game_message_continued)
+                            }
                             GameStateRestoreResult.REJECTED -> {
                                 protectAutoState = true
                                 openMenu()
@@ -1212,6 +1218,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             }
                         }
                     } else protectAutoState = true
+                    if (protectAutoState && !destroyed && !exiting) {
+                        protectAutoState = try {
+                            !model.archiveRejectedAuto(session, bytes)
+                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            true
+                        }
+                    }
                 } finally {
                     stateLoadInProgress = false
                     stateBusy = false
@@ -1451,7 +1466,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         else -> CompanionGamepadInteraction.PLAYING
     }
     val gameInputMode = when {
-        !activityResumed || exiting || destroyed || stateBusy || !coreReady || !loaded || (displayHold && !menuOpen) -> GameInputMode.BLOCKED
+        !activityResumed || exiting || destroyed || stateBusy || !coreReady || !loaded || (displayHold && !menuOpen) || (stateRecoveryRequired && !menuOpen) -> GameInputMode.BLOCKED
         gameDialogOpen -> GameInputMode.DIALOG
         menuOpen || panel != null -> GameInputMode.MENU
         netplay.synchronizing -> GameInputMode.BLOCKED
@@ -1599,7 +1614,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             currentDisc = withContext(Dispatchers.Default) { runCatching { retroView.getCurrentDisk() }.getOrDefault(0) }
         }
     }
-    LaunchedEffect(osd.visible.value) { if (!osd.visible.value && panel == null) menuOpen = false }
+    LaunchedEffect(osd.visible.value) { if (!osd.visible.value && panel == null && !stateRecoveryRequired) menuOpen = false }
     RequestGameOsdFocus(menuOpen && activityResumed, gamePanels, playRequester, settingsRequester)
     // Back while playing (a device whose Back does not play) opens the menu; in the menu it continues.
     BackHandler(enabled = panel == null && !stateDialogOpen) {
