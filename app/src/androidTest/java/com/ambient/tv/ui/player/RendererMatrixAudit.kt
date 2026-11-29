@@ -50,7 +50,7 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             val c = h.player.videoDecoderCounters?.also { it.ensureUpdated() }
             "media3 format=${h.player.videoFormat} rendered=${c?.renderedOutputBufferCount} dropped=${c?.droppedBufferCount} audio=${h.player.audioFormat}"
         }
-        is MpvPlaybackController -> "mpv output=${h.configuredVideoOutput()} decoder=${h.decoder()} drops=${h.frameDropCount()} decodeDrops=${h.decoderFrameDropCount()} hdr=${h.sourceHdrStandard} audio=${h.audioOutputDriver()}/${h.audioOutputFormat()} fallback=${h.accelerationFallback}"
+        is MpvPlaybackController -> "mpv output=${h.configuredVideoOutput()} decoder=${h.decoder()} hwPixelFormat=${h.hardwarePixelFormat()} drops=${h.frameDropCount()} decodeDrops=${h.decoderFrameDropCount()} hdr=${h.sourceHdrStandard} audio=${h.audioOutputDriver()}/${h.audioOutputFormat()} fallback=${h.accelerationFallback}"
         is VlcPlaybackController -> "vlc output=${h.videoOutputDescription} stats=${h.runtimeStats()} fallback=${h.accelerationFallback} pendingSeek=${h.hasPendingSeek()} nativeTime=${h.player.time}"
         else -> "no active engine"
     }
@@ -148,13 +148,15 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             }
             log("START_MS=${SystemClock.elapsedRealtime() - start} ${main { evidence() }}")
             val requiredDecoder = args.getString("requiredDecoder")
+            val requiredHwPixelFormat = args.getString("requiredHwPixelFormat")
             val requiredWidth = args.getString("requiredWidth")?.toInt()
             val requiredHeight = args.getString("requiredHeight")?.toInt()
-            if (requiredDecoder != null || requiredWidth != null || requiredHeight != null) {
+            if (requiredDecoder != null || requiredHwPixelFormat != null || requiredWidth != null || requiredHeight != null) {
                 await("confirmed requested decoder and source dimensions") {
                     val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
                     val size = h?.sourceDimensions()
                     h != null && (requiredDecoder == null || h.decoder() == requiredDecoder) &&
+                        (requiredHwPixelFormat == null || h.hardwarePixelFormat() == requiredHwPixelFormat) &&
                         (requiredWidth == null || size?.first == requiredWidth) &&
                         (requiredHeight == null || size?.second == requiredHeight)
                 }
@@ -259,9 +261,10 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             val dropsAfter = main { droppedFrames() }
             val dropped = if (dropsBefore != null && dropsAfter != null) dropsAfter - dropsBefore else null
             log("SMOOTHNESS droppedDelta=$dropped durationMs=$sampleMs pssBeforeKiB=$pssBeforeKiB pssAfterKiB=${android.os.Debug.getPss()}")
-            if (requiredDecoder != null) main {
+            if (requiredDecoder != null || requiredHwPixelFormat != null) main {
                 val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
-                check(h?.decoder() == requiredDecoder) { "Unexpected decoder fallback during sample: ${h?.decoder()}" }
+                check(requiredDecoder == null || h?.decoder() == requiredDecoder) { "Unexpected decoder fallback during sample: ${h?.decoder()}" }
+                check(requiredHwPixelFormat == null || h?.hardwarePixelFormat() == requiredHwPixelFormat) { "Unexpected hardware frame format: ${h?.hardwarePixelFormat()}" }
             }
             val after = main { BackgroundPlaybackSession.snapshot.value.status.positionMs }
             log("SAMPLE_AFTER deltaMs=${after - before} svpFrames=${SvpNative.interpolatedFrames()} ${main { evidence() }}")
