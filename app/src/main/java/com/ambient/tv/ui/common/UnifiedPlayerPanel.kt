@@ -450,7 +450,10 @@ fun PlayerControlBar(
         com.ambient.tv.ui.player.LocalOsdPlayer provides player,
         com.ambient.tv.ui.player.LocalOsdPresence provides presence.takeIf { player != null },
     ) {
-        PlayerControlBarContent(modifier, leftContent, rightContent, belowContent, onDown)
+        PlayerControlBarContent(modifier, leftContent, {
+            if (player != null) com.ambient.tv.ui.performance.PerformanceOsdButton()
+            rightContent()
+        }, belowContent, onDown)
     }
 }
 

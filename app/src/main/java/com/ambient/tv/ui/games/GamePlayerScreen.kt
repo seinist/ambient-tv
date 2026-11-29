@@ -1975,6 +1975,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 ) {
                     when {
                         open == GamePanel.SETTINGS -> {
+                            com.ambient.tv.ui.performance.PerformanceOsdControls()
                             val offered = availability.buttons()
                             val hidden = osdHiddenButtons()
                             fun openSettingsPanel(target: GamePanel) {

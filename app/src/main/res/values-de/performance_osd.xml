@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_osd_title">Performance-OSD</string>
+    <string name="performance_osd_button">Performance-OSD-Schaltfläche</string>
+    <string name="performance_osd_mode">Performance-Anzeige</string>
+    <string name="performance_osd_compact">Kompakt</string>
+    <string name="performance_osd_normal">Normal</string>
+    <string name="performance_osd_detailed">Detailliert</string>
+    <string name="performance_osd_interval">Aktualisierungsintervall</string>
+    <string name="performance_osd_interval_value">%1$.1f s</string>
+    <string name="performance_osd_app_cpu">App-CPU</string>
+    <string name="performance_osd_app_ram">App-RAM (PSS)</string>
+    <string name="performance_osd_system_ram">Geräte-RAM</string>
+    <string name="performance_osd_thermal">Temperaturstatus</string>
+    <string name="performance_osd_thermal_normal">Normal</string>
+    <string name="performance_osd_thermal_warm">Erhöht</string>
+    <string name="performance_osd_thermal_hot">Hoch</string>
+</resources>

@@ -196,6 +196,7 @@ fun UnifiedBackendPlayerPanel(
                 )
             },
         ) {
+            com.ambient.tv.ui.performance.PerformanceOsdControls()
             if (showVideo && hasVideo) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.Movie,

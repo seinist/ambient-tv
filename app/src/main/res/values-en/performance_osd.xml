@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="performance_osd_title">Performance overlay</string>
+    <string name="performance_osd_button">Performance OSD button</string>
+    <string name="performance_osd_mode">Performance display</string>
+    <string name="performance_osd_compact">Compact</string>
+    <string name="performance_osd_normal">Normal</string>
+    <string name="performance_osd_detailed">Detailed</string>
+    <string name="performance_osd_interval">Refresh interval</string>
+    <string name="performance_osd_interval_value">%1$.1f s</string>
+    <string name="performance_osd_app_cpu">App CPU</string>
+    <string name="performance_osd_app_ram">App RAM (PSS)</string>
+    <string name="performance_osd_system_ram">Device RAM</string>
+    <string name="performance_osd_thermal">Thermal status</string>
+    <string name="performance_osd_thermal_normal">Normal</string>
+    <string name="performance_osd_thermal_warm">Elevated</string>
+    <string name="performance_osd_thermal_hot">High</string>
+</resources>

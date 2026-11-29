@@ -4327,6 +4327,9 @@ private fun AmbientTvApp(
                     }
                 },
             )
+            if (onPlayerRoute && !pipPresentation && !introVisible && !screensaverActive && !standbyRequested) {
+                com.ambient.tv.ui.performance.PerformanceOsd()
+            }
             com.ambient.tv.companion.CompanionDialogs(companionVm)
             if (!handheld) com.ambient.tv.companion.CompanionRemoteInput.Overlay(activity?.window)
             ScreensaverOverlay(
