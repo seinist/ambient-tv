@@ -3,6 +3,9 @@ on:
   pull_request:
     paths:
       - 'native/vlc-aar/experimental/**'
+      - 'native/ambientmpv/ambient_mpv_dovi_mc.h'
+      - 'native/ambientmpv/ambient_mpv_hdr10plus_mc.h'
+      - 'native/ambientmpv/tests/test_dovi_mc.c'
       - 'native/vlc-aar/patches/**'
       - 'native/vlc-aar/jni-patches/**'
       - 'native/vlc-aar/build.gradle.kts'
