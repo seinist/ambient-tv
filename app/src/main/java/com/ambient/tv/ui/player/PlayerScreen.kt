@@ -482,6 +482,10 @@ private fun PlayerContent(
                 val rejectedConversion = generateSequence<Throwable>(error) { it.cause }
                     .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
                     .firstOrNull()?.responseCode in setOf(400, 406, 415, 422)
+                if (state.playbackMode == PlaybackMode.TRANSCODE && rejectedConversion) {
+                    viewModel.reportPlaybackError(error.message.orEmpty(), error)
+                    return
+                }
                 if (state.playbackMode == PlaybackMode.DIRECT_STREAM && viewModel.isServerAc3FallbackActive() && rejectedConversion) {
                     viewModel.requestAudioFallback(exoPlayer.currentPosition, error.message.orEmpty())
                     return
