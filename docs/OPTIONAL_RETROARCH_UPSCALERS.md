@@ -1,53 +1,22 @@
-# Optional RetroArch upscalers (stacked on PR #568)
+# Optional RetroArch upscalers and shader packs
 
-Phase 1: the existing signed optional game shader channel gains a backwards-compatible V2
-archive. V1 clients continue to receive shader-pack.zip; V2 clients prefer shader-pack-v2.zip.
-The same pack ID and old preset IDs preserve existing selections. V2 adds MMPX, DDT,
-OmniScale Legacy, Sharp Shimmerless and CleanEdge as external GLES programs. No new shader source is
-added to the APK. The application still includes its existing default and pinned filters.
+This guide describes the main-branch implementation after the integration of the original #568 shader work. It describes supported code paths, not a certification of device performance.
 
-V2 is deliberately limited to one RetroArch vertex/fragment program, a normalized input
-pass, an optional 2x/3x intermediate target and a final resolve. The manifest authenticates
-format, scale, sampling flags and source hash. The existing bounded archive, atomic store,
-explicit download and verified fallback remain in use. The release builder validates and
-links each program with glslangValidator before signing. An independent PR workflow builds
-and checks both archive formats using an ephemeral P-256 key, without publishing anything.
-CleanEdge uses the pinned scale-mode defaults, with an explicit ES100 transpose and rounding
-adaptation. Its included source dependency is recorded in the catalog. Existing V1 fragments are unchanged.
-The source catalog records exact upstream URLs and Git blob identities. Adaptations are
-GLES precision/API and opaque alpha fixes; Sharp Shimmerless preserves the source formula
-with normalized input dimensions. MMPX uses a nearest viewport resolve; this differs from
-the current Slang preset's bicubic presentation. OmniScale Legacy runs at viewport size
-rather than the upstream fixed-scale preset.
+## Package formats and installation
 
-## Remaining work, do not mark ready yet
-- Compile/link, render fixtures, Android CI and device performance verification.
-- Expand the signed schema to verified dependency closures (Slang multipass and LUTs,
-  neural feature textures); implement immutable versioned storage with in-use leases,
-  strict path/size/pass/geometry budgets and native Slang dispatch, without modifying
-  #568's source transport or silently bypassing a selected filter.
-- Migrate additional bundled shaders only after safe fallback and stable keys are in place.
-- VectorScale, Bandlimit Pixel, FSR/NIS, HQx, remaining ScaleNx/xBR variants,
-  classical interpolation, and ArtCNN/CuNNy NVL/NNEDI3 remain to be integrated.
-- New presets currently use the existing GLES SDR/fallback path. Native PQ/HLG/scRGB
-  processing needs algorithm-specific verification; never reinterpret an HDR source as SDR.
-- GPL/other license texts and any shader-specific legal issues must be audited before release.
-- Keep this PR based on feat/libretro-direct-frame-transport until #568 is ready. Merge
-  this change into that branch, not main, after reconciling its final head and validating CI.
+- One signed optional game shader pack ID, preserving stable selection keys and older clients through V1–V4 archives. V1 contains the original GLES effects; V2 adds GLES upscalers and intermediate scaling; V3 adds bounded native Slang programs; V4 supports authenticated transfer-specific native graphs, multipass dependencies and bounded LUTs.
+- Settings → Playback → Games: check availability/update, explicitly install or update, or remove. The app chooses the newest compatible archive format. The installed manifest is verified and the content revision is compared with separately published signed metadata; opening a game never triggers an archive download.
+- The [shader release](https://github.com/seinist/ambient-tv/releases/tag/shader-packs-37f9468720bc0a7146afea5be86c94142e78839e) uses a fixed tag. [game-shaders.yml](../.github/workflows/game-shaders.yml) builds and verifies the archives before replacing release assets; the title date and build commit identify revisions. This is one public release, not a separate release per revision.
+- Installation atomically replaces the pack. In-use native snapshots are independent of replacement/removal. Missing, invalid or unsupported content uses the safe verified fallback and the panel reports the effective effect. Pack binaries are not exported with settings; selection keys are portable.
 
-FSR 1.0 EASU (without RCAS) and Jinc2 are also included in the GLES pack. The full FSR chain remains open.
+## Picture processing
 
-## Phase 2: signed native Slang (V3)
-V3 preserves all V1/V2 selections and adds a signed closure of one viewport program,
-or one fixed 2x/3x source pass plus a viewport resolve. No downloaded preset, include,
-history, LUT, custom framebuffer format, native code or arbitrary paths are accepted.
-Android materializes an immutable, verified, bounded process-lifetime snapshot of the
-selected SDR chain and constructs its descriptor itself. Missing or unsupported
-native chains continue through the existing authenticated GLES fallback. Native geometry
-classification uses the generated fixed-scale filenames. No change to #568's core transport.
-MMPX, CleanEdge, OmniScale Legacy and Sharp Shimmerless have native variants; FSR EASU and
-Jinc2 join the GLES catalog. The package check builds V1/V2/V3 and compiles native stages.
-Native variants are SDR-only until transfer-specific adaptation and verification.
-DDT's current upstream Slang implementation differs algorithmically from the old GLES
-port and is intentionally not paired yet. General multipass, neural feature/LUT support,
-HDR, device verification and packaging existing built-ins remain open.
+The catalog extends the original pixel-art upscalers (including MMPX, DDT, OmniScale Legacy, Sharp Shimmerless and CleanEdge), classical scaling and FSR/NIS-class processing, and supported advanced RetroArch native graphs. Exact preset availability is determined by the signed catalog and the runtime capabilities, not the format number alone. SDR, PQ, HLG and linear scRGB graph variants are explicit and transfer-specific; do not treat HDR samples as SDR or claim that every shader runs in every transfer.
+
+V4 validates signed source hashes, allowed paths, pass/LUT dependencies, transfer selection and size limits. Arbitrary downloaded native binaries or arbitrary user-supplied RetroArch preset imports are not part of this package protocol. Source adaptations, dependencies and licensing are recorded in the source catalog. Native Slang dispatch and GLES fallback depend on core/image compatibility; HDR conversion is distinct from native HDR processing.
+
+## Validation
+
+The [package-check workflow](../.github/workflows/game-shader-pack-check.yml) checks package generation and source compilation. Device tests are still required for actual GPU performance, HDR colour, multipass behaviour and fallback, especially across different Android TV GPUs. A merged code path does not prove that a new signed release has already been published.
+
+See [game picture filters](LIBRETRO_GAME_SHADERS.md) and the [frame transport audit](audits/2026-11-29-libretro-zero-copy.md).

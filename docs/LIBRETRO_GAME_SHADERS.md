@@ -140,45 +140,12 @@ The follow-up [gaming HDR and Vulkan audit](LIBRETRO_GAMING_HDR_AUDIT.md) covers
 all 31 built-ins and five optional pack filters, source packing, HDR input/output,
 Vulkan aspect and synchronization, and the remaining device validation limits.
 
-## Signed optional packs (follow-up PR #436)
+## Signed optional packs
 
-Signed, opt-in GLSL ES 100 shader packs are handled outside the APK by
-GameShaderPackStore and GameShaderPackChannel. The initial optional demonstration pack
-contains five original effects in shader_packs/shaders (all CC0-1.0). The base app
-contains no pack textures, no GLSL release archive and no new native runtime.
+The signed optional game shader channel now supports V1–V4. The original V1 single-pass GLSL ES 100 format remains compatible; V2 adds GLES scaling stages, V3 bounded native Slang programs and V4 verified transfer-specific multipass graphs and LUTs. V1 limits (512 KiB compressed, 256 KiB extracted, 16 KiB per shader, 32 presets) do not describe the advanced format: V4 permits up to 8 MiB compressed, 16 MiB extracted and 64 presets, subject to the additional graph and path validation in the store.
 
-- The user explicitly downloads a shader-pack release in Settings > Playback > Games.
-  No download or account check is performed while opening a game.
-- The publisher updates the original shader release in place (stable tag
-  `shader-packs-37f9468720bc0a7146afea5be86c94142e78839e`) using game-shaders.yml and the existing
-  CORES_SIGNING_KEY private key. Relevant main changes or manual builds replace
-  the signed assets V1–V4. The release title date and build commit in the notes
-  identify the current content. The app looks up the fixed tag directly; local
-  installation remains explicit and atomically replaces the same pack ID.
-  Each ZIP has separately published copies of its signed manifest and signature.
-  Settings checks these on opening and on demand, compares the authenticated
-  manifest SHA-256 with the fully verified installed content, and downloads
-  the archive only on explicit installation/update. A changed offer during
-  upload cannot replace installed content unless the archive matches the
-  authenticated manifest. The original V1-only release remains installable
-  without update metadata until the first new publication.
-  Each archive contains manifest.json, manifest.sig (ECDSA P-256) and hashed
-  shaders/*.frag. Pack content, license and source provenance are reviewed first.
-- Only single-pass GLSL ES 100 fragments are accepted. Imports, arbitrary
-  files, nested shader archives, native binaries, LUTs and temporal history are
-  deliberately not enabled in this safe format.
-- Limits: 512 KiB compressed, 256 KiB summed extracted bytes, 16 KiB per
-  shader, 32 presets, eight installed packs. Signature/hash verification, path
-  allowlist, atomic replacement and confirmation to remove are required.
-- Shader selections are serialized in the existing game Settings map and
-  included in backup and TV sync. Pack files intentionally are not backed up:
-  if not installed on the receiving device, the built-in shader is used
-  instead and the picture panel explains the missing selected pack.
-- Native Vulkan raw fullscreen cannot silently bypass pack effects. Any
-  external shader runs through GLES, including the Vulkan-core bridge; selected
-  PQ/HLG input retains the mandatory HDR-to-SDR conversion before the effect.
+The user explicitly checks, downloads, updates or removes the pack under Settings → Playback → Games. The publisher updates the [original fixed release](https://github.com/seinist/ambient-tv/releases/tag/shader-packs-37f9468720bc0a7146afea5be86c94142e78839e) through [game-shaders.yml](../.github/workflows/game-shaders.yml). The signed manifest and signature are published separately for low-cost update checks; the archive must match the authenticated offer. The old V1-only release remains supported. Installation replaces the same pack ID atomically; it does not install a separate copy for each release revision.
 
-A production release still needs hardware testing and a signed package published
-via the manual workflow. The native Slang runtime now handles seventeen fixed built-in presets. Arbitrary
-RetroArch preset import, external LUT/history packs and native HDR colour parity
-remain separate work.
+Native Slang supports eligible external graphs; a Vulkan core does not automatically require a GLES bridge. Unsupported sources, graph variants or missing files use verified fallback processing, with explicit transfer handling. Native PQ/HLG/scRGB variants are conditional, not universal. Pack selections travel with game settings; downloaded files remain local. See [optional RetroArch upscalers](OPTIONAL_RETROARCH_UPSCALERS.md) for the current format and update procedure.
+
+Device testing remains necessary for actual performance and HDR colour correctness; a successful source or package build is not sufficient evidence.
