@@ -34,7 +34,8 @@ def prepare_swanstation(root):
     header = root / "src/common/vulkan/texture.h"
     implementation = root / "src/common/vulkan/texture.cpp"
     presentation = root / "src/core/gpu_hw_vulkan.cpp"
-    h, c, p = (f.read_text() for f in (header, implementation, presentation))
+    display_header = root / "src/core/gpu_hw_vulkan.h"
+    h, c, p, d = (f.read_text() for f in (header, implementation, presentation, display_header))
     h = replace(h, "VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage);",
         "VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage, VkImageCreateFlags flags = 0);",
         "SwanStation texture declaration")
@@ -54,7 +55,7 @@ def prepare_swanstation(root):
         "m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage)",
         "m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage, VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT)",
         "SwanStation exported image")
-    p = replace(p, '#include <cstring>\n', '#include <cstring>\n' + DESCRIPTOR, "SwanStation frame descriptor")
+    p = replace(p, '#include <cstring>\n', '#include <cstring>\n' + DESCRIPTOR + C_LEASE_DESCRIPTOR, "SwanStation frame descriptor")
     anchor = "  m_ri->set_image(m_ri->handle, &m_frame_view, 0, nullptr, VK_QUEUE_FAMILY_IGNORED);"
     p = replace(p, anchor, anchor + """
   if (g_retro_environment_callback) {
@@ -66,9 +67,49 @@ def prepare_swanstation(root):
           VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
       1u, 1u, VK_SAMPLE_COUNT_1_BIT
     };
-    (void)g_retro_environment_callback(0x24154u, &proof);
+    if (g_retro_environment_callback(0x24154u, &proof)) {
+      AmbientVulkanFrameLease lease {
+        1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameLease)),
+        proof.image, proof.view, &m_ambient_frames[m_ambient_frame_index],
+        +[](void* token) { ++static_cast<AmbientFrameSlot*>(token)->pins; },
+        +[](void* token) { --static_cast<AmbientFrameSlot*>(token)->pins; }
+      };
+      (void)g_retro_environment_callback(0x24155u, &lease);
+    }
   }""", "SwanStation per-frame source proof")
-    for f, source in ((header,h),(implementation,c),(presentation,p)):
+    # Two stable slots, one retained image at most. Rotate only when the
+    # frontend actually pins the previous frame. Stock frontends keep using
+    # slot zero with no extra allocation. Never render into a pinned slot.
+    d = replace(d, """  Vulkan::Texture m_frame_texture;
+  retro_vulkan_image m_frame_view = {};
+  VkFramebuffer m_frame_framebuffer = VK_NULL_HANDLE;""", """  struct AmbientFrameSlot {
+    Vulkan::Texture texture;
+    retro_vulkan_image view = {};
+    VkFramebuffer framebuffer = VK_NULL_HANDLE;
+    unsigned pins = 0;
+  };
+  std::array<AmbientFrameSlot, 2> m_ambient_frames;
+  unsigned m_ambient_frame_index = 0;""", "SwanStation presentation slots")
+    p = replace(p, """  Vulkan::Util::SafeDestroyFramebuffer(m_frame_framebuffer);
+  m_frame_texture.Destroy();""", """  for (auto& frame : m_ambient_frames) {
+    Vulkan::Util::SafeDestroyFramebuffer(frame.framebuffer);
+    frame.texture.Destroy();
+    frame.view = {};
+  }
+  m_ambient_frame_index = 0;""", "SwanStation presentation retirement")
+    p = replace(p, """  if (m_frame_texture.GetWidth() == width && m_frame_texture.GetHeight() == height)
+    return true;""", """  if (m_ambient_frames[m_ambient_frame_index].pins) {
+    const unsigned alternate = 1u - m_ambient_frame_index;
+    if (m_ambient_frames[alternate].pins) return false;
+    m_ambient_frame_index = alternate;
+  }
+  if (m_frame_texture.GetWidth() == width && m_frame_texture.GetHeight() == height &&
+      m_frame_framebuffer != VK_NULL_HANDLE)
+    return true;""", "SwanStation unpinned frame selection")
+    for field, member in (("m_frame_texture", "texture"), ("m_frame_view", "view"),
+                          ("m_frame_framebuffer", "framebuffer")):
+        p = p.replace(field, "m_ambient_frames[m_ambient_frame_index]." + member)
+    for f, source in ((header,h),(implementation,c),(presentation,p),(display_header,d)):
         f.write_text(source)
 
 def prepare_flycast(root):
@@ -240,7 +281,7 @@ static void ambient_scanout_release(void *p) { image_release_reference((struct I
 CORE_SOURCES = {
     "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
     "mednafen_psx_hw": {"rhi/rhi_lib_vulkan.c"},
-    "swanstation": {"src/common/vulkan/texture.h", "src/common/vulkan/texture.cpp", "src/core/gpu_hw_vulkan.cpp"},
+    "swanstation": {"src/common/vulkan/texture.h", "src/common/vulkan/texture.cpp", "src/core/gpu_hw_vulkan.cpp", "src/core/gpu_hw_vulkan.h"},
     "flycast": {"core/rend/vulkan/texture.h", "core/rend/vulkan/texture.cpp", "core/rend/vulkan/vk_context_lr.cpp"},
 }
 

@@ -621,7 +621,8 @@ class CoreBuildPolicyTest(unittest.TestCase):
         fixtures = {
             "src/common/vulkan/texture.h": "              VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage);\n",
             "src/common/vulkan/texture.cpp": "                     VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage)\n{\n  VkImageCreateInfo image_info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,\n                                  nullptr,\n                                  0,\n",
-            "src/core/gpu_hw_vulkan.cpp": "#include <cstring>\nLog_SetChannel(GPU_HW_Vulkan);\n\n  m_frame_texture.TransitionToLayout(cmdbuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);\n\n  m_ri->set_image(m_ri->handle, &m_frame_view, 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n\n  static constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n                                             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;\n\n  if (!m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage))\n\n  m_frame_view.create_info.format = FRAMEBUFFER_FORMAT;\n\n  m_frame_view.create_info.subresourceRange = range;\n",
+            "src/core/gpu_hw_vulkan.h": "  Vulkan::Texture m_frame_texture;\n  retro_vulkan_image m_frame_view = {};\n  VkFramebuffer m_frame_framebuffer = VK_NULL_HANDLE;\n",
+            "src/core/gpu_hw_vulkan.cpp": "  Vulkan::Util::SafeDestroyFramebuffer(m_frame_framebuffer);\n  m_frame_texture.Destroy();\n  if (m_frame_texture.GetWidth() == width && m_frame_texture.GetHeight() == height)\n    return true;\n#include <cstring>\nLog_SetChannel(GPU_HW_Vulkan);\n\n  m_frame_texture.TransitionToLayout(cmdbuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);\n\n  m_ri->set_image(m_ri->handle, &m_frame_view, 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n\n  static constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n                                             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;\n\n  if (!m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage))\n\n  m_frame_view.create_info.format = FRAMEBUFFER_FORMAT;\n\n  m_frame_view.create_info.subresourceRange = range;\n",
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -635,6 +636,9 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertIn("AmbientVulkanFrameSource proof", presentation)
             self.assertLess(presentation.index("->set_image("), presentation.index("AmbientVulkanFrameSource proof"))
             self.assertIn("VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT", presentation)
+            self.assertIn("0x24155u", presentation)
+            self.assertIn("if (m_ambient_frames[alternate].pins) return false;", presentation)
+            self.assertIn("std::array<AmbientFrameSlot, 2>", (root / "src/core/gpu_hw_vulkan.h").read_text())
             self.assertIn("flags,", (root / "src/common/vulkan/texture.cpp").read_text())
             self.assertTrue(CORE_SOURCES["swanstation"] <= patched_sources("swanstation", "arm64-v8a", "baseline"))
             # A changed upstream anchor must fail before modifying any source.
