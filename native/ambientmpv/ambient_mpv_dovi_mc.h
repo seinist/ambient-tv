@@ -177,9 +177,16 @@ static inline int ambient_mc_hdr10plus_init(struct ambient_mc_dovi *b,AVCodecCon
     b->active=true;b->hdrplus=true;
     return 0;
 }
+/* Side-data configuration updates must reopen a fresh decoder. Never
+ * let the vendor consume unexamined codec data on a raw metadata path. */
+static inline bool ambient_mc_packet_configuration_changed(const AVPacket *pkt)
+{
+    return !pkt || av_packet_get_side_data(pkt,AV_PKT_DATA_NEW_EXTRADATA,NULL) ||
+        av_packet_get_side_data(pkt,AV_PKT_DATA_DOVI_CONF,NULL);
+}
 static inline int ambient_mc_hdr10plus_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
-    if(!b->active || !b->hdrplus || b->failed)return AVERROR_INVALIDDATA;
+    if(!b->active || !b->hdrplus || b->failed || ambient_mc_packet_configuration_changed(pkt))return AVERROR_INVALIDDATA;
     AVBufferRef *metadata=NULL;
     int rc=ambient_mc_hdr10plus_edit(pkt,&metadata);
     if(rc<=0)return rc;
@@ -252,8 +259,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     if(!b->av1 || !pkt || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT)return AVERROR_INVALIDDATA;
     // Decoder configuration changes need a new ordinary AV1 codec session;
     // never allow an unexamined CSD update to bypass the Dolby stripping path.
-    if(av_packet_get_side_data(pkt,AV_PKT_DATA_NEW_EXTRADATA,NULL) ||
-       av_packet_get_side_data(pkt,AV_PKT_DATA_DOVI_CONF,NULL))return AVERROR_INVALIDDATA;
+    if(ambient_mc_packet_configuration_changed(pkt))return AVERROR_INVALIDDATA;
     CodedBitstreamFragment frag={0};
     AVPacket edited={0};
     AVBufferRef *metadata=NULL;
@@ -329,7 +335,7 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
 {
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     struct ambient_rpu_au au={0};
-    if (!b->active || b->hdrplus || b->failed)return AVERROR_INVALIDDATA;
+    if (!b->active || b->hdrplus || b->failed || ambient_mc_packet_configuration_changed(pkt))return AVERROR_INVALIDDATA;
 #if CONFIG_AV1_DECODER
     if(b->parser.cfg.dv_profile==10)return ambient_mc_dovi_av1_packet(b,avctx,pkt);
 #endif
