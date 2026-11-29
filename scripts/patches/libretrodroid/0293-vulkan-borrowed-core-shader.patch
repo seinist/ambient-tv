@@ -1,0 +1,176 @@
+diff --git a/src/main/cpp/vulkan/ambientcoreframe.h b/src/main/cpp/vulkan/ambientcoreframe.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/vulkan/ambientcoreframe.h
+@@ -0,0 +1,44 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <vulkan/vulkan.h>
++#include <cstdint>
++
++namespace libretrodroid {
++// Private, versioned extension, not a standardized libretro environment command.
++// A core sends it immediately after set_image, before video_refresh. No pointer
++// or core-owned allocation is retained past the matching frontend submission.
++constexpr unsigned AmbientDescribeVulkanFrame = 0x24154u;
++struct AmbientVulkanFrameSource {
++    uint32_t version = 1;
++    uint32_t size = sizeof(AmbientVulkanFrameSource);
++    VkImage image = VK_NULL_HANDLE;
++    VkImageView view = VK_NULL_HANDLE;
++    VkFormat backingFormat = VK_FORMAT_UNDEFINED;
++    uint32_t width = 0, height = 0;
++    VkImageUsageFlags usage = 0;
++    uint32_t mipLevels = 0, arrayLayers = 0;
++    VkSampleCountFlagBits samples = VK_SAMPLE_COUNT_1_BIT;
++
++    bool exact(VkImage expectedImage, VkImageView expectedView, VkFormat viewFormat,
++               VkImageViewType viewType, const VkComponentMapping& c,
++               const VkImageSubresourceRange& range, uint32_t w, uint32_t h) const noexcept {
++        const auto identity = [](VkComponentSwizzle value, VkComponentSwizzle channel) {
++            return value == VK_COMPONENT_SWIZZLE_IDENTITY || value == channel;
++        };
++        // SDR only; no implicit gamma transfer, component reinterpretation,
++        // mip/layer ambiguity, MSAA or oversized/cropped source for Slang.
++        return version == 1 && size == sizeof(*this) && image && view &&
++            image == expectedImage && view == expectedView && backingFormat == viewFormat &&
++            (viewFormat == VK_FORMAT_R8G8B8A8_UNORM || viewFormat == VK_FORMAT_B8G8R8A8_UNORM) &&
++            width == w && height == h && w && h && w <= 8192 && h <= 8192 &&
++            (usage & (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) ==
++                (VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
++            mipLevels == 1 && arrayLayers == 1 && samples == VK_SAMPLE_COUNT_1_BIT &&
++            viewType == VK_IMAGE_VIEW_TYPE_2D && range.aspectMask == VK_IMAGE_ASPECT_COLOR_BIT &&
++            range.baseMipLevel == 0 && range.levelCount == 1 &&
++            range.baseArrayLayer == 0 && range.layerCount == 1 &&
++            identity(c.r, VK_COMPONENT_SWIZZLE_R) && identity(c.g, VK_COMPONENT_SWIZZLE_G) &&
++            identity(c.b, VK_COMPONENT_SWIZZLE_B) && identity(c.a, VK_COMPONENT_SWIZZLE_A);
++    }
++};
++}
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -36,2 +36,3 @@
+ #include "vulkancolorcopy.h"
++#include "ambientcoreframe.h"
+ #include "nativepresentation.h"
+@@ -100,4 +100,12 @@
+     void setPreferDirectBridge(bool enabled) noexcept {
+         preferDirectBridge.store(enabled, std::memory_order_relaxed);
+     }
++    bool describePendingCoreImage(const AmbientVulkanFrameSource& proof) noexcept {
++        if (!isStarted() || shutdownReady || hasFatalError() || coreFrameSubmitted ||
++            pendingImageIndex != coreSync.index() || proof.version != 1 || proof.size != sizeof(proof) ||
++            !proof.image || proof.image != pendingImage.image || !proof.view ||
++            proof.view != pendingImage.view) return false;
++        pendingImage.exactSource = proof;
++        return true;
++    }
+     // Actual VkFormat of the latest libretro Vulkan core image; not its EOTF.
+@@ -200,3 +200,5 @@
+     struct PendingImage {
+         VkImage image = VK_NULL_HANDLE;
++        VkImageView view = VK_NULL_HANDLE;
++        AmbientVulkanFrameSource exactSource {};
+         VkFormat format = VK_FORMAT_UNDEFINED;
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -330,5 +330,14 @@
+         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
+             if (useHWAcceleration || useVulkan) return false;
+             return libretrodroid::SoftwareFramebufferScope::provide(data);
+ 
++        case libretrodroid::AmbientDescribeVulkanFrame: {
++            if (!useVulkan || !data) return false;
++            // Inspect the fixed prefix before reading a versioned structure.
++            const auto* prefix = static_cast<const uint32_t*>(data);
++            if (prefix[0] != 1 || prefix[1] != sizeof(libretrodroid::AmbientVulkanFrameSource)) return false;
++            return libretrodroid::VulkanBackend::getInstance().describePendingCoreImage(
++                *static_cast<const libretrodroid::AmbientVulkanFrameSource*>(data));
++        }
++
+         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1860,3 +1860,11 @@
+         pendingImage.range, width, height
+     };
++    const auto exactSource = pendingImage.exactSource;
++    pendingImage.exactSource = {}; // never reuse a proof on a later callback
++    const bool borrowCoreSource = preferDirectBridge.load(std::memory_order_relaxed) &&
++        nativeSlang.requested() && nativeOutputTransfer == 0u &&
++        pendingImage.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
++        (pendingImage.srcQueueFamily == VK_QUEUE_FAMILY_IGNORED || pendingImage.srcQueueFamily == queueFamily) &&
++        exactSource.exact(pendingImage.image, pendingImage.view, pendingImage.format,
++            pendingImage.viewType, pendingImage.components, pendingImage.range, width, height);
+     const bool foreignSource = pendingImage.srcQueueFamily != VK_QUEUE_FAMILY_IGNORED &&
+@@ -1880,3 +1880,4 @@
+                           // Slang needs a tightly sized input image for its sampling.
+-                          nativeSdrWindow == nullptr || nativeSdrDisabled || !nativeSlang.requested(),
++                          nativeSdrWindow == nullptr || nativeSdrDisabled || !nativeSlang.requested() ||
++                              (borrowCoreSource && nativeSlang.supportsBorrowedSource()),
+                           preferDirectBridge.load(std::memory_order_relaxed));
+@@ -2040,3 +2040,5 @@
+             VkImageMemoryBarrier sampledBarrier { VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+-            sampledBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
++            const bool borrowed = borrowCoreSource && nativeSlang.supportsBorrowedSource();
++            sampledBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
++            if (borrowed) sampledBarrier.srcAccessMask |= VK_ACCESS_MEMORY_WRITE_BIT;
+             sampledBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+@@ -2046,3 +2046,3 @@
+             sampledBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+-            sampledBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++            sampledBarrier.oldLayout = borrowed ? sourceLayout : VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+             sampledBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+@@ -2051,3 +2051,3 @@
+             sampledBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+-            sampledBarrier.image = normalized.image;
++            sampledBarrier.image = borrowed ? pendingImage.image : normalized.image;
+             sampledBarrier.subresourceRange = targetRange;
+@@ -2065,5 +2065,6 @@
+             if (!nativeSlangUse.begin(slotIndex))
+                 return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "overlapping Slang history");
+-            shaderRecorded = nativeSlang.record(commandBuffer, nativeSlangFrame++,
+-                normalized.image, normalized.format, normalized.width, normalized.height,
++            shaderRecorded = nativeSlang.record(commandBuffer, nativeSlangFrame++,
++                borrowed ? pendingImage.image : normalized.image,
++                borrowed ? pendingImage.format : normalized.format, normalized.width, normalized.height,
+                 target, nativeSdrFormat, nativeSdrExtent.width, nativeSdrExtent.height,
+@@ -2074,3 +2074,5 @@
+                 static_cast<uint32_t>(dstW), static_cast<uint32_t>(dstH),
+-                coreAspect, Environment::getInstance().getGameTimingFps());
++                coreAspect, Environment::getInstance().getGameTimingFps(),
++                borrowed ? pendingImage.view : VK_NULL_HANDLE);
++            directNativeSource = borrowed && shaderRecorded;
+             shaderFailed = !shaderRecorded;
+@@ -2079,3 +2079,16 @@
+             shaderFailed = !shaderRecorded;
+-            if (normalized.sharedBridge) {
++            if (borrowed) {
++                // Slang's history pass returns the input to shader-read layout.
++                // Restore the transfer layout expected by the common release
++                // barrier, even on recording failure. No retained view or
++                // core image is owned by the Slang chain after this submission.
++                VkImageMemoryBarrier restore = sampledBarrier;
++                restore.srcAccessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_TRANSFER_READ_BIT;
++                restore.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
++                restore.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++                restore.newLayout = sourceLayout;
++                vk.cmdPipelineBarrier(commandBuffer,
++                    VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
++                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &restore);
++            } else if (normalized.sharedBridge) {
+                 bridgeLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+@@ -2300,3 +2300,4 @@
+     if (!isStarted()) return true; // software/GLES core: no Vulkan index to reserve
+     coreFrameSubmitted = false;
++    pendingImage.exactSource = {};
+     if (!coreSync.begin())
+@@ -2350,3 +2350,5 @@
+     self->pendingImageIndex = self->coreSync.index();
+     self->pendingImage.image = image->create_info.image;
++    self->pendingImage.view = image->image_view;
++    self->pendingImage.exactSource = {};
+     self->pendingImage.format = image->create_info.format;
