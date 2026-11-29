@@ -430,7 +430,7 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 @@ -30,2 +30,3 @@
  #include "softwareframelayout.h"
 +#include "softwareframebufferscope.h"
- #include "sdrtohdr.h"
+ #include "ambientgametrace.h"
 @@ -830,1 +830,24 @@
 +bool Video::requestSoftwareFramebuffer(void* data) {
 +    return !hwAccelerated && !externalFrames && openGLESVersion >= 3 &&
