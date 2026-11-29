@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="game_shader_native_fallback">This filter requires native Vulkan output. Until it is active, the original image is displayed.</string>
+    <string name="game_shader_hdr_guided">Experimental HDR-guided reconstruction. Original HDR colors remain a separate reference; this is not a natively HDR-trained model.</string>
 </resources>

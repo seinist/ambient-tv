@@ -2153,6 +2153,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 },
                             )
                             val activeExternal = installedShaders.firstOrNull { it.selection == selectedPack }
+                            if (activeExternal != null && packTransfer in activeExternal.guidedTransfers) {
+                                GamePanelText(stringResource(R.string.game_shader_hdr_guided))
+                            }
                             if (activeExternal?.nativeOnly == true && !nativeSdrStatus.shaderPresenting) {
                                 GamePanelText(stringResource(R.string.game_shader_native_fallback))
                             }

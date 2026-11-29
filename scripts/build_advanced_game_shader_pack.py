@@ -212,7 +212,7 @@ def v3_native_graph(preset, entries, work):
                            scaleY=float(scale), linear=stage["linear"], wrap="clamp_to_edge",
                            alias="", floatFramebuffer=False, srgbFramebuffer=False))
         entries[f"graph/{ident}-sdr-{i}.slang"] = data
-    return dict(passes=passes, parameters={}, textures={})
+    return dict(passes=passes, parameters={}, textures=[])
 
 def add_hdr_graphs(ident, sdr, entries, work, algorithms=None):
     graphs={"sdr":sdr}

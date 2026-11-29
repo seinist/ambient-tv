@@ -12,6 +12,7 @@ data class GameShaderNativeGraph(
     val passes: List<GameShaderGraphPass>,
     val parameters: Map<String, Double> = emptyMap(),
     val textures: List<GameShaderGraphTexture> = emptyList(),
+    val method: String = "direct",
 )
 
 @Serializable
@@ -45,6 +46,9 @@ internal object GameShaderGraphPolicy {
     val transfers = setOf("sdr", "pq", "hlg", "scrgb")
     private val hash = Regex("[0-9a-f]{64}")
     private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]{0,79}")
+    private val reserved = Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer|mipmap_input)[0-9]+")
+    private fun safeSymbol(s: String) = identifier.matches(s) && !reserved.matches(s) &&
+        s.lowercase() !in setOf("shaders", "textures", "parameters", "feedback_pass")
     private val wraps = setOf("clamp_to_edge", "clamp_to_border", "repeat", "mirrored_repeat")
     private val formats = setOf(
         "R8_UNORM", "R8G8_UNORM", "R8G8B8A8_UNORM", "R8G8B8A8_SRGB",
@@ -66,20 +70,22 @@ internal object GameShaderGraphPolicy {
 
     fun valid(graph: GameShaderNativeGraph): Boolean {
         if (graph.passes.size !in 1..MAX_PASSES || graph.textures.size > MAX_TEXTURES ||
-            graph.parameters.size > 32) return false
+            graph.parameters.size > 32 || graph.method !in setOf("direct", "hdr-guided")) return false
+        val last = graph.passes.last()
+        if (last.typeX != "viewport" || last.typeY != "viewport" || last.scaleX != 1.0 || last.scaleY != 1.0) return false
         val names = HashSet<String>()
         if (graph.passes.any {
             !hash.matches(it.sha256) || !axis(it.typeX, it.scaleX) || !axis(it.typeY, it.scaleY) ||
                 it.wrap !in wraps || (it.floatFramebuffer && it.srgbFramebuffer) ||
-                (it.alias.isNotEmpty() && (!identifier.matches(it.alias) || !names.add(it.alias)))
+                (it.alias.isNotEmpty() && (!safeSymbol(it.alias) || !names.add(it.alias)))
         }) return false
         if (graph.textures.any {
-            !hash.matches(it.sha256) || !identifier.matches(it.alias) ||
+            !hash.matches(it.sha256) || !safeSymbol(it.alias) ||
                 !names.add(it.alias) || it.wrap !in wraps
         }) return false
         // Parameter names cannot collide with generated directives or texture options.
         return graph.parameters.all { (key, value) ->
-            identifier.matches(key) && value.isFinite() && kotlin.math.abs(value) <= 10000 &&
+            safeSymbol(key) && value.isFinite() && kotlin.math.abs(value) <= 10000 &&
                 key !in names && key !in setOf("shaders", "textures", "parameters") &&
                 !Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer)[0-9]+").matches(key) &&
                 names.none { key.startsWith(it + "_") }

@@ -66,6 +66,7 @@ data class InstalledGameShaderPreset(
     val packTitle: String,
     val nativeOnly: Boolean = false,
     val nativeTransfers: Set<String> = emptySet(),
+    val guidedTransfers: Set<String> = emptySet(),
 )
 
 internal data class VerifiedGameShaderPack(
@@ -218,7 +219,8 @@ internal object GameShaderPackArchive {
         if (preset.nativeGraphs.isEmpty()) return !preset.nativeOnly
         return version == 4 && preset.nativeGraphs.size <= 4 &&
             preset.nativeGraphs.all { (transfer, graph) ->
-                transfer in GameShaderGraphPolicy.transfers && GameShaderGraphPolicy.valid(graph)
+                transfer in GameShaderGraphPolicy.transfers && GameShaderGraphPolicy.valid(graph) &&
+                    (transfer != "sdr" || graph.method == "direct")
             } && (!preset.nativeOnly || preset.sourceFormat == "fragment")
     }
 
@@ -368,7 +370,8 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
                 val manifest = validateInstalled(folder) ?: return@flatMap emptyList()
                 manifest.presets.map { p ->
                     InstalledGameShaderPreset(manifest.id + "/" + p.id, p.title, p.category, p.license, manifest.title,
-                        p.nativeOnly, p.nativeGraphs.keys + if (p.nativePasses.isNotEmpty()) setOf("sdr") else emptySet())
+                        p.nativeOnly, p.nativeGraphs.keys + (if (p.nativePasses.isNotEmpty()) setOf("sdr") else emptySet()),
+                        p.nativeGraphs.filterValues { it.method == "hdr-guided" }.keys)
                 }
             }
 
