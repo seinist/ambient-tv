@@ -35,19 +35,31 @@ public:
             ends("/crt-geometry-pq.slangp") ||
             ends("/crt-aperture-pq.slangp") ||
             ends("/crt-glow-pq.slangp") ||
-            ends("/ntsc-pq.slangp");
+            ends("/ntsc-pq.slangp") ||
+            ends("/sabr-pq.slangp") ||
+            ends("/xbr-lv2-pq.slangp") ||
+            ends("/xbrz-freescale-pq.slangp") ||
+            ends("/super-eagle-pq.slangp");
         const bool hlg = ends("/sharp-bilinear-hlg.slangp") || ends("/color-boost-hlg.slangp") ||
             ends("/crt-light-hlg.slangp") ||
             ends("/crt-geometry-hlg.slangp") ||
             ends("/crt-aperture-hlg.slangp") ||
             ends("/crt-glow-hlg.slangp") ||
-            ends("/ntsc-hlg.slangp");
+            ends("/ntsc-hlg.slangp") ||
+            ends("/sabr-hlg.slangp") ||
+            ends("/xbr-lv2-hlg.slangp") ||
+            ends("/xbrz-freescale-hlg.slangp") ||
+            ends("/super-eagle-hlg.slangp");
         const bool scrgb = ends("/sharp-bilinear-scrgb.slangp") || ends("/color-boost-scrgb.slangp") ||
             ends("/crt-light-scrgb.slangp") ||
             ends("/crt-geometry-scrgb.slangp") ||
             ends("/crt-aperture-scrgb.slangp") ||
             ends("/crt-glow-scrgb.slangp") ||
-            ends("/ntsc-scrgb.slangp");
+            ends("/ntsc-scrgb.slangp") ||
+            ends("/sabr-scrgb.slangp") ||
+            ends("/xbr-lv2-scrgb.slangp") ||
+            ends("/xbrz-freescale-scrgb.slangp") ||
+            ends("/super-eagle-scrgb.slangp");
         return transfer == 0 ? !pq && !hlg && !scrgb :
                transfer == 1 ? pq : transfer == 2 ? hlg : transfer == 3 && scrgb;
     }

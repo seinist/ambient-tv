@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "app/src/main/assets/games/slang"
 KOTLIN = ROOT / "app/src/main/java/com/ambient/tv/ui/games/GameVulkanSlangPresets.kt"
 MAX_FILE_BYTES = 16 * 1024
-MAX_TOTAL_ASSETS = 256 * 1024  # Includes the complete GPL license texts and provenance.
+MAX_TOTAL_ASSETS = 384 * 1024  # Includes the complete GPL license texts and provenance.
 MAX_PRESET_BYTES = 96 * 1024
 UPSTREAM_COMMIT = "02bf134555c4595bd6b69be89feaff923da83754"
 UPSTREAM_ROOT = "upstream/edge-smoothing/"
@@ -71,7 +71,21 @@ UPSTREAM_PRESETS = {
     UPSTREAM_ROOT + "eagle/supereagle": (UPSTREAM_ROOT + "eagle/shaders/supereagle",),
     UPSTREAM_ROOT + "scalehq/2xScaleHQ": (UPSTREAM_ROOT + "scalehq/shaders/2xScaleHQ",) + BICUBIC,
 }
-PRESETS = ORIGINAL_PRESETS | UPSTREAM_PRESETS
+HDR_DERIVED_PRESETS = {
+    "hdr-derived/sabr-pq": ("hdr-derived/sabr-pq",),
+    "hdr-derived/xbr-lv2-pq": ("hdr-derived/xbr-lv2-pq",),
+    "hdr-derived/xbrz-freescale-pq": ("hdr-derived/xbrz-freescale-pq",),
+    "hdr-derived/super-eagle-pq": ("hdr-derived/super-eagle-pq",),
+    "hdr-derived/sabr-hlg": ("hdr-derived/sabr-hlg",),
+    "hdr-derived/xbr-lv2-hlg": ("hdr-derived/xbr-lv2-hlg",),
+    "hdr-derived/xbrz-freescale-hlg": ("hdr-derived/xbrz-freescale-hlg",),
+    "hdr-derived/super-eagle-hlg": ("hdr-derived/super-eagle-hlg",),
+    "hdr-derived/sabr-scrgb": ("hdr-derived/sabr-scrgb",),
+    "hdr-derived/xbr-lv2-scrgb": ("hdr-derived/xbr-lv2-scrgb",),
+    "hdr-derived/xbrz-freescale-scrgb": ("hdr-derived/xbrz-freescale-scrgb",),
+    "hdr-derived/super-eagle-scrgb": ("hdr-derived/super-eagle-scrgb",),
+}
+PRESETS = ORIGINAL_PRESETS | UPSTREAM_PRESETS | HDR_DERIVED_PRESETS
 
 
 def parse_preset(text):
@@ -109,8 +123,8 @@ def validate_assets():
     # shared bicubic or reference pass must fail CI instead of failing on the TV.
     registry = KOTLIN.read_text(encoding="utf-8")
     entries = re.findall(r'GameShader\.\w+\s+to\s+preset\((.*?)\),', registry, re.S)
-    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc)\s*=\s*preset\((.*?)\)', registry)
-    assert len(hdr) == 21, "Missing explicit HDR preset"
+    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle)\s*=\s*preset\((.*?)\)', registry)
+    assert len(hdr) == 33, "Missing explicit HDR preset"
     copied = {}
     for entry in entries + hdr:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
@@ -137,7 +151,7 @@ def validate_assets():
             assert values.get(f"filter_linear{i}") in ("true", "false")
             size += (SHADERS / (source + ".slang")).stat().st_size
         assert size <= MAX_PRESET_BYTES, f"Preset closure is too large: {name}"
-        if name in ORIGINAL_PRESETS:
+        if name in ORIGINAL_PRESETS or name in HDR_DERIVED_PRESETS:
             assert len(sources) <= 2
             for i in range(len(sources)):
                 assert values[f"scale_type{i}"] == ("viewport" if i == len(sources) - 1 else "source")
@@ -159,6 +173,17 @@ def validate_assets():
         assert hashlib.sha256(data).hexdigest() == identity["sha256"], f"Changed upstream asset: {relative}"
         git_blob = hashlib.sha1(b"blob " + str(len(data)).encode("ascii") + b"\0" + data).hexdigest()
         assert git_blob == identity["git_blob_sha1"], f"Asset differs from the pinned Git blob: {relative}"
+    derived = json.loads((SHADERS / "hdr-derived/PROVENANCE.json").read_text(encoding="utf-8"))
+    assert derived["commit"] == UPSTREAM_COMMIT
+    assert set(derived["derivations"]) == {source + ".slang" for passes in HDR_DERIVED_PRESETS.values() for source in passes}
+    for path, info in derived["derivations"].items():
+        assert info["source"].startswith("upstream/")
+        assert info["source"].removeprefix("upstream/") in manifest["files"]
+        assert info["transfer"] in ("pq", "hlg", "scrgb")
+        assert path.endswith("-" + info["transfer"] + ".slang")
+        source = (SHADERS / path).read_text(encoding="utf-8")
+        assert "Modified by Ambient TV" in source and "ambientDecode" in source and "ambientEncode" in source
+    assert (SHADERS / "hdr-derived/NOTICE.txt").is_file()
     for license_name in ("GPL-2.0.txt", "GPL-3.0.txt", "NOTICE.txt"):
         assert (SHADERS / "upstream" / license_name).is_file(), f"Missing license: {license_name}"
     return expected_sources, total
