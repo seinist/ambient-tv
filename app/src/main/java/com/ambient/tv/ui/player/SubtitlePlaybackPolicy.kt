@@ -71,18 +71,39 @@ internal fun PlaybackHandle.applySubtitle(id: String?) {
     }
 }
 
-/** Manual choices survive renderer changes; foreign-audio automation resumes on the next audio language change. */
-internal class SubtitleSessionPolicy {
+internal fun subtitleChoiceIsOff(key: String?): Boolean = key == "off" || key == "-1" || key == "no"
+
+/** Manual choices survive renderer changes; foreign-audio automation resumes on a real audio language change. */
+internal class SubtitleSessionPolicy(
+    private val candidates: (PlaybackHandle, List<MediaTrack>) -> List<SubtitleCandidate<String>> = { handle, source -> handle.subtitleCandidates(source) },
+    private val audioLanguage: (PlaybackHandle) -> String? = { it.selectedAudioLanguage() },
+    private val select: (PlaybackHandle, String?) -> Unit = { handle, id -> handle.applySubtitle(id) },
+) {
     private var defaults: SubtitlePreferences? = null
     private var manual = false
     private var restoringManual = false
+    private var explicitOff = false
+    private var restoringAudioLanguage = false
     private var manualTrack: SubtitleCandidate<String>? = null
     private var appliedSignature: Any? = null
     private var lastKnownAudioLanguage: String? = null
 
-    fun manualSelection() { manual = true; restoringManual = false }
+    fun manualSelection(key: String? = null, tracks: List<SubtitleCandidate<String>> = emptyList()) {
+        manual = true
+        restoringManual = false
+        explicitOff = subtitleChoiceIsOff(key)
+        manualTrack = if (explicitOff) null else tracks.firstOrNull { it.id == key }
+        appliedSignature = null
+    }
     fun replaceRenderer(previous: PlaybackHandle, source: List<MediaTrack>) {
-        if (manual) { manualTrack = previous.subtitleCandidates(source).firstOrNull { it.selected }; restoringManual = true }
+        if (manual) {
+            if (!explicitOff && !restoringManual)
+                manualTrack = manualTrack ?: candidates(previous, source).firstOrNull { it.selected }
+            restoringManual = !explicitOff
+        }
+        // The new renderer can initially select a different default audio track while opening.
+        // Do not mistake its first reported language for an explicit audio change.
+        restoringAudioLanguage = true
         appliedSignature = null
     }
     fun apply(
@@ -95,23 +116,36 @@ internal class SubtitleSessionPolicy {
         nativeSubtitlesSuppressed: Boolean = false,
         anyLanguageFallback: Boolean = false,
     ) {
-        if (defaults != null && defaults != preferences) { manual = false; restoringManual = false; appliedSignature = null }
+        if (defaults != null && defaults != preferences) { manual = false; explicitOff = false; restoringManual = false; appliedSignature = null }
         defaults = preferences
-        val selectedAudio = handle.selectedAudioLanguage()
+        val selectedAudio = audioLanguage(handle)
         val knownAudio = LanguagePreferences.baseLanguage(selectedAudio)
             ?.takeUnless { it in setOf("und", "zxx", "mul", "auto") }
         if (knownAudio != null) {
-            if (preferences.fullOnForeignAudio && lastKnownAudioLanguage != null && lastKnownAudioLanguage != knownAudio) {
+            if (!restoringAudioLanguage && !explicitOff && preferences.fullOnForeignAudio && lastKnownAudioLanguage != null && lastKnownAudioLanguage != knownAudio) {
                 manual = false
                 restoringManual = false
                 appliedSignature = null
             }
             lastKnownAudioLanguage = knownAudio
+            restoringAudioLanguage = false
         }
         if (nativeSubtitlesSuppressed) {
             // Keep preference/audio changes current without selecting a track over teletext.
-            handle.applySubtitle(null)
+            select(handle, null)
             if (allowExternal) loadAllExternal(handle, source)
+            return
+        }
+        // Off is an explicit decision, not an absence of tracks while the decoder opens.
+        // Reassert it if a delayed native restore/side-load selected a track.
+        if (manual && explicitOff) {
+            if (allowExternal) loadAllExternal(handle, source)
+            val selected = candidates(handle, source).any { it.selected }
+            val signature = handle.reopenGeneration()
+            if (selected || appliedSignature != signature) {
+                select(handle, null)
+                appliedSignature = signature
+            }
             return
         }
         // Also after a manual choice: files still loading must keep appearing in the panel.
@@ -129,14 +163,14 @@ internal class SubtitleSessionPolicy {
             }
         }
         if (allowExternal) loadAllExternal(handle, source)
-        val tracks = handle.subtitleCandidates(source)
+        val tracks = candidates(handle, source)
         val desired = if (manual) manualTrack?.let { old -> tracks.firstOrNull { it.forced == old.forced && LanguagePreferences.matches(it.language, old.language) } }
             else SubtitleSelectionPolicy.choose(tracks, preferences, audio, systemLanguage)
                 ?: if (anyLanguageFallback && preferences.mode != SubtitleMode.OFF)
                     tracks.firstOrNull { !it.forced } ?: tracks.firstOrNull() else null
         val signature = listOf(tracks.map { Triple(it.id, it.language, it.forced) }, preferences, audio, desired?.id)
         if (signature != appliedSignature || tracks.firstOrNull { it.selected }?.id != desired?.id) {
-            handle.applySubtitle(desired?.id)
+            select(handle, desired?.id)
             appliedSignature = signature
         }
         if (restoringManual && (manualTrack == null || desired != null)) restoringManual = false

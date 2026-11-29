@@ -112,7 +112,7 @@ class GameOsdOptionsTest {
 
     @Test fun quickloadUsesNewestCompatibleManualRatherThanNewestIncompatibleOrAutoState() {
         val newer = manual.copy(id = "m2", createdAt = 2, number = 2)
-        val newestIncompatible = manual.copy(id = "m3", createdAt = 3, coreStamp = "sha256:other")
+        val newestIncompatible = manual.copy(id = "m3", createdAt = 3, coreId = "other-core", coreStamp = "sha256:other")
         val auto = manual.copy(id = "auto", kind = GameStateKind.AUTO, createdAt = 4)
         val undo = manual.copy(id = "undo", kind = GameStateKind.UNDO, createdAt = 5)
         val actions = ready().copy(states = listOf(newestIncompatible, auto, undo, manual, newer))

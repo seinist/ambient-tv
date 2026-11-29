@@ -822,9 +822,11 @@ class GameLibraryRepositoryQueryTest {
             withTimeout(5_000) { metadata.enrichFolder("snes", automatic = true) { done, total -> progress += done to total } }
             assertEquals(2 to 2, progress.last())
             assertEquals("First Game (Europe)", library.metadata("a")!!.canonicalTitle)
-            assertTrue("Named_Snaps" in library.metadata("a")!!.coverUrl!!.toHttpUrl().pathSegments)
+            assertTrue("Named_Boxarts" in library.metadata("a")!!.coverUrl!!.toHttpUrl().pathSegments)
+            assertTrue("Named_Snaps" in library.metadata("a")!!.backdropUrl!!.toHttpUrl().pathSegments)
             assertEquals("Second Game (Europe)", library.metadata("b")!!.canonicalTitle)
-            assertNotNull(library.artworkPath("a", GameArtworkKind.COVER))
+            assertNull(library.artworkPath("a", GameArtworkKind.COVER))
+            assertNotNull(library.artworkPath("a", GameArtworkKind.BACKDROP))
             assertNotNull(library.artworkPath("b", GameArtworkKind.COVER))
         } finally { metadata.closeForTests() }
     }

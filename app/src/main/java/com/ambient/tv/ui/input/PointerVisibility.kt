@@ -181,12 +181,12 @@ internal object PointerVisibility {
         val deadline = idle.deadlineMs?.takeIf { foregroundOwners.isNotEmpty() }
         if (deadline == null) {
             cancelExpiry()
-        } else if (scheduledDeadline == null || deadline < scheduledDeadline!!) {
+        } else if (scheduledDeadline != deadline) {
             cancelExpiry()
             scheduledDeadline = deadline
             handler.postAtTime(expire, deadline)
         }
-        // A pending earlier callback checks the updated deadline and schedules the remainder.
+        // Always replace an obsolete deadline; a timeout configuration change must not leave the old callback queued.
     }
 
     private fun cancelExpiry() {

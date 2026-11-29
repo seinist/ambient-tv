@@ -23,7 +23,7 @@
 #   ./build.sh cores-key [--manual]  # configure signing or prepare the key for a browser upload
 #   ./build.sh cores-release      # build and publish all signed Libretro cores
 #   ./build.sh cores-status       # show recent Core workflow runs
-#   ./build.sh cores-rename-releases [--apply] # normalize release titles, never tags/assets
+#   ./build.sh cores-rename-releases [--apply] # normalize core/shader release titles, never tags/assets
 #   ./build.sh nnedi3-shaders # pre-bundle additional NNEDI3 win8x4/win8x6 assets
 #   ./build.sh clean-mpv      # rebuild native MPV libraries from scratch
 #   ./build.sh gen-keystore   # create keystore/release.jks
@@ -1390,17 +1390,14 @@ run_cores_command() {
             ;;
         cores-rename-releases)
             [[ $# -eq 1 || ( $# -eq 2 && "${2:-}" == --apply ) ]] || fail "Usage: $0 cores-rename-releases [--apply]"
-            local rows tag old title profile date run
-            rows="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false) | [.tag_name,.name] | @tsv')"
-            while IFS=$'\t' read -r tag old; do
-                if [[ "$tag" =~ ^cores-([0-9]{4})([0-9]{2})([0-9]{2})-([0-9]+)(-[0-9]+)?$ ]]; then
-                    date="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]}"
-                    title="Ambient TV cores"
-                elif [[ "$tag" =~ ^core-experiments-(optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit)--([0-9]{4})([0-9]{2})([0-9]{2})-[0-9]+-[0-9]+$ ]]; then
-                    profile="${BASH_REMATCH[1]}"
-                    date="${BASH_REMATCH[2]}-${BASH_REMATCH[3]}-${BASH_REMATCH[4]}"
-                    title="Ambient TV cores – $profile"
+            local rows tag old title published status
+            rows="$(gh api --paginate "repos/$repo/releases?per_page=100" --jq '.[] | select(.draft == false) | [.tag_name, (.name // ""), (.published_at // "")] | join("\u001f")')"
+            while IFS=$'\x1f' read -r tag old published; do
+                if title="$(bash scripts/release_titles.sh "$tag" "$published")"; then
+                    :
                 else
+                    status=$?
+                    [[ "$status" == 1 ]] || return "$status"
                     continue
                 fi
                 [[ "$old" != "$title" ]] || continue
@@ -1446,7 +1443,7 @@ Libretro cores on GitHub Actions (main):
                        Commit and push cores/signing-public.pem and rebuild the app to embed it.
   cores-release [--force]  Publish baseline and promote exact device-tested optimized/optimized-a57 candidates; --force rebuilds baseline and requires fresh optimized evidence.
   cores-status        Show recent Core workflow runs using gh or the public API (Python 3).
-  cores-rename-releases [--apply]  Preview or update only core release titles (gh).
+  cores-rename-releases [--apply]  Preview or update only core/shader release titles (gh).
   Release workflow    https://github.com/seinist/ambient-tv/actions/workflows/cores-all.yml
   Single profile      https://github.com/seinist/ambient-tv/actions/workflows/cores.yml
 EOT

@@ -6,7 +6,8 @@ on:
       - 'shader_packs/**'
       - 'scripts/build_game_shader_pack.py'
       - 'cores/signing-public.pem'
-      - '.github/workflows/game-shaders.yml'
+      # Workflow-only/display-title changes need not publish another identical pack.
+      # Use workflow_dispatch when a build-recipe change needs a fresh package.
   workflow_dispatch:
     inputs:
       tag:
@@ -69,5 +70,5 @@ jobs:
             -signature "$RUNNER_TEMP/shader-manifest.sig" "$RUNNER_TEMP/shader-manifest.json"
           # New tags only. Keep Android app builds as the normal latest release.
           gh release create "$RELEASE_TAG" dist/shader-pack.zip --target "$GITHUB_SHA" --latest=false \
-            --title "Optional game shaders $RELEASE_TAG" \
+            --title "$(bash scripts/release_titles.sh "$RELEASE_TAG" "$(date -u +%F)")" \
             --notes "Signed optional GLSL ES 100 presets. No native code. CC0."

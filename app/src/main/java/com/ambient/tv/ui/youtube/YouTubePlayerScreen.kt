@@ -286,6 +286,9 @@ fun YouTubePlayerScreen(
                 resumeMs = if (playback.isLive) 0L else if (allowLateResume) playback.resumeMs else 0L,
                 resumeResolved = playback.resumeResolved || !allowLateResume,
             )
+            // Persistent desired profiles apply to the next item, not an already playing decoder.
+            val sessionPresetKey = remember(playback.videoId) { prefs.youtubeVideoPreset }
+            val sessionMaxHeight = remember(playback.videoId) { prefs.youtubeMaxVideoHeight }
             // VLC/MPV get one fixed stream pair; the panel's quality/language choice picks another.
             var videoChoice by remember(playback.videoId) { mutableStateOf(com.ambient.tv.youtube.YOUTUBE_STREAM_AUTO) }
             var audioChoice by remember(playback.videoId) { mutableStateOf(com.ambient.tv.youtube.YOUTUBE_STREAM_AUTO) }
@@ -296,12 +299,26 @@ fun YouTubePlayerScreen(
             val preferredAudioLanguage = com.ambient.tv.youtube.youtubePreferredAudioLanguage(prefs.playbackAudioLanguage)
             val externalPlayback = remember(enginePlayback, videoChoice, audioChoice, hdrAllowed, preferredAudioLanguage) {
                 if (hdrAllowed) youtubeWithStreamChoice(context, enginePlayback, videoChoice, audioChoice,
-                    prefs.youtubeVideoPreset, prefs.youtubeMaxVideoHeight, preferredAudioLanguage) else enginePlayback
+                    sessionPresetKey, sessionMaxHeight, preferredAudioLanguage) else enginePlayback
             }
             val streamPanel = if (hdrAllowed) {
-                rememberYouTubeStreamPanel(externalPlayback, videoChoice, audioChoice, prefs.youtubeVideoPreset, prefs.youtubeMaxVideoHeight,
-                    onVideo = { BackgroundPlaybackSession.cancelResumeRewind(); allowLateResume = false; videoChoice = it },
-                    onAudio = { BackgroundPlaybackSession.cancelResumeRewind(); allowLateResume = false; audioChoice = it })
+                rememberYouTubeStreamPanel(externalPlayback, videoChoice, audioChoice, sessionPresetKey, sessionMaxHeight,
+                    onVideo = { key ->
+                        if (videoChoice != key) {
+                            BackgroundPlaybackSession.cancelResumeRewind()
+                            allowLateResume = false
+                            resumePosition = if (playback.isLive) 0L else BackgroundPlaybackSession.currentStatus()?.positionMs ?: resumePosition
+                            videoChoice = key
+                        }
+                    },
+                    onAudio = { key ->
+                        if (audioChoice != key) {
+                            BackgroundPlaybackSession.cancelResumeRewind()
+                            allowLateResume = false
+                            resumePosition = if (playback.isLive) 0L else BackgroundPlaybackSession.currentStatus()?.positionMs ?: resumePosition
+                            audioChoice = key
+                        }
+                    })
             } else null
             fun switchRenderer(key: String, positionMs: Long, global: Boolean) {
                 val normalized = key.takeIf { it in setOf("auto", "media3", "vlc", "mpv") } ?: "auto"
@@ -508,7 +525,7 @@ fun YouTubePlayerScreen(
                             com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.back), onBack)
                         }
                     } else YouTubeMedia3Playback(
-                    media3, effectiveResumePosition, rendererKey, prefs.bigSeekJumpSeconds, prefs.youtubeVideoPreset, prefs.youtubeMaxVideoHeight,
+                    media3, effectiveResumePosition, rendererKey, prefs.bigSeekJumpSeconds, sessionPresetKey, sessionMaxHeight,
                     prefs.mediaAudioPassthroughEnabled,
                     streamTuning,
                     onBack, onCompleted, ::switchRenderer, formatChanged,
@@ -654,7 +671,7 @@ private fun rememberYouTubeStreamPanel(
     val (autoVideo, videoOptions, audioOptions) = choices
     val autoLabel = stringResource(R.string.player_quality_auto, autoVideo?.let {
         com.ambient.tv.youtube.YouTubeVideoOption("", it.qualityHeight(), it.fps, com.ambient.tv.youtube.youtubeVideoFamily(it.mimeType) ?: "",
-            com.ambient.tv.youtube.youtubeHdrKind(it.mimeType)).label
+            com.ambient.tv.youtube.youtubeHdrKind(it.mimeType), frameRate = it.frameRate).label
     } ?: "–")
     val kinds = rememberYouTubeAudioKindNames()
     val fallback = stringResource(R.string.player_default_track)
@@ -1101,6 +1118,16 @@ private fun YouTubeMedia3Playback(
     val audioLocale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
     // Quality: Media3 adapts by itself ("automatic", bounded by the display); a choice pins one track.
     var pinnedVideo by remember(player) { mutableStateOf("auto") }
+    LaunchedEffect(player, tracks, pinnedVideo, target) {
+        val available = tracks ?: return@LaunchedEffect
+        if (pinnedVideo != "auto" && videoChoices.none { it.key == pinnedVideo }) {
+            pinnedVideo = "auto"
+            applyTrackChoice(player, videoChoices, "auto", C.TRACK_TYPE_VIDEO)
+        }
+        if (pinnedVideo == "auto" && com.ambient.tv.youtube.youtubeVideoPreset(presetKey) != null) {
+            applyYouTubeMedia3QualityProfile(player, available, target)
+        }
+    }
     val subtitleChoices = remember(tracks, context) { tracks?.let { ytTrackChoices(context, it, C.TRACK_TYPE_TEXT) }.orEmpty() }
     val vf = player.videoFormat
     val af = player.audioFormat
@@ -1242,11 +1269,17 @@ private fun YouTubeMedia3Playback(
                     onAspectChanged = { aspectKey = it },
                     onZoomChanged = { zoomFactor = it },
                     onSpeedChanged = if (playback.isLive || com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted == true) null else ({ value -> speed = value; player.setPlaybackSpeed(value) }),
-                    qualityOptions = if (playback.isLive || videoChoices.size < 2) emptyList() else
-                        listOf("auto" to stringResource(R.string.player_quality_auto, player.videoFormat?.height?.takeIf { it > 0 }?.let { "${it}p" } ?: "–")) +
-                            videoChoices.sortedByDescending { it.group.getTrackFormat(it.index).height }.map { it.key to it.label },
+                    qualityOptions = if (videoChoices.isEmpty()) emptyList() else
+                        listOf("auto" to stringResource(R.string.player_quality_auto, player.videoFormat?.let { f -> listOfNotNull(f.height.takeIf { it > 0 }?.let { "${com.ambient.tv.youtube.youtubeQualityHeight(f.width, it)}p" }, com.ambient.tv.youtube.youtubeFpsLabel(f.frameRate.toDouble())).joinToString(" · ") } ?: "–")) +
+                            videoChoices.sortedWith(compareByDescending<YtTrackChoice> { choice -> choice.group.getTrackFormat(choice.index).let { com.ambient.tv.youtube.youtubeQualityHeight(it.width, it.height) } }.thenByDescending { it.group.getTrackFormat(it.index).frameRate }).map { it.key to it.label },
                     selectedQuality = pinnedVideo,
-                    onQualitySelected = { key -> pinnedVideo = key; applyTrackChoice(player, videoChoices, key, C.TRACK_TYPE_VIDEO) },
+                    onQualitySelected = { key ->
+                        pinnedVideo = key
+                        applyTrackChoice(player, videoChoices, key, C.TRACK_TYPE_VIDEO)
+                        if (key == "auto" && com.ambient.tv.youtube.youtubeVideoPreset(presetKey) != null) {
+                            tracks?.let { applyYouTubeMedia3QualityProfile(player, it, target) }
+                        }
+                    },
                     audioOptions = when {
                         audioLanguages.size > 1 -> audioLanguages.map { it.option.key to com.ambient.tv.youtube.youtubeAudioLabel(it.option, audioLocale, audioKinds, audioFallback) }
                         streamAudio != null -> streamAudio.audioOptions
@@ -1304,15 +1337,8 @@ private fun YouTubeMedia3Playback(
                         formatNerdBitrate(nerdStats.bandwidthEstimateBitsPerSecond)?.let { add(stringResource(R.string.player_nerd_network_throughput) to it) }
                     },
                     audioSession = com.ambient.tv.ui.player.Media3AudioProcessing.session(player),
-                    hasVideoExtras = videoChoices.isNotEmpty() || onStreamTuning != null,
+                    hasVideoExtras = onStreamTuning != null,
                     videoExtras = {
-                        if (videoChoices.isNotEmpty()) com.ambient.tv.ui.common.RightPanelSectionTitle(stringResource(R.string.settings_advanced_title))
-                        if (videoChoices.isNotEmpty()) PlayerDropUpSelector(
-                            stringResource(R.string.player_quality),
-                            currentTrackLabel(videoChoices, stringResource(R.string.player_automatic)),
-                            listOf("auto" to stringResource(R.string.player_automatic)) + videoChoices.map { it.key to it.label },
-                            videoChoices.firstOrNull { it.group.isTrackSelected(it.index) }?.key ?: "auto",
-                        ) { key -> applyTrackChoice(player, videoChoices, key, C.TRACK_TYPE_VIDEO) }
                         onStreamTuning?.let { change -> YouTubeStreamTuningControls(streamTuning) { change(it, player.currentPosition) } }
                     },
                 ),
@@ -1649,9 +1675,9 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                         ?: audioTracks.map { it.first.toString() to youtubeTrackLabel(it.second, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
                     selectedAudio = if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.selectedAudio else controller.currentAudioTrackId().toString(),
                     onAudioSelected = { key -> if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.onAudio(key) else key.toIntOrNull()?.let(controller::selectAudioTrack) },
-                    qualityOptions = streams?.qualityOptions.orEmpty(),
-                    selectedQuality = streams?.selectedQuality ?: "auto",
-                    onQualitySelected = streams?.onQuality,
+                    qualityOptions = streams?.qualityOptions ?: videoTracks.takeIf { it.size > 1 }.orEmpty().map { it.first.toString() to it.second },
+                    selectedQuality = streams?.selectedQuality ?: controller.currentVideoTrackId().toString(),
+                    onQualitySelected = streams?.onQuality ?: { key -> key.toIntOrNull()?.let(controller::selectVideoTrack); Unit },
                     subtitleOptions = listOf("-1" to stringResource(R.string.player_subtitles_off)) + subtitleTracks.map { it.first.toString() to youtubeTrackLabel(it.second, displayLocale) },
                     selectedSubtitle = controller.currentSubtitleTrackId().toString(),
                     onSubtitleSelected = { controller.selectSubtitleTrack(it.toIntOrNull()?.takeIf { id -> id >= 0 }) },
@@ -1994,9 +2020,9 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                         ?: audioTracks.map { it.id.toString() to youtubeTrackLabel(it.label, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
                     selectedAudio = if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.selectedAudio else audioTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
                     onAudioSelected = { key -> if ((streams?.audioOptions?.size ?: 0) > 1) streams!!.onAudio(key) else controller.selectAudio(key.toIntOrNull()) },
-                    qualityOptions = streams?.qualityOptions.orEmpty(),
-                    selectedQuality = streams?.selectedQuality ?: "auto",
-                    onQualitySelected = streams?.onQuality,
+                    qualityOptions = streams?.qualityOptions ?: if (videoTracks.size > 1) listOf("auto" to stringResource(R.string.player_automatic)) + videoTracks.map { it.id.toString() to it.label } else emptyList(),
+                    selectedQuality = streams?.selectedQuality ?: videoTracks.firstOrNull { it.selected }?.id?.toString() ?: "auto",
+                    onQualitySelected = streams?.onQuality ?: { key -> controller.selectVideo(key.toIntOrNull()) },
                     subtitleOptions = listOf("off" to stringResource(R.string.player_subtitles_off)) + subtitleTracks.map { it.id.toString() to youtubeTrackLabel(it.label, displayLocale) },
                     selectedSubtitle = subtitleTracks.firstOrNull { it.selected }?.id?.toString() ?: "off",
                     onSubtitleSelected = { controller.selectSubtitle(it.toIntOrNull()) },
@@ -2296,6 +2322,7 @@ private fun YouTubeControls(
         qualityOptions = panelConfig.qualityOptions,
         selectedQuality = panelConfig.selectedQuality,
         onQualitySelected = panelConfig.onQualitySelected,
+        youtubeQualityProfile = LocalPlaybackMetadata.current?.isTrailer != true,
         rendererKey = rendererKey,
         onRendererSelected = onRenderer,
         infoLines = panelConfig.infoLines,
@@ -2387,9 +2414,9 @@ private fun ytTrackChoices(context: android.content.Context, tracks: Tracks, typ
             val label = when (type) {
                 C.TRACK_TYPE_VIDEO -> {
                     val family = com.ambient.tv.youtube.youtubeVideoFamily(f.codecs ?: f.sampleMimeType)
-                    if (f.height > 0 && family != null) com.ambient.tv.youtube.YouTubeVideoOption("", f.height, f.frameRate.toInt(), family,
-                        com.ambient.tv.youtube.youtubeHdrKind(f.codecs), hardware = handled).label
-                    else listOfNotNull(if (f.height > 0) "${f.height}p" else null, f.codecs ?: f.sampleMimeType?.substringAfter('/'), if (f.frameRate > 0) "${f.frameRate.toInt()}fps" else null).joinToString(" · ").ifBlank { context.getString(R.string.vlc_video_track_fallback, ti + 1) }
+                    if (f.height > 0 && family != null) com.ambient.tv.youtube.YouTubeVideoOption("", com.ambient.tv.youtube.youtubeQualityHeight(f.width, f.height), f.frameRate.toInt(), family,
+                        com.ambient.tv.youtube.youtubeHdrKind(f.codecs), hardware = handled, frameRate = f.frameRate.toDouble()).label
+                    else listOfNotNull(if (f.height > 0) "${f.height}p" else null, f.codecs ?: f.sampleMimeType?.substringAfter('/'), com.ambient.tv.youtube.youtubeFpsLabel(f.frameRate.toDouble())).joinToString(" · ").ifBlank { context.getString(R.string.vlc_video_track_fallback, ti + 1) }
                 }
                 C.TRACK_TYPE_AUDIO -> listOfNotNull(f.language, f.label, f.codecs ?: f.sampleMimeType?.substringAfter('/'), if (f.channelCount > 0) "${f.channelCount}ch" else null).joinToString(" · ").let { youtubeTrackLabel(it, displayLocale) }.ifBlank { context.getString(R.string.vlc_audio_track_fallback, ti + 1) }
                 else -> listOfNotNull(f.language, f.label).joinToString(" · ").let { youtubeTrackLabel(it, displayLocale) }.ifBlank { context.getString(R.string.vlc_subtitle_track_fallback, ti + 1) }
@@ -2460,7 +2487,37 @@ private fun applyYouTubeDefaultAudioTrack(player: ExoPlayer, tracks: Tracks, pre
     (preferred ?: languages.firstOrNull { it.option.original })?.let { applyYtAudioLanguage(player, it) }
 }
 
-private fun currentTrackLabel(options: List<YtTrackChoice>, fallback: String): String = options.firstOrNull { it.group.isTrackSelected(it.index) }?.label ?: fallback
+private fun applyYouTubeMedia3QualityProfile(
+    player: ExoPlayer,
+    tracks: Tracks,
+    target: com.ambient.tv.youtube.YouTubeVideoPreset,
+) {
+    val candidates = buildList {
+        tracks.groups.forEachIndexed { gi, group ->
+            if (group.type != C.TRACK_TYPE_VIDEO) return@forEachIndexed
+            repeat(group.length) { ti ->
+                if (!group.isTrackSupported(ti)) return@repeat
+                val format = group.getTrackFormat(ti)
+                val codec = format.codecs ?: format.sampleMimeType ?: return@repeat
+                if (format.width <= 0 || format.height <= 0) return@repeat
+                add(com.ambient.tv.youtube.YouTubeMedia3TrackCandidate(gi, ti,
+                    com.ambient.tv.youtube.YouTubeAdaptiveFormat(
+                        mimeType = codec, url = null, height = format.height, width = format.width,
+                        fps = format.frameRate.toInt(), frameRate = format.frameRate.toDouble(),
+                        bitrate = format.bitrate.toLong(),
+                    )
+                ))
+            }
+        }
+    }
+    val choice = com.ambient.tv.youtube.youtubeMedia3QualitySelection(candidates, target) ?: return
+    val group = tracks.groups.getOrNull(choice.group) ?: return
+    val override = TrackSelectionOverride(group.mediaTrackGroup, choice.indices)
+    val parameters = player.trackSelectionParameters
+    if (parameters.overrides[override.mediaTrackGroup] == override) return
+    player.trackSelectionParameters = parameters.buildUpon().setOverrideForType(override).build()
+}
+
 private fun applyTrackChoice(player: ExoPlayer, options: List<YtTrackChoice>, key: String, type: Int) {
     val builder = player.trackSelectionParameters.buildUpon().setTrackTypeDisabled(type, false)
     if (key == "auto") {

@@ -29,6 +29,41 @@ class YouTubeStreamChoiceTest {
     /** The same TV with HDR10 on and a VP9 Profile 2 HDR decoder. */
     private val hdrTv: YouTubeDecodeCheck = { family, w, h, fps, hdr -> (hdr == null || hdr == "hdr10") && (family == "vp9" && h <= 2160 || uhdTv(family, w, h, fps, null)) }
 
+    @Test fun `fractional and regional cadences are distinct and caps are precise`() {
+        val variants = listOf(23.976, 24.0, 25.0, 29.97, 30.0, 50.0, 59.94, 60.0).map {
+            v(1080, kotlin.math.round(it).toInt(), "avc1.640028", "https://g/$it").copy(frameRate = it)
+        }
+        assertEquals(8, youtubeVideoOptions(variants, fullHdBox).size)
+        assertEquals("https://g/23.976", youtubePickVideo(variants, "auto", YouTubeVideoPreset(1080, 24, "avc", 23.976), fullHdBox)?.url)
+        assertEquals("https://g/25.0", youtubePickVideo(variants, "auto", YouTubeVideoPreset(1080, 25, "avc"), fullHdBox)?.url)
+        assertEquals("https://g/50.0", youtubePickVideo(variants, "auto", YouTubeVideoPreset(1080, 50, "avc"), fullHdBox)?.url)
+        assertEquals("https://g/59.94", youtubePickVideo(variants, "auto", YouTubeVideoPreset(1080, 60, "avc", 59.94), fullHdBox)?.url)
+    }
+
+    @Test fun `quality profile round trips and frame rate priority can trade resolution`() {
+        val profile = YouTubeVideoPreset(2160, 60, "vp9", 59.94, true, "sdr")
+        assertEquals(profile, youtubeVideoPreset(profile.preferenceKey()))
+        assertEquals(YouTubeVideoPreset(1080, 30, "avc"), youtubeVideoPreset("1080:30:avc"))
+        assertNull(youtubeVideoPreset("1080:NaN:avc"))
+        val choices = listOf(v(2160, 25, "vp09.00.51.08", "https://g/4k"), v(1080, 50, "vp09.00.41.08", "https://g/fhd"))
+        assertEquals("https://g/4k", youtubePickVideo(choices, "auto", profile.copy(preferFps = false), uhdTv)?.url)
+        assertEquals("https://g/fhd", youtubePickVideo(choices, "auto", profile, uhdTv)?.url)
+    }
+
+    @Test fun `Media3 selection preserves allowed adaptive representations and exact fractional cap`() {
+        val tracks = listOf(
+            YouTubeMedia3TrackCandidate(0, 0, v(1080, 30, "avc1.640028", "a").copy(frameRate = 29.97)),
+            YouTubeMedia3TrackCandidate(0, 1, v(720, 30, "avc1.640028", "b").copy(frameRate = 29.97)),
+            YouTubeMedia3TrackCandidate(0, 2, v(1080, 30, "avc1.640028", "c")),
+            YouTubeMedia3TrackCandidate(1, 0, v(2160, 25, "vp09.00.51.08", "d")),
+        )
+        assertEquals(YouTubeMedia3QualitySelection(0, listOf(0, 1)),
+            youtubeMedia3QualitySelection(tracks, YouTubeVideoPreset(2160, 30, "avc", 29.97, true)))
+        assertEquals(YouTubeMedia3QualitySelection(1, listOf(0)),
+            youtubeMedia3QualitySelection(tracks, YouTubeVideoPreset(2160, 30, "avc", 29.97)))
+        assertNull(youtubeMedia3QualitySelection(tracks, YouTubeVideoPreset(480, 24, "avc")))
+    }
+
     @Test fun `automatic follows the display`() {
         assertEquals(1080, youtubeAutoMaxHeight(1080))
         assertEquals(2160, youtubeAutoMaxHeight(2160))
@@ -89,8 +124,8 @@ class YouTubeStreamChoiceTest {
     @Test fun `the panel lists every stream and a choice is honoured`() {
         val options = youtubeVideoOptions(formats, uhdTv)
         // Streams without a hardware decoder stay selectable (software decoding in VLC/MPV).
-        assertEquals(listOf("2160p60 · VP9", "1440p60 · VP9", "1080p60 · VP9", "1080p60 · H.264", "1080p · H.264", "720p · AV1 · SW"), options.map { it.label })
-        val chosen = options.first { it.label == "1080p · H.264" }
+        assertEquals(listOf("2160p · 60 FPS · VP9", "1440p · 60 FPS · VP9", "1080p · 60 FPS · VP9", "1080p · 60 FPS · H.264", "1080p · 30 FPS · H.264", "720p · 30 FPS · AV1 · SW"), options.map { it.label })
+        val chosen = options.first { it.label == "1080p · 30 FPS · H.264" }
         assertEquals("https://g/1080p30avc", youtubePickVideo(formats, chosen.key, vp9_4k, uhdTv)?.url)
         assertEquals("https://g/720av1", youtubePickVideo(formats, options.last().key, vp9_4k, uhdTv)?.url)
         // A key from another video falls back to automatic.
@@ -103,7 +138,7 @@ class YouTubeStreamChoiceTest {
             YouTubeAdaptiveFormat("video/webm; codecs=\"vp09.00.40.08\"", "https://g/w1080", width = 1920, height = 800, fps = 24),
         )
         assertEquals("https://g/w1080", youtubePickVideo(wide, YOUTUBE_STREAM_AUTO, vp9_1080, uhdTv)?.url)
-        assertEquals(listOf("1440p24 · VP9", "1080p24 · VP9"), youtubeVideoOptions(wide, uhdTv).map { it.label })
+        assertEquals(listOf("1440p · 24 FPS · VP9", "1080p · 24 FPS · VP9"), youtubeVideoOptions(wide, uhdTv).map { it.label })
     }
 
     @Test fun `automatic keeps original even when German dub is listed first`() {
@@ -157,7 +192,7 @@ class YouTubeStreamChoiceTest {
         assertEquals(false, youtubeVideoOptions(formats, uhdTv).any { it.hdr != null })
         // HDR TV: offered with its label and preferred over SDR at the same size and frame rate.
         val options = youtubeVideoOptions(formats, hdrTv)
-        assertEquals("2160p60 · VP9 · HDR10", options.first().label)
+        assertEquals("2160p · 60 FPS · VP9 · HDR10", options.first().label)
         assertEquals("https://g/2160p60hdr", youtubePickVideo(formats, YOUTUBE_STREAM_AUTO, vp9_4k, hdrTv)?.url)
         // The SDR variant of the same quality stays selectable.
         assertEquals("https://g/2160p60vp9", youtubePickVideo(formats, options[1].key, vp9_4k, hdrTv)?.url)
@@ -172,6 +207,6 @@ class YouTubeStreamChoiceTest {
         )
         val portraitOk: YouTubeDecodeCheck = { family, _, _, _, hdr -> family == "avc" && hdr == null }
         assertEquals("https://g/s1080", youtubePickVideo(shorts, YOUTUBE_STREAM_AUTO, YouTubeVideoPreset(1080, 30, "avc"), portraitOk)?.url)
-        assertEquals(listOf("1080p · H.264", "720p · H.264"), youtubeVideoOptions(shorts, portraitOk).map { it.label })
+        assertEquals(listOf("1080p · 30 FPS · H.264", "720p · 30 FPS · H.264"), youtubeVideoOptions(shorts, portraitOk).map { it.label })
     }
 }

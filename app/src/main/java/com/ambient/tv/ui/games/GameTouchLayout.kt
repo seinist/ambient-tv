@@ -16,9 +16,13 @@ internal data class GameTouchLayout(
     val faceShape: GameTouchFaceShape = GameTouchFaceShape.DIAMOND,
 )
 
-internal fun Rect.gameTouchScaled(scale: Float) = Rect(left * scale, top * scale, right * scale, bottom * scale)
+// Normalize shared edges after scaling: independently computed thirds must not overlap by a floating-point ULP.
+internal fun Rect.gameTouchScaled(scale: Float): Rect {
+    fun edge(value: Float) = kotlin.math.round(value * scale * 100f) / 100f
+    return Rect(edge(left), edge(top), edge(right), edge(bottom))
+}
 
-internal fun GameTouchLayout.scaledBy(scale: Float) = if (scale == 1f) this else copy(
+internal fun GameTouchLayout.scaledBy(scale: Float) = copy(
     dpad = dpad?.gameTouchScaled(scale), leftStick = leftStick?.gameTouchScaled(scale),
     rightStick = rightStick?.gameTouchScaled(scale),
     buttons = buttons.mapValues { (_, bounds) -> bounds.gameTouchScaled(scale) },
@@ -139,17 +143,26 @@ internal fun gameTouchLayout(mode: GameTouchMode, width: Float, height: Float, p
 ): GameTouchLayout {
     val safeStyle = style.normalized()
     if (width <= 0f || height <= 0f) return GameTouchLayout(null, null, null, emptyMap(), emptyList())
-    val minimumHeight = when {
+    fun minimumHeight(baseWidth: Float): Float = when {
         !portrait -> 212f
         mode == GameTouchMode.DUAL && presentation.dualDpad -> 380f
-        else -> portraitDeckPlan(mode, 320f, presentation).let { plan ->
+        else -> portraitDeckPlan(mode, baseWidth, presentation).let { plan ->
             144f + plan.chrome + if (plan.secondary) PORTRAIT_SECONDARY_MIN else 0f
         }
     }
-    // Preserve 48 dp targets whenever the safe area can hold them. In constrained split-screen
-    // windows shrink the whole layout uniformly instead of clipping it or entering the viewport.
-    val capacity = minOf(width / if (portrait) 320f else 568f, height / minimumHeight)
-    val scale = minOf(safeStyle.scalePercent / 100f, capacity)
+    // Row placement changes with the actual logical width. Using the narrowest 320dp
+    // plan for a wider phone unnecessarily shrinks controls even when its own deck fits.
+    val capacity = minOf(safeStyle.scalePercent / 100f, width / if (portrait) 320f else 568f)
+    var scale = capacity
+    if (height < scale * minimumHeight(width / scale)) {
+        var low = 0f
+        var high = capacity
+        repeat(24) {
+            val mid = (low + high) / 2f
+            if (mid * minimumHeight(width / mid) <= height) low = mid else high = mid
+        }
+        scale = low
+    }
     val base = baseGameTouchLayout(mode, width / scale, height / scale, portrait,
         if (portrait) safeStyle.portraitPosition else safeStyle.landscapePosition, presentation)
     return base.scaledBy(scale)
@@ -291,7 +304,7 @@ private fun baseGameTouchLayout(mode: GameTouchMode, width: Float, height: Float
             UtilityRow.SHOULDERS -> placeUtility(shoulderFrom, shoulderTo, shoulderY)
             UtilityRow.SECONDARY -> secondaryUtilitySpan(mode, width, secondarySize, plan.l3, plan.r3, margin)
                 .let { (from, to) -> placeUtility(from, to, stickRowY) }
-            UtilityRow.BOTTOM -> placeUtility(margin, width - margin, bottomY)
+            UtilityRow.BOTTOM -> placeUtility(if (plan.l3 && !hasSecondary && !plan.l3InShoulderRow) margin + key + UTILITY_GAP else margin, width - margin, bottomY)
         }
         return finish(
             dpad = primary.takeIf { mode == GameTouchMode.DPAD || mode == GameTouchMode.HYBRID },

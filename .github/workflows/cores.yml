@@ -105,7 +105,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@v5
-      - name: Normalize existing core release titles
+      - name: Normalize existing core and shader release titles
         env:
           GH_TOKEN: ${{ github.token }}
         run: bash build.sh cores-rename-releases --apply
@@ -732,10 +732,8 @@ jobs:
           release_args=(--latest=false)
           if [ "$EXPERIMENT" = true ]; then
             release_args+=(--prerelease)
-            title="Ambient TV cores – $PROFILE"
-          else
-            title="Ambient TV cores"
           fi
+          title="$(bash scripts/release_titles.sh "$tag")"
           # Publish only after every asset has been uploaded to an invisible draft.
           gh release create "$tag" release/* --draft --title "$title" "${release_args[@]}" --target "$GITHUB_SHA" \
             --notes "Libretro cores at ${GITHUB_SHA::7} (16 KB pages). Profile $PROFILE; ${#expected[@]} rebuilt, $((count - ${#expected[@]})) verified/reused."
