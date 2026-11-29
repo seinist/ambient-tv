@@ -409,6 +409,15 @@ class GamePlayerViewModel @Inject constructor(
     suspend fun readState(game: PreparedGame, entry: GameStateEntry): ByteArray? =
         withContext(Dispatchers.IO) { states.read(game, entry) }
 
+    suspend fun archiveRejectedAuto(session: GameSession, bytes: ByteArray): Boolean = withContext(Dispatchers.IO) {
+        states.archiveAutomatic(session.game, bytes).also { archived ->
+            if (archived) {
+                refreshStates(session.game)
+                upload(session.game, session.core.id)
+            }
+        }
+    }
+
     fun screenshot(game: PreparedGame, entry: GameStateEntry): File? = states.screenshot(game, entry)
 
     fun latestManualState(game: PreparedGame): GameStateEntry? =
