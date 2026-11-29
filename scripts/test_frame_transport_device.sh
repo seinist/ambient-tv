@@ -38,14 +38,14 @@ run_case() {
 # Fixtures: 2160p progressive motion clip, audio, at least 30 seconds; exact
 # transfer/metadata verified independently. Strict resident tests intentionally
 # fail on unsupported devices rather than reporting fallback as success.
-run_case sdr-rgb "$fixtures/sdr24.mp4" sdr mediacodec resident mediacodec bilinear medium
+run_case sdr-rgb "$fixtures/sdr24.mp4" SDR mediacodec resident mediacodec bilinear medium
 run_case sdr-copy "$fixtures/sdr24.mp4" sdr mediacodec copy mediacodec-copy bilinear medium
-run_case hdr10-rgb "$fixtures/hdr10.mp4" hdr10 mediacodec resident mediacodec bilinear off
-run_case hlg-rgb "$fixtures/hlg.mp4" hlg mediacodec resident mediacodec bilinear off
+run_case hdr10-rgb "$fixtures/hdr10.mp4" HDR10 mediacodec resident mediacodec bilinear off
+run_case hlg-rgb "$fixtures/hlg.mp4" HLG mediacodec resident mediacodec bilinear off
 # Native Vulkan Video, not opaque MediaCodec RGB, retains YUV and metadata.
 # Run on a device with support for the exact compressed profile.
 if [[ "${TEST_NATIVE_VULKAN:-0}" == 1 ]]; then
-    run_case hdr10plus-native "$fixtures/hdr10plus.mp4" hdr10plus vulkan resident vulkan bilinear off
-    run_case dovi-native "$fixtures/dovi.mp4" dovi vulkan resident vulkan bilinear off
+    run_case hdr10plus-native "$fixtures/hdr10plus.mp4" HDR10_PLUS vulkan resident vulkan bilinear off
+    run_case dovi-native "$fixtures/dovi.mp4" DOLBY_VISION vulkan resident vulkan bilinear off
 fi
 echo "Playback matrix passed. Physical HDR/display colour and power require separate measurement."
