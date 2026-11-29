@@ -117,7 +117,7 @@ data class MpvAccelerationPlan(
     fun hwdecForProcessing(copyBack: Boolean, deinterlace: Boolean, cpuFrames: Boolean = copyBack): String = when {
         decoder == "software" -> "no"
         forceCopyBack -> hwdec
-        (svpResident || residentInterop) && (cpuFrames || deinterlace) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
+        ((svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && copyBack) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
@@ -135,16 +135,16 @@ internal fun MpvAccelerationPlan.withSvpResident(
     mpvImageShaderKeys(options, sdr = !hdr).none { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true })
 
 /** The existing MediaCodec Vulkan bridge imports RGB, not independent YUV planes.
- * Keep the experimental general route explicit, SDR-only and limited by native stream validation.
+ * Keep the experimental general route explicit, limited to RGB-compatible processing and native stream validation.
  * Auto retains the established decoder policy and the independent SVP preference. */
 internal fun MpvAccelerationPlan.withFrameTransport(
-    options: MpvImageOptions, supported: Boolean, hdr: Boolean,
+    options: MpvImageOptions, supported: Boolean, hdr: Boolean, staticHdrAllowed: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
     if (o.frameTransport == "copy") return copy(
         zeroCopy = false, svpResident = false, residentInterop = false, forceCopyBack = gpu)
     return copy(residentInterop = o.frameTransport == "resident" && supported &&
-        vulkan && decoder == "mediacodec" && !hdr && o.svpMode == "off" &&
+        vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed) && o.svpMode == "off" &&
         o.chromaScaler in setOf("bilinear", "lanczos") &&
         !mpvStartupRequiresCopyBack(o))
 }
@@ -153,7 +153,7 @@ internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
 /** hwdec-current of a zero-copy plan that ended on copy-back: the AImageReader interop failed. */
 internal fun mpvZeroCopyInteropFailed(plan: MpvAccelerationPlan, hwdecCurrent: String?): Boolean =
-    plan.zeroCopy && plan.output == "gpu" && hwdecCurrent?.trim() == "mediacodec-copy"
+    (plan.zeroCopy && plan.output == "gpu" || plan.residentInterop && plan.vulkan) && hwdecCurrent?.trim() == "mediacodec-copy"
 
 /** Effective decoder path for stats: zero-copy, copy-back, Vulkan or software. */
 internal fun mpvDecoderPathLabel(hwdecCurrent: String?): String = when (hwdecCurrent?.trim()) {
