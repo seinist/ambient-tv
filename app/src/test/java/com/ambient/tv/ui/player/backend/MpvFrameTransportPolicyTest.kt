@@ -1,0 +1,68 @@
+package com.ambient.tv.ui.player.backend
+
+import com.ambient.tv.data.local.MpvImageOptions
+import com.ambient.tv.data.local.SvpOptions
+import kotlinx.serialization.json.Json
+import org.junit.Assert.*
+import org.junit.Test
+
+class MpvFrameTransportPolicyTest {
+    private val mc = MpvAccelerationPlan("vulkan", "mediacodec")
+    private val resident = MpvImageOptions(frameTransport = "resident")
+
+    @Test fun oldProfilesKeepAutomaticTransportAndSvpChoice() {
+        val old = Json.decodeFromString(MpvImageOptions.serializer(), """{"svp":{"hardwareResident":true}}""")
+        assertEquals("auto", old.frameTransport)
+        assertTrue(old.svp.hardwareResident)
+        assertEquals("auto", resident.copy(frameTransport = "invalid").normalized().frameTransport)
+        val restored = Json.decodeFromString(MpvImageOptions.serializer(),
+            Json.encodeToString(MpvImageOptions.serializer(), resident))
+        assertEquals(resident, restored)
+    }
+
+    @Test fun generalInteropDoesNotRequireSvp() {
+        val plan = mc.withFrameTransport(resident, supported = true, hdr = false)
+        assertTrue(plan.residentInterop)
+        assertFalse(plan.svpResident)
+        assertEquals(MPV_ZERO_COPY_HWDEC, plan.hwdec)
+        assertFalse(mc.withFrameTransport(MpvImageOptions(), true, false).residentInterop)
+        assertFalse(mc.withFrameTransport(resident, false, false).residentInterop)
+        assertFalse(mc.copy(decoder = "software").withFrameTransport(resident, true, false).residentInterop)
+    }
+
+    @Test fun rgbEffectsKeepResidentButYuvAndCpuFiltersDoNot() {
+        for (o in listOf(resident.copy(scaler = "anime4k"), resident.copy(deblock = "medium"),
+            resident.copy(sharpening = "adaptive"))) {
+            assertTrue(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
+        }
+        for (o in listOf(resident.copy(scaler = "nnedi3_nns32"), resident.copy(scaler = "fsr"),
+            resident.copy(chromaScaler = "krig"), resident.copy(denoise = "medium"),
+            resident.copy(svpMode = "balanced"))) {
+            assertFalse(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
+        }
+        val plan = mc.withFrameTransport(resident, true, false)
+        assertEquals("mediacodec-copy", plan.hwdecForProcessing(true, false, cpuFrames = false))
+        assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), false, false))
+        assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("deblock_medium"), false, false))
+        assertTrue(mpvZeroCopyInteropFailed(plan, "mediacodec-copy"))
+    }
+
+    @Test fun staticHdrIsExplicitlyAllowedButDynamicHdrStaysOnEstablishedRoute() {
+        assertFalse(mc.withFrameTransport(resident, true, true).residentInterop)
+        assertTrue(mc.withFrameTransport(resident, true, true, staticHdrAllowed = true).residentInterop)
+    }
+
+    @Test fun forcedCopyBackOverridesSvpAndNativeVulkanButNotSoftware() {
+        val copy = resident.copy(frameTransport = "copy", svpMode = "balanced",
+            svp = SvpOptions(hardwareResident = true))
+        val planned = mc.withSvpResident(copy, true, false).withFrameTransport(copy, true, false)
+        assertFalse(planned.svpResident)
+        assertFalse(planned.residentInterop)
+        assertEquals("mediacodec-copy", planned.hwdec)
+        assertEquals("vulkan-copy,mediacodec-copy",
+            mc.copy(decoder = "vulkan").withFrameTransport(copy, true, false).hwdec)
+        assertEquals("no", mc.copy(decoder = "software").withFrameTransport(copy, true, false).hwdec)
+        assertEquals("vulkan,mediacodec-copy",
+            mc.copy(decoder = "vulkan").withFrameTransport(resident, true, false).hwdecForProcessing(true, false, cpuFrames = false))
+    }
+}
