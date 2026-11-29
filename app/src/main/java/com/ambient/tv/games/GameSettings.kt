@@ -400,7 +400,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         if (core != null && system.core(core.id) == null) return this
         if (source != null && source !in GameCoreSource.regular) return this
         return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, source)
-            .set("gamecoreexact.$gameKey", "1".takeIf { source != null && source != GameCoreSource.AUTO })
+            .set("gamecoreexact.$gameKey", "1".takeIf { core != null && source != null && source != GameCoreSource.AUTO })
             .set("gamecoreauto.$gameKey", "1".takeIf { core == null && source == GameCoreSource.AUTO })
     }
 
@@ -431,7 +431,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         set("core_source", source.key.takeIf { source != GameCoreSource.AUTO && source in GameCoreSource.regular })
 
     private fun ownCoreSource(key: String): GameCoreSource? =
-        values[key]?.let(GameCoreSource::fromKey)?.takeIf { it in GameCoreSource.regular }
+        GameCoreSource.regular.firstOrNull { it.key == values[key] }
 
     fun ownSystemCoreSource(system: GameSystem): GameCoreSource? = ownCoreSource("syscoresource.${system.id}")
     fun systemCoreSource(system: GameSystem): GameCoreSource = ownSystemCoreSource(system) ?: coreSource
