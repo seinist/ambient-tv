@@ -204,7 +204,7 @@ fun youtubeAutoMaxHeight(displayShortSide: Int): Int =
 internal fun youtubeVideoFamily(mime: String?): String? {
     val value = mime?.lowercase() ?: return null
     return when {
-        "avc1" in value -> "avc"
+        "avc1" in value || value == "video/avc" -> "avc"
         "vp09" in value || "vp9" in value -> "vp9"
         "av01" in value -> "av1"
         else -> null
@@ -327,7 +327,18 @@ fun youtubePickVideo(
     }
     val playable = youtubePlayableVideos(formats, decode)
     val within = playable.filter { it.within(target) && it.fits(limit) }
-    if (within.isEmpty()) return playable.minWithOrNull(compareBy<YouTubeAdaptiveFormat> { it.qualityHeight() }.thenByDescending { codecWeight(youtubeVideoFamily(it.mimeType)) })
+    if (within.isEmpty()) {
+        // Keep the display constraint whenever possible; only exceed the requested
+        // profile when there is no compatible representation.
+        val displayCompatible = playable.filter { it.fits(limit) }.ifEmpty { playable }
+        val rateCompatible = displayCompatible.filter { !fpsLess(target.frameRate, effectiveFps(it.frameRate)) }
+        return rateCompatible.ifEmpty { displayCompatible }.minWithOrNull(
+            compareBy<YouTubeAdaptiveFormat> { it.qualityHeight() }
+                .thenBy { kotlin.math.abs(effectiveFps(it.frameRate) - target.frameRate) }
+                .thenByDescending { codecWeight(youtubeVideoFamily(it.mimeType)) }
+                .thenByDescending { it.bitrate }
+        )
+    }
     // Prefer the codec only among comparable quality steps; otherwise an available VP9 360p
     // would win against a smooth H.264 1080p stream and VLC/MPV cannot upgrade afterwards.
     val candidates = youtubePreferredCandidates(within, target)

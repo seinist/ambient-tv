@@ -2524,4 +2524,6 @@
     <string name="youtube_quality_prefer_sdr">SDR bevorzugen</string>
     <string name="youtube_quality_priority_resolution">Höhere Auflösung</string>
     <string name="youtube_quality_priority_fps">Höhere Bildrate</string>
+    <string name="youtube_current_playback">Aktuelle Wiedergabe</string>
+    <string name="youtube_quality_reset">Zurücksetzen</string>
 </resources>

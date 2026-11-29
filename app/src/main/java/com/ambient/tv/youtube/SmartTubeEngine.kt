@@ -878,13 +878,14 @@ class SmartTubeEngine @Inject constructor(
     private fun adaptiveFormats(info: Any): List<YouTubeAdaptiveFormat> =
         (info.call("getAdaptiveFormats") as? Iterable<*>)?.mapNotNull { format ->
             format ?: return@mapNotNull null
+            val frameRate = format.callString("getFps")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: 0.0
             YouTubeAdaptiveFormat(
                 mimeType = format.callString("getMimeType"),
                 url = format.callString("getUrl"),
                 height = format.callInt("getHeight") ?: 0,
                 width = format.callInt("getWidth") ?: 0,
-                fps = format.callString("getFps")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 }?.let { kotlin.math.round(it).toInt() } ?: 0,
-                frameRate = format.callString("getFps")?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: 0.0,
+                fps = kotlin.math.round(frameRate).toInt(),
+                frameRate = frameRate,
                 audioTrackId = format.callString("getAudioTrackId"),
                 language = format.callString("getLanguage"),
                 bitrate = format.callString("getBitrate")?.toLongOrNull() ?: 0L,

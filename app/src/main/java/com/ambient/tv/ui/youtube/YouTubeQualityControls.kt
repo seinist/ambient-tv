@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.youtube
 
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -8,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
 import com.ambient.tv.ui.common.PlayerDropUpSelector
+import com.ambient.tv.ui.common.PlayerPanelEntry
 import com.ambient.tv.ui.common.RightPanelSectionTitle
 import com.ambient.tv.youtube.*
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -59,15 +62,22 @@ internal fun YouTubeDesiredQualityControls(preferences: AppPreferences) {
     }.collectAsState(initial = preferences.youtubeVideoPreset)
     val profile = youtubeDesiredQuality(key)
     RightPanelSectionTitle(stringResource(R.string.youtube_quality_future_videos))
-    youtubeQualityFields(profile).forEach { field ->
+    youtubeQualityFields(profile).forEachIndexed { index, field ->
         PlayerDropUpSelector(
             label = field.label,
             value = field.options.firstOrNull { it.first == field.selected }?.second ?: stringResource(R.string.player_automatic),
             options = field.options,
             selectedKey = field.selected,
+            selectorKey = "youtube-quality-profile:$index",
             onSelected = { selected ->
                 preferences.youtubeVideoPreset = field.update(youtubeDesiredQuality(preferences.youtubeVideoPreset), selected).preferenceKey()
             },
         )
     }
+    PlayerPanelEntry(
+        icon = Icons.Filled.Refresh,
+        title = stringResource(R.string.youtube_quality_reset),
+        value = stringResource(R.string.player_automatic),
+        onClick = { preferences.youtubeVideoPreset = YOUTUBE_PRESET_AUTO },
+    )
 }

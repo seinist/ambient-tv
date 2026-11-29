@@ -376,7 +376,13 @@ fun UnifiedBackendPlayerPanel(
             onBack = back,
         ) {
             if (youtubeQualityProfile) {
-                if (qualityOptions.isNotEmpty() && onQualitySelected != null) {
+                val videoLabel = stringResource(R.string.player_video)
+                val current = infoLines.firstOrNull { it.first == videoLabel }?.second
+                if (!current.isNullOrBlank()) {
+                    RightPanelSectionTitle(stringResource(R.string.youtube_current_playback))
+                    Text(current, style = MaterialTheme.typography.bodyMedium)
+                }
+                if (qualityOptions.size > 1 && onQualitySelected != null) {
                     PlayerDropUpSelector(
                         icon = Icons.Filled.HighQuality,
                         label = stringResource(R.string.youtube_current_quality),

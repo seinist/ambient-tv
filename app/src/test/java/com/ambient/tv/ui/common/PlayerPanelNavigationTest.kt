@@ -137,6 +137,19 @@ class PlayerPanelNavigationTest {
         assertFalse(UnifiedPlayerPanel.LIVE_TV.isVisualizer)
     }
 
+    @Test fun youtubeQualityPagesRestoreTheirOpeningRows() {
+        val nav = PlayerPanelNavigation()
+        nav.open(UnifiedPlayerPanel.SETTINGS)
+        nav.fromOrigin("entry:quality", false) { nav.open(UnifiedPlayerPanel.YOUTUBE_QUALITY) }
+        nav.fromOrigin("entry:preferred", false) { nav.open(UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY) }
+        nav.back()
+        assertEquals(UnifiedPlayerPanel.YOUTUBE_QUALITY, nav.panel)
+        assertEquals("entry:preferred", nav.restoreKey)
+        nav.back()
+        assertEquals(UnifiedPlayerPanel.SETTINGS, nav.panel)
+        assertEquals("entry:quality", nav.restoreKey)
+    }
+
     @Test fun directPanelClosesWithoutInventingASettingsParent() {
         val nav = PlayerPanelNavigation()
         nav.fromOrigin("bar:video", true) { nav.open(UnifiedPlayerPanel.VIDEO) }
