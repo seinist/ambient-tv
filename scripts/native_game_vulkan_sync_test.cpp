@@ -1740,8 +1740,12 @@ void borrowedCoreSourceContracts() {
     backend.pendingImage.descriptionPending = true;
     assert(backend.describePendingCoreImage(proof));
     assert(!backend.describePendingCoreImage(proof)); // one attestation per set_image
+    const auto coreReady = object<VkSemaphore>(702);
+    backend.pendingImage.waitSemaphores = {coreReady};
     assert(backend.presentFrame(256,224,4.0F/3.0F,true));
     assert(driver.slangInput == proof.image && driver.slangBorrowed == proof.view);
+    assert(driver.submittedWaits.size() == 2 && driver.submittedWaits[0] == coreReady);
+    assert(driver.submittedStages == std::vector<VkPipelineStageFlags>(2, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT));
     // Proof is single-use even when set_image is not repeated.
     assert(backend.presentFrame(256,224,4.0F/3.0F,true));
     assert(driver.slangInput == backend.frameSlot.bridgeImage.image && !driver.slangBorrowed);
@@ -1939,6 +1943,10 @@ void reusableSubmitStorage() {
             if (direct) expectedWaits.push_back(backend.nativeSdrAcquireSlots.get(0));
             if (coreSignal) expectedSignals.push_back(signal);
             if (direct) expectedSignals.push_back(backend.nativeSdrComplete[0]);
+            // Reused storage may contain the preceding frame's shader/foreign
+            // or imported GLES wait stages at any index. Every role must be
+            // reassigned, even if the new semaphore count is unchanged.
+            backend.submitWaitStages.assign(expectedWaits.size(), VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
             assert(backend.presentFrame(256, 224, 4.0F/3.0F, true));
             assert(driver.submittedCommands == expectedCommands);
             assert(driver.submittedWaits == expectedWaits);
