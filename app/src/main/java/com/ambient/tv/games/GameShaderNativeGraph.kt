@@ -46,7 +46,7 @@ internal object GameShaderGraphPolicy {
     val transfers = setOf("sdr", "pq", "hlg", "scrgb")
     private val hash = Regex("[0-9a-f]{64}")
     private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]{0,79}")
-    private val reserved = Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer|mipmap_input)[0-9]+")
+    private val reserved = Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer|mipmap_input|frame_count_mod)[0-9]+")
     private fun safeSymbol(s: String) = identifier.matches(s) && !reserved.matches(s) &&
         s.lowercase() !in setOf("shaders", "textures", "parameters", "feedback_pass")
     private val wraps = setOf("clamp_to_edge", "clamp_to_border", "repeat", "mirrored_repeat")
@@ -77,18 +77,19 @@ internal object GameShaderGraphPolicy {
         if (graph.passes.any {
             !hash.matches(it.sha256) || !axis(it.typeX, it.scaleX) || !axis(it.typeY, it.scaleY) ||
                 it.wrap !in wraps || (it.floatFramebuffer && it.srgbFramebuffer) ||
-                (it.alias.isNotEmpty() && (!safeSymbol(it.alias) || !names.add(it.alias)))
+                (it.alias.isNotEmpty() && (!safeSymbol(it.alias) || !names.add(it.alias.lowercase())))
         }) return false
         if (graph.textures.any {
             !hash.matches(it.sha256) || !safeSymbol(it.alias) ||
-                !names.add(it.alias) || it.wrap !in wraps
+                !names.add(it.alias.lowercase()) || it.wrap !in wraps
         }) return false
         // Parameter names cannot collide with generated directives or texture options.
+        if (graph.parameters.keys.map { it.lowercase() }.toSet().size != graph.parameters.size) return false
         return graph.parameters.all { (key, value) ->
             safeSymbol(key) && value.isFinite() && kotlin.math.abs(value) <= 10000 &&
-                key !in names && key !in setOf("shaders", "textures", "parameters") &&
+                key.lowercase() !in names && key !in setOf("shaders", "textures", "parameters") &&
                 !Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer)[0-9]+").matches(key) &&
-                names.none { key.startsWith(it + "_") }
+                names.none { key.lowercase().startsWith(it + "_") }
         }
     }
 
@@ -99,7 +100,7 @@ internal object GameShaderGraphPolicy {
             s.split("#pragma stage fragment").size != 2 ||
             s.indexOf("#pragma stage vertex") >= s.indexOf("#pragma stage fragment") ||
             Regex("(?m)^\\s*#\\s*(include|reference)\\b").containsMatchIn(s) ||
-            Regex("\\b(?:OriginalHistory|PassFeedback)\\d*\\b").containsMatchIn(s)) return false
+            Regex("\\b(?:OriginalHistory|PassFeedback)[A-Za-z0-9_]*\\b").containsMatchIn(s)) return false
         // Format pragmas are explicitly bounded; integer/metric surfaces retain their format.
         return Regex("(?m)^\\s*#\\s*pragma\\s+format\\s+(\\S+)").findAll(s)
             .all { it.groupValues[1] in formats }

@@ -90,7 +90,7 @@ bool VulkanSlangPipeline::loadLibrary() {
 bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
                                  VkQueue graphicsQueue, PFN_vkGetInstanceProcAddr getInstanceProcAddr,
                                  const SlangFrameGeometry* geometry, uint32_t transfer) {
-    if (!supportsTransfer(transfer)) return false;
+    if (!supportsTransfer(transfer) || (graphBudget.requested() && !geometry)) return false;
     if (chain != nullptr) return activeTransfer == transfer && (!geometry ||
         (SlangGeometryPolicy::allows(geometryBudget, *geometry, maxImageDimension) &&
          graphBudget.allows(*geometry, maxImageDimension)));
@@ -150,7 +150,7 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     // Keep one temporal chain across both bridge slots. The backend's history
     // ownership ledger waits the last shader submission before recording again.
     options.frames_in_flight = 1;
-    options.force_no_mipmaps = false;
+    options.force_no_mipmaps = graphBudget.requested(); // signed graphs have no mipmap budget
     options.use_dynamic_rendering = false;  // Vulkan 1.0 renderpass-compatible devices
     options.disable_cache = true;           // no writable executable shader cache
 

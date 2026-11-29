@@ -18,11 +18,67 @@ class SlangGraphBudget {
         Type type = Type::Missing;
         double scale = 0;
     };
-    struct Pass { Axis x, y; };
+    struct Pass {
+        Axis x, y;
+        // Conservative fallback if the shader has no recognized canonical source.
+        unsigned texelBytes = 16;
+        bool sourceSeen = false, floatTarget = false, srgbTarget = false;
+    };
     std::array<Pass, 16> passes {};
     unsigned count = 0;
     bool valid = false;
     bool external = false;
+
+    // Mirrors the pinned librashader format table and PassMeta override rules.
+    // Unknown formats never get a lower estimate than RGBA32F.
+    static unsigned formatBytes(std::string_view format) {
+        if (format == "R8_UNORM" || format == "R8_UINT") return 1;
+        if (format == "R8G8_UNORM" || format == "R8G8_UINT" ||
+            format == "R16_UINT" || format == "R16_SFLOAT") return 2;
+        if (format == "R8G8B8A8_UNORM" || format == "R8G8B8A8_SRGB" ||
+            format == "R8G8B8A8_UINT" || format == "R16G16_UINT" ||
+            format == "R16G16_SFLOAT" || format == "R32_SFLOAT" ||
+            format == "R32_UINT" || format == "A2B10G10R10_UNORM_PACK32" ||
+            format == "A2R10G10B10_UNORM_PACK32") return 4;
+        if (format == "R16G16B16A16_SFLOAT" || format == "R16G16B16A16_UINT" ||
+            format == "R32G32_SFLOAT" || format == "R32G32_UINT") return 8;
+        return 16;
+    }
+    static unsigned shaderBytes(const std::string& path) {
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
+        if (!in || in.tellg() <= 0 || in.tellg() > 512 * 1024) return 16;
+        const auto size = static_cast<size_t>(in.tellg());
+        std::string source(size, '\0');
+        in.seekg(0);
+        if (!in.read(source.data(), static_cast<std::streamsize>(size))) return 16;
+        // librashader uses RGBA8 when no format pragma is present.
+        // Count all possible pragma spellings conservatively rather than
+        // allowing a conditional/commented directive to underbudget an image.
+        unsigned result = 4;
+        size_t pos = 0;
+        bool found = false;
+        while ((pos = source.find("#pragma", pos)) != std::string::npos) {
+            const auto end = source.find('\n', pos);
+            auto line = std::string_view(source).substr(pos, end == std::string::npos ? std::string::npos : end-pos);
+            pos += 7;
+            line.remove_prefix(7);
+            const auto first = line.find_first_not_of(" \t");
+            if (first == std::string_view::npos) continue;
+            line.remove_prefix(first);
+            if (line.substr(0, 6) != "format") continue;
+            line.remove_prefix(6);
+            const auto start = line.find_first_not_of(" \t");
+            if (start == std::string_view::npos || found) return 16;
+            line.remove_prefix(start);
+            line = line.substr(0, line.find_first_of(" \t\r"));
+            result = std::max(result, formatBytes(line));
+            found = true;
+        }
+        // Noncanonical preprocessor whitespace might change the runtime parser.
+        // A suspicious format directive is deliberately not optimized.
+        if (!found && source.find("pragma format") != std::string::npos) return 16;
+        return result;
+    }
 
     static bool number(std::string_view s, double& out) {
         if (s.empty() || s.size() > 20) return false;
@@ -66,8 +122,10 @@ public:
         const auto name = path.substr(slash == std::string::npos ? 0 : slash + 1);
         external = name.rfind("external-graph-", 0) == 0;
         if (!external) return;
-        std::ifstream in(path, std::ios::binary);
-        if (!in) return;
+        std::ifstream in(path, std::ios::binary | std::ios::ate);
+        if (!in || in.tellg() <= 0 || in.tellg() > 16 * 1024) return;
+        in.seekg(0);
+        const auto directory = slash == std::string::npos ? std::string() : path.substr(0, slash+1);
         std::string line;
         size_t bytes = 0;
         while (std::getline(in, line)) {
@@ -81,6 +139,38 @@ public:
                 double n = 0;
                 if (count || !number(value, n) || n < 1 || n > passes.size() || std::floor(n) != n) return;
                 count = unsigned(n);
+                continue;
+            }
+            const auto passIndex = [&](std::string_view prefix, unsigned& index) -> int {
+                if (key.substr(0, prefix.size()) != prefix) return 0;
+                double n = 0;
+                if (!number(key.substr(prefix.size()), n) || n >= count || std::floor(n) != n) return -1;
+                index = unsigned(n);
+                return 1;
+            };
+            unsigned index = 0;
+            const auto shader = passIndex("shader", index);
+            if (shader < 0) return;
+            if (shader > 0) {
+                auto& pass = passes[index];
+                const auto expected = "pass" + std::to_string(index) + ".slang";
+                if (pass.sourceSeen || value != expected) return;
+                pass.sourceSeen = true;
+                pass.texelBytes = shaderBytes(directory + expected);
+                continue;
+            }
+            const auto floating = passIndex("float_framebuffer", index);
+            if (floating < 0) return;
+            if (floating > 0) {
+                if (value != "true" && value != "false") return;
+                passes[index].floatTarget = value == "true";
+                continue;
+            }
+            const auto srgb = passIndex("srgb_framebuffer", index);
+            if (srgb < 0) return;
+            if (srgb > 0) {
+                if (value != "true" && value != "false") return;
+                passes[index].srgbTarget = value == "true";
                 continue;
             }
             const auto assign = [&](std::string_view prefix, bool x, bool type) -> int {
@@ -99,7 +189,8 @@ public:
         }
         if (!count) return;
         for (unsigned i = 0; i < count; ++i) {
-            if (!axisValid(passes[i].x) || !axisValid(passes[i].y)) return;
+            if (!axisValid(passes[i].x) || !axisValid(passes[i].y) ||
+                !passes[i].sourceSeen || (passes[i].floatTarget && passes[i].srgbTarget)) return;
         }
         valid = true;
     }
@@ -118,8 +209,14 @@ public:
                 // The last pass is drawn into the existing output target.
                 if (w != g.viewportWidth || h != g.viewportHeight) return false;
             } else {
-                // Worst-case RGBA32F plus a second allocation during resize.
-                const uint64_t bytes = w * h * 32;
+                // Count every intermediate twice (resize overlap), even when
+                // librashader can pool it. Include a conservative row/page
+                // allowance; no credit for aliasing or sparse feedback.
+                const auto& pass = passes[i];
+                const uint64_t texel = pass.srgbTarget ? 4 : pass.floatTarget ? 8 : pass.texelBytes;
+                const uint64_t row = ((w * texel + 255) / 256) * 256;
+                const uint64_t allocation = ((row * h + 65535) / 65536) * 65536;
+                const uint64_t bytes = allocation * 2;
                 if (bytes > budget - total) return false;
                 total += bytes;
             }

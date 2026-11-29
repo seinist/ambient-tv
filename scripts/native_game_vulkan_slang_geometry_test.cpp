@@ -53,8 +53,12 @@ int main() {
         assert(!Policy::allows(Budget::Scale3, smallDevice, 1024));
     }
     {
-        const auto file = std::filesystem::temp_directory_path() / "external-graph-sdr.slangp";
-        { std::ofstream out(file); out << "shaders = 2\n"
+        const auto dir = std::filesystem::temp_directory_path() / "ambient-slang-graph-budget";
+        std::filesystem::create_directories(dir);
+        const auto file = dir / "external-graph-sdr.slangp";
+        { std::ofstream out(dir / "pass0.slang"); out << "#version 450\n#pragma format R32G32B32A32_SFLOAT\n"; }
+        { std::ofstream out(dir / "pass1.slang"); out << "#version 450\n"; }
+        { std::ofstream out(file); out << "shaders = 2\nshader0 = pass0.slang\nshader1 = pass1.slang\n"
             "scale_type_x0 = source\nscale_type_y0 = source\nscale_x0 = 2.0\nscale_y0 = 2.0\n"
             "scale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n"; }
         libretrodroid::SlangGraphBudget graph;
@@ -63,10 +67,21 @@ int main() {
         assert(graph.requested() && graph.allows(g, 8192));
         g.sourceWidth = g.sourceHeight = 2048;
         assert(!graph.allows(g, 8192));
+        // A viewport-sized FP16 pass (FSR EASU) fits at 1080p and 4K.
+        // A pair of RGBA32F viewport buffers does not fit the same limit.
+        { std::ofstream out(file); out << "shaders = 2\nshader0 = pass0.slang\nshader1 = pass1.slang\n"
+            "scale_type_x0 = viewport\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n"
+            "scale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n"; }
+        g = {320,240,3840,2160,480,0,2880,2160};
+        graph.parse(file.string());
+        assert(!graph.allows(g,8192));
+        { std::ofstream out(dir / "pass0.slang"); out << "#version 450\n#pragma format R16G16B16A16_SFLOAT\n"; }
+        graph.parse(file.string());
+        assert(graph.allows(g,8192));
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));
-        std::filesystem::remove(file);
+        std::filesystem::remove_all(dir);
     }
     std::puts("PASS: 10000 Slang geometry/budget cycles and preset classification");
 }
