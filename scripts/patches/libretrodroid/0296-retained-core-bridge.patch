@@ -22,10 +22,12 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    if (retainedBridge.lease.token && retainedBridge.slotIndex == 1 &&
 +        !materializeRetainedBridge()) return false;
      spareFrameImported = false;
-@@ -1790,2 +1790,3 @@
-     if (!waitForDeviceIdle()) return false;
+@@ -1790,4 +1790,5 @@
+     if (!canRetireFrameSlots())
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "preflight frame slot retirement");
 +    releaseRetainedBridge();
-     frameSlot.inFlight = false; // device idle or loss proves retirement
+     shutdownReady = true;
+     return true;
 @@ -1810,3 +1811,75 @@
 +bool VulkanBackend::materializeRetainedBridge() {
 +    if (!retainedBridge.lease.token) return true;
