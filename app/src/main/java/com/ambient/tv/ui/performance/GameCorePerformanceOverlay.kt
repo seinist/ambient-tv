@@ -98,7 +98,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val showGraph = mode == 2 || (mode == 1 && autoVisible)
     if (!performance && mode != 3 && !showGraph) return
     val locale = Locale.getDefault()
-    Column(Modifier.align(Alignment.TopStart).padding(24.dp)
+    val position = gameDiagnosticsPosition(performance, prefs.performanceOsdPosition)
+    Column(Modifier.align(if (position == 0) Alignment.TopStart else Alignment.TopEnd).padding(24.dp)
         .then(if (showGraph) Modifier.width(280.dp) else Modifier)
         .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp)).padding(8.dp)) {
         Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp)

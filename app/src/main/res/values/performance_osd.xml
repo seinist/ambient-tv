@@ -36,4 +36,16 @@
     <string name="performance_graph_smooth">Smooth scrolling</string>
     <string name="performance_graph_auto_scale">Automatic drop scale</string>
     <string name="performance_graph_cpu">App CPU history</string>
+    <string name="performance_media_output_fps">Output FPS</string>
+    <string name="performance_media_target_fps">Target FPS</string>
+    <string name="performance_media_dropped">Reported drops</string>
+    <string name="performance_media_buffer">Buffer</string>
+    <string name="performance_media_decoder">Decoder</string>
+    <string name="performance_media_source_fps">Source FPS</string>
+    <string name="performance_media_bandwidth">Bandwidth estimate</string>
+    <string name="performance_media_cache_rate">Cache read rate</string>
+    <string name="performance_media_audio_underruns">Observed audio underruns</string>
+    <string name="performance_media_lost_audio">Lost audio buffers</string>
+    <string name="performance_media_av_sync">A/V sync</string>
+    <string name="performance_media_processing_offset">Video timing offset</string>
 </resources>

@@ -4328,7 +4328,7 @@ private fun AmbientTvApp(
                 },
             )
             if ((onPlayerRoute || currentRoute == Destinations.GAME_PLAYER) && !pipPresentation && !introVisible && !screensaverActive && !standbyRequested) {
-                com.ambient.tv.ui.performance.PerformanceOsd()
+                com.ambient.tv.ui.performance.PerformanceOsd(gaming = currentRoute == Destinations.GAME_PLAYER)
             }
             com.ambient.tv.companion.CompanionDialogs(companionVm)
             if (!handheld) com.ambient.tv.companion.CompanionRemoteInput.Overlay(activity?.window)

@@ -15,6 +15,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.font.FontFamily
+import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.ui.player.playbackProfileAudio
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -117,11 +122,15 @@ private data class HardwareSample(val appCpu: Double?, val totalRam: Long, val a
     val pssKb: Long?, val thermal: Int?, val counters: DeviceCounters)
 
 @Composable
-internal fun BoxScope.PerformanceOsd() {
+internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     if (!prefs.performanceOsdEnabled) return
     val level = prefs.performanceOsdLevel
+    val playback by BackgroundPlaybackSession.snapshot.collectAsState()
+    val handle = if (!gaming && playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
+    val session = playbackProfileAudio(handle)
+    val media = rememberMediaPerformance(handle, level == 2)
     val interval = prefs.performanceOsdInterval
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
     var history by remember { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
@@ -164,11 +173,14 @@ internal fun BoxScope.PerformanceOsd() {
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
-    val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[prefs.performanceOsdPosition]
+    val occupied = !gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true)
+    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied)
+    val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
     Column(Modifier.align(alignment).padding(24.dp).widthIn(max = 300.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
+        MediaPerformanceLines(media, level, showFps = session?.showFpsOverlay != true && session?.performanceHint != true)
         current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
         current.counters.gpuBusy?.let { PerformanceLine("GPU", percent(it)) }
         if (level >= 1) {
@@ -195,6 +207,7 @@ internal fun BoxScope.PerformanceOsd() {
                 val details = listOfNotNull(core.busy?.let(::percent), core.khz?.let(::frequency),
                     core.maximumKhz?.let { " / " + frequency(it) }).joinToString("  ")
                 PerformanceLine("CPU ${core.id}", details)
+                core.busy?.let { PerformanceLoadBar(it) }
             }
             if (current.counters.threads.isNotEmpty()) {
                 Text(stringResource(R.string.performance_osd_threads), color = Color.White, fontSize = 11.sp)
@@ -207,6 +220,15 @@ private fun percent(value: Double) = String.format(Locale.getDefault(), "%.0f %%
 private fun frequency(khz: Long) = String.format(Locale.getDefault(), "%.2f GHz", khz / 1000000.0)
 
 @Composable
-private fun PerformanceLine(label: String, value: String) {
-    Text("$label  $value", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)
+internal fun PerformanceLine(label: String, value: String) {
+    Text("$label  $value", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+}
+
+@Composable
+private fun PerformanceLoadBar(value: Double) {
+    Canvas(Modifier.width(100.dp).height(3.dp)) {
+        drawRect(Color.White.copy(alpha = 0.18f))
+        drawRect(if (value >= 90) Color(0xFFEF5350) else if (value >= 60) Color(0xFFFFB74D) else Color(0xFF81C995),
+            size = Size(size.width * (value / 100).coerceIn(0.0, 1.0).toFloat(), size.height))
+    }
 }

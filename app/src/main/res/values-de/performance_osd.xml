@@ -36,4 +36,16 @@
     <string name="performance_graph_smooth">Flüssiges Scrollen</string>
     <string name="performance_graph_auto_scale">Automatische Frame-Drop-Skalierung</string>
     <string name="performance_graph_cpu">App-CPU-Verlauf</string>
+    <string name="performance_media_output_fps">Ausgabe-FPS</string>
+    <string name="performance_media_target_fps">Soll-FPS</string>
+    <string name="performance_media_dropped">Gemeldete Frame-Drops</string>
+    <string name="performance_media_buffer">Puffer</string>
+    <string name="performance_media_decoder">Decoder</string>
+    <string name="performance_media_source_fps">Quell-FPS</string>
+    <string name="performance_media_bandwidth">Geschätzte Bandbreite</string>
+    <string name="performance_media_cache_rate">Cache-Leserate</string>
+    <string name="performance_media_audio_underruns">Beobachtete Audio-Unterläufe</string>
+    <string name="performance_media_lost_audio">Verlorene Audiopuffer</string>
+    <string name="performance_media_av_sync">A/V-Synchronität</string>
+    <string name="performance_media_processing_offset">Video-Zeitabweichung</string>
 </resources>
