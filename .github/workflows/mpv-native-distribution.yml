@@ -1,0 +1,56 @@
+name: MPV native distribution
+on:
+  pull_request:
+    paths:
+      - 'native/ambientmpv/**'
+      - 'native/ambientsvp/adapters/svp_mpv*'
+      - 'scripts/build_mpv*.sh'
+      - 'scripts/prepare_mpv*.py'
+      - 'scripts/prepare_mpv*.sh'
+      - 'scripts/prepare_svp_mpv*.py'
+      - 'scripts/prepare_svp_sources.sh'
+      - '.github/workflows/mpv-native-distribution.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mpv-linked-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linked-arm64:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      MPV_ANDROID_ABIS: arm64
+      MPV_VULKAN_ABIS: arm64
+      MPV_SKIP_HOST_DEPS: '1'
+      NATIVE_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends autoconf automake libtool pkg-config ninja-build unzip wget meson gperf nasm default-jdk cmake glslc jq python3-pip
+      - name: Build and link the actual Android MPV Vulkan runtime
+        run: bash scripts/build_mpv_android.sh
+      - name: Verify native distribution symbols and ABI
+        run: |
+          set -euo pipefail
+          dir=app/src/main/jniLibs/arm64-v8a
+          for lib in libmpv.so libambientmpv.so libavcodec.so libavfilter.so; do
+            test -s "$dir/$lib"
+            readelf -h "$dir/$lib" | grep -q AArch64
+          done
+          readelf --dyn-syms --wide "$dir/libmpv.so" | grep -F ambient_mpv_dovi_resident > /tmp/ambient-dovi-symbols.txt
+          readelf --dyn-syms --wide "$dir/libavfilter.so" | grep -F avfilter_get_by_name > /tmp/ambient-filter-symbols.txt
+          cat /tmp/ambient-dovi-symbols.txt /tmp/ambient-filter-symbols.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mpv-linked-arm64-${{ github.sha }}
+          path: |
+            app/src/main/jniLibs/arm64-v8a/libmpv.so
+            app/src/main/jniLibs/arm64-v8a/libambientmpv.so
+            app/src/main/jniLibs/arm64-v8a/libav*.so
+            app/src/main/jniLibs/arm64-v8a/libsw*.so
+          if-no-files-found: error
+          retention-days: 7
