@@ -323,21 +323,26 @@ internal fun StatisticsPagedColumn(
         val gap = 3.dp.roundToPx()
         val limit = minOf(constraints.maxHeight, (maxHeight - 16.dp).roundToPx()).coerceAtLeast(1)
         val footer = measurables.last().measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = limit))
-        val budget = (limit - footer.height - gap).coerceAtLeast(1)
-        val children = measurables.dropLast(1).map {
+        val header = measurables.firstOrNull()?.takeIf { measurables.size > 1 }
+            ?.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = limit))
+        val headerHeight = header?.height ?: 0
+        val budget = (limit - headerHeight - footer.height - 2 * gap).coerceAtLeast(1)
+        val children = measurables.drop(1).dropLast(1).map {
             it.measure(constraints.copy(minWidth = 0, minHeight = 0, maxHeight = budget))
-        }
+        }.filter { it.height > 0 && it.width > 0 }
         val pages = statisticsChildPages(children.map { it.height }, budget, gap)
         val newCount = pages.size.coerceAtLeast(1)
         if (count != newCount) count = newCount
         val selected = pages.getOrNull(page % newCount).orEmpty()
-        val width = constraints.constrainWidth(maxOf(children.maxOfOrNull { it.width } ?: 0,
+        val width = constraints.constrainWidth(maxOf(header?.width ?: 0, children.maxOfOrNull { it.width } ?: 0,
             if (newCount > 1) footer.width else 0))
-        val height = constraints.constrainHeight((pages.maxOfOrNull { indices ->
-            indices.sumOf { children[it].height } + gap * (indices.size - 1).coerceAtLeast(0)
-        } ?: 0) + if (newCount > 1) footer.height + gap else 0)
+        val height = constraints.constrainHeight(headerHeight + (if (children.isNotEmpty()) gap else 0) +
+            (pages.maxOfOrNull { indices ->
+                indices.sumOf { children[it].height } + gap * (indices.size - 1).coerceAtLeast(0)
+            } ?: 0) + if (newCount > 1) footer.height + gap else 0)
         layout(width, height) {
-            var y = 0
+            header?.placeRelative(0, 0)
+            var y = headerHeight + gap
             selected.forEach { index ->
                 children[index].placeRelative(0, y)
                 y += children[index].height + gap

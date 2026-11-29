@@ -60,4 +60,25 @@
     <string name="statistics_graph_multiple">Mehrere Diagramme</string>
     <string name="statistics_graph_issues">Bei Problemen</string>
     <string name="statistics_graph_for">%1$s · Diagramme</string>
+    <string name="statistics_stream_callback">Callback-FPS</string>
+    <string name="statistics_stream_released">Ausgabe-FPS</string>
+    <string name="statistics_stream_rtt">Netzwerklatenz</string>
+    <string name="statistics_stream_target">Soll-FPS</string>
+    <string name="statistics_stream_received">Empfangene FPS</string>
+    <string name="statistics_stream_networkgap">Netzwerk-Bildlücken</string>
+    <string name="statistics_stream_inputrejected">Abgelehnte Eingaben</string>
+    <string name="statistics_stream_discarded">Verworfene Ausgaben</string>
+    <string name="statistics_stream_discardratio">Anteil verworfener Ausgaben</string>
+    <string name="statistics_stream_rttvariance">Latenzschwankung</string>
+    <string name="statistics_stream_underruns">Audio-Unterläufe</string>
+    <string name="statistics_stream_cadencedeficit">Callback-Taktdefizit</string>
+    <string name="statistics_stream_decoder">Decoder</string>
+    <string name="statistics_stream_inputpath">Eingabepfad</string>
+    <string name="statistics_stream_assembly">Zusammenstellungslatenz</string>
+    <string name="statistics_stream_release">Ausgabelatenz</string>
+    <string name="statistics_stream_presentation">Darstellungslatenz</string>
+    <string name="statistics_stream_dispatch">Eingabelatenz</string>
+    <string name="statistics_stream_videoqueue">Videopuffer</string>
+    <string name="statistics_stream_inputqueue">Eingabepuffer</string>
+    <string name="statistics_stream_audioqueue">Audiopuffer</string>
 </resources>

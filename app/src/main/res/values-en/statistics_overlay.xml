@@ -60,4 +60,25 @@
     <string name="statistics_graph_multiple">Multiple graphs</string>
     <string name="statistics_graph_issues">On issues</string>
     <string name="statistics_graph_for">%1$s · Graphs</string>
+    <string name="statistics_stream_callback">Callback FPS</string>
+    <string name="statistics_stream_released">Released FPS</string>
+    <string name="statistics_stream_rtt">Network latency</string>
+    <string name="statistics_stream_target">Target FPS</string>
+    <string name="statistics_stream_received">Received FPS</string>
+    <string name="statistics_stream_networkgap">Network frame gaps</string>
+    <string name="statistics_stream_inputrejected">Rejected input</string>
+    <string name="statistics_stream_discarded">Discarded output</string>
+    <string name="statistics_stream_discardratio">Output discard ratio</string>
+    <string name="statistics_stream_rttvariance">Latency variance</string>
+    <string name="statistics_stream_underruns">Audio underruns</string>
+    <string name="statistics_stream_cadencedeficit">Callback cadence deficit</string>
+    <string name="statistics_stream_decoder">Decoder</string>
+    <string name="statistics_stream_inputpath">Input path</string>
+    <string name="statistics_stream_assembly">Assembly latency</string>
+    <string name="statistics_stream_release">Release latency</string>
+    <string name="statistics_stream_presentation">Presentation latency</string>
+    <string name="statistics_stream_dispatch">Input dispatch latency</string>
+    <string name="statistics_stream_videoqueue">Video queue</string>
+    <string name="statistics_stream_inputqueue">Input queue</string>
+    <string name="statistics_stream_audioqueue">Audio queue</string>
 </resources>

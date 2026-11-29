@@ -547,10 +547,8 @@ fun BoxScope.PlaybackNerdStatsOverlay(
     val allRows = videoRows.map { R.string.player_nerd_section_video to it } +
         audioRows.map { R.string.player_nerd_section_audio to it } +
         systemRows.map { R.string.player_nerd_section_system to it }
-    val rowsPerPage = ((placement.maxHeight.value - 80) / (32 * androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)))
-        .toInt().coerceIn(1, 16)
-    val page = rememberStatisticsPage(allRows, rowsPerPage, placement.position != null)
-    Column(
+    StatisticsPagedColumn(
+        maxHeight = placement.maxHeight, visible = placement.position != null,
         modifier = modifier
             .align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
             .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
@@ -560,11 +558,10 @@ fun BoxScope.PlaybackNerdStatsOverlay(
             .focusable(false)
             .clearAndSetSemantics { }
             .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        StatisticsCardTitle(StatisticsCardKind.NERDS, page.index, page.count)
-        page.items.groupBy({ it.first }, { it.second }).forEach { (section, rows) ->
-            NerdOverlaySection(stringResource(section), rows)
+        StatisticsCardTitle(StatisticsCardKind.NERDS)
+        allRows.forEach { (section, row) ->
+            NerdOverlaySection(stringResource(section), listOf(row))
         }
     }
 }
@@ -590,7 +587,7 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
                     color = Color.White.copy(alpha = 0.70f),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 130.dp),
                 )
@@ -601,7 +598,7 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (row.warn) FontWeight.SemiBold else FontWeight.Normal,
                     modifier = Modifier.weight(1f, fill = false),
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

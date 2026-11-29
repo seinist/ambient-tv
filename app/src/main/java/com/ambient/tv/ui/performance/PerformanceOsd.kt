@@ -395,8 +395,11 @@ internal fun BoxScope.PerformanceOsd(
             .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, streamPlacement.combined),
             streamPlacement.maxHeight, streamPlacement.position != null) {
             StatisticsCardTitle(StatisticsCardKind.MOONLIGHT)
-            if (streamSelection.hasMetrics) externalContent?.invoke(streamSelection.collectionLevel)
-            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT) {
+            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsEngineMetricFilter provides streamSelection::shows) {
+                if (streamSelection.hasMetrics) externalContent?.invoke(streamSelection.collectionLevel)
+            }
+            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT,
+                com.ambient.tv.ui.player.LocalStatisticsEngineIssuesOnly provides (streamMode == 4)) {
                 selectedKeys.forEach { graph -> key(graph) {
                     Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
                 } }
@@ -454,11 +457,11 @@ internal fun BoxScope.PerformanceOsd(
         if (visibleCores.isNotEmpty()) {
             val corePlacement = rememberStatisticsCardPlacement(StatisticsCardKind.CORES, prefs.statisticsCardPosition("cores"),
                 avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
-            val page = rememberStatisticsPage(visibleCores, ((corePlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18), corePlacement.position != null)
-            Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(corePlacement.modifier())
-                .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, corePlacement.combined)) {
-                StatisticsCardTitle(StatisticsCardKind.CORES, page.index, page.count)
-                for (core in page.items) {
+            StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(corePlacement.modifier())
+                .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, corePlacement.combined),
+                corePlacement.maxHeight, corePlacement.position != null) {
+                StatisticsCardTitle(StatisticsCardKind.CORES)
+                for (core in visibleCores) {
                     val details = listOfNotNull(core.busy?.takeIf { coreSelection.shows("coreUsage") }?.let(::percent),
                         core.khz?.takeIf { coreSelection.shows("coreClock") }?.let(::frequency),
                         core.maximumKhz?.takeIf { coreSelection.shows("coreMax") }?.let { " / " + frequency(it) }).joinToString("  ")
@@ -473,11 +476,11 @@ internal fun BoxScope.PerformanceOsd(
     if (threadVisible && current.counters.threads.isNotEmpty()) {
         val threadPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.THREADS, prefs.statisticsCardPosition("threads"),
             avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
-        val page = rememberStatisticsPage(current.counters.threads, ((threadPlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18), threadPlacement.position != null)
-        Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(threadPlacement.modifier())
-            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, threadPlacement.combined)) {
-            StatisticsCardTitle(StatisticsCardKind.THREADS, page.index, page.count)
-            page.items.forEach { PerformanceLine(it.name, percent(it.busy)) }
+        StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(threadPlacement.modifier())
+            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, threadPlacement.combined),
+            threadPlacement.maxHeight, threadPlacement.position != null) {
+            StatisticsCardTitle(StatisticsCardKind.THREADS)
+            current.counters.threads.forEach { PerformanceLine(it.name, percent(it.busy)) }
         }
     }
 }

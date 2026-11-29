@@ -16,9 +16,27 @@ import com.ambient.tv.ui.settings.SettingsSelectOption
 internal data class StatisticsMetric(val id: String, @StringRes val title: Int, val minimum: Int)
 internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric> = when (kind) {
     StatisticsCardKind.MOONLIGHT -> listOf(
-        StatisticsMetric("streamBasic", R.string.statistics_stream_basic, 0),
-        StatisticsMetric("streamNetwork", R.string.statistics_stream_network, 1),
-        StatisticsMetric("streamDecoder", R.string.statistics_stream_decoder, 2),
+        StatisticsMetric("callback", R.string.statistics_stream_callback, 0),
+        StatisticsMetric("released", R.string.statistics_stream_released, 0),
+        StatisticsMetric("rtt", R.string.statistics_stream_rtt, 0),
+        StatisticsMetric("target", R.string.statistics_stream_target, 1),
+        StatisticsMetric("received", R.string.statistics_stream_received, 1),
+        StatisticsMetric("networkGap", R.string.statistics_stream_networkgap, 1),
+        StatisticsMetric("inputRejected", R.string.statistics_stream_inputrejected, 1),
+        StatisticsMetric("discarded", R.string.statistics_stream_discarded, 1),
+        StatisticsMetric("discardRatio", R.string.statistics_stream_discardratio, 1),
+        StatisticsMetric("rttVariance", R.string.statistics_stream_rttvariance, 1),
+        StatisticsMetric("underruns", R.string.statistics_stream_underruns, 1),
+        StatisticsMetric("cadenceDeficit", R.string.statistics_stream_cadencedeficit, 1),
+        StatisticsMetric("decoder", R.string.statistics_stream_decoder, 2),
+        StatisticsMetric("inputPath", R.string.statistics_stream_inputpath, 2),
+        StatisticsMetric("assembly", R.string.statistics_stream_assembly, 2),
+        StatisticsMetric("release", R.string.statistics_stream_release, 2),
+        StatisticsMetric("presentation", R.string.statistics_stream_presentation, 2),
+        StatisticsMetric("dispatch", R.string.statistics_stream_dispatch, 2),
+        StatisticsMetric("videoQueue", R.string.statistics_stream_videoqueue, 2),
+        StatisticsMetric("inputQueue", R.string.statistics_stream_inputqueue, 2),
+        StatisticsMetric("audioQueue", R.string.statistics_stream_audioqueue, 2),
     )
     StatisticsCardKind.FPS -> listOf(
         StatisticsMetric("output", R.string.performance_media_output_fps, 0),
