@@ -41,7 +41,7 @@ patch("filters/f_enhancement_pair.c", [
         if (!isfinite(bl->pts) || bl->pts == MP_NOPTS_VALUE) {
             take_head(&p->bl_pending, &p->num_bl_pending);
             if(bl->ambient_mc_fel){ talloc_free(bl); mp_filter_internal_mark_failed(f); return; }
-            bl->enhancement_layer = NULL;
+            mp_image_unrefp(&bl->enhancement_layer);
             MP_WARN(f, "FEL base frame has no valid PTS; emitting without residual.\\n");
             mp_pin_in_write(out, MAKE_FRAME(MP_FRAME_VIDEO, bl));
             continue;
@@ -63,9 +63,14 @@ patch("filters/f_enhancement_pair.c", [
             cmp = el_pts < bl->pts ? -1 : el_pts > bl->pts ? 1 : 0;
         }"""),
     ("            inherit_dovi_from_el(bl, el);",
-     """            if (bl->ambient_mc_fel && (!el->ambient_mc_el || bl->params.no_enhancement_layer ||
-                el->imgfmt != IMGFMT_VULKAN || !((el->w==bl->w && el->h==bl->h) ||
-                (el->w*2==bl->w && el->h*2==bl->h)))) {
+     """            if (bl->ambient_mc_fel && (!el->ambient_mc_el || bl->ambient_mc_el ||
+                el->ambient_mc_fel || bl->params.no_enhancement_layer ||
+                bl->imgfmt != IMGFMT_VULKAN || el->imgfmt != IMGFMT_VULKAN ||
+                el->enhancement_layer || el->ambient_svp_pair || el->dovi ||
+                (el->fields&MP_IMGFIELD_INTERLACED) || (bl->fields&MP_IMGFIELD_INTERLACED) ||
+                el->w<=0 || el->h<=0 || bl->w<=0 || bl->h<=0 ||
+                !((el->w==bl->w && el->h==bl->h) ||
+                ((bl->w|bl->h)%2==0 && el->w==bl->w/2 && el->h==bl->h/2)))) {
                 talloc_free(bl); talloc_free(el); mp_filter_internal_mark_failed(f); return;
             }
             inherit_dovi_from_el(bl, el);"""),
