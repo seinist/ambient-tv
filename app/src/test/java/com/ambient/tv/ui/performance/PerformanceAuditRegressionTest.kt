@@ -1,6 +1,8 @@
 package com.ambient.tv.ui.performance
 
 import com.ambient.tv.ui.player.performanceGraphCeiling
+import com.ambient.tv.ui.player.FrameDropReading
+import com.ambient.tv.ui.player.frameDropWindow
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -23,6 +25,14 @@ class PerformanceAuditRegressionTest {
         assertEquals(20.0, performanceGraphCeiling(13.0, true, true), 0.0)
         assertEquals(50.0, performanceGraphCeiling(43.0, true, true), 0.0)
         assertEquals(100.0, performanceGraphCeiling(99.0, true, true), 0.0)
+    }
+
+    @Test fun slowPerformanceRefreshDoesNotDisableFpsOrRelaxWatchdog() {
+        val first = FrameDropReading(rendered = 100, dropped = 0, playing = true, fps = 60.0, realtimeMs = 1000)
+        val next = first.copy(rendered = 400, realtimeMs = 6000)
+        assertNull(frameDropWindow(first, next))
+        assertEquals(60.0, requireNotNull(frameDropWindow(first, next, maxElapsedMs = 5750)).actualFps, 0.001)
+        assertNull(frameDropWindow(first, next.copy(generation = 1), maxElapsedMs = 5750))
     }
 
     @Test fun smallerViewportsHaveFewerDetailsAndReserveTouchArea() {

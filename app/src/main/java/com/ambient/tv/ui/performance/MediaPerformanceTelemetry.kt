@@ -42,7 +42,9 @@ internal fun rememberMediaPerformance(handle: PlaybackHandle?, level: Int, hasVi
         while (isActive) {
             reading = runCatching {
                 val current = if (hasVideo) frameSource.read(handle) else null
-                val frame = current?.let { frameDropWindow(previous, it) }
+                // The ordinary watchdog retains its short window. Only the opt-in display
+                // accepts a longer configured measurement interval.
+                val frame = current?.let { frameDropWindow(previous, it, maxElapsedMs = interval + 750L) }
                 previous = current
                 when (handle) {
                     is Media3PlaybackHandle -> {

@@ -237,8 +237,11 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val smoothScroll = prefs.performanceGraphSmooth && !profile.reducedEffects && !profile.reducedPlayback
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
     val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
-    val ceiling = if (milliseconds) (kotlin.math.ceil(maxOf(peak, (targetMs ?: 16.67) * 2) / 10.0) * 10.0).coerceAtLeast(10.0)
-        else performanceGraphCeiling(peak, utilization, prefs.performanceGraphAutoScale)
+    val ceiling = if (milliseconds) {
+        val minimum = (targetMs ?: 16.67) * 2
+        val peakForScale = if (prefs.performanceGraphAutoScale) peak else maxOf(peak, 100.0)
+        (kotlin.math.ceil(maxOf(peakForScale, minimum) / 10.0) * 10.0).coerceAtLeast(10.0)
+    } else performanceGraphCeiling(peak, utilization, prefs.performanceGraphAutoScale)
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
