@@ -218,6 +218,7 @@ insert("video/decode/vd_lavc.c",
        "    struct mp_image *mpi = mp_image_from_av_frame(ctx->pic);",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    int ambient_import=mp_svp_mediacodec_convert(ctx->hwdec_dev,avctx,ctx->pic,ctx->codec_timebase);\n"
+       "    if (ambient_import==4) { av_frame_unref(ctx->pic); return 0; }\n"
        "    if (ambient_import<0) {\n"
        '        MP_WARN(vd, "SVP MediaCodec Vulkan import failed; falling back to another decoder\\n");\n'
        "        av_frame_unref(ctx->pic);\n"
@@ -281,3 +282,15 @@ insert("player/command.c",
        '    {"ambient-video-pts", ambient_video_pts},\n'
        '    {"avsync", mp_property_avsync},',
        '"ambient-video-frames"')
+
+insert("video/decode/vd_lavc.c", "static void reset_avctx(struct mp_filter *vd)",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "void mp_svp_mediacodec_weave_reset(AVBufferRef *);\n"
+       "#endif\nstatic void reset_avctx(struct mp_filter *vd)",
+       "void mp_svp_mediacodec_weave_reset(")
+insert("video/decode/vd_lavc.c",
+       "    if (ctx->avctx && avcodec_is_open(ctx->avctx))\n        avcodec_flush_buffers(ctx->avctx);",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    mp_svp_mediacodec_weave_reset(ctx->hwdec_dev);\n"
+       "#endif\n    if (ctx->avctx && avcodec_is_open(ctx->avctx))\n        avcodec_flush_buffers(ctx->avctx);",
+       "mp_svp_mediacodec_weave_reset(ctx->hwdec_dev)")

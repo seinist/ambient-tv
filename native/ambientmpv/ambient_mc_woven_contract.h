@@ -13,7 +13,7 @@ struct ambient_woven_device {
     const char *fingerprint, *decoder, *codec;
     unsigned width,height;
     unsigned output_height; // full woven output geometry, 0 means input height
-    unsigned field_output_pts; // 0: frame-only, 1: first field PTS, 2: second
+    unsigned field_output_pts; // 0: frame-only, 1: first field PTS, 2: second, 3: independent half-height surfaces
 };
 static const struct ambient_woven_device ambient_woven_devices[]={
     // No production hardware has passed the exact-field acceptance matrix.
@@ -25,7 +25,7 @@ static inline const struct ambient_woven_device *ambient_woven_lookup(const char
     if(!fingerprint || !*fingerprint || !decoder || !*decoder || !codec || !*codec)return NULL;
     for(const struct ambient_woven_device *p=ambient_woven_devices;p->fingerprint;p++)
         if(p->decoder && p->codec && !strcmp(p->fingerprint,fingerprint) && !strcmp(p->decoder,decoder) &&
-            !strcmp(p->codec,codec) && p->width==width && p->height==height && p->field_output_pts<=2)return p;
+            !strcmp(p->codec,codec) && p->width==width && p->height==height && p->field_output_pts<=3)return p;
     return NULL;
 }
 static inline bool ambient_woven_match(const char *fingerprint,const char *decoder,
@@ -157,7 +157,7 @@ static inline bool ambient_woven_annexb_picture(const uint8_t *data,size_t size,
     return pictures==1;
 }
 #define AMBIENT_WOVEN_QUEUE 64
-struct ambient_woven_picture {int64_t pts,other_pts;bool used,top_first;};
+struct ambient_woven_picture {int64_t pts,other_pts;bool used,top_first;unsigned phase;int64_t pair_pts;};
 struct ambient_woven_queue {struct ambient_woven_picture pending[AMBIENT_WOVEN_QUEUE];};
 static inline bool ambient_woven_queue_put_pair(struct ambient_woven_queue *q,int64_t pts,int64_t other,bool top)
 {
@@ -170,11 +170,19 @@ static inline bool ambient_woven_queue_put_pair(struct ambient_woven_queue *q,in
         if(!q->pending[i].used && slot==AMBIENT_WOVEN_QUEUE)slot=i;
     }
     if(slot==AMBIENT_WOVEN_QUEUE)return false;
-    q->pending[slot]=(struct ambient_woven_picture){pts,other,true,top};return true;
+    q->pending[slot]=(struct ambient_woven_picture){.pts=pts,.other_pts=other,.used=true,.top_first=top};return true;
 }
 static inline bool ambient_woven_queue_put(struct ambient_woven_queue *q,int64_t pts,bool top)
 {
     return ambient_woven_queue_put_pair(q,pts,-1,top);
+}
+static inline bool ambient_woven_queue_field(struct ambient_woven_queue *q,int64_t pts,int64_t pair,bool top,unsigned phase)
+{
+    if(!ambient_woven_queue_put(q,pts,top))return false;
+    for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)if(q->pending[i].used && q->pending[i].pts==pts){
+        q->pending[i].phase=phase;q->pending[i].pair_pts=pair;return true;
+    }
+    return false;
 }
 struct ambient_woven_pair {bool pending;struct ambient_woven_field first;};
 /* Narrow woven-output contract: adjacent coded fields must be complementary
@@ -186,14 +194,15 @@ static inline int ambient_woven_pair_submit(struct ambient_woven_pair *p,
 {
     if(!p || !q || !f || f->pts<0)return -1;
     if(!f->field){
-        if(p->pending)return -1;
+        if(p->pending || mode==3)return -1;
         return ambient_woven_queue_put(q,f->pts,f->top)?1:-1;
     }
-    if(mode<1 || mode>2 || f->reset)return -1;
+    if(mode<1 || mode>3 || f->reset)return -1;
     for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)if(q->pending[i].used &&
         (q->pending[i].pts==f->pts || q->pending[i].other_pts==f->pts))return -1;
     if(!p->pending){
         if(f->codec==AMBIENT_WOVEN_HEVC && f->timing!=(f->top?11u:12u))return -1;
+        if(mode==3 && !ambient_woven_queue_field(q,f->pts,f->pts,f->top,1))return -1;
         p->first=*f;p->pending=true;return 0;
     }
     const struct ambient_woven_field *a=&p->first;
@@ -204,14 +213,21 @@ static inline int ambient_woven_pair_submit(struct ambient_woven_pair *p,
         (f->codec!=AMBIENT_WOVEN_MPEG2 && (a->poc==INT64_MAX || f->poc!=a->poc+1)) ||
         (f->codec==AMBIENT_WOVEN_HEVC && f->timing!=(f->top?9u:10u)))return -1;
     int64_t pts=mode==1?a->pts:f->pts,other=mode==1?f->pts:a->pts;
-    if(!ambient_woven_queue_put_pair(q,pts,other,a->top))return -1;
+    if(mode==3 ? !ambient_woven_queue_field(q,f->pts,a->pts,a->top,2) :
+        !ambient_woven_queue_put_pair(q,pts,other,a->top))return -1;
     p->pending=false;return 1;
+}
+static inline bool ambient_woven_queue_take_info(struct ambient_woven_queue *q,int64_t pts,struct ambient_woven_picture *out)
+{
+    for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)if(q->pending[i].used && q->pending[i].pts==pts){
+        *out=q->pending[i];q->pending[i]=(struct ambient_woven_picture){0};return true;
+    }
+    return false;
 }
 static inline bool ambient_woven_queue_take(struct ambient_woven_queue *q,int64_t pts,bool *top)
 {
-    for(unsigned i=0;i<AMBIENT_WOVEN_QUEUE;i++)if(q->pending[i].used && q->pending[i].pts==pts){
-        *top=q->pending[i].top_first;q->pending[i].used=false;return true;
-    }
-    return false;
+    struct ambient_woven_picture info;
+    if(!ambient_woven_queue_take_info(q,pts,&info))return false;
+    *top=info.top_first;return true;
 }
 #endif

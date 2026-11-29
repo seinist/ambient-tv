@@ -25,6 +25,10 @@
 #include "svp_mpv_hdr_metadata.h"
 #include "svp_ahb_field_reference.h"
 #include <libavutil/sha.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersrc.h>
+#include <libavfilter/buffersink.h>
+#include <errno.h>
 
 #define MC_SLOTS 4
 struct svp_mc_job {
@@ -45,6 +49,11 @@ struct svp_mc_state {
     bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement,split_track;
     bool transport_reported,certified_fields;
     struct svp_field_reference *field_reference;
+    AVFilterGraph *weave_graph;
+    AVFilterContext *weave_src,*weave_sink;
+    bool weave_pending,weave_top;
+    int64_t weave_pts;
+    AVRational weave_tb;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -93,9 +102,24 @@ static void svp_mc_sleep(void)
     struct timespec delay={.tv_nsec=1000000};
     nanosleep(&delay,NULL);
 }
+static void svp_mc_device_free(AVHWDeviceContext *ctx);
+static void svp_mc_weave_reset(struct svp_mc_state *s)
+{
+    avfilter_graph_free(&s->weave_graph);
+    s->weave_src=s->weave_sink=NULL;s->weave_pending=false;
+}
+void mp_svp_mediacodec_weave_reset(AVBufferRef *device);
+void mp_svp_mediacodec_weave_reset(AVBufferRef *device)
+{
+    if(!device || !device->data)return;
+    AVHWDeviceContext *mc=(void*)device->data;
+    if(mc->type==AV_HWDEVICE_TYPE_MEDIACODEC && mc->free==svp_mc_device_free)
+        svp_mc_weave_reset(mc->user_opaque);
+}
 static void svp_mc_free_state(struct svp_mc_state *s)
 {
     if (!s) return;
+    svp_mc_weave_reset(s);
     if (s->importer) {
         for (int i=0;i<3000 && svp_mc_reap(s);i++) svp_mc_sleep();
         if (svp_mc_reap(s)) {
@@ -462,6 +486,64 @@ static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,co
     }
     return false;
 }
+/* A single graph owns both imported GPU fields and their timeline refs.
+ * Only decoder-authored phase/pair metadata can enter this route. */
+static int svp_mc_weave(struct svp_mc_state *s,AVFrame *f,AVRational tb)
+{
+    const AVDictionaryEntry *phase=av_dict_get(f->metadata,"ambient.weave.phase",NULL,0);
+    const AVDictionaryEntry *pair=av_dict_get(f->metadata,"ambient.weave.pair",NULL,0);
+    if(!phase && !pair)return s->weave_pending?-1:1;
+    if(!s->certified_fields || !phase || !pair || !f->hw_frames_ctx)return -1;
+    bool first=!strcmp(phase->value,"1"),second=!strcmp(phase->value,"2");
+    char *end=NULL;errno=0;int64_t pts=strtoll(pair->value,&end,10);
+    bool top=!!(f->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST);
+    if(errno || !end || *end || end==pair->value || pts<0 ||
+        (!first&&!second) || (first && (s->weave_pending || pts!=f->pts)) ||
+        (second && (!s->weave_pending || pts!=s->weave_pts || pts>=f->pts ||
+                    top!=s->weave_top || av_cmp_q(tb,s->weave_tb))))goto fail;
+    av_dict_set(&f->metadata,"ambient.weave.phase",NULL,0);
+    av_dict_set(&f->metadata,"ambient.weave.pair",NULL,0);
+    if(first){
+        // Recreate only on parity/timebase change. Geometry changes are
+        // rejected by the qualified decoder before this point.
+        if(s->weave_graph && (top!=s->weave_top || av_cmp_q(tb,s->weave_tb)))
+            svp_mc_weave_reset(s);
+        if(!s->weave_graph){
+            AVFilterGraph *g=s->weave_graph=avfilter_graph_alloc();
+            if(!g)goto fail;
+            const AVFilter *buffer=avfilter_get_by_name("buffer"),*weave=avfilter_get_by_name("interlace_vulkan"),
+                *sink=avfilter_get_by_name("buffersink");
+            if(!buffer || !weave || !sink)goto fail;
+            s->weave_src=avfilter_graph_alloc_filter(g,buffer,"field");
+            AVFilterContext *middle=NULL;
+            AVBufferSrcParameters *par=av_buffersrc_parameters_alloc();
+            if(!s->weave_src || !par){av_free(par);goto fail;}
+            par->format=f->format;par->width=f->width;par->height=f->height;
+            par->time_base=tb;par->hw_frames_ctx=f->hw_frames_ctx;
+            par->sample_aspect_ratio=f->sample_aspect_ratio;
+            par->color_space=f->colorspace;par->color_range=f->color_range;
+            int rc=av_buffersrc_parameters_set(s->weave_src,par);av_free(par);
+            if(rc<0 || avfilter_init_str(s->weave_src,NULL)<0 ||
+                avfilter_graph_create_filter(&middle,weave,"weave",
+                  top?"ambient_half_fields=1:scan=tff:lowpass=off":"ambient_half_fields=1:scan=bff:lowpass=off",NULL,g)<0 ||
+                avfilter_graph_create_filter(&s->weave_sink,sink,"woven",NULL,NULL,g)<0 ||
+                avfilter_link(s->weave_src,0,middle,0)<0 ||
+                avfilter_link(middle,0,s->weave_sink,0)<0 || avfilter_graph_config(g,NULL)<0)goto fail;
+        }
+        s->weave_pts=pts;s->weave_top=top;s->weave_tb=tb;s->weave_pending=true;
+    }
+    int width=f->width,height=f->height;
+    if(av_buffersrc_add_frame_flags(s->weave_src,f,0)<0)goto fail;
+    int rc=av_buffersink_get_frame(s->weave_sink,f);
+    if(first && rc==AVERROR(EAGAIN))return 4; // consumed, request next decoded field
+    if(!second || rc<0 || f->width!=width || f->height!=height*2 ||
+        f->format!=AV_PIX_FMT_VULKAN || f->pts!=pts)goto fail;
+    s->weave_pending=false;
+    return 1;
+fail:
+    svp_mc_weave_reset(s);return -1;
+}
+
 int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame *src,AVRational tb);
 int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame *src,AVRational tb)
 {
@@ -654,6 +736,10 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     av_frame_unref(src);
     av_frame_move_ref(src,out);
     av_frame_free(&out);
+    if(s->certified_fields){
+        int result=svp_mc_weave(s,src,tb);
+        if(result!=1)return result;
+    }
     return role;
 fail:
     if (frame) s->discard(frame);

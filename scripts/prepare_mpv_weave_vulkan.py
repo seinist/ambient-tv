@@ -51,6 +51,17 @@ edits = {
         s->vkctx.output_height = inlink->h * 2;
     }
     ol->frame_rate = av_mul_q(il->frame_rate, av_make_q(1, 2));"""),
+        ("    outlink->time_base = av_mul_q(inlink->time_base, av_make_q(2, 1));",
+         "    outlink->time_base = s->ambient_half_fields ? inlink->time_base : av_mul_q(inlink->time_base, av_make_q(2, 1));"),
+        ("    out->duration = av_rescale_q(1, av_inv_q(l->frame_rate), outlink->time_base);",
+         """    if (s->ambient_half_fields) {
+        if (in->pts < 0 || s->cur->pts < 0 || in->pts-s->cur->pts > INT64_MAX/2) {
+            err=AVERROR_INVALIDDATA;
+            goto fail;
+        }
+        out->duration=2*(in->pts-s->cur->pts);
+    } else
+        out->duration = av_rescale_q(1, av_inv_q(l->frame_rate), outlink->time_base);"""),
         ('    { "scan",', '    { "ambient_half_fields", "weave explicit half-height field textures", OFFSET(ambient_half_fields), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, FLAGS },\n    { "scan",'),
     ],
     "libavfilter/vulkan/interlace.comp.glsl": [

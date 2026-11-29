@@ -386,17 +386,20 @@ static int ambient_mc_receive(AVCodecContext *avctx, MediaCodecH264DecContext *s
 {
     int rc = ambient_mc_dovi_receive(&s->dovi_bridge,avctx,s->ctx,frame,wait);
     if (rc < 0 || !s->woven_certified) return rc;
-    bool top;
+    struct ambient_woven_picture picture={0};
     if (frame->width <= 0 || frame->height <= 0 ||
-        (unsigned)frame->width != s->woven_width || (unsigned)frame->height != s->woven_height ||
+        (unsigned)frame->width != s->woven_width || (uint64_t)frame->height*(s->woven_field_pts==3?2:1) != s->woven_height ||
         frame->format != AV_PIX_FMT_MEDIACODEC ||
-        !ambient_woven_queue_take(&s->woven,frame->pts,&top)) {
+        !ambient_woven_queue_take_info(&s->woven,frame->pts,&picture) ||
+        (s->woven_field_pts==3 && (!picture.phase ||
+          av_dict_set_int(&frame->metadata,"ambient.weave.phase",picture.phase,0)<0 ||
+          av_dict_set_int(&frame->metadata,"ambient.weave.pair",picture.pair_pts,0)<0))) {
         s->dovi_bridge.failed = true;
         av_frame_unref(frame);
         return AVERROR_INVALIDDATA;
     }
     frame->flags |= AV_FRAME_FLAG_INTERLACED;
-    if (top) frame->flags |= AV_FRAME_FLAG_TOP_FIELD_FIRST;
+    if (picture.top_first) frame->flags |= AV_FRAME_FLAG_TOP_FIELD_FIRST;
     else frame->flags &= ~AV_FRAME_FLAG_TOP_FIELD_FIRST;
     return rc;
 }
