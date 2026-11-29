@@ -1721,6 +1721,15 @@ void retainedCoreLeaseContracts() {
         backend.endCoreFrame();
         assert(refs == 1 && backend.nativePresentation.hasPresentedFrame());
         assert(driver.bridgeRecords == eagerCopies);
+        if (retireBridges) {
+            // EGL generation replacement while paused must not destroy the
+            // core image when no old EGL AHB exists. No extra copy until use.
+            const auto allocations = driver.allocations;
+            assert(backend.retireBridgeForContextReplacement());
+            assert(!backend.nativePresentation.hasPresentedFrame());
+            assert(refs == 1 && backend.primaryBridgeDeferred() && !backend.getFrameBuffer());
+            assert(driver.allocations == allocations && driver.bridgeRecords == eagerCopies);
+        }
         const auto submits = driver.submits;
         assert(backend.waitForPublishedBridge());
         assert(refs == 0 && !(backend.getFrameStatus() & 128u) && driver.submits == submits + 1);

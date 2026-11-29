@@ -1,0 +1,80 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -206,11 +206,20 @@
+     // A fresh EGL context must not sample or overwrite an AHB still referenced
+     // by the preceding GL generation. Retire the Vulkan import only after its
+     // own work completes; the old EGL lease independently owns its AHB reference.
+-    bool retireBridgeForContextReplacement() {
+-        nativePresentation.invalidateFrame();
+-        if (hasFatalError() || shutdownReady) return false;
+-        return destroyFrameBuffer();
+-    }
++    bool retireBridgeForContextReplacement() {
++        nativePresentation.invalidateFrame();
++        if (hasFatalError() || shutdownReady) return false;
++        // A bridge-free source is owned by a core lease, not by the dead
++        // EGL context. Keep it available for a paused frame or screenshot
++        // in the replacement context; still retire every GPU reader.
++        if (primaryBridgeDeferred()) {
++            if (!waitForSlotFrame(frameSlot) || !waitForSlotFrame(spareFrameSlot) ||
++                    !waitForNativeSlangFrame()) return false;
++            deferredBridgeReads = 0;
++            return true;
++        }
++        return destroyFrameBuffer();
++    }
+     bool canImportBridgeReadFence() const;
+     // Consumes the caller's FD on every path. False requires the CPU finish
+     // fallback unless a fatal error stopped the session.
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -119,7 +119,8 @@
+     /** SDR white in nits on a PQ window surface; 0 keeps SDR output. */
+     void setSdrToHdr(int whiteNits);
+     /** Verified transfer of the current source frame: 0 SDR/unknown, 1 PQ, 2 HLG, 3 linear scRGB. */
+-    void setSourceTransfer(unsigned transfer);
++    void setSourceTransfer(unsigned transfer);
++    unsigned getSourceTransfer() const noexcept { return sourceTransfer; }
+     bool prepareSoftwareSourceFormat(int format, unsigned width, unsigned height, size_t pitch);
+     void setShaderSensorState(const std::array<float, 9>& state);
+     int prepareShaderAndGetSensorUsage();
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -375,7 +375,11 @@
+     struct retro_system_av_info system_av_info {};
+     core->retro_get_system_av_info(&system_av_info);
+ 
+-    if (video) video->abandonFrontendResources();
++    // Transfer describes the last accepted picture, not a pending core
++    // option. Preserve it only if the immutable native source survives.
++    const unsigned retainedSourceTransfer = video && video->presentsExternalFrames()
++        ? video->getSourceTransfer() : 0u;
++    if (video) video->abandonFrontendResources();
+     // GLSurfaceView calls onSurfaceCreated for a newly created EGL context.
+     // Never reuse the preceding generation's bridge just because its dimensions
+     // match. Keep the old EGL lease alive while retiring the Vulkan import;
+@@ -459,9 +463,18 @@
+         auto& backend = VulkanBackend::getInstance();
+         // A fresh session does not need an empty AHB before the first frame.
+         // On EGL recreation preserve the last accepted source, if any.
+-        if (backend.primaryBridgeDeferred()) {
+-            if (!ensurePublishedVulkanBridge()) backend.rejectBridgeImport();
+-        } else if (backend.getFrameBuffer()) {
++        if (backend.primaryBridgeDeferred()) {
++            if (!ensurePublishedVulkanBridge()) {
++                backend.rejectBridgeImport();
++            } else {
++                // A new Video starts with SDR/empty geometry. The restored
++                // source is the exact previous frame, including its transfer.
++                video->setSourceTransfer(retainedSourceTransfer);
++                video->onNewFrame(RETRO_HW_FRAME_BUFFER_VALID,
++                    backend.getFrameBufferWidth(), backend.getFrameBufferHeight(), 0);
++                publishContentFrameSize();
++            }
++        } else if (backend.getFrameBuffer()) {
+             attachVulkanFrame(system_av_info.geometry.base_width, system_av_info.geometry.base_height);
+         }
+         checkVulkanFrameError();
