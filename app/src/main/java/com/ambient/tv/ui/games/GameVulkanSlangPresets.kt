@@ -111,8 +111,17 @@ internal object GameVulkanSlangPresets {
     private val scrgbXbrLv2 = preset("hdr-derived/xbr-lv2-scrgb.slangp", "hdr-derived/xbr-lv2-scrgb.slang")
     private val scrgbXbrzFreescale = preset("hdr-derived/xbrz-freescale-scrgb.slangp", "hdr-derived/xbrz-freescale-scrgb.slang")
     private val scrgbSuperEagle = preset("hdr-derived/super-eagle-scrgb.slangp", "hdr-derived/super-eagle-scrgb.slang")
-    private val pqPresets = mapOf(GameShader.SHARP_BILINEAR to pqSharpBilinear, GameShader.COLOR_BOOST to pqColorBoost, GameShader.CRT_LIGHT to pqCrtLight, GameShader.CRT_GEOMETRY to pqCrtGeometry, GameShader.CRT_APERTURE to pqCrtAperture, GameShader.CRT_GLOW to pqCrtGlow, GameShader.NTSC_COMPOSITE to pqNtsc, GameShader.SABR to pqSabr, GameShader.XBR_LV2 to pqXbrLv2, GameShader.XBRZ_FREESCALE to pqXbrzFreescale, GameShader.SUPER_EAGLE to pqSuperEagle)
-    private val hlgPresets = mapOf(GameShader.SHARP_BILINEAR to hlgSharpBilinear, GameShader.COLOR_BOOST to hlgColorBoost, GameShader.CRT_LIGHT to hlgCrtLight, GameShader.CRT_GEOMETRY to hlgCrtGeometry, GameShader.CRT_APERTURE to hlgCrtAperture, GameShader.CRT_GLOW to hlgCrtGlow, GameShader.NTSC_COMPOSITE to hlgNtsc, GameShader.SABR to hlgSabr, GameShader.XBR_LV2 to hlgXbrLv2, GameShader.XBRZ_FREESCALE to hlgXbrzFreescale, GameShader.SUPER_EAGLE to hlgSuperEagle)
+    private val pqXsal2x = preset("hdr-derived/xsal-2x-pq.slangp", "hdr-derived/xsal-2x-pq.slang", "hdr-derived/bicubic-y-pq.slang", "hdr-derived/bicubic-x-pq.slang")
+    private val pqSuper2xsai = preset("hdr-derived/super-2xsai-pq.slangp", "hdr-derived/super-2xsai-pq.slang", "hdr-derived/bicubic-y-pq.slang", "hdr-derived/bicubic-x-pq.slang")
+    private val pqScalehq2x = preset("hdr-derived/scalehq-2x-pq.slangp", "hdr-derived/scalehq-2x-pq.slang", "hdr-derived/bicubic-y-pq.slang", "hdr-derived/bicubic-x-pq.slang")
+    private val hlgXsal2x = preset("hdr-derived/xsal-2x-hlg.slangp", "hdr-derived/xsal-2x-hlg.slang", "hdr-derived/bicubic-y-hlg.slang", "hdr-derived/bicubic-x-hlg.slang")
+    private val hlgSuper2xsai = preset("hdr-derived/super-2xsai-hlg.slangp", "hdr-derived/super-2xsai-hlg.slang", "hdr-derived/bicubic-y-hlg.slang", "hdr-derived/bicubic-x-hlg.slang")
+    private val hlgScalehq2x = preset("hdr-derived/scalehq-2x-hlg.slangp", "hdr-derived/scalehq-2x-hlg.slang", "hdr-derived/bicubic-y-hlg.slang", "hdr-derived/bicubic-x-hlg.slang")
+    private val scrgbXsal2x = preset("hdr-derived/xsal-2x-scrgb.slangp", "hdr-derived/xsal-2x-scrgb.slang", "hdr-derived/bicubic-y-scrgb.slang", "hdr-derived/bicubic-x-scrgb.slang")
+    private val scrgbSuper2xsai = preset("hdr-derived/super-2xsai-scrgb.slangp", "hdr-derived/super-2xsai-scrgb.slang", "hdr-derived/bicubic-y-scrgb.slang", "hdr-derived/bicubic-x-scrgb.slang")
+    private val scrgbScalehq2x = preset("hdr-derived/scalehq-2x-scrgb.slangp", "hdr-derived/scalehq-2x-scrgb.slang", "hdr-derived/bicubic-y-scrgb.slang", "hdr-derived/bicubic-x-scrgb.slang")
+    private val pqPresets = mapOf(GameShader.SHARP_BILINEAR to pqSharpBilinear, GameShader.COLOR_BOOST to pqColorBoost, GameShader.CRT_LIGHT to pqCrtLight, GameShader.CRT_GEOMETRY to pqCrtGeometry, GameShader.CRT_APERTURE to pqCrtAperture, GameShader.CRT_GLOW to pqCrtGlow, GameShader.NTSC_COMPOSITE to pqNtsc, GameShader.SABR to pqSabr, GameShader.XBR_LV2 to pqXbrLv2, GameShader.XBRZ_FREESCALE to pqXbrzFreescale, GameShader.SUPER_EAGLE to pqSuperEagle, GameShader.XSAL_2X to pqXsal2x, GameShader.SUPER_2XSAI to pqSuper2xsai, GameShader.SCALEHQ2X to pqScalehq2x)
+    private val hlgPresets = mapOf(GameShader.SHARP_BILINEAR to hlgSharpBilinear, GameShader.COLOR_BOOST to hlgColorBoost, GameShader.CRT_LIGHT to hlgCrtLight, GameShader.CRT_GEOMETRY to hlgCrtGeometry, GameShader.CRT_APERTURE to hlgCrtAperture, GameShader.CRT_GLOW to hlgCrtGlow, GameShader.NTSC_COMPOSITE to hlgNtsc, GameShader.SABR to hlgSabr, GameShader.XBR_LV2 to hlgXbrLv2, GameShader.XBRZ_FREESCALE to hlgXbrzFreescale, GameShader.SUPER_EAGLE to hlgSuperEagle, GameShader.XSAL_2X to hlgXsal2x, GameShader.SUPER_2XSAI to hlgSuper2xsai, GameShader.SCALEHQ2X to hlgScalehq2x)
 
     private val scrgbPresets = mapOf(
         GameShader.SHARP_BILINEAR to scrgbSharpBilinear, GameShader.COLOR_BOOST to scrgbColorBoost,
@@ -120,6 +129,7 @@ internal object GameVulkanSlangPresets {
         GameShader.CRT_APERTURE to scrgbCrtAperture, GameShader.CRT_GLOW to scrgbCrtGlow,
         GameShader.NTSC_COMPOSITE to scrgbNtsc,
         GameShader.SABR to scrgbSabr, GameShader.XBR_LV2 to scrgbXbrLv2, GameShader.XBRZ_FREESCALE to scrgbXbrzFreescale, GameShader.SUPER_EAGLE to scrgbSuperEagle,
+        GameShader.XSAL_2X to scrgbXsal2x, GameShader.SUPER_2XSAI to scrgbSuper2xsai, GameShader.SCALEHQ2X to scrgbScalehq2x,
     )
 
     fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): Boolean =

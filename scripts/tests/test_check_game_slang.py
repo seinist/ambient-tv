@@ -13,8 +13,8 @@ SPEC.loader.exec_module(slang)
 class SlangAssetValidationTest(unittest.TestCase):
     def test_every_selectable_preset_has_its_complete_pinned_dependency_closure(self):
         sources, size = slang.validate_assets()
-        self.assertEqual(len(slang.PRESETS), 50)
-        self.assertEqual(len(sources), 61)
+        self.assertEqual(len(slang.PRESETS), 59)
+        self.assertEqual(len(sources), 76)
         self.assertLessEqual(size, slang.MAX_TOTAL_ASSETS)
 
     def test_upstream_relative_reference_can_reuse_a_shared_pass(self):

@@ -72,6 +72,15 @@ UPSTREAM_PRESETS = {
     UPSTREAM_ROOT + "scalehq/2xScaleHQ": (UPSTREAM_ROOT + "scalehq/shaders/2xScaleHQ",) + BICUBIC,
 }
 HDR_DERIVED_PRESETS = {
+    "hdr-derived/xsal-2x-pq": ("hdr-derived/xsal-2x-pq", "hdr-derived/bicubic-y-pq", "hdr-derived/bicubic-x-pq"),
+    "hdr-derived/super-2xsai-pq": ("hdr-derived/super-2xsai-pq", "hdr-derived/bicubic-y-pq", "hdr-derived/bicubic-x-pq"),
+    "hdr-derived/scalehq-2x-pq": ("hdr-derived/scalehq-2x-pq", "hdr-derived/bicubic-y-pq", "hdr-derived/bicubic-x-pq"),
+    "hdr-derived/xsal-2x-hlg": ("hdr-derived/xsal-2x-hlg", "hdr-derived/bicubic-y-hlg", "hdr-derived/bicubic-x-hlg"),
+    "hdr-derived/super-2xsai-hlg": ("hdr-derived/super-2xsai-hlg", "hdr-derived/bicubic-y-hlg", "hdr-derived/bicubic-x-hlg"),
+    "hdr-derived/scalehq-2x-hlg": ("hdr-derived/scalehq-2x-hlg", "hdr-derived/bicubic-y-hlg", "hdr-derived/bicubic-x-hlg"),
+    "hdr-derived/xsal-2x-scrgb": ("hdr-derived/xsal-2x-scrgb", "hdr-derived/bicubic-y-scrgb", "hdr-derived/bicubic-x-scrgb"),
+    "hdr-derived/super-2xsai-scrgb": ("hdr-derived/super-2xsai-scrgb", "hdr-derived/bicubic-y-scrgb", "hdr-derived/bicubic-x-scrgb"),
+    "hdr-derived/scalehq-2x-scrgb": ("hdr-derived/scalehq-2x-scrgb", "hdr-derived/bicubic-y-scrgb", "hdr-derived/bicubic-x-scrgb"),
     "hdr-derived/sabr-pq": ("hdr-derived/sabr-pq",),
     "hdr-derived/xbr-lv2-pq": ("hdr-derived/xbr-lv2-pq",),
     "hdr-derived/xbrz-freescale-pq": ("hdr-derived/xbrz-freescale-pq",),
@@ -123,8 +132,8 @@ def validate_assets():
     # shared bicubic or reference pass must fail CI instead of failing on the TV.
     registry = KOTLIN.read_text(encoding="utf-8")
     entries = re.findall(r'GameShader\.\w+\s+to\s+preset\((.*?)\),', registry, re.S)
-    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle)\s*=\s*preset\((.*?)\)', registry)
-    assert len(hdr) == 33, "Missing explicit HDR preset"
+    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc|Sabr|XbrLv2|XbrzFreescale|SuperEagle|Xsal2x|Super2xsai|Scalehq2x)\s*=\s*preset\((.*?)\)', registry)
+    assert len(hdr) == 42, "Missing explicit HDR preset"
     copied = {}
     for entry in entries + hdr:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
@@ -151,7 +160,13 @@ def validate_assets():
             assert values.get(f"filter_linear{i}") in ("true", "false")
             size += (SHADERS / (source + ".slang")).stat().st_size
         assert size <= MAX_PRESET_BYTES, f"Preset closure is too large: {name}"
-        if name in ORIGINAL_PRESETS or name in HDR_DERIVED_PRESETS:
+        if name in HDR_DERIVED_PRESETS and len(sources) == 3:
+            assert values['float_framebuffer0'] == values['float_framebuffer1'] == 'true'
+            assert not any(key.startswith('srgb_framebuffer') for key in values)
+            assert values['scale_x0'] == values['scale_y0'] == '2.0'
+            assert values['scale_type_x1'] == 'source' and values['scale_type_y1'] == 'viewport'
+            assert values['scale_type2'] == 'viewport'
+        elif name in ORIGINAL_PRESETS or name in HDR_DERIVED_PRESETS:
             assert len(sources) <= 2
             for i in range(len(sources)):
                 assert values[f"scale_type{i}"] == ("viewport" if i == len(sources) - 1 else "source")
