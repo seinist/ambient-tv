@@ -581,7 +581,7 @@ fun UnifiedBackendPlayerPanel(
                     if (teletextChoice != null) {
                         TeletextUi.setSubtitleChoice(context, teletextChoice)
                     } else {
-                        com.ambient.tv.ui.player.BackgroundPlaybackSession.manualSubtitleSelection()
+                        com.ambient.tv.ui.player.BackgroundPlaybackSession.manualSubtitleSelection(key)
                         onSubtitleSelected(key)
                     }
                     back()

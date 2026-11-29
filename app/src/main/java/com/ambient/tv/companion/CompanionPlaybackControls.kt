@@ -60,7 +60,7 @@ internal object CompanionPlaybackControls {
             return
         }
         val type = when (group) { "audio" -> C.TRACK_TYPE_AUDIO; "subtitle" -> C.TRACK_TYPE_TEXT; "quality" -> C.TRACK_TYPE_VIDEO; else -> error("Unsupported group") }
-        if (type == C.TRACK_TYPE_TEXT) BackgroundPlaybackSession.manualSubtitleSelection()
+        if (type == C.TRACK_TYPE_TEXT) BackgroundPlaybackSession.manualSubtitleSelection(key)
         when (handle) {
             is Media3PlaybackHandle -> {
                 val parameters = handle.player.trackSelectionParameters.buildUpon().clearOverridesOfType(type).setTrackTypeDisabled(type, key == "off")
