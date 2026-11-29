@@ -146,7 +146,25 @@ require(appDisplayName.isNotBlank() && appDisplayName.none { it == '\n' || it ==
 }
 
 val externalVersions = loadProjectProperties("gradle/external-versions.properties")
-val vulkanVlcAar = file("libs/libvlc-vulkan.aar")
+// Normal APKs use the extended AAR produced by build.sh. The explicit
+// property still selects the isolated AAR for native CI and developer tests.
+val isolatedVlc = providers.gradleProperty("VLC_AHB_EXPERIMENT").orElse("0").get() == "1"
+val vulkanVlcAar = if (isolatedVlc)
+    rootProject.file("native/vlc-aar/build/experimental/libvlc-vulkan-ahb-experimental.aar")
+else file("libs/libvlc-vulkan.aar")
+val extendedVlc = vulkanVlcAar.isFile && ZipFile(vulkanVlcAar).use {
+    it.getEntry("assets/ambient-vlc-extended-v1") != null
+}
+require(!isolatedVlc || extendedVlc) { "Build the isolated extended AAR first with VLC_EXPERIMENTAL_AHB=1 bash scripts/build_vlc_vulkan.sh" }
+val vlcAhbExperiment = extendedVlc
+val vlcDoviAhbExperiment = extendedVlc
+val vlcDoviFelExperiment = extendedVlc
+val vlcHdrplusSpatialExperiment = extendedVlc
+val vlcSvpHdrBridge = extendedVlc && ZipFile(vulkanVlcAar).use { zip ->
+    zip.getEntry("assets/ambient-vlc-svp-hdr-v1")?.let { entry ->
+        entry.size == 26L && zip.getInputStream(entry).bufferedReader().use { it.readText() } == "SVP HDR10PLUS FEL SCENE 1\n"
+    } == true
+}
 // Full GameStream native core is opt-in until its authenticated Ambient TV adapter is complete.
 // "1" and "true" both opt in, like MONOGRAM_NATIVE; ./build.sh passes the environment variable.
 val moonlightNative = providers.gradleProperty("MOONLIGHT_NATIVE")
@@ -252,6 +270,12 @@ android {
             // Gradle dependency resolution. GitHub runners may be rate-limited by repo1.
             // Keep developer machines on Robolectric defaults; CI opts into a mirror.
             all {
+                // A long-lived test worker retains Robolectric sandboxes and
+                // shader transformations. Bound its lifetime and give the
+                // actual test JVM (not just the Gradle daemon) sufficient heap.
+                it.maxHeapSize = "1536m"
+                it.forkEvery = 100L
+                it.maxParallelForks = 1
                 providers.environmentVariable("ROBOLECTRIC_MAVEN_MIRROR").orNull
                     ?.takeIf(String::isNotBlank)?.let { mirror ->
                         it.systemProperty("robolectric.dependency.repo.url", mirror)
@@ -342,6 +366,11 @@ android {
         // Only the app's own VLC 4 build (scripts/build_vlc_vulkan.sh) carries the ambientsvp
         // filter; the Maven libVLC fallback cannot interpolate, so SVP is hidden there.
         buildConfigField("boolean", "VLC_SVP", vulkanVlcAar.isFile.toString())
+        buildConfigField("boolean", "VLC_AHB_EXPERIMENT", vlcAhbExperiment.toString())
+        buildConfigField("boolean", "VLC_DOVI_AHB_EXPERIMENT", vlcDoviAhbExperiment.toString())
+        buildConfigField("boolean", "VLC_DOVI_FEL_EXPERIMENT", vlcDoviFelExperiment.toString())
+        buildConfigField("boolean", "VLC_HDR10PLUS_SPATIAL_EXPERIMENT", vlcHdrplusSpatialExperiment.toString())
+        buildConfigField("boolean", "VLC_SVP_HDR_BRIDGE", vlcSvpHdrBridge.toString())
         buildConfigField("String", "LIBVLC_VERSION", quotedBuildConfigString(if (vulkanVlcAar.isFile) "4.0.0-dev-vulkan+c84ef1e" else libs.versions.libvlc.get()))
         buildConfigField("String", "MEDIA3_VERSION", quotedBuildConfigString(libs.versions.media3.get()))
         buildConfigField("String", "COMPOSE_BOM_VERSION", quotedBuildConfigString(libs.versions.composeBom.get()))
@@ -415,6 +444,18 @@ android {
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
+        // Isolated, non-debuggable release-like fixture; only built explicitly.
+        if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+            create("coreAudit") {
+                initWith(getByName("release"))
+                applicationIdSuffix = ".coreaudit"
+                signingConfig = signingConfigs.getByName("debug")
+                isDebuggable = false
+                isMinifyEnabled = false
+                isShrinkResources = false
+                matchingFallbacks += listOf("release")
+            }
+        }
         // Baseline profile capture (scripts/capture_baseline_profile.sh): release code, but not
         // obfuscated so recorded rules name the real classes (R8 maps them for release), and not
         // debuggable so ART profiles it like the release app. Installs beside the real app.
@@ -426,6 +467,14 @@ android {
             applicationIdSuffix = if (libretroNativeExperiment) ".profilecapture.nativeperf." + libretroNativeProfile.replace("-", "") else ".profilecapture"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
+        }
+    }
+
+    if (providers.gradleProperty("CORE_APP_AUDIT").orNull == "true") {
+        sourceSets.getByName("coreAudit").apply {
+            java.directories.add("src/debug/java")
+            kotlin.directories.add("src/debug/java")
+            manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
 
@@ -451,6 +500,8 @@ android {
             // dnsjava's multi-release desktop JDK resolver provider is absent on Android.
             // Do not exclude other service descriptors: SLF4J and other providers need them.
             excludes += "META-INF/services/java.net.spi.InetAddressResolverProvider"
+            // dnsjava's NameService SPI references JDK-internal classes absent on Android.
+            excludes += "META-INF/services/sun.net.spi.nameservice.NameServiceDescriptor"
             merges += setOf("META-INF/LICENSE", "META-INF/LICENSE.txt", "META-INF/LICENSE.md", "META-INF/NOTICE", "META-INF/NOTICE.txt", "META-INF/NOTICE.md")
         }
         jniLibs {
@@ -537,7 +588,7 @@ tasks.named("preBuild").configure { dependsOn(buildLocalAudio) }
 // FFmpeg is configured with --disable-stripping, J2V8 ships with NDK r18 debug
 // info, and SVP keeps its symtab. AGP strips what it can; this pass strips every
 // remaining release .so with the NDK llvm-strip. --strip-unneeded keeps dynsym,
-// so JNI exports stay. build.sh restores the unstripped jniLibs afterwards.
+// so JNI exports stay. Only AGP output is modified; source jniLibs stay intact.
 fun releaseNativeStripTool(): String? {
     val fromProperty = providers.gradleProperty("RELEASE_STRIP_TOOL").orNull?.trim().orEmpty()
     if (fromProperty.isNotEmpty() && File(fromProperty).canExecute()) return fromProperty
@@ -553,9 +604,11 @@ fun releaseNativeStripTool(): String? {
 
 tasks.configureEach {
     if (name == "stripReleaseDebugSymbols") {
-        outputs.upToDateWhen { false }
-        // Resolved while configuring (configuration cache): the action below only uses plain values.
+        // The extra strip step is part of the task output; changing the tool must invalidate it.
+        // AGP already tracks the native input files and output directory.
         val stripTool = releaseNativeStripTool()
+        inputs.property("ambientReleaseStripTool", stripTool ?: "unavailable")
+        if (stripTool != null) inputs.file(File(stripTool)).withPropertyName("ambientReleaseStripExecutable")
         val nativeRoot = layout.buildDirectory.dir(
             "intermediates/stripped_native_libs/release/stripReleaseDebugSymbols/out"
         ).get().asFile

@@ -13,6 +13,25 @@ class GameMetadataProvidersTest {
         GameMetadataQuery(system, "Tetris", filename, language = "de", region = "eu")
     private fun payload(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
 
+    @Test fun libretroBracketedRomNamesPassStrictUriPolicyOnPrimaryAndMirror() {
+        val filename = "[Release] Super Mario World (Europe) [!].sfc"
+        val candidates = GameMetadataPlatforms.libretroCandidates(query("snes", filename),
+            listOf("Super Mario World (Europe)"))
+        val candidate = candidates.single { it.metadata.canonicalTitle == filename.substringBeforeLast('.') }
+        for (reference in listOf(candidate.metadata.coverUrl, candidate.metadata.backdropUrl,
+                candidate.metadata.titleScreenUrl)) {
+            val url = reference!!.toHttpUrl()
+            assertTrue(url.encodedPath.contains("%5BRelease%5D"))
+            assertTrue(url.encodedPath.contains("%5B!%5D"))
+            assertEquals(filename.substringBeforeLast('.') + ".png", url.pathSegments.last())
+            assertEquals(reference, sanitizedGameArtworkUrl(GameMetadataProviderIds.LIBRETRO, reference))
+            val mirror = libretroArtworkMirrorUrl(url)!!
+            assertEquals(url.pathSegments.last(), mirror.pathSegments.last())
+            assertEquals(mirror.toString(), sanitizedGameArtworkUrl(GameMetadataProviderIds.LIBRETRO, mirror.toString()))
+            assertNull(mirror.query)
+        }
+    }
+
     @Test fun dsAndDsiUseOfficialThumbnailNamespacesAndPspUsesCanonicalCatalogNames() {
         val ds = GameMetadataPlatforms.forQuery(query("nds", "Game.nds"))
         assertEquals(listOf("Nintendo - Nintendo DS", "Nintendo - Nintendo DSi"), ds.map { it.libretro })
@@ -36,6 +55,19 @@ class GameMetadataProvidersTest {
         assertEquals(libretro, GameMetadataPlatforms.automaticProvider(query("psp"), libretro, available))
         assertTrue(GameMetadataPlatforms.forQuery(query("psp")).single().gamesDbNames.contains("sonyplaystationportable"))
         assertFalse(GameMetadataPlatforms.supports(query("cbm2"), libretro))
+    }
+
+    @Test fun automaticFallbackOrderUsesOnlyConfiguredCompatibleProvidersAndKeepsPreference() {
+        val libretro = GameMetadataProviderIds.LIBRETRO
+        val screenScraper = GameMetadataProviderIds.SCREENSCRAPER
+        val gamesDb = GameMetadataProviderIds.THEGAMESDB
+        val available = listOf(libretro, screenScraper, gamesDb, libretro)
+        assertEquals(listOf(gamesDb, libretro, screenScraper),
+            GameMetadataPlatforms.automaticProviders(query("psp"), gamesDb, available))
+        assertEquals(listOf(libretro),
+            GameMetadataPlatforms.automaticProviders(query("psp"), gamesDb, listOf(libretro)))
+        assertTrue(GameMetadataPlatforms.automaticProviders(query("unknown-system"), libretro, available).isEmpty())
+        assertTrue(GameMetadataPlatforms.automaticProviders(query("psp"), "none", available).isEmpty())
     }
 
     @Test fun combinedSystemsUseTheRomExtensionAndNeverDefaultToUnrelatedPlatforms() {
@@ -85,23 +117,16 @@ class GameMetadataProvidersTest {
         assertNull(url.fragment)
     }
 
-    @Test fun libretroBracketedRomNamesPassStrictUriPolicyOnPrimaryAndMirror() {
-        val filename = "[Release] Super Mario World (Europe) [!].sfc"
-        val candidates = GameMetadataPlatforms.libretroCandidates(query("snes", filename),
-            listOf("Super Mario World (Europe)"))
-        val candidate = candidates.single { it.metadata.canonicalTitle == filename.substringBeforeLast('.') }
-        for (reference in listOf(candidate.metadata.coverUrl, candidate.metadata.backdropUrl,
-                candidate.metadata.titleScreenUrl)) {
-            val url = reference!!.toHttpUrl()
-            assertTrue(url.encodedPath.contains("%5BRelease%5D"))
-            assertTrue(url.encodedPath.contains("%5B!%5D"))
-            assertEquals(filename.substringBeforeLast('.') + ".png", url.pathSegments.last())
-            assertEquals(reference, sanitizedGameArtworkUrl(GameMetadataProviderIds.LIBRETRO, reference))
-            val mirror = libretroArtworkMirrorUrl(url)!!
-            assertEquals(url.pathSegments.last(), mirror.pathSegments.last())
-            assertEquals(mirror.toString(), sanitizedGameArtworkUrl(GameMetadataProviderIds.LIBRETRO, mirror.toString()))
-            assertNull(mirror.query)
-        }
+    @Test fun libretroReleaseTagsRemainValidAcrossPrimaryMirrorAndStorage() {
+        val name = "[Release] Super Mario World (Europe) [!]"
+        val candidate = GameMetadataPlatforms.libretroCandidates(query("snes", "$name.sfc").copy(title = name)).first()
+        val provider = GameMetadataProviderIds.LIBRETRO
+        val primary = sanitizedGameArtworkUrl(provider, candidate.metadata.coverUrl)!!.toHttpUrl()
+        assertEquals("$name.png", primary.pathSegments.last())
+        val mirror = libretroArtworkMirrorUrl(primary)!!
+        assertEquals("$name.png", credentialFreeGameUrl(mirror).pathSegments.last())
+        assertEquals("$name.png", candidate.metadata.bounded().coverUrl!!.toHttpUrl().pathSegments.last())
+        assertNull(sanitizedGameArtworkUrl(provider, "https://evil.example/[$name].png"))
     }
 
     @Test fun libretroPinnedIdentitySurvivesDisplayRenameAndCanonicalNameIsPreferred() {

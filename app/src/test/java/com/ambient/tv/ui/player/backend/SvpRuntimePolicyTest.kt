@@ -25,6 +25,7 @@ class SvpRuntimePolicyTest {
         assertEquals(SvpInactiveReason.TIMING, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_TIMING))
         assertEquals(SvpInactiveReason.PASSTHROUGH, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_UNAVAILABLE))
         assertEquals(SvpInactiveReason.PASSTHROUGH, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_ERROR))
+        assertEquals(SvpInactiveReason.STARTING, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_STARTING))
         assertEquals(SvpInactiveReason.PASSTHROUGH, svpRuntimeReason(3, 0))
         assertEquals(SvpInactiveReason.PERFORMANCE_MODE, svpRuntimeReason(SvpNativeReason.BYPASS_GATE, 0))
     }
@@ -41,6 +42,7 @@ class SvpRuntimePolicyTest {
         assertFalse(intended(inChain = false))                // Not attached for this file.
         assertFalse(intended(runtime = SvpInactiveReason.FORMAT))
         assertFalse(intended(runtime = SvpInactiveReason.OVERLOAD))
+        assertTrue(intended(runtime = SvpInactiveReason.STARTING))
         assertTrue(intended(runtime = SvpInactiveReason.TIMING)) // Transient gap: no mode switch.
     }
 
@@ -86,6 +88,43 @@ class SvpRuntimePolicyTest {
         assertTrue(vlcSvpApplies(50.0, 100.0, o.copy(filmOnly = false), null, null))
         assertFalse(vlcSvpApplies(24.0, 60.0, o, 3840, 2160))
         assertFalse(vlcSvpApplies(60.0, 60.0, o, 1920, 1080))
+    }
+
+    @Test fun residentTransportIsExplicitAndRejectsCpuAndOversizeSources() {
+        val resident = SvpOptions(hardwareResident = true)
+        assertFalse(svpResidentRequested(SvpOptions()))
+        assertTrue(svpResidentRequested(resident, 1920, 1080))
+        assertFalse(svpResidentRequested(resident, 3840, 2160))
+        assertFalse(svpResidentRequested(resident.copy(backend = 1)))
+        assertTrue(svpProbeOptions(resident).hardwareResident)
+        val standard = mpvSvpFilter("light", 24.0, 60.0, resident)!!
+        assertFalse(standard.contains("hwresident"))
+        assertTrue(mpvSvpFilter("light", 24.0, 60.0, resident, 1920, 1080, hardwareResident = true)!!.endsWith(":hwresident=1"))
+        assertFalse(mpvSvpFilter("light", 24.0, 60.0, resident.copy(backend = 1), hardwareResident = true)!!.contains("hwresident"))
+    }
+
+    @Test fun mpvResidentStartupAndVlcSurfaceOptionsRetainSafeFallbacks() {
+        val tuning = SvpOptions(hardwareResident = true)
+        val options = com.ambient.tv.data.local.MpvImageOptions(svpMode = "light", svp = tuning)
+        val base = MpvAccelerationPlan("vulkan", "mediacodec")
+        val plan = base.withSvpResident(options, supported = true, hdr = false)
+        assertTrue(plan.svpResident)
+        assertEquals("mediacodec,mediacodec-copy", plan.hwdec)
+        assertEquals("mediacodec-copy", plan.hwdecForProcessing(true, false))
+        assertFalse(base.withSvpResident(options, supported = false, hdr = false).svpResident)
+        assertFalse(base.withSvpResident(options, supported = true, hdr = true).svpResident)
+        assertFalse(base.withSvpResident(options.copy(denoise = "light"), true, false).svpResident)
+        assertFalse(base.copy(output = "gpu").withSvpResident(options, true, false).svpResident)
+        val vlc = com.ambient.tv.data.local.VlcImageOptions(svpMode = "balanced", svp = tuning)
+        val direct = vlcImageMediaOptions(vlc, 60.0, hardwareResident = true)
+        assertTrue(":mediacodec-dr" in direct)
+        assertTrue(":mediacodec-svp-vulkan" in direct)
+        assertTrue(direct.any { it.contains("hwresident=1") })
+        assertFalse(":no-mediacodec-dr" in direct)
+        val standard = vlcImageMediaOptions(vlc, 60.0)
+        assertTrue(":no-mediacodec-dr" in standard)
+        assertFalse(standard.any { it.contains("hwresident") || it.contains("svp-vulkan") })
+        assertTrue(":no-mediacodec-dr" in vlcImageMediaOptions(vlc.copy(softwareProcessing = true), 60.0, true))
     }
 
     @Test fun probeKeepsOutputLimitsAndDevice() {

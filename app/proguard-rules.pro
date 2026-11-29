@@ -53,6 +53,11 @@
 # service descriptor is excluded by Android packaging (see app/build.gradle.kts).
 -dontwarn java.net.spi.InetAddressResolverProvider
 -dontwarn org.xbill.DNS.spi.DnsjavaInetAddressResolverProvider
+# dnsjava's NameService SPI references JDK-internal classes absent on Android.
+# Keep the implementation class so R8 does not prune it via the service file.
+-keep class org.xbill.DNS.spi.DNSJavaNameServiceDescriptor { *; }
+-keep class org.xbill.DNS.spi.DNSJavaNameService { *; }
+-dontwarn sun.net.spi.nameservice.**
 
 # GameArchives rejects Zstandard ZIP methods before Commons Compress can call its optional decoder.
 -dontwarn com.github.luben.zstd.ZstdInputStream

@@ -84,7 +84,8 @@ class LocalNetworkAccessTest {
             showInFiles = false)
         preferences.fileSources = listOf(source)
         preferences.gameLibraryFolders = listOf(GameLibraryFolder(sourceId = source.id, path = "ROMs"))
-        // Ensure the negative permission result is not caused by a rejected or missing source.
+        // Prove the valid local source actually participates in connectivity
+        // selection, rather than passing because an invalid source was discarded.
         assertEquals(listOf(source.id), preferences.activeConnectivityFileSources().map { it.id })
         assertFalse(preferences.activeConnectivityFileSources().single().network)
         assertFalse(LocalNetworkAccess.hasConfiguredService(preferences))

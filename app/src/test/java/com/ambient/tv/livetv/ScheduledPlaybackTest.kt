@@ -12,7 +12,9 @@ import java.time.ZonedDateTime
 import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = android.app.Application::class)
+// These are SharedPreferences/serialization tests, not APK manifest tests.
+// Match the existing manifest-free Robolectric fixtures in this project.
+@Config(sdk = [29], manifest = Config.NONE, application = android.app.Application::class)
 class ScheduledPlaybackTest {
     private val context get() = RuntimeEnvironment.getApplication()
     private val now get() = System.currentTimeMillis() / 1000
@@ -77,9 +79,10 @@ class ScheduledPlaybackTest {
         val game = entry(ScheduledPlayback("romm", "romm:abcd:1", "scope", durationMinutes = 60), now + 1200)
         assertTrue(movie.overlaps(game))
         assertFalse(movie.overlaps(game.copy(startEpochSeconds = movie.startEpochSeconds + 5400)))
-        val automatic = movie.copy(plan = movie.plan!!.copy(automatic = true, leadMinutes = 30))
+        val plan = requireNotNull(movie.plan)
+        val automatic = movie.copy(plan = plan.copy(automatic = true, leadMinutes = 30))
         assertEquals(movie.startEpochSeconds * 1000, LiveTvReminderScheduler.alarmAt(context, automatic))
-        val manual = movie.copy(plan = movie.plan!!.copy(leadMinutes = 5))
+        val manual = movie.copy(plan = plan.copy(leadMinutes = 5))
         assertEquals(movie.startEpochSeconds * 1000 - 300000L, LiveTvReminderScheduler.alarmAt(context, manual))
     }
 

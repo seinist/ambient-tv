@@ -613,9 +613,23 @@ class PlayerViewModel @Inject constructor(
                 val preferredAudio = conversionRestart?.streamId?.let { id -> version.tracks.firstOrNull { it.type == MediaTrackType.AUDIO && it.id == id } }
                     ?: com.ambient.tv.data.local.audioTrackForConversion(version.tracks,
                     appPreferences.playbackAudioLanguage, conversionSettings.tracks)
+                // Android's MediaCodec inventory is not the codec inventory of libmpv/libVLC.
+                // Resolve the original source renderer before requesting any server video conversion.
+                val requestedRenderer = TitleVideoSettingsStore.rendererFor(context,
+                    conversionMetadata, ResolutionVideoProfileStore.rendererFor(context, version.width,
+                        appPreferences.playbackBackendKey)).also { requestedBackendKey = it }
+                val sourceVideoProfile = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.profile
+                val audioOnly = audioOnlyPlaybackHint(ratingKey, item.type, version.videoCodec)
+                val originalBackend = resolvedPlaybackBackend(audioOnly, requestedRenderer, assessment.audioCodec,
+                    version.selectedAudioTrack?.channels, assessment.audioSupported, version.videoCodec,
+                    version.videoDynamicRange, sourceVideoProfile, videoTranscoded = false)
+                val directBackend = nativeVideoPreflightBackend(requestedRenderer, originalBackend,
+                    assessment.videoFallbackRecommended, MpvBackendAvailability.isAvailable,
+                    RendererCapabilityPolicy.effectiveBackend("mpv", version.videoCodec, version.videoDynamicRange,
+                        sourceVideoProfile) == "mpv")
                 var plan = when {
                     com.ambient.tv.data.shared.SharedMediaRepository.owns(ratingKey) || com.ambient.tv.data.files.FileKeys.owns(ratingKey) || com.ambient.tv.data.dlna.DlnaKeys.owns(ratingKey) -> PlaybackPlanner.directPlay(version)
-                    assessment.videoFallbackRecommended -> {
+                    assessment.videoFallbackRecommended && directBackend !in setOf("mpv", "vlc") -> {
                         videoFallbackAttempted = true
                         videoFallbackChannels = videoFallbackAudioChannels(conversionOptions, route, preferredAudio?.channels)
                         mediaRepository.getVideoCompatibleStreamUrl(playbackRatingKey, playbackMediaIndex, startPositionMs, videoFallbackChannels)
@@ -724,18 +738,16 @@ class PlayerViewModel @Inject constructor(
                         autoVersionSelection = forcedVersion == null && !explicitVersion && appPreferences.autoSelectDisplayVersion,
                         companionVersions = item.mediaVersions.mapIndexed { index, v -> index.toString() to listOfNotNull(v.resolution, v.videoCodec, v.audioCodec, v.bitrateKbps?.let { "$it kb/s" }).joinToString(" · ").ifBlank { "${index + 1}" } },
                         streamHeaders = streamHeaders(),
-                        playbackBackendKey = resolvedPlaybackBackend(
-                            audioOnly = audioOnlyPlaybackHint(ratingKey, item.type, version.videoCodec),
-                            requested = TitleVideoSettingsStore.rendererFor(context,
-                                PlaybackMetadata(reopenRoute, "", source = titleSource(), mediaId = ratingKey, videoScope = videoScope),
-                                ResolutionVideoProfileStore.rendererFor(context, version.width,
-                                    appPreferences.playbackBackendKey)).also { requestedBackendKey = it },
+                        playbackBackendKey = if (selectedPlan.mode == PlaybackMode.DIRECT_PLAY) directBackend
+                        else resolvedPlaybackBackend(
+                            audioOnly = audioOnly,
+                            requested = if (selectedPlan.mode == PlaybackMode.DIRECT_STREAM && directBackend == "mpv") "mpv" else requestedRenderer,
                             audioCodec = serverAudioFallbackCodec ?: assessment.audioCodec,
                             audioChannels = version.selectedAudioTrack?.channels,
                             media3CanDecode = serverAudioFallbackCodec != null || assessment.audioSupported,
                             videoCodec = version.videoCodec,
                             dynamicRange = version.videoDynamicRange,
-                            videoProfile = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.profile,
+                            videoProfile = sourceVideoProfile,
                             videoTranscoded = selectedPlan.mode == PlaybackMode.TRANSCODE,
                         ),
                         seekJumpMs = appPreferences.bigSeekJumpSeconds * 1000L,
@@ -1512,6 +1524,7 @@ class PlayerViewModel @Inject constructor(
         } else {
             current.playbackReason
         }
+        if ((persistForTitle || makeGlobal) && restoreOriginalForNative(current, effective, positionMs)) return
         val currentEngine = com.ambient.tv.ui.player.backend.PlaybackBackendResolver
             .resolve(current.playbackBackendKey)
         val requestedEngine = com.ambient.tv.ui.player.backend.PlaybackBackendResolver
@@ -1535,6 +1548,39 @@ class PlayerViewModel @Inject constructor(
             startPositionMs = authoritativePosition,
             playbackReason = fallbackReason,
         )
+    }
+
+    /** Leaving a server video fallback for a native renderer should reopen the original media,
+     * not simply feed the same failed HLS transcode to another decoder. */
+    private fun restoreOriginalForNative(current: PlayerUiState.Ready, backend: String, positionMs: Long,
+        allowCompatibleDolbyVision: Boolean = false): Boolean {
+        if (current.playbackMode != PlaybackMode.TRANSCODE || backend !in setOf("mpv", "vlc")) return false
+        if (!playbackAvailability.isMediaVerified(current.sourceRatingKey) ||
+            requestSourceIdentity != playbackAvailability.mediaIdentity(ratingKey)) return false
+        val version = current.item?.mediaVersions?.getOrNull(current.selectedVersionIndex) ?: return false
+        if ((version.sourceRatingKey ?: ratingKey) != current.sourceRatingKey ||
+            version.sourceMediaIndex != current.sourceMediaIndex) return false
+        val profile = version.tracks.firstOrNull { it.type == MediaTrackType.VIDEO }?.profile
+        val assessment = codecCapabilities.assess(version)
+        val effective = RendererCapabilityPolicy.effectiveBackend(backend, version.videoCodec, version.videoDynamicRange, profile)
+        if (effective != backend && !(allowCompatibleDolbyVision && effective == "media3" &&
+                isDolbyVisionProfile10(version.videoCodec, version.videoDynamicRange, profile) && assessment.videoSupported)) return false
+        val original = PlaybackPlanner.directPlay(version) ?: return false
+        val relativePosition = rendererSwitchPositionMs(BackgroundPlaybackSession.currentStatus()?.positionMs,
+            positionMs, rendererZeroPositionReady(BackgroundPlaybackSession.activeHandle()))
+        mediaRepository.preparePlayback(current.sourceRatingKey, current.sourceMediaIndex)
+        serverAudioFallbackCodec = null
+        videoFallbackAttempted = true // never loop between the same failed transcode and original
+        _uiState.value = current.copy(
+            streamUrl = original.url, playbackMode = original.mode, playbackReason = original.reason,
+            playbackBackendKey = effective, startPositionMs = (relativePosition + current.timelineOffsetMs).coerceAtLeast(0L),
+            timelineOffsetMs = 0L, runtimeHdrStandard = null, runtimeHdrKnown = false,
+            audioCodec = assessment.audioCodec, serverAudioStreamId = null, serverAudioConversionCodec = null,
+            hardwareVideoDecoder = assessment.hardwareVideoDecoder, hardwareAudioDecoder = assessment.hardwareAudioDecoder,
+            audioPassthroughEnabled = appPreferences.mediaAudioPassthroughEnabled,
+            engineStreamUrl = null, engineStartPositionMs = 0L,
+        )
+        return true
     }
 
     fun applySourceHdrFromRuntime(standard: HdrStandard?) {
@@ -1592,6 +1638,9 @@ class PlayerViewModel @Inject constructor(
 
     fun reportPlaybackError(message: String, cause: Throwable? = null) {
         if (changingItem) return
+        val current = _uiState.value as? PlayerUiState.Ready
+        if (current != null && message.trim() == "MPV: -13" &&
+            restoreOriginalForNative(current, "mpv", current.startPositionMs, allowCompatibleDolbyVision = true)) return
         if (PlaybackServerUnreachable.appliesToLocalMedia(ratingKey) &&
             PlaybackServerUnreachable.isNetworkish(cause, message)
         ) {
@@ -1619,7 +1668,7 @@ class PlayerViewModel @Inject constructor(
         val sourceIdentity = playbackAvailability.mediaIdentity(current.sourceRatingKey)
         fun stillCurrent() = recoveryRequests.current(ticket, recoveryTarget(), BackgroundPlaybackSession.recoveryOwner()) &&
             sourceIdentity == playbackAvailability.mediaIdentity(current.sourceRatingKey)
-        _uiState.value = PlayerUiState.Error(context.getString(R.string.player_server_unreachable_rechecking))
+        // Keep the failed session owned while checking. A generic stream-load error is not an outage.
         recoveryJob = viewModelScope.launch {
             try {
                 // Native errors carry no transport code. Check access before a decoder change,
@@ -1629,8 +1678,20 @@ class PlayerViewModel @Inject constructor(
                 recoveryRequests.finish(ticket)
                 recoveryTicket = null
                 recoveryJob = null
-                _uiState.value = current
-                if (access?.allowed == true) switchToVlcOrError(message) else handleServerUnreachable(message)
+                val latest = _uiState.value as? PlayerUiState.Ready ?: return@launch
+                if (latest.playerStreamUrl != current.playerStreamUrl ||
+                    latest.playbackBackendKey != current.playbackBackendKey ||
+                    latest.sourceRatingKey != current.sourceRatingKey ||
+                    latest.sourceMediaIndex != current.sourceMediaIndex) return@launch
+                when (nativeFailureRecovery(access?.allowed == true, access?.authRequired == true,
+                    sourceAvailability.hasNetwork(), sourceAvailability.mediaState(current.sourceRatingKey) ==
+                        com.ambient.tv.data.browse.SourceHealth.OFFLINE)) {
+                    NativeFailureRecovery.AUTH_REQUIRED -> access?.let {
+                        _uiState.value = PlayerUiState.Error(accessFailureMessage(it))
+                    }
+                    NativeFailureRecovery.SERVER_OFFLINE -> handleServerUnreachable(message)
+                    NativeFailureRecovery.STREAM_FAILURE -> switchToVlcOrError(message)
+                }
             } finally {
                 recoveryRequests.finish(ticket)
                 if (recoveryTicket === ticket) { recoveryTicket = null; recoveryJob = null }

@@ -65,7 +65,9 @@ internal fun GamePlayerTouchLayout(
     BoxWithConstraints(Modifier.fillMaxSize().then(if (handheld) Modifier.safeDrawingPadding() else Modifier)) {
         val landscape = handheld && maxWidth >= maxHeight
         val docked = handheld && touchEnabled && maxHeight > maxWidth
-        val deckHeight = if (docked) gameTouchDeckHeight(touchMode, maxWidth.value, touchStyle, presentation).dp.coerceAtMost(maxHeight) else 0.dp
+        val toolbarHeight = if (handheld && !landscape) 72.dp.coerceAtMost((maxHeight - 1.dp).coerceAtLeast(0.dp)) else 0.dp
+        val deckHeight = if (docked) gameTouchDeckHeight(touchMode, maxWidth.value, touchStyle, presentation).dp
+            .coerceAtMost((maxHeight - toolbarHeight - 1.dp).coerceAtLeast(0.dp)) else 0.dp
         val sideLayout = remember(landscape, maxWidth, maxHeight, touchMode, touchEnabled, touchStyle,
             presentation, contentAspectRatio, fitSurface) {
             if (landscape) gamePlayerLandscapeLayout(touchMode, maxWidth.value, maxHeight.value,
@@ -73,7 +75,6 @@ internal fun GamePlayerTouchLayout(
         }
         // Portrait keeps its deck and app controls. Landscape utilities use the side gutters,
         // so a 4:3 game can use the full safe height without a top strip shrinking its picture.
-        val toolbarHeight = if (handheld && !landscape) 72.dp else 0.dp
         val viewportHeight = (maxHeight - deckHeight - toolbarHeight).coerceAtLeast(1.dp)
         val surfaceBounds = sideLayout?.surface ?: if (handheld && fitSurface)
             gamePictureBounds(maxWidth.value, viewportHeight.value, contentAspectRatio)

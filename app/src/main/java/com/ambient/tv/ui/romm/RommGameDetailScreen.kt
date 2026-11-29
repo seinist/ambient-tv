@@ -62,7 +62,7 @@ import com.ambient.tv.ui.common.browseFocusTarget
 import com.ambient.tv.ui.common.overlayLazyScrollbar
 import com.ambient.tv.ui.common.systemName
 import com.ambient.tv.ui.games.GameCoverArtwork
-import com.ambient.tv.ui.games.GameCoreExperimentOptions
+import com.ambient.tv.ui.games.GameCoreSelectionOptions
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.theme.screenGutter
@@ -129,12 +129,12 @@ fun RommGameDetailScreen(
                             RommGameInformation(game, state.rom, state.platform, state.busy,
                                 onPlay = { onPlay(game) }, onPlayFresh = { confirmFresh = true },
                                 onFavorite = model::favorite, onRefresh = model::refresh, primaryFocus = primaryFocus)
+                        GameCoreSelectionOptions(game, onPlayExperiment)
                     }
                 }
                 state.error?.let { error -> item("error") {
                     Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } }
-                item("core-tests") { GameCoreExperimentOptions(game, onPlayExperiment) }
                 item("description") {
                     DetailSummary(state.rom?.summary?.takeIf(String::isNotBlank)
                         ?: stringResource(R.string.game_detail_no_summary), maxLines = Int.MAX_VALUE)

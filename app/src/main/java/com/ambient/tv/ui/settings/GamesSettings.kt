@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -24,6 +27,7 @@ import com.ambient.tv.games.RetroAchievementsClient
 import com.ambient.tv.games.GameCoreChannel
 import com.ambient.tv.games.GameCoreBuildbotConsentRequired
 import com.ambient.tv.games.GameCoreSource
+import com.ambient.tv.games.GameCoreStrategy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -69,6 +73,8 @@ internal fun GameCoreSource.titleRes(): Int = when (this) {
     GameCoreSource.BUILDBOT -> R.string.games_core_source_buildbot
     GameCoreSource.OPTIMIZED -> R.string.games_core_source_optimized
     GameCoreSource.OPTIMIZED_A57 -> R.string.games_core_source_optimized_a57
+    GameCoreSource.CITRA_ARM64_JIT -> R.string.games_core_source_citra_jit
+    GameCoreSource.YABAUSE_ARM64_JIT -> R.string.games_core_source_yabause_jit
     else -> error("Expected a regular core source")
 }
 
@@ -79,7 +85,8 @@ internal fun GameCoreSourceOverrideSelect(
     inherited: GameCoreSource,
     onSelect: (GameCoreSource?) -> Unit,
 ) {
-    val channelAvailable = gamesEntryPoint().channel().available
+    val entry = gamesEntryPoint()
+    val channelAvailable = entry.channel().available
     SettingsSelect(
         label = stringResource(R.string.games_core_source_default),
         options = listOf(SettingsSelectOption(
@@ -90,7 +97,8 @@ internal fun GameCoreSourceOverrideSelect(
             SettingsSelectOption(
                 text = stringResource(source.titleRes()),
                 selected = own == source,
-                enabled = source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || channelAvailable,
+                enabled = source.supportsSelectionAbi(entry.cores().abi) &&
+                    (source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || channelAvailable),
                 onClick = { onSelect(source) },
             )
         },
@@ -295,8 +303,30 @@ internal fun GamesShaderPacks() {
     var revision by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<String?>(null) }
     var pendingRemoval by remember { mutableStateOf<String?>(null) }
-    val installed = remember(revision) {
-        packs.installed().groupBy { it.selection.substringBefore('/') }
+    var installed by remember { mutableStateOf<Map<String, List<com.ambient.tv.games.InstalledGameShaderPreset>>?>(null) }
+    LaunchedEffect(revision) {
+        try {
+            installed = withContext(Dispatchers.IO) { packs.installed().groupBy { it.selection.substringBefore('/') } }
+        } catch (cancelled: CancellationException) { throw cancelled }
+        catch (error: Exception) { status = gameOperationError(context, error, R.string.games_shader_packs_failed) }
+    }
+    pendingRemoval?.let { id ->
+        GamesRemoveDialog(
+            title = stringResource(R.string.games_remove_confirm, installed?.get(id)?.firstOrNull()?.packTitle ?: id),
+            onDismiss = { pendingRemoval = null },
+            onConfirm = {
+                pendingRemoval = null
+                loading = true
+                scope.launch {
+                    try {
+                        if (withContext(Dispatchers.IO) { packs.remove(id) }) revision++
+                        else status = context.getString(R.string.game_error_library)
+                    } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (error: Exception) { status = gameOperationError(context, error, R.string.game_error_library) }
+                    finally { loading = false }
+                }
+            },
+        )
     }
     SettingsGroup(
         title = stringResource(R.string.games_shader_packs_title),
@@ -313,36 +343,27 @@ internal fun GamesShaderPacks() {
                     loading = true
                     status = null
                     scope.launch {
-                        runCatching { channel.installLatest() }
-                            .onSuccess {
-                                status = context.getString(R.string.games_shader_packs_installed, it.title)
-                                revision++
-                            }
-                            .onFailure {
-                                status = gameOperationError(context, it, R.string.games_shader_packs_failed)
-                            }
-                        loading = false
+                        try {
+                            val pack = channel.installLatest()
+                            status = context.getString(R.string.games_shader_packs_installed, pack.title)
+                            revision++
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (error: Exception) { status = gameOperationError(context, error, R.string.games_shader_packs_failed) }
+                        finally { loading = false }
                     }
                 },
             )
         }
-        installed.forEach { (id, entries) ->
-            SettingsActionRow {
-                TvActionButton(
-                    text = id + " (" + entries.size + ") · " +
-                        stringResource(if (pendingRemoval == id) R.string.games_shader_packs_confirm
-                            else R.string.games_shader_packs_remove),
-                    enabled = !loading,
-                    onClick = {
-                        if (pendingRemoval == id) {
-                            if (packs.remove(id)) revision++
-                            pendingRemoval = null
-                        } else pendingRemoval = id
-                    },
-                )
-            }
+        installed?.forEach { (id, entries) ->
+            SettingsNavigationRow(
+                title = entries.firstOrNull()?.packTitle ?: id,
+                summary = stringResource(R.string.games_storage_shaders_status, 1, entries.size),
+                enabled = !loading,
+                onClick = { pendingRemoval = id },
+            )
         }
-        if (installed.isEmpty()) SettingsHint(stringResource(R.string.games_shader_packs_empty))
+        if (installed == null) SettingsHint(stringResource(R.string.player_loading))
+        else if (installed?.isEmpty() == true) SettingsHint(stringResource(R.string.games_shader_packs_empty))
         status?.let { SettingsHint(it) }
     }
 }
@@ -366,7 +387,9 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
         downloads[core.id] = null
         scope.launch {
             try {
-                val resolved = cores.resolvePreferredSource(core, source, preferInstalled = false)
+                val resolved = if (source == GameCoreSource.AUTO)
+                    cores.resolveAutomaticSource(core, GameSettings.state.coreStrategy, preferInstalled = false)
+                else source
                 cores.download(core, resolved) { value -> downloads[core.id] = value }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -410,17 +433,28 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
         SettingsHint(stringResource(R.string.games_cores_hint))
         val source = system?.let { GameSettings.state.systemCoreSource(it) } ?: GameSettings.state.coreSource
         if (onlyCoreId == null) {
+            val strategy = GameSettings.state.coreStrategy
+            SettingsSelect(
+                label = stringResource(R.string.games_core_strategy),
+                description = stringResource(R.string.games_core_strategy_hint),
+                options = GameCoreStrategy.entries.map { option ->
+                    SettingsSelectOption(
+                        text = stringResource(when (option) {
+                            GameCoreStrategy.BALANCED -> R.string.games_core_strategy_balanced
+                            GameCoreStrategy.COMPATIBILITY -> R.string.games_core_strategy_compatible
+                            GameCoreStrategy.PERFORMANCE -> R.string.games_core_strategy_performance
+                            GameCoreStrategy.ACCURACY -> R.string.games_core_strategy_accuracy
+                        }),
+                        selected = option == strategy && source == GameCoreSource.AUTO,
+                        onClick = { GameSettings.update { it.withCoreStrategy(option) } },
+                    )
+                },
+            )
+            // Global source restriction remains separate from the automatic policy.
             SettingsSelect(
                 label = stringResource(R.string.games_core_source),
-                description = when (source) {
-                    GameCoreSource.AUTO -> stringResource(R.string.games_core_source_auto_hint)
-                    GameCoreSource.AMBIENT -> stringResource(if (entry.channel().available)
-                        R.string.games_core_source_ambient_hint else R.string.games_core_source_unavailable)
-                    GameCoreSource.OPTIMIZED -> stringResource(R.string.games_core_source_optimized_hint)
-                    GameCoreSource.OPTIMIZED_A57 -> stringResource(R.string.games_core_source_a57_hint)
-                    else -> null
-                },
-                options = GameCoreSource.regular.map { option ->
+                options = (listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT) +
+                    listOf(source).filter { it !in listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT) }).map { option ->
                     SettingsSelectOption(
                         text = stringResource(option.titleRes()),
                         selected = option == source,
@@ -431,14 +465,27 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
             )
         }
         failed?.let { SettingsHint(it) }
-        val ordered = remember(version, source) {
+        val ordered = remember(source, onlyCoreId) {
             GameSystems.cores.filter { onlyCoreId == null || it.id == onlyCoreId }
                 .sortedWith(compareBy<GameCore>({ cores.info(it, cores.installedPreferredSource(it, source) ?: source) == null }, { it.name.lowercase() }))
         }
         ordered.forEach { core ->
             key(core.id) {
                 val systems = GameSystems.alphabetical.filter { system -> system.cores.any { it.id == core.id } }.joinToString(", ") { it.name }
-                val actualSource = remember(version, source) { cores.installedPreferredSource(core, source) ?: source }
+                val variants = GameCoreSource.regular.filter { candidate ->
+                    cores.abi?.let { candidate.supportsCore(core, it) } == true
+                }
+                var managementSource by remember(core.id, source) {
+                    mutableStateOf(source.takeIf { it in variants } ?: GameCoreSource.AUTO)
+                }
+                val actualSource = remember(version, managementSource) {
+                    if (managementSource == GameCoreSource.AUTO) cores.installedPreferredSource(core, managementSource) ?: managementSource
+                    else managementSource
+                }
+                val otherInstalled = remember(version, actualSource) {
+                    GameCoreSource.entries.filter { it == GameCoreSource.AUTO || it.experimentalProfile != null }
+                        .filter { cores.file(core, it).path != cores.file(core, actualSource).path && cores.info(core, it) != null }
+                }
                 val info = remember(version, actualSource) { cores.info(core, actualSource) }
                 val matchesSource = remember(version, actualSource) { cores.installed(core, actualSource) != null }
                 val progress = downloads[core.id]
@@ -467,19 +514,31 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     collapsible = onlyCoreId == null,
                 ) {
                     SettingsHint(stringResource(R.string.games_core_summary, systems, core.license))
-                    if (info != null && actualSource != source) SettingsHint(stringResource(
+                    SettingsSelect(
+                        label = stringResource(R.string.games_core_variant),
+                        options = variants.map { variant ->
+                            SettingsSelectOption(
+                                text = stringResource(variant.titleRes()),
+                                selected = variant == managementSource,
+                                enabled = !downloading && (variant == GameCoreSource.AUTO || variant == GameCoreSource.BUILDBOT ||
+                                    entry.channel().available || cores.installed(core, variant) != null),
+                                onClick = { managementSource = variant },
+                            )
+                        },
+                    )
+                    if (info != null && actualSource != managementSource) SettingsHint(stringResource(
                         R.string.games_core_source_fallback, stringResource(actualSource.titleRes()),
                     ))
                     if (info != null && !matchesSource) SettingsHint(stringResource(
-                        R.string.games_core_source_mismatch, stringResource(source.titleRes()),
+                        R.string.games_core_source_mismatch, stringResource(managementSource.titleRes()),
                     ))
                     SettingsActionRow {
                         TvActionButton(
                             text = stringResource(if (matchesSource) R.string.games_core_update else R.string.game_core_load),
                             loading = downloading,
                             enabled = !downloading && cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true &&
-                                (source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || entry.channel().available),
-                            onClick = { download(core, source) },
+                                (managementSource == GameCoreSource.AUTO || managementSource == GameCoreSource.BUILDBOT || entry.channel().available),
+                            onClick = { download(core, managementSource) },
                         )
                         if (remember(version, actualSource) { cores.canRollback(core, actualSource) }) TvActionButton(
                             text = stringResource(R.string.games_core_rollback),
@@ -495,6 +554,17 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                             text = stringResource(R.string.game_core_remove),
                             enabled = !downloading,
                             onClick = { removing = core to actualSource },
+                        )
+                    }
+                    otherInstalled.forEach { variant ->
+                        val label = if (variant in GameCoreSource.regular) stringResource(variant.titleRes())
+                            else variant.experimentalProfile.orEmpty()
+                        val size = android.text.format.Formatter.formatShortFileSize(context, cores.file(core, variant).length())
+                        SettingsNavigationRow(
+                            title = label,
+                            summary = stringResource(R.string.games_storage_core_variant, size),
+                            enabled = !downloading,
+                            onClick = { removing = core to variant },
                         )
                     }
                     if (info != null) GameCoreOptionsSettings(core, cores.declaredOptions(core))
@@ -598,16 +668,46 @@ internal fun GamesSystemFiles() {
 internal fun GamesCache() {
     val context = LocalContext.current
     val roms = gamesEntryPoint().roms()
+    val scope = rememberCoroutineScope()
     var version by remember { mutableIntStateOf(0) }
-    val bytes = remember(version) { roms.cacheBytes() }
+    var bytes by remember { mutableStateOf<Long?>(null) }
+    var clearing by remember { mutableStateOf(false) }
+    var confirm by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf(false) }
+    LaunchedEffect(version) {
+        try { bytes = withContext(Dispatchers.IO) { roms.cacheBytes() } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { bytes = null; error = true }
+    }
+    if (confirm) GamesRemoveDialog(
+        title = stringResource(R.string.games_cache_clear),
+        onDismiss = { confirm = false },
+        onConfirm = {
+            confirm = false
+            clearing = true
+            error = false
+            scope.launch {
+                try {
+                    bytes = withContext(Dispatchers.IO) {
+                        roms.clearCache()
+                        roms.cacheBytes()
+                    }
+                    error = (bytes ?: 0L) > 0L
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { error = true }
+                finally { clearing = false; version++ }
+            }
+        },
+    )
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(LocalUiTokens.current.compactGap)) {
         SettingsSubheader(stringResource(R.string.games_cache))
-        SettingsHint(stringResource(R.string.games_cache_hint, android.text.format.Formatter.formatShortFileSize(context, bytes)))
-        if (bytes > 0) SettingsActionRow {
-            TvActionButton(stringResource(R.string.games_cache_clear), onClick = {
-                roms.clearCache()
-                version++
-            })
+        val current = bytes
+        SettingsHint(if (current == null) stringResource(R.string.player_loading)
+            else stringResource(R.string.games_cache_hint, android.text.format.Formatter.formatShortFileSize(context, current)))
+        if (error) SettingsHint(stringResource(R.string.game_error_library))
+        if ((current ?: 0L) > 0L) SettingsActionRow {
+            TvActionButton(stringResource(R.string.games_cache_clear), enabled = !clearing, loading = clearing,
+                onClick = { confirm = true })
         }
     }
 }

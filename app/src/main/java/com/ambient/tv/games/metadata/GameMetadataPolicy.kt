@@ -16,9 +16,16 @@ internal fun gameMetadataQuery(
     crc32: String?,
     searchText: String? = null,
     provider: String? = null,
+    preferInternal: Boolean = false,
 ): GameMetadataQuery {
     val explicit = searchText?.trim()?.takeIf(String::isNotEmpty)
     val matched = existing?.takeIf { provider == null || it.provider == provider }
+        ?.takeUnless { preferInternal && !it.matchLocked && game.verifiedTitle.isNullOrBlank() &&
+            (it.provider == GameMetadataProviderIds.LIBRETRO || it.providerGameId.isBlank()) }
+        // Old automatic Libretro guesses can contain scene numbering in both title and image ID.
+        // Never discard an explicit match or an actual remote provider ID.
+        ?.takeUnless { it.provider == GameMetadataProviderIds.LIBRETRO && !it.matchLocked &&
+            stripGameReleaseNumber(game.systemId, it.canonicalTitle) != it.canonicalTitle }
     // Newly loaded DAT names are the identity used by Libretro thumbnails. An earlier
     // guessed title or another provider's display name must not hide that correction.
     val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
@@ -26,10 +33,12 @@ internal fun gameMetadataQuery(
         ?: matched?.canonicalTitle?.takeIf(String::isNotBlank)
         ?: verified
         ?: game.metadataTitle?.takeIf(String::isNotBlank)
+            ?.takeUnless { preferInternal && matched == null || stripGameReleaseNumber(game.systemId, it) != it }
     val filename = gameCatalogFilename(game.systemId, game.filename)
+    val fallback = game.internalTitle?.takeIf { preferInternal && it.isNotBlank() } ?: filename
     return GameMetadataQuery(
         systemId = game.systemId,
-        title = explicit ?: canonical ?: filename,
+        title = explicit ?: gameMetadataLookupTitle(game.systemId, canonical ?: fallback, canonical = true),
         filename = game.filename,
         size = game.size,
         crc32 = if (explicit == null) crc32 else null,
@@ -42,11 +51,57 @@ internal fun gameMetadataQuery(
     )
 }
 
+/** DS scene numbering is not part of a game title, even after leading release tags. */
+private fun stripGameReleaseNumber(systemId: String, value: String): String {
+    if (systemId != "nds") return value
+    return value.replace(Regex("""^((?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)*)\d{4,5}\s*[-_.]\s*(?=\S)"""), "$1")
+}
+
+/** Shared search suggestion; retain genuine subtitles in authoritative catalog names. */
+internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical: Boolean): String {
+    val numbered = stripGameReleaseNumber(systemId, value.trim())
+    val leading = Regex("""^(?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)+""")
+    val clean = numbered.replace(leading, "").trim().ifBlank { numbered }
+    return if (canonical) gameMetadataCatalogBase(clean) else gameMetadataSearchName(clean)
+}
+
 /** Remove known DS release numbering, not genuine numeric names on other platforms. */
 internal fun gameCatalogFilename(systemId: String, filename: String): String {
     val stem = filename.substringAfterLast('/').substringBeforeLast('.')
-    return (if (systemId == "nds") stem.replace(Regex("""^\d{4,5}\s*[-_.]\s*"""), "") else stem)
-        .replace('_', ' ').trim()
+    return stripGameReleaseNumber(systemId, stem).replace('_', ' ').trim()
+}
+
+/** The same provisional display title is available without opening any ROM. */
+internal fun gameFilenameLookupTitle(systemId: String, filename: String): String {
+    val name = gameCatalogFilename(systemId, filename)
+    return gameMetadataLookupTitle(systemId, name, canonical = true).ifBlank { name }.ifBlank { filename }
+}
+
+/** Opaque serials, numeric IDs and placeholder names still merit immediate identification. */
+internal fun hasDescriptiveGameFilename(systemId: String, filename: String): Boolean {
+    val title = gameFilenameLookupTitle(systemId, filename)
+    if (title.count(Char::isLetter) < 3) return false
+    if (title.matches(Regex("""(?i)(?:[A-Z]{2,6}[-_ ]?\d{3,}(?:[. _-]\d+)?|[0-9a-f]{8,}|(?:rom|game|dump|unknown|untitled|disc|disk|track|opaque|file)(?:[ _-]*\d*)?)"""))) return false
+    return true
+}
+
+/** A unique complete name match is sufficient for metadata, not proof of ROM checksum identity. */
+internal fun uniqueGameNameCandidate(query: GameMetadataQuery, candidates: List<GameMetadataCandidate>): GameMetadataCandidate? {
+    if (query.providerGameId != null || candidates.any { it.exactMatch }) return null
+    val expected = gameDatSearchKey(gameMetadataCatalogBase(query.title))
+    if (expected.isBlank()) return null
+    val requestedRegion = gameTitleRegionLabel(gameSearchLocaleTags(query.filename))
+    val requestedLanguage = gameTitleLanguageLabel(gameSearchLocaleTags(query.filename))
+    return candidates.filter { candidate ->
+        val title = candidate.metadata.canonicalTitle.ifBlank { candidate.metadata.title }
+        val region = gameTitleRegionLabel(gameSearchLocaleTags(title))
+        val language = gameTitleLanguageLabel(gameSearchLocaleTags(title))
+        gameDatSearchKey(gameMetadataCatalogBase(title)) == expected &&
+            (requestedRegion == null || region == null ||
+                gameDatSearchKey(requestedRegion) == gameDatSearchKey(region)) &&
+            (requestedLanguage == null || language == null ||
+                gameDatSearchKey(requestedLanguage) == gameDatSearchKey(language))
+    }.filter { it.metadata.providerGameId.isNotBlank() }.distinctBy { it.metadata.providerGameId }.singleOrNull()
 }
 
 /** Search-only fallback: strip edge release annotations without altering the ROM, DAT name
@@ -122,7 +177,8 @@ internal fun catalogDisplayMetadata(game: LibraryGame, previous: GameMetadata?, 
     if (previous != null && previous.title.isNotBlank()) {
         // Do not replace a real provider or curated sidecar title. Repair only an earlier
         // automatic Libretro guess that used the ROM header or raw filename as its label.
-        val guessed = listOfNotNull(game.internalTitle, gameCatalogFilename(game.systemId, game.filename))
+        val guessed = listOfNotNull(game.internalTitle, gameCatalogFilename(game.systemId, game.filename),
+            game.filename.substringAfterLast('/').substringBeforeLast('.'))
             .map(::gameDatSearchKey)
         if (previous.provider != GameMetadataProviderIds.LIBRETRO ||
             gameDatSearchKey(previous.title) !in guessed) return null
@@ -145,11 +201,15 @@ internal fun gameMetadataDigest(value: String): String = MessageDigest.getInstan
 
 /** Invalidate previous lookup misses after changing search normalization for all providers. */
 internal fun gameMetadataLookupFingerprint(provider: String, fingerprint: String): String =
-    gameMetadataDigest("rom-search:v5:$provider:$fingerprint")
+    gameMetadataDigest("rom-search:v8:$provider:$fingerprint")
 
 /** A cached success for a query is usable only while its saved identity still answers it. */
 internal fun gameMetadataMatchesQueryIdentity(metadata: GameMetadata, query: GameMetadataQuery): Boolean =
-    query.canonicalTitle.isNullOrBlank() || metadata.canonicalTitle == query.canonicalTitle
+    if (!query.providerGameId.isNullOrBlank()) metadata.providerGameId == query.providerGameId &&
+        (query.canonicalTitle.isNullOrBlank() || metadata.canonicalTitle == query.canonicalTitle)
+    else if (!query.canonicalTitle.isNullOrBlank()) metadata.canonicalTitle == query.canonicalTitle
+    else gameDatSearchKey(gameMetadataCatalogBase(metadata.canonicalTitle.ifBlank { metadata.title })) ==
+        gameDatSearchKey(gameMetadataCatalogBase(query.title))
 
 /** An image for a guessed filename must never overrule the ROM's checksum-verified name. */
 internal fun automaticLibretroCandidates(

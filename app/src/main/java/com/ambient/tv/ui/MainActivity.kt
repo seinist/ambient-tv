@@ -1544,7 +1544,7 @@ private fun AmbientTvApp(
     ) -> Unit> { game, fresh, complete ->
         playOnSelectedTarget(Destinations.gamePlayer(game.fileId, game.systemId, fresh), title = game.title,
             navigate = { route -> complete {
-                val scheduled = scheduledGame?.takeIf { it.plan?.targetId == game.fileId && it.plan?.restart == fresh }
+                val scheduled = scheduledGame?.takeIf { it.plan?.targetId == game.fileId && it.plan.restart == fresh }
                 scheduledGame = null
                 if (scheduled != null) {
                     val current = com.ambient.tv.livetv.LiveTvReminderStore(scheduleContext).find(scheduled.id)
@@ -1988,9 +1988,13 @@ private fun AmbientTvApp(
         }
         onDispose { companionVm.manager.detach() }
     }
+    val liveGameSectionKey = com.ambient.tv.ui.common.GameSectionSelection.displayed.collectAsState().value?.second
+        ?.takeIf { currentRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES }
+    val liveRommSectionKey = com.ambient.tv.ui.common.RommSectionSelection.displayed.collectAsState().value?.second
+        ?.takeIf { currentRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES }
     val liveMoonlightSectionKey = com.ambient.tv.ui.common.MoonlightSectionSelection.displayed.collectAsState().value?.second
         ?.takeIf { currentRoute in com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES }
-    val currentSectionKey = liveMoonlightSectionKey ?: currentBackStackEntry?.arguments?.getString("sectionKey")
+    val currentSectionKey = liveGameSectionKey ?: liveRommSectionKey ?: liveMoonlightSectionKey ?: currentBackStackEntry?.arguments?.getString("sectionKey")
     // SmartTube categories switch inside the live screen (YouTubeFeedSelection): the sidebar
     // highlight and the remembered route follow the shown feed, not the route it was opened with.
     val liveYouTubeFeedKey = com.ambient.tv.ui.youtube.YouTubeFeedSelection.displayed.collectAsState().value?.second
@@ -2001,6 +2005,8 @@ private fun AmbientTvApp(
     val liveRadioSectionKey = com.ambient.tv.ui.common.RadioSectionSelection.displayed.collectAsState().value?.second
         ?.takeIf { currentRoute in com.ambient.tv.ui.common.RADIO_SECTION_ROUTES }
     val sidebarRoute = when {
+        liveGameSectionKey != null -> if (liveGameSectionKey == "all") Destinations.GAME_LIBRARY else Destinations.GAME_LIBRARY_SECTION
+        liveRommSectionKey != null -> if (liveRommSectionKey == "all") Destinations.ROMM else Destinations.ROMM_SECTION
         liveYouTubeFeedKey != null ->
             if (liveYouTubeFeedKey == appPreferences.youtubeStartFeedKey) Destinations.YOUTUBE else Destinations.YOUTUBE_FEED
         liveTelegramSectionKey != null -> if (liveTelegramSectionKey == "recent") Destinations.TELEGRAM else Destinations.TELEGRAM_SECTION
@@ -2398,8 +2404,8 @@ private fun AmbientTvApp(
         val plan = expected.plan ?: return@LaunchedEffect
         if (!plan.game) BackgroundPlaybackSession.snapshot.collect { snapshot ->
             if (snapshot.playing && snapshot.metadata?.mediaId == plan.targetId &&
-                snapshot.metadata?.sourceAccessIdentity == playbackAvailability.mediaIdentity(plan.targetId) &&
-                snapshot.metadata?.route?.startsWith("player/") == true) {
+                snapshot.metadata.sourceAccessIdentity == playbackAvailability.mediaIdentity(plan.targetId) &&
+                snapshot.metadata.route.startsWith("player/")) {
                 com.ambient.tv.livetv.ScheduledPlaybackRuntime.confirm(scheduleContext, expected)
             }
         }
@@ -2532,10 +2538,11 @@ private fun AmbientTvApp(
                 Destinations.LIVE_TV_SECTION -> currentTvheadendTab?.let { Destinations.liveTvSection(it, currentLiveTvSourceId) } ?: Destinations.LIVE_TV
                 Destinations.FILE_SOURCE -> currentFileSourceId?.let(Destinations::fileSource) ?: Destinations.FILES
                 Destinations.DLNA_SERVER -> currentDlnaServerId?.let(Destinations::dlnaServer) ?: Destinations.DLNA
-                else -> currentRoute
+                else -> sidebarRoute
             }
-            lastSectionKey = if (sidebarRoute in setOf(Destinations.SECTION, Destinations.GAME_LIBRARY_SECTION,
-                Destinations.ROMM_SECTION, Destinations.MOONLIGHT_SECTION)) currentSectionKey else null
+            lastSectionKey = if (sidebarRoute == Destinations.SECTION || sidebarRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
+                sidebarRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES ||
+                sidebarRoute in com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES) currentSectionKey else null
         }
     }
 
@@ -2634,6 +2641,16 @@ private fun AmbientTvApp(
             }
             return
         }
+        val targetGameSection = com.ambient.tv.ui.common.gameSectionKeyOfRoute(route)
+        if (com.ambient.tv.ui.common.sectionSwitchesInPlace(currentRoute, com.ambient.tv.ui.common.GAME_SECTION_ROUTES, liveGameSectionKey, targetGameSection)) {
+            guardedSettingsExit { com.ambient.tv.ui.common.GameSectionSelection.request(checkNotNull(targetGameSection)) }
+            return
+        }
+        val targetRommSection = com.ambient.tv.ui.common.rommSectionKeyOfRoute(route)
+        if (com.ambient.tv.ui.common.sectionSwitchesInPlace(currentRoute, com.ambient.tv.ui.common.ROMM_SECTION_ROUTES, liveRommSectionKey, targetRommSection)) {
+            guardedSettingsExit { com.ambient.tv.ui.common.RommSectionSelection.request(checkNotNull(targetRommSection)) }
+            return
+        }
         val targetMoonlightSection = com.ambient.tv.ui.common.moonlightSectionKeyOfRoute(route)
         if (com.ambient.tv.ui.common.sectionSwitchesInPlace(currentRoute, com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES, liveMoonlightSectionKey, targetMoonlightSection)) {
             guardedSettingsExit {
@@ -2671,7 +2688,8 @@ private fun AmbientTvApp(
         if (route == activeSidebarRoute) {
             // SmartTube Start refreshes in place: keep one focus/viewport decision with
             // the incoming cards instead of independently resetting every nested row.
-            if (!refreshYouTubeHome) com.ambient.tv.ui.common.NavReselect.fire()
+            if (!refreshYouTubeHome && currentRoute !in com.ambient.tv.ui.common.GAME_SECTION_ROUTES &&
+                currentRoute !in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES) com.ambient.tv.ui.common.NavReselect.fire()
             return
         }
 
@@ -2693,6 +2711,15 @@ private fun AmbientTvApp(
         guardedSettingsExit {
             if (!navController.popBackStack()) navigateTopLevel(rootRoute)
         }
+    }
+
+    fun returnFromGameDestination(entry: androidx.navigation.NavBackStackEntry) {
+        val previous = navController.previousBackStackEntry
+        if (previous != null && (previous.destination.route in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
+                previous.destination.route in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES)) {
+            com.ambient.tv.ui.common.NavigationPlaybackReturns.prepare(previous.id, entry.arguments?.getString("fileId"))
+        }
+        navigateBack()
     }
 
     /** Reattach the already running session; never go through a new playback selection. */
@@ -2961,8 +2988,9 @@ private fun AmbientTvApp(
                 // focus cannot escape into the sidebar while viewing an item.
                 Sidebar(
                     currentRoute = if (sidebarRoute in SIDEBAR_ROUTES) sidebarRoute else lastTopLevelRoute,
-                    currentSectionKey = if (sidebarRoute in setOf(Destinations.SECTION, Destinations.GAME_LIBRARY_SECTION,
-                        Destinations.ROMM_SECTION, Destinations.MOONLIGHT_SECTION)) currentSectionKey else lastSectionKey,
+                    currentSectionKey = if (sidebarRoute == Destinations.SECTION || sidebarRoute in com.ambient.tv.ui.common.GAME_SECTION_ROUTES ||
+                        sidebarRoute in com.ambient.tv.ui.common.ROMM_SECTION_ROUTES ||
+                        sidebarRoute in com.ambient.tv.ui.common.MOONLIGHT_SECTION_ROUTES) currentSectionKey else lastSectionKey,
                     currentYouTubeFeedKey = currentFeedKey,
                     currentTrailerFeedKey = currentTrailerFeedKey,
                     currentSpotifySectionKey = currentSpotifySectionKey,
@@ -3457,7 +3485,11 @@ private fun AmbientTvApp(
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
                         com.ambient.tv.ui.games.GameDetailScreen(
-                            onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
+                            onBack = {
+                                if (navController.currentBackStackEntry === entry) {
+                                    returnFromGameDestination(entry)
+                                }
+                            },
                             onPlay = { game -> gameSelections.play(game.fileId) },
                             onPlayFresh = { game -> gameSelections.playFresh(game.fileId) },
                             onPlayExperiment = { game, experiment -> gameSelections.play(game.fileId, experiment) },
@@ -3473,7 +3505,11 @@ private fun AmbientTvApp(
                         ),
                     ) { entry ->
                         com.ambient.tv.ui.games.GamePlayerScreen(
-                            onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
+                            onBack = {
+                                if (navController.currentBackStackEntry === entry) {
+                                    returnFromGameDestination(entry)
+                                }
+                            },
                         )
                     }
                     composable(
@@ -3794,7 +3830,11 @@ private fun AmbientTvApp(
                         arguments = listOf(navArgument("fileId") { type = NavType.StringType }),
                     ) { entry ->
                         com.ambient.tv.ui.romm.RommGameDetailScreen(
-                            onBack = { if (navController.currentBackStackEntry === entry) navigateBack() },
+                            onBack = {
+                                if (navController.currentBackStackEntry === entry) {
+                                    returnFromGameDestination(entry)
+                                }
+                            },
                             onPlay = { game -> playRommGame(game, false) },
                             onPlayFresh = { game -> playRommGame(game, true) },
                             onOpenSettings = { openSystemSettings(com.ambient.tv.ui.common.MediaSystem.ROMM.key) },

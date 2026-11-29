@@ -53,6 +53,8 @@ internal open class InPlaceSectionSelection {
 
 internal object TelegramSectionSelection : InPlaceSectionSelection()
 internal object RadioSectionSelection : InPlaceSectionSelection()
+internal object GameSectionSelection : InPlaceSectionSelection()
+internal object RommSectionSelection : InPlaceSectionSelection()
 internal object MoonlightSectionSelection : InPlaceSectionSelection()
 
 /**
@@ -99,6 +101,16 @@ internal fun sectionSwitchesInPlace(currentRoute: String?, liveRoutes: Set<Strin
 
 internal val TELEGRAM_SECTION_ROUTES = setOf(Destinations.TELEGRAM, Destinations.TELEGRAM_SECTION)
 internal val RADIO_SECTION_ROUTES = setOf(Destinations.RADIO, Destinations.RADIO_SECTION)
+
+internal fun gameSectionKeyOfRoute(route: String): String? =
+    sectionKeyOfRoute(route, Destinations.GAME_LIBRARY, "all", "game_library/")
+
+internal fun rommSectionKeyOfRoute(route: String): String? =
+    sectionKeyOfRoute(route, Destinations.ROMM, "all", "romm/")
+
+internal val GAME_SECTION_ROUTES = setOf(Destinations.GAME_LIBRARY, Destinations.GAME_LIBRARY_SECTION)
+internal val ROMM_SECTION_ROUTES = setOf(Destinations.ROMM, Destinations.ROMM_SECTION)
+
 internal val MOONLIGHT_SECTION_ROUTES = setOf(Destinations.MOONLIGHT, Destinations.MOONLIGHT_SECTION)
 internal fun moonlightSectionKeyOfRoute(route: String): String? =
     runCatching { sectionKeyOfRoute(route, Destinations.MOONLIGHT, "all", "moonlight/") }.getOrNull()?.takeIf {

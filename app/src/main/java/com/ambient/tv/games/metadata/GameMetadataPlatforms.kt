@@ -91,10 +91,14 @@ internal object GameMetadataPlatforms {
         }
     }
 
-    /** Use another already-configured provider only if the chosen one has no platform mapping. */
+    /** Ordered candidates for automatic refresh. Never query an unconfigured service or an unrelated platform. */
+    fun automaticProviders(query: GameMetadataQuery, preferred: String, available: List<String>): List<String> =
+        if (preferred == "none") emptyList() else (listOf(preferred) + available).distinct()
+            .filter { it in available && supports(query, it) }
+
+    /** Legacy single-provider selection for callers that only need platform compatibility. */
     fun automaticProvider(query: GameMetadataQuery, preferred: String, available: List<String>): String =
-        if (supports(query, preferred)) preferred
-        else available.firstOrNull { supports(query, it) } ?: preferred
+        automaticProviders(query, preferred, available).firstOrNull() ?: preferred
 
     fun libretroCandidates(query: GameMetadataQuery, catalogTitles: List<String> = emptyList()): List<GameMetadataCandidate> {
         val systems = forQuery(query).mapNotNull { it.libretro }
@@ -112,7 +116,9 @@ internal object GameMetadataPlatforms {
         return names.flatMap { name -> (pinned?.let { listOf(it[0]) } ?: systems).map { system ->
             val imageName = name.map { if (it in "&*/:`<>?\\|\"" || it.isISOControl()) '_' else it }.joinToString("") + ".png"
             fun image(type: String) = HttpUrl.Builder().scheme("https").host("thumbnails.libretro.com")
-                .addPathSegment(system).addPathSegment(type).addPathSegment(imageName).buildLibretroArtworkUrl().toString()
+                .addPathSegment(system).addPathSegment(type).addPathSegment(imageName).build().toUri().toASCIIString()
+                // Encode release-tag brackets for the strict persisted-URL URI parser.
+                .replace("[", "%5B").replace("]", "%5D")
             GameMetadataCandidate(GameMetadata(
                 title = name, canonicalTitle = name, provider = GameMetadataProviderIds.LIBRETRO,
                 providerGameId = system + "|" + name, coverUrl = image("Named_Boxarts"),

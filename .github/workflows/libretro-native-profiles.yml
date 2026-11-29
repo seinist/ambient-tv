@@ -10,6 +10,8 @@ on:
       - scripts/fetch_libretrodroid.sh
       - scripts/instrument_libretro_trace.py
       - scripts/patches/libretrodroid/**
+      - scripts/native_rewind/**
+      - scripts/test_game_rewind.py
       - gradle/external-versions.properties
       - .github/workflows/libretro-native-profiles.yml
   workflow_dispatch:
@@ -42,6 +44,8 @@ jobs:
             "$sdkmanager" --channel=3 "platforms;android-37.0" "ndk;30.0.16248370" "cmake;3.22.1"
       - uses: gradle/actions/setup-gradle@v4
       - run: ./scripts/fetch_libretrodroid.sh
+      - name: Test rewind contracts in prepared production library
+        run: python3 scripts/test_game_rewind.py --native-dir third_party/libretrodroid/src/main/cpp
       - name: Compile experimental native library only
         env:
           PROFILE: ${{ matrix.profile }}

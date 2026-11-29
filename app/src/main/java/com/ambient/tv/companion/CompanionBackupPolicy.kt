@@ -82,7 +82,7 @@ internal object CompanionBackupPolicy {
             "gameMetadataOptions", "moonlightStreamProfile", "moonlightLibraryView",
             "moonlightGridColumns", "moonlightListRows", "moonlightSortKey", "moonlightSortDescending",
         ),
-        "device" to setOf("imageCacheMb", "cardImages1080"),
+        "device" to setOf("imageCacheMb", "cardImages1080", "vlcExperimentalFeaturesEnabled", "vlcHdrGpuEnabled"),
         "connections" to setOf("tvheadendHtspPort", "rommEnabled", "rommServerUrl", "rommUsername",
             "moonlightEnabled", "moonlightHosts", "moonlightHostProfiles"),
         "credentials" to setOf("gameMetadata"),

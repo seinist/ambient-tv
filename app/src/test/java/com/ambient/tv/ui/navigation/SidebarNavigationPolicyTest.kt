@@ -21,6 +21,14 @@ class SidebarNavigationPolicyTest {
         assertFalse(isParameterizedSidebarRoute(Destinations.MOONLIGHT))
     }
 
+    @Test fun gamingSidebarUsesTheActualSectionAndParentDuringCatalogRefresh() {
+        assertEquals("games", sidebarGameSystemId(Destinations.GAME_LIBRARY_SECTION))
+        assertEquals("romm", sidebarGameSystemId(Destinations.ROMM_SECTION))
+        assertEquals("games", sidebarGameSystemId(Destinations.GAME_LIBRARY))
+        assertEquals("romm", sidebarGameSystemId(Destinations.ROMM))
+        assertEquals(null, sidebarGameSystemId(Destinations.HOME))
+    }
+
     @Test fun restoresRememberedChildEvenAfterListReordering() {
         assertEquals("series", chooseSidebarChild(listOf("music", "series", "home"), "series", "home"))
     }

@@ -43,6 +43,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -91,7 +94,8 @@ internal fun GameTouchControls(
             layoutOverride ?: gameTouchLayout(mode, maxWidth.value, maxHeight.value, tall, style, presentation)
         }
         // A new layout cancels every old contact before its new targets become interactive.
-        key(layout, style.stickDeadzonePercent, style.diagonalSensitivity, density, lifecycleOwner) {
+        val independentN64 = presentation.n64 && n64IndependentTouchMapping(coreActions)
+        key(layout, presentation, independentN64, style.stickDeadzonePercent, style.diagonalSensitivity, density, lifecycleOwner) {
             val input = remember { GameTouchInput(layout, style) }
             var state by remember { mutableStateOf(input.state) }
             val currentOnButton by rememberUpdatedState(onButton)
@@ -99,9 +103,11 @@ internal fun GameTouchControls(
             val currentOnDpad by rememberUpdatedState(onDpadDirections)
             val currentOnButtons by rememberUpdatedState(onButtonsChanged)
             val publish: () -> Unit = {
-                val previous = state
-                val next = input.state
-                state = next
+                val previousRaw = state
+                val nextRaw = input.state
+                state = nextRaw
+                val previous = gameTouchOutputState(previousRaw, presentation, independentN64)
+                val next = gameTouchOutputState(nextRaw, presentation, independentN64)
                 if (previous.buttons != next.buttons) {
                     val wholePad = currentOnButtons
                     if (wholePad != null) wholePad(next.buttons)
@@ -120,7 +126,7 @@ internal fun GameTouchControls(
                 }
                 if (previous.leftStick != next.leftStick) currentOnStick(0, next.leftStick.x, next.leftStick.y)
                 if (previous.rightStick != next.rightStick) currentOnStick(1, next.rightStick.x, next.rightStick.y)
-                if (gameTouchButtonFeedback(buttonHaptics, previous.buttons, next.buttons)) {
+                if (gameTouchButtonFeedback(buttonHaptics, previousRaw.buttons, nextRaw.buttons)) {
                     pulse()
                 }
             }
@@ -153,14 +159,16 @@ internal fun GameTouchControls(
                 .gameTouchInput(input, topLeft, density, { acceptingInput }) { currentPublish() }
 
             layout.dpad?.let { bounds ->
-                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"))
+                GameTouchDpad(state.buttons, bounds.receiver().testTag("game-touch-dpad"), presentation.digitalJoystick)
             }
             layout.leftStick?.let { bounds ->
-                GameTouchStick(0, bounds.width.dp, state.leftStick, state.leftStickHeld,
+                GameTouchStick(bounds.width.dp, state.leftStick, state.leftStickHeld,
+                    presentation.stickLabels.getOrElse(0) { "L" },
                     bounds.receiver().testTag("game-touch-stick-0"))
             }
             layout.rightStick?.let { bounds ->
-                GameTouchStick(1, bounds.width.dp, state.rightStick, state.rightStickHeld,
+                GameTouchStick(bounds.width.dp, state.rightStick, state.rightStickHeld,
+                    presentation.stickLabels.getOrElse(1) { "R" },
                     bounds.receiver().testTag("game-touch-stick-1"))
             }
             layout.faceButtonsBounds?.let { cluster ->
@@ -171,14 +179,24 @@ internal fun GameTouchControls(
                             GameTouchButton(button, button in state.buttons,
                                 Modifier.offset((bounds.left - cluster.left).dp, (bounds.top - cluster.top).dp)
                                     .size(bounds.width.dp, bounds.height.dp),
-                                label = presentation.labels[button].orEmpty(), action = coreActions[button], face = true)
+                                label = presentation.labels[button].orEmpty(),
+                                action = if (presentation.n64) when (button) {
+                                    RetroPadButton.X -> "C Up"
+                                    RetroPadButton.A -> "C Down"
+                                    RetroPadButton.L3 -> "C Left"
+                                    RetroPadButton.R3 -> "C Right"
+                                    else -> null
+                                } else coreActions[button], face = true,
+                                visualScale = presentation.faceVisualScale[button] ?: 1f,
+                                oval = button in presentation.ovalFaces)
                         }
                     }
                 }
             }
             layout.buttons.filterKeys { it !in layout.faces }.forEach { (button, bounds) ->
                 GameTouchButton(button, button in state.buttons, bounds.receiver(),
-                    label = presentation.labels[button].orEmpty(), action = coreActions[button], face = false)
+                    label = presentation.labels[button].orEmpty(),
+                    action = if (presentation.n64) null else coreActions[button], face = false)
             }
         }
     }
@@ -231,11 +249,21 @@ private fun Modifier.gameTouchInput(
 }
 
 @Composable
-private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier) {
+private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Modifier, digitalJoystick: Boolean = false) {
     val accent = MaterialTheme.colorScheme.primary
     val label = stringResource(GameTouchMode.DPAD.titleRes)
     Canvas(modifier.semantics { contentDescription = label }) {
         val side = size.minDimension
+        if (digitalJoystick) {
+            val x = (if (RetroPadButton.RIGHT in selected) 1f else 0f) - (if (RetroPadButton.LEFT in selected) 1f else 0f)
+            val y = (if (RetroPadButton.DOWN in selected) 1f else 0f) - (if (RetroPadButton.UP in selected) 1f else 0f)
+            drawCircle(Color.White.copy(alpha = .46f), side * .45f, style = Stroke(2.dp.toPx()))
+            drawCircle(Color.White.copy(alpha = .16f), side * .32f, style = Stroke(1.dp.toPx()))
+            val knob = center + Offset(x * side * .22f, y * side * .22f)
+            drawCircle(if (x != 0f || y != 0f) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f), side * .21f, knob)
+            drawCircle(Color.White.copy(alpha = .74f), side * .21f, knob, style = Stroke(2.dp.toPx()))
+            return@Canvas
+        }
         val segment = Path().apply {
             moveTo(side * .34f, side * .05f)
             lineTo(side * .66f, side * .05f)
@@ -266,10 +294,10 @@ private fun GameTouchDpad(selected: Set<RetroPadButton>, modifier: Modifier = Mo
 
 @Composable
 private fun GameTouchStick(
-    index: Int,
     diameter: Dp,
     axes: Offset,
     held: Boolean,
+    label: String,
     modifier: Modifier = Modifier,
 ) {
     val accent = MaterialTheme.colorScheme.primary
@@ -286,7 +314,7 @@ private fun GameTouchStick(
                 .border(2.dp, if (held) accent else Color.White.copy(alpha = .70f), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (index == 0) "L" else "R", color = Color.White.copy(alpha = .84f),
+            Text(label, color = Color.White.copy(alpha = .84f),
                 fontSize = 17.sp, fontWeight = FontWeight.Medium)
         }
     }
@@ -294,7 +322,7 @@ private fun GameTouchStick(
 
 @Composable
 private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: Modifier = Modifier,
-    label: String, action: String? = null, face: Boolean,
+    label: String, action: String? = null, face: Boolean, visualScale: Float = 1f, oval: Boolean = false,
 ) {
     val utility = button == RetroPadButton.START || button == RetroPadButton.SELECT
     val caption = action?.takeUnless { it.equals(label, ignoreCase = true) }
@@ -302,24 +330,25 @@ private fun GameTouchButton(button: RetroPadButton, pressed: Boolean, modifier: 
         GameTouchUtilityButton(button, pressed, modifier, label, caption)
         return
     }
-    val shape = if (face) CircleShape else RoundedCornerShape(6.dp)
+    val shape = if (face && !oval) CircleShape else RoundedCornerShape(if (oval) 50 else 12)
     val accent = MaterialTheme.colorScheme.primary
     val ink = if (pressed) Color.White else Color.White.copy(alpha = .84f)
     val labelStyle = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f))
-    Box(
+    BoxWithConstraints(
         modifier.testTag("game-touch-${button.key}")
-            .semantics { role = Role.Button; contentDescription = if (caption == null) label else "$label: $caption" }
-            .padding(3.dp).clip(shape)
-            .background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
-            .border(3.dp, Color.Black.copy(alpha = .45f), shape)
-            .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
+            .semantics { role = Role.Button; contentDescription = if (caption == null) label else "$label: $caption" },
         contentAlignment = Alignment.Center,
     ) {
+        val inset = (minOf(maxWidth, maxHeight) * ((1f - visualScale) / 2f)).coerceAtLeast(3.dp)
+        Box(Modifier.size((maxWidth - inset * 2).coerceAtLeast(1.dp), ((maxHeight - inset * 2) * if (oval) .72f else 1f).coerceAtLeast(1.dp))
+            .clip(shape).background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
+            .border(3.dp, Color.Black.copy(alpha = .45f), shape)
+            .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
+            contentAlignment = Alignment.Center) {
         // Keep the original console's printed label centered. Core-specific action descriptions
         // remain available through accessibility semantics without adding a second visible label.
-        Text(label, fontSize = if (face) 23.sp else 16.sp,
-            fontWeight = FontWeight.Medium, style = labelStyle, color = ink, maxLines = 1,
-            modifier = Modifier.padding(horizontal = 3.dp))
+        GameTouchFittedLabel(label, if (face) 23 else 16, ink, labelStyle)
+        }
     }
 }
 
@@ -341,20 +370,36 @@ private fun GameTouchUtilityButton(button: RetroPadButton, pressed: Boolean, mod
             .semantics { role = Role.Button; contentDescription = if (caption == null) label else "$label: $caption" },
         contentAlignment = Alignment.Center,
     ) {
-        val pillWidth = maxWidth - 6.dp
-        // Long names (Lynx "Option 1", computer "Return") shrink rather than wrap or clip.
-        val fontSize = ((pillWidth.value - 12f) / (text.length.coerceAtLeast(1) * .74f)).coerceIn(7f, 11f).sp
+        val pillWidth = (maxWidth - 6.dp).coerceAtLeast(1.dp)
         Box(
-            Modifier.size(pillWidth, 28.dp).clip(shape)
+            Modifier.size(pillWidth, minOf(28.dp, maxHeight)).clip(shape)
                 .background(if (pressed) accent.copy(alpha = .36f) else Color.Black.copy(alpha = .30f))
                 .border(3.dp, Color.Black.copy(alpha = .45f), shape)
                 .border(2.dp, if (pressed) accent else Color.White.copy(alpha = .74f), shape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(text, fontSize = fontSize, lineHeight = fontSize, letterSpacing = .6.sp,
-                fontWeight = FontWeight.Medium,
-                style = TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f)),
-                color = ink, maxLines = 1, softWrap = false)
+            GameTouchFittedLabel(text, 11, ink,
+                TextStyle(shadow = Shadow(Color.Black.copy(alpha = .75f), blurRadius = 4f)))
         }
+    }
+}
+
+/** Fit the actual glyph run, including multi-character console labels and user font scaling. */
+@Composable
+private fun GameTouchFittedLabel(label: String, preferredSp: Int, ink: Color, style: TextStyle) {
+    BoxWithConstraints(Modifier.padding(horizontal = 3.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center) {
+        val measurer = rememberTextMeasurer()
+        val density = LocalDensity.current
+        val limits = with(density) { Constraints(maxWidth = maxWidth.roundToPx().coerceAtLeast(0),
+            maxHeight = maxHeight.roundToPx().coerceAtLeast(0)) }
+        val fitted = remember(label, preferredSp, limits, density, style, measurer) {
+            (preferredSp downTo 1).firstOrNull { sp ->
+                !measurer.measure(label, style = style.copy(fontSize = sp.sp, fontWeight = FontWeight.Medium),
+                    softWrap = false, maxLines = 1, constraints = limits).hasVisualOverflow
+            } ?: 1
+        }
+        Text(label, fontSize = fitted.sp, fontWeight = FontWeight.Medium,
+            style = style, color = ink, maxLines = 1, softWrap = false, textAlign = TextAlign.Center)
     }
 }

@@ -230,12 +230,23 @@ internal fun GameLibraryViewOptionsPanel(
     CompositionLocalProvider(LocalFilterFocusState provides controls.filterFocus) {
     RightPanelOverlay(onOutsideTap = controls::closeOptions) {
         Box(Modifier.align(Alignment.TopEnd)) {
+            val ratio = remember(state.games, state.section) { gameLibraryCoverPreviewRatio(state.games, state.section) }
             ViewOptionsPanel(
                 views = listOf(
-                    ViewOption("grid", stringResource(R.string.library_view_grid), ViewPreview.GRID),
-                    ViewOption("list", stringResource(R.string.library_view_list), ViewPreview.LIST),
-                    ViewOption("rows", stringResource(R.string.library_view_rows), ViewPreview.ROWS),
+                    ViewOption("grid", stringResource(R.string.game_view_cover), ViewPreview.POSTER, ratio),
+                    ViewOption("landscape", stringResource(R.string.library_view_landscape), ViewPreview.LANDSCAPE, GAME_LANDSCAPE_RATIO),
+                    ViewOption("landscape_list", stringResource(R.string.library_view_list), ViewPreview.LIST, GAME_LANDSCAPE_RATIO),
+                    ViewOption("list", stringResource(R.string.game_view_cover_list), ViewPreview.POSTER_LIST, ratio),
+                    ViewOption("landscape_info", stringResource(R.string.library_view_info_list), ViewPreview.INFO_LIST, GAME_LANDSCAPE_RATIO),
+                    ViewOption("cover_info", stringResource(R.string.game_view_cover_info), ViewPreview.POSTER_INFO_LIST, ratio),
+                    ViewOption("landscape_wall", stringResource(R.string.library_view_wall), ViewPreview.WALL, GAME_LANDSCAPE_RATIO),
+                    ViewOption("cover_wall", stringResource(R.string.library_view_poster_wall), ViewPreview.POSTER_WALL, ratio),
+                    ViewOption("landscape_cinematic", stringResource(R.string.library_view_cinematic), ViewPreview.CINEMATIC, GAME_LANDSCAPE_RATIO),
+                    ViewOption("cover_cinematic", stringResource(R.string.game_view_cover_cinematic), ViewPreview.POSTER_CINEMATIC, ratio),
+                    ViewOption("rows", stringResource(R.string.game_view_cover_rows), ViewPreview.ROWS, ratio, densityPreview = ViewPreview.POSTER),
+                    ViewOption("landscape_rows", stringResource(R.string.game_view_landscape_rows), ViewPreview.ROWS, GAME_LANDSCAPE_RATIO),
                 ),
+                showDensity = !gameCinematicView(state.view),
                 selectedView = state.view, onView = onView,
                 gridColumns = state.gridColumns, listRows = state.listRows,
                 onGridColumns = onGridColumns, onListRows = onListRows,

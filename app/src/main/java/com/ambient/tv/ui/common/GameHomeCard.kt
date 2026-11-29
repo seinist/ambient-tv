@@ -142,11 +142,7 @@ internal fun GameHomeCard(
                     )
                 }
                 if (!heroRow) {
-                    CenteredMarqueeTitle(
-                        text = item.title,
-                        focused = focused,
-                        style = MaterialTheme.typography.titleSmall,
-                    )
+                    com.ambient.tv.ui.games.GameCenteredCardTitle(item.title)
                     // Always one line, so a row of cards keeps one height.
                     CenteredMarqueeTitle(
                         text = gameHomeCardMeta(item),
