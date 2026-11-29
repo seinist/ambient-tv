@@ -4,8 +4,8 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.h b/src/main/cpp/vulkan/vulkanc
 @@ -54,2 +54,6 @@
 -    bool prepare(const Source& source, VkFormat bridgeFormat, uint32_t bridgeWidth, uint32_t bridgeHeight);
 +    // Padded bridges are safe only for consumers that know the visible extent
-+    // independently of the allocation extent (the GLES bridge renderer).
-+    // Native Vulkan/Slang consumers require an exactly sized source.
++    // independently of the allocation extent (GLES and raw native blits).
++    // Slang consumers require an exactly sized source.
 +    bool prepare(const Source& source, VkFormat bridgeFormat, uint32_t bridgeWidth, uint32_t bridgeHeight,
 +                 bool allowPaddedBridge = false, bool preferDirectBridge = true);
      // Bind after initialize(); a live cache cannot change its accounting owner.
@@ -32,15 +32,14 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulka
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1844,4 +1844,9 @@
+@@ -1844,4 +1844,8 @@
          colorCopy.bindAllocationBudget(normalizationBudget) &&
          colorCopy.prepare(colorSource, fp16Frame ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM,
 -                          frameWidth, frameHeight);
 +                          frameWidth, frameHeight,
-+                          // GLES already tracks the active source rectangle. Never
-+                          // expose padded allocations to native WSI/Slang, which
-+                          // consume the tightly sized normalized texture.
-+                          nativeSdrWindow == nullptr || nativeSdrDisabled,
++                          // Raw WSI blits and GLES track the active source rectangle.
++                          // Slang needs a tightly sized input image for its sampling.
++                          nativeSdrWindow == nullptr || nativeSdrDisabled || !nativeSlang.requested(),
 +                          preferDirectBridge.load(std::memory_order_relaxed));
      if (!copied) {
 @@ -2256,3 +2261,11 @@
