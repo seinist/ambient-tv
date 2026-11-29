@@ -171,6 +171,40 @@ static void append_companion(AVPacket *pkt,bool corrupt)
     int old=pkt->size;
     assert(!av_grow_packet(pkt,n));memcpy(pkt->data+old,escaped,n);
 }
+static void tpb_put(uint8_t *raw,unsigned *bit,unsigned value,unsigned n)
+{
+    while(n--){
+        raw[*bit/8]|=((value>>n)&1u)<<(7-*bit%8);
+        ++*bit;
+    }
+}
+static void append_tpb_companion(AVPacket *pkt,unsigned format)
+{
+    uint8_t raw[128]={0};unsigned bit=0;
+    tpb_put(raw,&bit,25,8);tpb_put(raw,&bit,3,6);tpb_put(raw,&bit,format,11);
+    tpb_put(raw,&bit,3,3);tpb_put(raw,&bit,0,1);
+    for(unsigned c=0;c<3;c++){
+        if(c)tpb_put(raw,&bit,1,1);
+        else for(unsigned a=0;a<3;a++){
+            tpb_put(raw,&bit,2,3);tpb_put(raw,&bit,1,1);
+        }
+        for(unsigned i=0;i<8;i++){
+            if(!c)tpb_put(raw,&bit,0,1);
+            tpb_put(raw,&bit,0x3800,16);
+        }
+    }
+    tpb_put(raw,&bit,0,1);
+    while(bit%8)tpb_put(raw,&bit,0,1);
+    uint32_t crc=companion_crc(raw+1,bit/8-1);
+    tpb_put(raw,&bit,crc,32);tpb_put(raw,&bit,0x80,8);
+    uint8_t escaped[256]={0,0,0,1,0x7c,1};unsigned n=6,zeros=0;
+    for(unsigned i=0;i<bit/8;i++){
+        if(zeros>=2 && raw[i]<=3){escaped[n++]=3;zeros=0;}
+        escaped[n++]=raw[i];zeros=raw[i]?0:zeros+1;
+    }
+    int old=pkt->size;
+    assert(!av_grow_packet(pkt,n));memcpy(pkt->data+old,escaped,n);
+}
 static void test_extended_mapping(void)
 {
     // Test actual generated/parsed type-2 syntax through the exact-PTS bridge.
@@ -228,6 +262,26 @@ static void test_extended_mapping(void)
                 assert(curve->poly_coef[0][1]==(mode==1?8192:4096));
                 // The original parser mapping is not mutated.
                 assert(b.parser.mapping->curves[i].poly_coef[0][0]==1024);
+            }
+            av_frame_free(&f);
+        }
+        if(mode==5){
+            ambient_mc_dovi_flush(&b);b.tpb_experimental=true;
+            av_packet_unref(pkt);assert(!av_new_packet(pkt,sizeof(prefix)+n));
+            memcpy(pkt->data,prefix,sizeof(prefix));memcpy(pkt->data+sizeof(prefix),raw,n);
+            pkt->pts=80;append_tpb_companion(pkt,h->rpu_format);
+            assert(!ambient_mc_dovi_packet(&b,ctx,pkt)&&pkt->size==7);
+            AVFrame *f=av_frame_alloc();assert(f);
+            MediaCodecDecContext mock={80};
+            assert(!ambient_mc_dovi_receive(&b,ctx,&mock,f,false));
+            AVFrameSideData *sd=av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA);assert(sd);
+            assert(sd->size>=sizeof(AVDOVIMetadata)+sizeof(struct ambient_tpb_wire));
+            struct ambient_tpb_wire wire;
+            memcpy(&wire,sd->data+sd->size-sizeof(wire),sizeof(wire));
+            assert(ambient_tpb_wire_valid(&wire));
+            for(unsigned c=0;c<3;c++){
+                assert(wire.channel[c].count==8);
+                for(unsigned i=0;i<8;i++)assert(wire.channel[c].coef[i]==0.5f);
             }
             av_frame_free(&f);
         }

@@ -357,7 +357,7 @@ jobs:
   # Preserve the existing required check. Every independent group must pass.
   linked-mpv-android:
     name: Linked MPV Android integration
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [native-portable, native-adapters]
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -412,7 +412,7 @@ jobs:
           ADAPTERS_RESULT: ${{ needs.native-adapters.result }}
           LINKED_RESULT: ${{ needs.linked-mpv-android.result }}
           REFERENCE_RESULT: ${{ needs.hdr10plus-external-reference.result }}
-          REQUIRE_LINK: ${{ github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository) }}
+          REQUIRE_LINK: ${{ github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'Portable: %s\nGPU: %s\nAdapters: %s\nLinked: %s\nHDR reference: %s\n' "$PORTABLE_RESULT" "$GPU_RESULT" "$ADAPTERS_RESULT" "$LINKED_RESULT" "$REFERENCE_RESULT"
           [[ "$PORTABLE_RESULT" == success && "$GPU_RESULT" == success && "$ADAPTERS_RESULT" == success && "$REFERENCE_RESULT" == success ]]

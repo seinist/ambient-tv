@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
 #include "../ambient_dovi_tpb_gpu.h"
 #include <libplacebo/vulkan.h>
+#include <libplacebo/shaders/colorspace.h>
 #include <assert.h>
 #include <stdio.h>
 int main(void)
@@ -48,6 +49,33 @@ int main(void)
             assert(ambient_tpb_evaluate(p,0,x,expected));
             for(unsigned c=0;c<3;c++)assert(isfinite(output[i*4+c])&&fabs(output[i*4+c]-expected[c])<0.00005);
         }
+#ifdef PL_AMBIENT_TPB_TAG
+        struct pl_dovi_metadata dv={0};
+        dv.ambient_tpb.tag=PL_AMBIENT_TPB_TAG;
+        for(unsigned c=0;c<3;c++){
+            const struct ambient_tpb_component *src=&p->part[0].channel[c];
+            struct pl_ambient_tpb_channel *dst=&dv.ambient_tpb.channel[c];
+            dv.ambient_tpb.low[c]=src->lo/1023.f;
+            dv.ambient_tpb.high[c]=src->hi/1023.f;
+            dst->count=src->count;assert(dst->count<=512);
+            for(unsigned a=0;a<3;a++){dst->knots[a]=src->knots[a];dst->degree[a]=src->degree[a];}
+            for(unsigned i=0;i<dst->count;i++){
+                double v=0;
+                if(src->present[i])assert(ambient_tpb_half(src->bits[i],&v));
+                dst->coef[i]=v;
+            }
+        }
+        pl_shader sh=pl_dispatch_begin(dp);
+        assert(pl_shader_sample_direct(sh,pl_sample_src(.tex=in)));
+        pl_shader_dovi_reshape(sh,&dv);
+        assert(pl_dispatch_finish(dp,pl_dispatch_params(.shader=&sh,.target=out)));
+        assert(pl_tex_download(gpu,pl_tex_transfer_params(.tex=out,.ptr=output)));
+        for(unsigned i=0;i<W*H;i++){
+            double x[3]={input[i*4],input[i*4+1],input[i*4+2]},expected[3];
+            assert(ambient_tpb_evaluate(p,0,x,expected));
+            for(unsigned c=0;c<3;c++)assert(isfinite(output[i*4+c])&&fabs(output[i*4+c]-expected[c])<0.00005);
+        }
+#endif
     }
     p->part[0].channel[0].bits[0]=0x7c00;
     p->part[0].channel[0].present[0]=1;
