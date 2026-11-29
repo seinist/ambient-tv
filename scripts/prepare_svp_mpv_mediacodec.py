@@ -25,8 +25,10 @@ def stage_hwdec_headers(destination):
     destination.mkdir(parents=True, exist_ok=True)
     pending = [svp / "adapters" / "svp_mpv_mediacodec.h"]
     shared = svp.parent / "vlc-aar/experimental"
+    hdr = destination / "hdr10plus"
+    hdr.mkdir(exist_ok=True)
     for name in ("hdr10plus_payload.h", "hdr10plus_spatial_geometry.h"):
-        shutil.copyfile(shared / name, destination / name)
+        shutil.copyfile(shared / name, hdr / name)
     copied = set()
     while pending:
         header = pending.pop()
