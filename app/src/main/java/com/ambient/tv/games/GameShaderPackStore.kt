@@ -397,10 +397,15 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val split = selection.split('/')
         if (split.size != 2 || split.any { !GameShaderPackArchive.validId(it) }) return null
         val folder = File(directory, split[0])
-        val manifest = validateInstalled(folder) ?: return null
+        // Verify the signed catalog, then only the selected GLES chain.
+        // Reading every HDR/neural closure at each switch is unnecessary.
+        val manifest = readInstalledManifest(folder) ?: return null
         val preset = manifest.presets.firstOrNull { it.id == split[1] } ?: return null
         val sourceFile = File(folder, preset.id + ".frag")
-        val bytes = runCatching { sourceFile.readBytes() }.getOrNull() ?: return null
+        val bytes = runCatching {
+            check(sourceFile.isFile && sourceFile.length() in 1..16384)
+            sourceFile.readBytes()
+        }.getOrNull() ?: return null
         if (bytes.size > 16 * 1024 || GameShaderPackArchive.digest(bytes) != preset.sha256) return null
         if (!GameShaderPackArchive.validSource(preset, bytes)) return null
         if (preset.glesPasses.isNotEmpty()) return runCatching {
@@ -448,14 +453,14 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         }.getOrNull()
     }
 
-    /** Materialize only a verified SDR closure. No downloaded preset or external path
+    /** Materialize only the selected, verified transfer closure. No downloaded preset or external path
      * is accepted: the filename, shader paths, dimensions and sampling are generated here. */
     @Synchronized
     fun prepareNative(selection: String, expectedManifest: String, transfer: String = "sdr"): String? = runCatching {
         val split = selection.split('/')
         if (split.size != 2 || split.any { !GameShaderPackArchive.validId(it) }) return@runCatching null
         val folder = File(directory, split[0])
-        val manifest = validateInstalled(folder) ?: return@runCatching null
+        val manifest = readInstalledManifest(folder) ?: return@runCatching null
         val preset = manifest.presets.firstOrNull { it.id == split[1] } ?: return@runCatching null
         val graph = preset.nativeGraphs[transfer]
         if (graph == null && (transfer != "sdr" || preset.nativePasses.isEmpty())) return@runCatching null
@@ -468,7 +473,9 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val filename = "external-scale" + preset.nativePasses[0].scale + ".slangp"
         val output = File(target, filename)
         val sources = preset.nativePasses.mapIndexed { index, pass ->
-            val bytes = File(folder, GameShaderPackArchive.nativeFile(preset.id, index).substringAfterLast('/')).readBytes()
+            val file = File(folder, GameShaderPackArchive.nativeFile(preset.id, index).substringAfterLast('/'))
+            check(file.isFile && file.length() in 1..16384)
+            val bytes = file.readBytes()
             check(GameShaderPackArchive.validNativeSource(bytes) && GameShaderPackArchive.digest(bytes) == pass.sha256)
             bytes
         }
@@ -542,7 +549,7 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         return output.absolutePath
     }
 
-    private fun validateInstalled(folder: File, expectedId: String = folder.name): GameShaderPackManifest? = runCatching {
+    private fun readInstalledManifest(folder: File, expectedId: String = folder.name): GameShaderPackManifest? = runCatching {
         if (!folder.isDirectory) return@runCatching null
         val manifestFile = File(folder, "manifest.json")
         val signatureFile = File(folder, "manifest.sig")
@@ -555,8 +562,18 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         if (manifest.version !in 1..4 || manifest.id != expectedId ||
             manifest.presets.isEmpty() || manifest.presets.size > if (manifest.version == 4) 64 else 32) return@runCatching null
         if (manifest.presets.map { it.id }.toSet().size != manifest.presets.size || manifest.presets.any {
-            !GameShaderPackArchive.validId(it.id) || it.sha256.length != 64 ||
-                !GameShaderPackArchive.validFormat(manifest.version, it) ||
+            !GameShaderPackArchive.validId(it.id) || !it.sha256.matches(Regex("[0-9a-f]{64}")) ||
+                !GameShaderPackArchive.validFormat(manifest.version, it)
+        }) return@runCatching null
+        manifest
+    }.getOrNull()
+
+    // Full validation remains mandatory at installation and catalog inspection.
+    // Resolution verifies individual content hashes again, before handing any
+    // selected source to the renderer or immutable native snapshot.
+    private fun validateInstalled(folder: File, expectedId: String = folder.name): GameShaderPackManifest? = runCatching {
+        val manifest = readInstalledManifest(folder, expectedId) ?: return@runCatching null
+        if (manifest.presets.any {
                 File(folder, it.id + ".frag").let { source ->
                     !source.isFile || source.length() !in 1..16384 ||
                         source.readBytes().let { bytes -> GameShaderPackArchive.digest(bytes) != it.sha256 ||

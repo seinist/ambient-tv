@@ -62,6 +62,27 @@ class RealPackTest {
                 assertNotNull(store.prepareNative(extra, extraRevision, transfer))
             }
             assertEquals(36, File(root,"games/shader-pack-native-snapshots").listFiles()!!.count { it.isDirectory })
+
+            // Unselected transfer corruption must not stall unrelated playback.
+            // Every selected closure must still be rehashed, even if a snapshot exists.
+            val folder = File(root,"games/shader-packs/ambient-extras")
+            val corrupt = File(folder,"mmpx-pq-0.slang")
+            val original = corrupt.readBytes()
+            corrupt.writeText("corrupted")
+            assertNotNull(store.resolve(scale))
+            assertNotNull(store.prepareNative(extra, extraRevision, "sdr"))
+            assertNull(store.prepareNative(extra, extraRevision, "pq"))
+            assertTrue(store.installed().isEmpty())
+            corrupt.writeBytes(original)
+            assertNotNull(store.prepareNative(extra, extraRevision, "pq"))
+
+            val gles = File(folder,"native-scalefx-0.glsl")
+            val glesBytes = gles.readBytes()
+            gles.writeText("corrupted")
+            assertNull(store.resolve(scale))
+            assertNotNull(store.resolve(extra))
+            gles.writeBytes(glesBytes)
+            assertNotNull(store.resolve(scale))
             assertTrue(store.remove("ambient-extras"))
             assertEquals(5L,store.revision.value)
             assertNull(store.resolve(scale))
