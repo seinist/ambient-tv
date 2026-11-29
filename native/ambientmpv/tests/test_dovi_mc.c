@@ -146,6 +146,54 @@ static void test_hdr10plus(void)
     ambient_mc_dovi_close(&b);av_frame_free(&frame);av_packet_free(&pkt);
     av_free(body);av_free(m);avcodec_free_context(&ctx);
 }
+static void test_extended_mapping(void)
+{
+    // Test actual generated/parsed type-2 syntax through the exact-PTS bridge.
+    for(unsigned mode=0;mode<32;mode++){
+        AVDOVIMetadata *m=fixture_metadata(3500);
+        AVDOVIRpuDataHeader *h=av_dovi_get_header(m);
+        h->ext_mapping_idc_0_4=mode;
+        for(unsigned i=0;i<3;i++){
+            AVDOVIReshapingCurve *curve=&av_dovi_get_mapping(m)->curves[i];
+            curve->poly_coef[0][0]=1024;curve->poly_coef[0][1]=4096;
+        }
+        DOVIContext enc={0};enc.cfg.dv_profile=8;
+        uint8_t *raw=NULL;int n=0;
+        assert(ff_dovi_rpu_generate(&enc,m,FF_DOVI_WRAP_NAL,&raw,&n)==0);
+        const uint8_t prefix[]={0,0,0,1,0x26,1,0x80,0,0,0,1,0x7c,1};
+        AVPacket *pkt=av_packet_alloc();assert(pkt&&av_new_packet(pkt,sizeof(prefix)+n)==0);
+        memcpy(pkt->data,prefix,sizeof(prefix));memcpy(pkt->data+sizeof(prefix),raw,n);pkt->pts=40;
+        AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
+        ctx->codec_id=AV_CODEC_ID_HEVC;ctx->pkt_timebase=(AVRational){1,1000};
+        AVPacketSideData *side=av_packet_side_data_new(&ctx->coded_side_data,
+            &ctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF,sizeof(AVDOVIDecoderConfigurationRecord),0);
+        assert(side);
+        *(AVDOVIDecoderConfigurationRecord*)side->data=(AVDOVIDecoderConfigurationRecord){
+            .dv_profile=8,.dv_bl_signal_compatibility_id=1,.rpu_present_flag=1,.bl_present_flag=1};
+        struct ambient_mc_dovi b={0};assert(!ambient_mc_dovi_init(&b,ctx));
+        int rc=ambient_mc_dovi_packet(&b,ctx,pkt);
+        if(mode==5)assert(rc<0);
+        else{
+            assert(rc==0 && pkt->size==7);
+            AVFrame *f=av_frame_alloc();assert(f);
+            MediaCodecDecContext mock={40};
+            assert(!ambient_mc_dovi_receive(&b,ctx,&mock,f,false));
+            AVFrameSideData *sd=av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA);assert(sd);
+            const AVDOVIMetadata *dv=(const AVDOVIMetadata*)sd->data;
+            assert(av_dovi_get_header(dv)->ext_mapping_idc_0_4==mode);
+            for(unsigned i=0;i<3;i++){
+                const AVDOVIReshapingCurve *curve=&av_dovi_get_mapping(dv)->curves[i];
+                assert(curve->poly_coef[0][0]==(mode==1?0:1024));
+                assert(curve->poly_coef[0][1]==(mode==1?8192:4096));
+                // The original parser mapping is not mutated.
+                assert(b.parser.mapping->curves[i].poly_coef[0][0]==1024);
+            }
+            av_frame_free(&f);
+        }
+        ambient_mc_dovi_close(&b);avcodec_free_context(&ctx);av_packet_free(&pkt);
+        av_free(raw);av_free(m);ff_dovi_ctx_unref(&enc);
+    }
+}
 static void test_profiles(void)
 {
     AVDOVIDecoderConfigurationRecord cfg={.dv_profile=8,.dv_bl_signal_compatibility_id=1,
@@ -679,6 +727,7 @@ int main(int argc,char **argv)
     test_av1_altref();
 #endif
     test_profiles();
+    test_extended_mapping();
     test_split_tracks();
     test_hdr10plus();
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);

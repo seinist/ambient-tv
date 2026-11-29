@@ -31,6 +31,10 @@ if "Ambient endpoint inverse mapping" not in d:
         d = d.replace(old, new, 1)
     stage('#include "dovi_rpu.h"',
           '#include "dovi_rpu.h"\n#include "ambient_dovi_linear.h" // Ambient endpoint inverse mapping')
+    # Unknown RPU types are a no-op in the pinned parser. Strict consumers
+    # must not silently reuse the previous Type-2 metadata after such a unit.
+    stage('        av_log(s->logctx, AV_LOG_WARNING, "Unrecognized RPU type "',
+          '        if (err_recognition & AV_EF_EXPLODE) {\n            ff_dovi_ctx_unref(s);\n            return AVERROR_PATCHWELCOME;\n        }\n        av_log(s->logctx, AV_LOG_WARNING, "Unrecognized RPU type "')
     stage("            AVDOVIReshapingCurve *curve = &mapping->curves[c];\n            for (int i = 0; i < curve->num_pivots - 1; i++) {",
           """            AVDOVIReshapingCurve *curve = &mapping->curves[c];
             uint64_t endpoints[AV_DOVI_MAX_PIECES + 1] = {0};

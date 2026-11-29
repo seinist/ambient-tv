@@ -288,9 +288,38 @@ static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
     bool residual=h->disable_residual_flag ? parser->mapping->nlq_method_idc==AV_DOVI_NLQ_NONE :
         mel && parser->cfg.el_present_flag && h->el_bit_depth==10 &&
         parser->mapping->nlq_method_idc==AV_DOVI_NLQ_LINEAR_DZ;
+    // EP 4399874 B1 Table 6: 1 prefers identity; 2-4 and 31
+    // use legacy mapping; 6-30 explicitly permit legacy when TPB is
+    // unsupported. Mode 5 requires its own paired Type-3 RPU contract.
+    unsigned ext=h->ext_mapping_idc_0_4;
     return residual && h->bl_bit_depth==10 &&
-        !!h->bl_video_full_range_flag==full && !h->ext_mapping_idc_0_4 &&
+        !!h->bl_video_full_range_flag==full && ext!=5 &&
+        (ext!=1 || h->disable_residual_flag) &&
         !h->ext_mapping_idc_5_7 && (mel || !h->el_spatial_resampling_filter_flag);
+}
+static inline int ambient_mc_dovi_get_metadata(DOVIContext *parser,AVDOVIMetadata **out)
+{
+    if(!ambient_mc_dovi_rpu_supported(parser))return AVERROR_INVALIDDATA;
+    int size=ff_dovi_get_metadata(parser,out);
+    if(size<=0)return size;
+    // Modify only this immutable picture snapshot, never the prediction or
+    // use_prev_vdr_rpu state. Preserve display management and color matrices.
+    if(parser->header.ext_mapping_idc_0_4==1){
+        const AVDOVIRpuDataHeader *h=av_dovi_get_header(*out);
+        if(h->coef_log2_denom<13 || h->coef_log2_denom>32){
+            av_freep(out);return AVERROR_INVALIDDATA;
+        }
+        AVDOVIDataMapping *map=av_dovi_get_mapping(*out);
+        for(unsigned c=0;c<3;c++){
+            AVDOVIReshapingCurve *curve=&map->curves[c];
+            memset(curve,0,sizeof(*curve));
+            curve->num_pivots=2;curve->pivots[1]=1023;
+            curve->mapping_idc[0]=AV_DOVI_MAPPING_POLYNOMIAL;
+            curve->poly_order[0]=1;
+            curve->poly_coef[0][1]=INT64_C(1)<<h->coef_log2_denom;
+        }
+    }
+    return size;
 }
 #endif
 #if CONFIG_AV1_DECODER
@@ -370,7 +399,7 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
                         ff_dovi_rpu_parse(parser,info.payload,info.payload_size,AV_EF_CRCCHECK|AV_EF_EXPLODE)<0 ||
                         !ambient_mc_dovi_rpu_supported(parser)){rc=AVERROR_INVALIDDATA;goto done;}
                     AVDOVIMetadata *dv=NULL;
-                    int bytes=ff_dovi_get_metadata(parser,&dv);
+                    int bytes=ambient_mc_dovi_get_metadata(parser,&dv);
                     if(bytes<=0){rc=bytes<0?bytes:AVERROR_INVALIDDATA;goto done;}
                     prefix=av_buffer_create((uint8_t *)dv,bytes,NULL,NULL,0);
                     if(!prefix){av_free(dv);rc=AVERROR(ENOMEM);goto done;}
@@ -573,7 +602,7 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
     if (rc<0 || !ambient_mc_dovi_rpu_supported(&b->parser) ||
         (b->split_track && b->parser.header.disable_residual_flag)) return AVERROR_INVALIDDATA;
     AVDOVIMetadata *metadata=NULL;
-    int size=ff_dovi_get_metadata(&b->parser,&metadata);
+    int size=ambient_mc_dovi_get_metadata(&b->parser,&metadata);
     if (size<=0) return size<0?size:AVERROR_INVALIDDATA;
     AVBufferRef *ref=av_buffer_create((uint8_t *)metadata,size,NULL,NULL,0);
     if (!ref) { av_free(metadata); return AVERROR(ENOMEM); }
