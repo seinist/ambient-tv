@@ -558,7 +558,8 @@ struct AmbientVulkanFrameSource {
         "info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;",
         "img.retroImage.create_info.format = format_;",
     )
-    if any(source.count(marker) != 1 for marker in required):
+    lines = [line.strip() for line in source.splitlines()]
+    if any(lines.count(marker) != 1 for marker in required):
         raise ValueError("PPSSPP exact Vulkan source allocation contract changed")
     publish = """
     if (Libretro::environ_cb) {
