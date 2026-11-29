@@ -48,6 +48,10 @@ if grep -q 'AMBIENT_WOVEN_PARSER_FLAG' "$BUILD/deps/ffmpeg/libavcodec/h264_parse
     fi
 fi
 python3 "$ROOT/scripts/prepare_mpv_dovi_mediacodec.py" "$BUILD/deps/ffmpeg"
+if grep -q ambient_half_fields "$BUILD/deps/ffmpeg/libavfilter/vf_interlace_vulkan.c"; then
+    git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavfilter/vf_interlace_vulkan.c libavfilter/vulkan/interlace.comp.glsl
+fi
+python3 "$ROOT/scripts/prepare_mpv_weave_vulkan.py" "$BUILD/deps/ffmpeg"
 apply_series "$BUILD/deps/mpv" mpv
 
 # Keep libplacebo's public metadata struct, FFmpeg conversion helper and
