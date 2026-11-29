@@ -264,9 +264,9 @@ object PlaybackEngineFactory {
                             youtubeConstrainSquareVideo(this@apply, tracks, maxVideoHeight)
                         }
                     })
-                    // Upper bound with SmartTube's 10 fps tolerance (a 30 fps target still allows 25/30).
+                    // Integer ceiling; the YouTube player additionally checks exact fractional cadences.
                     if (maxVideoFrameRate > 0) trackSelectionParameters = trackSelectionParameters.buildUpon()
-                        .setMaxVideoFrameRate(maxVideoFrameRate + 9).build()
+                        .setMaxVideoFrameRate(maxVideoFrameRate).build()
                     if (preferredVideoMimeType != null) trackSelectionParameters = trackSelectionParameters.buildUpon()
                         .setPreferredVideoMimeType(preferredVideoMimeType).build()
                     addListener(object : androidx.media3.common.Player.Listener {

@@ -97,6 +97,8 @@ enum class UnifiedPlayerPanel {
     /** Global seek steps and rewind behaviour for pause and saved progress. */
     SEEK,
     SLEEP, VISUALIZER, VISUALIZER_SETTINGS,
+    /** YouTube-only current stream and persistent preferred quality pages. */
+    YOUTUBE_QUALITY, YOUTUBE_DESIRED_QUALITY,
     /** Control-bar appearance and playback information overlays. */
     OSD_INFO,
     /** Which action-bar buttons the current player shows. */
