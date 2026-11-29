@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/softwareframebufferscope.h b/src/main/cpp/softwarefram
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/softwareframebufferscope.h
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,53 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <atomic>
@@ -14,20 +14,26 @@ new file mode 100644
 +class SoftwareFramebufferScope {
 +public:
 +    using Request = bool (*)(void*, retro_framebuffer*);
-+    using Finish = void (*)(void*) noexcept;
++    using Finish = void (*)(void*, bool) noexcept;
 +    SoftwareFramebufferScope(void* owner, Request request, Finish finish) noexcept
 +        : owner_(owner), finish_(finish) {
-+        if (owner && request && finish && !current_) {
++        if (current_) {
++            previous_ = current_;
++            current_ = nullptr; // nested retro_run must not borrow the outer lease
++        } else if (owner && request && finish) {
 +            request_ = request;
 +            current_ = this;
 +        }
 +    }
 +    SoftwareFramebufferScope(const SoftwareFramebufferScope&) = delete;
 +    SoftwareFramebufferScope& operator=(const SoftwareFramebufferScope&) = delete;
++    void complete() noexcept { completed_ = true; }
 +    ~SoftwareFramebufferScope() {
-+        if (current_ == this) {
++        if (previous_) {
++            current_ = previous_;
++        } else if (current_ == this) {
 +            current_ = nullptr; // no callback can obtain another lease during retirement
-+            finish_(owner_);
++            finish_(owner_, completed_);
 +        }
 +    }
 +    static bool provide(void* data) noexcept {
@@ -45,6 +51,8 @@ new file mode 100644
 +    void* owner_ = nullptr;
 +    Request request_ = nullptr;
 +    Finish finish_ = nullptr;
++    SoftwareFramebufferScope* previous_ = nullptr;
++    bool completed_ = false;
 +    inline static thread_local SoftwareFramebufferScope* current_ = nullptr;
 +};
 +} // namespace libretrodroid
@@ -52,7 +60,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -0,0 +1,239 @@
+@@ -0,0 +1,242 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <libretro.h>
@@ -106,9 +114,10 @@ new file mode 100644
 +        // The other slot may have been sampled by rendering or screenshot code.
 +        // Establish completion before mapping or replacing it; future native
 +        // fences can replace this conservative proof without changing ownership.
-+        if (slot.buffer) {
++        if (slot.needsGpuCompletion) {
 +            glFinish();
 +            if (glGetError() != GL_NO_ERROR) { failed_ = true; return false; }
++            slot.needsGpuCompletion = false;
 +        }
 +        if (!slot.matches(frame->width, frame->height, format)) {
 +            slot.release();
@@ -130,7 +139,7 @@ new file mode 100644
 +        selected_ = false;
 +        if (!address) {
 +            failed_ = true;
-+            finish();
++            finish(false);
 +            return false;
 +        }
 +        return publish(frame, slot);
@@ -152,12 +161,12 @@ new file mode 100644
 +    }
 +    // The mapping remains readable/writable until retro_run returns, even
 +    // after video_refresh. Unlock before any GPU sampling of this source.
-+    bool finish() noexcept {
++    bool finish(bool publishFrame) noexcept {
 +        if (writer_ < 0) return false;
 +        auto& slot = slots_[writer_];
 +        const int index = writer_;
 +        writer_ = -1;
-+        const bool selected = selected_;
++        const bool selected = selected_ && publishFrame;
 +        selected_ = false;
 +        if (AHardwareBuffer_unlock(slot.buffer, nullptr) != 0) {
 +            failed_ = true;
@@ -167,6 +176,7 @@ new file mode 100644
 +        slot.address = nullptr;
 +        if (!selected) return false;
 +        active_ = index;
++        slot.needsGpuCompletion = true;
 +        return true;
 +    }
 +    void useUploaded() noexcept { active_ = -1; selected_ = false; }
@@ -190,6 +200,7 @@ new file mode 100644
 +        int format = -1;
 +        void* address = nullptr;
 +        bool locked = false;
++        bool needsGpuCompletion = false;
 +        bool samplingLinear = false;
 +        bool matches(unsigned w, unsigned h, int f) const noexcept {
 +            return buffer && texture && width == w && height == h && format == f && !locked;
@@ -283,7 +294,7 @@ new file mode 100644
 +#else
 +    bool request(retro_framebuffer*, int, bool) noexcept { return false; }
 +    int queue(const void*, unsigned, unsigned, size_t) noexcept { return 0; }
-+    bool finish() noexcept { return false; }
++    bool finish(bool) noexcept { return false; }
 +    void useUploaded() noexcept {}
 +    unsigned texture() const noexcept { return 0; }
 +    unsigned width() const noexcept { return 0; }
@@ -299,7 +310,7 @@ diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer
      virtual void prepareShaderPasses() = 0;
 +    virtual bool requestSoftwareFramebuffer(void*) { return false; }
 +    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t) { return 0; }
-+    virtual bool finishSoftwareFramebuffer() noexcept { return false; }
++    virtual bool finishSoftwareFramebuffer(bool) noexcept { return false; }
  
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/renderers/es3/imagerendereres3.h
 --- a/src/main/cpp/renderers/es3/imagerendereres3.h
@@ -316,7 +327,7 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/render
 +    int queueSoftwareFramebuffer(const void* data, unsigned width, unsigned height, size_t pitch) override {
 +        return sharedFrames.queue(data, width, height, pitch);
 +    }
-+    bool finishSoftwareFramebuffer() noexcept override;
++    bool finishSoftwareFramebuffer(bool publishFrame) noexcept override;
  
 @@ -70,2 +70,4 @@
      unsigned int currentTexture = 0;
@@ -348,8 +359,8 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
 +    return sharedFrames.texture() ? sharedFrames.texture() : currentTexture;
  }
 @@ -115,1 +115,11 @@
-+bool ImageRendererES3::finishSoftwareFramebuffer() noexcept {
-+    if (!sharedFrames.finish()) return false;
++bool ImageRendererES3::finishSoftwareFramebuffer(bool publishFrame) noexcept {
++    if (!sharedFrames.finish(publishFrame)) return false;
 +    const auto width = static_cast<int>(sharedFrames.width());
 +    const auto height = static_cast<int>(sharedFrames.height());
 +    if (lastFrameSize.first != width || lastFrameSize.second != height) shaderPassesDirty = true;
@@ -369,7 +380,7 @@ diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 @@ -116,2 +116,4 @@
      void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
 +    bool requestSoftwareFramebuffer(void* data);
-+    void finishSoftwareFramebuffer() noexcept;
++    void finishSoftwareFramebuffer(bool publishFrame) noexcept;
  
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
@@ -378,20 +389,21 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
  #include "softwareframelayout.h"
 +#include "softwareframebufferscope.h"
  #include "sdrtohdr.h"
-@@ -830,1 +830,23 @@
+@@ -830,1 +830,24 @@
 +bool Video::requestSoftwareFramebuffer(void* data) {
 +    return !hwAccelerated && !externalFrames && openGLESVersion >= 3 &&
 +        renderer && renderer->requestSoftwareFramebuffer(data);
 +}
 +
-+void Video::finishSoftwareFramebuffer() noexcept {
-+    if (!renderer || !renderer->finishSoftwareFramebuffer()) return;
++void Video::finishSoftwareFramebuffer(bool publishFrame) noexcept {
++    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame)) return;
 +    const auto width = renderer->lastFrameSize.first;
 +    const auto height = renderer->lastFrameSize.second;
 +    videoLayout.updateContentSize(width, height);
 +    {
 +        std::lock_guard<std::mutex> lock(frameMutex);
-+        lastFrameData.clear(); // capture samples the retained shared GPU source on demand
++        if (lastFrameData.capacity()) std::vector<uint8_t>().swap(lastFrameData);
++        // Capture samples the retained shared GPU source on demand.
 +        lastFrameWidth = width;
 +        lastFrameHeight = height;
 +        lastFramePixelFormat = framePixelFormat;
@@ -434,7 +446,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
  #include "renderers/es3/framebufferrenderer.h"
 +#include "softwareframebufferscope.h"
  #include "renderers/es2/imagerendereres2.h"
-@@ -1310,2 +1310,12 @@
+@@ -1310,3 +1310,18 @@
      } scope {backend};
 +#if defined(__ANDROID__)
 +    // This scope owns no GL object. Video's renderer keeps the last published
@@ -444,9 +456,15 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +        [](void* owner, retro_framebuffer* frame) {
 +            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame);
 +        },
-+        [](void* owner) noexcept { static_cast<Video*>(owner)->finishSoftwareFramebuffer(); });
++        [](void* owner, bool completed) noexcept {
++            static_cast<Video*>(owner)->finishSoftwareFramebuffer(completed);
++        });
 +#endif
      core->retro_run();
++#if defined(__ANDROID__)
++    softwareScope.complete();
++#endif
+ }
 diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
 --- a/src/main/cpp/libretrodroidjni.cpp
 +++ b/src/main/cpp/libretrodroidjni.cpp
