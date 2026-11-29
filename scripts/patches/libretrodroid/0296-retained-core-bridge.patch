@@ -22,9 +22,10 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    if (retainedBridge.lease.token && retainedBridge.slotIndex == 1 &&
 +        !materializeRetainedBridge()) return false;
      spareFrameImported = false;
-@@ -1790,4 +1790,5 @@
-     if (!canRetireFrameSlots())
-         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "preflight frame slot retirement");
+@@ -1790,5 +1790,6 @@
+     if (!canRetireNativeWsi())
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "preflight WSI retirement");
+     if (!completeNativePresentFences()) return false;
 +    releaseRetainedBridge();
      shutdownReady = true;
      return true;
