@@ -37,8 +37,10 @@ static inline struct svp_field_reference *svp_field_reference_read(FILE *f)
     char line[160],hash[65],order;
     unsigned width,height,count;
     int end=0;
+    // Bound decimal widths before converting. Five digits are sufficient
+    // for every supported dimension/count and cannot overflow unsigned.
     if(!f || !fgets(line,sizeof(line),f) ||
-        sscanf(line,"ambient-ahb-fields-v1 %u %u %u%n",&width,&height,&count,&end)!=3 ||
+        sscanf(line,"ambient-ahb-fields-v1 %5u %5u %5u%n",&width,&height,&count,&end)!=3 ||
         !svp_field_line_end(line+end) || width<32 || height<32 ||
         width>3840 || height>2160 || (width&1) || (height&3) ||
         !count || count>SVP_FIELD_REFERENCE_MAX)return NULL;
