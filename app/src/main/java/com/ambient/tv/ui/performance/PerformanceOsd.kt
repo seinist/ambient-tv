@@ -54,8 +54,6 @@ internal fun processCpuPercent(previous: PerformanceCpuReading?, current: Perfor
     return (100.0 * cpu / elapsed / cores).coerceIn(0.0, 100.0)
 }
 
-// Kept as a source-compatible extension for separately developed playback engines.
-internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { null }
 internal val LocalPerformanceShowNow = compositionLocalOf<(() -> Unit)?> { null }
 /** Dedicated player activities may supply their own session and right-drawer state. */
 internal val LocalPerformanceSession = compositionLocalOf<PerformanceOsdSession?> { null }
@@ -303,11 +301,12 @@ internal fun BoxScope.PerformanceOsd(
         if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
     } else null
     val session = playbackProfileAudio(handle)
+    val dropSource = com.ambient.tv.ui.player.rememberSharedFrameDropSource()
     val automaticDrops = panel?.let { it.isVideo || it == com.ambient.tv.ui.common.UnifiedPlayerPanel.RENDERER } == true
     val occupied = externalTopLeftOccupied || (!gaming && mediaPlayback && (session?.performanceHint == true || session?.showFpsOverlay == true ||
         session?.showFrameDropOverlay == true || automaticDrops ||
         com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.fpsBounds != null ||
-        com.ambient.tv.ui.player.performanceFrameDropVisible))
+        dropSource.overlayVisible))
     val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom, drawerOpen)
     if (position == null) return
     val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
@@ -361,7 +360,15 @@ internal fun BoxScope.PerformanceOsd(
     val sizing = diagnosticOverlaySizing(availableWidth, gaming && !drawerOpen, 300)
     val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenHeightDp
-    val heightBudget = performanceHeightBudget(windowHeight, avoidBottom)
+    val measuredTop = if (mediaPlayback && occupied) with(LocalDensity.current) {
+        maxOf(com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.fpsBounds?.bottom ?: 0,
+            com.ambient.tv.ui.player.PlaybackStatsOverlayLayout.nerdBounds?.bottom ?: 0,
+            dropSource.overlayBottomPx).toDp().value.toInt()
+    } else 0
+    // A lower-left fallback must stay below actual upper-left diagnostics, even if they grow.
+    val heightBudget = minOf(performanceHeightBudget(windowHeight, avoidBottom),
+        if (position == 2 && occupied) (windowHeight - measuredTop - 2 * sizing.marginDp).coerceAtLeast(0) else windowHeight)
+    if (heightBudget < 80) return
     Column(Modifier.align(alignment).padding(sizing.marginDp.dp).widthIn(max = sizing.widthDp.dp)
         .heightIn(max = heightBudget.dp).clipToBounds().background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

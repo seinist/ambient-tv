@@ -19,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
@@ -86,11 +87,19 @@ internal class SharedFrameDropSource {
     private var owner = java.lang.ref.WeakReference<PlaybackHandle>(null)
     private var sample: FrameDropReading? = null
     private var sampledAt = Long.MIN_VALUE
+    var overlayVisible by mutableStateOf(false)
+    var overlayBottomPx by mutableIntStateOf(0)
 
     fun read(handle: PlaybackHandle?): FrameDropReading {
         val now = android.os.SystemClock.elapsedRealtime()
         val cached = sample
-        if (handle != null && owner.get() === handle && cached != null && now - sampledAt in 0L..150L) return cached
+        val generation = when (handle) {
+            is Media3PlaybackHandle -> handle.frameDropSampleGeneration()
+            is VlcPlaybackController -> handle.frameDropSampleGeneration()
+            else -> handle?.reopenGeneration()
+        }
+        if (handle != null && owner.get() === handle && cached != null && cached.generation == generation &&
+            now - sampledAt in 0L until 500L) return cached
         return readFrameDrops(handle).also {
             owner = java.lang.ref.WeakReference<PlaybackHandle>(handle)
             sample = it
@@ -102,10 +111,6 @@ internal class SharedFrameDropSource {
 @Composable
 internal fun rememberSharedFrameDropSource(): SharedFrameDropSource =
     LocalPlayerChromeState.current?.frameDropSource ?: remember { SharedFrameDropSource() }
-
-// The popup can still be visible during its fade-out; reserve its corner until disposal.
-internal var performanceFrameDropVisible by mutableStateOf(false)
-    private set
 
 private val frameDropColorStops = listOf(
     0.0 to Color(0xFF66BB6A),
@@ -140,11 +145,11 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         playback.metadata?.hasVideo == true && session?.audioOnly != true &&
         (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
     if (!visibility.currentState && !visibility.targetState) return
-    DisposableEffect(Unit) {
-        performanceFrameDropVisible = true
-        onDispose { performanceFrameDropVisible = false }
-    }
     val frameSource = rememberSharedFrameDropSource()
+    DisposableEffect(frameSource) {
+        frameSource.overlayVisible = true
+        onDispose { frameSource.overlayVisible = false; frameSource.overlayBottomPx = 0 }
+    }
     var targetFps by remember(handle) { mutableStateOf<Double?>(null) }
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
     var historyPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
@@ -178,6 +183,12 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val graphWidth = minOf(320.dp, (windowWidth - 48.dp).coerceAtLeast(200.dp))
     // The FPS overlay sits in the same corner; stack below it instead of drawing on top.
     val fpsBounds = PlaybackStatsOverlayLayout.fpsBounds
+    val windowSize = LocalWindowInfo.current.containerSize
+    var popupSize by remember { mutableStateOf(IntSize.Zero) }
+    SideEffect {
+        val offset = stackedStatsPopupOffset(inset, popupSize, windowSize, fpsBounds, gap)
+        frameSource.overlayBottomPx = offset.y + popupSize.height
+    }
     val position = remember(inset, gap, fpsBounds) { object : PopupPositionProvider {
         override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize) =
             stackedStatsPopupOffset(inset, popupContentSize, windowSize, fpsBounds, gap)
@@ -186,6 +197,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         AnimatedVisibility(visibility, enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
             Column(
                 modifier = Modifier
+                    .onSizeChanged { popupSize = it }
                     .then(if (showHistory) Modifier.width(graphWidth) else Modifier)
                     .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp),

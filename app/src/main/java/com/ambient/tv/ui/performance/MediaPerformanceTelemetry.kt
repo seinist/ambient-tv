@@ -23,12 +23,14 @@ internal data class MediaPerformanceReading(
     val avSyncSeconds: Double? = null,
     val averageProcessingOffsetUs: Long? = null,
     val lostAudioBuffers: Long? = null,
+    val audioCodec: String? = null,
+    val audioBitrate: Long? = null,
 )
 
 /** Backend methods belong on the player/main looper. Hardware IO is collected separately. */
 @Composable
 internal fun rememberMediaPerformance(handle: PlaybackHandle?, level: Int, hasVideo: Boolean, interval: Long): MediaPerformanceReading? {
-    if (handle == null) return null
+    if (handle == null || (!hasVideo && level == 0)) return null
     val detailed = level == 2
     val frameSource = rememberSharedFrameDropSource()
     val media3 = handle as? Media3PlaybackHandle
@@ -45,23 +47,28 @@ internal fun rememberMediaPerformance(handle: PlaybackHandle?, level: Int, hasVi
                 when (handle) {
                     is Media3PlaybackHandle -> {
                         val s = currentStats
-                        MediaPerformanceReading(frame = frame, decoder = s?.videoDecoderName ?: s?.audioDecoderName,
+                        MediaPerformanceReading(frame = frame, decoder = if (hasVideo) s?.videoDecoderName ?: s?.audioDecoderName else s?.audioDecoderName,
                             sourceFps = if (hasVideo && detailed) handle.player.videoFormat?.frameRate?.toDouble()?.takeIf { it > 0 } else null,
                             bufferMs = handle.player.totalBufferedDuration.takeIf { it >= 0L },
                             bandwidthEstimate = s?.bandwidthEstimateBitsPerSecond,
                             dropped = current?.dropped, audioUnderruns = s?.audioUnderruns?.toLong(),
-                            averageProcessingOffsetUs = s?.averageVideoProcessingOffsetUs)
+                            averageProcessingOffsetUs = s?.averageVideoProcessingOffsetUs,
+                            audioCodec = if (level >= 1) handle.player.audioFormat?.sampleMimeType else null,
+                            audioBitrate = if (level >= 1) handle.player.audioFormat?.bitrate?.toLong()?.takeIf { it > 0L } else null)
                     }
                     is MpvPlaybackController -> MediaPerformanceReading(frame = frame,
-                        decoder = if (detailed) handle.decoder() else null,
+                        decoder = if (detailed && hasVideo) handle.decoder() else null,
                         sourceFps = if (hasVideo && detailed) handle.containerFps() else null,
                         bufferMs = if (level >= 1) handle.cacheDurationSeconds()?.takeIf { it.isFinite() && it >= 0 }?.let { (it * 1000).toLong() } else null,
                         cacheBytesPerSecond = if (detailed) handle.cacheSpeedBytesPerSecond() else null,
-                        dropped = current?.dropped, avSyncSeconds = if (hasVideo && detailed) handle.avSyncSeconds() else null)
+                        dropped = current?.dropped, avSyncSeconds = if (hasVideo && detailed) handle.avSyncSeconds() else null,
+                        audioCodec = if (level >= 1) handle.audioCodec() else null,
+                        audioBitrate = if (level >= 1) handle.audioBitrateBitsPerSecond() else null)
                     is VlcPlaybackController -> {
-                        val s = if (detailed) handle.runtimeStats() else null
-                        MediaPerformanceReading(frame = frame, sourceFps = s?.videoFps,
-                            dropped = current?.dropped, lostAudioBuffers = s?.lostAudioBuffers?.toLong())
+                        val s = if (level >= 1) handle.runtimeStats(includeCounters = detailed) else null
+                        MediaPerformanceReading(frame = frame, sourceFps = s?.videoFps.takeIf { hasVideo },
+                            dropped = current?.dropped, lostAudioBuffers = s?.lostAudioBuffers?.toLong(),
+                            audioCodec = s?.audioCodec, audioBitrate = s?.audioBitrateBitsPerSecond)
                     }
                     else -> null
                 }
@@ -87,6 +94,10 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
     if (level < 1) return
     if (hasVideo) reading.dropped?.let { PerformanceLine(stringResource(R.string.performance_media_dropped), it.toString()) }
     formatNerdDurationMs(reading.bufferMs)?.let { PerformanceLine(stringResource(R.string.performance_media_buffer), it) }
+    if (!hasVideo || level == 2) {
+        reading.audioCodec?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.player_audio), it) }
+        formatNerdBitrate(reading.audioBitrate)?.let { PerformanceLine(stringResource(R.string.player_nerd_audio_bitrate), it) }
+    }
     if (level < 2) return
     reading.decoder?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.performance_media_decoder), it.take(35)) }
     if (hasVideo) formatNerdFps(reading.sourceFps)?.let { PerformanceLine(stringResource(R.string.performance_media_source_fps), it) }
