@@ -131,6 +131,20 @@ class GameLocalDataTest {
         assertNull(reopened.rename(game, renamed, "  ").label)
     }
 
+    @Test fun rejectedAutoCheckpointRemainsRecoverableAfterNewProgress() {
+        val bytes = byteArrayOf(1, 2, 3)
+        val original = states.save(game, GameStateKind.AUTO, bytes, null, "same-build", now = 100)
+        assertFalse(states.archiveAutomatic(game, byteArrayOf(9)))
+        assertEquals(original, states.entry(game, GameStateKind.AUTO))
+        assertTrue(states.archiveAutomatic(game, bytes))
+        val archived = states.latestManual(game)!!
+        assertEquals(original.coreId, archived.coreId)
+        assertEquals(original.coreStamp, archived.coreStamp)
+        assertEquals(original.createdAt, archived.createdAt)
+        states.save(game, GameStateKind.AUTO, byteArrayOf(4), null, "same-build", now = 200)
+        assertTrue(states.read(game, archived)!!.contentEquals(bytes))
+    }
+
     @Test fun automaticAndUndoLabelsDoNotModifyBytesOrRenameAReplacement() {
         for (kind in listOf(GameStateKind.AUTO, GameStateKind.UNDO)) {
             val original = states.save(game, kind, byteArrayOf(1), null, "build", now = 100)
