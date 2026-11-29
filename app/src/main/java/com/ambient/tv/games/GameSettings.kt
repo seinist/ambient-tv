@@ -384,7 +384,8 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun ownSystemCore(system: GameSystem): GameCore? = system.core(values["syscore.${system.id}"])
 
     /** The core for one game ([gameKey]): its own choice, else the system's. */
-    fun gameCore(system: GameSystem, gameKey: String): GameCore = system.core(values["gamecore.$gameKey"]) ?: systemCore(system)
+    fun gameCore(system: GameSystem, gameKey: String): GameCore =
+        ownGameCore(system, gameKey) ?: if (values["gamecoreauto.$gameKey"] == "1") system.core else systemCore(system)
 
     /** The game's own core, or null when it follows the system. */
     fun ownGameCore(system: GameSystem, gameKey: String): GameCore? = system.core(values["gamecore.$gameKey"])
