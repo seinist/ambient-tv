@@ -11,7 +11,7 @@
 
 struct ambient_woven_identity {
     unsigned pps,frame_num;
-    bool field,bottom;
+    bool field,bottom,reference,idr,reset,config;
 };
 
 static inline bool ambient_woven_cbs_picture(CodedBitstreamContext *cbs,
@@ -31,6 +31,8 @@ static inline bool ambient_woven_cbs_picture(CodedBitstreamContext *cbs,
     if(ff_cbs_read_packet(cbs,&frag,pkt)<0 || frag.nb_units>8192)goto done;
     for(int i=0;i<frag.nb_units;i++){
         const CodedBitstreamUnit *u=&frag.units[i];
+        if(!count && ((!hevc && (u->type==7||u->type==8)) ||
+                       (hevc && u->type>=32 && u->type<=34)))id->config=true;
         if(!hevc){
 #if CONFIG_CBS_H264
             if(u->type!=1 && u->type!=5)continue;
@@ -40,11 +42,20 @@ static inline bool ambient_woven_cbs_picture(CodedBitstreamContext *cbs,
             const H264RawSliceHeader *x=&slice->header;
             if(ctx->active_pps->num_slice_groups_minus1 || x->redundant_pic_cnt ||
                 ctx->active_sps->separate_colour_plane_flag)goto done;
+            if(x->field_pic_flag && x->adaptive_ref_pic_marking_mode_flag){
+                for(unsigned j=0;j<H264_MAX_MMCO_COUNT;j++){
+                    unsigned op=x->mmco[j].memory_management_control_operation;
+                    if(!op)break;
+                    if(op==5)id->reset=true;
+                }
+            }
             if(!count){
                 if(x->first_mb_in_slice)goto done;
                 avc=*x;
-                *id=(struct ambient_woven_identity){x->pic_parameter_set_id,x->frame_num,
-                    x->field_pic_flag,x->bottom_field_flag};
+                id->pps=x->pic_parameter_set_id;id->frame_num=x->frame_num;
+                id->field=x->field_pic_flag;id->bottom=x->bottom_field_flag;
+                id->reference=x->nal_unit_header.nal_ref_idc!=0;
+                id->idr=u->type==5;
             }else if(x->first_mb_in_slice<=last ||
                 x->pic_parameter_set_id!=avc.pic_parameter_set_id ||
                 x->frame_num!=avc.frame_num || x->field_pic_flag!=avc.field_pic_flag ||
@@ -70,8 +81,10 @@ static inline bool ambient_woven_cbs_picture(CodedBitstreamContext *cbs,
             if(!count){
                 if(!x->first_slice_segment_in_pic_flag || x->dependent_slice_segment_flag)goto done;
                 h265=*x;
-                *id=(struct ambient_woven_identity){.pps=x->slice_pic_parameter_set_id,
-                    .field=ctx->active_sps->vui_parameters_present_flag && ctx->active_sps->vui.field_seq_flag};
+                id->pps=x->slice_pic_parameter_set_id;
+                id->field=ctx->active_sps->vui_parameters_present_flag && ctx->active_sps->vui.field_seq_flag;
+                id->idr=u->type==19||u->type==20;
+                if(!x->pic_output_flag)goto done;
             }else if(x->first_slice_segment_in_pic_flag || x->slice_segment_address<=last ||
                 x->slice_pic_parameter_set_id!=h265.slice_pic_parameter_set_id ||
                 x->nal_unit_header.nal_unit_type!=h265.nal_unit_header.nal_unit_type ||
