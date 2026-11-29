@@ -65,6 +65,46 @@ class CompanionSettingsCompletenessTest {
         assertEquals(before.watchedThresholdPercent, accountsOnly.watchedThresholdPercent)
     }
 
+    @Test fun performanceDiagnosticsTransferWithoutChangingAccountsOnlyOrMissingFields() {
+        val configured = PortableSettingsExtras(
+            performanceOsdEnabled = true, performanceOsdLevel = 2, gameFrameDiagnosticsMode = 3,
+            performanceOsdPosition = 2, performanceOsdOpacity = 40, performanceGraphWindowSeconds = 120,
+            performanceGraphSmooth = false, performanceGraphAutoScale = true, performanceGraphCpu = true,
+            performanceGraphMetric = "gpu", performanceOsdInterval = 2000L,
+        )
+        fun incoming(extras: PortableSettingsExtras) = source().copy(extras = SettingsBackupExtras(portable = extras))
+        for (mode in listOf("preferences", "settings")) {
+            val target = preferences()
+            send(incoming(configured), target, mode)
+            assertTrue(target.performanceOsdEnabled)
+            assertEquals(2, target.performanceOsdLevel)
+            assertEquals(3, target.gameFrameDiagnosticsMode)
+            assertEquals(2, target.performanceOsdPosition)
+            assertEquals(40, target.performanceOsdOpacity)
+            assertEquals(120, target.performanceGraphWindowSeconds)
+            assertFalse(target.performanceGraphSmooth)
+            assertTrue(target.performanceGraphAutoScale)
+            assertTrue(target.performanceGraphCpu)
+            assertEquals("gpu", target.performanceGraphMetric)
+            assertEquals(2000L, target.performanceOsdInterval)
+            receive("""{"schemaVersion":$schema,"exportedAtEpochMs":0,"extras":{"portable":{"performanceOsdEnabled":null}}}""", target, mode)
+            assertTrue(target.performanceOsdEnabled)
+            assertEquals("gpu", target.performanceGraphMetric)
+            send(incoming(PortableSettingsExtras(performanceOsdEnabled = false)), target, mode)
+            assertFalse(target.performanceOsdEnabled)
+            assertEquals(120, target.performanceGraphWindowSeconds)
+            send(incoming(PortableSettingsExtras(performanceOsdEnabled = false, performanceOsdMode = 1)), target, mode)
+            assertEquals(1, target.performanceOsdMode)
+            assertFalse(target.performanceOsdEnabled)
+            send(incoming(PortableSettingsExtras()), target, mode)
+            assertEquals(1, target.performanceOsdMode)
+        }
+        val accounts = preferences()
+        send(incoming(configured), accounts, "accounts", device = true)
+        assertFalse(accounts.performanceOsdEnabled)
+        assertEquals(60, accounts.performanceGraphWindowSeconds)
+    }
+
     @Test fun minimalNextUpLayoutTravelsAsAPortablePreferenceAndOmittedValuesStayOmitted() {
         val target = preferences()
         fun incoming(minimal: Boolean) = source().copy(extras = SettingsBackupExtras(
@@ -155,6 +195,10 @@ class CompanionSettingsCompletenessTest {
             settingsLevelKey = "simple", autoPictureInPicture = false, projectmShowPresetName = true,
             projectmPresetShuffle = false, gaplessMusicEnabled = false, teletextSubtitleChoice = "150",
             lyricsVisible = false, lyricsOnlineEnabled = false, frameDropOverlayHistory = true,
+            performanceOsdEnabled = true, performanceOsdMode = 2, performanceOsdLevel = 2, gameFrameDiagnosticsMode = 3,
+            performanceOsdPosition = 2, performanceOsdOpacity = 40, performanceGraphWindowSeconds = 120,
+            performanceGraphSmooth = false, performanceGraphAutoScale = true, performanceGraphCpu = true,
+            performanceGraphMetric = "gpu", performanceOsdInterval = 2000L,
             liveTvReminderAutoSwitch = true, autoUpdateCheck = false, projectmFavorites = setOf("chosen.milk"),
             keyBindings = mapOf("refresh" to "183:0"), gamepadSettings = mapOf("confirm" to "b"), retroInputSettings = mapOf("dpad_stick" to "1"), gameSettings = mapOf("shader" to "crt", "performance.profile" to "low-overhead", "rewind" to "0"),
             viewTransitionStyleKey = "slide", nextUpMinimalEnabled = true, mousePointerHideSeconds = 5,

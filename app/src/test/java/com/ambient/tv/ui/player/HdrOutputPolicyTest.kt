@@ -78,9 +78,15 @@ class HdrOutputPolicyTest {
     @Test fun profile10RoutingKeepsNativeDolbyVisionGuard() {
         assertTrue(RendererCapabilityPolicy.isDolbyVision("av1", null, "Profile 10.1"))
         assertFalse(RendererCapabilityPolicy.isDolbyVision("av1", "HDR10", "Main 10"))
-        assertEquals("media3", RendererCapabilityPolicy.effectiveBackend("mpv", "av1", "Dolby Vision P10.4", null))
+        assertEquals("mpv", RendererCapabilityPolicy.effectiveBackend("mpv", "av1", "Dolby Vision P10.4", null))
         assertEquals("mpv", RendererCapabilityPolicy.effectiveBackend("mpv", "av1", "Dolby Vision P10.4", null, videoTranscoded = true))
         assertEquals(HdrStandard.HLG, hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, dolbyVisionBaseLayer("Dolby Vision P10.4"), hdr10Tv))
         assertNull(hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, null, hdr10Tv))
+    }
+    @Test fun av1DolbyVisionLevelMatchesAndroidProfileLevel() {
+        assertEquals(256, dolbyVisionAv1MinimumLevel("dav1.10.09", null))
+        assertEquals(1, dolbyVisionAv1MinimumLevel(null, "dav1.10.01"))
+        assertNull(dolbyVisionAv1MinimumLevel("av1", "Profile 10.1"))
+        assertNull(dolbyVisionAv1MinimumLevel("dav1.10.99", null))
     }
 }

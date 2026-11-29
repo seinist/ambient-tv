@@ -425,6 +425,12 @@ internal fun vlcAhbExperimentEligible(
 ): Boolean = experiment && vulkan && (!preserveHdr || supportedHdrGpu) && !softwareProcessing &&
     svpMode == "off" && deinterlaceMode == "off" && !copyBackRetried
 
+/** The legacy MPV GPU renderer drops Dolby Vision reshaping. Software DV must
+ * retain gpu-next/libplacebo on both graphics APIs; normal SDR and HDR10
+ * routes keep their existing renderer. No fallback to a legacy DV picture. */
+internal fun mpvColorAwareVo(plan: MpvAccelerationPlan, softwareDolbyVision: Boolean): String =
+    if (softwareDolbyVision && plan.gpu) "gpu-next" else plan.vo
+
 /** Observed decoder/filtered frame evidence, not an end-to-end zero-copy claim. */
 internal fun mpvObservedFrameTransport(decoder: String?, format: String?, hwFormat: String?,
     outputFormat: String?, interop: String?, cpuFilters: Boolean): String? {

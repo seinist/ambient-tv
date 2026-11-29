@@ -265,7 +265,7 @@ internal fun PlayerRendererSelector(rendererKey: String, onRendererSelected: (St
             selectAvailablePlayerRenderer(context, metadata, it, onRendererSelected)
         },
     )
-    if (availability.dolbyVision) {
+    if (availability.dolbyVision && !availability.nativeDolbyVisionAllowed) {
         ImageHint(stringResource(R.string.player_renderer_dolby_vision_only_media3))
     }
     metadata?.liveRendererOrigin?.takeUnless { availability.dolbyVision }?.let { origin ->

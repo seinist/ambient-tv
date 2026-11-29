@@ -48,6 +48,7 @@ import com.ambient.tv.ui.common.UnifiedBackendPlayerPanel
 import com.ambient.tv.ui.common.UnifiedPlayerPanel
 import com.ambient.tv.ui.common.projectm.LocalProjectMBrowser
 import com.ambient.tv.ui.common.projectm.ProjectMBrowser
+import com.ambient.tv.ui.performance.PerformanceOsd
 
 /**
  * What the player panel shows, supplied by the active engine. The panel itself is drawn once by
@@ -83,6 +84,7 @@ internal data class PlayerPanelModel(
     val qualityOptions: List<Pair<String, String>> = emptyList(),
     val selectedQuality: String = "auto",
     val onQualitySelected: ((String) -> Unit)? = null,
+    val youtubeQualityProfile: Boolean = false,
     val rendererKey: String? = null,
     val onRendererSelected: ((String, Boolean) -> Unit)? = null,
     val showRenderer: Boolean = true,
@@ -177,6 +179,7 @@ internal fun PersistentPlayerOverlays(
                 playerOsdIdentityMatches(model.sourceIdentity, expectedSourceIdentity)
             }
             if (!hideSourceInfo) {
+                PerformanceOsd(draw = navigation.panel != UnifiedPlayerPanel.DETAILS)
                 activeModel?.Content(chrome.visible.value, navigation.panel)
                 if (activeModel != null || expectedSourceIdentity == null) {
                     chrome.panelModel.value?.let { PlayerPanelContent(it, navigation) }
@@ -257,6 +260,7 @@ private fun PlayerPanelContent(model: PlayerPanelModel, navigation: com.ambient.
                                 qualityOptions = model.qualityOptions,
                                 selectedQuality = model.selectedQuality,
                                 onQualitySelected = model.onQualitySelected,
+                                youtubeQualityProfile = model.youtubeQualityProfile,
                                 rendererKey = model.rendererKey,
                                 onRendererSelected = model.onRendererSelected,
                                 showRenderer = model.showRenderer,

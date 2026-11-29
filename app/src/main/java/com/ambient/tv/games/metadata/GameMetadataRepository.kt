@@ -368,6 +368,10 @@ class GameMetadataRepository @Inject constructor(
             prepareCatalog()
             return@withGame false
         }
+        // An automatic lookup tries the next configured service when one is unavailable
+        // (network, quota, key, malformed reply). Its error is reported only if no other
+        // service resolves the game, so a temporary outage stays retryable.
+        var deferredFailure: IOException? = null
         for (provider in order) {
             currentCoroutineContext().ensureActive()
             if (library.metadataTicket(current.fileId) != ticket) return@withGame false
@@ -418,7 +422,11 @@ class GameMetadataRepository @Inject constructor(
                     GameMetadataPlatforms.libretroCandidates(lookup, names)
                 } else providers.search(query, provider)
             } catch (error: GameMetadataProviderException) {
-                if (error.kind != GameMetadataFailure.UNSUPPORTED) throw error
+                if (error.kind != GameMetadataFailure.UNSUPPORTED) {
+                    if (!gameMetadataFailureAllowsFallback(lockedProvider != null, error.kind)) throw error
+                    if (deferredFailure == null) deferredFailure = error
+                    continue
+                }
                 library.saveLookupStatus(ticket, provider, fingerprint, "not_found", System.currentTimeMillis() + MISSING_TTL)
                 continue
             }
@@ -450,12 +458,18 @@ class GameMetadataRepository @Inject constructor(
                 }
             }
             // A malformed response is not a true miss; preserve retryability and error reporting.
-            rejectedArtwork?.let { throw it }
+            val rejected = rejectedArtwork
+            if (rejected != null) {
+                if (lockedProvider != null) throw rejected
+                if (deferredFailure == null) deferredFailure = rejected
+                continue
+            }
             val status = if (candidates.isNotEmpty() &&
                 (provider != GameMetadataProviderIds.LIBRETRO || names.distinct().size > 1))
                 "ambiguous" else "not_found"
             library.saveLookupStatus(ticket, provider, fingerprint, status, System.currentTimeMillis() + MISSING_TTL)
         }
+        deferredFailure?.let { throw it }
         false
     }
 
@@ -853,3 +867,7 @@ class GameMetadataRepository @Inject constructor(
         private const val BATCH_PULSE_NS = 250_000_000L
     }
 }
+
+/** Manual matches keep their provider; automatic lookups skip a source that is unavailable. */
+internal fun gameMetadataFailureAllowsFallback(locked: Boolean, kind: GameMetadataFailure): Boolean =
+    !locked && kind != GameMetadataFailure.UNSUPPORTED

@@ -175,6 +175,18 @@ class GameLibraryRepositoryQueryTest {
         assertNull(preferences.gameLibraryOverrides.single { it.path.endsWith("one.sfc") }.systemId)
     }
 
+    @Test fun systemChoiceDuringAFolderScanIsRefusedImmediatelyAndLeavesTheGameUnchanged() = runBlocking {
+        seed("one", folder = "root")
+        val library = repository()
+        library.activeFolderScans.incrementAndGet()
+        try {
+            val error = runCatching { withTimeout(1_000) { library.changeGameSystem("one", "snes") } }.exceptionOrNull()
+            assertTrue(error is GameLibraryScanRunningException)
+            assertTrue(preferences.gameLibraryOverrides.none { it.path.endsWith("one.sfc") && it.systemId != null })
+        } finally { library.activeFolderScans.decrementAndGet() }
+        assertTrue(library.changeGameSystem("one", "snes"))
+    }
+
     @Test fun folderLimitExplainsThatAnAssignmentMustBeRemoved() {
         preferences.gameLibraryFolders = (0 until 200).map { index ->
             root.copy(id = "folder-$index", path = "Games/$index")
@@ -592,6 +604,57 @@ class GameLibraryRepositoryQueryTest {
         } finally { metadata.closeForTests() }
     }
 
+    @Test fun unavailablePreferredProviderFallsBackAndAnOutageAloneStaysRetryable() = runBlocking {
+        val title = "Outage Game (Europe)"
+        seed("outage", filename = "opaque.sfc", title = "INTERNAL NAME", verified = title)
+        seed("outage-only", filename = "other.sfc", title = "OTHER", verified = "Missing Game (Europe)")
+        val library = repository()
+        val settings = GameMetadataSettings(preferences, TokenStore(prefs, preferences))
+        settings.update(com.ambient.tv.games.metadata.GameMetadataOptions(provider = "thegamesdb"))
+        settings.saveCredentials(com.ambient.tv.games.metadata.GameMetadataCredentials(theGamesDbApiKey = "test-key"))
+        val requests = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val metadata = metadataRepository(library, okhttp3.Interceptor { chain ->
+            val request = chain.request()
+            val host = request.url.host
+            requests += host
+            val image = host == "thumbnails.libretro.com"
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                // The preferred service is down for every request.
+                .code(if (host == "api.thegamesdb.net") 503 else if (image) 200 else 404)
+                .message(if (image) "OK" else "Unavailable")
+                .body(if (image) imageBytes().toResponseBody("image/png".toMediaType()) else byteArrayOf().toResponseBody())
+                .build()
+        })
+        try {
+            assertTrue(withTimeout(15_000) { metadata.refresh(library.game("outage")!!) })
+            assertEquals("libretro", library.metadata("outage")!!.provider)
+            assertTrue(requests.any { it == "api.thegamesdb.net" })
+            assertNotNull(library.artworkPath("outage", GameArtworkKind.COVER))
+        } finally { metadata.closeForTests() }
+
+        val second = metadataRepository(library, okhttp3.Interceptor { chain ->
+            val request = chain.request()
+            okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
+                .code(if (request.url.host == "api.thegamesdb.net") 503 else 404).message("Unavailable")
+                .body(byteArrayOf().toResponseBody()).build()
+        })
+        try {
+            // The other service had no image; the outage, not a miss, is what the user sees.
+            val failure = runCatching { withTimeout(15_000) { second.refresh(library.game("outage-only")!!) } }
+                .exceptionOrNull()
+            assertTrue(failure is com.ambient.tv.games.metadata.GameMetadataProviderException)
+        } finally { second.closeForTests() }
+    }
+
+    @Test fun onlyAutomaticLookupsSkipAnUnavailableProvider() {
+        val kinds = com.ambient.tv.games.metadata.GameMetadataFailure.entries
+        for (kind in kinds) {
+            assertFalse(com.ambient.tv.games.metadata.gameMetadataFailureAllowsFallback(true, kind))
+            assertEquals(kind != com.ambient.tv.games.metadata.GameMetadataFailure.UNSUPPORTED,
+                com.ambient.tv.games.metadata.gameMetadataFailureAllowsFallback(false, kind))
+        }
+    }
+
     @Test fun manuallyLockedProviderDoesNotSwitchToOtherConfiguredServices() = runBlocking {
         val title = "Locked Game (Europe)"
         seed("locked", verified = title)
@@ -822,9 +885,11 @@ class GameLibraryRepositoryQueryTest {
             withTimeout(5_000) { metadata.enrichFolder("snes", automatic = true) { done, total -> progress += done to total } }
             assertEquals(2 to 2, progress.last())
             assertEquals("First Game (Europe)", library.metadata("a")!!.canonicalTitle)
-            assertTrue("Named_Snaps" in library.metadata("a")!!.coverUrl!!.toHttpUrl().pathSegments)
+            assertTrue("Named_Boxarts" in library.metadata("a")!!.coverUrl!!.toHttpUrl().pathSegments)
+            assertTrue("Named_Snaps" in library.metadata("a")!!.backdropUrl!!.toHttpUrl().pathSegments)
             assertEquals("Second Game (Europe)", library.metadata("b")!!.canonicalTitle)
-            assertNotNull(library.artworkPath("a", GameArtworkKind.COVER))
+            assertNull(library.artworkPath("a", GameArtworkKind.COVER))
+            assertNotNull(library.artworkPath("a", GameArtworkKind.BACKDROP))
             assertNotNull(library.artworkPath("b", GameArtworkKind.COVER))
         } finally { metadata.closeForTests() }
     }

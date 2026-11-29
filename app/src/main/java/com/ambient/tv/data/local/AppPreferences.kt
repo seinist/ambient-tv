@@ -1296,6 +1296,68 @@ class AppPreferences @Inject constructor(
         get() = prefs.getStringSet(KEY_OSD_HIDDEN_BUTTONS, emptySet()).orEmpty().toSet()
         set(value) = prefs.edit { putStringSet(KEY_OSD_HIDDEN_BUTTONS, value.toSet()) }
 
+    private val performanceOsdRevision = androidx.compose.runtime.mutableIntStateOf(0)
+    private val performanceActivationRevisionState = androidx.compose.runtime.mutableIntStateOf(0)
+    internal val performanceActivationRevision: Int get() = performanceActivationRevisionState.intValue
+    /** 0 = off, 1 = manual, 2 = always. Legacy enabled settings migrate to always. */
+    var performanceOsdMode: Int
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getInt("performance_osd_activation", if (prefs.getBoolean("performance_osd_enabled", false)) 2 else 0).coerceIn(0, 2)
+        }
+        set(value) {
+            val mode = value.coerceIn(0, 2)
+            if (mode == performanceOsdMode) return
+            prefs.edit { putInt("performance_osd_activation", mode); putBoolean("performance_osd_enabled", mode == 2) }
+            performanceActivationRevisionState.intValue++
+            performanceOsdRevision.intValue++
+        }
+    /** Compatibility with older backups and clients. Never represents a temporary session override. */
+    var performanceOsdEnabled: Boolean
+        get() = performanceOsdMode == 2
+        set(value) { performanceOsdMode = if (value) 2 else 0 }
+    var gameFrameDiagnosticsMode: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
+        set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdPosition: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", 0).coerceIn(0, 3) }
+        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdOpacity: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
+        set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }
+    var performanceGraphWindowSeconds: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_graph_window", 60).takeIf { it in listOf(15, 30, 60, 120) } ?: 60 }
+        set(value) { prefs.edit { putInt("performance_graph_window", value.takeIf { it in listOf(15, 30, 60, 120) } ?: 60) }; performanceOsdRevision.intValue++ }
+    var performanceGraphSmooth: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_smooth", true) }
+        set(value) { prefs.edit { putBoolean("performance_graph_smooth", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphAutoScale: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_auto_scale", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_auto_scale", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphMetric: String
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getString("performance_graph_metric", "app_cpu")?.takeIf(::validPerformanceGraphMetric) ?: "app_cpu"
+        }
+        set(value) {
+            prefs.edit { putString("performance_graph_metric", value.takeIf(::validPerformanceGraphMetric) ?: "app_cpu") }
+            performanceOsdRevision.intValue++
+        }
+    private fun validPerformanceGraphMetric(value: String): Boolean =
+        value in setOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram",
+            "stream:network_gap", "stream:output_discard", "stream:callback_deficit",
+            "stream:rtt", "stream:release_latency", "stream:input_dispatch") ||
+            (value.startsWith("core:") && value.substringAfter(':').toIntOrNull()?.let { it in 0..255 } == true)
+    var performanceGraphCpu: Boolean
+        get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_cpu", false) }
+        set(value) { prefs.edit { putBoolean("performance_graph_cpu", value) }; performanceOsdRevision.intValue++ }
+    var performanceOsdLevel: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_level", 1).coerceIn(0, 2) }
+        set(value) { prefs.edit { putInt("performance_osd_level", value.coerceIn(0, 2)) }; performanceOsdRevision.intValue++ }
+    var performanceOsdInterval: Long
+        get() { performanceOsdRevision.intValue; return prefs.getLong("performance_osd_interval", 1000L).takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L }
+        set(value) { prefs.edit { putLong("performance_osd_interval", value.takeIf { it in listOf(500L, 1000L, 2000L, 5000L) } ?: 1000L) }; performanceOsdRevision.intValue++ }
+
     private val liveTvOptionsRevision = androidx.compose.runtime.mutableIntStateOf(0)
     var liveTimeshiftEnabled: Boolean
         get() { liveTvOptionsRevision.intValue; return prefs.getBoolean("live_timeshift_enabled", false) }

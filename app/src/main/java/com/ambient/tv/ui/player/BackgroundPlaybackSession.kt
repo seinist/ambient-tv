@@ -161,6 +161,10 @@ interface PlaybackHandle {
     val usesRendererScaling: Boolean get() = false
     /** Keep the display target rate when the renderer is generating intermediate frames. */
     val usesFrameInterpolation: Boolean get() = false
+    /** Optional analysis that holds playback before it starts (HDR10+ two-pass); null: none. */
+    fun preparation(): PlaybackPreparation? = null
+    /** Ends a running [preparation] and continues with normal playback. False when none runs. */
+    fun skipPreparation(): Boolean = false
     fun status(): PlaybackStatus
     /** Playback intent can differ from isPlaying while a newly created renderer is buffering. */
     fun wantsToPlay(): Boolean = status().playing
@@ -191,10 +195,11 @@ interface PlaybackHandle {
     fun release()
 }
 
-/** Keep a Play command across a decoder failure; do not infer user Pause from an error. */
+/** Preserve explicit intent across same-item decoder and output replacement, including temporary holds. */
 internal fun rendererHandoffPlayIntent(
-    samePlayback: Boolean, failed: Boolean, readyToPlay: Boolean, requestedToPlay: Boolean,
-): Boolean = if (samePlayback && failed) requestedToPlay else readyToPlay
+    samePlayback: Boolean, readyToPlay: Boolean, requestedToPlay: Boolean,
+    automaticHold: Boolean = false,
+): Boolean = if (samePlayback) automaticHold || requestedToPlay else readyToPlay
 
 /**
  * One service-owned engine across all sources/renderers. All access is on the main
@@ -226,6 +231,7 @@ object BackgroundPlaybackSession {
     val videoPresentation = mutableVideoPresentation.asStateFlow()
     private var handle by mutableStateOf<PlaybackHandle?>(null)
     private var subtitlePolicy = SubtitleSessionPolicy()
+    private var subtitleReplacementIdentity: Triple<String, String, String>? = null
     private var subtitlePreferences: com.ambient.tv.data.local.AppPreferences? = null
     private var lastSubtitleCheck = 0L
     private val otherLiveSync = LiveSyncWatch()
@@ -241,9 +247,9 @@ object BackgroundPlaybackSession {
         lastSubtitleCheck = 0L
     }
 
-    fun manualSubtitleSelection() {
+    fun manualSubtitleSelection(key: String? = null) {
         checkThread()
-        subtitlePolicy.manualSelection()
+        subtitlePolicy.manualSelection(key, handle?.subtitleCandidates(snapshot.value.metadata?.subtitleTracks.orEmpty()).orEmpty())
         if (TeletextUi.hostActive && snapshot.value.metadata?.isLive == true) {
             appContext?.let { TeletextUi.clearSubtitleChoice(it) }
         }
@@ -251,7 +257,7 @@ object BackgroundPlaybackSession {
 
     fun manualTeletextSubtitleSelection() {
         checkThread()
-        subtitlePolicy.manualSelection()
+        subtitlePolicy.manualSelection("off")
         handle?.applySubtitle(null)
     }
     private var identity: Any? = null
@@ -388,7 +394,9 @@ object BackgroundPlaybackSession {
         }
         clearPauseRewind()
         val previous = handle
+        val automaticHold = DisplayPlaybackStartup.isWaiting(previous) || DisplaySwitchPlayIntent.isHeld(previous)
         DisplayPlaybackStartup.clearFor(previous)
+        DisplaySwitchPlayIntent.cancel(previous)
         val replacementPlayIntent = current.wantsToPlay.takeIf { current.replacingSource }
         val samePlayback = previous != null && current.metadata?.let { previousMetadata ->
             previousMetadata.route == metadata.route &&
@@ -417,15 +425,18 @@ object BackgroundPlaybackSession {
         val previousZeroReady = rendererZeroPositionReady(previous)
         if (previous != null) PlaybackOutputTransition.begin(context)
         val previousPlayIntent = previous?.let { outgoing ->
-            rendererHandoffPlayIntent(samePlayback, previousStatus?.error != null,
-                outgoing.wantsToPlay(), outgoing.requestedPlayIntent())
+            rendererHandoffPlayIntent(samePlayback,
+                outgoing.wantsToPlay(), outgoing.requestedPlayIntent(), automaticHold)
         } ?: previousStatus?.playing ?: true
         // SurfaceView/PlayerView disposal happens on the next Compose apply pass. Native players
         // must release their video output before their engine is destroyed, otherwise the old
         // renderer can crash while its Surface is still owned by the persistent mini-player host.
         subtitlePreferences = videoImagePreferences(context)
+        val incomingSubtitleIdentity = Triple(metadata.route, metadata.source, metadata.mediaId)
+        val sameLogicalReplacement = current.replacingSource && subtitleReplacementIdentity == incomingSubtitleIdentity
         if (samePlayback) subtitlePolicy.replaceRenderer(previous, current.metadata.subtitleTracks)
-        else subtitlePolicy = SubtitleSessionPolicy()
+        else if (!sameLogicalReplacement) subtitlePolicy = SubtitleSessionPolicy()
+        subtitleReplacementIdentity = null
         lastSubtitleCheck = 0L
         // Same title, new renderer (reload, renderer switch, output change): keep its last picture
         // on screen until the replacement draws. Copy before the outgoing output is detached.
@@ -495,7 +506,7 @@ object BackgroundPlaybackSession {
         }
         // Prepare and discover the source format, but do not visibly play its first frames
         // before a TV's automatic resolution/refresh change has completed.
-        DisplayPlaybackStartup.arm(context, metadata, created, samePlayback)
+        DisplayPlaybackStartup.arm(context, metadata, created, samePlayback || sameLogicalReplacement)
         mutableSnapshot.value = Snapshot(
             metadata, backend, created.status(), ++generation,
             wantsToPlay = created.wantsToPlay() || DisplayPlaybackStartup.isWaiting(created),
@@ -585,9 +596,15 @@ object BackgroundPlaybackSession {
         pauseRewindOwner = null
         val current = snapshot.value
         val previous = handle
+        val automaticHold = DisplayPlaybackStartup.isWaiting(previous) || DisplaySwitchPlayIntent.isHeld(previous)
         DisplayPlaybackStartup.clearFor(previous)
+        DisplaySwitchPlayIntent.cancel(previous)
         val status = previous?.status() ?: current.status
-        val playIntent = playWhenReadyOverride ?: previous?.wantsToPlay() ?: if (current.active) current.wantsToPlay else true
+        val playIntent = playWhenReadyOverride ?: previous?.let { automaticHold || it.requestedPlayIntent() } ?: if (current.active) current.wantsToPlay else true
+        if (previous != null) {
+            subtitleReplacementIdentity = current.metadata?.let { Triple(it.route, it.source, it.mediaId) }
+            subtitlePolicy.replaceRenderer(previous, current.metadata?.subtitleTracks.orEmpty())
+        }
         appContext?.let { context ->
             runCatching { TitleVideoSettingsStore.capture(context, current.metadata, previous, videoSettingsOverride) }
         }
@@ -738,6 +755,10 @@ object BackgroundPlaybackSession {
                     anyLanguageFallback = metadata?.source == "youtube" && prefs.youtubeSubtitlesEnabled)
             } else if (nativeSubtitlesSuppressed) player.applySubtitle(null)
         }
+        val ready = snapshot.value.metadata?.resumeState as? PlayerUiState.Ready
+        (player as? Media3PlaybackHandle)?.checkExpectedVideo(ready?.let {
+            libraryVideoExpected(it.mediaType, it.videoCodec)
+        } == true && !snapshot.value.replacingSource)
         val status = player.status()
         // Persist edits while playing/paused, not only on clean Stop. MPV exposes cached state here.
         if (now - lastTitleSettingsSave >= 1_000L) {
@@ -750,7 +771,7 @@ object BackgroundPlaybackSession {
         recordRecoveryPosition(current, status)
         mutableSnapshot.value = current.copy(status = status,
             wantsToPlay = if (current.replacingSource) current.wantsToPlay
-                else player.wantsToPlay() || DisplayPlaybackStartup.isWaiting(player))
+                else player.wantsToPlay() || DisplayPlaybackStartup.isWaiting(player) || DisplaySwitchPlayIntent.isHeld(player))
         SleepSession.tick(sleepTarget)
         if (handle === player) pollOtherLiveSync(player, now)
     }
@@ -826,6 +847,7 @@ object BackgroundPlaybackSession {
     fun play() {
         checkThread()
         DisplayPlaybackStartup.userOverride(handle)
+        DisplaySwitchPlayIntent.cancel(handle)
         clearPauseRewind()
         handle?.play()
         if (snapshot.value.replacingSource) mutableSnapshot.value = snapshot.value.copy(wantsToPlay = true)
@@ -834,12 +856,13 @@ object BackgroundPlaybackSession {
     fun pause() {
         checkThread()
         DisplayPlaybackStartup.userOverride(handle)
+        DisplaySwitchPlayIntent.cancel(handle)
         clearPauseRewind()
         handle?.pause()
         if (snapshot.value.replacingSource) mutableSnapshot.value = snapshot.value.copy(wantsToPlay = false)
         tick()
     }
-    fun toggle() { if (DisplayPlaybackStartup.isWaiting(handle) || (handle?.wantsToPlay() ?: snapshot.value.wantsToPlay)) pause() else play() }
+    fun toggle() { if (DisplayPlaybackStartup.isWaiting(handle) || DisplaySwitchPlayIntent.isHeld(handle) || (handle?.wantsToPlay() ?: snapshot.value.wantsToPlay)) pause() else play() }
 
     /** One current global value for keyboard, touch and transport buttons, including panel edits. */
     fun seekJumpMs(fallbackMs: Long): Long =
@@ -876,8 +899,9 @@ object BackgroundPlaybackSession {
         resumeRequestVersion++
         registerUserInteraction()
         val player = handle
-        val wasPlaying = player?.wantsToPlay() == true || DisplayPlaybackStartup.isWaiting(player)
+        val wasPlaying = player?.wantsToPlay() == true || DisplayPlaybackStartup.isWaiting(player) || DisplaySwitchPlayIntent.isHeld(player)
         DisplayPlaybackStartup.userOverride(player)
+        DisplaySwitchPlayIntent.cancel(player)
         val eligible = player != null && resumeCapabilities().pauseRewind
         if (wasPlaying && eligible) {
             pauseRewindOwner = player
@@ -905,13 +929,23 @@ object BackgroundPlaybackSession {
         userPlayAt(explicitTargetMs = 0L)
     }
 
+    /** Play/Pause during a pre-playback analysis means "watch now": skip it, keep playing. */
+    private fun skipPlaybackPreparation(): Boolean {
+        if (handle?.skipPreparation() != true) return false
+        registerUserInteraction()
+        tick()
+        return true
+    }
+
     private fun userPlayAt(explicitTargetMs: Long?) {
         checkThread()
+        if (skipPlaybackPreparation()) return
         registerUserInteraction()
         if (resumePreparationPending) return // Repeated Play must not bypass the pending seek.
         val requestVersion = ++resumeRequestVersion
         val player = handle
         DisplayPlaybackStartup.userOverride(player)
+        DisplaySwitchPlayIntent.cancel(player)
         val metadata = snapshot.value.metadata
         val prefs = subtitlePreferences
         val buffer = com.ambient.tv.livetv.LiveTimeshift.current.takeIf { metadata?.isLive == true }
@@ -989,7 +1023,8 @@ object BackgroundPlaybackSession {
 
     fun userToggle() {
         checkThread()
-        if (DisplayPlaybackStartup.isWaiting(handle) || resumePreparationPending ||
+        if (skipPlaybackPreparation()) return
+        if (DisplayPlaybackStartup.isWaiting(handle) || DisplaySwitchPlayIntent.isHeld(handle) || resumePreparationPending ||
             (handle?.wantsToPlay() ?: snapshot.value.wantsToPlay)) userPause() else userPlay()
     }
 
@@ -1093,6 +1128,8 @@ object BackgroundPlaybackSession {
         if (keepSleepTimer || preserveNextUpChain) SleepSession.end(sleepTarget, keep = true) else SleepSession.end(sleepTarget)
         val previous = handle
         DisplayPlaybackStartup.clearFor(previous)
+        DisplaySwitchPlayIntent.cancel(previous)
+        subtitleReplacementIdentity = null
         appContext?.let { context ->
             runCatching { TitleVideoSettingsStore.capture(context, snapshot.value.metadata, previous, videoSettingsOverride) }
         }

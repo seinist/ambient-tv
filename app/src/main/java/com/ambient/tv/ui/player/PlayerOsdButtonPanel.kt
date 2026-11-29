@@ -42,7 +42,7 @@ private val OsdButton.section: OsdButtonSection get() = when (this) {
     OsdButton.FAVORITE -> OsdButtonSection.RADIO
     OsdButton.SCREENSHOT, OsdButton.BOOKMARK, OsdButton.AB_REPEAT, OsdButton.FRAME_STEP,
     OsdButton.LYRICS, OsdButton.TOOLS -> OsdButtonSection.TOOLS
-    OsdButton.DETAILS, OsdButton.STATS, OsdButton.FPS -> OsdButtonSection.INFORMATION
+    OsdButton.DETAILS, OsdButton.STATS, OsdButton.FPS, OsdButton.PERFORMANCE -> OsdButtonSection.INFORMATION
     OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_STATES, OsdButton.GAME_RESET,
     OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_REWIND -> OsdButtonSection.PLAYBACK
     OsdButton.GAME_PICTURE -> OsdButtonSection.PICTURE_SOUND
@@ -63,7 +63,9 @@ internal fun PlayerOsdButtonPanelControls(
     val handheld = LocalHandheldUi.current
     val hidden = osdHiddenButtons()
     // Group only actual actions: an audio-only player must not leave an empty Information heading.
-    val sections = filterVideoOnlyOsdButtons(offered ?: player.offeredButtons(), hasVideo).groupBy { it.section }
+    val sections = filterVideoOnlyOsdButtons(offered ?: player.offeredButtons(), hasVideo)
+        .filter { it != OsdButton.PERFORMANCE || preferences.performanceOsdMode != 0 }
+        .groupBy { it.section }
     Text(stringResource(if (player == OsdPlayer.GAMES) R.string.game_osd_buttons_hint else R.string.osd_buttons_hint),
         style = MaterialTheme.typography.bodySmall)
     OsdButtonSection.entries.forEach { section ->

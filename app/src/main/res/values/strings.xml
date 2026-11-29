@@ -2496,7 +2496,7 @@
     <string name="svp_transport">Frame transport</string>
     <string name="svp_transport_standard">Standard (copy-back)</string>
     <string name="svp_transport_resident">Hardware-resident (zero-copy, experimental)</string>
-    <string name="svp_transport_hint">Up to 1080p on supported Vulkan hardware. Supports SDR and compatible 10-bit HDR10/HLG videos. MPV also supports compatible HDR10+ and Dolby Vision videos with Vulkan decoding. Original frames are retained if metadata changes or is unsuitable. Alternative processing is used when necessary. MPV decoder changes apply when playback is reopened.</string>
+    <string name="svp_transport_hint">For supported Vulkan hardware, up to 1080p (4K with HDR10+ two-pass). Supports SDR and suitable 10-bit HDR10/HLG videos; with MPV also HDR10+ and Dolby Vision. Unsuitable videos keep their original frames.</string>
     <string name="game_library_change_system">Change system assignment</string>
     <string name="game_library_change_system_hint">Keep ROMs and personal library choices; identify games for the new system.</string>
     <string name="vlc_experiment_title">Enable experimental VLC features</string>
@@ -2513,4 +2513,18 @@
     <string name="game_view_cover_cinematic">Cinematic covers</string>
     <string name="game_view_cover_rows">Cover rows</string>
     <string name="game_view_landscape_rows">Landscape rows</string>
+    <string name="youtube_current_quality">Current video</string>
+    <string name="youtube_desired_quality">Preferred quality</string>
+    <string name="youtube_quality_future_videos">For future videos</string>
+    <string name="youtube_quality_resolution">Resolution</string>
+    <string name="youtube_quality_frame_rate">Frame rate</string>
+    <string name="youtube_quality_codec">Video codec</string>
+    <string name="youtube_quality_dynamic_range">Dynamic range</string>
+    <string name="youtube_quality_priority">Priority</string>
+    <string name="youtube_quality_prefer_hdr">Prefer HDR</string>
+    <string name="youtube_quality_prefer_sdr">Prefer SDR</string>
+    <string name="youtube_quality_priority_resolution">Higher resolution</string>
+    <string name="youtube_quality_priority_fps">Higher frame rate</string>
+    <string name="youtube_current_playback">Current playback</string>
+    <string name="youtube_quality_reset">Reset</string>
 </resources>
