@@ -141,6 +141,27 @@ class GameCoreRollbackTest {
         }
     }
 
+    @Test fun legacyBuildbotRollbackCannotReplaceSignedActiveCore() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("legacy_rollback_source", "Legacy rollback", "MIT")
+        val original = elf(1, manager.abi)
+        val signed = elf(2, manager.abi)
+        val buildbot = GameCoreSource.BUILDBOT
+        try {
+            manager.install(core, original.inputStream(), false, "legacy")
+            manager.install(core, signed.inputStream(), false, "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-2", GameCoreSource.AMBIENT)
+            java.io.File(manager.file(core).parentFile, "${core.id}.previous.json").writeText(
+                """{"origin":"buildbot","installedAt":1}""")
+            assertTrue(manager.canRollback(core, buildbot))
+            assertTrue(manager.rollback(core, buildbot))
+            assertArrayEquals(original, manager.installed(core, buildbot)!!.readBytes())
+            assertArrayEquals(signed, manager.installed(core, GameCoreSource.AMBIENT)!!.readBytes())
+        } finally {
+            manager.remove(core, buildbot)
+            manager.remove(core)
+        }
+    }
+
     @Test fun failedAtomicRollbackPreservesThePreviousCore() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = GameCoreManager(context, GameCoreChannel())
