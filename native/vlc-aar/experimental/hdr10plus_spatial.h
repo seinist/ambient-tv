@@ -246,6 +246,7 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
         return false;
     const struct pl_plane *plane=&img->planes[0];
     const bool raw=img->repr.sys==PL_COLOR_SYSTEM_BT_2020_NC;
+    if (img->num_planes==2 && !raw) return false;
     const bool planar=raw && img->num_planes==2;
     const struct pl_plane *uv_plane=planar?&img->planes[1]:NULL;
     // Only the exact native AHB identity layout, not arbitrary YUV planes.
