@@ -1585,6 +1585,36 @@ void filteredPresetSwitchRetainsSwapchain() {
     std::puts("PASS filtered preset switches retain WSI; raw clears only letterboxed output");
 }
 
+void nativeWsiMissRevokesPresentedStatus() {
+    for (bool filtered : {false, true}) {
+        VulkanBackend backend;
+        setup(backend); window(backend);
+        if (filtered) assert(backend.setNativeShaderPresetPath("shader-a"));
+        backend.setNativeFullscreenActive(true);
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+        assert((backend.getNativeSdrStatus() & 4u) != 0);
+        const auto presented = driver.presents;
+        driver.acquires = {VK_NOT_READY, VK_TIMEOUT};
+        for (unsigned attempt = 0; attempt < 2; ++attempt) {
+            backend.beginNativeStep();
+            assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert(driver.presents == presented);
+            assert((backend.getNativeSdrStatus() & (4u | 16u | 32u | 64u | 128u)) == 0);
+            assert((backend.getNativeSdrStatus() & 1u) != 0);
+            assert(!backend.nativePresentation.hasPresentedFrame());
+            assert(!backend.nativePresentation.hasConfirmedGeneration());
+            assert(backend.primaryDraw(false, true) !=
+                libretrodroid::NativePresentationGate::PrimaryDraw::Skip);
+        }
+        backend.beginNativeStep();
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+        assert((backend.getNativeSdrStatus() & 4u) != 0);
+        assert(backend.nativePresentation.hasConfirmedGeneration());
+        backend.shutdown();
+    }
+    std::puts("PASS missed WSI acquire revokes presentation evidence; fresh frame recovers");
+}
+
 void nativeWsiAcknowledgementContracts() {
     for (bool changePreset : {false, true})
         for (auto idle : {VK_SUCCESS, VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_DEVICE_LOST}) {
@@ -2689,6 +2719,7 @@ int main() {
     nativeSlangHistoryContracts();
     filteredPresetSwitchRetainsSwapchain();
     nativeWsiAcknowledgementContracts();
+    nativeWsiMissRevokesPresentedStatus();
     scrgbSurfaceContracts();
     nativeFrameTransferEvidenceContracts();
     borrowedCoreSourceContracts();

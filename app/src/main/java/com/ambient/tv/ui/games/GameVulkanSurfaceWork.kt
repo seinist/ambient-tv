@@ -58,8 +58,19 @@ internal class GameVulkanPresentationEvidence {
 /** UI-thread-only timeout token. Every Surface callback invalidates its predecessor. */
 internal class GameVulkanSurfaceWatchdog {
     private var epoch = 0L
+    private var wasConfirmed = false
 
-    fun advance(): Long = ++epoch
+    /** True only on the confirmed-to-unconfirmed edge, never on repeated misses. */
+    fun observeConfirmation(confirmed: Boolean): Boolean {
+        val lost = wasConfirmed && !confirmed
+        wasConfirmed = confirmed
+        return lost
+    }
+
+    fun advance(): Long {
+        wasConfirmed = false
+        return ++epoch
+    }
 
     fun shouldDemote(token: Long, fullscreen: Boolean, confirmed: Boolean): Boolean =
         token == epoch && fullscreen && !confirmed

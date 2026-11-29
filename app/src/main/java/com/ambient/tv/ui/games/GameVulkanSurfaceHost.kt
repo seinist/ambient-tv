@@ -97,6 +97,7 @@ internal class GameVulkanSurfaceHost(
         addView(retro, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         probeSurface.holder.addCallback(object : SurfaceHolder.Callback {
             override fun surfaceCreated(holder: SurfaceHolder) {
+                if (disposed) return
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -109,6 +110,7 @@ internal class GameVulkanSurfaceHost(
             }
 
             override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                if (disposed) return
                 // Resize revokes the old presentation before another frame may
                 // skip GLES. The tiny capability probe never qualifies.
                 surfaceRevision++
@@ -123,6 +125,7 @@ internal class GameVulkanSurfaceHost(
             }
 
             override fun surfaceDestroyed(holder: SurfaceHolder) {
+                if (disposed) return
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -263,14 +266,21 @@ internal class GameVulkanSurfaceHost(
         // Any delayed observation (including OFF/fallback) belongs to its old
         // generation. Read current acknowledged evidence for every phase.
         val status = readNativeStatus()
+        val frameConfirmed = confirmed(status)
+        val lostPresentation = surfaceWatchdog.observeConfirmation(frameConfirmed)
         lastStatus = status
         if (fullscreenVisible && (GameVulkanFullscreenPolicy.mustFallback(status) ||
                 (status.phase == GameVulkanSdrStatus.Phase.PRESENTING && !confirmed(status)))) {
             fullscreenRequested = false
             demoteToProbe()
             onFullscreenLost()
-        } else if (fullscreenRequested && !fullscreenVisible &&
-            confirmed(status)) {
+        } else if (fullscreenVisible) {
+            // A stalled acquire or a native context reset can revoke presentation
+            // without any Android Surface callback. Start one bounded recovery
+            // window, not a new timeout on every unsuccessful status poll.
+            if (lostPresentation) refreshSurfaceWatchdog()
+            presentation = if (frameConfirmed && fullscreenSurfaceReady) probeSurface else retro
+        } else if (fullscreenRequested && frameConfirmed) {
             promoteToFullscreen()
         }
         setNativeFullscreenGate(GameVulkanFullscreenPolicy.canSkipGles(
@@ -286,7 +296,7 @@ internal class GameVulkanSurfaceHost(
         surfaceMatchesMode = false
         generation++
         fullscreenVisible = true
-        presentation = probeSurface
+        presentation = retro // ambient fill follows confirmed output, not layout intent
         refreshSurfaceWatchdog()
         // Trigger a real Surface resize and Vulkan swapchain recreation.
         // Compose overlays remain visible; GLRetroView still receives input.

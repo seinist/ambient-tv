@@ -45,6 +45,23 @@ class GameVulkanSurfaceWorkTest {
         assertTrue(GameVulkanSurfaceWatchdog.matchesMode(false, 16, 16))
     }
 
+    @Test fun lostPresentationArmsOneRecoveryWindowWithoutExtendingItOnEveryPoll() {
+        val watchdog = GameVulkanSurfaceWatchdog()
+        watchdog.advance()
+        assertFalse(watchdog.observeConfirmation(false))
+        assertFalse(watchdog.observeConfirmation(true))
+        assertTrue(watchdog.observeConfirmation(false))
+        val recovery = watchdog.advance()
+        repeat(100) { assertFalse(watchdog.observeConfirmation(false)) }
+        assertTrue(watchdog.shouldDemote(recovery, true, false))
+        assertFalse(watchdog.observeConfirmation(true))
+        assertFalse(watchdog.shouldDemote(recovery, true, true))
+        assertTrue(watchdog.observeConfirmation(false))
+        val next = watchdog.advance()
+        assertFalse(watchdog.shouldDemote(recovery, true, false))
+        assertTrue(watchdog.shouldDemote(next, true, false))
+    }
+
     @Test fun reenabledDiagnosticRequiresNewAttachmentEvenWhenDetachWasNotExecuted() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(10, 1)
