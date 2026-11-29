@@ -36,7 +36,17 @@ int main() {
     recordGameWsiAcquireUnavailable();
     assert(counters.glesDraws.load() == 1 && counters.wsiAccepted.load() == 1 &&
            counters.wsiRejected.load() == 1 && counters.wsiAcquireUnavailable.load() == 1);
+    using namespace std::chrono;
+    recordGamePacingCheck(milliseconds(-1), milliseconds(16));
+    recordGamePacingCheck(milliseconds(15), milliseconds(16));
+    recordGamePacingCheck(milliseconds(16), milliseconds(16));
+    recordGamePacingCheck(milliseconds(48), milliseconds(16));
+    recordGamePacingCheck(milliseconds(48), milliseconds(0));
+    assert(counters.pacingChecks.load() == 4 && counters.pacingLateChecks.load() == 2 &&
+           counters.pacingElapsedDeadlines.load() == 4);
     counters.enabled.store(false);
+    recordGamePacingCheck(milliseconds(48), milliseconds(16));
+    assert(counters.pacingChecks.load() == 4);
     recordGameGlesDraw();
     assert(counters.glesDraws.load() == 1);
     std::puts("PASS: core interval history, opt-in and epoch gating, renderer counters");

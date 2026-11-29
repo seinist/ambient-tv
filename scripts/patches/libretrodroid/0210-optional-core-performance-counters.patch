@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/coreperformancecounters.h b/src/main/cpp/coreperforman
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/coreperformancecounters.h
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,128 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <array>
@@ -56,6 +56,9 @@ new file mode 100644
 +    std::atomic<uint64_t> wsiAccepted {0};
 +    std::atomic<uint64_t> wsiRejected {0};
 +    std::atomic<uint64_t> wsiAcquireUnavailable {0};
++    std::atomic<uint64_t> pacingChecks {0};
++    std::atomic<uint64_t> pacingLateChecks {0};
++    std::atomic<uint64_t> pacingElapsedDeadlines {0};
 +    // Only acquired by the enabled core-completion path and the one-second sampler.
 +    std::mutex coreMutex;
 +    CoreIntervalHistory history;
@@ -78,6 +81,17 @@ new file mode 100644
 +inline void recordGameWsiAcquireUnavailable() noexcept {
 +    auto& c = corePerformanceCounters();
 +    if (c.enabled.load(std::memory_order_relaxed)) c.wsiAcquireUnavailable.fetch_add(1, std::memory_order_relaxed);
++}
++
++// A late pacing check is a software scheduling observation, never physical scanout loss.
++template<typename Duration>
++inline void recordGamePacingCheck(Duration lateness, Duration period) noexcept {
++    auto& c = corePerformanceCounters();
++    if (!c.enabled.load(std::memory_order_relaxed) || period <= Duration::zero()) return;
++    c.pacingChecks.fetch_add(1, std::memory_order_relaxed);
++    if (lateness < period) return;
++    c.pacingLateChecks.fetch_add(1, std::memory_order_relaxed);
++    c.pacingElapsedDeadlines.fetch_add(static_cast<uint64_t>(lateness / period), std::memory_order_relaxed);
 +}
 +
 +class CorePerformanceScope {
@@ -143,7 +157,7 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +#include "coreperformancecounters.h"
  
  #include <EGL/egl.h>
-@@ -65,6 +66,60 @@
+@@ -65,6 +66,63 @@
  extern "C" {
  
 +
@@ -163,7 +177,7 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +    JNIEnv* env, jclass
 +) {
 +    auto& counters = corePerformanceCounters();
-+    jlong values[8];
++    jlong values[11];
 +    {
 +        const std::lock_guard<std::mutex> lock(counters.coreMutex);
 +        values[0] = static_cast<jlong>(counters.frames.load(std::memory_order_acquire));
@@ -175,7 +189,10 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +    values[5] = static_cast<jlong>(counters.wsiAccepted.load(std::memory_order_relaxed));
 +    values[6] = static_cast<jlong>(counters.wsiRejected.load(std::memory_order_relaxed));
 +    values[7] = static_cast<jlong>(counters.wsiAcquireUnavailable.load(std::memory_order_relaxed));
-+    constexpr jsize count = 8;
++    values[8] = static_cast<jlong>(counters.pacingChecks.load(std::memory_order_relaxed));
++    values[9] = static_cast<jlong>(counters.pacingLateChecks.load(std::memory_order_relaxed));
++    values[10] = static_cast<jlong>(counters.pacingElapsedDeadlines.load(std::memory_order_relaxed));
++    constexpr jsize count = 11;
 +    jlongArray result = env->NewLongArray(count);
 +    if (result) env->SetLongArrayRegion(result, 0, count, values);
 +    return result;
@@ -247,3 +264,22 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        if (nativePresentation.isFullscreenActive())
 +            recordGameWsiPresent(presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR);
          if (presentResult == VK_ERROR_DEVICE_LOST) {
+diff --git a/src/main/cpp/fpssync.cpp b/src/main/cpp/fpssync.cpp
+--- a/src/main/cpp/fpssync.cpp
++++ b/src/main/cpp/fpssync.cpp
+@@ -22,9 +22,14 @@
++#include "coreperformancecounters.h"
++
+ namespace libretrodroid {
+ 
+ unsigned FPSSync::advanceFrames() {
+     if (!pacing.armed()) {
+         LOGI("Starting game with fps %f on a screen with refresh rate %f. Using vsync: %d", contentRefreshRate, screenRefreshRate, useVSync);
+     }
+-    return pacing.advance(FramePacingDeadline::Clock::now(), useVSync);
++    const auto now = FramePacingDeadline::Clock::now();
++    if (pacing.armed())
++        recordGamePacingCheck(now - pacing.target(), pacing.interval());
++    return pacing.advance(now, useVSync);
+ }
+ 

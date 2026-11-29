@@ -61,4 +61,7 @@
     <string name="game_frame_p99_max">Core P99 / Maximum: %1$.1f / %2$.1f ms</string>
     <string name="game_frame_emulation_speed">Emulationsgeschwindigkeit: %1$.1f %%</string>
     <string name="game_frame_wsi_failure_history">Vulkan-WSI-Ablehnungsrate</string>
+    <string name="game_frame_pacing_late">Verspätete Pacing-Prüfungen: %1$.1f %%</string>
+    <string name="game_frame_pacing_elapsed">Verstrichene Pacing-Termine: %1$d</string>
+    <string name="game_frame_pacing_history">Verspätete Pacing-Prüfungen</string>
 </resources>

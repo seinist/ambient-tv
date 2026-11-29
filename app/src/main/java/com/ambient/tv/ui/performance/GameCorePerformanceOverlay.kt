@@ -31,13 +31,16 @@ import java.util.Locale
 internal data class GameCoreCounter(val timeMs: Long, val frames: Long, val workNs: Long, val target: Double,
     val intervalCount: Long? = null, val intervalSumNs: Long? = null,
     val glesDraws: Long? = null, val wsiAccepted: Long? = null, val wsiRejected: Long? = null,
-    val wsiAcquireUnavailable: Long? = null)
+    val wsiAcquireUnavailable: Long? = null,
+    val pacingChecks: Long? = null, val pacingLateChecks: Long? = null, val pacingElapsedDeadlines: Long? = null)
 internal data class GameCoreSample(val fps: Double, val target: Double, val workMs: Double?,
     val intervalMs: Double? = null, val glesDrawsPerSecond: Double? = null,
     val wsiAcceptedPerSecond: Double? = null, val wsiRejected: Long? = null, val wsiAcquireUnavailable: Long? = null,
-    val wsiAttemptCount: Long? = null) {
+    val wsiAttemptCount: Long? = null, val pacingChecks: Long? = null,
+    val pacingLateChecks: Long? = null, val pacingElapsedDeadlines: Long? = null) {
     val deficit get() = ((target - fps) * 100.0 / target).coerceIn(0.0, 100.0)
     val emulationSpeedPercent get() = fps * 100.0 / target
+    val pacingLatePercent get() = wsiSubmissionFailurePercent(pacingChecks, pacingLateChecks)
     val wsiFailurePercent: Double? get() {
         val rejected = wsiRejected ?: return null
         return wsiSubmissionFailurePercent(wsiAttemptCount, rejected)
@@ -68,7 +71,10 @@ internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter
         gles?.takeIf { it > 0 }?.let { it * 1000.0 / time },
         accepted?.takeIf { hasWsi }?.let { it * 1000.0 / time },
         rejected?.takeIf { hasWsi }, unavailable?.takeIf { hasWsi },
-        if (accepted != null && rejected != null) accepted + rejected else null)
+        if (accepted != null && rejected != null) accepted + rejected else null,
+        delta(previous.pacingChecks, current.pacingChecks),
+        delta(previous.pacingLateChecks, current.pacingLateChecks),
+        delta(previous.pacingElapsedDeadlines, current.pacingElapsedDeadlines))
 }
 
 @Composable
@@ -96,6 +102,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     var intervals by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var points by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var wsiPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    var pacingPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
     LaunchedEffect(sessionKey, running) {
         sample = null
@@ -104,6 +111,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         if (!running) {
             val now = SystemClock.elapsedRealtime()
             intervals = (intervals + FrameDropHistoryPoint(now, null, false))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+            pacingPoints = (pacingPoints + FrameDropHistoryPoint(now, null, false))
                 .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
             wsiPoints = (wsiPoints + FrameDropHistoryPoint(now, null, false))
                 .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
@@ -121,7 +130,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 val counter = runCatching {
                     val raw = LibretroDroid.getCorePerformanceCounters()
                     GameCoreCounter(now, raw[0], raw[1], LibretroDroid.getContentFps(),
-                        raw.getOrNull(2), raw.getOrNull(3), raw.getOrNull(4), raw.getOrNull(5), raw.getOrNull(6), raw.getOrNull(7))
+                        raw.getOrNull(2), raw.getOrNull(3), raw.getOrNull(4), raw.getOrNull(5), raw.getOrNull(6), raw.getOrNull(7),
+                        raw.getOrNull(8), raw.getOrNull(9), raw.getOrNull(10))
                 }.getOrNull()
                 val prior = previous
                 val rateChanged = prior != null && counter != null &&
@@ -144,7 +154,9 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                     .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
                 wsiPoints = (wsiPoints + FrameDropHistoryPoint(now, next?.wsiFailurePercent, false))
                     .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
-                if (next != null && (next.deficit >= 5.0 || (next.wsiFailurePercent ?: 0.0) >= 1.0)) {
+                pacingPoints = (pacingPoints + FrameDropHistoryPoint(now, next?.pacingLatePercent, false))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+                if (next != null && (next.deficit >= 5.0 || (next.wsiFailurePercent ?: 0.0) >= 1.0 || (next.pacingLatePercent ?: 0.0) >= 5.0)) {
                     bad++; good = 0
                     if (bad >= 2) autoVisible = true
                 } else {
@@ -181,10 +193,17 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp) }
             current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp) }
             current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp) }
+            current.pacingLatePercent?.let { Text(stringResource(R.string.game_frame_pacing_late, it), color = Color.White, fontSize = 11.sp) }
+            current.pacingElapsedDeadlines?.takeIf { current.pacingChecks != null && current.pacingChecks > 0 }?.let {
+                Text(stringResource(R.string.game_frame_pacing_elapsed, it), color = Color.White, fontSize = 11.sp)
+            }
         }
         if (showGraph) {
             PlaybackFrameDropHistory(points, locale,
                 stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds))
+            if (pacingPoints.any { (it.percent ?: 0.0) > 0.0 }) {
+                PlaybackFrameDropHistory(pacingPoints, locale, stringResource(R.string.game_frame_pacing_history))
+            }
             if (wsiPoints.any { (it.percent ?: 0.0) > 0.0 }) {
                 PlaybackFrameDropHistory(wsiPoints, locale, stringResource(R.string.game_frame_wsi_failure_history))
             }

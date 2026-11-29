@@ -61,4 +61,7 @@
     <string name="game_frame_p99_max">Core p99 / max: %1$.1f / %2$.1f ms</string>
     <string name="game_frame_emulation_speed">Emulation speed: %1$.1f %%</string>
     <string name="game_frame_wsi_failure_history">Vulkan WSI rejection rate</string>
+    <string name="game_frame_pacing_late">Late pacing checks: %1$.1f %%</string>
+    <string name="game_frame_pacing_elapsed">Elapsed pacing deadlines: %1$d</string>
+    <string name="game_frame_pacing_history">Late pacing checks</string>
 </resources>

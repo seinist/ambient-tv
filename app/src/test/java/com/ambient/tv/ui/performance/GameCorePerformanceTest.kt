@@ -29,6 +29,18 @@ class GameCorePerformanceTest {
         assertEquals(0.0, wsiSubmissionFailurePercent(30, 0)!!, 0.001)
         assertEquals(10.0, wsiSubmissionFailurePercent(10, 1)!!, 0.001)
     }
+    @Test fun latePacingChecksAreSeparateFromCoreAndWsiDrops() {
+        val p = GameCoreCounter(1000, 100, 10000000, 60.0,
+            pacingChecks = 50, pacingLateChecks = 4, pacingElapsedDeadlines = 5)
+        val c = p.copy(timeMs = 2000, frames = 160, workNs = 120000000,
+            pacingChecks = 100, pacingLateChecks = 9, pacingElapsedDeadlines = 13)
+        val s = gameCoreSample(p, c)!!
+        assertEquals(0.0, s.deficit, 0.001)
+        assertEquals(10.0, s.pacingLatePercent!!, 0.001)
+        assertEquals(8L, s.pacingElapsedDeadlines!!)
+        assertNull(s.wsiFailurePercent)
+        assertNull(gameCoreSample(p, c.copy(pacingLateChecks = 0))!!.pacingLatePercent)
+    }
     @Test fun rejectsResetAndChangedTarget() {
         val p = GameCoreCounter(1000, 10, 10000000, 60.0)
         assertNull(gameCoreSample(p, p.copy(timeMs = 2000, frames = 2)))
