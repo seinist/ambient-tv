@@ -86,11 +86,12 @@ class GameStateActionsTest {
         rule.onNodeWithText(rename).assertDoesNotExist()
     }
 
-    @Test fun unavailableLoadIsAbsentWhileRenameAndDeleteRemainUsable() {
+    @Test fun unavailableLoadIsDisabledWhileRenameAndDeleteRemainUsable() {
         var loads = 0
         var deletes = 0
         showDialog(onLoad = { loads++ }, onDelete = { deletes++ }, loadAvailable = false)
-        rule.onNodeWithText(rule.activity.getString(R.string.game_state_load)).assertDoesNotExist()
+        rule.onNodeWithText(rule.activity.getString(R.string.game_state_load)).assertIsDisplayed().assertIsNotEnabled()
+        rule.onNodeWithText(rule.activity.getString(R.string.game_state_load_unsupported)).assertIsDisplayed()
         rule.onNodeWithText(rule.activity.getString(R.string.game_state_rename)).assertIsDisplayed()
         val delete = rule.activity.getString(R.string.saved_profiles_delete)
         rule.onNodeWithText(delete).assertIsDisplayed().performTouchInput { click() }
@@ -98,7 +99,7 @@ class GameStateActionsTest {
         rule.runOnIdle { assertEquals(0, loads); assertEquals(1, deletes) }
     }
 
-    @Test fun changedSessionRestrictionRemovesLoadFromAnAlreadyOpenDialog() {
+    @Test fun changedSessionRestrictionDisablesLoadInAnAlreadyOpenDialog() {
         var loadAvailable by mutableStateOf(true)
         var loads = 0
         rule.setContent {
@@ -112,7 +113,7 @@ class GameStateActionsTest {
         val load = rule.activity.getString(R.string.game_state_load)
         rule.onNodeWithText(load).assertIsDisplayed()
         rule.runOnIdle { loadAvailable = false }
-        rule.onNodeWithText(load).assertDoesNotExist()
+        rule.onNodeWithText(load).assertIsDisplayed().assertIsNotEnabled()
         rule.onNodeWithText(rule.activity.getString(R.string.game_state_rename)).assertIsDisplayed()
         rule.runOnIdle { assertEquals(0, loads) }
     }
