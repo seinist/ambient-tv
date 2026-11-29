@@ -7,7 +7,7 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.h b/src/main/cpp/vulkan/vulkanc
 +    // independently of the allocation extent (the GLES bridge renderer).
 +    // Native Vulkan/Slang consumers require an exactly sized source.
 +    bool prepare(const Source& source, VkFormat bridgeFormat, uint32_t bridgeWidth, uint32_t bridgeHeight,
-+                 bool allowPaddedBridge = false);
++                 bool allowPaddedBridge = false, bool preferDirectBridge = true);
      // Immutable optimal-tiling feature bits for a supported encoded format,
 diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulkancolorcopy.cpp
 --- a/src/main/cpp/vulkan/vulkancolorcopy.cpp
@@ -15,8 +15,8 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulka
 @@ -126,2 +126,2 @@
  bool VulkanColorCopy::prepare(const Source& source, VkFormat bridgeFormat,
 -                              uint32_t bridgeWidth, uint32_t bridgeHeight) {
-+                              uint32_t bridgeWidth, uint32_t bridgeHeight, bool allowPaddedBridge) {
-@@ -145,4 +145,8 @@
++                              uint32_t bridgeWidth, uint32_t bridgeHeight, bool allowPaddedBridge, bool preferDirectBridge) {
+@@ -145,4 +145,9 @@
      }
 -    direct = format == VK_FORMAT_R8G8B8A8_UNORM && bridgeFormat == format &&
 -        width == bridgeWidth && height == bridgeHeight;
@@ -24,13 +24,14 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulka
 +    // format permits a bit-preserving copy straight into the shared bridge,
 +    // including FP16 and (for extent-aware GLES only) a larger allocation.
 +    // The checked source extent above still bounds the actual copy region.
-+    direct = format == bridgeFormat &&
-+        (allowPaddedBridge || (width == bridgeWidth && height == bridgeHeight));
++    const bool tight = width == bridgeWidth && height == bridgeHeight;
++    direct = format == bridgeFormat && (preferDirectBridge
++        ? (allowPaddedBridge || tight) : (format == VK_FORMAT_R8G8B8A8_UNORM && tight));
      if (direct) {
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1844,3 +1844,7 @@
+@@ -1844,3 +1844,8 @@
          colorCopy.bindAllocationBudget(normalizationBudget) &&
          colorCopy.prepare(colorSource, fp16Frame ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM,
 -                          frameWidth, frameHeight);
@@ -38,4 +39,48 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +                          // GLES already tracks the active source rectangle. Never
 +                          // expose padded allocations to native WSI/Slang, which
 +                          // consume the tightly sized normalized texture.
-+                          nativeSdrWindow == nullptr || nativeSdrDisabled);
++                          nativeSdrWindow == nullptr || nativeSdrDisabled,
++                          preferDirectBridge.load(std::memory_order_relaxed));
+@@ -2256,3 +2261,11 @@
+     const bool accepted = copied && !hasFatalError();
++    // Bits describe the last accepted bridge submission, not the requested
++    // setting or display presentation. Allocation/retirement resets them.
++    // A native WSI render/blit and shader intermediates are not counted here.
++    if (accepted) {
++        const uint32_t previous = frameStatus.load(std::memory_order_relaxed);
++        frameStatus.store((previous & 15u) | 16u | (normalized.sharedBridge ? 32u : 0u),
++                          std::memory_order_release);
++    }
+     // Preserve the already-signaled sentinel only on an accepted frame.
+     // Neither a rejected frame nor a failed/omitted export is a GPU proof.
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -100,1 +100,4 @@
+     uint32_t getFrameStatus() const { return frameStatus.load(std::memory_order_acquire); }
++    void setPreferDirectBridge(bool enabled) noexcept {
++        preferDirectBridge.store(enabled, std::memory_order_relaxed);
++    }
+@@ -450,2 +453,3 @@
+     std::atomic<uint32_t> frameStatus { 0 };
++    std::atomic<bool> preferDirectBridge { true };
+     std::atomic<uint32_t> coreSourceFormat { 0 };
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -799,3 +799,9 @@
+     return static_cast<jint>(VulkanBackend::getInstance().getFrameStatus());
+ }
+ 
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setPreferDirectBridge(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    VulkanBackend::getInstance().setPreferDirectBridge(enabled == JNI_TRUE);
++}
++
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -135,1 +135,2 @@
+     public static native int getVulkanFrameStatus();
++    public static native void setPreferDirectBridge(boolean enabled);
