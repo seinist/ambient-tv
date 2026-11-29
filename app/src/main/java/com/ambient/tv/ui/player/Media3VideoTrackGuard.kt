@@ -51,3 +51,31 @@ internal fun Media3VideoTrackGuard(player: ExoPlayer, expectVideo: Boolean = fal
         onDispose { handler.removeCallbacks(check); player.removeListener(listener) }
     }
 }
+
+/**
+ * A missing picture must persist during ordinary, advancing playback, not merely during a seek,
+ * a decoder/surface replacement, or pause. Each renderer supplies its own reliable evidence.
+ * Null evidence (old native statistics unavailable) is deliberately not treated as failure.
+ */
+internal class MissingVideoProgress(private val timeoutMs: Long = 8_000L) {
+    private var generation: Long? = null
+    private var sinceMs = 0L
+    private var startPosition = 0L
+    private var lastPosition = 0L
+    private var lastSampleMs = 0L
+
+    fun reset() { generation = null }
+
+    fun observe(nowMs: Long, positionMs: Long, epoch: Long, missing: Boolean?): Boolean {
+        if (missing != true) { reset(); return false }
+        if (generation != epoch || nowMs < lastSampleMs || nowMs - lastSampleMs > 3_000L ||
+            positionMs < lastPosition || positionMs - lastPosition > 5_000L) {
+            generation = epoch
+            sinceMs = nowMs
+            startPosition = positionMs
+        }
+        lastPosition = positionMs
+        lastSampleMs = nowMs
+        return nowMs - sinceMs >= timeoutMs && positionMs - startPosition >= 1_000L
+    }
+}
