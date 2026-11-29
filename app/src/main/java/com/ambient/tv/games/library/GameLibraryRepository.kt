@@ -1881,8 +1881,11 @@ class GameLibraryRepository @Inject constructor(
                             val title = if (titleRead) GameRomTitles.extract(current.systemId, current.filename) { offset, count ->
                                 if (Thread.currentThread().isInterrupted) throw InterruptedException()
                                 if (offset < 0L || count <= 0 || count > 64 * 1024 || offset > media.size - count) null
-                                else try { ByteArray(count).takeIf { media.read(offset, it, count) == count } }
-                                catch (error: IOException) { readFailure = error; throw error }
+                                else try {
+                                    ByteArray(count).also {
+                                        if (media.read(offset, it, count) != count) throw IOException("ROM header read truncated")
+                                    }
+                                } catch (error: IOException) { readFailure = error; throw error }
                             } else null
                             if (Thread.currentThread().isInterrupted) throw InterruptedException()
                             readFailure?.let { throw it }
