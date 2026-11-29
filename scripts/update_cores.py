@@ -83,7 +83,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                  "libretro.cpp" if name in {"mednafen_vb", "mednafen_lynx"} else "libretro.c"}
     # Match the actual optimized profile's additional build-system recipes.
     if name == "mupen64plus_next_gles3":
-        files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c"})
+        files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c",
+                      "mupen64plus-video-paraLLEl/rdp.cpp"})
     elif name == "snes9x2010":
         files.update({"jni/Android.mk", "build/Makefile.common"})
     elif name == "swanstation":
