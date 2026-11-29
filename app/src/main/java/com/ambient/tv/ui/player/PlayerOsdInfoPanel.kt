@@ -147,7 +147,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                 )
                 StatisticsCardPositionControl(preferences, StatisticsCardKind.DROPS)
                 StatisticsCardDetailControl(preferences, StatisticsCardKind.DROPS)
-                if (session.showFrameDropHistory) com.ambient.tv.ui.performance.PerformanceHistoryControls(preferences)
+                if (session.showFrameDropHistory) com.ambient.tv.ui.performance.PerformanceHistoryControls(preferences, card = StatisticsCardKind.DROPS)
             }
             OsdInfoEntry.PERFORMANCE -> {
                 com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)

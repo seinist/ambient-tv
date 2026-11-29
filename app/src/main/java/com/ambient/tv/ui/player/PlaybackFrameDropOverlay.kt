@@ -203,7 +203,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                             kotlin.math.round(size.height * scale).toInt()))
                     }
                     .then(if (showHistory) Modifier.width(graphWidth) else Modifier)
-                    .graphicsLayer { alpha = if (placement.position == null) 0f else 1f }
+                    .graphicsLayer { alpha = if (placement.position == null) 0f else placement.cardAlpha }
                     .statisticsCardSurface(prefs.performanceOsdOpacity),
             ) {
                 StatisticsCardTitle(StatisticsCardKind.DROPS)
@@ -233,7 +233,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                 if (selection.shows("droppedRate")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_dropped_rate), formatFrameOutputFps(smoothed?.droppedFps, locale))
                 if (selection.shows("dropped")) lastReading?.dropped?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_dropped_frames), it.toString()) }
                 if (selection.shows("rendered")) lastReading?.rendered?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_rendered_frames), it.toString()) }
-                if (showHistory) PlaybackFrameDropHistory(historyPoints, locale)
+                if (showHistory) PlaybackFrameDropHistory(historyPoints, locale, card = StatisticsCardKind.DROPS)
             }
         }
     }
@@ -241,20 +241,20 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
 
 /** Fixed, labelled percentage scale; gaps and clipped peaks stay visible as such. */
 @Composable
-internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 76.dp) {
+internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 76.dp, card: StatisticsCardKind = StatisticsCardKind.HARDWARE) {
     val latest = points.lastOrNull()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
-    val windowMs = prefs.performanceGraphWindowSeconds * 1000L
+    val windowMs = prefs.statisticsGraphWindow(card.key) * 1000L
     val profile = com.ambient.tv.ui.performance.LocalPerformanceProfile.current
-    val smoothScroll = prefs.performanceGraphSmooth && !profile.reducedEffects && !profile.reducedPlayback
+    val smoothScroll = prefs.statisticsGraphSmooth(card.key) && !profile.reducedEffects && !profile.reducedPlayback
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
     val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
     val ceiling = if (milliseconds) {
         val minimum = (targetMs ?: 16.67) * 2
-        val peakForScale = if (prefs.performanceGraphAutoScale) peak else maxOf(peak, 100.0)
+        val peakForScale = if (prefs.statisticsGraphAutoScale(card.key)) peak else maxOf(peak, 100.0)
         (kotlin.math.ceil(maxOf(peakForScale, minimum) / 10.0) * 10.0).coerceAtLeast(10.0)
-    } else performanceGraphCeiling(peak, utilization, prefs.performanceGraphAutoScale)
+    } else performanceGraphCeiling(peak, utilization, prefs.statisticsGraphAutoScale(card.key))
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()

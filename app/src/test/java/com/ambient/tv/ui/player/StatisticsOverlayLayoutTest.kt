@@ -67,6 +67,19 @@ class StatisticsOverlayLayoutTest {
         assertEquals(5, cards.getValue(StatisticsCardKind.THREADS).anchor)
     }
 
+    @Test fun customOrderAndOffsetAreHonoredButDrawerAlwaysWinsOverKeepSide() {
+        val first = StatisticsCardKind.HARDWARE
+        val second = StatisticsCardKind.CORES
+        val cards = mapOf(first to request(1).copy(priority=2, keepSide=true),
+            second to request(1).copy(priority=0, offsetPx=20, keepSide=true))
+        val closed = placeStatisticsCards(area, 6, cards)
+        assertEquals(IntOffset(784,36), closed[second])
+        assertEquals(784, closed.getValue(first).x)
+        val opened = placeStatisticsCards(area, 6, cards, rightEdgeAllowed=false)
+        assertEquals(16, opened.getValue(first).x)
+        assertEquals(IntOffset(16,36), opened[second])
+    }
+
     @Test fun drawerThatConsumesWindowNeverPlacesCardsBehindIt() {
         val area = statisticsSafeArea(IntSize(320,600), 8, 320, false)
         assertTrue(placeStatisticsCardPages(area, 6, mapOf(StatisticsCardKind.HARDWARE to request()), false).isEmpty())

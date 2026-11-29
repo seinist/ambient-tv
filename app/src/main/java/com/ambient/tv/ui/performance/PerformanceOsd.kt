@@ -181,13 +181,13 @@ internal fun PerformanceOsdControls(
             })
     }
     StatisticsCardDetailControl(prefs, StatisticsCardKind.HARDWARE, inSettings)
-    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_position), prefs.performanceOsdPosition.toString(),
-        statisticsPositionOptions()) { it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos } }
+    com.ambient.tv.ui.player.StatisticsCardPositionControl(prefs, StatisticsCardKind.HARDWARE, inSettings)
     val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_opacity), prefs.performanceOsdOpacity.toString(),
         opacities.map { it.toString() to "$it %" }) {
         it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value }
     }
+    if (!inSettings) com.ambient.tv.ui.player.StatisticsProfileControls(prefs)
     val intervals = listOf(500L, 1000L, 2000L, 5000L)
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_interval), prefs.performanceOsdInterval.toString(),
         intervals.map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) }) {
@@ -214,21 +214,21 @@ internal fun PerformanceOsdControls(
 
 /** Shared with independently enabled frame-drop graphs. */
 @Composable
-internal fun PerformanceHistoryControls(prefs: com.ambient.tv.data.local.AppPreferences, inSettings: Boolean = false) {
+internal fun PerformanceHistoryControls(prefs: com.ambient.tv.data.local.AppPreferences, inSettings: Boolean = false, card: StatisticsCardKind = StatisticsCardKind.HARDWARE) {
     val on = stringResource(R.string.player_on)
     val off = stringResource(R.string.player_off)
-        PerformanceSelect(inSettings, stringResource(R.string.performance_graph_window), prefs.performanceGraphWindowSeconds.toString(),
+        PerformanceSelect(inSettings, stringResource(R.string.performance_graph_window), prefs.statisticsGraphWindow(card.key).toString(),
             listOf(15, 30, 60, 120).map { it.toString() to "$it s" }) {
-            it.toIntOrNull()?.let { value -> prefs.performanceGraphWindowSeconds = value }
+            it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(card.key, "window", value) }
         }
         val profile = LocalPerformanceProfile.current
         if (!profile.reducedEffects && !profile.reducedPlayback) {
-            PerformanceToggle(inSettings, stringResource(R.string.performance_graph_smooth), prefs.performanceGraphSmooth, on, off) {
-                prefs.performanceGraphSmooth = !prefs.performanceGraphSmooth
+            PerformanceToggle(inSettings, stringResource(R.string.performance_graph_smooth), prefs.statisticsGraphSmooth(card.key), on, off) {
+                prefs.setStatisticsCardOption(card.key, "smooth", if (prefs.statisticsGraphSmooth(card.key)) 0 else 1)
             }
         }
-        PerformanceToggle(inSettings, stringResource(R.string.performance_graph_auto_scale), prefs.performanceGraphAutoScale, on, off) {
-            prefs.performanceGraphAutoScale = !prefs.performanceGraphAutoScale
+        PerformanceToggle(inSettings, stringResource(R.string.performance_graph_auto_scale), prefs.statisticsGraphAutoScale(card.key), on, off) {
+            prefs.setStatisticsCardOption(card.key, "scale", if (prefs.statisticsGraphAutoScale(card.key)) 0 else 1)
         }
 }
 
@@ -317,7 +317,7 @@ internal fun BoxScope.PerformanceOsd(
     val heightBudget = performanceHeightBudget(windowHeight, avoidBottom)
     if (heightBudget < 80) return
     val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
-    val interval = prefs.performanceOsdInterval
+    val interval = prefs.statisticsCardInterval("hardware")
     val media = rememberMediaPerformance(handle.takeIf { hardwareVisible && selection.hasMetrics }, level, hasVideo, interval)
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
     var history by remember(graphMetric) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
@@ -397,7 +397,7 @@ internal fun BoxScope.PerformanceOsd(
         } else if (graphEnabled && history.any { it.percent != null }) {
             Box(Modifier.width(240.dp)) {
                 PlaybackFrameDropHistory(history, Locale.getDefault(), performanceMetricLabel(graphMetric), utilization = true,
-                    graphHeight = if (heightBudget < 300) 48.dp else 76.dp)
+                    graphHeight = if (heightBudget < 300) 48.dp else 76.dp, card = StatisticsCardKind.HARDWARE)
             }
         }
         if (level == 2) {

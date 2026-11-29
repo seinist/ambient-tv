@@ -34,6 +34,9 @@ class SettingsBackupExtrasTest {
         setStatisticsCardMetricIds("nerds", setOf("video", "audio"))
         setStatisticsCardMetricIds("drops", emptySet())
         setStatisticsCardEnabled("threads", false)
+        setStatisticsCardOption("nerds", "offset", 40)
+        setStatisticsCardOption("drops", "window", 30)
+        saveStatisticsProfile(2)
         performanceOsdOpacity = 40
         performanceGraphWindowSeconds = 120
         performanceGraphSmooth = false
@@ -72,6 +75,9 @@ class SettingsBackupExtrasTest {
         assertEquals(setOf("video", "audio"), target.statisticsCardMetricIds("nerds"))
         assertEquals(emptySet<String>(), target.statisticsCardMetricIds("drops"))
         assertFalse(target.statisticsCardEnabled("threads", true))
+        assertEquals(40, target.statisticsCardOption("nerds", "offset", 0))
+        assertEquals(30, target.statisticsGraphWindow("drops"))
+        assertTrue(target.hasStatisticsProfile(2))
         assertEquals(40, target.performanceOsdOpacity)
         assertEquals(120, target.performanceGraphWindowSeconds)
         assertFalse(target.performanceGraphSmooth)

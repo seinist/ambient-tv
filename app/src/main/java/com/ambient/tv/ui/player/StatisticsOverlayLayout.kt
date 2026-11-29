@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.*
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -41,7 +44,7 @@ internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, 
     TRANSPORT("transport", 1, R.string.statistics_transport),
 }
 
-internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize)
+internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize, val priority: Int = 9, val offsetPx: Int = 0, val keepSide: Boolean = false)
 
 internal fun statisticsSafeArea(window: IntSize, margin: Int, drawerWidth: Int, avoidBottom: Boolean): IntRect {
     val right = (window.width - drawerWidth.coerceAtLeast(0) - margin).coerceAtLeast(margin)
@@ -60,20 +63,20 @@ internal fun placeStatisticsCards(
     if (area.width <= 0 || area.height <= 0) return emptyMap()
     val occupied = reserved.toMutableList()
     val result = linkedMapOf<StatisticsCardKind, IntOffset>()
-    val ordered = requests.entries.sortedWith(compareBy({ it.value.anchor == -1 }, { it.key.ordinal }))
+    val ordered = requests.entries.sortedWith(compareBy({ it.value.anchor == -1 }, { it.value.priority }, { it.key.ordinal }))
     for ((kind, request) in ordered) {
         val (w, h) = request.size
         if (w <= 0 || h <= 0 || w > area.width || h > area.height) continue
         val anchor = request.anchor.takeIf { it in 0..5 } ?: kind.defaultAnchor
         val preferRight = anchor % 2 == 1
-        val sides = if (rightEdgeAllowed) listOf(preferRight, !preferRight) else listOf(false)
+        val sides = if (!rightEdgeAllowed) listOf(false) else if (request.keepSide) listOf(preferRight) else listOf(preferRight, !preferRight)
         val top = area.top
         val bottom = area.bottom - h
-        val target = when (anchor / 2) {
+        val target = (when (anchor / 2) {
             1 -> bottom
             2 -> top + (bottom - top) / 2
             else -> top
-        }
+        } + request.offsetPx).coerceIn(top, bottom)
         var placed: IntRect? = null
         for (right in sides) {
             val x = if (right) area.right - w else area.left
@@ -135,12 +138,13 @@ internal class StatisticsCardPlacement(
     val position: IntOffset?,
     val recordSize: (IntSize) -> Unit,
     val positionFor: (IntSize) -> IntOffset?,
+    val cardAlpha: Float = 1f,
 ) {
     /** All regular overlays are placed from the fullscreen top-left origin. */
     fun modifier(): Modifier = Modifier.widthIn(max = maxWidth)
         .onSizeChanged(recordSize)
         .absoluteOffset { position ?: IntOffset.Zero }
-        .graphicsLayer { alpha = if (position == null) 0f else 1f }
+        .graphicsLayer { alpha = if (position == null) 0f else cardAlpha }
 }
 
 @Composable
@@ -151,6 +155,8 @@ internal fun rememberStatisticsCardPlacement(
     drawerOpenOverride: Boolean = false,
     externalTopLeftOccupied: Boolean = false,
 ): StatisticsCardPlacement {
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
     val chrome = LocalPlayerChromeState.current
     val fallback = remember { StatisticsOverlayLayout() }
     val session = performanceOsdSession()
@@ -170,6 +176,10 @@ internal fun rememberStatisticsCardPlacement(
             configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE).dp.roundToPx()
     } else 0
     val area = statisticsSafeArea(window, margin, drawerWidth, avoidBottom)
+    val priority = prefs.statisticsCardOption(kind.key, "priority", kind.ordinal)
+    val offsetPx = with(density) { prefs.statisticsCardOption(kind.key, "offset", 0).dp.roundToPx() }
+    val keepSide = prefs.statisticsCardOption(kind.key, "avoid", 0) != 0
+    fun request(size: IntSize) = StatisticsCardRequest(anchor, size, priority, offsetPx, keepSide)
     // A right-hand drawer never becomes the new right anchor. All cards use the left
     // edge while it is open, but their saved anchor is not modified.
     val maxWidthPx = if (!drawer && widthDp >= 680) (area.width - gap) / 2 else area.width
@@ -179,12 +189,12 @@ internal fun rememberStatisticsCardPlacement(
     val owner = remember(layout, kind) { Any() }
     DisposableEffect(layout, kind, owner) { onDispose { layout.clear(kind, owner) } }
     SideEffect {
-        if (size.width > 0 && size.height > 0) layout.publish(kind, owner, StatisticsCardRequest(anchor, size))
+        if (size.width > 0 && size.height > 0) layout.publish(kind, owner, request(size))
         else layout.clear(kind, owner)
     }
     val others = layout.snapshot()
     fun pages(measured: IntSize) = placeStatisticsCardPages(area, gap,
-        others + (kind to StatisticsCardRequest(anchor, measured)), rightEdgeAllowed = !drawer, reserved = reserved)
+        others + (kind to request(measured)), rightEdgeAllowed = !drawer, reserved = reserved)
     val plans = pages(size)
     val leader = others.keys.minByOrNull { it.ordinal } ?: kind
     LaunchedEffect(layout, plans.size, leader, kind) {
@@ -198,7 +208,14 @@ internal fun rememberStatisticsCardPlacement(
         val all = pages(measured)
         all.getOrNull(page % all.size.coerceAtLeast(1))?.get(kind)
     }
-    return StatisticsCardPlacement(maxWidth, with(density) { area.height.toDp() }, positionFor(size), { size = it }, positionFor)
+    val position = positionFor(size)
+    val animate = prefs.statisticsCardOption(kind.key, "animate", 1) != 0 && !com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
+    val opacity = remember { Animatable(1f) }
+    LaunchedEffect(position, animate) {
+        if (position != null && animate) { opacity.snapTo(0f); opacity.animateTo(1f, tween(180)) }
+        else opacity.snapTo(1f)
+    }
+    return StatisticsCardPlacement(maxWidth, with(density) { area.height.toDp() }, position, { size = it }, positionFor, opacity.value)
 }
 
 @Composable
@@ -225,6 +242,7 @@ internal fun StatisticsCardPositionControl(
     else PlayerDropUpSelector(icon = Icons.Filled.Tune, label = label,
         value = options.first { it.first == selected }.second, options = options,
         selectedKey = selected, onSelected = change)
+    StatisticsLayoutOptions(prefs, kind, inSettings)
 }
 
 internal data class StatisticsPage<T>(val items: List<T>, val index: Int, val count: Int)

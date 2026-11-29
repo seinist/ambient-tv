@@ -199,3 +199,63 @@ internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: Statis
         StatisticsCardDetailControl(prefs, kind, inSettings)
     }
 }
+
+@Composable
+internal fun StatisticsOptionSelect(inSettings: Boolean, label: String, selected: String,
+    options: List<Pair<String, String>>, change: (String) -> Unit) {
+    if (inSettings) SettingsSelect(label = label, icon = Icons.Filled.Tune,
+        options = options.map { (key, title) -> SettingsSelectOption(title, key == selected, { change(key) }) })
+    else PlayerDropUpSelector(icon = Icons.Filled.Tune, label = label,
+        value = options.firstOrNull { it.first == selected }?.second ?: selected, options = options,
+        selectedKey = selected, onSelected = change)
+}
+
+@Composable
+internal fun StatisticsLayoutOptions(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean) {
+    val title = stringResource(kind.title)
+    fun current(key: String, default: Int) = prefs.statisticsCardOption(kind.key, key, default).toString()
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_offset_for, title), current("offset", 0),
+        (-120..120 step 20).map { it.toString() to if (it == 0) "0 dp" else "%+d dp".format(it) }) {
+        it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "offset", value) }
+    }
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_priority_for, title), current("priority", kind.ordinal),
+        (0..8).map { it.toString() to (it + 1).toString() }) {
+        it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "priority", value) }
+    }
+    val avoidance = listOf(R.string.statistics_avoid_auto, R.string.statistics_avoid_side)
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_avoid_for, title), current("avoid", 0),
+        avoidance.mapIndexed { i, label -> i.toString() to stringResource(label) }) {
+        it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "avoid", value) }
+    }
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_animation_for, title), current("animate", 1),
+        listOf("0" to stringResource(R.string.player_off), "1" to stringResource(R.string.player_on))) {
+        it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "animate", value) }
+    }
+}
+
+@Composable
+internal fun StatisticsIntervalControl(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false, fallback: Long = prefs.performanceOsdInterval) {
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_interval_for, stringResource(kind.title)),
+        prefs.statisticsCardInterval(kind.key, fallback).toString(),
+        listOf(1000L, 2000L, 5000L).map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) }) {
+        it.toIntOrNull()?.let { value -> prefs.setStatisticsCardOption(kind.key, "interval", value) }
+    }
+}
+
+@Composable
+internal fun StatisticsProfileControls(prefs: AppPreferences, inSettings: Boolean = false) {
+    val slotState = androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(1) }
+    val slot = slotState.intValue
+    StatisticsOptionSelect(inSettings, stringResource(R.string.statistics_profile_slot), slot.toString(),
+        (1..3).map { it.toString() to stringResource(R.string.statistics_profile_number, it) }) { slotState.intValue = it.toIntOrNull() ?: 1 }
+    val save = stringResource(R.string.statistics_profile_save)
+    val load = stringResource(R.string.statistics_profile_load)
+    if (inSettings) {
+        SettingsSelect(label = stringResource(R.string.statistics_profile_action), icon = Icons.Filled.Tune,
+            options = listOf(SettingsSelectOption(save, false, { prefs.saveStatisticsProfile(slot) })) +
+                (if (prefs.hasStatisticsProfile(slot)) listOf(SettingsSelectOption(load, false, { prefs.loadStatisticsProfile(slot) })) else emptyList()))
+    } else {
+        com.ambient.tv.ui.common.PlayerPanelAction(Icons.Filled.Tune, save, onClick = { prefs.saveStatisticsProfile(slot) })
+        if (prefs.hasStatisticsProfile(slot)) com.ambient.tv.ui.common.PlayerPanelAction(Icons.Filled.Tune, load, onClick = { prefs.loadStatisticsProfile(slot) })
+    }
+}

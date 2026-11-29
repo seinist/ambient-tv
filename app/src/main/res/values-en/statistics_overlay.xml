@@ -36,4 +36,16 @@
     <string name="statistics_pacing_card">Frame pacing</string>
     <string name="statistics_cores_card">CPU cores</string>
     <string name="statistics_last_sample">Last reading · paused</string>
+    <string name="statistics_offset_for">%1$s · Vertical offset</string>
+    <string name="statistics_priority_for">%1$s · Order</string>
+    <string name="statistics_avoid_for">%1$s · Side selection</string>
+    <string name="statistics_avoid_auto">Automatic side</string>
+    <string name="statistics_avoid_side">Keep selected side</string>
+    <string name="statistics_animation_for">%1$s · Transition</string>
+    <string name="statistics_interval_for">%1$s · Refresh</string>
+    <string name="statistics_profile_slot">Statistics profiles</string>
+    <string name="statistics_profile_number">Profile %1$d</string>
+    <string name="statistics_profile_save">Save profile</string>
+    <string name="statistics_profile_load">Load profile</string>
+    <string name="statistics_profile_action">Profile action</string>
 </resources>

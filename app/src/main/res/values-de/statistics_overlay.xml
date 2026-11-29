@@ -36,4 +36,16 @@
     <string name="statistics_pacing_card">Frame pacing</string>
     <string name="statistics_cores_card">CPU-Kerne</string>
     <string name="statistics_last_sample">Letzte Messung · pausiert</string>
+    <string name="statistics_offset_for">%1$s · Vertikaler Versatz</string>
+    <string name="statistics_priority_for">%1$s · Reihenfolge</string>
+    <string name="statistics_avoid_for">%1$s · Bildschirmseite</string>
+    <string name="statistics_avoid_auto">Seite automatisch wechseln</string>
+    <string name="statistics_avoid_side">Gewählte Seite beibehalten</string>
+    <string name="statistics_animation_for">%1$s · Übergang</string>
+    <string name="statistics_interval_for">%1$s · Aktualisierung</string>
+    <string name="statistics_profile_slot">Statistikprofile</string>
+    <string name="statistics_profile_number">Profil %1$d</string>
+    <string name="statistics_profile_save">Profil speichern</string>
+    <string name="statistics_profile_load">Profil laden</string>
+    <string name="statistics_profile_action">Profil verwalten</string>
 </resources>

@@ -96,7 +96,8 @@ internal fun GameCorePerformanceControls() {
         options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
         selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
         onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value; prefs.setStatisticsCardEnabled("game", value != 0) } })
-    if (prefs.gameFrameDiagnosticsMode in 1..2) PerformanceHistoryControls(prefs)
+    if (prefs.gameFrameDiagnosticsMode in 1..2) PerformanceHistoryControls(prefs, card = StatisticsCardKind.GAME)
+    if (prefs.gameFrameDiagnosticsMode != 0) com.ambient.tv.ui.player.StatisticsIntervalControl(prefs, StatisticsCardKind.GAME)
 }
 
 /** Counts completed core runs, not EGL swaps or display presents. Pause/seek/FF invalidate the window. */
@@ -122,7 +123,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     var pacingPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
     val collectDetailedTiming by rememberUpdatedState(selection.shows("low") || selection.shows("p99"))
-    val interval by rememberUpdatedState(if (mode == 1) minOf(1000L, prefs.performanceOsdInterval) else prefs.performanceOsdInterval)
+    val interval by rememberUpdatedState(if (mode == 1) minOf(1000L, prefs.statisticsCardInterval("game")) else prefs.statisticsCardInterval("game"))
     LaunchedEffect(sessionKey, running, drawerOpen) {
         // Game playback is paused by its settings menu. Keep the last valid measurement
         // only for that menu, without polling or inventing new FPS samples during pause.
@@ -241,14 +242,14 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 key(graph) {
                     when (graph) {
                         GameDiagnosticGraph.CORE -> PlaybackFrameDropHistory(points, locale,
-                            stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds), graphHeight = graphHeight)
+                            stringResource(R.string.game_frame_deficit_history, prefs.statisticsGraphWindow("game")), graphHeight = graphHeight, card = StatisticsCardKind.GAME)
                         GameDiagnosticGraph.PACING -> PlaybackFrameDropHistory(pacingPoints, locale,
-                            stringResource(R.string.game_frame_pacing_history), graphHeight = graphHeight)
+                            stringResource(R.string.game_frame_pacing_history), graphHeight = graphHeight, card = StatisticsCardKind.PACING)
                         GameDiagnosticGraph.WSI -> PlaybackFrameDropHistory(wsiPoints, locale,
-                            stringResource(R.string.game_frame_wsi_failure_history), graphHeight = graphHeight)
+                            stringResource(R.string.game_frame_wsi_failure_history), graphHeight = graphHeight, card = StatisticsCardKind.PACING)
                         GameDiagnosticGraph.INTERVAL -> PlaybackFrameDropHistory(intervals, locale,
                             stringResource(R.string.game_frame_interval_history), milliseconds = true,
-                            targetMs = 1000.0 / current.target, graphHeight = graphHeight)
+                            targetMs = 1000.0 / current.target, graphHeight = graphHeight, card = StatisticsCardKind.GAME)
                     }
                 }
             }

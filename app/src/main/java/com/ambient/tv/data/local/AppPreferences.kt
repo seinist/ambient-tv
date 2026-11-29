@@ -1400,6 +1400,89 @@ class AppPreferences @Inject constructor(
         statisticsCardActivation = statisticsCardActivation.filterNot { it.substringBefore('=') == card }.toSet() +
             "$card=${if (enabled) 1 else 0}"
     }
+    // Optional per-card overrides. Missing entries retain the earlier shared defaults.
+    var statisticsCardOptions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_options", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                val key = entry.substringBefore('=')
+                val card = key.substringBefore(':')
+                val option = key.substringAfter(':', "")
+                val number = entry.substringAfter('=', "").toIntOrNull()
+                card in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads") &&
+                    number != null && when (option) {
+                        "priority" -> number in 0..8
+                        "offset" -> number in -120..120
+                        "avoid", "animate", "smooth", "scale" -> number in 0..1
+                        "interval" -> number in setOf(500, 1000, 2000, 5000)
+                        "window" -> number in setOf(15, 30, 60, 120)
+                        else -> false
+                    }
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_options", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardOption(card: String, option: String, fallback: Int): Int =
+        statisticsCardOptions.firstOrNull { it.substringBefore('=') == "$card:$option" }
+            ?.substringAfter('=')?.toIntOrNull() ?: fallback
+    fun setStatisticsCardOption(card: String, option: String, value: Int) {
+        val key = "$card:$option"
+        statisticsCardOptions = statisticsCardOptions.filterNot { it.substringBefore('=') == key }.toSet() + "$key=$value"
+    }
+    fun statisticsCardInterval(card: String, fallback: Long = performanceOsdInterval): Long =
+        statisticsCardOption(card, "interval", fallback.toInt()).toLong()
+    fun statisticsGraphWindow(card: String): Int = statisticsCardOption(card, "window", performanceGraphWindowSeconds)
+    fun statisticsGraphSmooth(card: String): Boolean = statisticsCardOption(card, "smooth", if (performanceGraphSmooth) 1 else 0) != 0
+    fun statisticsGraphAutoScale(card: String): Boolean = statisticsCardOption(card, "scale", if (performanceGraphAutoScale) 1 else 0) != 0
+
+    /** Save slots only contain statistics configuration, never credentials or runtime measurements. */
+    var statisticsProfiles: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_profiles", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.length <= 2048 &&
+                (it.substringBefore('|').toIntOrNull()?.let { slot -> slot in 1..3 } == true) &&
+                it.split('|', limit = 3).size == 3 }.sorted().take(4096).toSet()
+            prefs.edit { putStringSet("statistics_profiles", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun hasStatisticsProfile(slot: Int): Boolean = "$slot|saved|1" in statisticsProfiles
+    fun saveStatisticsProfile(slot: Int) {
+        if (slot !in 1..3) return
+        val groups = mapOf("position" to statisticsCardPositions, "level" to statisticsCardLevels,
+            "metric" to statisticsCardMetrics, "activation" to statisticsCardActivation, "option" to statisticsCardOptions)
+        val scalar = listOf("hardwarePosition=$performanceOsdPosition", "hardwareLevel=$performanceOsdLevel",
+            "mode=$performanceOsdMode", "gameMode=$gameFrameDiagnosticsMode", "opacity=$performanceOsdOpacity",
+            "interval=$performanceOsdInterval", "window=$performanceGraphWindowSeconds",
+            "smooth=${if (performanceGraphSmooth) 1 else 0}", "scale=${if (performanceGraphAutoScale) 1 else 0}",
+            "history=${if (performanceGraphCpu) 1 else 0}", "graphMetric=$performanceGraphMetric",
+            "dropHistory=${if (frameDropOverlayHistory) 1 else 0}")
+        statisticsProfiles = statisticsProfiles.filterNot { it.startsWith("$slot|") }.toSet() +
+            groups.flatMap { (group, entries) -> entries.map { "$slot|$group|$it" } } +
+            scalar.map { "$slot|scalar|$it" } + "$slot|saved|1"
+    }
+    fun loadStatisticsProfile(slot: Int) {
+        if (!hasStatisticsProfile(slot)) return
+        val entries = statisticsProfiles.filter { it.startsWith("$slot|") }.map { it.split('|', limit = 3) }
+        fun group(name: String) = entries.filter { it[1] == name }.map { it[2] }.toSet()
+        val scalar = group("scalar").sorted().associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        statisticsCardPositions = group("position")
+        statisticsCardLevels = group("level")
+        statisticsCardMetrics = group("metric")
+        statisticsCardActivation = group("activation")
+        statisticsCardOptions = group("option")
+        scalar["hardwarePosition"]?.toIntOrNull()?.let { performanceOsdPosition = it }
+        scalar["hardwareLevel"]?.toIntOrNull()?.let { performanceOsdLevel = it }
+        scalar["mode"]?.toIntOrNull()?.let { performanceOsdMode = it }
+        scalar["gameMode"]?.toIntOrNull()?.let { gameFrameDiagnosticsMode = it }
+        scalar["opacity"]?.toIntOrNull()?.let { performanceOsdOpacity = it }
+        scalar["interval"]?.toLongOrNull()?.let { performanceOsdInterval = it }
+        scalar["window"]?.toIntOrNull()?.let { performanceGraphWindowSeconds = it }
+        scalar["smooth"]?.let { performanceGraphSmooth = it == "1" }
+        scalar["scale"]?.let { performanceGraphAutoScale = it == "1" }
+        scalar["history"]?.let { performanceGraphCpu = it == "1" }
+        scalar["graphMetric"]?.let { performanceGraphMetric = it }
+        scalar["dropHistory"]?.let { frameDropOverlayHistory = it == "1" }
+    }
     var performanceOsdOpacity: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
         set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }
