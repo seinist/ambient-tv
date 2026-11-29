@@ -30,9 +30,24 @@ public:
             return presetPath.size() >= suffix.size() &&
                 std::string_view(presetPath).substr(presetPath.size() - suffix.size()) == suffix;
         };
-        const bool pq = ends("/sharp-bilinear-pq.slangp") || ends("/color-boost-pq.slangp");
-        const bool hlg = ends("/sharp-bilinear-hlg.slangp") || ends("/color-boost-hlg.slangp");
-        const bool scrgb = ends("/sharp-bilinear-scrgb.slangp") || ends("/color-boost-scrgb.slangp");
+        const bool pq = ends("/sharp-bilinear-pq.slangp") || ends("/color-boost-pq.slangp") ||
+            ends("/crt-light-pq.slangp") ||
+            ends("/crt-geometry-pq.slangp") ||
+            ends("/crt-aperture-pq.slangp") ||
+            ends("/crt-glow-pq.slangp") ||
+            ends("/ntsc-pq.slangp");
+        const bool hlg = ends("/sharp-bilinear-hlg.slangp") || ends("/color-boost-hlg.slangp") ||
+            ends("/crt-light-hlg.slangp") ||
+            ends("/crt-geometry-hlg.slangp") ||
+            ends("/crt-aperture-hlg.slangp") ||
+            ends("/crt-glow-hlg.slangp") ||
+            ends("/ntsc-hlg.slangp");
+        const bool scrgb = ends("/sharp-bilinear-scrgb.slangp") || ends("/color-boost-scrgb.slangp") ||
+            ends("/crt-light-scrgb.slangp") ||
+            ends("/crt-geometry-scrgb.slangp") ||
+            ends("/crt-aperture-scrgb.slangp") ||
+            ends("/crt-glow-scrgb.slangp") ||
+            ends("/ntsc-scrgb.slangp");
         return transfer == 0 ? !pq && !hlg && !scrgb :
                transfer == 1 ? pq : transfer == 2 ? hlg : transfer == 3 && scrgb;
     }

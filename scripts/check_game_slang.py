@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "app/src/main/assets/games/slang"
 KOTLIN = ROOT / "app/src/main/java/com/ambient/tv/ui/games/GameVulkanSlangPresets.kt"
 MAX_FILE_BYTES = 16 * 1024
-MAX_TOTAL_ASSETS = 192 * 1024  # Includes the complete GPL license texts and provenance.
+MAX_TOTAL_ASSETS = 256 * 1024  # Includes the complete GPL license texts and provenance.
 MAX_PRESET_BYTES = 96 * 1024
 UPSTREAM_COMMIT = "02bf134555c4595bd6b69be89feaff923da83754"
 UPSTREAM_ROOT = "upstream/edge-smoothing/"
@@ -41,6 +41,21 @@ ORIGINAL_PRESETS = {
     "color-boost-hlg": ("color-boost-hlg",),
     "sharp-bilinear-scrgb": ("sharp-bilinear-scrgb",),
     "color-boost-scrgb": ("color-boost-scrgb",),
+    "crt-light-pq": ("crt-light-pq",),
+    "crt-geometry-pq": ("crt-geometry-pq",),
+    "crt-aperture-pq": ("crt-aperture-pq",),
+    "crt-glow-pq": ("crt-glow-horizontal-pq", "crt-glow-final-pq"),
+    "ntsc-pq": ("ntsc-pq",),
+    "crt-light-hlg": ("crt-light-hlg",),
+    "crt-geometry-hlg": ("crt-geometry-hlg",),
+    "crt-aperture-hlg": ("crt-aperture-hlg",),
+    "crt-glow-hlg": ("crt-glow-horizontal-hlg", "crt-glow-final-hlg"),
+    "ntsc-hlg": ("ntsc-hlg",),
+    "crt-light-scrgb": ("crt-light-scrgb",),
+    "crt-geometry-scrgb": ("crt-geometry-scrgb",),
+    "crt-aperture-scrgb": ("crt-aperture-scrgb",),
+    "crt-glow-scrgb": ("crt-glow-horizontal-scrgb", "crt-glow-final-scrgb"),
+    "ntsc-scrgb": ("ntsc-scrgb",),
 }
 UPSTREAM_PRESETS = {
     UPSTREAM_ROOT + "scalefx/scalefx": ("upstream/stock",) + tuple(
@@ -94,8 +109,8 @@ def validate_assets():
     # shared bicubic or reference pass must fail CI instead of failing on the TV.
     registry = KOTLIN.read_text(encoding="utf-8")
     entries = re.findall(r'GameShader\.\w+\s+to\s+preset\((.*?)\),', registry, re.S)
-    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost)\s*=\s*preset\((.*?)\)', registry)
-    assert len(hdr) == 6, "Missing explicit HDR preset"
+    hdr = re.findall(r'private val (?:pq|hlg|scrgb)(?:SharpBilinear|ColorBoost|CrtLight|CrtGeometry|CrtAperture|CrtGlow|Ntsc)\s*=\s*preset\((.*?)\)', registry)
+    assert len(hdr) == 21, "Missing explicit HDR preset"
     copied = {}
     for entry in entries + hdr:
         paths = re.findall(r'"([^"\n]+\.(?:slang|slangp))"', entry)
@@ -128,7 +143,7 @@ def validate_assets():
                 assert values[f"scale_type{i}"] == ("viewport" if i == len(sources) - 1 else "source")
                 if i < len(sources) - 1:
                     assert values[f"scale{i}"] == "0.5"
-            assert len(values) <= 1 + len(sources) * 4
+            assert len(values) <= 1 + len(sources) * 4 + (1 if name.startswith('crt-glow-') else 0)
 
     manifest = json.loads((SHADERS / "upstream/PROVENANCE.json").read_text(encoding="utf-8"))
     assert manifest["repository"] == "https://github.com/libretro/slang-shaders"

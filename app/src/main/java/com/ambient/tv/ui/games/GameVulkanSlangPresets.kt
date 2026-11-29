@@ -85,8 +85,23 @@ internal object GameVulkanSlangPresets {
     // is advertised until the core + display + fallback contracts exist.
     private val scrgbSharpBilinear = preset("sharp-bilinear-scrgb.slangp", "sharp-bilinear-scrgb.slang")
     private val scrgbColorBoost = preset("color-boost-scrgb.slangp", "color-boost-scrgb.slang")
-    private val pqPresets = mapOf(GameShader.SHARP_BILINEAR to pqSharpBilinear, GameShader.COLOR_BOOST to pqColorBoost)
-    private val hlgPresets = mapOf(GameShader.SHARP_BILINEAR to hlgSharpBilinear, GameShader.COLOR_BOOST to hlgColorBoost)
+    private val pqCrtLight = preset("crt-light-pq.slangp", "crt-light-pq.slang")
+    private val pqCrtGeometry = preset("crt-geometry-pq.slangp", "crt-geometry-pq.slang")
+    private val pqCrtAperture = preset("crt-aperture-pq.slangp", "crt-aperture-pq.slang")
+    private val pqCrtGlow = preset("crt-glow-pq.slangp", "crt-glow-horizontal-pq.slang", "crt-glow-final-pq.slang")
+    private val pqNtsc = preset("ntsc-pq.slangp", "ntsc-pq.slang")
+    private val hlgCrtLight = preset("crt-light-hlg.slangp", "crt-light-hlg.slang")
+    private val hlgCrtGeometry = preset("crt-geometry-hlg.slangp", "crt-geometry-hlg.slang")
+    private val hlgCrtAperture = preset("crt-aperture-hlg.slangp", "crt-aperture-hlg.slang")
+    private val hlgCrtGlow = preset("crt-glow-hlg.slangp", "crt-glow-horizontal-hlg.slang", "crt-glow-final-hlg.slang")
+    private val hlgNtsc = preset("ntsc-hlg.slangp", "ntsc-hlg.slang")
+    private val scrgbCrtLight = preset("crt-light-scrgb.slangp", "crt-light-scrgb.slang")
+    private val scrgbCrtGeometry = preset("crt-geometry-scrgb.slangp", "crt-geometry-scrgb.slang")
+    private val scrgbCrtAperture = preset("crt-aperture-scrgb.slangp", "crt-aperture-scrgb.slang")
+    private val scrgbCrtGlow = preset("crt-glow-scrgb.slangp", "crt-glow-horizontal-scrgb.slang", "crt-glow-final-scrgb.slang")
+    private val scrgbNtsc = preset("ntsc-scrgb.slangp", "ntsc-scrgb.slang")
+    private val pqPresets = mapOf(GameShader.SHARP_BILINEAR to pqSharpBilinear, GameShader.COLOR_BOOST to pqColorBoost, GameShader.CRT_LIGHT to pqCrtLight, GameShader.CRT_GEOMETRY to pqCrtGeometry, GameShader.CRT_APERTURE to pqCrtAperture, GameShader.CRT_GLOW to pqCrtGlow, GameShader.NTSC_COMPOSITE to pqNtsc)
+    private val hlgPresets = mapOf(GameShader.SHARP_BILINEAR to hlgSharpBilinear, GameShader.COLOR_BOOST to hlgColorBoost, GameShader.CRT_LIGHT to hlgCrtLight, GameShader.CRT_GEOMETRY to hlgCrtGeometry, GameShader.CRT_APERTURE to hlgCrtAperture, GameShader.CRT_GLOW to hlgCrtGlow, GameShader.NTSC_COMPOSITE to hlgNtsc)
 
     fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): Boolean =
         selectedPack == null && when (transfer) {
