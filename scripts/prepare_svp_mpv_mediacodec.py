@@ -144,6 +144,20 @@ insert("video/decode/vd_lavc.c", "#include <float.h>",
        '#include "config.h" // SVP decoder guard\n#include <libavutil/version.h>\n#include <float.h>',
        "SVP decoder guard")
 insert("video/decode/vd_lavc.c",
+       "static void init_avctx(struct mp_filter *vd);",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "int mp_svp_mediacodec_guard_options(AVBufferRef *,AVCodecContext *);\n"
+       "#endif\nstatic void init_avctx(struct mp_filter *vd);",
+       "int mp_svp_mediacodec_guard_options(")
+insert("video/decode/vd_lavc.c",
+       "    mp_set_avopts(vd->log, avctx, lavc_param->avopts);",
+       "    mp_set_avopts(vd->log, avctx, lavc_param->avopts);\n"
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    if (mp_svp_mediacodec_guard_options(ctx->hwdec_dev,avctx)<0) {\n"
+       '        MP_ERR(vd, "Ambient raw HDR decoder option mismatch\\n");\n'
+       "        goto error;\n    }\n#endif",
+       "Ambient raw HDR decoder option mismatch")
+insert("video/decode/vd_lavc.c",
        "static int decode_frame(struct mp_filter *vd)",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "int mp_svp_mediacodec_convert(AVBufferRef *,AVCodecContext *,AVFrame *,AVRational);\n"
