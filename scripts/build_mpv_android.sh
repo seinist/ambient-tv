@@ -161,6 +161,9 @@ fi
 # Remove only our known patch before moving revisions. Unknown local edits are
 # left in place so checkout fails safely if they conflict.
 # Newest first: later patches of the series may change lines of earlier ones.
+if grep -q "Ambient raw Dolby bridge" "$FFMPEG_DIR/libavcodec/mediacodecdec.c"; then
+    git -C "$FFMPEG_DIR" checkout HEAD -- libavcodec/mediacodecdec.c
+fi
 ffmpeg_patches=("$ROOT_DIR"/native/ambientmpv/patches/ffmpeg-*.patch)
 for ((i = ${#ffmpeg_patches[@]} - 1; i >= 0; i--)); do
   if git -C "$FFMPEG_DIR" apply --reverse --check "${ffmpeg_patches[i]}" 2>/dev/null; then
