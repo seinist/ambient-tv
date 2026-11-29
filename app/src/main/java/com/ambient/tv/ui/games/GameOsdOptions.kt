@@ -14,6 +14,7 @@ import com.ambient.tv.ui.player.OsdPlayer
 internal data class GameOsdAvailability(
     val loaded: Boolean = false,
     val busy: Boolean = false,
+    val recoveryRequired: Boolean = false,
     val stateAvailable: Boolean = false,
     val frameExact: Boolean = false,
     val hardcore: Boolean = false,
@@ -32,8 +33,8 @@ internal data class GameOsdAvailability(
     private val interactive get() = loaded && !busy
 
     // Saving does not restore or alter the running timeline; hardcore only prohibits loading.
-    val save get() = interactive && stateAvailable
-    val load get() = save && !hardcore && !netplay
+    val save get() = interactive && stateAvailable && !recoveryRequired
+    val load get() = interactive && stateAvailable && !hardcore && !netplay
     /** Existing files can still be renamed/deleted when the current core cannot load them. */
     val manageStates get() = !busy && states.isNotEmpty()
     val reset get() = interactive && !netplay
