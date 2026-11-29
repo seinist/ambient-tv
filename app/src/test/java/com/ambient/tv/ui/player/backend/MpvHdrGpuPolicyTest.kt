@@ -226,4 +226,12 @@ class MpvHdrGpuPolicyTest {
         assertEquals(MpvHdrGpuDecision.NOT_APPLICABLE, mpvSoftwareDvHdr10Decision(HdrStandard.HDR10, hdr10Display,
             caps, "auto", MpvHdrGpuReason.NOT_CONFIRMED))
     }
+    @Test fun softwareDolbyVisionNeverDropsRpuOnOpenGlFallback() {
+        val vk = MpvAccelerationPlan("vulkan", "software")
+        val gl = fallbackMpvAcceleration(vk, "test")
+        assertEquals("software", gl.decoder)
+        assertEquals("gpu-next", mpvColorAwareVo(vk, true))
+        assertEquals("gpu-next", mpvColorAwareVo(gl, true))
+        assertEquals("gpu", mpvColorAwareVo(gl, false))
+    }
 }
