@@ -212,8 +212,20 @@ insert("video/decode/vd_lavc.c",
        "static int decode_frame(struct mp_filter *vd)",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "int mp_svp_mediacodec_convert(AVBufferRef *,AVCodecContext *,AVFrame *,AVRational);\n"
+       "bool mp_svp_mediacodec_weave_incomplete(AVBufferRef *);\n"
        "#endif\nstatic int decode_frame(struct mp_filter *vd)",
        "int mp_svp_mediacodec_convert(")
+insert("video/decode/vd_lavc.c",
+       "    if (ret < 0) {\n        if (ret == AVERROR_EOF) {",
+       "    if (ret < 0) {\n        if (ret == AVERROR_EOF) {\n"
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "            if (mp_svp_mediacodec_weave_incomplete(ctx->hwdec_dev)) {\n"
+       '                MP_WARN(vd, "Incomplete Vulkan field pair at EOF; decoder fallback\\n");\n'
+       "                ctx->hwdec_failed = true;\n"
+       "                return AVERROR_INVALIDDATA;\n"
+       "            }\n"
+       "#endif",
+       "Incomplete Vulkan field pair at EOF")
 insert("video/decode/vd_lavc.c",
        "    struct mp_image *mpi = mp_image_from_av_frame(ctx->pic);",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"

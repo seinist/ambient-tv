@@ -107,6 +107,7 @@ static void svp_mc_weave_reset(struct svp_mc_state *s)
 {
     avfilter_graph_free(&s->weave_graph);
     s->weave_src=s->weave_sink=NULL;s->weave_pending=false;
+    s->weave_pts=AV_NOPTS_VALUE;s->weave_top=false;s->weave_tb=(AVRational){0,1};
 }
 void mp_svp_mediacodec_weave_reset(AVBufferRef *device);
 void mp_svp_mediacodec_weave_reset(AVBufferRef *device)
@@ -115,6 +116,19 @@ void mp_svp_mediacodec_weave_reset(AVBufferRef *device)
     AVHWDeviceContext *mc=(void*)device->data;
     if(mc->type==AV_HWDEVICE_TYPE_MEDIACODEC && mc->free==svp_mc_device_free)
         svp_mc_weave_reset(mc->user_opaque);
+}
+// EOF must not silently discard a pending separately coded field. Flush
+// retains its existing intentional seek/discontinuity semantics.
+bool mp_svp_mediacodec_weave_incomplete(AVBufferRef *device);
+bool mp_svp_mediacodec_weave_incomplete(AVBufferRef *device)
+{
+    if(!device || !device->data)return false;
+    AVHWDeviceContext *mc=(void*)device->data;
+    if(mc->type!=AV_HWDEVICE_TYPE_MEDIACODEC || mc->free!=svp_mc_device_free)return false;
+    struct svp_mc_state *s=mc->user_opaque;
+    if(!s || !s->weave_pending)return false;
+    svp_mc_weave_reset(s);
+    return true;
 }
 static void svp_mc_free_state(struct svp_mc_state *s)
 {
@@ -189,7 +203,9 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
         if(split!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_split",desired,0)<0)return -1;
     }else if(s && s->split_track)return -1;
-    if(s){s->certified_fields=false;s->half_field_audit=false;}
+    // The guard runs before opening/reopening the decoder. A filter graph
+    // must not retain surfaces from a previous decoder configuration.
+    if(s){svp_mc_weave_reset(s);s->certified_fields=false;s->half_field_audit=false;}
     int64_t woven=0;
     if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_woven_fields",0,&woven)>=0 && woven){
         if(!s || (avctx->codec_id!=AV_CODEC_ID_MPEG2VIDEO && avctx->codec_id!=AV_CODEC_ID_H264 && avctx->codec_id!=AV_CODEC_ID_HEVC)){
@@ -385,6 +401,11 @@ static void svp_mc_uninit(struct ra_hwdec *hw)
 static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
 {
     if (s->frames && s->width==w && s->height==h && s->high_depth==high) return true;
+    // The buffersrc pins the previous frame pool. Recreate it before
+    // accepting a new pool; a change inside a pair is invalid.
+    bool incomplete=s->weave_pending;
+    svp_mc_weave_reset(s);
+    if(incomplete)return false;
     AVBufferRef *ref=av_hwframe_ctx_alloc(s->vkref);
     if (!ref) return false;
     AVHWFramesContext *fc=(AVHWFramesContext *)ref->data;
@@ -497,6 +518,8 @@ static int svp_mc_weave(struct svp_mc_state *s,AVFrame *f,AVRational tb)
     const AVDictionaryEntry *pair=av_dict_get(f->metadata,"ambient.weave.pair",NULL,0);
     if(!phase && !pair){
         if(s->weave_pending || s->half_field_audit)goto fail;
+        // A whole-frame picture must not inherit a separate-field graph.
+        if(s->weave_graph)svp_mc_weave_reset(s);
         return 1;
     }
     if(!s->certified_fields || !phase || !pair || !f->hw_frames_ctx)goto fail;
