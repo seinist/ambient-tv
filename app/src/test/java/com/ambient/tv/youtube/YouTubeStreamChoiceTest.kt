@@ -50,6 +50,20 @@ class YouTubeStreamChoiceTest {
         assertEquals("https://g/fhd", youtubePickVideo(choices, "auto", profile, uhdTv)?.url)
     }
 
+    @Test fun `Media3 selection preserves allowed adaptive representations and exact fractional cap`() {
+        val tracks = listOf(
+            YouTubeMedia3TrackCandidate(0, 0, v(1080, 30, "avc1.640028", "a").copy(frameRate = 29.97)),
+            YouTubeMedia3TrackCandidate(0, 1, v(720, 30, "avc1.640028", "b").copy(frameRate = 29.97)),
+            YouTubeMedia3TrackCandidate(0, 2, v(1080, 30, "avc1.640028", "c")),
+            YouTubeMedia3TrackCandidate(1, 0, v(2160, 25, "vp09.00.51.08", "d")),
+        )
+        assertEquals(YouTubeMedia3QualitySelection(0, listOf(0, 1)),
+            youtubeMedia3QualitySelection(tracks, YouTubeVideoPreset(2160, 30, "avc", 29.97, true)))
+        assertEquals(YouTubeMedia3QualitySelection(1, listOf(0)),
+            youtubeMedia3QualitySelection(tracks, YouTubeVideoPreset(2160, 30, "avc", 29.97)))
+        assertNull(youtubeMedia3QualitySelection(tracks, YouTubeVideoPreset(480, 24, "avc")))
+    }
+
     @Test fun `automatic follows the display`() {
         assertEquals(1080, youtubeAutoMaxHeight(1080))
         assertEquals(2160, youtubeAutoMaxHeight(2160))

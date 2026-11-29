@@ -354,6 +354,35 @@ private fun youtubePreferredCandidates(formats: List<YouTubeAdaptiveFormat>, tar
     return byCadence.filter { youtubeVideoFamily(it.mimeType) == target.family }.ifEmpty { byCadence }
 }
 
+/** A Media3 representation that has already passed the renderer's support check. */
+internal data class YouTubeMedia3TrackCandidate(val group: Int, val index: Int, val format: YouTubeAdaptiveFormat)
+internal data class YouTubeMedia3QualitySelection(val group: Int, val indices: List<Int>)
+
+/**
+ * Explicit desired profiles need a real track bound, not only Media3's integer FPS cap.
+ * Pick a compatible group using the native selection policy, then preserve adaptive bitrate
+ * among its allowed representations. No empty override: let Media3 recover if none fit.
+ */
+internal fun youtubeMedia3QualitySelection(
+    tracks: List<YouTubeMedia3TrackCandidate>, target: YouTubeVideoPreset,
+): YouTubeMedia3QualitySelection? {
+    val allowed = tracks.filter { it.format.within(target) && youtubeVideoFamily(it.format.mimeType) != null }
+    if (allowed.isEmpty()) return null
+    val preferred = youtubePreferredCandidates(allowed.map { it.format }, target)
+    val winner = preferred.reduce { best, next ->
+        val comparison = compareVideo(next, best)
+        if (comparison > 0 || (comparison == 0 && codecWeight(youtubeVideoFamily(next.mimeType)) > codecWeight(youtubeVideoFamily(best.mimeType)))) next else best
+    }
+    val group = allowed.first { it.format === winner }.group
+    val rate = effectiveFps(winner.frameRate)
+    val range = youtubeHdrKind(winner.mimeType)
+    val indices = allowed.filter {
+        it.group == group && (!target.preferFps || !fpsLess(effectiveFps(it.format.frameRate), rate)) &&
+            (target.dynamicRange == "auto" || youtubeHdrKind(it.format.mimeType) == range)
+    }.map { it.index }.distinct().sorted()
+    return YouTubeMedia3QualitySelection(group, indices)
+}
+
 /**
  * The preferred Media3 DASH codec should have a stream at the highest playable quality step.
  * Media3 adapts within the chosen track group; preferring a codec that tops out at 360p can
