@@ -94,6 +94,12 @@ int ambient_svp_ahb_submit_into(const AmbientSvpAhbImporter *,AmbientSvpMediaFra
  * Same timeline/lifetime contract as submit_into; never use RGBA8 view. */
 int ambient_svp_ahb_submit_into_format(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **frame,
     uint32_t mode,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **job);
+/* Raw plane import: mode 8 = NV12 (R8/RG8), 10 = P010 (R16/RG16).
+ * Both destinations must use distinct images and timeline semaphores, with
+ * exact full/half extent. Caller guarantees enabled extended storage-image
+ * formats and retains both views until job retirement. No RGB conversion. */
+int ambient_svp_ahb_submit_planes(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **frame,
+    uint32_t mode,const AmbientSvpAhbDestination *y,const AmbientSvpAhbDestination *uv,AmbientSvpAhbJob **job);
 /* Borrow a GENERAL-layout GPU image/view. Use ONLY on the same queue
  * after the conversion submission (ordered GPU barrier); no ownership
  * transfer to a different queue is implied. Preserve the job until all
