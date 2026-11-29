@@ -2562,6 +2562,7 @@ internal class MpvPlaybackEngine(
     fun decoderFrameDropCount(): Long? = getPropertyDouble("decoder-frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
     fun displayFps(): Double? = getPropertyDouble("display-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
     fun pixelFormat(): String? = getPropertyString("video-params/pixelformat")?.takeIf { it.isNotBlank() }
+    fun hardwarePixelFormat(): String? = getPropertyString("video-params/hw-pixelformat")?.takeIf { it.isNotBlank() }
     fun outputPixelFormat(): String? = getPropertyString("video-out-params/pixelformat")?.takeIf { it.isNotBlank() }
     fun activeVideoFilters(): String? = getPropertyString("vf")?.takeIf { it.isNotBlank() && it != "[]" }
     /** Raw mpv `deinterlace` property (yes/no/auto). Explicit vf deinterlacers leave this at "no". */
@@ -3108,7 +3109,7 @@ internal class MpvPlaybackEngine(
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
         val wasResidentInterop = acceleration.residentInterop
-        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false)
+        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
