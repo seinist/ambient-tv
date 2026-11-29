@@ -663,6 +663,8 @@ fail:
     return -1;
 }
 
+__attribute__((visibility("default"))) const int ambient_mpv_woven_resident = 1;
+
 const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_vulkan={
     .name="mediacodec-svp-vulkan",
     .priv_size=sizeof(struct svp_mc_driver),
