@@ -99,6 +99,17 @@ class GameMetadataPolicyTest {
         assertNull(uniqueGameNameCandidate(query, listOf(exact, exact.copy(metadata = exact.metadata.copy(providerGameId = "4")))))
     }
 
+    @Test fun filenameLookupPreservesMeaningfulParentheticalTitlesAndRejectsStaleCachedMatches() {
+        val rom = game().copy(customTitle = null, verifiedTitle = null, metadataTitle = null,
+            filename = "Game (The Lost Levels) (Europe).sfc")
+        val query = gameMetadataQuery(rom, null, "en", "eu", null)
+        assertEquals("Game (The Lost Levels)", query.title)
+        assertFalse(gameMetadataMatchesQueryIdentity(GameMetadata(title = "Game (Other Levels)"), query))
+        assertTrue(gameMetadataMatchesQueryIdentity(GameMetadata(title = "Game (The Lost Levels) (Europe)"), query))
+        assertNull(uniqueGameNameCandidate(query, listOf(GameMetadataCandidate(
+            GameMetadata(title = "Game (Other Levels)", providerGameId = "42")))))
+    }
+
     @Test fun manualRenameNeverBecomesAutomaticSearchOrCoverIdentity() {
         val query = gameMetadataQuery(game(), null, "de", "eu", "0123ABCD")
         assertEquals("Original", query.title)

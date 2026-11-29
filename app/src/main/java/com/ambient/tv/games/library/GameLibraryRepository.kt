@@ -1634,7 +1634,8 @@ class GameLibraryRepository @Inject constructor(
                                         val deferred = if (cachedProbe)
                                             last.probeVersion == deferredProbeVersion(system.id)
                                         else preferFilename && ext !in GameSystems.archiveExtensions &&
-                                            !(unchanged && (last?.internalTitle != null || last?.archiveCrc != null)) &&
+                                            !(unchanged && last?.systemId == system.id &&
+                                                (last.internalTitle != null || last.archiveCrc != null)) &&
                                             hasDescriptiveGameFilename(system.id, entry.name)
                                         val internal = if (cachedProbe) last.internalTitle
                                             else archive?.internalTitle ?: if (deferred || ext in GameSystems.archiveExtensions)
@@ -1919,8 +1920,8 @@ class GameLibraryRepository @Inject constructor(
                             put("dat_crc", checksums.datCrc32)
                         }
                         if (verified != null) put("verified_title", verified)
-                        put("dat_version", version)
-                        put("dat_checked", if (version > 0L) 1 else 0)
+                        put("dat_version", if (version > 0L && hash) version else -1L)
+                        put("dat_checked", if (version > 0L && hash) 1 else 0)
                     }
                     updated = writable.update("game_entries", values,
                         "file_id=? AND system_id=? AND file_size=? AND modified=? AND probe_version=?",

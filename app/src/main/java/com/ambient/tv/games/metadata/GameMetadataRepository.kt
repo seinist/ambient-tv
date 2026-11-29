@@ -286,8 +286,8 @@ class GameMetadataRepository @Inject constructor(
             current.size != game.size || current.modified != game.modified) return@withContext false
         if (library.metadata(current.fileId)?.matchLocked == true || current.verifiedTitle != null) return@withContext false
         // A unique local catalog name already resolves the title, even without artwork.
-        if (localCatalogMatches(current, library.metadata(current.fileId)).map(::gameMetadataCatalogBase)
-                .distinct().size == 1) return@withContext false
+        if (localCatalogMatches(current, library.metadata(current.fileId)).distinct().size == 1)
+            return@withContext false
         val probed = library.probeDeferredMetadata(current)
         val resolved = library.game(game.fileId) ?: return@withContext false
         if (resolved.systemId != current.systemId || resolved.sourceId != current.sourceId ||
@@ -393,8 +393,13 @@ class GameMetadataRepository @Inject constructor(
             val confirmed = candidates.filter { it.exactMatch }
             // Never replace a game with an ambiguous search result or a guessed thumbnail
             // when the ROM has a checksum-verified name.
-            val selected = if (provider == GameMetadataProviderIds.LIBRETRO)
-                automaticLibretroCandidates(candidates, current.verifiedTitle, known?.matchLocked == true)
+            val selected = if (provider == GameMetadataProviderIds.LIBRETRO) {
+                val eligible = automaticLibretroCandidates(candidates, current.verifiedTitle, known?.matchLocked == true)
+                // Never use the first available cover to decide between distinct catalog releases.
+                if (known?.matchLocked != true && current.verifiedTitle.isNullOrBlank() && names.distinct().size > 1)
+                    emptyList()
+                else eligible
+            }
                 else (confirmed.singleOrNull() ?: if (confirmed.isEmpty() && known?.matchLocked != true)
                     uniqueGameNameCandidate(query, candidates) else null)?.let(::listOf).orEmpty()
             var rejectedArtwork: IOException? = null
@@ -412,7 +417,8 @@ class GameMetadataRepository @Inject constructor(
             }
             // A malformed response is not a true miss; preserve retryability and error reporting.
             rejectedArtwork?.let { throw it }
-            val status = if (candidates.isNotEmpty() && provider != GameMetadataProviderIds.LIBRETRO)
+            val status = if (candidates.isNotEmpty() &&
+                (provider != GameMetadataProviderIds.LIBRETRO || names.distinct().size > 1))
                 "ambiguous" else "not_found"
             library.saveLookupStatus(ticket, provider, fingerprint, status, System.currentTimeMillis() + MISSING_TTL)
         }

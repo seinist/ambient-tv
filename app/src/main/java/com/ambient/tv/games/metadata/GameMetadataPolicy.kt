@@ -38,7 +38,7 @@ internal fun gameMetadataQuery(
     val fallback = game.internalTitle?.takeIf { preferInternal && it.isNotBlank() } ?: filename
     return GameMetadataQuery(
         systemId = game.systemId,
-        title = explicit ?: gameMetadataLookupTitle(game.systemId, canonical ?: fallback, canonical != null),
+        title = explicit ?: gameMetadataLookupTitle(game.systemId, canonical ?: fallback, canonical = true),
         filename = game.filename,
         size = game.size,
         crc32 = if (explicit == null) crc32 else null,
@@ -87,17 +87,21 @@ internal fun hasDescriptiveGameFilename(systemId: String, filename: String): Boo
 
 /** A unique complete name match is sufficient for metadata, not proof of ROM checksum identity. */
 internal fun uniqueGameNameCandidate(query: GameMetadataQuery, candidates: List<GameMetadataCandidate>): GameMetadataCandidate? {
-    if (query.providerGameId != null) return null
+    if (query.providerGameId != null || candidates.any { it.exactMatch }) return null
     val expected = gameDatSearchKey(gameMetadataCatalogBase(query.title))
     if (expected.isBlank()) return null
     val requestedRegion = gameTitleRegionLabel(gameSearchLocaleTags(query.filename))
+    val requestedLanguage = gameTitleLanguageLabel(gameSearchLocaleTags(query.filename))
     return candidates.filter { candidate ->
         val title = candidate.metadata.canonicalTitle.ifBlank { candidate.metadata.title }
         val region = gameTitleRegionLabel(gameSearchLocaleTags(title))
+        val language = gameTitleLanguageLabel(gameSearchLocaleTags(title))
         gameDatSearchKey(gameMetadataCatalogBase(title)) == expected &&
             (requestedRegion == null || region == null ||
-                gameDatSearchKey(requestedRegion) == gameDatSearchKey(region))
-    }.distinctBy { it.metadata.providerGameId }.singleOrNull()
+                gameDatSearchKey(requestedRegion) == gameDatSearchKey(region)) &&
+            (requestedLanguage == null || language == null ||
+                gameDatSearchKey(requestedLanguage) == gameDatSearchKey(language))
+    }.filter { it.metadata.providerGameId.isNotBlank() }.distinctBy { it.metadata.providerGameId }.singleOrNull()
 }
 
 /** Search-only fallback: strip edge release annotations without altering the ROM, DAT name
@@ -197,11 +201,15 @@ internal fun gameMetadataDigest(value: String): String = MessageDigest.getInstan
 
 /** Invalidate previous lookup misses after changing search normalization for all providers. */
 internal fun gameMetadataLookupFingerprint(provider: String, fingerprint: String): String =
-    gameMetadataDigest("rom-search:v7:$provider:$fingerprint")
+    gameMetadataDigest("rom-search:v8:$provider:$fingerprint")
 
 /** A cached success for a query is usable only while its saved identity still answers it. */
 internal fun gameMetadataMatchesQueryIdentity(metadata: GameMetadata, query: GameMetadataQuery): Boolean =
-    query.canonicalTitle.isNullOrBlank() || metadata.canonicalTitle == query.canonicalTitle
+    if (!query.providerGameId.isNullOrBlank()) metadata.providerGameId == query.providerGameId &&
+        (query.canonicalTitle.isNullOrBlank() || metadata.canonicalTitle == query.canonicalTitle)
+    else if (!query.canonicalTitle.isNullOrBlank()) metadata.canonicalTitle == query.canonicalTitle
+    else gameDatSearchKey(gameMetadataCatalogBase(metadata.canonicalTitle.ifBlank { metadata.title })) ==
+        gameDatSearchKey(gameMetadataCatalogBase(query.title))
 
 /** An image for a guessed filename must never overrule the ROM's checksum-verified name. */
 internal fun automaticLibretroCandidates(
