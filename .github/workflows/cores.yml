@@ -718,9 +718,12 @@ jobs:
           done
           count="$TOTAL"
           jq -e --argjson count "$count" 'length == $count and ([.[] | [.core,.abi]] | unique | length) == $count and all(.[]; (.fingerprint | test("^[0-9a-f]{64}$")) and (.source_sha256 | test("^[0-9a-f]{64}$")) and .source_size > 0 and (.source_tag | type == "string"))' <<< "$entries" >/dev/null
-          jq -n --arg tag "$tag" --arg profile "$PROFILE" --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson cores "$entries" \
+          # The complete catalog exceeds the kernel's 128 KiB limit for a single
+          # argument; pass the core list on stdin, never as --argjson.
+          jq --arg tag "$tag" --arg profile "$PROFILE" --arg created "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             --arg evidence "$(sha256sum release/build-evidence.json | cut -d' ' -f1)" \
-            '{ version: 1, tag: $tag, profile: $profile, created: $created, cores: $cores, build_evidence_sha256: $evidence }' > release/manifest.json
+            '{ version: 1, tag: $tag, profile: $profile, created: $created, cores: ., build_evidence_sha256: $evidence }' \
+            <<< "$entries" > release/manifest.json
           key="$RUNNER_TEMP/ambient-cores-release-key.pem"
           trap 'rm -f "$key"' EXIT
           umask 077
