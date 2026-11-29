@@ -332,6 +332,8 @@ internal class MpvPlaybackEngine(
     private var vulkanOutputReported = false
     private var explicitDeinterlaceFilter: String? = null
     private var deinterlaceRequested = false
+    private var deinterlaceGpu = false
+    private var deinterlaceGpuRejected = false
     /** Live field-rate input (50/59.94 fps reported): the deinterlacer runs single-rate. */
     private var deinterlaceSingleRate = false
     /** Method actually in the chain, after reduced-effects mapping. */
@@ -1132,6 +1134,7 @@ internal class MpvPlaybackEngine(
         if (requestedMode != deinterlaceModeKey || effectiveFilter != deinterlaceFilterKey) {
             if (!released) onOutputTransition()
             deinterlaceSteppedFromNnedi = false
+            deinterlaceGpuRejected = false
         }
         deinterlaceUpdateJob?.cancel()
         if (released) return
@@ -1164,7 +1167,7 @@ internal class MpvPlaybackEngine(
         }
     }
 
-    private fun applyDeinterlace(enabled: Boolean, effectiveFilter: String, automatic: Boolean, weights: String?): Boolean {
+    private fun applyDeinterlace(enabled: Boolean, effectiveFilter: String, automatic: Boolean, weights: String?, preferGpu: Boolean = true): Boolean {
         if (!gpuQualityMode) {
             // Direct surface output cannot execute this app's software vf chain.
             return false
@@ -1173,7 +1176,7 @@ internal class MpvPlaybackEngine(
         // field. Doubling those again (2x methods, mpv's send_field built-in) produced 100 fps.
         val singleRate = enabled && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
         val graph = if (enabled) mpvDeinterlaceGraph(effectiveFilter, automatic, weights, singleRate) else null
-        val vf = graph?.let { "lavfi=[$it]" }
+        val previousGpu = deinterlaceGpu
         val previousEnabled = deinterlaceRequested
         val previousAutomatic = deinterlaceAutomatic
         val previousExplicitFilter = explicitDeinterlaceFilter
@@ -1193,12 +1196,19 @@ internal class MpvPlaybackEngine(
         val cpuFramesNeeded = (activeCpuImageFilters + desiredFilters).any { (label, filter) ->
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
+        val gpuGraph = if (enabled && preferGpu && !deinterlaceGpuRejected &&
+            (getPropertyString("hwdec-current") in setOf(null, "", "vulkan"))) mpvVulkanDeinterlaceGraph(
+            effectiveFilter, automatic, singleRate, MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current,
+            acceleration, imageOptions.frameTransport, cpuFramesNeeded || imageOptions.svpMode != "off") else null
+        deinterlaceGpu = gpuGraph != null
+        val vf = (gpuGraph ?: graph)?.let { "lavfi=[$it]" }
         val copyBackNeeded = mpvCopyBackNeeded(
             loadedShaderKeys,
             cpuFramesNeeded,
-            enabled,
+            enabled && !deinterlaceGpu,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFramesNeeded)) {
+            deinterlaceGpu = previousGpu
             deinterlaceRequested = previousEnabled
             deinterlaceAutomatic = previousAutomatic
             deinterlaceSingleRate = previousSingleRate
@@ -1207,7 +1217,13 @@ internal class MpvPlaybackEngine(
             return false
         }
         if (!rebuildMpvVideoFilterChain(desiredFilters, vf)) {
+            if (deinterlaceGpu) {
+                deinterlaceGpuRejected = true
+                deinterlaceGpu = false
+                return applyDeinterlace(enabled, effectiveFilter, automatic, weights, preferGpu = false)
+            }
             // Restore the previous chain if a live remove/add was rejected by mpv.
+            deinterlaceGpu = previousGpu
             deinterlaceRequested = previousEnabled
             deinterlaceAutomatic = previousAutomatic
             deinterlaceSingleRate = previousSingleRate
@@ -1432,6 +1448,12 @@ internal class MpvPlaybackEngine(
         val desiredFilters = desiredImageFilters(o, sdr)
         val cpuFiltersNeeded = (activeCpuImageFilters + desiredFilters).any { (label, filter) ->
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
+        }
+        if (deinterlaceGpu && (cpuFiltersNeeded || o.frameTransport != "resident" || o.svpMode != "off")) {
+            if (!applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)) {
+                imageApplyStale = true
+                return
+            }
         }
         if (mpvProcessingNeedsCopyBackReopen(
                 acceleration, getPropertyString("hwdec-current"), loadedShaderKeys,
@@ -1844,7 +1866,7 @@ internal class MpvPlaybackEngine(
         // After the filter leaves the chain the latch is cleared, and copy-back
         // stays only for deinterlace, a CPU filter, or a shader that still needs it.
         val svpCpu = svpCopyBackSession && !acceleration.svpResident
-        val desired = acceleration.hwdecForProcessing(copyBack || svpCpu, deinterlaceRequested,
+        val desired = acceleration.hwdecForProcessing(copyBack || svpCpu, deinterlaceRequested && !deinterlaceGpu,
             cpuFrames = cpuFrames || svpCpu || (acceleration.svpResident && copyBack))
         val current = getPropertyString("hwdec")
         if (current == desired) return true
@@ -2164,6 +2186,10 @@ internal class MpvPlaybackEngine(
             return
         }
         if (!gpuQualityMode) return
+        if (fileReady && deinterlaceGpu && getPropertyString("hwdec-current")?.let { it.isNotBlank() && it != "vulkan" } == true) {
+            deinterlaceGpuRejected = true
+            applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
+        }
         // current-vo / gpu-api arrive after the first decoded frame on some EGL/Vulkan paths.
         // Replan once they settle; gpu-next-only shaders need the confirmed Vulkan API.
         val shaderRoute = (getPropertyString("current-vo") ?: configuredVo) + "/" +
@@ -2987,6 +3013,7 @@ internal class MpvPlaybackEngine(
         imageUpdateJob?.cancel()
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
         deinterlaceRequested = false
+        deinterlaceGpu = false
         svpCopyBackSession = false
         loadedShaderKeys = emptyList()
         lastImageTransfer = null
@@ -3150,8 +3177,10 @@ internal class MpvPlaybackEngine(
         val directDecoderFallback = acceleration.output == "direct" && reason in setOf("mediacodec_unavailable", "hdr_to_sdr")
         if ((!acceleration.vulkan && !directDecoderFallback) || accelerationRetried || released || filterRetirementFailed) return false
         if (deferHdrTransition("renderer-fallback") { fallbackAcceleration(reason,reload) }) return true
-        val savedDeinterlaceFilter = explicitDeinterlaceFilter
+        val savedDeinterlaceFilter = if (deinterlaceGpu) mpvDeinterlaceGraph(appliedDeinterlaceKey, deinterlaceAutomatic,
+            singleRate = deinterlaceSingleRate)?.let { "lavfi=[$it]" } else explicitDeinterlaceFilter
         if (!clearNativeVideoFilters()) return false
+        deinterlaceGpu = false
         sdrToHdr.reset()
         if (sdrToHdr.rollbackFailed) {
             stopUnsafeConversionOutput()
