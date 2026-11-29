@@ -126,7 +126,15 @@ void VulkanColorCopy::release() { assert(!driver.pending); ++driver.cacheRelease
 bool VulkanBackend::createFrameBuffer(unsigned width, unsigned height, bool fp16) {
     assert(!driver.pending);
     ++driver.allocations;
-    frameSlot.bridgeImage.width = width; frameSlot.bridgeImage.height = height; frameSlot.bridgeImage.fp16 = fp16;
+    auto& bridge = frameSlot.bridgeImage;
+    assert(!bridge.image && !bridge.memory && !bridge.buffer);
+    // Model actual allocation identities rather than only dimensions. The
+    // retained-source materializer must be able to submit to the new image.
+    bridge.image = object<VkImage>(9000 + driver.allocations * 3);
+    bridge.memory = object<VkDeviceMemory>(9001 + driver.allocations * 3);
+    bridge.buffer = object<AHardwareBuffer*>(9002 + driver.allocations * 3);
+    bridge.width = width; bridge.height = height; bridge.fp16 = fp16;
+    bridge.allocationBytes = uint64_t(width) * height * (fp16 ? 8u : 4u);
     return true;
 }
 void VulkanBackend::destroyPresentationSurface() { assert(!driver.pending); }
@@ -1616,7 +1624,8 @@ void borrowedCoreSourceContracts() {
 }
 
 void retainedCoreLeaseContracts() {
-    for (bool shader : {false, true}) for (bool dual : {false, true}) {
+    for (bool shader : {false, true}) for (bool dual : {false, true})
+        for (bool retireBridges : {false, true}) {
         VulkanBackend backend;
         setup(backend); window(backend);
         if (shader) backend.setNativeShaderPresetPath("shader-a");
@@ -1679,6 +1688,33 @@ void retainedCoreLeaseContracts() {
         assert(driver.bridgeRecords == eagerCopies);
         assert(backend.retainedBridge.slotIndex == retainedSlot);
         assert(retainedSlot == unsigned(dual));
+        if (retireBridges) {
+            // A retained slot may be slot 1; collapse only the frontend
+            // bridge transport, never the core's negotiated sync-index mask.
+            const auto mask = backend.coreSync.mask();
+            const auto beforeFree = driver.bufferFrees;
+            const auto allocations = driver.allocations;
+            backend.spareFrameSlot.bridgeSync.readPending = true;
+            assert(!backend.canReleasePrimaryBridge());
+            backend.spareFrameSlot.bridgeSync.readPending = false;
+            assert(backend.canReleasePrimaryBridge());
+            assert(backend.releasePrimaryBridgeForNative());
+            assert(backend.primaryBridgeDeferred() && !backend.getFrameBuffer());
+            assert(!backend.getSpareFrameBuffer() && !backend.useSpareFrame());
+            assert(driver.bufferFrees == beforeFree + (dual ? 2u : 1u));
+            assert(backend.coreSync.mask() == mask);
+            assert(backend.retainedBridge.slotIndex == 0 && refs == 1);
+            for (unsigned n = 0; n < 6; ++n) {
+                backend.beginNativeStep();
+                attest();
+                assert(backend.canPresentWithoutPrimary(256,224,true));
+                assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+                backend.endCoreFrame();
+                assert(backend.coreSync.mask() == mask && refs == 1);
+                assert(backend.primaryBridgeDeferred() && !backend.getFrameBuffer());
+                assert(driver.allocations == allocations && driver.bridgeRecords == eagerCopies);
+            }
+        }
         backend.beginNativeStep();
         assert(backend.beginCoreFrame());
         assert(backend.completeDuplicateFrame());
@@ -1688,7 +1724,14 @@ void retainedCoreLeaseContracts() {
         const auto submits = driver.submits;
         assert(backend.waitForPublishedBridge());
         assert(refs == 0 && !(backend.getFrameStatus() & 128u) && driver.submits == submits + 1);
-        assert(driver.submittedCommands.back() == (retainedSlot ? backend.spareFrameSlot.command : backend.frameSlot.command));
+        assert(driver.submittedCommands.back() == (!retireBridges && retainedSlot ?
+            backend.spareFrameSlot.command : backend.frameSlot.command));
+        if (retireBridges) {
+            assert(!backend.primaryBridgeDeferred() && backend.getFrameBuffer());
+            assert(!backend.getSpareFrameBuffer());
+            assert(!(backend.getFrameStatus() & 256u));
+            assert(backend.coreSync.mask() == (dual ? 3u : 1u));
+        }
         assert(driver.bridgeRecords == eagerCopies + 1);
         assert(backend.waitForPublishedBridge() && driver.submits == submits + 1);
         assert(driver.bridgeRecords == eagerCopies + 1);
@@ -1705,7 +1748,7 @@ void retainedCoreLeaseContracts() {
         assert(refs == 0);
         backend.shutdown();
     }
-    std::puts("PASS raw/Slang retained source, both slots, duplicate, replacement and state mutation");
+    std::puts("PASS raw/Slang retained source, both slots, bridge retirement/reallocation, duplicate, replacement and state mutation");
 }
 
 void reusableSubmitStorage() {

@@ -61,6 +61,8 @@ struct VulkanBackend {
     bool releasePrimaryBridgeForNative() {
         assert(canReleasePrimaryBridge());
         primaryDeferred = true;
+        spareImported = sparePrepared = false;
+        sparePreparationDeferred = dual;
         ++primaryDrops;
         return true;
     }
@@ -190,6 +192,8 @@ struct Video {
     void bindMainContext() {}
     bool dropPrimaryExternalFrame() {
         externalPublished = false;
+        spareImported = false;
+        selected = 0;
         return true;
     }
     bool hardware = true, softwareFormatAccepted = true;
