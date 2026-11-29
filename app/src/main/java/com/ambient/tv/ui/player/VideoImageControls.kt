@@ -64,10 +64,10 @@ internal fun HdrMedia3Hint() = ImageHint(stringResource(R.string.hdr_plays_throu
 
 /** SVP group of the settings editors; hidden while the global SVP switch is off. */
 @Composable
-internal fun SvpSettingsGroup(mode: String, options: SvpOptions, change: (String, SvpOptions) -> Unit) {
+internal fun SvpSettingsGroup(mode: String, options: SvpOptions, frameTransport: String = "auto", change: (String, SvpOptions) -> Unit) {
     if (!videoImagePreferences(LocalContext.current).svpAvailable) return
     val maximum = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.allowSvpInterpolation
-    SvpEditorGroup(mode, options, svpUiUnavailable(engineSupportsSvp = true, maximumPerformance = maximum), change)
+    SvpEditorGroup(mode, options, svpUiUnavailable(engineSupportsSvp = true, maximumPerformance = maximum), change, frameTransport)
 }
 
 @Composable
@@ -233,7 +233,7 @@ internal fun MpvImageOptionsEditor(
             ImageLevel(R.string.image_saturation, o.saturation) { change(o.copy(saturation = it)) }
             ImageLevel(R.string.image_gamma, o.gamma) { change(o.copy(gamma = it)) }
         }
-        "motion" -> SvpSettingsGroup(o.svpMode, o.svp) { mode, svp -> change(o.copy(svpMode = mode, svp = svp)) }
+        "motion" -> SvpSettingsGroup(o.svpMode, o.svp, o.frameTransport) { mode, svp -> change(o.copy(svpMode = mode, svp = svp)) }
         "output" -> {
             MpvFrameTransportChoice(o.frameTransport) { change(o.copy(frameTransport = it)) }
             ImageChoice(
@@ -270,11 +270,14 @@ internal fun VlcImageOptionsEditor(
 ) {
     val sparsam = com.ambient.tv.ui.performance.LocalPerformanceProfile.current.gateExpensiveVideoVisuals
     if (sparsam) ImageHint(stringResource(R.string.image_filters_sparsam_hint))
+    if (com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT || com.ambient.tv.BuildConfig.VLC_SVP) {
+        MpvFrameTransportChoice(o.frameTransport, vlc = true) { change(o.copy(frameTransport = it)) }
+    }
     // VLC SVP only exists in builds with VLC_SVP; elsewhere the choice would do nothing.
     if (!sparsam && com.ambient.tv.BuildConfig.VLC_SVP && videoImagePreferences(LocalContext.current).svpAvailable) {
         // VLC's own "Motion" group, with the same SVP sub-levels as MPV.
         Text(stringResource(R.string.image_motion), style = MaterialTheme.typography.titleSmall)
-        SvpSettingsGroup(o.svpMode, o.svp) { mode, svp -> change(o.copy(svpMode = mode, svp = svp)) }
+        SvpSettingsGroup(o.svpMode, o.svp, o.frameTransport) { mode, svp -> change(o.copy(svpMode = mode, svp = svp)) }
     }
     if (!sparsam) ImageChoice(R.string.image_processing, if (o.softwareProcessing) "software" else "hardware", listOf(
         "hardware" to stringResource(R.string.image_vlc_hardware), "software" to stringResource(R.string.image_vlc_software),
@@ -526,13 +529,13 @@ internal fun Media3RenderOverloadDialog(
 
 /** Readable names for mpv's tone-mapping curves instead of the raw option keys. */
 @Composable
-internal fun MpvFrameTransportChoice(value: String, changed: (String) -> Unit) {
+internal fun MpvFrameTransportChoice(value: String, vlc: Boolean = false, changed: (String) -> Unit) {
     ImageChoice(R.string.svp_transport, value, listOf(
         "auto" to stringResource(R.string.player_automatic),
         "resident" to stringResource(R.string.frame_transport_prefer_resident),
         "copy" to stringResource(R.string.svp_transport_standard),
     ), changed = changed)
-    ImageHint(stringResource(R.string.frame_transport_hint))
+    ImageHint(stringResource(if (vlc) R.string.frame_transport_vlc_hint else R.string.frame_transport_hint))
 }
 
 @Composable
