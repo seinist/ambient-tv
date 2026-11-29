@@ -855,9 +855,20 @@ fun PlayerIconButton(
     val controlKey = if (primary) "play-pause" else label
     val controlRequester = remember { FocusRequester() }
     val controlOwner = remember { Any() }
-    androidx.compose.runtime.DisposableEffect(controlFocus, controlKey) {
-        controlFocus?.register(controlKey, controlRequester, controlOwner)
-        onDispose { controlFocus?.unregister(controlKey, controlOwner) }
+    val focusableAction = enabled || focusWhenDisabled
+    androidx.compose.runtime.DisposableEffect(controlFocus, controlKey, focusableAction) {
+        if (focusableAction) controlFocus?.register(controlKey, controlRequester, controlOwner)
+        onDispose { if (focusableAction) controlFocus?.unregister(controlKey, controlOwner) }
+    }
+    LaunchedEffect(focusableAction, barInteractive) {
+        if (!focusableAction && barInteractive && controlFocus?.lastKey == controlKey) {
+            // Focus loss at a timeline boundary must not leave the remote on an unusable action.
+            withFrameNanos { }
+            if (!controlFocus.hasFocus) {
+                val fallback = playPauseFocus ?: controlFocus.playbackFallback()
+                if (fallback != null) runCatching { fallback.requestFocus() }
+            }
+        }
     }
     val click: () -> Unit = { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, onClick) ?: onClick() } }
     val longClick = onLongClick?.let { action -> { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, action) ?: action() } } }
