@@ -302,28 +302,7 @@ internal fun GamesSettingsScreen(
                 }
                 GamesSettingsPage.SYSTEM -> if (system != null) {
                     item(key = "games-system-core-choice") {
-                        if (system.alternatives.isNotEmpty()) {
-                            val current = GameSettings.state.systemCore(system)
-                            val needsBios = stringResource(R.string.game_info_core_needs_bios)
-                            SettingsSelect(
-                                label = stringResource(R.string.games_system_cores),
-                                options = system.cores.map { candidate ->
-                                    SettingsSelectOption(
-                                        text = listOfNotNull(candidate.name, needsBios.takeIf { candidate.needsBios },
-                                            candidate.license.takeIf { !candidate.freeLicense }).joinToString(" · "),
-                                        selected = candidate.id == current.id,
-                                        onClick = { GameSettings.update { it.withSystemCore(system, candidate) } },
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    item(key = "games-system-core-source") {
-                        GameCoreSourceOverrideSelect(
-                            own = GameSettings.state.ownSystemCoreSource(system),
-                            inherited = GameSettings.state.coreSource,
-                            onSelect = { source -> GameSettings.update { it.withSystemCoreSource(system, source) } },
-                        )
+                        com.ambient.tv.ui.games.SystemCoreSelectionOptions(system)
                     }
                     item(key = "games-system-emulators-heading") { SettingsSubheader(stringResource(R.string.games_settings_manage_core)) }
                     items(system.cores, key = { "core:" + it.id }) { candidate ->
