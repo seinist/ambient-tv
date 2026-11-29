@@ -817,7 +817,7 @@ fun PlayerIconButton(
     primary: Boolean = false,
     selected: Boolean = false,
     loading: Boolean = false,
-    /** False: stays visible and focusable, but dimmed and without action. */
+    /** False: stays visible, dimmed and without action. */
     enabled: Boolean = true,
     /** Action-bar button the viewer can hide for the current player. */
     osd: com.ambient.tv.ui.player.OsdButton? = null,
@@ -826,7 +826,7 @@ fun PlayerIconButton(
     /** Momentary game/tool action; releasing, cancellation or leaving the screen ends it. */
     onHold: ((Boolean) -> Unit)? = null,
     /** Strictly disabled actions are skipped by focus and have no click target. */
-    focusWhenDisabled: Boolean = true,
+    focusWhenDisabled: Boolean = false,
     /** Optional alternate action for a long press; normal buttons retain immediate OK handling. */
     onLongClick: (() -> Unit)? = null,
 ) {
