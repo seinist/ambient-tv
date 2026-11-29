@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
 import com.ambient.tv.R
+import com.ambient.tv.ui.games.GameFrameTransportTelemetry
 import com.ambient.tv.ui.common.PlayerDropUpSelector
 import com.ambient.tv.ui.player.FrameDropHistoryPoint
 import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
@@ -97,6 +98,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val mode = prefs.gameFrameDiagnosticsMode
     val performance = prefs.performanceOsdEnabled
     if ((mode == 0 && !performance) || !LocalPerformanceOsdAllowed.current) return
+    val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
     var timing by remember(sessionKey) { mutableStateOf<CoreFrameIntervalStats?>(null) }
     var intervals by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
@@ -183,6 +185,15 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         .background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f), RoundedCornerShape(6.dp)).padding(8.dp)) {
         Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp)
         if (performance) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp)
+        if (performance) {
+            transport.vulkanBridgeCopies?.let {
+                Text(stringResource(R.string.performance_game_bridge_copies, it), color = Color.White, fontSize = 11.sp)
+            }
+            when (transport.softwarePath) {
+                1 -> Text(stringResource(R.string.performance_game_software_shared), color = Color.White, fontSize = 11.sp)
+                2 -> Text(stringResource(R.string.performance_game_software_upload), color = Color.White, fontSize = 11.sp)
+            }
+        }
         if (performance) current.workMs?.let {
             Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp)
         }
