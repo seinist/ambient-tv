@@ -85,6 +85,35 @@ class Media3PlaybackHandle(
     override val usesRendererScaling: Boolean
         get() = !released && Media3ImageProcessing.rendererScalingRequested(player)
     private var outputError: String? = null
+    private val missingVideoProgress = MissingVideoProgress()
+    private var missingVideoCounter: Int? = null
+    private var missingVideoEpoch = -1
+    internal var expectedVideoFailed = false
+        private set
+    private var expectedVideoFailurePlayIntent = false
+
+    /** Service tick also runs with the OSD or player screen absent; never inspect a detached surface. */
+    internal fun checkExpectedVideo(expectVideo: Boolean) {
+        if (expectedVideoFailed) return
+        if (!expectVideo || released || waitingForPreviousRelease || !player.isPlaying ||
+            player.playbackState != Player.STATE_READY || surfaceView?.holder?.surface?.isValid != true ||
+            C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes || PlaybackOutputTransition.active()) {
+            missingVideoProgress.reset()
+            missingVideoCounter = null
+            return
+        }
+        val epoch = frameDropSampleGeneration()
+        if (missingVideoEpoch != epoch) { missingVideoEpoch = epoch; missingVideoCounter = null }
+        val frames = player.videoDecoderCounters?.also { it.ensureUpdated() }?.renderedOutputBufferCount
+        val missing = if (media3HasUnsupportedVideo(player.currentTracks, false, expectVideo = true)) true
+            else frames?.let { it == 0 || it == missingVideoCounter }
+        missingVideoCounter = frames
+        if (missingVideoProgress.observe(android.os.SystemClock.elapsedRealtime(), player.currentPosition, epoch.toLong(), missing)) {
+            expectedVideoFailurePlayIntent = player.playWhenReady
+            expectedVideoFailed = true
+            player.pause()
+        }
+    }
     private val hdrOutput = SdrHdrSurfaceOutput(
         disconnect = { if (!released) player.clearVideoSurface() },
         routeInput = { if (!released) player.setVideoSurface(it) },
@@ -195,7 +224,9 @@ class Media3PlaybackHandle(
         durationMs = player.duration.coerceAtLeast(0),
         playing = player.isPlaying,
         ended = player.playbackState == Player.STATE_ENDED,
-        error = releaseWaitError ?: outputError ?: player.playerError?.localizedMessage,
+        error = releaseWaitError ?: outputError ?: if (expectedVideoFailed)
+            surfaceView?.context?.getString(com.ambient.tv.R.string.player_error_video_decoder) ?: "Video decoder failed"
+        else player.playerError?.localizedMessage,
     )
     internal fun liveSyncSample(): LiveSyncSample? {
         if (released || waitingForPreviousRelease || !player.isPlaying || player.playbackState != Player.STATE_READY ||
@@ -227,15 +258,17 @@ class Media3PlaybackHandle(
     }
 
     override fun wantsToPlay(): Boolean = player.playWhenReady && player.playbackState != Player.STATE_ENDED
+    override fun requestedPlayIntent(): Boolean = expectedVideoFailurePlayIntent || wantsToPlay()
     override fun canSeekNow(): Boolean = player.isCurrentMediaItemSeekable
     override fun play() {
+        if (expectedVideoFailed) return // requires a fresh decoder, not audio-only resume
         if (frameStepCursorUs != null) frameTimeline.clear()
         frameStepCursorUs = null
         if (player.playbackState == Player.STATE_ENDED) player.seekTo(0)
         if (media3PrepareNow(player.playbackState == Player.STATE_IDLE, waitingForPreviousRelease)) player.prepare()
         player.play()
     }
-    override fun pause() = player.pause()
+    override fun pause() { expectedVideoFailurePlayIntent = false; player.pause() }
     /** Use known presentation timestamps for VFR; unknown frames use the nominal cadence. */
     override fun stepFrame(forward: Boolean) {
         // Ad positions are not content positions. ExoPlayer may ignore seeks in an ad;
