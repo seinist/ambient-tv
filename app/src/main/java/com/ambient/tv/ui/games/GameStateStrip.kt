@@ -37,7 +37,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.ambient.tv.R
 import com.ambient.tv.games.GameStateEntry
-import com.ambient.tv.games.GameStateKind
 import com.ambient.tv.games.GameStateStore
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
@@ -183,6 +182,7 @@ internal fun GameStateStripDialog(
     onRename: (GameStateEntry, String) -> Unit,
     onClose: () -> Unit,
     onDialogVisibilityChanged: (Boolean) -> Unit = {},
+    loadBlockedReason: (GameStateEntry) -> Int? = { null },
 ) {
     LaunchedEffect(open, enabled, states.map { it.id }) {
         if (!open || !enabled || states.none { it.id == selection.selectedId }) selection.selectedId = null
@@ -196,6 +196,7 @@ internal fun GameStateStripDialog(
     selectedEntry?.let { entry ->
         GameStateActionsDialog(entry, title(entry), onDismiss = { selection.selectedId = null; selection.returnFocusId = entry.id },
             loadAvailable = canLoad(entry),
+            loadBlockedReason = loadBlockedReason(entry)?.let { stringResource(it) },
             onLoad = {
                 // The player also checks at execution; this avoids stale clicks in the UI itself.
                 if (canLoad(entry)) { selection.selectedId = null; onLoad(entry) }
@@ -220,6 +221,7 @@ internal fun GameStateActionsDialog(
     onDelete: () -> Unit,
     onRename: (String) -> Unit,
     loadAvailable: Boolean = true,
+    loadBlockedReason: String? = null,
 ) {
     var rename by remember(entry.id) { mutableStateOf(false) }
     var deleting by remember(entry.id) { mutableStateOf(false) }
@@ -242,10 +244,11 @@ internal fun GameStateActionsDialog(
                 TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = onDelete)
             }, content = null,
         )
-        else -> AppDialog(onDismiss = onDismiss, title = title) {
-            if (loadAvailable) TvActionButton(stringResource(R.string.game_state_load),
-                onClick = onLoad, modifier = Modifier.fillMaxWidth())
-            if (entry.kind == GameStateKind.MANUAL) TvActionButton(stringResource(R.string.game_state_rename),
+        else -> AppDialog(onDismiss = onDismiss, title = title,
+            hint = if (loadAvailable) null else loadBlockedReason ?: stringResource(R.string.game_state_load_unsupported)) {
+            TvActionButton(stringResource(R.string.game_state_load),
+                onClick = { if (loadAvailable) onLoad() }, enabled = loadAvailable, modifier = Modifier.fillMaxWidth())
+            TvActionButton(stringResource(R.string.game_state_rename),
                 onClick = { rename = true }, modifier = Modifier.fillMaxWidth())
             TvActionButton(stringResource(R.string.saved_profiles_delete), onClick = { deleting = true }, modifier = Modifier.fillMaxWidth())
         }
