@@ -861,7 +861,7 @@ fun PlayerIconButton(
         onDispose { if (focusableAction) controlFocus?.unregister(controlKey, controlOwner) }
     }
     LaunchedEffect(focusableAction, barInteractive) {
-        if (!focusableAction && barInteractive && controlFocus?.lastKey == controlKey) {
+        if (!focusableAction && barInteractive && controlFocus != null && controlFocus.lastKey == controlKey) {
             // Focus loss at a timeline boundary must not leave the remote on an unusable action.
             withFrameNanos { }
             if (!controlFocus.hasFocus) {
