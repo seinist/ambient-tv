@@ -343,6 +343,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val shader = settings.shader(system, game.saveKey)
     val shaderIntensity = settings.shaderStrength(system, game.saveKey)
     val selectedPack = settings.packShader(system, game.saveKey)
+    val migratedUpscaler = com.ambient.tv.games.GameShaderPackMigration.legacyKey(selectedPack) != null
     // The extra effect needs the GLES chain and its single prefix; packs and HDR conversion keep theirs.
     val effect = settings.effect(system, game.saveKey)
     val gamePictureScope = settings.gamePictureScope(game.saveKey)
@@ -632,7 +633,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             this.shader = GameHdrToneMapShader.forConfig(
                 selectedPackConfig ?: shader.config(shaderIntensity),
                 toneMap, session.vulkan, pixel = selectedPack == null && shader == GameShader.PIXEL,
-                effect = effect.takeIf { selectedPackConfig == null },
+                effect = effect.takeIf { selectedPackConfig == null || migratedUpscaler },
             )
             rumbleEventsEnabled = true
             preferLowLatencyAudio = true
@@ -691,7 +692,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             retroView.shader = GameHdrToneMapShader.forConfig(
                 selectedPackConfig ?: shader.config(shaderIntensity),
                 toneMap, session.vulkan, pixel = selectedPack == null && shader == GameShader.PIXEL,
-                effect = effect.takeIf { selectedPackConfig == null },
+                effect = effect.takeIf { selectedPackConfig == null || migratedUpscaler },
             )
         }
     }
@@ -2187,7 +2188,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 )
                             }
                             // Second stage: an effect on the original frame in front of the filter.
-                            if (selectedPack == null && !(session.vulkan && toneMap != GameHdrToneMap.OFF)) {
+                            if ((selectedPack == null || migratedUpscaler) && !(session.vulkan && toneMap != GameHdrToneMap.OFF)) {
                                 val noEffect = stringResource(R.string.game_picture_effect_none)
                                 val effectOptions = listOf("" to noEffect) +
                                     GamePictureDefaults.effects.map { it.key to stringResource(it.titleRes) }

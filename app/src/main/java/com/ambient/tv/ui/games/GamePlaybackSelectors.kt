@@ -55,7 +55,9 @@ internal fun GamePictureFilterSelector(
 ) {
     val recommended = GamePictureDefaults.recommended(system)
     val recommendedLabel = stringResource(R.string.game_shader_recommended)
-    val choices = GameShader.entries.filter { it == shader || GamePictureDefaults.offers(system, it) }
+    val choices = GameShader.entries.filter {
+        !com.ambient.tv.games.GameShaderPackMigration.isExternal(it) && (it == shader || GamePictureDefaults.offers(system, it))
+    }
     val groups = GameShaderGroup.entries.filter { group -> choices.any { it.group == group } }
         .sortedBy { group -> recommended.none { it.group == group } }
     val sections = groups.map { group ->
@@ -72,7 +74,9 @@ internal fun GamePictureFilterSelector(
     GroupedPlayerDropUpSelector(
         label = stringResource(R.string.game_picture_filter),
         value = if (selectedPack == null) stringResource(shader.titleRes)
-            else currentPreset?.title ?: stringResource(R.string.games_shader_packs_missing),
+            else currentPreset?.title ?: com.ambient.tv.games.GameShaderPackMigration.legacyKey(selectedPack)
+                ?.let { GameShader.fromKey(it) }?.let { stringResource(it.titleRes) }
+                ?: stringResource(R.string.games_shader_packs_missing),
         sections = sections,
         selectedKey = selectedPack?.let { "pack:$it" } ?: "shader:${shader.key}",
         selectorKey = "game-picture-filter",
