@@ -3,7 +3,7 @@
 #define SVP_MPV_HDR_METADATA_H
 #include <math.h>
 #include <libavutil/hdr_dynamic_metadata.h>
-#include "hdr10plus_spatial_geometry.h"
+#include "hdr10plus/hdr10plus_spatial_geometry.h"
 static inline bool svp_hdr_rational(AVRational q,float max,float *out)
 {
     if(q.den<=0||q.num<0)return false;
