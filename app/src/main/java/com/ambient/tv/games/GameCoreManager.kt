@@ -135,7 +135,7 @@ class GameCoreManager @Inject constructor(
 
     /** For presentation and management of an already installed preferred variant. */
     fun installedPreferredSource(core: GameCore, source: GameCoreSource): GameCoreSource? =
-        abi?.let { currentAbi ->
+        abi?.takeIf { core.supportedAbis.isEmpty() || it in core.supportedAbis }?.let { currentAbi ->
             val candidates = if (source == GameCoreSource.AUTO)
                 automaticBuilds(core, currentAbi, GameSettings.state.coreStrategy) + GameCoreSource.AUTO
             else source.preferredSources(core, currentAbi, includeInstalledBuildbot = true)
