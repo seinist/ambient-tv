@@ -192,7 +192,7 @@ class CoreUpdateTest(unittest.TestCase):
 
     def test_build_system_preflight_runs_production_helpers(self):
         for name, jni, required, helper in (
-                ("mupen64plus_next_gles3", "libretro", {"libretro/jni/Android.mk", "libretro-common/libco/amd64.c"}, "prepare_ndk"),
+                ("mupen64plus_next_gles3", "libretro", {"libretro/jni/Android.mk", "libretro-common/libco/amd64.c", "mupen64plus-video-paraLLEl/rdp.cpp"}, "prepare_ndk"),
                 ("snes9x2010", ".", {"jni/Android.mk", "build/Makefile.common"}, "prepare_ndk"),
                 ("swanstation", ".", {"CMakeLists.txt"}, "prepare_cmake")):
             core = {"core": name, "jni": jni, "repo": "https://github.com/a/b", "commit": "a"*40}
