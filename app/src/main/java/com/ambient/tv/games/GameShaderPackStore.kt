@@ -2,6 +2,7 @@ package com.ambient.tv.games
 
 import android.content.Context
 import com.ambient.tv.BuildConfig
+import com.ambient.tv.ui.games.GameUpscaleShaderSources
 import com.swordfish.libretrodroid.ShaderConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.serialization.Serializable
@@ -19,7 +20,7 @@ import javax.inject.Singleton
 
 /**
  * Signed, opt-in GLSL ES 100 shader packs. No downloaded .so, scripts or arbitrary shader
- * repositories: one-passer fragments only. The app's embedded core-channel P-256 key is the
+ * repositories. V2 additionally permits a bounded RetroArch program and a fixed-size resolve. The app's embedded core-channel P-256 key is the
  * trust anchor. All bytes are bounded *before* metadata or shader text is admitted.
  */
 @Serializable
@@ -38,6 +39,10 @@ data class GameShaderPackPreset(
     val sha256: String,
     val license: String,
     val sourceUrl: String,
+    val sourceFormat: String = "fragment",
+    val scale: Int = 1,
+    val inputLinear: Boolean = false,
+    val resolveLinear: Boolean = false,
 )
 
 /** Stable external selection syntax: pack-id/preset-id, never a filesystem path. */
@@ -72,6 +77,7 @@ internal object GameShaderPackArchive {
         if (publicKey.isBlank()) throw IOException("Shader signing public key is not configured")
         val entries = LinkedHashMap<String, ByteArray>()
         var total = 0
+        var extractedBytes = 0
         ZipInputStream(BudgetInputStream(input, MAX_ARCHIVE_BYTES)).use { archive ->
             while (true) {
                 val entry = archive.nextEntry ?: break
@@ -81,7 +87,10 @@ internal object GameShaderPackArchive {
                     Regex("shaders/[a-z0-9][a-z0-9_-]{0,39}\\.frag").matches(name)
                 if (!allowed || entries.containsKey(name)) throw IOException("Unsafe or duplicate shader file")
                 val maxSize = if (name == "manifest.json") 32 * 1024 else if (name == "manifest.sig") 512 else MAX_SHADER_BYTES
-                entries[name] = readBounded(archive, maxSize)
+                val bytes = readBounded(archive, maxSize)
+                extractedBytes += bytes.size
+                if (extractedBytes > MAX_UNCOMPRESSED_BYTES) throw IOException("Shader content too large")
+                entries[name] = bytes
                 archive.closeEntry()
             }
         }
@@ -90,7 +99,7 @@ internal object GameShaderPackArchive {
         if (!GameCoreChannel.verify(raw, sig, publicKey)) throw IOException("Invalid shader manifest signature")
         val manifest = runCatching { json.decodeFromString<GameShaderPackManifest>(raw.decodeToString()) }
             .getOrElse { throw IOException("Malformed shader manifest", it) }
-        if (manifest.version != 1 || !validId(manifest.id) || manifest.title.length !in 1..100 ||
+        if (manifest.version !in 1..2 || !validId(manifest.id) || manifest.title.length !in 1..100 ||
             manifest.presets.isEmpty() || manifest.presets.size > 32)
             throw IOException("Unsupported shader pack metadata")
         val seen = HashSet<String>()
@@ -100,24 +109,43 @@ internal object GameShaderPackArchive {
             if (!validId(preset.id) || !seen.add(preset.id) || preset.title.length !in 1..100 ||
                 preset.category !in categories || !hashPattern.matches(preset.sha256) ||
                 preset.license.length !in 2..90 || preset.sourceUrl.length !in 1..400 ||
-                !preset.sourceUrl.startsWith("https://"))
+                !preset.sourceUrl.startsWith("https://") || !validFormat(manifest.version, preset))
                 throw IOException("Invalid shader preset entry")
             val path = "shaders/" + preset.id + ".frag"
             needed.add(path)
             val bytes = entries[path] ?: throw IOException("Missing signed shader source")
             if (digest(bytes) != preset.sha256) throw IOException("Shader source checksum mismatch")
-            val source = bytes.decodeToString()
-            // Reject executable includes/extensions and macros; only pinned, stand-alone ES2 fragments.
-            if (source.isBlank() || !source.contains("void main") ||
-                !source.contains("sampler2D texture") || !source.contains("varying") ||
-                Regex("(?m)^\\s*#\\s*(include|extension|version)").containsMatchIn(source))
-                throw IOException("Unsupported GLSL fragment")
+            if (!validSource(preset, bytes)) throw IOException("Unsupported GLSL program")
             uncompressed += bytes.size
             if (uncompressed > MAX_UNCOMPRESSED_BYTES) throw IOException("Shader content too large")
         }
         if (entries.keys != needed + setOf("manifest.json", "manifest.sig"))
             throw IOException("Unexpected shader archive file")
         return VerifiedGameShaderPack(manifest, raw, sig, needed.associateWith { entries.getValue(it) })
+    }
+
+    /** V1 remains byte-compatible; the new contract permits only a single
+     * reviewed RetroArch program, normalized input and an optional 2x/3x resolve.
+     * No arbitrary chain, includes, textures, or filesystem references. */
+    fun validFormat(version: Int, preset: GameShaderPackPreset): Boolean = when (preset.sourceFormat) {
+        "fragment" -> preset.scale == 1 && !preset.inputLinear && !preset.resolveLinear
+        "retroarch-glsl" -> version == 2 && preset.category == "scaling" &&
+            preset.scale in 1..3 && (preset.scale > 1 || !preset.resolveLinear)
+        else -> false
+    }
+
+    fun validSource(preset: GameShaderPackPreset, bytes: ByteArray): Boolean {
+        if (bytes.size !in 1..MAX_SHADER_BYTES) return false
+        val source = bytes.decodeToString()
+        if (source.isBlank() || !source.contains("void main") ||
+            Regex("(?m)^\\s*#\\s*(include|extension|version)\\b").containsMatchIn(source)) return false
+        return when (preset.sourceFormat) {
+            "fragment" -> source.contains("sampler2D texture") && source.contains("varying")
+            "retroarch-glsl" -> source.contains("VERTEX") && source.contains("FRAGMENT") &&
+                Regex("sampler2D\\s+Texture\\b").containsMatchIn(source) &&
+                source.contains("VertexCoord") && source.contains("TexCoord")
+            else -> false
+        }
     }
 
     fun digest(bytes: ByteArray): String =
@@ -224,9 +252,23 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val sourceFile = File(folder, preset.id + ".frag")
         val bytes = runCatching { sourceFile.readBytes() }.getOrNull() ?: return null
         if (bytes.size > 16 * 1024 || GameShaderPackArchive.digest(bytes) != preset.sha256) return null
-        return ShaderConfig.Custom(listOf(ShaderConfig.Custom.ShaderPass(
-            vertex = VERTEX, fragment = bytes.decodeToString(), linear = false,
-        )))
+        if (!GameShaderPackArchive.validSource(preset, bytes)) return null
+        if (preset.sourceFormat == "fragment") return ShaderConfig.Custom(listOf(
+            ShaderConfig.Custom.ShaderPass(vertex = VERTEX, fragment = bytes.decodeToString(), linear = false),
+        ))
+        fun pass(source: String, scale: Float = 1f, linear: Boolean = false) =
+            ShaderConfig.Custom.ShaderPass(
+                vertex = "#version 100\\n#define VERTEX\\n$source",
+                fragment = "#version 100\\n#define FRAGMENT\\n$source",
+                linear = linear, scale = scale,
+            )
+        // Exactly the same padded/flipped core-image normalization as built-ins.
+        // linear describes OUTPUT sampling, not the current pass's input.
+        return ShaderConfig.Custom(buildList {
+            add(pass(GameUpscaleShaderSources.STOCK, linear = preset.inputLinear))
+            add(pass(bytes.decodeToString(), preset.scale.toFloat(), preset.resolveLinear))
+            if (preset.scale > 1) add(pass(GameUpscaleShaderSources.STOCK))
+        })
     }
 
     private fun validateInstalled(folder: File, expectedId: String = folder.name): GameShaderPackManifest? = runCatching {
@@ -239,13 +281,15 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val sig = signatureFile.readBytes()
         if (!GameCoreChannel.verify(raw, sig, key)) return@runCatching null
         val manifest = json.decodeFromString<GameShaderPackManifest>(raw.decodeToString())
-        if (manifest.version != 1 || manifest.id != expectedId ||
+        if (manifest.version !in 1..2 || manifest.id != expectedId ||
             manifest.presets.isEmpty() || manifest.presets.size > 32) return@runCatching null
-        if (manifest.presets.any {
+        if (manifest.presets.map { it.id }.toSet().size != manifest.presets.size || manifest.presets.any {
             !GameShaderPackArchive.validId(it.id) || it.sha256.length != 64 ||
+                !GameShaderPackArchive.validFormat(manifest.version, it) ||
                 File(folder, it.id + ".frag").let { source ->
                     !source.isFile || source.length() !in 1..16384 ||
-                        GameShaderPackArchive.digest(source.readBytes()) != it.sha256
+                        source.readBytes().let { bytes -> GameShaderPackArchive.digest(bytes) != it.sha256 ||
+                            !GameShaderPackArchive.validSource(it, bytes) }
                 }
         }) return@runCatching null
         manifest

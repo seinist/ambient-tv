@@ -21,8 +21,11 @@ ALLOWED = {"scaling", "crt", "handheld", "signal", "effects"}
 ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,39}$")
 MAX_SOURCE = 16 * 1024
 
-def build(root: Path, output: Path, signing_key: Path) -> None:
+def build(root: Path, output: Path, signing_key: Path, extended: bool = False) -> None:
     catalog = json.loads((root / "catalog.json").read_text("utf-8"))
+    if extended:
+        extra = json.loads((root / "upscalers/catalog.json").read_text("utf-8"))
+        catalog["presets"] += extra["presets"]
     assert ID.fullmatch(catalog["id"]) and catalog["title"]
     assert 0 < len(catalog["presets"]) <= 32
     assert len({p["id"] for p in catalog["presets"]}) == len(catalog["presets"])
@@ -32,11 +35,28 @@ def build(root: Path, output: Path, signing_key: Path) -> None:
         name = p["id"]
         assert ID.fullmatch(name) and p["category"] in ALLOWED
         assert p["license"] and p["sourceUrl"].startswith("https://")
-        path = root / "shaders" / (name + ".frag")
+        kind = p.get("sourceFormat", "fragment")
+        assert kind in ("fragment", "retroarch-glsl")
+        assert extended or kind == "fragment"
+        path = root / ("upscalers" if kind == "retroarch-glsl" else "shaders") / (name + ".frag")
         data = path.read_bytes()
         assert 0 < len(data) <= MAX_SOURCE
         source = data.decode("utf-8")
-        assert "void main" in source and "sampler2D texture" in source and "varying" in source
+        assert "void main" in source
+        if kind == "fragment":
+            assert "sampler2D texture" in source and "varying" in source
+        else:
+            assert p["category"] == "scaling" and p["scale"] in (1, 2, 3)
+            assert p["scale"] > 1 or not p["resolveLinear"]
+            assert "VERTEX" in source and "FRAGMENT" in source
+            assert re.search(r"sampler2D\s+Texture\b", source)
+            with tempfile.TemporaryDirectory() as tmp:
+                stages = []
+                for stage, define in (("vert", "VERTEX"), ("frag", "FRAGMENT")):
+                    file = Path(tmp) / (name + "." + stage)
+                    file.write_text("#version 100\n#define " + define + "\n" + source, encoding="utf-8")
+                    stages.append(str(file))
+                subprocess.run(["glslangValidator", "-l", *stages], check=True)
         assert not re.search(r"(?m)^\s*#\s*(include|extension|version)", source)
         entries["shaders/" + name + ".frag"] = data
         manifest_presets.append({
@@ -44,10 +64,13 @@ def build(root: Path, output: Path, signing_key: Path) -> None:
             "sha256": hashlib.sha256(data).hexdigest(),
             "license": p["license"], "sourceUrl": p["sourceUrl"]
         })
-    manifest = {"version": 1, "id": catalog["id"], "title": catalog["title"],
+        if kind == "retroarch-glsl":
+            manifest_presets[-1].update({k: p[k] for k in ("sourceFormat", "scale", "inputLinear", "resolveLinear")})
+    manifest = {"version": 2 if extended else 1, "id": catalog["id"], "title": catalog["title"],
                 "presets": manifest_presets}
     raw = json.dumps(manifest, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     assert len(raw) <= 32 * 1024
+    assert len(raw) + 512 + sum(map(len, entries.values())) <= 256 * 1024
     with tempfile.TemporaryDirectory() as folder:
         tmp = Path(folder)
         (tmp / "manifest.json").write_bytes(raw)
@@ -70,5 +93,6 @@ if __name__ == "__main__":
     ap.add_argument("--input", required=True, type=Path)
     ap.add_argument("--output", required=True, type=Path)
     ap.add_argument("--key", required=True, type=Path)
+    ap.add_argument("--extended", action="store_true", help="Include validated RetroArch GLES programs (V2)")
     a = ap.parse_args()
-    build(a.input, a.output, a.key)
+    build(a.input, a.output, a.key, a.extended)

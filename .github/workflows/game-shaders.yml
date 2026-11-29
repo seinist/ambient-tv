@@ -61,14 +61,19 @@ jobs:
           trap 'rm -f "$key"' EXIT
           python3 scripts/build_game_shader_pack.py \
             --input shader_packs --output dist/shader-pack.zip --key "$key"
+          python3 scripts/build_game_shader_pack.py \
+            --input shader_packs --output dist/shader-pack-v2.zip --key "$key" --extended
           test "$(stat -c%s dist/shader-pack.zip)" -le 524288
+          test "$(stat -c%s dist/shader-pack-v2.zip)" -le 524288
           # Verify the exact bytes to be published against the public key embedded in builds.
           test -f cores/signing-public.pem || { echo "::error::Trusted public key missing"; exit 1; }
-          unzip -p dist/shader-pack.zip manifest.json > "$RUNNER_TEMP/shader-manifest.json"
-          unzip -p dist/shader-pack.zip manifest.sig > "$RUNNER_TEMP/shader-manifest.sig"
-          openssl dgst -sha256 -verify cores/signing-public.pem \
-            -signature "$RUNNER_TEMP/shader-manifest.sig" "$RUNNER_TEMP/shader-manifest.json"
+          for archive in dist/shader-pack.zip dist/shader-pack-v2.zip; do
+            unzip -p "$archive" manifest.json > "$RUNNER_TEMP/shader-manifest.json"
+            unzip -p "$archive" manifest.sig > "$RUNNER_TEMP/shader-manifest.sig"
+            openssl dgst -sha256 -verify cores/signing-public.pem \
+              -signature "$RUNNER_TEMP/shader-manifest.sig" "$RUNNER_TEMP/shader-manifest.json"
+          done
           # New tags only. Keep Android app builds as the normal latest release.
-          gh release create "$RELEASE_TAG" dist/shader-pack.zip --target "$GITHUB_SHA" --latest=false \
+          gh release create "$RELEASE_TAG" dist/shader-pack.zip dist/shader-pack-v2.zip --target "$GITHUB_SHA" --latest=false \
             --title "$(bash scripts/release_titles.sh "$RELEASE_TAG" "$(date -u +%F)")" \
-            --notes "Signed optional GLSL ES 100 presets. No native code. CC0."
+            --notes "Signed optional GLSL ES 100 presets (V1 + V2 RetroArch upscalers). No native code; source licenses in shaders."

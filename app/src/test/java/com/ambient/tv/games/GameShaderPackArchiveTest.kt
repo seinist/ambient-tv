@@ -34,13 +34,18 @@ class GameShaderPackArchiveTest {
         signedHash: String = GameShaderPackArchive.digest(fragment),
         signed: Boolean = true,
         add: Pair<String, ByteArray>? = null,
+        version: Int = 1,
+        sourceFormat: String = "fragment",
+        scale: Int = 1,
     ): ByteArray {
         val metadata = GameShaderPackManifest(
+            version = version,
             id = "sample",
             title = "Sample",
             presets = listOf(GameShaderPackPreset(
                 id = "pixel", title = "Pixel", category = "scaling",
                 sha256 = signedHash, license = "MIT", sourceUrl = "https://example.org/source",
+                sourceFormat = sourceFormat, scale = scale,
             )),
         )
         val manifest = Json.encodeToString(metadata).toByteArray()
@@ -90,6 +95,28 @@ class GameShaderPackArchiveTest {
             verify(signedZip(fragmentBytes = ByteArray(16 * 1024 + 1) { 88 }))
         }
         assertTrue(GameShaderPackArchive.MAX_ARCHIVE_BYTES < 1024 * 1024)
+    }
+
+    @Test fun acceptsSignedV2RetroarchProgramsButRejectsUnsupportedFormats() {
+        val program = """
+            #if defined(VERTEX)
+            attribute vec4 VertexCoord;
+            attribute vec4 TexCoord;
+            void main() { gl_Position = VertexCoord; }
+            #elif defined(FRAGMENT)
+            precision highp float;
+            uniform sampler2D Texture;
+            void main() { gl_FragColor = texture2D(Texture, vec2(0.0)); }
+            #endif
+        """.trimIndent().toByteArray()
+        fun archive(version: Int, format: String, scale: Int) = signedZip(
+            fragmentBytes = program, signedHash = GameShaderPackArchive.digest(program),
+            version = version, sourceFormat = format, scale = scale,
+        )
+        assertEquals(2, verify(archive(2, "retroarch-glsl", 2)).manifest.version)
+        assertThrows(IOException::class.java) { verify(archive(1, "retroarch-glsl", 2)) }
+        assertThrows(IOException::class.java) { verify(archive(2, "retroarch-glsl", 10)) }
+        assertThrows(IOException::class.java) { verify(archive(2, "slang", 1)) }
     }
 
     @Test fun missingTrustedKeyFailsClosed() {
