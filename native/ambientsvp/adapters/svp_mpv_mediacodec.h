@@ -304,6 +304,43 @@ static bool svp_mc_hdr10plus_valid(const AVFrameSideData *side,int width,int hei
  * Return 0 if this decoder device is unrelated, 1 on replacement, -1
  * to let normal MPV hwdec fallback restart from queued packets. Once
  * released to the new Surface, the AVMediaCodecBuffer is never reused. */
+/* The decoder bridge already parsed and matched the RPU. Verify its
+ * declared base-layer signal again at the actual hardware output. */
+static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,const AVFrameSideData *side)
+{
+    const AVPacketSideData *config=av_packet_side_data_get(avctx->coded_side_data,
+        avctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
+    if(!config || config->size<sizeof(AVDOVIDecoderConfigurationRecord) ||
+        !side || !side->data || side->size<sizeof(AVDOVIMetadata))return false;
+    const AVDOVIDecoderConfigurationRecord *cfg=(const void *)config->data;
+    const AVDOVIMetadata *m=(const void *)side->data;
+    if(m->header_offset>side->size || side->size-m->header_offset<sizeof(AVDOVIRpuDataHeader))return false;
+    const AVDOVIRpuDataHeader *h=av_dovi_get_header(m);
+    if(!h->disable_residual_flag || h->bl_bit_depth!=10 ||
+        !!h->bl_video_full_range_flag!=(src->color_range==AVCOL_RANGE_JPEG))return false;
+    bool pq2020=src->color_trc==AVCOL_TRC_SMPTE2084 &&
+        src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL &&
+        src->color_range==AVCOL_RANGE_MPEG;
+    switch(cfg->dv_profile){
+    case 5:
+        // P5 uses Dolby IPT codewords, not BT.2020 NCL. Only accept full
+        // range from the ordinary HEVC decoder; the RPU supplies the
+        // actual color transform, and the raw importer performs no matrix.
+        return !cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==0 &&
+            h->bl_video_full_range_flag && src->color_range==AVCOL_RANGE_JPEG;
+    case 7: return cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==6 && pq2020;
+    case 8:
+        if(cfg->el_present_flag || src->color_range!=AVCOL_RANGE_MPEG)return false;
+        switch(cfg->dv_bl_signal_compatibility_id){
+        case 1:return pq2020;
+        case 2:return (src->color_trc==AVCOL_TRC_BT709 || src->color_trc==AVCOL_TRC_SMPTE170M) &&
+            src->color_primaries==AVCOL_PRI_BT709 && src->colorspace==AVCOL_SPC_BT709;
+        case 4:return src->color_trc==AVCOL_TRC_ARIB_STD_B67 &&
+            src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL;
+        }
+    }
+    return false;
+}
 int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame *src,AVRational tb);
 int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame *src,AVRational tb)
 {
@@ -328,9 +365,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     const AVFrameSideData *dovi=av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA);
     if (s->require_dovi) {
         int64_t raw=0;
-        if (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || hdrplus || !dovi ||
-            !avctx->priv_data || av_opt_get_int(avctx->priv_data,"ambient_raw_dovi",0,&raw)<0 || raw!=1 ||
-            src->color_range!=AVCOL_RANGE_MPEG) return -1;
+        if (!high || hdrplus || !svp_mc_dovi_signal(avctx,src,dovi) ||
+            !avctx->priv_data || av_opt_get_int(avctx->priv_data,"ambient_raw_dovi",0,&raw)<0 || raw!=1) return -1;
     }
     if (s->require_hdr10plus) {
         int64_t raw=0;
@@ -341,14 +377,17 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
         desc->log2_chroma_w!=1 || desc->log2_chroma_h!=1 ||
-        (high?(!s->submit_format || !hdr || src->color_primaries!=AVCOL_PRI_BT2020 ||
-               src->colorspace!=AVCOL_SPC_BT2020_NCL):(!sdr || !standard_sdr)) ||
+        (!s->require_dovi && (high?(!s->submit_format || !hdr || src->color_primaries!=AVCOL_PRI_BT2020 ||
+               src->colorspace!=AVCOL_SPC_BT2020_NCL):(!sdr || !standard_sdr))) ||
         (src->color_range!=AVCOL_RANGE_MPEG && src->color_range!=AVCOL_RANGE_JPEG) ||
         src->pts==AV_NOPTS_VALUE ||
         src->pts<0 || !src->data[3] || src->width<32 || src->height<32 ||
         (src->width|src->height)&1 || src->width>3840 || src->height>2160 ||
         (!s->allow_uhd && (uint64_t)src->width*src->height>1920u*1080u) ||
-        (src->flags&AV_FRAME_FLAG_INTERLACED) ||
+        // Only a complete, woven 4:2:0 frame with retained field flags is
+        // eligible. Never interpolate single fields or dynamic HDR here.
+        ((src->flags&AV_FRAME_FLAG_INTERLACED) && (!s->raw_planes || s->require_dovi ||
+            s->require_hdr10plus || src->repeat_pict || (src->height&3))) ||
         (dovi && !s->require_dovi) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
         (hdrplus && !s->require_hdr10plus)) return -1;
