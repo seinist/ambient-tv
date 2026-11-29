@@ -26,7 +26,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      if (!waitForDeviceIdle()) return false;
 +    releaseRetainedBridge();
      frameSlot.inFlight = false; // device idle or loss proves retirement
-@@ -1810,3 +1811,73 @@
+@@ -1810,3 +1811,75 @@
 +bool VulkanBackend::materializeRetainedBridge() {
 +    if (!retainedBridge.lease.token) return true;
 +    if (hasFatalError() || shutdownReady || retainedBridge.slotIndex > 1) return false;
@@ -37,11 +37,10 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    const auto image = retainedBridge.lease.image;
 +    const VkFormat format = bridge.fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
 +    if (!bridge.image || bridge.image != retainedBridge.bridgeImage ||
-+        !slot.command || !slot.fence || !image || source.viewFormat != format ||
++        !slot.command || !slot.fence || !image ||
 +        !slot.colorCopy.initialize(instance, gpu, device, vk.getInstanceProcAddr) ||
 +        !slot.colorCopy.bindAllocationBudget(normalizationBudget) ||
-+        !slot.colorCopy.prepare(source, format, bridge.width, bridge.height, true, true) ||
-+        !slot.colorCopy.preparedImage(bridge.image).sharedBridge)
++        !slot.colorCopy.prepare(source, format, bridge.width, bridge.height, true, true))
 +        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retained bridge source unavailable");
 +    // The last accepted lazy submission consumed any queued EGL read wait
 +    // and completed synchronously. All GLES sampling gates call this before
@@ -69,14 +68,16 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    barriers[1].subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 +    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 +                          0, 0, nullptr, 0, nullptr, 2, barriers);
-+    slot.colorCopy.record(commands, image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source, bridge.image);
++    const auto materialized = slot.colorCopy.record(commands, image,
++        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, source, bridge.image);
 +    barriers[0].srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
 +    barriers[0].dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 +    barriers[0].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
 +    barriers[0].newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 +    barriers[1].srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT;
 +    barriers[1].dstAccessMask = 0;
-+    barriers[1].oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
++    barriers[1].oldLayout = materialized.sharedBridge ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL
++                                                      : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 +    barriers[1].newLayout = VK_IMAGE_LAYOUT_GENERAL;
 +    barriers[1].srcQueueFamilyIndex = queueFamily;
 +    barriers[1].dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
@@ -93,7 +94,8 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    if (!waitForSlotFrame(slot)) return false;
 +    releaseRetainedBridge();
 +    const auto previous = frameStatus.load(std::memory_order_relaxed);
-+    frameStatus.store((previous & ~128u) | 32u, std::memory_order_release);
++    frameStatus.store((previous & ~(128u | 32u)) |
++        (materialized.sharedBridge ? 32u : 0u), std::memory_order_release);
 +    return true;
 +}
 +
@@ -103,11 +105,11 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      GameTraceScope trace("AmbientGame Vulkan frame");
 @@ -1990,4 +2056,11 @@
 -    if (sourceRangeValid) {
-+    // Only a verified, immutable source with a bit-compatible bridge. Raw
++    // Only a verified, immutable source with a prepared bridge. Raw
 +    // WSI may also scale the verified source directly; Slang needs its ABI.
 +    const bool lazyBridge = allowLazyBridge && useDirect &&
 +        nativeWasConfirmed && nativePresentation.isFullscreenActive() && copied &&
-+        normalized.sharedBridge && exactCoreSource &&
++        exactCoreSource &&
 +        (!nativeSlang.requested() || (borrowCoreSource && nativeSlang.supportsBorrowedSource())) &&
 +        sourceLease.matches(pendingImage.image, pendingImage.view);
 +    if (sourceRangeValid) {
@@ -169,7 +171,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        if (retainedBridge.lease.token && nativePresentation.hasConfirmedGeneration() &&
 +            nativePresentation.isFullscreenActive()) nativePresentation.didPresentFrame();
          return true;
-@@ -2360,4 +2438,8 @@
+@@ -2360,4 +2438,7 @@
      if (!checkFrameResult(result, "submit duplicate frame")) return false;
      slot.inFlight = true;
      coreFrameSubmitted = true;

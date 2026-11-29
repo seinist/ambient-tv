@@ -588,6 +588,8 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 source = header + (callback + "\n") * count
+                if core == "parallel_n64":
+                    source += "static void hold(granite_image_t **slot, granite_image_t *image)\n"
                 if core == "mednafen_psx_hw":
                     source += ("if (c->reference_count.count != 1)\n         continue;\n"
                         "static void image_add_reference(struct Image *self) { counter_add_ref(&self->reference_count); }\n"
@@ -598,6 +600,9 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 self.assertEqual(patched.count("AmbientVulkanFrameSource proof"), count)
                 self.assertEqual(patched.count("environ_cb(0x24154u, &proof)"), count)
                 self.assertIn(usage, patched)
+                if core == "parallel_n64":
+                    self.assertEqual(patched.count("environ_cb(0x24155u, &lease)"), count)
+                    self.assertIn("image, ambient_vi_retain, ambient_vi_release", patched)
                 if core == "mednafen_psx_hw":
                     self.assertIn("environ_cb(0x24155u, &lease)", patched)
                     self.assertIn("ambient_scanout_retain, ambient_scanout_release", patched)

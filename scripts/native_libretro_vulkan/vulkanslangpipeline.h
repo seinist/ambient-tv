@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <chrono>
 #include <string>
+#include <string_view>
 
 namespace libretrodroid {
 

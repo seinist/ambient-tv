@@ -129,13 +129,30 @@ def prepare_flycast(root):
 # The C cores expose their live allocation metadata, so no extra image allocation
 # or guessed usage flags are needed. Keep this v1 proof restricted to SDR.
 C_DESCRIPTOR = DESCRIPTOR.replace("namespace {\n", "").removesuffix("}\n")
+C_LEASE_DESCRIPTOR = """
+struct AmbientVulkanFrameLease {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    void *token;
+    void (*retain)(void *);
+    void (*release)(void *);
+};
+"""
 
 def prepare_parallel_n64(root):
     path = root / "mupen64plus-video-paraLLEl/parallel.c"
     source = path.read_text()
     source = replace(source, "extern retro_environment_t environ_cb;\n",
-                     "extern retro_environment_t environ_cb;\n" + C_DESCRIPTOR,
+                     "extern retro_environment_t environ_cb;\n" + C_DESCRIPTOR + C_LEASE_DESCRIPTOR,
                      "ParaLLEl N64 descriptor")
+    # Callbacks must be defined after the core's image type is available.
+    # The existing VI image pool excludes any externally referenced image.
+    anchor_hold = "static void hold(granite_image_t **slot, granite_image_t *image)"
+    source = replace(source, anchor_hold, """
+static void ambient_vi_retain(void *p) { granite_image_ref((granite_image_t *)p); }
+static void ambient_vi_release(void *p) { granite_image_unref((granite_image_t *)p); }
+""" + anchor_hold, "ParaLLEl VI image ownership")
     anchor = "vulkan->set_image(vulkan->handle, &retro_images[index], 0, NULL, VK_QUEUE_FAMILY_IGNORED);"
     if source.count(anchor) != 2:
         raise ValueError("ParaLLEl N64: pinned frame callbacks changed")
@@ -152,7 +169,13 @@ def prepare_parallel_n64(root):
             image->info.width, image->info.height, image->info.usage,
             image->info.levels, image->info.layers, image->info.samples
         };
-        (void)environ_cb(0x24154u, &proof);
+        if (environ_cb(0x24154u, &proof)) {
+            struct AmbientVulkanFrameLease lease = {
+                1u, (uint32_t)sizeof(struct AmbientVulkanFrameLease),
+                proof.image, proof.view, image, ambient_vi_retain, ambient_vi_release
+            };
+            (void)environ_cb(0x24155u, &lease);
+        }
     }""")
     path.write_text(source)
 
