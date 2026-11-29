@@ -90,6 +90,8 @@ data class MpvAccelerationPlan(
      */
     val zeroCopy: Boolean = false,
     val svpResident: Boolean = false,
+    val residentInterop: Boolean = false,
+    val forceCopyBack: Boolean = false,
 ) {
     val vulkan get() = output == "vulkan"
     val gpu get() = output == "gpu" || vulkan
@@ -97,8 +99,9 @@ data class MpvAccelerationPlan(
     val context get() = if (vulkan) "androidvk" else "android"
     val hwdec get() = when {
         decoder == "software" -> "no"
+        gpu && forceCopyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" -> "vulkan,mediacodec-copy"
-        vulkan && svpResident -> MPV_ZERO_COPY_HWDEC
+        vulkan && (svpResident || residentInterop) -> MPV_ZERO_COPY_HWDEC
         // Unpatched gpu-next/Vulkan needs CPU-accessible MediaCodec frames.
         vulkan -> "mediacodec-copy"
         // OpenGL: zero-copy through AImageReader first, mpv falls back to copy-back itself.
@@ -113,7 +116,8 @@ data class MpvAccelerationPlan(
      */
     fun hwdecForProcessing(copyBack: Boolean, deinterlace: Boolean, cpuFrames: Boolean = copyBack): String = when {
         decoder == "software" -> "no"
-        svpResident && (cpuFrames || deinterlace) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
+        forceCopyBack -> hwdec
+        (svpResident || residentInterop) && (cpuFrames || deinterlace) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
@@ -126,9 +130,24 @@ data class MpvAccelerationPlan(
 internal fun MpvAccelerationPlan.withSvpResident(
     options: MpvImageOptions, supported: Boolean, hdr: Boolean, hdrResidentAllowed: Boolean = false,
 ): MpvAccelerationPlan = copy(svpResident = supported && vulkan && decoder != "software" &&
-    (!hdr || hdrResidentAllowed) && options.svpMode != "off" && svpResidentRequested(options.svp) &&
+    options.frameTransport != "copy" && (!hdr || hdrResidentAllowed) && options.svpMode != "off" && svpResidentRequested(options.svp) &&
     options.denoise == "off" && options.deblock == "off" &&
     mpvImageShaderKeys(options, sdr = !hdr).none { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true })
+
+/** The existing MediaCodec Vulkan bridge imports RGB, not independent YUV planes.
+ * Keep the experimental general route explicit, SDR-only and limited by native stream validation.
+ * Auto retains the established decoder policy and the independent SVP preference. */
+internal fun MpvAccelerationPlan.withFrameTransport(
+    options: MpvImageOptions, supported: Boolean, hdr: Boolean,
+): MpvAccelerationPlan {
+    val o = options.normalized()
+    if (o.frameTransport == "copy") return copy(
+        zeroCopy = false, svpResident = false, residentInterop = false, forceCopyBack = gpu)
+    return copy(residentInterop = o.frameTransport == "resident" && supported &&
+        vulkan && decoder == "mediacodec" && !hdr && o.svpMode == "off" &&
+        o.chromaScaler in setOf("bilinear", "lanczos") &&
+        !mpvStartupRequiresCopyBack(o))
+}
 
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
