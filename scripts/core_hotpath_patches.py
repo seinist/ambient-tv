@@ -326,7 +326,9 @@ def patched_sources(core, abi, profile):
     if core in PATCHES:
         files = {path for path, old, _ in PATCHES[core]
                  if full or (core == "noods" and noods_compatibility_patch(path, old))}
-        files.update(VULKAN_FRAME_SOURCES.get(core, ()))
+        # Mupen builds ParaLLEl-RDP only on ARM; x86 builds do not link rdp.cpp.
+        if core != "mupen64plus_next_gles3" or abi in {"arm64-v8a", "armeabi-v7a"}:
+            files.update(VULKAN_FRAME_SOURCES.get(core, ()))
         if core == "ppsspp":
             files.update(("libretro/LibretroVulkanPresentation.cpp", "libretro/LibretroVulkanPresentation.h"))
         if core == "picodrive" and not (abi == "armeabi-v7a" or
