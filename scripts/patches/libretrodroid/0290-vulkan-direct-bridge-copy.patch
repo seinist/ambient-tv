@@ -8,7 +8,7 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.h b/src/main/cpp/vulkan/vulkanc
 +    // Native Vulkan/Slang consumers require an exactly sized source.
 +    bool prepare(const Source& source, VkFormat bridgeFormat, uint32_t bridgeWidth, uint32_t bridgeHeight,
 +                 bool allowPaddedBridge = false, bool preferDirectBridge = true);
-     // Immutable optimal-tiling feature bits for a supported encoded format,
+     // Bind after initialize(); a live cache cannot change its accounting owner.
 diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulkancolorcopy.cpp
 --- a/src/main/cpp/vulkan/vulkancolorcopy.cpp
 +++ b/src/main/cpp/vulkan/vulkancolorcopy.cpp
