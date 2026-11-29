@@ -368,9 +368,16 @@ def prepare_mupen64plus(root):
             info.format == VK_FORMAT_R8G8B8A8_UNORM && view.format == info.format &&
             view.base_level == 0 && view.base_layer == 0 &&
             info.levels == 1 && info.layers == 1 && info.samples == VK_SAMPLE_COUNT_1_BIT &&
+            view.levels == 1 && view.layers == 1 &&
             view.view_type == VK_IMAGE_VIEW_TYPE_2D &&
             (info.usage & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT)) ==
                 (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_SAMPLED_BIT) &&
+            // Granite creates the default view from the image's swizzle,
+            // but its Image constructor does not copy it to the wrapper.
+            identity(info.swizzle.r, VK_COMPONENT_SWIZZLE_R) &&
+            identity(info.swizzle.g, VK_COMPONENT_SWIZZLE_G) &&
+            identity(info.swizzle.b, VK_COMPONENT_SWIZZLE_B) &&
+            identity(info.swizzle.a, VK_COMPONENT_SWIZZLE_A) &&
             identity(view.swizzle.r, VK_COMPONENT_SWIZZLE_R) &&
             identity(view.swizzle.g, VK_COMPONENT_SWIZZLE_G) &&
             identity(view.swizzle.b, VK_COMPONENT_SWIZZLE_B) &&
