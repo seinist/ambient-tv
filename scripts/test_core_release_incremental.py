@@ -21,6 +21,27 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         }} for j in self.matrix["include"]}
         self.keys = set(self.records)
 
+    def test_build_recovery_fingerprints_are_core_specific(self):
+        source = Path(__file__).resolve().parents[1]
+        from core_release_incremental import SHARED
+        jobs = self.matrix["include"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            (root / "scripts").mkdir()
+            workflow = root / ".github/workflows/cores.yml"
+            original = (source / ".github/workflows/cores.yml").read_text()
+            workflow.write_text(original)
+            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
+                (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
+            before = {key(j): fingerprint(j, self.ndk, root) for j in jobs}
+            for old, new, core in ((".SECONDARY:", ".PRECIOUS:", "sameboy"),
+                                   ("30 * attempt", "60 * attempt", "cemu")):
+                self.assertIn(old, original)
+                workflow.write_text(original.replace(old, new))
+                changed = {j["core"] for j in jobs if fingerprint(j, self.ndk, root) != before[key(j)]}
+                self.assertEqual(changed, {core})
+
     def test_fingerprint_is_stable_when_planner_attaches_it(self):
         job = self.matrix["include"][0]
         fp = fingerprint(job, self.ndk)
