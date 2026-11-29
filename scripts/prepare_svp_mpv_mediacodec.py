@@ -148,8 +148,34 @@ insert("video/decode/vd_lavc.c", "    int hwdec_fail_count;",
        "    int hwdec_fail_count;\n    bool ambient_av1_rpu_reported;", "bool ambient_av1_rpu_reported;")
 insert("demux/stheader.h", "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)",
        "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)\n"
-       "    bool ambient_dovi_el; // independent Dolby enhancement decoder",
+       "    bool ambient_dovi_el; // independent Dolby enhancement decoder\\n"
+       "    bool ambient_dovi_separate; // validated independent P7 tracks",
        "bool ambient_dovi_el;")
+# A raw split session is enabled only for a demuxer-declared Dolby stream
+# group whose two actual configuration records identify compatible P7 roles.
+insert("demux/demux_lavf.c",
+       "    el_sh->dependent_track = true;\\n}\\n#endif\\n\\nstatic void handle_stream_groups",
+       """    el_sh->dependent_track = true;
+    const AVPacketSideData *bs=av_packet_side_data_get(bl_st->codecpar->coded_side_data,
+        bl_st->codecpar->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
+    const AVPacketSideData *es=av_packet_side_data_get(el_st->codecpar->coded_side_data,
+        el_st->codecpar->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
+    if(bs && es && bs->size>=sizeof(AVDOVIDecoderConfigurationRecord) &&
+        es->size>=sizeof(AVDOVIDecoderConfigurationRecord) &&
+        bl_st->codecpar->codec_id==AV_CODEC_ID_HEVC && el_st->codecpar->codec_id==AV_CODEC_ID_HEVC){
+        const AVDOVIDecoderConfigurationRecord *bc=(const void *)bs->data,*ec=(const void *)es->data;
+        if(bc->dv_profile==7 && ec->dv_profile==7 && bc->bl_present_flag && ec->el_present_flag &&
+            bc->dv_bl_signal_compatibility_id==6 && ec->dv_bl_signal_compatibility_id==6 &&
+            bc->dv_md_compression<=1 && bc->dv_md_compression==ec->dv_md_compression &&
+            (bc->rpu_present_flag || ec->rpu_present_flag)){
+            bl_sh->codec->ambient_dovi_separate=true;
+            el_sh->codec->ambient_dovi_separate=true;
+        }
+    }
+}
+#endif
+
+static void handle_stream_groups""", "bl_sh->codec->ambient_dovi_separate=true;")
 insert("filters/f_enhancement_pair.c",
        "    p->el_dec = mp_decoder_wrapper_create(f, el_sh);",
        "    el_sh->codec->ambient_dovi_el = true;\n"
@@ -158,14 +184,14 @@ insert("filters/f_enhancement_pair.c",
 insert("video/decode/vd_lavc.c",
        "static AVBufferRef *hwdec_create_dev(struct mp_filter *vd,",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
-       "AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *,bool);\n"
+       "AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *,bool,bool);\n"
        "#endif\nstatic AVBufferRef *hwdec_create_dev(struct mp_filter *vd,",
        "AVBufferRef *mp_svp_mediacodec_decoder_device(")
 insert("video/decode/vd_lavc.c",
        "        if (hw_ctx && hw_ctx->av_device_ref)\n            return av_buffer_ref(hw_ctx->av_device_ref);",
        "        if (hw_ctx && hw_ctx->av_device_ref) {\n"
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
-       "            return mp_svp_mediacodec_decoder_device(hw_ctx->av_device_ref,ctx->codec->ambient_dovi_el);\n"
+       "            return mp_svp_mediacodec_decoder_device(hw_ctx->av_device_ref,ctx->codec->ambient_dovi_el,ctx->codec->ambient_dovi_separate);\n"
        "#else\n            return av_buffer_ref(hw_ctx->av_device_ref);\n#endif\n        }",
        "mp_svp_mediacodec_decoder_device(hw_ctx->av_device_ref")
 insert("video/decode/vd_lavc.c",
@@ -205,10 +231,11 @@ insert("video/decode/vd_lavc.c",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    mpi->ambient_mc_el=ambient_import==2;\n"
        "    mpi->ambient_mc_fel=ambient_import==3;\n"
+       "    mpi->ambient_mc_split=ambient_import>0 && ctx->codec->ambient_dovi_separate;\n"
        "    if (ambient_import>0 && avctx->codec_id==AV_CODEC_ID_AV1 && mpi->dovi && !ctx->ambient_av1_rpu_reported) {\n"
        "        ctx->ambient_av1_rpu_reported=true; MP_INFO(vd, \"Ambient P10 raw AV1 RPU mapped\\n\");\n"
        "    }\n"
-       "    if (mpi->ambient_mc_fel && (!mpi->dovi || mpi->params.repr.sys!=PL_COLOR_SYSTEM_DOLBYVISION)) {\n"
+       "    if (mpi->ambient_mc_fel && !mpi->ambient_mc_split && (!mpi->dovi || mpi->params.repr.sys!=PL_COLOR_SYSTEM_DOLBYVISION)) {\n"
        "        talloc_free(mpi); av_frame_unref(ctx->pic); ctx->hwdec_failed=true; return AVERROR_EXTERNAL;\n"
        "    }\n#endif\n"
        "    if (mpi->imgfmt == IMGFMT_CUDA && !mpi->planes[0]) {",
