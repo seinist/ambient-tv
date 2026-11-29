@@ -47,6 +47,23 @@ class MpvFrameTransportPolicyTest {
         assertTrue(mpvZeroCopyInteropFailed(plan, "mediacodec-copy"))
     }
 
+    @Test fun nativePlaneInteropSupportsYuvShadersWithoutHostCopy() {
+        for (scaler in listOf("nnedi3_nns32", "fsr", "nis", "artcnn16")) {
+            val o = resident.copy(scaler = scaler)
+            val plan = mc.withFrameTransport(o, true, false, planesSupported = true)
+            assertTrue(scaler, plan.residentInterop)
+            assertTrue(scaler, plan.residentPlanes)
+            assertEquals(MPV_ZERO_COPY_HWDEC, plan.hwdecForProcessing(true, false, cpuFrames = false))
+            assertEquals("mediacodec-copy", plan.hwdecForProcessing(true, false, cpuFrames = true))
+            assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf(scaler), false, false))
+            assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf(scaler), true, false))
+            assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf(scaler), false, true))
+        }
+        assertFalse(mc.withFrameTransport(resident, true, false, planesSupported = true).residentPlanes)
+        assertFalse(mc.withFrameTransport(resident.copy(svpMode = "balanced"), true, false, planesSupported = true).residentPlanes)
+        assertFalse(mc.withFrameTransport(resident.copy(frameTransport = "copy"), true, false, planesSupported = true).residentPlanes)
+    }
+
     @Test fun generalPreferenceOverridesSvpWithoutMutatingSavedOptions() {
         val saved = resident.copy(svpMode = "balanced")
         val effective = effectiveMpvImageOptions(saved, false, true)
