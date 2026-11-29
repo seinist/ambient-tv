@@ -7,6 +7,8 @@ edits = {
         ("    } nlq[3];", "        float residual_limit; // normalized VDR input maximum\n    } nlq[3];"),
     ],
     "src/include/libplacebo/utils/libav_internal.h": [
+        ("const float scale = 1.0f / (1 << header->coef_log2_denom);",
+         "const float scale = 1.0f / (1ULL << header->coef_log2_denom);"),
         ("    if (out->nlq_active) {\n", "    out->ambient_nlq_clamp = out->nlq_active;\n    if (out->nlq_active) {\n"),
         ("            dst->deadzone_threshold = coef_scale_d * (T - 0.5 * S);",
          "            dst->deadzone_threshold = coef_scale_d * (T - 0.5 * S);\n"
