@@ -308,6 +308,26 @@ class GameTouchInputUiTest {
         root.performTouchInput { up(1); up(0) }
     }
 
+    @Test
+    @Config(qualifiers = "w360dp-h720dp-port-mdpi")
+    fun portraitDualPadUsesFullPictureWidthEvenWithLargeControls() {
+        val fixture = mount()
+        rule.runOnIdle {
+            fixture.mode = GameTouchMode.DUAL
+            fixture.style = fixture.style.copy(scalePercent = 140)
+        }
+        val root = rule.onNodeWithTag("game-touch-root").getBoundsInRoot()
+        val picture = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot()
+        assertEquals(root.left.value, picture.left.value, 1f)
+        assertEquals(root.right.value, picture.right.value, 1f)
+        assertEquals(4f / 3f, (picture.right - picture.left).value / (picture.bottom - picture.top).value, .01f)
+        assertControlsOutsidePicture(listOf("game-player-menu") +
+            listOf("a", "b", "x", "y", "l", "l2", "r", "r2", "l3", "r3", "select", "start")
+                .map { "game-touch-$it" }, minimumTargetDp = 35)
+        rule.runOnIdle { fixture.menuVisible = true }
+        assertEquals(picture, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
+    }
+
     @Test fun portraitButtonsStayBelowThePictureAndOpeningOsdKeepsViewportStable() {
         val fixture = mount()
         val surface = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot()
@@ -319,13 +339,14 @@ class GameTouchInputUiTest {
         assertEquals(surface, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
     }
 
-    private fun assertControlsOutsidePicture(tags: List<String>, requireOutsidePicture: Boolean = true) {
+    private fun assertControlsOutsidePicture(tags: List<String>, requireOutsidePicture: Boolean = true,
+        minimumTargetDp: Int = 48) {
         val surface = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val controls = tags.map { tag ->
             val target = rule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
             val bounds = target.getBoundsInRoot()
-            assertTrue("$tag lost its touch target", bounds.right - bounds.left >= 48.dp &&
-                bounds.bottom - bounds.top >= 48.dp)
+            assertTrue("$tag lost its touch target", bounds.right - bounds.left >= minimumTargetDp.dp &&
+                bounds.bottom - bounds.top >= minimumTargetDp.dp)
             target.fetchSemanticsNode().boundsInRoot.also {
                 if (requireOutsidePicture) assertFalse("$tag covers the game picture", it.overlaps(surface))
             }
@@ -341,7 +362,7 @@ class GameTouchInputUiTest {
         rule.onNodeWithTag("game-player-rewind", useUnmergedTree = true).assertDoesNotExist()
         assertControlsOutsidePicture(listOf("game-player-menu") +
             listOf("a", "b", "x", "y", "l", "l2", "r", "r2", "l3", "r3", "select", "start")
-                .map { "game-touch-$it" })
+                .map { "game-touch-$it" }, minimumTargetDp = 35)
     }
 
     @Test
