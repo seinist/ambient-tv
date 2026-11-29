@@ -52,8 +52,13 @@
     <string name="svp_reason_starting">startet …</string>
     <string name="svp_reason_overload">zu langsam, für diese Wiedergabe aus</string>
     <string name="svp_mode_adaptive">Adaptiv</string>
-    <string name="svp_adaptive_hint">Beginnt mit leichter Analyse und reduziert bei Überlast die Bewegungsanalysequalität. Bildrate und Zeitstempel bleiben gleich.</string>
+    <string name="svp_adaptive_hint">Beginnt mit leichter Analyse, senkt bei Überlast die Qualität der Bewegungsanalyse und hebt sie bei dauerhafter Reserve wieder an. Bildrate und Zeitstempel bleiben gleich.</string>
     <string name="svp_hdr_two_pass">HDR10+ Zweipass (experimentell)</string>
     <string name="svp_hdr_two_pass_on">Analysieren und erneut abspielen</string>
-    <string name="svp_hdr_two_pass_hint">Lokale oder vollständige HEVC-HDR10+-Netzwerkdateien bis zur gewählten Auflösung. Versucht eine beschleunigte Analyse ohne sichtbare Wiedergabe. Falls nicht unterstützt, misst der erste Wiedergabedurchlauf alle Bilder und startet danach erneut. Springen bricht die Analyse ab.</string>
+    <string name="svp_hdr_two_pass_hint">Für lokale oder vollständige HEVC-HDR10+-Netzwerkdateien bis zur gewählten Auflösung, auch 4K. Vor dem Start wird die Datei einmal analysiert; falls nötig wird dafür eine temporäre Kopie gespeichert, die höchstens die Hälfte des freien Speichers belegt. Play überspringt die Analyse, Springen bricht sie ab.</string>
+    <string name="player_preparation_title">HDR10+-Analyse</string>
+    <string name="player_preparation_copy">Datei wird vorbereitet</string>
+    <string name="player_preparation_scan">Szenen werden erkannt</string>
+    <string name="player_preparation_capture">Bilder werden gemessen</string>
+    <string name="player_preparation_skip_hint">Play startet die Wiedergabe ohne Analyse</string>
 </resources>

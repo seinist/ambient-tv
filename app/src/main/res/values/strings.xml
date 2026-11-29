@@ -2496,7 +2496,7 @@
     <string name="svp_transport">Frame transport</string>
     <string name="svp_transport_standard">Standard (copy-back)</string>
     <string name="svp_transport_resident">Hardware-resident (zero-copy, experimental)</string>
-    <string name="svp_transport_hint">Up to 1080p on supported Vulkan hardware. Supports SDR and compatible 10-bit HDR10/HLG videos. MPV also supports compatible HDR10+ and Dolby Vision videos with Vulkan decoding. Original frames are retained if metadata changes or is unsuitable. Alternative processing is used when necessary. MPV decoder changes apply when playback is reopened.</string>
+    <string name="svp_transport_hint">For supported Vulkan hardware, up to 1080p (4K with HDR10+ two-pass). Supports SDR and suitable 10-bit HDR10/HLG videos; with MPV also HDR10+ and Dolby Vision. Unsuitable videos keep their original frames.</string>
     <string name="game_library_change_system">Change system assignment</string>
     <string name="game_library_change_system_hint">Keep ROMs and personal library choices; identify games for the new system.</string>
     <string name="vlc_experiment_title">Enable experimental VLC features</string>

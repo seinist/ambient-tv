@@ -312,6 +312,10 @@ internal fun MpvPlayerContent(
             visible = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
             modifier = Modifier.align(Alignment.Center),
         )
+        PlayerPreparationNotice(
+            preparation = controller.preparation(),
+            modifier = Modifier.align(Alignment.Center),
+        )
         PlayerTouchLayer(
             onToggleControls = {
                 if (panel != UnifiedPlayerPanel.NONE) panelNavigation.close()

@@ -68,6 +68,11 @@ internal object HdrScenePlanner {
     private const val MAX_SNAPSHOT = 64L * 1024 * 1024 * 1024
     private const val FREE_RESERVE = 512L * 1024 * 1024
 
+    /** A frozen copy may use at most half of the space still free above the reserve:
+     * the analysis must never fill a TV box's internal storage for an optional feature. */
+    internal fun snapshotFits(length: Long, usableSpace: Long): Boolean =
+        length in 1..MAX_SNAPSHOT && length <= (usableSpace - FREE_RESERVE).coerceAtLeast(0L) / 2
+
     fun supportedSource(url: String): Boolean = localFile(url) != null ||
         Uri.parse(url).scheme?.lowercase() in setOf("http","https","content")
 
@@ -75,11 +80,12 @@ internal object HdrScenePlanner {
     // bridge; use the same authenticated resource rather than creating a
     // second SMB/NFS client. Freeze bytes for both passes to prevent a
     // changed network resource being replayed against stale scene metadata.
-    private suspend fun snapshot(context: Context, url: String, headers: Map<String,String>, run: File, digest: MessageDigest): File? {
+    private suspend fun snapshot(context: Context, url: String, headers: Map<String,String>, run: File, digest: MessageDigest,
+                                 progress: ((Float?) -> Unit)?): File? {
         val uri = Uri.parse(url)
         val file = File(run,"source.media")
         suspend fun copy(input: java.io.InputStream, length: Long): Boolean {
-            if (length <= 0 || length > MAX_SNAPSHOT || length > run.usableSpace-FREE_RESERVE || !HdrSceneStorage.reserve(run,length)) return false
+            if (!snapshotFits(length,run.usableSpace) || !HdrSceneStorage.reserve(run,length)) return false
             input.use { stream ->
                 file.outputStream().buffered().use { out ->
                     val buffer = ByteArray(1024*1024)
@@ -89,6 +95,7 @@ internal object HdrScenePlanner {
                         val n = stream.read(buffer,0,minOf(buffer.size.toLong(),length-written).toInt())
                         if (n <= 0) return false
                         out.write(buffer,0,n);digest.update(buffer,0,n);written += n
+                        progress?.invoke(written.toFloat()/length)
                         if (run.usableSpace < FREE_RESERVE) return false
                     }
                     if (stream.read() != -1) return false
@@ -123,7 +130,7 @@ internal object HdrScenePlanner {
                 val type = conn.contentType.orEmpty().lowercase()
                 if ("mpegurl" in type || "dash+xml" in type || "text/html" in type) return null
                 val length = conn.contentLengthLong
-                if (length <= 0 || length > MAX_SNAPSHOT || length > run.usableSpace-FREE_RESERVE) return null
+                if (!snapshotFits(length,run.usableSpace)) return null
                 if (!copy(conn.inputStream,length)) return null
             } finally { cancellation?.dispose();conn.disconnect() }
         }
@@ -301,7 +308,8 @@ internal object HdrScenePlanner {
     }
 
     @OptIn(kotlinx.coroutines.InternalCoroutinesApi::class)
-    suspend fun scan(context: Context, url: String, headers: Map<String,String>, source: Double, target: Double, vlc: Boolean, directory: File): HdrSceneSession? {
+    suspend fun scan(context: Context, url: String, headers: Map<String,String>, source: Double, target: Double, vlc: Boolean, directory: File,
+                     status: com.ambient.tv.ui.player.PlaybackPreparationState? = null): HdrSceneSession? {
         var created: File? = null
         var delivered = false
         var uncertain = false
@@ -319,7 +327,7 @@ internal object HdrScenePlanner {
                     range?.let(MpvRetainedOwners::retain)
                     created?.let(MpvRetainedOwners::retain)
                 }
-                val direct = try { opened?.let { scanLocal(context,url,headers,source,target,vlc,directory,it) { created = it } } }
+                val direct = try { opened?.let { scanLocal(context,url,headers,source,target,vlc,directory,it,status) { created = it } } }
                     catch(e:kotlinx.coroutines.CancellationException){throw e}
                     catch(e:NativeOutputReleaseUncertain){retainUncertain();throw e}
                     catch(_:Exception){null}
@@ -328,7 +336,7 @@ internal object HdrScenePlanner {
                     try { range?.closeAndAwait() } catch (failure:NativeOutputReleaseUncertain) { retainUncertain();throw failure }
                     range=null;created?.let(HdrSceneStorage::discard);created=null
                     currentCoroutineContext().ensureActive()
-                    try { scanLocal(context,url,headers,source,target,vlc,directory,null) { created = it } }
+                    try { scanLocal(context,url,headers,source,target,vlc,directory,null,status) { created = it } }
                     catch(e:NativeOutputReleaseUncertain){retainUncertain();throw e}
                 }
             }
@@ -351,7 +359,9 @@ internal object HdrScenePlanner {
     }
 
     private suspend fun scanLocal(context: Context, url: String, headers: Map<String,String>, source: Double, target: Double, vlc: Boolean,
-        directory: File, range: HdrRangeSource?, created: (File) -> Unit): HdrSceneSession? {
+        directory: File, range: HdrRangeSource?, status: com.ambient.tv.ui.player.PlaybackPreparationState?,
+        created: (File) -> Unit): HdrSceneSession? {
+        val copying = status?.reporter(com.ambient.tv.ui.player.PlaybackPreparationPhase.COPY)
         if (!source.isFinite() || !target.isFinite() || source !in 5.0..120.0 || target <= source || target > 120 || target/source > 5) return null
         val run = HdrSceneStorage.create(directory) ?: return null
         created(run)
@@ -362,7 +372,7 @@ internal object HdrScenePlanner {
         // byte identity across two separately opened native decoders.
         val file = if (local != null) {
             val size = local.length()
-            if (size <= 0 || size > MAX_SNAPSHOT || size > run.usableSpace-FREE_RESERVE || !HdrSceneStorage.reserve(run,size)) return null
+            if (!snapshotFits(size,run.usableSpace) || !HdrSceneStorage.reserve(run,size)) return null
             val frozen = File(run,"source.media")
             val modifiedBefore = local.lastModified()
             local.inputStream().buffered().use { input ->
@@ -374,6 +384,7 @@ internal object HdrScenePlanner {
                         val count = input.read(buffer,0,minOf(buffer.size.toLong(),size-written).toInt())
                         if (count <= 0) return null
                         output.write(buffer,0,count);digest.update(buffer,0,count);written += count
+                        copying?.invoke(written.toFloat()/size)
                         if (run.usableSpace < FREE_RESERVE) return null
                     }
                     if (input.read() != -1) return null
@@ -382,7 +393,8 @@ internal object HdrScenePlanner {
             if (local.length()!=size || local.lastModified()!=modifiedBefore || frozen.length()!=size) return null
             if (!frozen.setReadOnly()) return null
             frozen
-        } else range?.file ?: snapshot(context,url,headers,run,digest) ?: return null
+        } else range?.file ?: snapshot(context,url,headers,run,digest,copying) ?: return null
+        status?.report(com.ambient.tv.ui.player.PlaybackPreparationPhase.SCAN)
         val length = range?.length ?: file.length()
         val modified = if(range!=null) 0L else file.lastModified()
         fun unchanged() = range?.valid() ?: (file.length()==length && file.lastModified()==modified)
