@@ -84,7 +84,9 @@ static inline bool ambient_woven_cbs_picture(CodedBitstreamContext *cbs,
                 id->pps=x->slice_pic_parameter_set_id;
                 id->field=ctx->active_sps->vui_parameters_present_flag && ctx->active_sps->vui.field_seq_flag;
                 id->idr=u->type==19||u->type==20;
-                if(!x->pic_output_flag)goto done;
+                // HEVC infers pic_output_flag=1 when PPS omits the field.
+                // The pinned CBS reader leaves the unsignalled member zero.
+                if(ctx->active_pps->output_flag_present_flag && !x->pic_output_flag)goto done;
             }else if(x->first_slice_segment_in_pic_flag || x->slice_segment_address<=last ||
                 x->slice_pic_parameter_set_id!=h265.slice_pic_parameter_set_id ||
                 x->nal_unit_header.nal_unit_type!=h265.nal_unit_header.nal_unit_type ||
@@ -92,7 +94,8 @@ static inline bool ambient_woven_cbs_picture(CodedBitstreamContext *cbs,
                 x->nal_unit_header.nuh_temporal_id_plus1!=h265.nal_unit_header.nuh_temporal_id_plus1 ||
                 (!x->dependent_slice_segment_flag &&
                  (x->slice_pic_order_cnt_lsb!=h265.slice_pic_order_cnt_lsb ||
-                  x->pic_output_flag!=h265.pic_output_flag)))goto done;
+                  (ctx->active_pps->output_flag_present_flag &&
+                   x->pic_output_flag!=h265.pic_output_flag))))goto done;
             last=x->slice_segment_address;
 #else
             goto done;

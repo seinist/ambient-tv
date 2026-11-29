@@ -262,8 +262,16 @@ jobs:
           for entry in "5 70e53b60d17e74ae68d18819d15dfeaaacc93ad5" "8-1 129881c2d1b599c03b759ac47a0320919adca8f1"; do
             read -r profile blob <<< "$entry"
             name="glass-blowing2-dolby-vision-profile-$profile-frag.mp4"
-            curl --proto '=https' --proto-redir '=https' -fSL --retry 3 --connect-timeout 15 --max-time 90 --max-filesize 10000000 \
-              "https://raw.githubusercontent.com/chromium/chromium/$pin/media/test/data/$name" -o "$tmp/$name"
+            # Two official Chromium endpoints, same pinned Git object.
+            # A rate-limited mirror must not prevent the reference check.
+            if ! curl --proto '=https' --proto-redir '=https' -fSL --retry 2 --connect-timeout 15 --max-time 90 --max-filesize 10000000 \
+              "https://raw.githubusercontent.com/chromium/chromium/$pin/media/test/data/$name" -o "$tmp/$name" ||
+              [[ "$(git hash-object "$tmp/$name")" != "$blob" ]]; then
+              rm -f "$tmp/$name"
+              curl --proto '=https' --proto-redir '=https' -fSL --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 14000000 \
+                "https://chromium.googlesource.com/chromium/src/+/$pin/media/test/data/$name?format=TEXT" -o "$tmp/$name.b64"
+              base64 --decode "$tmp/$name.b64" > "$tmp/$name"
+            fi
             [[ "$(git hash-object "$tmp/$name")" == "$blob" ]]
             python3 scripts/audit_dovi_reference.py "$tmp/$name" --report "$tmp/$profile.json"
           done
