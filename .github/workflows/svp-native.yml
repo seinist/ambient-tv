@@ -184,7 +184,7 @@ jobs:
       - name: Install C and shader validation dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libvulkan-dev glslang-tools spirv-tools
+          sudo apt-get install -y --no-install-recommends libvulkan-dev glslang-tools spirv-tools ffmpeg
       - name: Cross-check Android JNI, MediaCodec external memory and private Vulkan cache
         if: ${{ !cancelled() }}
         run: |
