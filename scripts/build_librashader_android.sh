@@ -32,7 +32,7 @@ command -v cargo >/dev/null && command -v rustup >/dev/null ||
 WORK="$ROOT/third_party/.librashader-src"
 CARGO_CACHE="$ROOT/third_party/.librashader-target"
 OUTPUT="$ROOT/app/src/main/jniLibs"
-PATCH_HASH="$(python3 "$ROOT/scripts/apply_librashader_patches.py" --fingerprint)"
+PATCH_HASH="$(python3 -E "$ROOT/scripts/apply_librashader_patches.py" --fingerprint)"
 SOURCE_STAMP="$PIN patches=$PATCH_HASH"
 # Cache the actual build recipe and toolchain, not just the source pin.
 TOOLCHAIN_STAMP="$( { sha256sum "${BASH_SOURCE[0]}" "$NDK/source.properties"; rustc -Vv; cargo -V; printf '%s\n' "$NDK"; } | sha256sum | cut -d ' ' -f1)"
@@ -45,10 +45,10 @@ if [[ ! -f "$WORK/.ambient-pin" || "$(cat "$WORK/.ambient-pin")" != "$SOURCE_STA
     git -C "$WORK" fetch -q --depth 1 origin "$PIN"
     git -C "$WORK" checkout -q FETCH_HEAD
     [[ "$(git -C "$WORK" rev-parse HEAD)" == "$PIN" ]] || exit 1
-    python3 "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
+    python3 -E "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
     printf '%s' "$SOURCE_STAMP" > "$WORK/.ambient-pin"
 else
-    python3 "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
+    python3 -E "$ROOT/scripts/apply_librashader_patches.py" "$WORK"
 fi
 export CARGO_TARGET_DIR="$CARGO_CACHE"
 export CARGO_PROFILE_RELEASE_LTO=true
@@ -89,7 +89,7 @@ for abi in ${LIBRASHADER_ABIS:-arm64-v8a armeabi-v7a x86 x86_64}; do
     mkdir -p "$OUTPUT/$abi"
     cp "$CARGO_CACHE/$target/release/liblibrashader_capi.so" "$dest"
     "$BIN/llvm-strip" --strip-unneeded "$dest"
-    python3 "$ROOT/scripts/check_elf_page_alignment.py" "$BIN/llvm-readelf" "$dest"
+    python3 -E "$ROOT/scripts/check_elf_page_alignment.py" "$BIN/llvm-readelf" "$dest"
     printf '%s' "$expected" > "$stamp"
     printf '%s: %s bytes\n' "$abi" "$(stat -c%s "$dest")"
 done
