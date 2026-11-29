@@ -38,6 +38,7 @@ data class PortableSettingsExtras(
     val statisticsCardPositions: Set<String>? = null,
     val statisticsCardLevels: Set<String>? = null,
     val statisticsCardMetrics: Set<String>? = null,
+    val statisticsCardActivation: Set<String>? = null,
     val performanceOsdOpacity: Int? = null,
     val performanceGraphWindowSeconds: Int? = null,
     val performanceGraphSmooth: Boolean? = null,

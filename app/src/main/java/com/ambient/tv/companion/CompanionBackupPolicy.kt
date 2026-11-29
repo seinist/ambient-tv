@@ -77,7 +77,7 @@ internal object CompanionBackupPolicy {
             "autoPictureInPicture", "projectmShowPresetName", "projectmPresetShuffle", "gaplessMusicEnabled",
             "teletextSubtitleChoice", "lyricsVisible", "lyricsOnlineEnabled", "frameDropOverlayHistory",
             "performanceOsdEnabled", "performanceOsdMode", "performanceOsdLevel", "gameFrameDiagnosticsMode",
-            "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "performanceOsdOpacity", "performanceGraphWindowSeconds",
+            "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "statisticsCardActivation", "performanceOsdOpacity", "performanceGraphWindowSeconds",
             "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",
             "performanceGraphMetric", "performanceOsdInterval",
             "nextUpMinimalEnabled",

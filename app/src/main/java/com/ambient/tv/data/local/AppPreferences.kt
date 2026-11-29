@@ -1327,7 +1327,7 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_positions", emptySet()).orEmpty().toSet() }
         set(value) {
             val valid = value.filter { entry ->
-                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game") &&
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "pacing", "transport", "cores", "threads") &&
                     entry.substringAfter('=', "").toIntOrNull()?.let { it in -1..5 } == true
             }.sorted().distinctBy { it.substringBefore('=') }.toSet()
             prefs.edit { putStringSet("statistics_card_positions", valid) }
@@ -1346,7 +1346,7 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_levels", emptySet()).orEmpty().toSet() }
         set(value) {
             val valid = value.filter { entry ->
-                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware") &&
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads") &&
                     entry.substringAfter('=', "").toIntOrNull()?.let { it in 0..4 } == true
             }.sorted().distinctBy { it.substringBefore('=') }.toSet()
             prefs.edit { putStringSet("statistics_card_levels", valid) }
@@ -1369,7 +1369,7 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_metrics", emptySet()).orEmpty().toSet() }
         set(value) {
             val valid = value.filter { entry ->
-                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware") &&
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads") &&
                     entry.contains('=') && entry.substringAfter('=').matches(Regex("[A-Za-z0-9_]{0,40}"))
             }.toSet()
             prefs.edit { putStringSet("statistics_card_metrics", valid) }
@@ -1383,6 +1383,20 @@ class AppPreferences @Inject constructor(
     fun setStatisticsCardMetricIds(card: String, ids: Set<String>) {
         statisticsCardMetrics = statisticsCardMetrics.filterNot { it.substringBefore('=') == card }.toSet() +
             ids.map { "$card=$it" } + "$card="
+    }
+    var statisticsCardActivation: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_activation", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.substringBefore('=') in setOf("game", "pacing", "transport", "cores", "threads") &&
+                it.substringAfter('=', "") in setOf("0", "1") }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_activation", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardEnabled(card: String, default: Boolean): Boolean =
+        statisticsCardActivation.firstOrNull { it.substringBefore('=') == card }?.substringAfter('=')?.let { it == "1" } ?: default
+    fun setStatisticsCardEnabled(card: String, enabled: Boolean) {
+        statisticsCardActivation = statisticsCardActivation.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${if (enabled) 1 else 0}"
     }
     var performanceOsdOpacity: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }

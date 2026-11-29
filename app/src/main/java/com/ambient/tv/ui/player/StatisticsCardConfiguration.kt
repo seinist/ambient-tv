@@ -89,14 +89,18 @@ internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric>
         StatisticsMetric("interval", R.string.statistics_frame_interval, 2),
         StatisticsMetric("low", R.string.statistics_low_fps, 2),
         StatisticsMetric("p99", R.string.statistics_p99, 3),
-        StatisticsMetric("transport", R.string.statistics_transport, 1),
-        StatisticsMetric("bridge", R.string.statistics_bridge_copies, 2),
-        StatisticsMetric("gles", R.string.statistics_gles_draws, 3),
-        StatisticsMetric("accepted", R.string.statistics_wsi_accepted, 2),
+    )
+    StatisticsCardKind.PACING -> listOf(
+        StatisticsMetric("accepted", R.string.statistics_wsi_accepted, 1),
         StatisticsMetric("rejected", R.string.statistics_wsi_rejected, 3),
         StatisticsMetric("acquire", R.string.statistics_wsi_acquire, 3),
-        StatisticsMetric("late", R.string.statistics_pacing_late, 2),
+        StatisticsMetric("late", R.string.statistics_pacing_late, 0),
         StatisticsMetric("deadlines", R.string.statistics_pacing_deadlines, 3),
+    )
+    StatisticsCardKind.TRANSPORT -> listOf(
+        StatisticsMetric("transport", R.string.statistics_transport, 0),
+        StatisticsMetric("bridge", R.string.statistics_bridge_copies, 1),
+        StatisticsMetric("gles", R.string.statistics_gles_draws, 3),
     )
     StatisticsCardKind.HARDWARE -> listOf(
         StatisticsMetric("appCpu", R.string.performance_osd_app_cpu, 0),
@@ -106,10 +110,6 @@ internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric>
         StatisticsMetric("ram", R.string.performance_osd_system_ram, 1),
         StatisticsMetric("thermal", R.string.performance_osd_thermal, 1),
         StatisticsMetric("gpuClock", R.string.performance_osd_gpu_clock, 2),
-        StatisticsMetric("coreUsage", R.string.statistics_core_usage, 2),
-        StatisticsMetric("coreClock", R.string.statistics_core_clock, 2),
-        StatisticsMetric("coreMax", R.string.statistics_core_max, 3),
-        StatisticsMetric("threads", R.string.performance_osd_threads, 3),
         StatisticsMetric("output", R.string.performance_media_output_fps, 0),
         StatisticsMetric("target", R.string.performance_media_target_fps, 1),
         StatisticsMetric("dropped", R.string.performance_media_dropped, 1),
@@ -124,6 +124,14 @@ internal fun statisticsMetrics(kind: StatisticsCardKind): List<StatisticsMetric>
         StatisticsMetric("lostAudio", R.string.performance_media_lost_audio, 3),
         StatisticsMetric("avSync", R.string.performance_media_av_sync, 2),
         StatisticsMetric("processing", R.string.performance_media_processing_offset, 3),
+    )
+    StatisticsCardKind.THREADS -> listOf(
+        StatisticsMetric("threads", R.string.performance_osd_threads, 0),
+    )
+    StatisticsCardKind.CORES -> listOf(
+        StatisticsMetric("coreUsage", R.string.statistics_core_usage, 0),
+        StatisticsMetric("coreClock", R.string.statistics_core_clock, 1),
+        StatisticsMetric("coreMax", R.string.statistics_core_max, 2),
     )
 }
 
@@ -168,5 +176,26 @@ internal fun StatisticsCardDetailControl(prefs: AppPreferences, kind: Statistics
         if (inSettings) TvSettingRow(title = title, body = "", checked = checked, onCheckedChange = { toggle() })
         else PlayerPanelEntry(Icons.Filled.Tune, title,
             stringResource(if (checked) R.string.player_on else R.string.player_off), toggle)
+    }
+}
+
+/** New cards can be enabled independently; missing settings follow the legacy overlay. */
+@Composable
+internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false) {
+    val legacy = when (kind) {
+        StatisticsCardKind.CORES -> prefs.performanceOsdMode != 0 && prefs.statisticsCardLevel("hardware") in 2..3
+        StatisticsCardKind.THREADS -> prefs.performanceOsdMode != 0 && prefs.statisticsCardLevel("hardware") == 3
+        StatisticsCardKind.PACING -> prefs.gameFrameDiagnosticsMode in 1..2 || prefs.performanceOsdMode != 0
+        StatisticsCardKind.TRANSPORT -> prefs.performanceOsdMode != 0
+        else -> false
+    }
+    val enabled = prefs.statisticsCardEnabled(kind.key, legacy)
+    val title = stringResource(kind.title)
+    val change = { prefs.setStatisticsCardEnabled(kind.key, !enabled) }
+    if (inSettings) TvSettingRow(title = title, body = "", checked = enabled, onCheckedChange = { change() })
+    else PlayerPanelEntry(Icons.Filled.Tune, title, stringResource(if (enabled) R.string.player_on else R.string.player_off), change)
+    if (enabled) {
+        StatisticsCardPositionControl(prefs, kind, inSettings)
+        StatisticsCardDetailControl(prefs, kind, inSettings)
     }
 }

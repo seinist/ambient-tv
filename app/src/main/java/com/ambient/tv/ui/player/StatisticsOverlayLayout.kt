@@ -25,6 +25,8 @@ import com.ambient.tv.ui.performance.performanceOsdSession
 import com.ambient.tv.ui.settings.SettingsSelect
 import com.ambient.tv.ui.settings.SettingsSelectOption
 import kotlin.math.abs
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 
 /** Existing corner values 0..3 retain their meaning. 4/5 are side centres; -1 is automatic. */
 internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, val title: Int) {
@@ -32,7 +34,11 @@ internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, 
     NERDS("nerds", 0, R.string.player_stats_for_nerds),
     DROPS("drops", 0, R.string.player_frame_drop_overlay),
     GAME("game", 0, R.string.game_frame_diagnostics),
+    PACING("pacing", 0, R.string.statistics_pacing_card),
     HARDWARE("hardware", 1, R.string.performance_osd_title),
+    CORES("cores", 1, R.string.statistics_cores_card),
+    THREADS("threads", 1, R.string.performance_osd_threads),
+    TRANSPORT("transport", 1, R.string.statistics_transport),
 }
 
 internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize)
@@ -84,10 +90,29 @@ internal fun placeStatisticsCards(
     return result
 }
 
+/** Overflow cards are shown on subsequent pages rather than silently discarded. */
+internal fun placeStatisticsCardPages(
+    area: IntRect, gap: Int, requests: Map<StatisticsCardKind, StatisticsCardRequest>,
+    rightEdgeAllowed: Boolean = true, reserved: List<IntRect> = emptyList(),
+): List<Map<StatisticsCardKind, IntOffset>> {
+    var remaining = requests
+    val pages = mutableListOf<Map<StatisticsCardKind, IntOffset>>()
+    while (remaining.isNotEmpty()) {
+        val page = placeStatisticsCards(area, gap, remaining, rightEdgeAllowed, reserved)
+        if (page.isEmpty()) break
+        pages += page
+        remaining = remaining - page.keys
+    }
+    return pages
+}
+
 /** Fullscreen lifetime, including renderer replacement. Old owners cannot erase new ones. */
 internal class StatisticsOverlayLayout {
     private data class Owned(val owner: Any, val request: StatisticsCardRequest)
     private val cards = mutableStateMapOf<StatisticsCardKind, Owned>()
+    var page by mutableIntStateOf(0)
+        private set
+    fun nextPage(count: Int) { page = (page + 1) % count.coerceAtLeast(1) }
     fun snapshot(): Map<StatisticsCardKind, StatisticsCardRequest> = cards.mapValues { it.value.request }
     fun publish(kind: StatisticsCardKind, owner: Any, request: StatisticsCardRequest) {
         val next = Owned(owner, request)
@@ -100,6 +125,7 @@ internal class StatisticsOverlayLayout {
 
 internal class StatisticsCardPlacement(
     val maxWidth: Dp,
+    val maxHeight: Dp,
     val position: IntOffset?,
     val recordSize: (IntSize) -> Unit,
     val positionFor: (IntSize) -> IntOffset?,
@@ -150,11 +176,22 @@ internal fun rememberStatisticsCardPlacement(
         else layout.clear(kind, owner)
     }
     val others = layout.snapshot()
-    val positionFor: (IntSize) -> IntOffset? = { measured ->
-        placeStatisticsCards(area, gap, others + (kind to StatisticsCardRequest(anchor, measured)),
-            rightEdgeAllowed = !drawer, reserved = reserved)[kind]
+    fun pages(measured: IntSize) = placeStatisticsCardPages(area, gap,
+        others + (kind to StatisticsCardRequest(anchor, measured)), rightEdgeAllowed = !drawer, reserved = reserved)
+    val plans = pages(size)
+    val leader = others.keys.minByOrNull { it.ordinal } ?: kind
+    LaunchedEffect(layout, plans.size, leader, kind) {
+        if (leader == kind && plans.size > 1) while (isActive) {
+            delay(6000)
+            layout.nextPage(plans.size)
+        }
     }
-    return StatisticsCardPlacement(maxWidth, positionFor(size), { size = it }, positionFor)
+    val page = layout.page
+    val positionFor: (IntSize) -> IntOffset? = { measured ->
+        val all = pages(measured)
+        all.getOrNull(page % all.size.coerceAtLeast(1))?.get(kind)
+    }
+    return StatisticsCardPlacement(maxWidth, with(density) { area.height.toDp() }, positionFor(size), { size = it }, positionFor)
 }
 
 @Composable
@@ -181,4 +218,26 @@ internal fun StatisticsCardPositionControl(
     else PlayerDropUpSelector(icon = Icons.Filled.Tune, label = label,
         value = options.first { it.first == selected }.second, options = options,
         selectedKey = selected, onSelected = change)
+}
+
+internal data class StatisticsPage<T>(val items: List<T>, val index: Int, val count: Int)
+
+@Composable
+internal fun <T> rememberStatisticsPage(items: List<T>, rowsPerPage: Int): StatisticsPage<T> {
+    val count = ((items.size + rowsPerPage.coerceAtLeast(1) - 1) / rowsPerPage.coerceAtLeast(1)).coerceAtLeast(1)
+    var page by remember(count) { mutableIntStateOf(0) }
+    LaunchedEffect(count) {
+        if (count > 1) while (isActive) { delay(6000); page = (page + 1) % count }
+    }
+    val size = rowsPerPage.coerceAtLeast(1)
+    return StatisticsPage(items.drop(page * size).take(size), page, count)
+}
+
+@Composable
+internal fun StatisticsCardTitle(kind: StatisticsCardKind, page: Int = 0, count: Int = 1) {
+    val title = stringResource(kind.title)
+    androidx.tv.material3.Text(if (count > 1) "$title · ${page + 1}/$count" else title,
+        color = androidx.compose.ui.graphics.Color(0xFF7EC8FF), fontSize = 10.sp, lineHeight = 14.sp,
+        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
 }

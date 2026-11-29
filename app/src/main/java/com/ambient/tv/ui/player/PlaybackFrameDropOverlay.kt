@@ -142,8 +142,12 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val playback by BackgroundPlaybackSession.snapshot.collectAsState()
     val handle = BackgroundPlaybackSession.activeHandle()
     val session = playbackProfileAudio(handle)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.DROPS)
+    val showHistory = session?.showFrameDropHistory == true
     val visibility = remember { MutableTransitionState(false) }
-    visibility.targetState = (visible || session?.showFrameDropOverlay == true) &&
+    visibility.targetState = (selection.hasMetrics || showHistory) && (visible || session?.showFrameDropOverlay == true) &&
         playback.metadata?.hasVideo == true && session?.audioOnly != true &&
         (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
     if (!visibility.currentState && !visibility.targetState) return
@@ -180,10 +184,6 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
         stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
     }
-    val showHistory = session?.showFrameDropHistory == true
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val prefs = remember(context) { videoImagePreferences(context) }
-    val selection = statisticsCardSelection(prefs, StatisticsCardKind.DROPS)
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.DROPS, prefs.statisticsCardPosition("drops"))
     val graphWidth = minOf(320.dp, placement.maxWidth)
     val sourceDensity = LocalDensity.current.density
@@ -206,6 +206,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                     .graphicsLayer { alpha = if (placement.position == null) 0f else 1f }
                     .statisticsCardSurface(prefs.performanceOsdOpacity),
             ) {
+                StatisticsCardTitle(StatisticsCardKind.DROPS)
                 if (selection.shows("summary")) Row(verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(width = 96.dp, height = 4.dp)) {
                         val radius = CornerRadius(size.height / 2)

@@ -33,4 +33,6 @@
     <string name="statistics_core_usage">CPU core load</string>
     <string name="statistics_core_clock">CPU core clock</string>
     <string name="statistics_core_max">CPU maximum clock</string>
+    <string name="statistics_pacing_card">Frame pacing</string>
+    <string name="statistics_cores_card">CPU cores</string>
 </resources>

@@ -2051,6 +2051,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 com.ambient.tv.ui.player.StatisticsCardDetailControl(performancePrefs, com.ambient.tv.ui.player.StatisticsCardKind.GAME)
                             }
                             com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { gamePanels.open(GamePanel.PERFORMANCE) }
+                            for (kind in listOf(com.ambient.tv.ui.player.StatisticsCardKind.PACING, com.ambient.tv.ui.player.StatisticsCardKind.TRANSPORT,
+                                com.ambient.tv.ui.player.StatisticsCardKind.CORES, com.ambient.tv.ui.player.StatisticsCardKind.THREADS)) {
+                                com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(performancePrefs, kind)
+                            }
                         }
                         open == GamePanel.PERFORMANCE -> {
                             com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = resume)

@@ -29,6 +29,7 @@ import com.ambient.tv.ui.player.statisticsCardSurface
 import com.ambient.tv.ui.player.StatisticsCardKind
 import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
 import com.ambient.tv.ui.player.statisticsCardSelection
+import com.ambient.tv.ui.player.StatisticsCardTitle
 import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -94,7 +95,7 @@ internal fun GameCorePerformanceControls() {
         label = stringResource(R.string.game_frame_diagnostics), value = stringResource(labels[prefs.gameFrameDiagnosticsMode]),
         options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
         selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
-        onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value } })
+        onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value; prefs.setStatisticsCardEnabled("game", value != 0) } })
     if (prefs.gameFrameDiagnosticsMode in 1..2) PerformanceHistoryControls(prefs)
 }
 
@@ -106,7 +107,12 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val mode = prefs.gameFrameDiagnosticsMode
     val performance = performanceOsdVisible(prefs)
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.GAME)
-    if ((mode == 0 && !performance) || !LocalPerformanceOsdAllowed.current) return
+    val pacingSelection = statisticsCardSelection(prefs, StatisticsCardKind.PACING)
+    val transportSelection = statisticsCardSelection(prefs, StatisticsCardKind.TRANSPORT)
+    val gameRequested = prefs.statisticsCardEnabled("game", mode != 0 || performance) && selection.hasMetrics
+    val pacingRequested = prefs.statisticsCardEnabled("pacing", performance || mode in 1..2) && pacingSelection.hasMetrics
+    val transportRequested = prefs.statisticsCardEnabled("transport", performance) && transportSelection.hasMetrics
+    if ((!gameRequested && !pacingRequested && !transportRequested) || !LocalPerformanceOsdAllowed.current) return
     val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
     var timing by remember(sessionKey) { mutableStateOf<CoreFrameIntervalStats?>(null) }
@@ -188,34 +194,24 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     if (!running) return
     val current = sample ?: return
     val showGraph = mode == 2 || (mode == 1 && autoVisible)
-    if (!performance && mode != 3 && !showGraph) return
+    val showCore = gameRequested && (performance || mode == 3 || showGraph)
     val locale = Locale.getDefault()
-    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.GAME, prefs.statisticsCardPosition("game"), avoidBottom = avoidBottom)
     val configuration = LocalConfiguration.current
     val windowSize = LocalWindowInfo.current.containerSize
     val windowWidthDp = with(LocalDensity.current) { windowSize.width.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenWidthDp
     val windowHeightDp = with(LocalDensity.current) { windowSize.height.toDp().value.toInt() }
         .takeIf { it > 0 } ?: configuration.screenHeightDp
+    if (showCore) {
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.GAME, prefs.statisticsCardPosition("game"), avoidBottom = avoidBottom)
     val cardWidth = minOf(280.dp, placement.maxWidth)
     Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
         .widthIn(max = cardWidth)
         .then(if (showGraph) Modifier.width(cardWidth) else Modifier)
         .statisticsCardSurface(prefs.performanceOsdOpacity)) {
+        StatisticsCardTitle(StatisticsCardKind.GAME)
         if (selection.shows("fps")) Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         if (selection.shows("speed")) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-        if (selection.shows("transport") || selection.shows("bridge")) {
-            if (selection.shows("bridge")) transport.vulkanBridgeCopies?.let {
-                Text(stringResource(R.string.performance_game_bridge_copies, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-            }
-            if (selection.shows("transport") && transport.directNativeSource) {
-                Text(stringResource(R.string.performance_game_native_source), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-            }
-            if (selection.shows("transport")) when (transport.softwarePath) {
-                1 -> Text(stringResource(R.string.performance_game_software_shared), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-                2 -> Text(stringResource(R.string.performance_game_software_upload), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-            }
-        }
         if (selection.shows("work")) current.workMs?.let {
             Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         }
@@ -225,14 +221,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 Text(stringResource(R.string.game_frame_p99_max, it.p99Ms, it.maxMs), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
             if (selection.shows("interval")) current.intervalMs?.let { Text(stringResource(R.string.game_frame_core_interval, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            if (selection.shows("gles")) current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            if (selection.shows("accepted")) current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            if (selection.shows("rejected")) current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            if (selection.shows("acquire")) current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            if (selection.shows("late")) current.pacingLatePercent?.let { Text(stringResource(R.string.game_frame_pacing_late, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            if (selection.shows("deadlines")) current.pacingElapsedDeadlines?.takeIf { current.pacingChecks != null && current.pacingChecks > 0 }?.let {
-                Text(stringResource(R.string.game_frame_pacing_elapsed, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-            }
+
         }
         if (showGraph) {
             val graphs = gameDiagnosticGraphs(
@@ -242,7 +231,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 intervalAvailable = selection.shows("interval") && intervals.any { it.percent != null },
             )
             val graphHeight = if (windowHeightDp < 540) 48.dp else 76.dp
-            for (graph in graphs) {
+            for (graph in graphs.filter { it == GameDiagnosticGraph.CORE || it == GameDiagnosticGraph.INTERVAL }) {
                 key(graph) {
                     when (graph) {
                         GameDiagnosticGraph.CORE -> PlaybackFrameDropHistory(points, locale,
@@ -259,5 +248,52 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             }
         }
         else if (selection.shows("deficit")) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    }
+    }
+    if (transportRequested && (transport.vulkanBridgeCopies != null || transport.directNativeSource || transport.softwarePath != 0 || current.glesDrawsPerSecond != null)) {
+        val placement = rememberStatisticsCardPlacement(StatisticsCardKind.TRANSPORT, prefs.statisticsCardPosition("transport"), avoidBottom = avoidBottom)
+        Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
+            .widthIn(max = 280.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
+            StatisticsCardTitle(StatisticsCardKind.TRANSPORT)
+        if (transportSelection.shows("transport") || transportSelection.shows("bridge")) {
+            if (transportSelection.shows("bridge")) transport.vulkanBridgeCopies?.let {
+                Text(stringResource(R.string.performance_game_bridge_copies, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+            if (transportSelection.shows("transport") && transport.directNativeSource) {
+                Text(stringResource(R.string.performance_game_native_source), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+            if (transportSelection.shows("transport")) when (transport.softwarePath) {
+                1 -> Text(stringResource(R.string.performance_game_software_shared), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                2 -> Text(stringResource(R.string.performance_game_software_upload), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+        }
+
+            if (transportSelection.shows("gles")) current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+        }
+    }
+    if (pacingRequested && (current.wsiAcceptedPerSecond != null || current.wsiRejected != null ||
+            current.wsiAcquireUnavailable != null || current.pacingLatePercent != null || current.pacingElapsedDeadlines != null)) {
+        val pacingGraph = showGraph && (pacingPoints.any { (it.percent ?: 0.0) > 0.0 } || wsiPoints.any { (it.percent ?: 0.0) > 0.0 })
+        val placement = rememberStatisticsCardPlacement(StatisticsCardKind.PACING, prefs.statisticsCardPosition("pacing"), avoidBottom = avoidBottom)
+        val width = minOf(280.dp, placement.maxWidth)
+        Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
+            .widthIn(max = width).then(if (pacingGraph) Modifier.width(width) else Modifier)
+            .statisticsCardSurface(prefs.performanceOsdOpacity)) {
+            StatisticsCardTitle(StatisticsCardKind.PACING)
+            if (pacingSelection.shows("accepted")) current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (pacingSelection.shows("rejected")) current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (pacingSelection.shows("acquire")) current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (pacingSelection.shows("late")) current.pacingLatePercent?.let { Text(stringResource(R.string.game_frame_pacing_late, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (pacingSelection.shows("deadlines")) current.pacingElapsedDeadlines?.takeIf { current.pacingChecks != null && current.pacingChecks > 0 }?.let {
+                Text(stringResource(R.string.game_frame_pacing_elapsed, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+            }
+            if (pacingGraph) {
+                val graphHeight = if (windowHeightDp < 540) 48.dp else 76.dp
+                if (pacingPoints.any { (it.percent ?: 0.0) > 0.0 })
+                    PlaybackFrameDropHistory(pacingPoints, locale, stringResource(R.string.game_frame_pacing_history), graphHeight = graphHeight)
+                if (wsiPoints.any { (it.percent ?: 0.0) > 0.0 })
+                    PlaybackFrameDropHistory(wsiPoints, locale, stringResource(R.string.game_frame_wsi_failure_history), graphHeight = graphHeight)
+            }
+        }
     }
 }

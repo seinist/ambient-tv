@@ -544,6 +544,12 @@ fun BoxScope.PlaybackNerdStatsOverlay(
     val systemRows = visible(model.system)
     if (videoRows.isEmpty() && audioRows.isEmpty() && systemRows.isEmpty()) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.NERDS, prefs.statisticsCardPosition("nerds"))
+    val allRows = videoRows.map { R.string.player_nerd_section_video to it } +
+        audioRows.map { R.string.player_nerd_section_audio to it } +
+        systemRows.map { R.string.player_nerd_section_system to it }
+    val rowsPerPage = ((placement.maxHeight.value - 64) / (20 * androidx.compose.ui.platform.LocalDensity.current.fontScale))
+        .toInt().coerceIn(1, 16)
+    val page = rememberStatisticsPage(allRows, rowsPerPage)
     Column(
         modifier = modifier
             .align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
@@ -556,16 +562,10 @@ fun BoxScope.PlaybackNerdStatsOverlay(
             .statisticsCardSurface(prefs.performanceOsdOpacity),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text(
-            text = stringResource(R.string.player_stats_for_nerds),
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace,
-        )
-        NerdOverlaySection(stringResource(R.string.player_nerd_section_video), videoRows)
-        NerdOverlaySection(stringResource(R.string.player_nerd_section_audio), audioRows)
-        NerdOverlaySection(stringResource(R.string.player_nerd_section_system), systemRows)
+        StatisticsCardTitle(StatisticsCardKind.NERDS, page.index, page.count)
+        page.items.groupBy({ it.first }, { it.second }).forEach { (section, rows) ->
+            NerdOverlaySection(stringResource(section), rows)
+        }
     }
 }
 

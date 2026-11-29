@@ -79,6 +79,13 @@ fun BoxScope.PlaybackFpsOverlay(
         ).joinToString("\n").takeIf { it.isNotBlank() }
     text ?: return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.FPS, prefs.statisticsCardPosition("fps"))
+    androidx.compose.foundation.layout.Column(
+        modifier = modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
+            .zIndex(NERD_STATS_OVERLAY_Z_INDEX).then(placement.modifier())
+            .focusProperties { canFocus = false }.focusable(false).clearAndSetSemantics { }
+            .statisticsCardSurface(prefs.performanceOsdOpacity),
+    ) {
+    StatisticsCardTitle(StatisticsCardKind.FPS)
     Text(
         text = text,
         color = Color.White.copy(alpha = 0.92f),
@@ -86,15 +93,9 @@ fun BoxScope.PlaybackFpsOverlay(
         lineHeight = 14.sp,
         fontWeight = FontWeight.Medium,
         fontFamily = FontFamily.Monospace,
-        modifier = modifier
-            .align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
-            .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
-            .then(placement.modifier())
-            .focusProperties { canFocus = false }
-            .focusable(false)
-            .clearAndSetSemantics { }
-            .statisticsCardSurface(prefs.performanceOsdOpacity),
+
     )
+    }
 }
 
 /** "23.976 fps · 59.940 Hz" — either part alone is fine; null when both missing. */

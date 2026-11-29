@@ -106,19 +106,20 @@ internal class HardwarePerformanceCounters {
     }
 
     fun sample(nowMs: Long, detailed: Boolean, cpuRequested: Boolean = true,
-        gpuRequested: Boolean = true, graphCore: Int? = null): DeviceCounters {
+        gpuRequested: Boolean = true, graphCore: Int? = null,
+        coresRequested: Boolean = detailed, threadsRequested: Boolean = detailed, allThreads: Boolean = false): DeviceCounters {
         val cpu = if (cpuRequested || detailed || graphCore != null) readText("/proc/stat")?.let(::parseCpuTicks).orEmpty() else emptyMap()
         val utilization = cpu.mapNotNull { (name, ticks) ->
             cpuTickPercent(previousCpu[name], ticks)?.let { name to it }
         }.toMap()
         previousCpu = cpu
-        val cores = if (detailed) (cpuIds + cpu.keys.mapNotNull { it.removePrefix("cpu").toIntOrNull() }).distinct().sorted().mapNotNull { id ->
+        val cores = if (coresRequested) (cpuIds + cpu.keys.mapNotNull { it.removePrefix("cpu").toIntOrNull() }).distinct().sorted().mapNotNull { id ->
             val busy = utilization["cpu$id"]
             val clock = positiveLong("/sys/devices/system/cpu/cpu$id/cpufreq/scaling_cur_freq")
             val maximum = maximumClocks[id]
             if (busy == null && clock == null && maximum == null) null else CoreMetric(id, busy, clock, maximum)
         } else if (graphCore != null) listOfNotNull(utilization["cpu$graphCore"]?.let { CoreMetric(graphCore, it, null, null) }) else emptyList()
-        val threads = if (detailed && ticksPerSecond > 0) {
+        val threads = if (threadsRequested && ticksPerSecond > 0) {
             val current = runCatching {
                 File("/proc/self/task").list().orEmpty().mapNotNull { id ->
                     if (id.toIntOrNull() == null) null else readText("/proc/self/task/$id/stat")?.let(::parseThreadTicks)
@@ -128,7 +129,7 @@ internal class HardwarePerformanceCounters {
             val result = current.values.mapNotNull { thread ->
                 threadCpuPercent(previousThreads[thread.id], thread, elapsed, ticksPerSecond)
                     ?.let { ThreadMetric(thread.name, it) }
-            }.sortedByDescending { it.busy }.take(6)
+            }.sortedByDescending { it.busy }.let { if (allThreads) it else it.take(6) }
             previousThreads = current
             previousThreadTime = nowMs
             result

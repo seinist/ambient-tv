@@ -33,4 +33,6 @@
     <string name="statistics_core_usage">Einzelkern-Auslastung</string>
     <string name="statistics_core_clock">CPU-Kerntakt</string>
     <string name="statistics_core_max">Maximaler CPU-Takt</string>
+    <string name="statistics_pacing_card">Frame pacing</string>
+    <string name="statistics_cores_card">CPU-Kerne</string>
 </resources>

@@ -29,6 +29,8 @@ import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
 import com.ambient.tv.ui.player.statisticsPositionOptions
 import com.ambient.tv.ui.player.statisticsCardSelection
 import com.ambient.tv.ui.player.StatisticsCardDetailControl
+import com.ambient.tv.ui.player.StatisticsCardTitle
+import com.ambient.tv.ui.player.rememberStatisticsPage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -270,7 +272,14 @@ internal fun BoxScope.PerformanceOsd(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
-    if (!performanceOsdVisible(prefs) || !LocalPerformanceOsdAllowed.current || !draw) return
+    val hardwareVisible = performanceOsdVisible(prefs)
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.HARDWARE)
+    val coreSelection = statisticsCardSelection(prefs, StatisticsCardKind.CORES)
+    val threadSelection = statisticsCardSelection(prefs, StatisticsCardKind.THREADS)
+    val coreVisible = prefs.statisticsCardEnabled("cores", hardwareVisible && selection.level in 2..3) && coreSelection.hasMetrics
+    val threadVisible = prefs.statisticsCardEnabled("threads", hardwareVisible && selection.level == 3) && threadSelection.hasMetrics
+    if ((!hardwareVisible && !coreVisible && !threadVisible) || !LocalPerformanceOsdAllowed.current || !draw) return
+    if (!coreVisible && !threadVisible && !selection.hasMetrics && !prefs.performanceGraphCpu && externalContent == null) return
     val panel = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current?.panel
     if (panel == com.ambient.tv.ui.common.UnifiedPlayerPanel.DETAILS) return
     val drawerOpen = LocalPerformanceDrawerOpen.current ||
@@ -290,12 +299,11 @@ internal fun BoxScope.PerformanceOsd(
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
     val requestedMetric = prefs.performanceGraphMetric
     val isExternalMetric = externalGraphContent != null && requestedMetric in externalGraphMetrics
-    val graphEnabled = prefs.performanceGraphCpu
+    val graphEnabled = hardwareVisible && prefs.performanceGraphCpu
     val supported by produceState(initialValue = basePerformanceGraphMetrics(), key1 = graphEnabled) {
         if (graphEnabled) value = withContext(Dispatchers.IO) { performanceGraphCapabilities() }
     }
     val graphMetric = if (isExternalMetric) requestedMetric else performanceGraphSelection(requestedMetric, supported)
-    val selection = statisticsCardSelection(prefs, StatisticsCardKind.HARDWARE)
     val level = selection.collectionLevel
     val handle = if (mediaPlayback && !gaming && externalContent == null) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()
@@ -308,10 +316,10 @@ internal fun BoxScope.PerformanceOsd(
     if (heightBudget < 80) return
     val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
     val interval = prefs.performanceOsdInterval
-    val media = rememberMediaPerformance(handle, level, hasVideo, interval)
+    val media = rememberMediaPerformance(handle.takeIf { hardwareVisible && selection.hasMetrics }, level, hasVideo, interval)
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
     var history by remember(graphMetric) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
-    LaunchedEffect(interval, level, context, lifecycle, graphMetric, graphEnabled, isExternalMetric) {
+    LaunchedEffect(interval, level, context, lifecycle, graphMetric, graphEnabled, isExternalMetric, coreVisible, threadVisible, threadSelection.level) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         sample = null
         history = emptyList()
@@ -337,7 +345,9 @@ internal fun BoxScope.PerformanceOsd(
                 }
                 HardwareSample(cpu, memory?.totalMem ?: 0L, memory?.availMem ?: 0L, pss,
                     if (level >= 1 && android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
-                    counters.sample(now, level == 2,
+                    counters.sample(now, level == 2 || coreVisible || threadVisible,
+                        coresRequested = coreVisible, threadsRequested = threadVisible,
+                        allThreads = threadSelection.level in 3..4,
                         cpuRequested = level >= 1 || (graphEnabled && (graphMetric == "system_cpu" || graphMetric.startsWith("core:"))),
                         gpuRequested = level >= 1 || (graphEnabled && graphMetric == "gpu"),
                         graphCore = graphMetric.takeIf { graphEnabled && it.startsWith("core:") }?.substringAfter(':')?.toIntOrNull()))
@@ -353,10 +363,12 @@ internal fun BoxScope.PerformanceOsd(
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
+    if (hardwareVisible && (selection.hasMetrics || graphEnabled || externalContent != null)) {
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.HARDWARE, prefs.performanceOsdPosition,
         avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
     Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier()).widthIn(max = 300.dp)
         .heightIn(max = heightBudget.dp).clipToBounds().statisticsCardSurface(prefs.performanceOsdOpacity), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        StatisticsCardTitle(StatisticsCardKind.HARDWARE)
         if (selection.shows("appCpu")) PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         if (selection.shows("appRam")) PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
         if (externalContent != null) externalContent(level)
@@ -388,23 +400,42 @@ internal fun BoxScope.PerformanceOsd(
         }
         if (level == 2) {
             if (selection.shows("gpuClock")) current.counters.gpuKhz?.let { PerformanceLine(stringResource(R.string.performance_osd_gpu_clock), frequency(it)) }
-            val rows = performanceDetailRows(heightBudget, graphEnabled)
-            val visibleCores = if (selection.shows("coreUsage") || selection.shows("coreClock") || selection.shows("coreMax"))
-                current.counters.cores.take(minOf(if (selection.level == 3 || selection.level == 4) Int.MAX_VALUE else 16, rows)) else emptyList()
-            visibleCores.forEach { core ->
-                val details = listOfNotNull(core.busy?.takeIf { selection.shows("coreUsage") }?.let(::percent),
-                    core.khz?.takeIf { selection.shows("coreClock") }?.let(::frequency),
-                    core.maximumKhz?.takeIf { selection.shows("coreMax") }?.let { " / " + frequency(it) }).joinToString("  ")
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    PerformanceLine("CPU ${core.id}", details)
-                    if (selection.shows("coreUsage")) core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
+        }
+    }
+    }
+    if (coreVisible) {
+        val visibleCores = current.counters.cores.filter { core ->
+            (coreSelection.shows("coreUsage") && core.busy != null) ||
+            (coreSelection.shows("coreClock") && core.khz != null) ||
+            (coreSelection.shows("coreMax") && core.maximumKhz != null)
+        }
+        if (visibleCores.isNotEmpty()) {
+            val corePlacement = rememberStatisticsCardPlacement(StatisticsCardKind.CORES, prefs.statisticsCardPosition("cores"),
+                avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
+            val page = rememberStatisticsPage(visibleCores, ((corePlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18))
+            Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(corePlacement.modifier())
+                .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
+                StatisticsCardTitle(StatisticsCardKind.CORES, page.index, page.count)
+                for (core in page.items) {
+                    val details = listOfNotNull(core.busy?.takeIf { coreSelection.shows("coreUsage") }?.let(::percent),
+                        core.khz?.takeIf { coreSelection.shows("coreClock") }?.let(::frequency),
+                        core.maximumKhz?.takeIf { coreSelection.shows("coreMax") }?.let { " / " + frequency(it) }).joinToString("  ")
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        PerformanceLine("CPU ${core.id}", details)
+                        if (coreSelection.shows("coreUsage")) core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
+                    }
                 }
             }
-            val threads = if (selection.shows("threads")) current.counters.threads.take((rows - visibleCores.size - 1).coerceAtLeast(0)) else emptyList()
-            if (threads.isNotEmpty()) {
-                Text(stringResource(R.string.performance_osd_threads), color = Color.White, fontSize = 11.sp)
-                threads.forEach { PerformanceLine(it.name.take(28), percent(it.busy)) }
-            }
+        }
+    }
+    if (threadVisible && current.counters.threads.isNotEmpty()) {
+        val threadPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.THREADS, prefs.statisticsCardPosition("threads"),
+            avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
+        val page = rememberStatisticsPage(current.counters.threads, ((threadPlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18))
+        Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(threadPlacement.modifier())
+            .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
+            StatisticsCardTitle(StatisticsCardKind.THREADS, page.index, page.count)
+            page.items.forEach { PerformanceLine(it.name, percent(it.busy)) }
         }
     }
 }

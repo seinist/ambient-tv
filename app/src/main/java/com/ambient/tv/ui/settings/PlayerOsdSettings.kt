@@ -34,8 +34,12 @@ internal fun PlayerOsdSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = a
         )
         SettingsSectionHeader(stringResource(R.string.statistics_card_positions))
         com.ambient.tv.ui.player.StatisticsCardKind.entries.filter { it != com.ambient.tv.ui.player.StatisticsCardKind.HARDWARE }.forEach { kind ->
-            com.ambient.tv.ui.player.StatisticsCardPositionControl(viewModel.preferences, kind, inSettings = true)
-            com.ambient.tv.ui.player.StatisticsCardDetailControl(viewModel.preferences, kind, inSettings = true)
+            if (kind.key in setOf("pacing", "transport", "cores", "threads"))
+                com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(viewModel.preferences, kind, inSettings = true)
+            else {
+                com.ambient.tv.ui.player.StatisticsCardPositionControl(viewModel.preferences, kind, inSettings = true)
+                com.ambient.tv.ui.player.StatisticsCardDetailControl(viewModel.preferences, kind, inSettings = true)
+            }
         }
         SettingsSectionHeader(stringResource(R.string.performance_osd_title))
         com.ambient.tv.ui.performance.PerformanceOsdControls(inSettings = true)

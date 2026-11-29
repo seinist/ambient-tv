@@ -149,7 +149,11 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                 StatisticsCardDetailControl(preferences, StatisticsCardKind.DROPS)
                 if (session.showFrameDropHistory) com.ambient.tv.ui.performance.PerformanceHistoryControls(preferences)
             }
-            OsdInfoEntry.PERFORMANCE -> com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
+            OsdInfoEntry.PERFORMANCE -> {
+                com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)
+                StatisticsAuxiliaryCardControls(preferences, StatisticsCardKind.CORES)
+                StatisticsAuxiliaryCardControls(preferences, StatisticsCardKind.THREADS)
+            }
             OsdInfoEntry.STATS -> audioSession?.let { session ->
                 PlayerPanelEntry(
                     icon = Icons.Filled.Info,
