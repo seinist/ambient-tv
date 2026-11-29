@@ -53,9 +53,8 @@ object PlaybackServerUnreachable {
         httpResponseCode(error)?.let { return isGatewayStatus(it) }
         // A bad HTTP status is a response from the server, not a connection failure.
         if (error.errorCode == 2004) return isNetworkish(error.cause, error.message)
-        // Media3 IO / timeout codes are 1xxx–2xxx; prefer named constants when present.
         val code = error.errorCode
-        if (code in NETWORK_ERROR_CODES || code in 2000..2008 || code == 1003) return true
+        if (isNetworkErrorCode(code)) return true
         return isNetworkish(error.cause, error.message)
     }
 
@@ -92,13 +91,7 @@ object PlaybackServerUnreachable {
 
     // Media3 PlaybackException IO/timeout codes (1.4.x). Kept as literals so a BOM bump cannot
     // break compile if a constant is renamed.
-    private val NETWORK_ERROR_CODES = intArrayOf(
-        2000, // ERROR_CODE_IO_UNSPECIFIED
-        2001, // ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
-        2002, // ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-        2003, // ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE
-        1003, // ERROR_CODE_TIMEOUT
-    )
+    internal fun isNetworkErrorCode(code: Int): Boolean = code == 2001 || code == 2002 || code == 1003
 
     private val NETWORK_MESSAGE_FRAGMENTS = listOf(
         "timeout",
