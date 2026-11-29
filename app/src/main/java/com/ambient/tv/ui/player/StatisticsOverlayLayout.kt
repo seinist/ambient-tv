@@ -223,11 +223,11 @@ internal fun StatisticsCardPositionControl(
 internal data class StatisticsPage<T>(val items: List<T>, val index: Int, val count: Int)
 
 @Composable
-internal fun <T> rememberStatisticsPage(items: List<T>, rowsPerPage: Int): StatisticsPage<T> {
+internal fun <T> rememberStatisticsPage(items: List<T>, rowsPerPage: Int, visible: Boolean = true): StatisticsPage<T> {
     val count = ((items.size + rowsPerPage.coerceAtLeast(1) - 1) / rowsPerPage.coerceAtLeast(1)).coerceAtLeast(1)
     var page by remember(count) { mutableIntStateOf(0) }
-    LaunchedEffect(count) {
-        if (count > 1) while (isActive) { delay(6000); page = (page + 1) % count }
+    LaunchedEffect(count, visible) {
+        if (count > 1 && visible) while (isActive) { delay(3000); page = (page + 1) % count }
     }
     val size = rowsPerPage.coerceAtLeast(1)
     return StatisticsPage(items.drop(page * size).take(size), page, count)

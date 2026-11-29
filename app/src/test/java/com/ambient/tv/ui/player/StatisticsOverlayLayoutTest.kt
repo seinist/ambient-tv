@@ -1,0 +1,92 @@
+package com.ambient.tv.ui.player
+
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import org.junit.Assert.*
+import org.junit.Test
+
+class StatisticsOverlayLayoutTest {
+    private val area = IntRect(16, 16, 984, 584)
+    private fun request(anchor: Int = -1, w: Int = 200, h: Int = 100) =
+        StatisticsCardRequest(anchor, IntSize(w, h))
+
+    @Test fun defaultsUseBothEdgesAndInactiveCardsDoNotReserveSpace() {
+        val fps = StatisticsCardKind.FPS
+        val drops = StatisticsCardKind.DROPS
+        val hardware = StatisticsCardKind.HARDWARE
+        val cards = mapOf(fps to request(), drops to request(), hardware to request())
+        val plan = placeStatisticsCards(area, 6, cards)
+        assertEquals(IntOffset(16, 16), plan[fps])
+        assertEquals(IntOffset(16, 122), plan[drops])
+        assertEquals(IntOffset(784, 16), plan[hardware])
+        assertEquals(IntOffset(16, 16), placeStatisticsCards(area, 6, cards - fps)[drops])
+        assertEquals(IntOffset(784, 16), placeStatisticsCards(area, 6, cards - drops)[hardware])
+    }
+
+    @Test fun sixManualAnchorsOnlyUseEdges() {
+        val kind = StatisticsCardKind.FPS
+        val expected = listOf(IntOffset(16,16), IntOffset(784,16), IntOffset(16,484),
+            IntOffset(784,484), IntOffset(16,250), IntOffset(784,250))
+        expected.forEachIndexed { anchor, position ->
+            assertEquals(position, placeStatisticsCards(area, 6, mapOf(kind to request(anchor)))[kind])
+        }
+    }
+
+    @Test fun explicitAnchorWinsOverAutomaticAndDrawerDisplacesRightCards() {
+        val fps = StatisticsCardKind.FPS
+        val hardware = StatisticsCardKind.HARDWARE
+        val cards = mapOf(fps to request(), hardware to request(0))
+        val plan = placeStatisticsCards(area, 6, cards)
+        assertEquals(IntOffset(16,16), plan[hardware])
+        assertEquals(IntOffset(16,122), plan[fps])
+        assertEquals(16, placeStatisticsCards(area, 6, mapOf(hardware to request(1)), false)[hardware]?.x)
+    }
+
+    @Test fun overflowPagesCoverEveryFittingCardWithoutOverlap() {
+        val cards = StatisticsCardKind.entries.associateWith { request(w=200, h=300) }
+        val pages = placeStatisticsCardPages(area, 6, cards)
+        assertTrue(pages.size > 1)
+        assertEquals(cards.keys, pages.flatMap { it.keys }.toSet())
+        assertEquals(cards.size, pages.sumOf { it.size })
+        for (page in pages) {
+            val rects = page.map { (kind, point) ->
+                val size = cards.getValue(kind).size
+                IntRect(point.x, point.y, point.x + size.width, point.y + size.height)
+            }
+            for (i in rects.indices) for (j in i+1 until rects.size) {
+                val a = rects[i]; val b = rects[j]
+                assertTrue(a.right + 6 <= b.left || b.right + 6 <= a.left ||
+                    a.bottom + 6 <= b.top || b.bottom + 6 <= a.top)
+            }
+        }
+        assertTrue(placeStatisticsCardPages(area, 6, mapOf(StatisticsCardKind.NERDS to request(h=900))).isEmpty())
+    }
+
+    @Test fun staleOwnerCannotRemoveReplacementCard() {
+        val layout = StatisticsOverlayLayout()
+        val kind = StatisticsCardKind.FPS
+        val old = Any()
+        val current = Any()
+        layout.publish(kind, old, request())
+        layout.publish(kind, current, request(1))
+        layout.clear(kind, old)
+        assertEquals(request(1), layout.snapshot()[kind])
+        layout.clear(kind, current)
+        assertTrue(layout.snapshot().isEmpty())
+    }
+
+    @Test fun presetsAreMonotonicAndCustomEmptyIsExplicit() {
+        for (kind in StatisticsCardKind.entries) {
+            val metrics = statisticsMetrics(kind)
+            assertEquals(metrics.size, metrics.map { it.id }.distinct().size)
+            val levels = (0..3).map { level ->
+                metrics.filter { StatisticsCardSelection(level, metrics, null).shows(it.id) }.map { it.id }.toSet()
+            }
+            for (i in 1..3) assertTrue(levels[i].containsAll(levels[i-1]))
+            assertEquals(metrics.map { it.id }.toSet(), levels.last())
+            assertFalse(StatisticsCardSelection(4, metrics, emptySet()).hasMetrics)
+            assertTrue(StatisticsCardSelection(4, metrics, setOf(metrics.first().id)).shows(metrics.first().id))
+        }
+    }
+}

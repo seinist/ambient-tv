@@ -109,7 +109,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.GAME)
     val pacingSelection = statisticsCardSelection(prefs, StatisticsCardKind.PACING)
     val transportSelection = statisticsCardSelection(prefs, StatisticsCardKind.TRANSPORT)
-    val gameRequested = prefs.statisticsCardEnabled("game", mode != 0 || performance) && selection.hasMetrics
+    val gameRequested = prefs.statisticsCardEnabled("game", mode != 0 || performance) && (selection.hasMetrics || mode in 1..2)
     val pacingRequested = prefs.statisticsCardEnabled("pacing", performance || mode in 1..2) && pacingSelection.hasMetrics
     val transportRequested = prefs.statisticsCardEnabled("transport", performance) && transportSelection.hasMetrics
     if ((!gameRequested && !pacingRequested && !transportRequested) || !LocalPerformanceOsdAllowed.current) return
@@ -195,6 +195,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val current = sample ?: return
     val showGraph = mode == 2 || (mode == 1 && autoVisible)
     val showCore = gameRequested && (performance || mode == 3 || showGraph)
+    val pacingActive = pacingRequested && (performance || showGraph || prefs.statisticsCardEnabled("pacing", false))
     val locale = Locale.getDefault()
     val configuration = LocalConfiguration.current
     val windowSize = LocalWindowInfo.current.containerSize
@@ -250,7 +251,9 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         else if (selection.shows("deficit")) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
     }
-    if (transportRequested && (transport.vulkanBridgeCopies != null || transport.directNativeSource || transport.softwarePath != 0 || current.glesDrawsPerSecond != null)) {
+    if (transportRequested && ((transportSelection.shows("bridge") && transport.vulkanBridgeCopies != null) ||
+            (transportSelection.shows("transport") && (transport.directNativeSource || transport.softwarePath in 1..2)) ||
+            (transportSelection.shows("gles") && current.glesDrawsPerSecond != null))) {
         val placement = rememberStatisticsCardPlacement(StatisticsCardKind.TRANSPORT, prefs.statisticsCardPosition("transport"), avoidBottom = avoidBottom)
         Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
             .widthIn(max = 280.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
@@ -271,8 +274,12 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             if (transportSelection.shows("gles")) current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
         }
     }
-    if (pacingRequested && (current.wsiAcceptedPerSecond != null || current.wsiRejected != null ||
-            current.wsiAcquireUnavailable != null || current.pacingLatePercent != null || current.pacingElapsedDeadlines != null)) {
+    if (pacingActive && ((pacingSelection.shows("accepted") && current.wsiAcceptedPerSecond != null) ||
+            (pacingSelection.shows("rejected") && current.wsiRejected != null) ||
+            (pacingSelection.shows("acquire") && current.wsiAcquireUnavailable != null) ||
+            (pacingSelection.shows("late") && current.pacingLatePercent != null) ||
+            (pacingSelection.shows("deadlines") && current.pacingElapsedDeadlines != null && (current.pacingChecks ?: 0) > 0) ||
+            (showGraph && (pacingPoints.any { (it.percent ?: 0.0) > 0.0 } || wsiPoints.any { (it.percent ?: 0.0) > 0.0 })))) {
         val pacingGraph = showGraph && (pacingPoints.any { (it.percent ?: 0.0) > 0.0 } || wsiPoints.any { (it.percent ?: 0.0) > 0.0 })
         val placement = rememberStatisticsCardPlacement(StatisticsCardKind.PACING, prefs.statisticsCardPosition("pacing"), avoidBottom = avoidBottom)
         val width = minOf(280.dp, placement.maxWidth)

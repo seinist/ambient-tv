@@ -412,7 +412,7 @@ internal fun BoxScope.PerformanceOsd(
         if (visibleCores.isNotEmpty()) {
             val corePlacement = rememberStatisticsCardPlacement(StatisticsCardKind.CORES, prefs.statisticsCardPosition("cores"),
                 avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
-            val page = rememberStatisticsPage(visibleCores, ((corePlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18))
+            val page = rememberStatisticsPage(visibleCores, ((corePlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18), corePlacement.position != null)
             Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(corePlacement.modifier())
                 .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
                 StatisticsCardTitle(StatisticsCardKind.CORES, page.index, page.count)
@@ -431,7 +431,7 @@ internal fun BoxScope.PerformanceOsd(
     if (threadVisible && current.counters.threads.isNotEmpty()) {
         val threadPlacement = rememberStatisticsCardPlacement(StatisticsCardKind.THREADS, prefs.statisticsCardPosition("threads"),
             avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
-        val page = rememberStatisticsPage(current.counters.threads, ((threadPlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18))
+        val page = rememberStatisticsPage(current.counters.threads, ((threadPlacement.maxHeight.value - 42) / 18).toInt().coerceIn(1, 18), threadPlacement.position != null)
         Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(threadPlacement.modifier())
             .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
             StatisticsCardTitle(StatisticsCardKind.THREADS, page.index, page.count)

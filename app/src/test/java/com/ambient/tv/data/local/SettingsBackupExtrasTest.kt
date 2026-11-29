@@ -29,6 +29,11 @@ class SettingsBackupExtrasTest {
         performanceOsdEnabled = true
         gameFrameDiagnosticsMode = 3
         performanceOsdPosition = 2
+        setStatisticsCardPosition("nerds", 5)
+        setStatisticsCardLevel("nerds", 4)
+        setStatisticsCardMetricIds("nerds", setOf("video", "audio"))
+        setStatisticsCardMetricIds("drops", emptySet())
+        setStatisticsCardEnabled("threads", false)
         performanceOsdOpacity = 40
         performanceGraphWindowSeconds = 120
         performanceGraphSmooth = false
@@ -62,6 +67,11 @@ class SettingsBackupExtrasTest {
         assertTrue(target.performanceOsdEnabled)
         assertEquals(3, target.gameFrameDiagnosticsMode)
         assertEquals(2, target.performanceOsdPosition)
+        assertEquals(5, target.statisticsCardPosition("nerds"))
+        assertEquals(4, target.statisticsCardLevel("nerds"))
+        assertEquals(setOf("video", "audio"), target.statisticsCardMetricIds("nerds"))
+        assertEquals(emptySet<String>(), target.statisticsCardMetricIds("drops"))
+        assertFalse(target.statisticsCardEnabled("threads", true))
         assertEquals(40, target.performanceOsdOpacity)
         assertEquals(120, target.performanceGraphWindowSeconds)
         assertFalse(target.performanceGraphSmooth)
@@ -79,7 +89,7 @@ class SettingsBackupExtrasTest {
     @Test fun performanceDefaultsAndManualModeRoundTrip() {
         val fresh = AppPreferences(memoryPreferences())
         assertEquals(0, fresh.performanceOsdMode)
-        assertEquals(0, fresh.performanceOsdPosition)
+        assertEquals(-1, fresh.performanceOsdPosition)
         fresh.performanceOsdEnabled = true
         assertEquals(2, fresh.performanceOsdMode)
         fresh.performanceOsdMode = 1

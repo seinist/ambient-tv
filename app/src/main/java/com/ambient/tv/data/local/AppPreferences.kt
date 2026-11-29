@@ -1357,6 +1357,8 @@ class AppPreferences @Inject constructor(
             ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in 0..4 } ?: when (card) {
             "fps", "nerds" -> 3
             "drops" -> 0
+            "game" -> when (performanceOsdLevel) { 0 -> 1; 1 -> 2; else -> 3 }
+            "pacing", "transport" -> 3
             else -> if (performanceOsdLevel == 2) 3 else performanceOsdLevel
         }
     fun setStatisticsCardLevel(card: String, level: Int) {
