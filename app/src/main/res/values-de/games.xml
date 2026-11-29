@@ -418,4 +418,11 @@
     <string name="games_core_strategy_accuracy">Maximale Genauigkeit</string>
     <string name="games_core_strategy_hint">Wählt automatisch kompatible Core-Builds. Manuelle Einstellungen haben Vorrang.</string>
     <string name="games_core_variant">Build-Variante</string>
+    <string name="game_transport_title">Bildübertragung</string>
+    <string name="game_transport_auto">Automatisch</string>
+    <string name="game_transport_compatible">Kompatibel</string>
+    <string name="game_transport_auto_hint">Zusätzliche Bildkopien nach Möglichkeit vermeiden.</string>
+    <string name="game_transport_compatible_hint">Den bewährten Bildübertragungsweg verwenden.</string>
+    <string name="game_transport_pending">Bildübertragung noch nicht erfasst</string>
+    <string name="game_transport_copies">Bridge-Kopien je übertragenem Bild: %1$d</string>
 </resources>
