@@ -151,6 +151,9 @@ jobs:
           make -j2 libavcodec/libavcodec.a libavutil/libavutil.a
           cc -I . -I libavcodec -I "$GITHUB_WORKSPACE/native/vlc-aar/experimental" "$GITHUB_WORKSPACE/native/vlc-aar/experimental/test_ambient_dovi_parser.c" libavcodec/libavcodec.a libavutil/libavutil.a -lm -pthread -o test-ambient-dovi
           ./test-ambient-dovi
+          cp "$GITHUB_WORKSPACE/native/vlc-aar/experimental/dovi_rpu_au.h" ambient_mpv_dovi_au.h
+          cc -I . -I libavcodec -I "$GITHUB_WORKSPACE/native/ambientmpv" "$GITHUB_WORKSPACE/native/ambientmpv/tests/test_dovi_mc.c" libavcodec/libavcodec.a libavutil/libavutil.a -lm -pthread -o test-mpv-dovi-mc
+          ./test-mpv-dovi-mc
           # Actual external FEL coefficients, pinned to a single public Git blob.
           curl --fail --location --retry 3 --max-time 60 \
             https://raw.githubusercontent.com/quietvoid/dovi_tool/41dae646193c12de152333ff5dbc33579cb9ef4a/assets/tests/fel_orig.bin -o real-fel.rpu
