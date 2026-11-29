@@ -19,6 +19,7 @@ internal object MpvNativeFeatures {
     const val SVP_RESIDENT = "mpv-svp-resident"
     const val PLANES_RESIDENT = "mpv-planes-resident"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
+    const val HDRPLUS_RESIDENT = "mpv-hdrplus-resident"
     const val BWDIF_VULKAN = "bwdif-vulkan"
 
     val current: Set<String> by lazy {
