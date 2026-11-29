@@ -20,10 +20,7 @@ protected content, fence/timestamp validation and existing native fallback
 remain authoritative. Old native libraries retain the HD limit.
 
 This is GPU-resident transport, not a promise of zero GPU-side writes or
-allocations. The RGB bridge cannot supply independent YUV planes, so YUV
-shader hooks, explicit nonstandard chroma scaling, CPU filters, interlacing
-and incompatible formats use copy-back. Dynamic HDR10+ and Dolby Vision
-retain established routes; they are not newly supported by this bridge.
+allocations. The RGB bridge cannot supply independent YUV planes. A separate experimental native plane bridge handles eligible explicit NV12/P010 buffers. CPU filters, interlacing and incompatible formats still use copy-back. Dolby Vision retains established routes.
 Standard SVP and the experimental SVP-specific choice remain available under Auto. The SVP editor explains when Output overrides it.
 
 Device validation (not a measured result): use exact new native libraries,
@@ -49,10 +46,7 @@ GPU load, CPU load, dropped frames, and power on representative devices.
   expose a switch between decoder CPU copy-back and hardware-buffer transport.
   No unsupported option is presented as operational.
 - Native Vulkan Video already supplies actual YUV planes and preserves supported
-  dynamic HDR metadata. The general MediaCodec RGB import still cannot supply
-  independent YUV planes or guarantee dynamic HDR metadata. Do not mark those
-  capabilities as implemented for MediaCodec. CPU deinterlacing remains a CPU
-  path. Further native implementation is required.
+  dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ variant requires validated single-window metadata on each decoded frame. CPU deinterlacing and Dolby Vision MediaCodec metadata routing still require further native work.
 
 ## Physical test runner
 
@@ -68,3 +62,38 @@ actual decoder, source geometry, sustained playback or frame-drop limits
 are not met. The runner captures instrumentation logs and process memory;
 physical HDMI HDR, optical color comparison and power need external equipment.
 No device results have been collected as part of this source-only change.
+
+## Native NV12/P010 plane import (experimental)
+
+The new explicit MPV interop `mediacodec-planes-vulkan` uses the AHB's
+native, explicitly identified 8-bit 4:2:0 or P010 format. A Vulkan
+RGB_IDENTITY/full-range sampler exposes Cr/Y/Cb codewords without
+range expansion. A single compute dispatch writes full-resolution Y and
+half-resolution interleaved CbCr into MPV-owned R8/RG8 or R16/RG16 images.
+P010 codewords are rounded to 10 bits then stored in the upper ten bits of
+the 16-bit UNORM plane. This is GPU-resident extraction, not a CPU copy or
+an alias of the decoder's allocation. The original source color properties
+are retained. The source and both destination timelines are synchronized in
+one queue submit; both views and the frame are retained through retirement.
+
+This path requires matching source/allocator chroma siting, even crop,
+explicit format, enabled extended storage-image features, distinct image
+and timeline handles, valid timestamp and normal unprotected input. Unknown
+vendor formats fail closed. The feature marker requires both patched MPV
+and the new native submission ABI. The old RGB route remains separately
+selectable by the planner. YUV-dependent shader choices at playback open
+select the raw path; live incompatible filters can still fall back.
+
+The separate `mediacodec-hdr10plus-vulkan` path requires PQ P010 and
+valid decoded single-window HDR10+ metadata on every frame. It copies
+FFmpeg frame side data along with the untouched source color properties;
+missing, unsupported, spatial/multi-window, or malformed metadata rejects
+the import. This is not a new bitstream metadata parser: devices/decoders
+that do not deliver this metadata cannot use the route. Dolby Vision RPU
+and enhancement-layer sources remain explicitly rejected by this importer.
+
+Set TEST_MEDIACODEC_PLANES=1 for strict native frame-format assertions in
+the device matrix (NV12 for SDR, P010 for HDR). At native 4K scale an upscaler
+may not actually execute; separate lower-resolution sources on a 4K output
+are required to verify its visual effect. No linked Android build, hardware
+AHB sampling, or reference-color result is claimed by this commit.
