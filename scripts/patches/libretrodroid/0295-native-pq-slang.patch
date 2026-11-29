@@ -11,7 +11,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
          return false;
 @@ -510,2 +510,4 @@
          if (!formatSupported) continue;
-+        if (nativeSlang.requested() && nativeOutputTransfer != 0u &&
++        if (nativeSlang.requested() && (nativeOutputTransfer == 1u || nativeOutputTransfer == 2u) &&
 +            candidate.format != VK_FORMAT_A2B10G10R10_UNORM_PACK32) continue;
          VkFormatProperties properties {};
 @@ -1875,4 +1877,4 @@

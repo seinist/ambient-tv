@@ -128,6 +128,7 @@ internal class GameVulkanSurfaceHost(
             GameVulkanTransferMode.SDR -> true
             GameVulkanTransferMode.PQ_BT2020 -> info.hdr10
             GameVulkanTransferMode.HLG_BT2020 -> info.hlg
+            GameVulkanTransferMode.SCRGB_LINEAR -> info.hdr10 || info.hlg
         }
         if (!hdrStillSupported && nativeSdrDiagnostic) {
             setNativeSdrDiagnostic(false)

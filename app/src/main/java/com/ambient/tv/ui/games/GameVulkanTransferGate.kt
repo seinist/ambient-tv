@@ -10,7 +10,8 @@ import com.ambient.tv.games.GameHdrToneMap
 internal enum class GameVulkanTransferMode(val nativeCode: Int) {
     SDR(0),
     PQ_BT2020(1),
-    HLG_BT2020(2);
+    HLG_BT2020(2),
+    SCRGB_LINEAR(3);
 
     companion object {
         fun forInput(input: GameHdrToneMap): GameVulkanTransferMode = when (input) {
@@ -45,6 +46,8 @@ internal object GameVulkanTransferGate {
             display.hdr10 && surface.presentable && surface.hdr10Pq
         GameVulkanTransferMode.HLG_BT2020 ->
             display.hlg && surface.presentable && surface.hlg
+        GameVulkanTransferMode.SCRGB_LINEAR ->
+            (display.hdr10 || display.hlg) && surface.presentable && surface.scrgbFp16
     }
 
     fun frameConfirmed(

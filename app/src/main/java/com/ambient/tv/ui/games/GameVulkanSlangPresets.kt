@@ -81,8 +81,7 @@ internal object GameVulkanSlangPresets {
     private val pqColorBoost = preset("color-boost-pq.slangp", "color-boost-pq.slang")
     private val hlgSharpBilinear = preset("sharp-bilinear-hlg.slangp", "sharp-bilinear-hlg.slang")
     private val hlgColorBoost = preset("color-boost-hlg.slangp", "color-boost-hlg.slang")
-    // Validated by the offscreen runtime test; no Android scRGB presentation
-    // is advertised until the core + display + fallback contracts exist.
+    // No scRGB input option is advertised until the core + fallback contracts exist.
     private val scrgbSharpBilinear = preset("sharp-bilinear-scrgb.slangp", "sharp-bilinear-scrgb.slang")
     private val scrgbColorBoost = preset("color-boost-scrgb.slangp", "color-boost-scrgb.slang")
     private val pqCrtLight = preset("crt-light-pq.slangp", "crt-light-pq.slang")
@@ -103,11 +102,19 @@ internal object GameVulkanSlangPresets {
     private val pqPresets = mapOf(GameShader.SHARP_BILINEAR to pqSharpBilinear, GameShader.COLOR_BOOST to pqColorBoost, GameShader.CRT_LIGHT to pqCrtLight, GameShader.CRT_GEOMETRY to pqCrtGeometry, GameShader.CRT_APERTURE to pqCrtAperture, GameShader.CRT_GLOW to pqCrtGlow, GameShader.NTSC_COMPOSITE to pqNtsc)
     private val hlgPresets = mapOf(GameShader.SHARP_BILINEAR to hlgSharpBilinear, GameShader.COLOR_BOOST to hlgColorBoost, GameShader.CRT_LIGHT to hlgCrtLight, GameShader.CRT_GEOMETRY to hlgCrtGeometry, GameShader.CRT_APERTURE to hlgCrtAperture, GameShader.CRT_GLOW to hlgCrtGlow, GameShader.NTSC_COMPOSITE to hlgNtsc)
 
+    private val scrgbPresets = mapOf(
+        GameShader.SHARP_BILINEAR to scrgbSharpBilinear, GameShader.COLOR_BOOST to scrgbColorBoost,
+        GameShader.CRT_LIGHT to scrgbCrtLight, GameShader.CRT_GEOMETRY to scrgbCrtGeometry,
+        GameShader.CRT_APERTURE to scrgbCrtAperture, GameShader.CRT_GLOW to scrgbCrtGlow,
+        GameShader.NTSC_COMPOSITE to scrgbNtsc,
+    )
+
     fun supports(shader: GameShader, selectedPack: String?, transfer: GameVulkanTransferMode = GameVulkanTransferMode.SDR): Boolean =
         selectedPack == null && when (transfer) {
             GameVulkanTransferMode.SDR -> shader in supported
             GameVulkanTransferMode.PQ_BT2020 -> shader in pqPresets
             GameVulkanTransferMode.HLG_BT2020 -> shader in hlgPresets
+            GameVulkanTransferMode.SCRGB_LINEAR -> shader in scrgbPresets
         }
 
     /** Returns null when a built-in preset is absent/damaged; GLES still plays the game. */
@@ -118,6 +125,7 @@ internal object GameVulkanSlangPresets {
         val preset = when (transfer) {
             GameVulkanTransferMode.PQ_BT2020 -> pqPresets[shader]
             GameVulkanTransferMode.HLG_BT2020 -> hlgPresets[shader]
+            GameVulkanTransferMode.SCRGB_LINEAR -> scrgbPresets[shader]
             GameVulkanTransferMode.SDR -> supported[shader]
         } ?: return null
         return runCatching {

@@ -151,7 +151,7 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1860,3 +1860,18 @@
+@@ -1860,3 +1860,19 @@
          pendingImage.range, width, height
      };
 +    const auto exactSource = pendingImage.exactSource;
@@ -161,7 +161,8 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    pendingImage.descriptionPending = false;
 +    const bool exactCoreSource = preferDirectBridge.load(std::memory_order_relaxed) &&
 +        (nativeOutputTransfer == 0u ||
-+            (nativeOutputTransfer <= 2u && nativeCoreSourceTransfer == nativeOutputTransfer)) &&
++            (nativeOutputTransfer <= 3u && nativeCoreSourceTransfer == nativeOutputTransfer)) &&
++        (nativeOutputTransfer != 3u || pendingImage.format == VK_FORMAT_R16G16B16A16_SFLOAT) &&
 +        pendingImage.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
 +        (pendingImage.srcQueueFamily == VK_QUEUE_FAMILY_IGNORED || pendingImage.srcQueueFamily == queueFamily) &&
 +        exactSource.exact(pendingImage.image, pendingImage.view, pendingImage.format,

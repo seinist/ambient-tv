@@ -48,6 +48,7 @@ struct Driver {
              allocations = 0, deviceFrees = 0, coreDestroys = 0, swapchainCreates = 0,
              swapchainFrees = 0, commandPoolFrees = 0, fenceFrees = 0, colorClears = 0,
              wsiSemaphoreCreates = 0, wsiSemaphoreFrees = 0;
+    VkSurfaceFormatKHR surfaceFormat{VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
     VkCompositeAlphaFlagsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     VkCompositeAlphaFlagBitsKHR chosenAlpha = VK_COMPOSITE_ALPHA_FLAG_BITS_MAX_ENUM_KHR;
     VkSurfaceTransformFlagsKHR transforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
@@ -264,7 +265,7 @@ void setup(VulkanBackend& backend) {
     vk.getPhysicalDeviceSurfaceFormats = [](VkPhysicalDevice, VkSurfaceKHR, uint32_t* count,
         VkSurfaceFormatKHR* formats) {
         *count = 1;
-        if (formats) *formats = {VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+        if (formats) *formats = driver.surfaceFormat;
         return VK_SUCCESS;
     };
     vk.getPhysicalDeviceFormatProperties = [](VkPhysicalDevice, VkFormat, VkFormatProperties* properties) {
@@ -1495,6 +1496,24 @@ void wsiAcquireSlotContracts() {
     std::puts("PASS slot-indexed WSI acquisition, image-indexed completion and transactional teardown");
 }
 
+void scrgbSurfaceContracts() {
+    for (unsigned mode=0; mode<5; ++mode) {
+        VulkanBackend b;
+        setup(b); window(b);
+        b.frameSlot.bridgeImage.fp16 = mode != 2;
+        b.setNativeOutputTransfer(3);
+        b.setNativeCoreSourceTransfer(mode == 1 ? 1u : 3u);
+        driver.surfaceFormat = {mode == 3 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 :
+            VK_FORMAT_R16G16B16A16_SFLOAT, mode == 4 ? VK_COLOR_SPACE_HDR10_ST2084_EXT :
+            VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT};
+        const bool accepted = b.ensureNativeSdrSwapchain();
+        assert(accepted == (mode == 0));
+        assert(driver.swapchainCreates == (mode == 0 ? 1u : 0u));
+        if (accepted) assert(b.nativeSdrFormat == VK_FORMAT_R16G16B16A16_SFLOAT);
+    }
+    std::puts("PASS scRGB requires matching source, FP16 bridge and exact linear surface pair");
+}
+
 void filteredPresetSwitchRetainsSwapchain() {
     VulkanBackend backend;
     setup(backend); window(backend);
@@ -2535,6 +2554,7 @@ int main() {
     nativePresentFenceContracts();
     nativeSlangHistoryContracts();
     filteredPresetSwitchRetainsSwapchain();
+    scrgbSurfaceContracts();
     borrowedCoreSourceContracts();
     retainedCoreLeaseContracts();
     reusableSubmitStorage();

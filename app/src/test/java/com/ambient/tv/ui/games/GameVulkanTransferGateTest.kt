@@ -17,6 +17,9 @@ class GameVulkanTransferGateTest {
         assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.SDR, allDisplay, allSurface))
         assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.PQ_BT2020, allDisplay, allSurface))
         assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.HLG_BT2020, allDisplay, allSurface))
+        assertTrue(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay, allSurface))
+        assertFalse(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay, GameVulkanSurfaceFormats(1 or 4)))
+        assertFalse(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay.copy(hdr10 = false, hlg = false), allSurface))
     }
 
     @Test fun earlyLibretroHdr10CapabilityIsNeverConfusedWithHdrActiveOutput() {

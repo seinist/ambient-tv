@@ -1824,6 +1824,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GameVulkanTransferMode.SDR -> R.string.game_badge_native_sdr_test
                                 GameVulkanTransferMode.PQ_BT2020 -> R.string.game_badge_native_pq_test
                                 GameVulkanTransferMode.HLG_BT2020 -> R.string.game_badge_native_hlg_test
+                                GameVulkanTransferMode.SCRGB_LINEAR -> R.string.game_info_native_hdr_test
                             }))
                         }
                         if (session.vulkan && vulkanFrameStatus.active && toneMap != GameHdrToneMap.OFF &&
