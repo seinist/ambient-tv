@@ -1,5 +1,9 @@
 """Guard the CI gate and test-only workflow triggers."""
 from pathlib import Path
+import os
+import subprocess
+import tempfile
+import textwrap
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -7,6 +11,51 @@ WORKFLOWS = ROOT / ".github/workflows"
 
 
 class CoreCIContract(unittest.TestCase):
+    def workflow_block(self, label):
+        content = (WORKFLOWS / "cores.yml").read_text()
+        return textwrap.dedent(content.split(f"# BEGIN {label}\n", 1)[1]
+                               .split(f"            # END {label}", 1)[0])
+
+    def test_sameboy_keeps_generated_linked_sources(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            mk = root / "src/libretro/jni/Android.mk"
+            mk.parent.mkdir(parents=True)
+            mk.write_text("GENERATED_SOURCES := boot.c\n"
+                          "all: final.o\n"
+                          "final.o: boot.c\n\tcp $< $@\n"
+                          "boot.c: boot.bin\n\tcp $< $@\n"
+                          ".INTERMEDIATE: $(GENERATED_SOURCES)\n")
+            (mk.parent / "boot.bin").write_text("exact generated source")
+            subprocess.run(["bash", "-euc", self.workflow_block("SAMEBOY GENERATED SOURCES")],
+                           cwd=root, env=dict(os.environ, CORE="sameboy", JNI="libretro"), check=True)
+            subprocess.run(["make", "-f", "Android.mk"], cwd=mk.parent, check=True)
+            self.assertEqual((mk.parent / "boot.c").read_text(), "exact generated source")
+
+    def test_cemu_configure_retries_only_rate_limits(self):
+        for mode, count, status in (("recover", 2, 0), ("rate-limit", 3, 17), ("other", 1, 17)):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / "reports").mkdir()
+                fake = root / "cmake"
+                fake.write_text("""#!/usr/bin/env bash
+echo "$*" >> calls
+n=$(wc -l < calls)
+if [[ "$MODE" == recover && "$n" == 2 ]]; then exit 0; fi
+if [[ "$MODE" == other ]]; then echo "compiler error"; else
+  echo "error: curl operation failed with response code 429."
+fi
+exit 17
+""")
+                fake.chmod(0o755)
+                script = "sleep() { :; }\n" + self.workflow_block("CEMU RATE LIMIT RETRY") + '\n"${configure[@]}" -G test'
+                result = subprocess.run(["bash", "-euo", "pipefail", "-c", script], cwd=root,
+                                        env=dict(os.environ, CORE="cemu", MODE=mode,
+                                                 PATH=str(root) + os.pathsep + os.environ["PATH"]))
+                self.assertEqual(result.returncode, status)
+                self.assertEqual((root / "calls").read_text().splitlines(),
+                                 ["-G test"] + ["--fresh -G test"] * (count - 1))
+
     def test_artifact_matrices_depend_on_shared_gate(self):
         for workflow in ("core-catalog-validation.yml", "core-jit-candidates.yml"):
             content = (WORKFLOWS / workflow).read_text()

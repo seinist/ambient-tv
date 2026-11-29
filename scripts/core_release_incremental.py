@@ -134,6 +134,14 @@ def fingerprint(job, ndk, root=ROOT):
         for path in sorted(headers):
             files[path.name] = digest(path.read_bytes())
     build_recipe = workflow[start:end]
+    # Preserve the old recipe identity for cores unaffected by these build fixes.
+    if job["core"] != "sameboy":
+        build_recipe = re.sub(r"(?m)^            # BEGIN SAMEBOY GENERATED SOURCES\n"
+                              r"[\s\S]*?^            # END SAMEBOY GENERATED SOURCES\n", "", build_recipe)
+    if job["core"] != "cemu":
+        build_recipe = re.sub(r"(?m)^            # BEGIN CEMU RATE LIMIT RETRY\n"
+                              r"[\s\S]*?^            # END CEMU RATE LIMIT RETRY\n", "", build_recipe)
+        build_recipe = build_recipe.replace('"${configure[@]}" -G', 'cmake -G')
     if not (job["core"] == "mupen64plus_next_gles3" and "-flto=thin" in job["cflags"].split()):
         # This source-specific launcher does not change any other build recipe.
         build_recipe = re.sub(r"(?m)^            # BEGIN MUPEN NATIVE OFFSET LAUNCHER\n"

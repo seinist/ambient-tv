@@ -1,0 +1,24 @@
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -38,7 +38,7 @@
+ clap = { version = "=4.3.0", features = ["derive"] }
+ rayon = { version = "1.10.0"}
+ gpu-allocator = { version = "0.28.0", default-features = false, features = ["hashbrown"] }
+-mach-dxcompiler-rs = { version = "0.1.4+2024.11.22-df583a3.1" }
++mach-dxcompiler-rs = { version = "0.1.4" }
+ 
+ [workspace.dependencies.image]
+ version = "0.25.8"
+--- a/librashader-reflect/src/back/spirv.rs
++++ b/librashader-reflect/src/back/spirv.rs
+@@ -110,8 +110,8 @@
+     }
+ }
+ 
+-#[cfg(feature = "cross")]
+-pub(crate) use cross::*;
++#[cfg(all(feature = "cross", target_os = "windows", feature = "dxil"))]
++pub(crate) use cross::WriteSpirV;
+ 
+ #[cfg(feature = "naga")]
+ mod naga {
