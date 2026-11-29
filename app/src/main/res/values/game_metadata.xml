@@ -100,4 +100,16 @@
     <string name="game_name_databases_remove_title">Remove name databases?</string>
     <string name="game_name_databases_remove_hint">Game files, save states, favorites and manual matches remain. Removed databases are not downloaded automatically.</string>
     <string name="game_name_databases_removed">Name databases removed.</string>
+    <string name="games_storage_cores_status">%1$d installed emulator versions · %2$s</string>
+    <string name="games_storage_shaders_status">%1$d packs · %2$d filters</string>
+    <string name="games_storage_bios_status">%1$d firmware files present</string>
+    <string name="games_storage_files_status">%1$d files · %2$s</string>
+    <string name="games_storage_artwork_status">%1$d images · %2$s · %3$s removable</string>
+    <string name="games_storage_metadata_status">%1$d games with information</string>
+    <string name="games_storage_cache_status">%1$s cached</string>
+    <string name="games_storage_artwork_clear">Clear downloaded images</string>
+    <string name="games_storage_artwork_clear_hint">Only downloaded or copied images without a manual lock are removed. Original files and manually selected images stay. Images may be downloaded again.</string>
+    <string name="games_storage_metadata_reset">Reset automatic game information</string>
+    <string name="games_storage_metadata_reset_hint">Automatically downloaded information is removed. Manual matches, edits, artwork, ROMs and saved games remain.</string>
+    <string name="games_storage_metadata_refresh">Refresh game information</string>
 </resources>
