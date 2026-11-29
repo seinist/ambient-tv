@@ -202,7 +202,9 @@ fun effectiveMpvDecoder(decoder: String, hardwareDecoder: Boolean): String =
 
 internal fun fallbackMpvAcceleration(current: MpvAccelerationPlan, reason: String): MpvAccelerationPlan =
     // OpenGL accepts both hardware-copy and software frames; an embedded MediaCodec Surface cannot.
-    MpvAccelerationPlan("gpu", if (current.decoder == "software") "software" else "mediacodec", reason)
+    if (current.residentDynamicHdr || current.preserveDynamicMetadata)
+        MpvAccelerationPlan("gpu", "software", reason, preserveDynamicMetadata = true)
+    else MpvAccelerationPlan("gpu", if (current.decoder == "software") "software" else "mediacodec", reason)
 
 /** Device + bundled backend capability intersection. FFmpeg validates the exact stream profile
  * and Vulkan video formats/session limits before accepting hwdec=vulkan, then tries MediaCodec.
