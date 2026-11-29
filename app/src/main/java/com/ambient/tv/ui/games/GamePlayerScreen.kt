@@ -1748,6 +1748,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 loadBlockedReason = availability::loadBlockedReason,
             )
 
+            com.ambient.tv.ui.performance.GameCorePerformanceOverlay(
+                running = running && !activeRewinding && !fastForward && coreReady,
+                sessionKey = retroView,
+            )
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()
                 ReferencePlayerClock(modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 48.dp))
@@ -1976,6 +1980,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     when {
                         open == GamePanel.SETTINGS -> {
                             com.ambient.tv.ui.performance.PerformanceOsdControls()
+                            com.ambient.tv.ui.performance.GameCorePerformanceControls()
                             val offered = availability.buttons()
                             val hidden = osdHiddenButtons()
                             fun openSettingsPanel(target: GamePanel) {

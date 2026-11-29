@@ -18,4 +18,12 @@
     <string name="performance_osd_system_cpu">Device CPU</string>
     <string name="performance_osd_gpu_clock">GPU clock</string>
     <string name="performance_osd_threads">Threads (per core)</string>
+    <string name="game_frame_diagnostics">Core frame diagnostics</string>
+    <string name="game_frame_auto">Automatic</string>
+    <string name="game_frame_always">Always</string>
+    <string name="game_frame_counter">Values only</string>
+    <string name="game_frame_core_fps">Core: %1$.1f / %2$.1f FPS</string>
+    <string name="game_frame_core_work">Core work: %1$.2f ms</string>
+    <string name="game_frame_deficit_history">Core FPS deficit · %1$d s</string>
+    <string name="game_frame_deficit">Core FPS deficit: %1$.1f %%</string>
 </resources>

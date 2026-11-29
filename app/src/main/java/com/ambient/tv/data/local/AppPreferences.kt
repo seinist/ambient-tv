@@ -1300,6 +1300,9 @@ class AppPreferences @Inject constructor(
     var performanceOsdEnabled: Boolean
         get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_osd_enabled", false) }
         set(value) { prefs.edit { putBoolean("performance_osd_enabled", value) }; performanceOsdRevision.intValue++ }
+    var gameFrameDiagnosticsMode: Int
+        get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
+        set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
     var performanceOsdLevel: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_level", 1).coerceIn(0, 2) }
         set(value) { prefs.edit { putInt("performance_osd_level", value.coerceIn(0, 2)) }; performanceOsdRevision.intValue++ }

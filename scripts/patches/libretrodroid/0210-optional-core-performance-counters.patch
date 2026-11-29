@@ -1,0 +1,106 @@
+diff --git a/src/main/cpp/coreperformancecounters.h b/src/main/cpp/coreperformancecounters.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/coreperformancecounters.h
+@@ -0,0 +1,43 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <atomic>
++#include <chrono>
++#include <cstdint>
++#include <cstring>
++#include <exception>
++
++namespace libretrodroid {
++// A completed retro_run is an emulated frame, NOT proof of a display presentation.
++struct CorePerformanceCounters {
++    std::atomic<bool> enabled {false};
++    std::atomic<uint64_t> frames {0};
++    std::atomic<uint64_t> workNs {0};
++};
++
++inline CorePerformanceCounters& corePerformanceCounters() {
++    static CorePerformanceCounters counters;
++    return counters;
++}
++
++class CorePerformanceScope {
++public:
++    explicit CorePerformanceScope(const char* label) noexcept :
++        active(corePerformanceCounters().enabled.load(std::memory_order_relaxed) &&
++            (std::strcmp(label, "AmbientGame core run") == 0 ||
++             std::strcmp(label, "AmbientGame netplay core") == 0)),
++        start(active ? Clock::now() : Clock::time_point{}),
++        exceptions(active ? std::uncaught_exceptions() : 0) {}
++    ~CorePerformanceScope() {
++        if (!active || std::uncaught_exceptions() != exceptions) return;
++        auto& counters = corePerformanceCounters();
++        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
++        counters.workNs.fetch_add(static_cast<uint64_t>(ns), std::memory_order_relaxed);
++        counters.frames.fetch_add(1, std::memory_order_release);
++    }
++private:
++    using Clock = std::chrono::steady_clock;
++    const bool active;
++    const Clock::time_point start;
++    const int exceptions;
++};
++} // namespace libretrodroid
+diff --git a/src/main/cpp/ambientgametrace.h b/src/main/cpp/ambientgametrace.h
+--- a/src/main/cpp/ambientgametrace.h
++++ b/src/main/cpp/ambientgametrace.h
+@@ -6,4 +6,5 @@
+ #endif
+ #include <utility>
++#include "coreperformancecounters.h"
+ 
+ namespace libretrodroid {
+@@ -39,6 +40,7 @@
+ template<class Callable>
+ decltype(auto) traceGameCall(const char* name, Callable&& call) {
+     GameTraceScope trace(name);
++    CorePerformanceScope performance(name);
+     return std::forward<Callable>(call)();
+ }
+ 
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -16,4 +16,5 @@
+ 
+ #include <jni.h>
++#include "coreperformancecounters.h"
+ 
+ #include <EGL/egl.h>
+@@ -793,5 +794,22 @@
+ JNIEXPORT jint JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getVulkanFrameStatus(
+     JNIEnv*, jclass
+ ) {
+     return static_cast<jint>(VulkanBackend::getInstance().getFrameStatus());
+ }
++
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCorePerformanceEnabled(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    corePerformanceCounters().enabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
++}
++
++JNIEXPORT jlongArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getCorePerformanceCounters(
++    JNIEnv* env, jclass
++) {
++    auto& counters = corePerformanceCounters();
++    jlong values[2] = {static_cast<jlong>(counters.frames.load(std::memory_order_acquire)),
++        static_cast<jlong>(counters.workNs.load(std::memory_order_relaxed))};
++    jlongArray result = env->NewLongArray(2);
++    if (result) env->SetLongArrayRegion(result, 0, 2, values);
++    return result;
++}
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -133,2 +133,5 @@
+     /** Actual Vulkan-to-GLES transport (0 until frame allocation). */
+     public static native int getVulkanFrameStatus();
++    public static native void setCorePerformanceEnabled(boolean enabled);
++    /** Cumulative completed core runs and work time in nanoseconds (not display presents). */
++    public static native long[] getCorePerformanceCounters();

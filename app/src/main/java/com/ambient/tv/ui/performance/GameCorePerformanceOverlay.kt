@@ -1,0 +1,112 @@
+package com.ambient.tv.ui.performance
+
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.ambient.tv.R
+import com.ambient.tv.ui.common.PlayerDropUpSelector
+import com.ambient.tv.ui.player.FrameDropHistoryPoint
+import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_WINDOW_MS
+import com.ambient.tv.ui.player.PlaybackFrameDropHistory
+import com.ambient.tv.ui.player.videoImagePreferences
+import com.swordfish.libretrodroid.LibretroDroid
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.util.Locale
+
+internal data class GameCoreCounter(val timeMs: Long, val frames: Long, val workNs: Long, val target: Double)
+internal data class GameCoreSample(val fps: Double, val target: Double, val workMs: Double?) {
+    val deficit get() = ((target - fps) * 100.0 / target).coerceIn(0.0, 100.0)
+}
+internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter): GameCoreSample? {
+    if (previous == null || !current.target.isFinite() || current.target !in 1.0..240.0 ||
+        kotlin.math.abs(previous.target - current.target) > current.target * 0.005) return null
+    val time = current.timeMs - previous.timeMs
+    val frames = current.frames - previous.frames
+    val work = current.workNs - previous.workNs
+    if (time !in 500L..2500L || frames < 0 || work < 0) return null
+    return GameCoreSample(frames * 1000.0 / time, current.target,
+        if (frames > 0) work / frames / 1000000.0 else null)
+}
+
+@Composable
+internal fun GameCorePerformanceControls() {
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val labels = listOf(R.string.player_off, R.string.game_frame_auto, R.string.game_frame_always, R.string.game_frame_counter)
+    PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.game_frame_diagnostics), value = stringResource(labels[prefs.gameFrameDiagnosticsMode]),
+        options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
+        selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
+        onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value } })
+}
+
+/** Counts completed core runs, not EGL swaps or display presents. Pause/seek/FF invalidate the window. */
+@Composable
+internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: Any) {
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val mode = prefs.gameFrameDiagnosticsMode
+    val performance = prefs.performanceOsdEnabled
+    if (!running || (mode == 0 && !performance)) return
+    var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
+    var points by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    var autoVisible by remember(sessionKey) { mutableStateOf(false) }
+    LaunchedEffect(sessionKey) {
+        if (runCatching { LibretroDroid.setCorePerformanceEnabled(true) }.isFailure) return@LaunchedEffect
+        var previous: GameCoreCounter? = null
+        var bad = 0
+        var good = 0
+        try {
+            while (isActive) {
+                val now = SystemClock.elapsedRealtime()
+                val counter = runCatching {
+                    val raw = LibretroDroid.getCorePerformanceCounters()
+                    GameCoreCounter(now, raw[0], raw[1], LibretroDroid.getContentFps())
+                }.getOrNull()
+                val next = counter?.let { gameCoreSample(previous, it) }
+                previous = counter
+                sample = next
+                points = (points + FrameDropHistoryPoint(now, next?.deficit, true))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_WINDOW_MS }.takeLast(61)
+                if (next != null && next.deficit >= 5.0) {
+                    bad++; good = 0
+                    if (bad >= 2) autoVisible = true
+                } else {
+                    bad = 0; good++
+                    if (good >= 3) autoVisible = false
+                }
+                delay(1000)
+            }
+        } finally {
+            runCatching { LibretroDroid.setCorePerformanceEnabled(false) }
+        }
+    }
+    val current = sample ?: return
+    val showGraph = mode == 2 || (mode == 1 && autoVisible)
+    if (!performance && mode != 3 && !showGraph) return
+    val locale = Locale.getDefault()
+    Column(Modifier.align(Alignment.TopStart).padding(24.dp)
+        .then(if (showGraph) Modifier.width(280.dp) else Modifier)
+        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp)).padding(8.dp)) {
+        Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp)
+        if (performance) current.workMs?.let {
+            Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp)
+        }
+        if (showGraph) PlaybackFrameDropHistory(points, locale,
+            stringResource(R.string.game_frame_deficit_history, (FRAME_DROP_HISTORY_WINDOW_MS / 1000).toInt()))
+        else if (mode == 3) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp)
+    }
+}

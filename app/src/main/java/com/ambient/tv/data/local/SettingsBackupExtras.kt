@@ -32,6 +32,7 @@ data class PortableSettingsExtras(
     val frameDropOverlayHistory: Boolean? = null,
     val performanceOsdEnabled: Boolean? = null,
     val performanceOsdLevel: Int? = null,
+    val gameFrameDiagnosticsMode: Int? = null,
     val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,

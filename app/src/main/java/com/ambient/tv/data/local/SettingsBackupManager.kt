@@ -637,6 +637,7 @@ class SettingsBackupManager @Inject constructor(
                     frameDropOverlayHistory = preferences.frameDropOverlayHistory,
                     performanceOsdEnabled = preferences.performanceOsdEnabled,
                     performanceOsdLevel = preferences.performanceOsdLevel,
+                    gameFrameDiagnosticsMode = preferences.gameFrameDiagnosticsMode,
                     performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
@@ -1185,6 +1186,7 @@ class SettingsBackupManager @Inject constructor(
             settings.frameDropOverlayHistory?.let { preferences.frameDropOverlayHistory = it }
             settings.performanceOsdEnabled?.let { preferences.performanceOsdEnabled = it }
             settings.performanceOsdLevel?.let { preferences.performanceOsdLevel = it }
+            settings.gameFrameDiagnosticsMode?.let { preferences.gameFrameDiagnosticsMode = it }
             settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }

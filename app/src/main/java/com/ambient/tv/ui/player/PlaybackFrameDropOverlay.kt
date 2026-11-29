@@ -185,7 +185,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
 
 /** Fixed, labelled percentage scale; gaps and clipped peaks stay visible as such. */
 @Composable
-private fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale) {
+internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null) {
     val latest = points.lastOrNull()
     val smoothScroll = !com.ambient.tv.ui.performance.LocalPerformanceProfile.current.reducedEffects
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
@@ -202,7 +202,7 @@ private fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale
     val plotHeight = 76.dp
     val seconds = (FRAME_DROP_HISTORY_WINDOW_MS / 1_000).toInt()
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),
+        Text(heading ?: stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),
             fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1, modifier = Modifier.weight(1f))
         Text(value, color = Color.White, fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
     }
