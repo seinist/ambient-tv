@@ -83,4 +83,10 @@ class HdrOutputPolicyTest {
         assertEquals(HdrStandard.HLG, hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, dolbyVisionBaseLayer("Dolby Vision P10.4"), hdr10Tv))
         assertNull(hdrOutputStandard(HdrStandard.DOLBY_VISION, 10, null, hdr10Tv))
     }
+    @Test fun av1DolbyVisionLevelMatchesAndroidProfileLevel() {
+        assertEquals(256, dolbyVisionAv1MinimumLevel("dav1.10.09", null))
+        assertEquals(1, dolbyVisionAv1MinimumLevel(null, "dav1.10.01"))
+        assertNull(dolbyVisionAv1MinimumLevel("av1", "Profile 10.1"))
+        assertNull(dolbyVisionAv1MinimumLevel("dav1.10.99", null))
+    }
 }
