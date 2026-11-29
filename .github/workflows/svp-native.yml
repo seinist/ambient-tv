@@ -10,6 +10,7 @@ on:
       - 'scripts/audit_dovi_reference.py'
       - 'scripts/verify_dovi_external_rules.py'
       - 'scripts/tests/test_dovi_external_rules.py'
+      - 'scripts/tests/generate_dovi_patent_vectors.mjs'
       - 'scripts/tests/test_dovi_reference_inventory.py'
       - 'scripts/tests/stage_dovi_endpoint_fixture.py'
       - 'scripts/tests/stage_woven_hevc_fixture.py'
@@ -43,6 +44,7 @@ on:
       - 'scripts/audit_dovi_reference.py'
       - 'scripts/verify_dovi_external_rules.py'
       - 'scripts/tests/test_dovi_external_rules.py'
+      - 'scripts/tests/generate_dovi_patent_vectors.mjs'
       - 'scripts/tests/test_dovi_reference_inventory.py'
       - 'scripts/tests/stage_dovi_endpoint_fixture.py'
       - 'scripts/tests/stage_woven_hevc_fixture.py'
@@ -114,6 +116,11 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
             native/ambientmpv/tests/test_dovi_tpb_reference.c -lm -o /tmp/test_dovi_tpb_reference
           /tmp/test_dovi_tpb_reference
+          node scripts/tests/generate_dovi_patent_vectors.mjs > /tmp/dovi_patent_vectors.h
+          cmp /tmp/dovi_patent_vectors.h native/ambientmpv/tests/dovi_patent_vectors.h
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+            native/ambientmpv/tests/test_dovi_patent_vectors.c -lm -o /tmp/test_dovi_patent_vectors
+          /tmp/test_dovi_patent_vectors
           if command -v ffmpeg >/dev/null; then
             ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_top -t 1 -c:v mpeg2video -flags +ilme+ildct -top 1 -f mpeg2video /tmp/woven-tff.m2v
             ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_bottom -t 1 -c:v mpeg2video -flags +ilme+ildct -top 0 -f mpeg2video /tmp/woven-bff.m2v
