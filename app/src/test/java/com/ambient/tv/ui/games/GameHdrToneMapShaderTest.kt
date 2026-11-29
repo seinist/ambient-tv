@@ -47,6 +47,15 @@ class GameHdrToneMapShaderTest {
             GameShader.LCD, GameHdrToneMap.PQ, true) as ShaderConfig.PrependPass).filter)
     }
 
+    @Test fun scRgbUsesSignedLinear709AndItsOwnFrameTransfer() {
+        val shader = GameHdrToneMapShader.fragmentForTransfer(GameVulkanTransferMode.SCRGB_LINEAR)
+        assertTrue(shader.contains("const int INPUT_HLG = 2"))
+        assertTrue(shader.contains("ambientCoreTransfer != INPUT_HLG + 1"))
+        assertTrue(shader.contains("source.rgb * 80.0"))
+        assertTrue(shader.contains("vec3(0.2126, 0.7152, 0.0722)"))
+        assertTrue(shader.contains("vec3(mapped) + chroma * k"))
+    }
+
     @Test fun pqAndHlgPrepassesPreserveIndependentTransferMath() {
         val pq = GameHdrToneMapShader.forGame(GameShader.PIXEL, GameHdrToneMap.PQ, true) as ShaderConfig.PrependPass
         val hlg = GameHdrToneMapShader.forGame(GameShader.PIXEL, GameHdrToneMap.HLG, true) as ShaderConfig.PrependPass
