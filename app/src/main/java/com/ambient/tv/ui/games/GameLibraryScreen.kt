@@ -168,7 +168,7 @@ fun GameLibraryScreen(
         if (managing) model.openManager() else model.section(selectedSection)
     }
     LaunchedEffect(searchText, managing) { if (!managing) model.query(searchText) }
-    if (!embeddedManager) ReportSidebarContentReady(state.ready && state.section == selectedSection && state.query == searchText)
+    if (!embeddedManager) ReportSidebarContentReady(state.ready && state.section == selectedSection)
 
     fun handleBack() {
         when {
@@ -194,7 +194,7 @@ fun GameLibraryScreen(
     } else BackHandler { handleBack() }
     val sourcesById = remember(state.sources) { state.sources.associateBy { it.id } }
     // The repository returns just this section/search in final order, off the UI thread.
-    val sectionReady = state.section == selectedSection && state.query == searchText && state.ready
+    val sectionReady = state.section == selectedSection && state.ready
     val games = state.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
     val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
@@ -207,7 +207,7 @@ fun GameLibraryScreen(
     // Like the other libraries: entering from the sidebar or changing section, view or sort lands
     // on the remembered or first game, not on the header chips.
     if (!managing) com.ambient.tv.ui.common.BrowseFocusContentIdentity(
-        listOf(selectedSection, searchText, state.view, state.sortKey, state.sortDescending), restoreInitialTarget = true,
+        listOf(selectedSection, state.query, state.view, state.sortKey, state.sortDescending), restoreInitialTarget = true,
     )
     val event = if (!managing) com.ambient.tv.ui.common.rememberNavigationPlaybackReturn() else null
     // An accepted return belongs to the category/search at entry, not a later user switch.
@@ -219,12 +219,13 @@ fun GameLibraryScreen(
     val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
         games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
     ))
-    val returnedGame = returned?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
+    val returnReady = sectionReady && state.query == searchText
+    val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
     val initialGame = returnedGame ?: fallbackGame
     if (!managing && initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
         initialGame.fileId, row = initialGame.systemId.takeIf { state.view == "rows" },
     )
-    if (!managing) com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady)
+    if (!managing) com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady || (returned != null && !returnReady))
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
         event?.revision,
         returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(it.systemId.takeIf { state.view == "rows" }, it.fileId, true) },
@@ -295,7 +296,9 @@ fun GameLibraryScreen(
                 Text(error, color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall)
             }
-            if (state.folders.isEmpty()) {
+            if (!sectionReady) {
+                Text(stringResource(R.string.player_loading), style = MaterialTheme.typography.bodyMedium)
+            } else if (state.folders.isEmpty()) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(stringResource(R.string.game_library_empty),
                         style = MaterialTheme.typography.bodyMedium)
@@ -303,7 +306,7 @@ fun GameLibraryScreen(
                         { onOpenGameSettings("library") }, icon = Icons.Filled.CreateNewFolder)
                 }
             } else if (games.isEmpty()) {
-                Text(if (state.busy || !sectionReady) stringResource(R.string.player_loading)
+                Text(if (state.busy) stringResource(R.string.player_loading)
                     else stringResource(R.string.game_library_no_results),
                     style = MaterialTheme.typography.bodyMedium)
             } else {

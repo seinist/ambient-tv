@@ -83,10 +83,10 @@ fun RommLibraryScreen(
     )
     LaunchedEffect(initialSection) { model.section(selectedSection) }
     LaunchedEffect(searchText) { model.query(searchText) }
-    ReportSidebarContentReady(library.ready && library.section == selectedSection && library.query == searchText)
+    ReportSidebarContentReady(library.ready && library.section == selectedSection)
     BackHandler { if (controls.showOptions) controls.closeOptions() else onBack() }
 
-    val sectionReady = library.section == selectedSection && library.query == searchText && library.ready
+    val sectionReady = library.section == selectedSection && library.ready
     val games = library.games.takeIf { sectionReady }.orEmpty()
     val focusSection = selectedSection
     val gamePositions = remember(games) { games.mapIndexed { index, game -> game.fileId to index }.toMap() }
@@ -97,7 +97,7 @@ fun RommLibraryScreen(
         if (sectionPosition[focusSection] != index) sectionPosition = HashMap(sectionPosition).apply { put(focusSection, index) }
     }
     com.ambient.tv.ui.common.BrowseFocusContentIdentity(
-        listOf(selectedSection, searchText, library.view, library.sortKey, library.sortDescending), restoreInitialTarget = true,
+        listOf(selectedSection, library.query, library.view, library.sortKey, library.sortDescending), restoreInitialTarget = true,
     )
     val event = com.ambient.tv.ui.common.rememberNavigationPlaybackReturn()
     // An accepted return belongs to the category/search at entry, not a later user switch.
@@ -109,12 +109,13 @@ fun RommLibraryScreen(
     val fallbackGame = games.getOrNull(com.ambient.tv.ui.games.gameBrowseFocusIndex(
         games.size, focusedId?.let(gamePositions::get), sectionPosition[selectedSection],
     ))
-    val returnedGame = returned?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
+    val returnReady = sectionReady && library.query == searchText
+    val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
     val initialGame = returnedGame ?: fallbackGame
     if (initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
         initialGame.fileId, row = rommRowKey(initialGame).takeIf { library.view == "rows" },
     )
-    com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady)
+    com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady || (returned != null && !returnReady))
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
         event?.revision,
         returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(rommRowKey(it).takeIf { library.view == "rows" }, it.fileId, true) },
