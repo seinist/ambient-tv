@@ -222,7 +222,12 @@ static void test_av1(void)
     assert(side);
     *(AVDOVIDecoderConfigurationRecord *)side->data=(AVDOVIDecoderConfigurationRecord){
         .dv_profile=10,.dv_bl_signal_compatibility_id=1,.rpu_present_flag=1,.bl_present_flag=1};
+    // Real sequence header supplied only via CSD, as in an MP4 track.
+    ctx->extradata=av_mallocz(12+AV_INPUT_BUFFER_PADDING_SIZE);assert(ctx->extradata);
+    memcpy(ctx->extradata,av1_picture+2,12);ctx->extradata_size=12;
     struct ambient_mc_dovi b={0};assert(ambient_mc_dovi_init(&b,ctx)==0);
+    assert(ctx->sw_pix_fmt==AV_PIX_FMT_YUV420P10);
+    assert(ctx->color_range==AVCOL_RANGE_MPEG);
     AVPacket *a=av1_fixture(0,3000,false),*c=av1_fixture(40,3500,false);
     assert(ambient_mc_dovi_packet(&b,ctx,a)==0);
     assert(a->size==sizeof(av1_picture)&&!memcmp(a->data,av1_picture,sizeof(av1_picture)));
@@ -232,12 +237,21 @@ static void test_av1(void)
     assert(ambient_mc_dovi_packet(&b,ctx,dup)<0);
     ambient_mc_dovi_flush(&b);
     AVPacket *pending=av1_fixture(120,3200,false);
+    // After flush the keyframe does not repeat the sequence header.
+    // The parser must restore it from the original codec extradata.
+    memmove(pending->data+2,pending->data+14,pending->size-14);
+    av_shrink_packet(pending,pending->size-12);
     assert(ambient_mc_dovi_packet(&b,ctx,pending)==0);
     ambient_mc_dovi_flush(&b);
     AVFrame *f=av_frame_alloc();assert(f);
     MediaCodecDecContext mock={120};
     assert(ambient_mc_dovi_receive(&b,ctx,&mock,f,false)<0);
     assert(!av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA));
+    ambient_mc_dovi_flush(&b);
+    ctx->color_range=AVCOL_RANGE_JPEG;
+    AVPacket *wrong_range=av1_fixture(160,3200,false);
+    assert(ambient_mc_dovi_packet(&b,ctx,wrong_range)<0);
+    av_packet_free(&wrong_range);
     ambient_mc_dovi_close(&b);av_frame_free(&f);
     av_packet_free(&a);av_packet_free(&c);av_packet_free(&dup);av_packet_free(&pending);avcodec_free_context(&ctx);
 }
