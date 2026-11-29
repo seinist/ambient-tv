@@ -408,3 +408,5 @@ owned slot. Reference: https://developer.android.com/reference/android/media/Med
 See [MOONLIGHT_COMBINED_LICENSE_AUDIT.md](MOONLIGHT_COMBINED_LICENSE_AUDIT.md) for the open distribution license findings and exact review scope.
 
 Decoder watchdog and normal info panel now use generation-scoped callback evidence, suppress unknown FPS rather than showing a misleading zero, and use monotonic elapsed stall deadlines (one recovery per session). Full combined license clearance is explicitly outside the remaining PR implementation scope; existing source/notice and evidence packaging is retained and does not imply legal approval.
+
+Audio/A/V audit: queue-budget correction resets on audio or decoder generation changes, during HDR transitions and invalid timing; underruns during recovery impose a cooldown. PCM callbacks validate packet bounds and channel alignment, recheck the combined queue after draining a previous tail, and rebuild an AudioTrack whose write position becomes uncertain. Focus transitions invalidate previous timestamp estimates. These local queue estimates do not establish physical A/V synchronization.

@@ -46,6 +46,50 @@ class MoonlightAvQueuePolicyTest {
         }
     }
 
+    @Test fun generationChangesResetCorrectionAndRequireFreshStableSamples() {
+        val policy = MoonlightAvQueuePolicy()
+        for (i in 1L..12L) {
+            val now = i * 1_000_000_000L
+            policy.sample(now, audio(now).copy(audioGeneration = 1),
+                video(now).copy(decoderGeneration = 1), 0)
+        }
+        val now = 13_000_000_000L
+        val switched = policy.sample(now, audio(now).copy(audioGeneration = 2),
+            video(now).copy(decoderGeneration = 1), 0)
+        assertEquals(0, switched.reductionMs)
+        for (i in 14L..17L) {
+            val t = i * 1_000_000_000L
+            assertEquals(0, policy.sample(t, audio(t).copy(audioGeneration = 2),
+                video(t).copy(decoderGeneration = 1), 0).reductionMs)
+        }
+        val hdr = 18_000_000_000L
+        assertNull(policy.sample(hdr, audio(hdr).copy(audioGeneration = 2),
+            video(hdr).copy(decoderGeneration = 2, hdrTransitionPending = true), 0).differenceMs)
+    }
+
+    @Test fun underrunDuringInvalidSampleStillPreventsImmediateCorrection() {
+        val policy = MoonlightAvQueuePolicy()
+        val second = 1_000_000_000L
+        policy.sample(second, audio(second), video(second), 0)
+        val invalid = 2 * second
+        policy.sample(invalid, audio(invalid, underruns = 1).copy(recovering = true), video(invalid), 0)
+        for (i in 3L..6L) {
+            val t = i * second
+            assertEquals(0, policy.sample(t, audio(t, underruns = 1), video(t), 0).reductionMs)
+        }
+    }
+
+    @Test fun packetBoundsAndBudgetAfterTailWrite() {
+        assertTrue(moonlightValidPcmPacket(960, 480, 2))
+        assertTrue(moonlightValidPcmPacket(480, 480, 2))
+        assertFalse(moonlightValidPcmPacket(961, 480, 2))
+        assertFalse(moonlightValidPcmPacket(962, 480, 2))
+        assertFalse(moonlightValidPcmPacket(-1, 480, 2))
+        assertFalse(moonlightAudioBudgetExhausted(10, 34.0, 50.0))
+        assertTrue(moonlightAudioBudgetExhausted(10, 40.0, 50.0))
+        assertTrue(moonlightAudioBudgetExhausted(10, Double.NaN, 50.0))
+    }
+
     @org.junit.Test fun pcmWriteAlignmentAndConservativeQueueProjection() {
         org.junit.Assert.assertTrue(moonlightValidPcmWrite(12, 24, 6))
         org.junit.Assert.assertFalse(moonlightValidPcmWrite(13, 24, 6))

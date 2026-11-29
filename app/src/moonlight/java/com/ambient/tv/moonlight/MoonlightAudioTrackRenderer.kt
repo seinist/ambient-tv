@@ -158,10 +158,14 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     }
 
     override fun playDirectPcm(pcm: ByteBuffer, samples: Int) {
-        if (recovering) { lostSamples.addAndGet(samples.toLong()); return }
+        if (recovering) {
+            if (samples in 1..(8192 * 8)) lostSamples.addAndGet(samples.toLong())
+            return
+        }
         synchronized(lock) {
             val t = track ?: return
-            if (closing || recovering || sinkFailed || !playing || muted || samples != frameSamples * outputChannels ||
+            if (closing || recovering || sinkFailed || !playing || muted ||
+                !moonlightValidPcmPacket(samples, frameSamples, outputChannels) ||
                 !pcm.isDirect || samples > pcm.capacity() / 2) return
             pcm.clear()
             pcm.limit(samples * 2)
@@ -171,12 +175,16 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
     }
 
     override fun playDecodedAudio(audioData: ShortArray) {
-        if (recovering) { lostSamples.addAndGet(audioData.size.toLong()); return }
+        if (recovering) {
+            if (audioData.size in 1..(8192 * 8)) lostSamples.addAndGet(audioData.size.toLong())
+            return
+        }
         synchronized(lock) {
             val t = track ?: return
             if (closing || recovering || sinkFailed || !playing || muted || audioData.isEmpty()) return
             val nativeStereo = inputChannels != outputChannels && outputChannels == 2 && audioData.size == frameSamples * 2
-            if (!nativeStereo && audioData.size % inputChannels != 0) return
+            if (!moonlightValidPcmPacket(audioData.size, frameSamples,
+                    if (nativeStereo) 2 else inputChannels)) return
             val data: ShortArray
             val length: Int
             if (inputChannels != outputChannels && !nativeStereo) {
@@ -249,7 +257,10 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 val total = nativeQueuedMs + localQueuedMs + pendingLength * 1000.0 / outputChannels / rate
                 if (total >= budget || (pendingLength > 0 && now - pendingSince > 20_000_000L))
                     discardPending()
-                if (nativeQueuedMs + localQueuedMs >= budget) { lostSamples.addAndGet(length.toLong()); return }
+                if (moonlightAudioBudgetExhausted(nativeQueuedMs, localQueuedMs, budget)) {
+                    lostSamples.addAndGet(length.toLong())
+                    return
+                }
                 if (pendingLength > 0) {
                     val n = t.write(pending, pendingOffset, pendingLength, AudioTrack.WRITE_NON_BLOCKING)
                     if (n < 0) { handleWriteError(n); lostSamples.addAndGet(length.toLong()); return }
@@ -263,6 +274,12 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                     pendingLength -= n
                     // If the older tail could not drain, bound latency by dropping it.
                     if (pendingLength > 0) discardPending()
+                }
+                // Draining the older tail may have consumed the remaining budget.
+                // Recheck before writing the new packet rather than accumulating latency.
+                if (moonlightAudioBudgetExhausted(nativeQueuedMs, localQueuedMs, budget)) {
+                    lostSamples.addAndGet(length.toLong())
+                    return
                 }
                 val written = if (pcm != null) {
                     val bytes = t.write(pcm, length * 2, AudioTrack.WRITE_NON_BLOCKING)
@@ -321,7 +338,10 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                     lastTuneNanos = now
                 }
             } catch (_: Exception) {
-                if (++failures >= 3) onError("Moonlight audio device failed")
+                // A throwing write leaves the device's channel/frame position uncertain.
+                // Do not carry a pending tail into the next callback on this track.
+                discardPending()
+                handleWriteError(AudioTrack.ERROR_DEAD_OBJECT)
             }
     }
 
@@ -367,12 +387,13 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                         stableIntervals = 0
                         failures = 0
                         if (!closing && playing && !muted) failed = runCatching { rebuilt.play() }.isFailure
-                        publishSnapshot(rebuilt)
                     } else failed = true
                     failed = failed || !released
                     sinkFailed = failed || closing
                     if (failed) playing = false
                     recovering = false
+                    // Publish only after the recovery flag and new generation agree.
+                    if (rebuilt != null) publishSnapshot(rebuilt)
                 }
                 if (failed) onError("Moonlight audio device could not be restored")
             }, "moonlight-audio-recovery").apply { isDaemon = true }
@@ -394,7 +415,12 @@ class MoonlightAudioTrackRenderer(private val pacing: String, private val onErro
                 t.flush()
                 resetQueue()
                 publishSnapshot(t)
-            } else t.play()
+            } else {
+                // Do not reuse the previous focus epoch's queue estimate or timestamp.
+                resetQueue()
+                t.play()
+                publishSnapshot(t)
+            }
         } catch (_: Exception) { onError("Moonlight audio focus recovery failed") }
     }
 

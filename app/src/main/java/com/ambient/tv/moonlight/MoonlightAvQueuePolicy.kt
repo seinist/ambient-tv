@@ -37,16 +37,31 @@ internal class MoonlightAvQueuePolicy {
     private var lastUnderruns = -1
     private var cooldownUntil = 0L
     private var reduction = 0
+    private var audioGeneration: Long? = null
+    private var decoderGeneration: Long? = null
 
     fun sample(now: Long, audio: MoonlightAudioMetrics, video: MoonlightVideoMetrics,
                pendingVideoFrames: Int): Balance {
         fun fresh(time: Long) = time > 0L && time <= now && now - time <= 1_000_000_000L
+        val changed = audioGeneration != null && (audioGeneration != audio.audioGeneration ||
+            decoderGeneration != video.decoderGeneration)
+        audioGeneration = audio.audioGeneration
+        decoderGeneration = video.decoderGeneration
+        if (changed) {
+            excessSamples = 0; stableSamples = 0; reduction = 0
+            lastUnderruns = audio.underruns
+            cooldownUntil = now + 5_000_000_000L
+        }
         val localAudio = audio.estimatedQueuedMs
         val localVideo = video.recentPresentationMs
-        if (audio.recovering || !fresh(audio.sampledAtNanos) || !fresh(video.presentationSampleNanos) ||
+        if (audio.recovering || video.hdrTransitionPending ||
+            !fresh(audio.sampledAtNanos) || !fresh(video.presentationSampleNanos) ||
             localAudio == null || localVideo == null || !localAudio.isFinite() || !localVideo.isFinite() ||
             localAudio < 0.0 || localVideo < 0.0 || video.fps <= 0 || pendingVideoFrames < 0) {
             excessSamples = 0; stableSamples = 0; reduction = 0
+            // An underrun during an invalid/recovery interval still needs cooldown.
+            if (lastUnderruns >= 0 && lastUnderruns != audio.underruns)
+                cooldownUntil = now + 5_000_000_000L
             lastUnderruns = audio.underruns
             return Balance()
         }
@@ -89,3 +104,13 @@ internal fun moonlightEstimateQueuedAudio(queuedMs: Double, elapsedNanos: Long, 
 /** Timestamp projection can only make the queue estimate more conservative. */
 internal fun moonlightConservativeAudioQueue(headEstimateMs: Double, written: Long, projected: Long, rate: Int): Double =
     if (rate <= 0) headEstimateMs else maxOf(headEstimateMs, ((written - projected).coerceAtLeast(0L) * 1000.0 / rate).coerceAtMost(1000.0))
+
+/** PCM callbacks may be shorter than a negotiated packet, never larger or channel-misaligned. */
+internal fun moonlightValidPcmPacket(samples: Int, framesPerPacket: Int, channels: Int): Boolean =
+    framesPerPacket in 1..8192 && channels in setOf(2, 6, 8) &&
+        samples in channels..(framesPerPacket * channels) && samples % channels == 0
+
+/** Bound native and local queue together, including a tail written earlier in this callback. */
+internal fun moonlightAudioBudgetExhausted(nativeMs: Int, localMs: Double, budgetMs: Double): Boolean =
+    nativeMs < 0 || !localMs.isFinite() || !budgetMs.isFinite() || localMs < 0 ||
+        budgetMs <= 0 || nativeMs + localMs >= budgetMs
