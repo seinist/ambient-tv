@@ -66,4 +66,17 @@ class VerifiedPlaybackAccessTest {
         repeat(4) { assertTrue(access.confirm("emby", "same-session", "same-session")) }
         assertTrue(access.contains("emby", "same-session"))
     }
+
+    @Test fun aConfirmedDetailIsReusableOnlyForTheExactItemAndAccessScope() {
+        val details = VerifiedPlaybackAccess()
+        val scope = "plex:server:account:network:outage0"
+        assertTrue(details.confirm("123", scope, scope))
+        assertTrue(details.contains("123", scope))
+        assertFalse(details.contains("456", scope))
+        assertFalse(details.contains("123", "plex:server:other-account:network:outage0"))
+        assertFalse(details.contains("123", "plex:server:account:other-network:outage0"))
+        assertFalse(details.contains("123", "plex:server:account:network:outage1"))
+        details.invalidate("123")
+        assertFalse(details.contains("123", scope))
+    }
 }

@@ -66,7 +66,7 @@ object RendererCapabilityPolicy {
         val descriptor = listOfNotNull(videoCodec, dynamicRange, videoProfile)
             .joinToString(" ")
             .lowercase().replace('_', ' ').replace('-', ' ')
-        return descriptor.contains("dolby vision") ||
+        return isDolbyVisionProfile10(videoCodec, dynamicRange, videoProfile) || descriptor.contains("dolby vision") ||
             descriptor.contains("dolbyvision") ||
             descriptor.contains("dovi") ||
             descriptor.contains("dvhe") || descriptor.contains("dvh1") ||
