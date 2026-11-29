@@ -495,7 +495,8 @@ internal fun mpvSoftwareDvHdr10Decision(
         return MpvHdrGpuDecision.NOT_APPLICABLE
     return when {
         output != "gpu" && capabilities.mpvVulkanOutput && capabilities.device.hdr10SurfaceSupported == true -> MpvHdrGpuDecision.GPU
-        output != "vulkan" && capabilities.mpvEglHdrRoute -> MpvHdrGpuDecision.GPU_OPENGL
+        // The EGL PQ path was qualified for legacy vo=gpu only. Software DV needs
+        // gpu-next, so use SDR on OpenGL until that HDR swapchain is independently qualified.
         else -> MpvHdrGpuDecision.NOT_APPLICABLE
     }
 }
