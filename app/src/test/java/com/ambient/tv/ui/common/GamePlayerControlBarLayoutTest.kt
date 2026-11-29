@@ -67,7 +67,7 @@ class GamePlayerControlBarLayoutTest {
     private var availability by mutableStateOf(GameOsdAvailability(
         loaded = true, stateAvailable = true, frameExact = true, rewindAvailable = true,
         states = listOf(GameStateEntry("manual", GameStateKind.MANUAL, 1L, "core", "stamp")),
-        coreId = "core", coreStamp = "stamp",
+        coreId = "core",
     ))
 
     private fun mount(handheld: Boolean, extraOptions: Int = 0, viewportWidth: Dp? = null) {
