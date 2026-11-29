@@ -33,6 +33,7 @@ struct ambient_mc_dovi {
     struct ambient_mc_dovi_entry pending[AMBIENT_MC_DOVI_CAPACITY];
 #if CONFIG_AV1_DECODER
     CodedBitstreamContext *av1;
+    bool av1_needs_csd;
 #endif
 };
 
@@ -42,7 +43,7 @@ static inline void ambient_mc_dovi_flush(struct ambient_mc_dovi *b)
         av_buffer_unref(&b->pending[i].metadata);
     b->failed=false;
 #if CONFIG_AV1_DECODER
-    if(b->av1)ff_cbs_flush(b->av1);
+    if(b->av1){ff_cbs_flush(b->av1);b->av1_needs_csd=true;}
 #endif
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     if (b->active && !b->hdrplus) ff_dovi_ctx_flush(&b->parser);
@@ -75,6 +76,71 @@ static inline bool ambient_mc_dovi_config_supported(const AVDOVIDecoderConfigura
     default: return false;
     }
 }
+#if CONFIG_AV1_DECODER
+/* CBS knows the coded format even when the vendor decoder only exposes
+ * AV_PIX_FMT_MEDIACODEC. Retain the sequence's source metadata and reject
+ * an explicit conflicting color description instead of retagging pixels.
+ */
+static inline int ambient_mc_dovi_av1_signal(struct ambient_mc_dovi *b,AVCodecContext *avctx)
+{
+    CodedBitstreamAV1Context *c=b->av1->priv_data;
+    const AV1RawSequenceHeader *seq=c->sequence_header;
+    if(!seq)return 0;
+    const AV1RawColorConfig *cc=&seq->color_config;
+    if(!cc->high_bitdepth || cc->twelve_bit || cc->mono_chrome ||
+        !cc->subsampling_x || !cc->subsampling_y)return AVERROR_INVALIDDATA;
+    avctx->sw_pix_fmt=AV_PIX_FMT_YUV420P10;
+    enum AVColorRange range=cc->color_range?AVCOL_RANGE_JPEG:AVCOL_RANGE_MPEG;
+    if(avctx->color_range!=AVCOL_RANGE_UNSPECIFIED && avctx->color_range!=range)
+        return AVERROR_INVALIDDATA;
+    avctx->color_range=range;
+    if(cc->color_description_present_flag){
+        if(cc->color_primaries!=AVCOL_PRI_UNSPECIFIED){
+            if(avctx->color_primaries!=AVCOL_PRI_UNSPECIFIED &&
+                avctx->color_primaries!=cc->color_primaries)return AVERROR_INVALIDDATA;
+            avctx->color_primaries=cc->color_primaries;
+        }
+        if(cc->transfer_characteristics!=AVCOL_TRC_UNSPECIFIED){
+            if(avctx->color_trc!=AVCOL_TRC_UNSPECIFIED &&
+                avctx->color_trc!=cc->transfer_characteristics)return AVERROR_INVALIDDATA;
+            avctx->color_trc=cc->transfer_characteristics;
+        }
+        if(cc->matrix_coefficients!=AVCOL_SPC_UNSPECIFIED){
+            if(avctx->colorspace!=AVCOL_SPC_UNSPECIFIED &&
+                avctx->colorspace!=cc->matrix_coefficients)return AVERROR_INVALIDDATA;
+            avctx->colorspace=cc->matrix_coefficients;
+        }
+    }
+    enum AVChromaLocation loc=cc->chroma_sample_position==AV1_CSP_VERTICAL?AVCHROMA_LOC_LEFT:
+        cc->chroma_sample_position==AV1_CSP_COLOCATED?AVCHROMA_LOC_TOPLEFT:AVCHROMA_LOC_UNSPECIFIED;
+    if(loc!=AVCHROMA_LOC_UNSPECIFIED){
+        if(avctx->chroma_sample_location!=AVCHROMA_LOC_UNSPECIFIED &&
+            avctx->chroma_sample_location!=loc)return AVERROR_INVALIDDATA;
+        avctx->chroma_sample_location=loc;
+    }
+    return 0;
+}
+static inline int ambient_mc_dovi_av1_csd(struct ambient_mc_dovi *b,AVCodecContext *avctx)
+{
+    CodedBitstreamFragment frag={0};
+    int rc=0;
+    if(avctx->extradata_size){
+        rc=ff_cbs_read_extradata_from_codec(b->av1,&frag,avctx);
+        // Static HDR metadata can remain in CSD; never pass Dolby T.35
+        // or other unexamined metadata to the raw hardware decoder.
+        for(int i=0;rc>=0 && i<frag.nb_units;i++){
+            if(frag.units[i].type!=AV1_OBU_METADATA)continue;
+            const AV1RawOBU *obu=frag.units[i].content;
+            if(!obu || (obu->obu.metadata.metadata_type!=AV1_METADATA_TYPE_HDR_CLL &&
+                obu->obu.metadata.metadata_type!=AV1_METADATA_TYPE_HDR_MDCV))rc=AVERROR_INVALIDDATA;
+        }
+    }
+    ff_cbs_fragment_free(&frag);
+    if(rc>=0)rc=ambient_mc_dovi_av1_signal(b,avctx);
+    if(rc>=0)b->av1_needs_csd=false;
+    return rc;
+}
+#endif
 static inline int ambient_mc_dovi_init(struct ambient_mc_dovi *b, AVCodecContext *avctx)
 {
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
@@ -88,15 +154,7 @@ static inline int ambient_mc_dovi_init(struct ambient_mc_dovi *b, AVCodecContext
 #if CONFIG_AV1_DECODER
     if(cfg->dv_profile==10){
         if(ff_cbs_init(&b->av1,AV_CODEC_ID_AV1,avctx)<0)return AVERROR_INVALIDDATA;
-        CodedBitstreamFragment frag={0};
-        int rc=0;
-        if(avctx->extradata_size){
-            rc=ff_cbs_read_extradata_from_codec(b->av1,&frag,avctx);
-            // Do not deliver unstripped dynamic metadata through codec CSD.
-            for(int i=0;rc>=0 && i<frag.nb_units;i++)
-                if(frag.units[i].type==AV1_OBU_METADATA)rc=AVERROR_INVALIDDATA;
-        }
-        ff_cbs_fragment_free(&frag);
+        int rc=ambient_mc_dovi_av1_csd(b,avctx);
         if(rc<0){ff_cbs_close(&b->av1);return rc;}
     }
 #else
@@ -199,7 +257,11 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     CodedBitstreamFragment frag={0};
     AVPacket edited={0};
     AVBufferRef *metadata=NULL;
-    int rc=ff_cbs_read_packet(b->av1,&frag,pkt);
+    int rc=b->av1_needs_csd?ambient_mc_dovi_av1_csd(b,avctx):0;
+    if(rc<0)goto done;
+    rc=ff_cbs_read_packet(b->av1,&frag,pkt);
+    if(rc<0)goto done;
+    rc=ambient_mc_dovi_av1_signal(b,avctx);
     if(rc<0)goto done;
     if(frag.nb_units<=0 || frag.nb_units>4096){rc=AVERROR_INVALIDDATA;goto done;}
     rc=av_new_packet(&edited,pkt->size);
