@@ -92,6 +92,7 @@ data class MpvAccelerationPlan(
     val svpResident: Boolean = false,
     val residentInterop: Boolean = false,
     val residentPlanes: Boolean = false,
+    val residentHdr10Plus: Boolean = false,
     val forceCopyBack: Boolean = false,
 ) {
     val vulkan get() = output == "vulkan"
@@ -135,21 +136,22 @@ internal fun MpvAccelerationPlan.withSvpResident(
     options.denoise == "off" && options.deblock == "off" &&
     mpvImageShaderKeys(options, sdr = !hdr).none { MPV_IMAGE_SHADERS[it]?.requiresCopyBack == true })
 
-/** The existing MediaCodec Vulkan bridge imports RGB, not independent YUV planes.
- * Keep the experimental general route explicit, limited to RGB-compatible processing and native stream validation.
+/** Prefer explicit raw planes for plane-sensitive shaders and tagged HDR10+.
+ * Native device, format, chroma and per-frame metadata checks remain authoritative.
  * Auto retains the established decoder policy and the independent SVP preference. */
 internal fun MpvAccelerationPlan.withFrameTransport(
     options: MpvImageOptions, supported: Boolean, hdr: Boolean, staticHdrAllowed: Boolean = false,
-    planesSupported: Boolean = false,
+    planesSupported: Boolean = false, hdr10Plus: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
     if (o.frameTransport == "copy") return copy(
-        zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false, forceCopyBack = gpu)
+        zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, forceCopyBack = gpu)
     val eligible = o.frameTransport == "resident" && supported &&
-        vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed) && o.svpMode == "off"
-    val requiresPlanes = !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
+        vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported) && o.svpMode == "off"
+    val requiresPlanes = hdr10Plus || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
     val raw = eligible && planesSupported && requiresPlanes
-    return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw)
+    return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw,
+        residentHdr10Plus = raw && hdr10Plus)
 }
 
 /** The import performs YCbCr conversion on the GPU; separate chroma-plane hooks require a different route. */
