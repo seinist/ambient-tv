@@ -135,6 +135,13 @@ class RealPackTest {
             // Death between rename(old, backup) and rename(staging, target).
             assertTrue(target.copyRecursively(incoming))
             assertTrue(target.renameTo(previous))
+            val savedKey = BuildConfig.CORES_PUBLIC_KEY
+            BuildConfig.CORES_PUBLIC_KEY = ""
+            try {
+                assertTrue(GameShaderPackStore(context).installed().isEmpty())
+                assertTrue(previous.exists())
+                assertTrue(incoming.exists())
+            } finally { BuildConfig.CORES_PUBLIC_KEY = savedKey }
             var recovered = GameShaderPackStore(context)
             assertEquals(original, recovered.resolve(selection)!!.second)
             assertFalse(previous.exists())
@@ -180,6 +187,16 @@ class RealPackTest {
         assertFalse(GameShaderGraphPolicy.valid(valid.copy(parameters = mapOf("shader0" to 1.0))))
         assertFalse(GameShaderGraphPolicy.valid(valid.copy(textures = listOf(GameShaderGraphTexture("shader0","0".repeat(64))))))
         assertFalse(GameShaderGraphPolicy.valid(valid.copy(method="unrecognized")))
+        val lut = GameShaderGraphTexture("Coeff","0".repeat(64))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(textures = listOf(lut, lut.copy(alias="Coeff_linear")))))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(passes = listOf(pass.copy(alias="CoeffSize")), textures=listOf(lut))))
+        assertFalse(GameShaderGraphPolicy.valid(valid.copy(parameters = mapOf("CoeffSize" to 1.0), textures=listOf(lut))))
+        val source = "#version 450\n#pragma stage vertex\nvoid main() {}\n#pragma stage fragment\nvoid main() {}\n"
+        assertTrue(GameShaderGraphPolicy.validSource(source.toByteArray()))
+        for (name in listOf("PassFeedback0","PassFeedbackSize0","OriginalHistorySize3","FilterFeedback","FilterFeedbackSize")) {
+            assertFalse(name, GameShaderGraphPolicy.validSource((source + "uniform sampler2D $name;").toByteArray()))
+            assertFalse(name, GameShaderPackArchive.validNativeSource((source + "uniform sampler2D $name;").toByteArray()))
+        }
         assertNull(GameShaderPackMigration.selection("pixel"))
         GameShader.entries.filter(GameShaderPackMigration::isExternal).forEach {
             assertEquals(it.key,GameShaderPackMigration.legacyKey(GameShaderPackMigration.selection(it.key)))

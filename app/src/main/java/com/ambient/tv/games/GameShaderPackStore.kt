@@ -233,7 +233,7 @@ internal object GameShaderPackArchive {
             source.indexOf("#pragma stage vertex") < source.indexOf("#pragma stage fragment") &&
             !Regex("(?m)^\\s*#\\s*(include|extension|reference)\\b").containsMatchIn(source) &&
             !Regex("(?m)^\\s*#\\s*pragma\\s+format\\b").containsMatchIn(source) &&
-            !Regex("\\b(?:OriginalHistory|PassFeedback)\\d*\\b").containsMatchIn(source)
+            !GameShaderGraphPolicy.referencesHistory(source)
     }
 
     private fun validNativePasses(version: Int, preset: GameShaderPackPreset): Boolean {
@@ -352,7 +352,9 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     }
 
     private fun recoverInterruptedInstalls(root: File) {
-        if (!root.isDirectory) return
+        // A build without the publisher key cannot distinguish corrupted data
+        // from a valid previous installation. It must not delete either.
+        if (!available || !root.isDirectory) return
         root.listFiles().orEmpty().filter { it.name.startsWith(".previous-pack-") }.forEach { backup ->
             val id = backup.name.removePrefix(".previous-pack-")
             if (GameShaderPackArchive.validId(id)) recoverPrevious(root, id)
@@ -424,6 +426,18 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     @Synchronized
     fun remove(packId: String): Boolean {
         if (!GameShaderPackArchive.validId(packId)) return false
+        // A retired legacy backup can remain after an unsuccessful recovery.
+        // Do not allow an explicit removal to resurrect it on next launch.
+        for (old in directory.listFiles().orEmpty().filter {
+            it.name.startsWith(".previous-") && !it.name.startsWith(".previous-pack-")
+        }) {
+            val id = runCatching {
+                val file = File(old, "manifest.json")
+                check(file.length() in 1..262144)
+                json.decodeFromString<GameShaderPackManifest>(file.readText()).id
+            }.getOrNull()
+            if (id == packId && !old.deleteRecursively()) return false
+        }
         // Delete a retired backup first, so an interrupted removal cannot
         // silently resurrect an explicitly removed pack on the next launch.
         val backup = previous(directory, packId)
@@ -520,7 +534,9 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val preset = manifest.presets.firstOrNull { it.id == split[1] } ?: return@runCatching null
         val graph = preset.nativeGraphs[transfer]
         if (graph == null && (transfer != "sdr" || preset.nativePasses.isEmpty())) return@runCatching null
-        val revision = GameShaderPackArchive.digest(File(folder, "manifest.json").readBytes())
+        val manifestFile = File(folder, "manifest.json")
+        check(manifestFile.length() in 1..262144)
+        val revision = GameShaderPackArchive.digest(manifestFile.readBytes())
         if (revision != expectedManifest) return@runCatching null
         if (graph != null) return@runCatching prepareGraph(folder, preset.id, transfer, revision, graph)
         val identity = revision + "-" + preset.id

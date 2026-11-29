@@ -49,6 +49,12 @@ internal object GameShaderGraphPolicy {
     private val reserved = Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer|mipmap_input|frame_count_mod)[0-9]+")
     private fun safeSymbol(s: String) = identifier.matches(s) && !reserved.matches(s) &&
         s.lowercase() !in setOf("shaders", "textures", "parameters", "feedback_pass")
+    // librashader also registers both <alias>Feedback and
+    // <pragma-name>Feedback, plus the corresponding size uniforms.
+    // No temporal images are budgeted in this pack format.
+    private val historyReference = Regex("\\b(?:(?:OriginalHistory|PassFeedback)[A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*Feedback(?:Size)?)\\b")
+    fun referencesHistory(source: String) = historyReference.containsMatchIn(source)
+
     private val wraps = setOf("clamp_to_edge", "clamp_to_border", "repeat", "mirrored_repeat")
     private val formats = setOf(
         "R8_UNORM", "R8G8_UNORM", "R8G8B8A8_UNORM", "R8G8B8A8_SRGB",
@@ -83,11 +89,26 @@ internal object GameShaderGraphPolicy {
             !hash.matches(it.sha256) || !safeSymbol(it.alias) ||
                 !names.add(it.alias.lowercase()) || it.wrap !in wraps
         }) return false
+        // A texture named X_linear would duplicate a generated option for X.
+        // Reflection also derives Size and Feedback names from aliases.
+        val derived = HashSet<String>()
+        for (pass in graph.passes.filter { it.alias.isNotEmpty() }) {
+            val alias = pass.alias.lowercase()
+            for (name in listOf(alias + "size", alias + "feedback", alias + "feedbacksize")) {
+                if (name in names || !derived.add(name)) return false
+            }
+        }
+        for (texture in graph.textures) {
+            val alias = texture.alias.lowercase()
+            for (name in listOf(alias + "size", alias + "_linear", alias + "_wrap_mode", alias + "_mipmap")) {
+                if (name in names || !derived.add(name)) return false
+            }
+        }
         // Parameter names cannot collide with generated directives or texture options.
         if (graph.parameters.keys.map { it.lowercase() }.toSet().size != graph.parameters.size) return false
         return graph.parameters.all { (key, value) ->
             safeSymbol(key) && value.isFinite() && kotlin.math.abs(value) <= 10000 &&
-                key.lowercase() !in names && key !in setOf("shaders", "textures", "parameters") &&
+                key.lowercase() !in names && key.lowercase() !in derived && key !in setOf("shaders", "textures", "parameters") &&
                 !Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer)[0-9]+").matches(key) &&
                 names.none { key.lowercase().startsWith(it + "_") }
         }
@@ -100,7 +121,7 @@ internal object GameShaderGraphPolicy {
             s.split("#pragma stage fragment").size != 2 ||
             s.indexOf("#pragma stage vertex") >= s.indexOf("#pragma stage fragment") ||
             Regex("(?m)^\\s*#\\s*(include|reference)\\b").containsMatchIn(s) ||
-            Regex("\\b(?:OriginalHistory|PassFeedback)[A-Za-z0-9_]*\\b").containsMatchIn(s)) return false
+            referencesHistory(s)) return false
         // Format pragmas are explicitly bounded; integer/metric surfaces retain their format.
         return Regex("(?m)^\\s*#\\s*pragma\\s+format\\s+(\\S+)").findAll(s)
             .all { it.groupValues[1] in formats }
