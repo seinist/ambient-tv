@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later
- * Private FFmpeg MediaCodec integration. Single-layer P5/P8 and residual-free P7 MEL are admitted.
+ * Private FFmpeg MediaCodec integration. Single-layer P5/P8/P10 and paired P7 MEL/FEL are admitted.
  * Strip RPU before hardware submission, attach the original parsed metadata
  * to the exact returned frame. No FIFO or last-metadata fallback.
  */
@@ -12,8 +12,13 @@
 #include "ambient_mpv_dovi_au.h"
 #include "ambient_mpv_hdr10plus_mc.h"
 
-#if CONFIG_HEVC_DECODER
+#if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
 #include "dovi_rpu.h"
+#endif
+#if CONFIG_AV1_DECODER
+#include "cbs.h"
+#include "cbs_av1.h"
+#include "itut35.h"
 #endif
 #define AMBIENT_MC_DOVI_CAPACITY 64
 struct ambient_mc_dovi_entry {
@@ -22,10 +27,13 @@ struct ambient_mc_dovi_entry {
 };
 struct ambient_mc_dovi {
     bool active,hdrplus,failed;
-#if CONFIG_HEVC_DECODER
+#if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     DOVIContext parser;
 #endif
     struct ambient_mc_dovi_entry pending[AMBIENT_MC_DOVI_CAPACITY];
+#if CONFIG_AV1_DECODER
+    CodedBitstreamContext *av1;
+#endif
 };
 
 static inline void ambient_mc_dovi_flush(struct ambient_mc_dovi *b)
@@ -33,17 +41,23 @@ static inline void ambient_mc_dovi_flush(struct ambient_mc_dovi *b)
     for (unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++)
         av_buffer_unref(&b->pending[i].metadata);
     b->failed=false;
-#if CONFIG_HEVC_DECODER
+#if CONFIG_AV1_DECODER
+    if(b->av1)ff_cbs_flush(b->av1);
+#endif
+#if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     if (b->active && !b->hdrplus) ff_dovi_ctx_flush(&b->parser);
 #endif
 }
 static inline void ambient_mc_dovi_close(struct ambient_mc_dovi *b)
 {
     ambient_mc_dovi_flush(b);
-#if CONFIG_HEVC_DECODER
+#if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     if (b->active && !b->hdrplus) ff_dovi_ctx_unref(&b->parser);
 #endif
     b->active=false;b->hdrplus=false;
+#if CONFIG_AV1_DECODER
+    ff_cbs_close(&b->av1);
+#endif
 }
 static inline bool ambient_mc_dovi_config_supported(const AVDOVIDecoderConfigurationRecord *cfg)
 {
@@ -51,6 +65,8 @@ static inline bool ambient_mc_dovi_config_supported(const AVDOVIDecoderConfigura
         return false;
     switch(cfg->dv_profile){
     case 5: return !cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==0;
+    case 10: return !cfg->el_present_flag && (cfg->dv_bl_signal_compatibility_id==0 || cfg->dv_bl_signal_compatibility_id==1 ||
+        cfg->dv_bl_signal_compatibility_id==2 || cfg->dv_bl_signal_compatibility_id==4);
     case 8: return !cfg->el_present_flag && (cfg->dv_bl_signal_compatibility_id==1 ||
         cfg->dv_bl_signal_compatibility_id==2 || cfg->dv_bl_signal_compatibility_id==4);
     // MEL and FEL share a configuration. The actual RPU must prove that
@@ -61,13 +77,31 @@ static inline bool ambient_mc_dovi_config_supported(const AVDOVIDecoderConfigura
 }
 static inline int ambient_mc_dovi_init(struct ambient_mc_dovi *b, AVCodecContext *avctx)
 {
-#if CONFIG_HEVC_DECODER
+#if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     const AVPacketSideData *side=av_packet_side_data_get(avctx->coded_side_data,
         avctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
-    if (avctx->codec_id!=AV_CODEC_ID_HEVC || !side ||
+    if ((avctx->codec_id!=AV_CODEC_ID_HEVC && avctx->codec_id!=AV_CODEC_ID_AV1) || !side ||
         side->size<sizeof(AVDOVIDecoderConfigurationRecord)) return AVERROR_INVALIDDATA;
     const AVDOVIDecoderConfigurationRecord *cfg=(const void *)side->data;
-    if (!ambient_mc_dovi_config_supported(cfg)) return AVERROR_INVALIDDATA;
+    if (!ambient_mc_dovi_config_supported(cfg) ||
+        (avctx->codec_id==AV_CODEC_ID_AV1)!=(cfg->dv_profile==10)) return AVERROR_INVALIDDATA;
+#if CONFIG_AV1_DECODER
+    if(cfg->dv_profile==10){
+        if(ff_cbs_init(&b->av1,AV_CODEC_ID_AV1,avctx)<0)return AVERROR_INVALIDDATA;
+        CodedBitstreamFragment frag={0};
+        int rc=0;
+        if(avctx->extradata_size){
+            rc=ff_cbs_read_extradata_from_codec(b->av1,&frag,avctx);
+            // Do not deliver unstripped dynamic metadata through codec CSD.
+            for(int i=0;rc>=0 && i<frag.nb_units;i++)
+                if(frag.units[i].type==AV1_OBU_METADATA)rc=AVERROR_INVALIDDATA;
+        }
+        ff_cbs_fragment_free(&frag);
+        if(rc<0){ff_cbs_close(&b->av1);return rc;}
+    }
+#else
+    if(cfg->dv_profile==10)return AVERROR(ENOSYS);
+#endif
     b->hdrplus=false;
     b->parser.logctx=avctx;
     b->parser.cfg=*cfg;
@@ -106,7 +140,7 @@ static inline int ambient_mc_hdr10plus_packet(struct ambient_mc_dovi *b,AVCodecC
     b->pending[slot]=(struct ambient_mc_dovi_entry){pkt->pts,metadata};
     return 0;
 }
-#if CONFIG_HEVC_DECODER
+#if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
 /* Require exactly one recognized RPU on each base-layer picture and reject
  * unknown type-62/63 units as well. The BSF supplies Annex B, not hvcC. */
 static inline int ambient_mc_dovi_au(const AVPacket *pkt,struct ambient_rpu_au *au,bool mel)
@@ -140,18 +174,99 @@ static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
 {
     if(!parser || !parser->mapping || !parser->color)return false;
     const AVDOVIRpuDataHeader *h=&parser->header;
-    const bool mel=parser->cfg.dv_profile==7,full=parser->cfg.dv_profile==5;
-    return h->disable_residual_flag && h->bl_bit_depth==10 &&
+    const bool mel=parser->cfg.dv_profile==7,full=parser->cfg.dv_profile==5 ||
+        (parser->cfg.dv_profile==10 && parser->cfg.dv_bl_signal_compatibility_id==0);
+    bool residual=h->disable_residual_flag ? parser->mapping->nlq_method_idc==AV_DOVI_NLQ_NONE :
+        mel && parser->cfg.el_present_flag && h->el_bit_depth==10 &&
+        parser->mapping->nlq_method_idc==AV_DOVI_NLQ_LINEAR_DZ;
+    return residual && h->bl_bit_depth==10 &&
         !!h->bl_video_full_range_flag==full && !h->ext_mapping_idc_0_4 &&
-        !h->ext_mapping_idc_5_7 && (mel || !h->el_spatial_resampling_filter_flag) &&
-        parser->mapping->nlq_method_idc==AV_DOVI_NLQ_NONE;
+        !h->ext_mapping_idc_5_7 && (mel || !h->el_spatial_resampling_filter_flag);
+}
+#endif
+#if CONFIG_AV1_DECODER
+/* Parse AV1 using the same pinned CBS parser as FFmpeg's native decoder.
+ * Only one displayed picture per timestamp; hidden/reference-only and
+ * show-existing packets need a different association contract.
+ */
+static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
+{
+    if(!b->av1 || !pkt || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT)return AVERROR_INVALIDDATA;
+    CodedBitstreamFragment frag={0};
+    AVPacket edited={0};
+    AVBufferRef *metadata=NULL;
+    int rc=ff_cbs_read_packet(b->av1,&frag,pkt);
+    if(rc<0)goto done;
+    if(frag.nb_units<=0 || frag.nb_units>4096){rc=AVERROR_INVALIDDATA;goto done;}
+    rc=av_new_packet(&edited,pkt->size);
+    if(rc<0)goto done;
+    unsigned pictures=0;size_t out=0;
+    for(int i=0;i<frag.nb_units;i++){
+        CodedBitstreamUnit *u=&frag.units[i];
+        const AV1RawOBU *obu=u->content;
+        if(u->type==AV1_OBU_FRAME || u->type==AV1_OBU_FRAME_HEADER){
+            if(!obu){rc=AVERROR_INVALIDDATA;goto done;}
+            const AV1RawFrameHeader *h=u->type==AV1_OBU_FRAME?&obu->obu.frame.header:&obu->obu.frame_header;
+            if(++pictures!=1 || !h->show_frame || h->show_existing_frame ||
+                obu->header.spatial_id || obu->header.temporal_id){rc=AVERROR_INVALIDDATA;goto done;}
+        }
+        if(u->type==AV1_OBU_METADATA){
+            if(!obu){rc=AVERROR_INVALIDDATA;goto done;}
+            const AV1RawMetadata *m=&obu->obu.metadata;
+            if(m->metadata_type==AV1_METADATA_TYPE_ITUT_T35){
+                const AV1RawMetadataITUTT35 *t=&m->metadata.itut_t35;
+                FFITUTT35 info={.country_code=t->itu_t_t35_country_code};
+                int parsed=ff_itut_t35_parse_buffer(&info,t->payload,t->payload_size,FF_ITUT_T35_FLAG_COUNTRY_CODE);
+                if(parsed<0){rc=parsed;goto done;}
+                if(parsed>0 && info.provider_code==ITU_T_T35_PROVIDER_CODE_DOLBY){
+                    if(metadata || pictures || obu->header.spatial_id || obu->header.temporal_id ||
+                        ff_dovi_rpu_parse(&b->parser,info.payload,info.payload_size,AV_EF_CRCCHECK|AV_EF_EXPLODE)<0 ||
+                        !ambient_mc_dovi_rpu_supported(&b->parser)){rc=AVERROR_INVALIDDATA;goto done;}
+                    AVDOVIMetadata *dv=NULL;
+                    int bytes=ff_dovi_get_metadata(&b->parser,&dv);
+                    if(bytes<=0){rc=bytes<0?bytes:AVERROR_INVALIDDATA;goto done;}
+                    metadata=av_buffer_create((uint8_t *)dv,bytes,NULL,NULL,0);
+                    if(!metadata){av_free(dv);rc=AVERROR(ENOMEM);goto done;}
+                    continue; // omit the complete Dolby OBU, retain unrelated metadata
+                }
+            }
+        }
+        if(!u->data || !u->data_size || u->data_size>(size_t)pkt->size-out){rc=AVERROR_INVALIDDATA;goto done;}
+        memcpy(edited.data+out,u->data,u->data_size);out+=u->data_size;
+    }
+    if(!pictures && !metadata){rc=0;goto done;}
+    if(pictures!=1 || !metadata || !out || pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
+        !avctx->pkt_timebase.num || !avctx->pkt_timebase.den ||
+        av_rescale_q(av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q),AV_TIME_BASE_Q,avctx->pkt_timebase)!=pkt->pts){
+        rc=AVERROR_INVALIDDATA;goto done;
+    }
+    unsigned slot=AMBIENT_MC_DOVI_CAPACITY;
+    for(unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++){
+        if(b->pending[i].metadata && b->pending[i].pts==pkt->pts){rc=AVERROR_INVALIDDATA;goto done;}
+        if(!b->pending[i].metadata && slot==AMBIENT_MC_DOVI_CAPACITY)slot=i;
+    }
+    if(slot==AMBIENT_MC_DOVI_CAPACITY){rc=AVERROR(ENOBUFS);goto done;}
+    av_shrink_packet(&edited,out);
+    rc=av_packet_copy_props(&edited,pkt);
+    if(rc<0)goto done;
+    av_packet_unref(pkt);av_packet_move_ref(pkt,&edited);
+    b->pending[slot]=(struct ambient_mc_dovi_entry){pkt->pts,metadata};metadata=NULL;
+    rc=0;
+done:
+    av_buffer_unref(&metadata);
+    av_packet_unref(&edited);
+    ff_cbs_fragment_free(&frag);
+    return rc;
 }
 #endif
 static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
-#if CONFIG_HEVC_DECODER
+#if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     struct ambient_rpu_au au={0};
     if (!b->active || b->hdrplus || b->failed)return AVERROR_INVALIDDATA;
+#if CONFIG_AV1_DECODER
+    if(b->parser.cfg.dv_profile==10)return ambient_mc_dovi_av1_packet(b,avctx,pkt);
+#endif
     const bool mel=b->parser.cfg.dv_profile==7;
     int picture=ambient_mc_dovi_au(pkt,&au,mel);
     // Parameter-only MEL packets may contain wrapped EL parameters.
