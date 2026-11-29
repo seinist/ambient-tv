@@ -21,6 +21,7 @@ import com.ambient.tv.moonlight.MoonlightGraphMetric
 import com.ambient.tv.moonlight.MoonlightStreamPhase
 import com.ambient.tv.moonlight.MoonlightStreamStatus
 import com.ambient.tv.moonlight.moonlightPerformanceSample
+import com.ambient.tv.moonlight.moonlightPerformanceSampleFresh
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
@@ -55,18 +56,23 @@ internal fun rememberMoonlightPerformance(
                 return@collect
             }
             val sample = moonlightPerformanceSample(previous, current, owner)
+                ?.takeIf { moonlightPerformanceSampleFresh(it.sampledAtNanos, System.nanoTime()) }
             val points = history.record(current.generation, current.metrics.measurementId,
                 SystemClock.elapsedRealtime(), sample)
             reading = MoonlightPerformanceReading(sample, points)
             previous = current
         }
     }
-    // A frozen source creates a gap rather than a stale green/healthy chart.
-    val stamp = reading.sample?.sampledAtNanos
-    LaunchedEffect(stamp) {
-        if (stamp != null) {
-            delay(3000)
-            reading = MoonlightPerformanceReading(null, history.gap(SystemClock.elapsedRealtime()))
+    // A frozen source must advance gaps even with graph smoothing disabled.
+    // Once the last real point has aged out, stop the timer/graph altogether.
+    LaunchedEffect(source, owner) {
+        while (true) {
+            delay(1000)
+            val sample = reading.sample
+            if (sample != null && !moonlightPerformanceSampleFresh(sample.sampledAtNanos, System.nanoTime()) ||
+                sample == null && reading.history.isNotEmpty()) {
+                reading = MoonlightPerformanceReading(null, history.advanceGap(SystemClock.elapsedRealtime()))
+            }
         }
     }
     return reading
@@ -151,7 +157,8 @@ internal fun BoxScope.MoonlightPerformanceOverlay(
             val metric = MoonlightGraphMetric.entries.firstOrNull { it.key == key }
             if (metric != null) {
                 val points = reading.history.map { observation ->
-                    FrameDropHistoryPoint(observation.realtimeMs, observation.value(metric), metric.estimated)
+                    val value = observation.value(metric)
+                    FrameDropHistoryPoint(observation.realtimeMs, value, metric.estimated && value != null)
                 }
                 if (points.any { it.percent != null }) PlaybackFrameDropHistory(
                     points, Locale.getDefault(), options.first { it.first == key }.second,

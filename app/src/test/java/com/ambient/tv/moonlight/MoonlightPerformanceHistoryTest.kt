@@ -17,6 +17,19 @@ class MoonlightPerformanceHistoryTest {
         assertTrue(history.gap(303_000L).isEmpty())
     }
 
+    @Test fun staleOrFutureEngineSamplesAreNotShown() {
+        assertTrue(moonlightPerformanceSampleFresh(1_000_000_000L, 4_000_000_000L))
+        assertFalse(moonlightPerformanceSampleFresh(1_000_000_000L, 4_000_000_001L))
+        assertFalse(moonlightPerformanceSampleFresh(2_000_000_000L, 1_000_000_000L))
+        assertFalse(moonlightPerformanceSampleFresh(0L, 1_000_000_000L))
+    }
+
+    @Test fun emptyHistoryStopsAgingAfterGap() {
+        val history = MoonlightPerformanceHistory()
+        history.record(1, "session", 1000, null)
+        assertTrue(history.advanceGap(4000).isEmpty())
+    }
+
     @Test fun graphMetricUnitsAndEstimationAreExplicit() {
         assertTrue(MoonlightGraphMetric.RTT.milliseconds)
         assertFalse(MoonlightGraphMetric.NETWORK_GAP.estimated)

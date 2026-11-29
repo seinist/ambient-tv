@@ -213,6 +213,12 @@ class MoonlightStreamActivity : ComponentActivity() {
             }
         }
         setContent {
+            val handheld = !com.ambient.tv.ui.mobile.isTelevision(this@MoonlightStreamActivity)
+            val profile = remember { com.ambient.tv.ui.player.performanceProfile(this@MoonlightStreamActivity) }
+            CompositionLocalProvider(
+                com.ambient.tv.ui.mobile.LocalHandheldUi provides handheld,
+                com.ambient.tv.ui.performance.LocalPerformanceProfile provides profile,
+            ) {
             MoonlightStreamContent(
                 engine = engine,
                 owner = streamOwner,
@@ -259,6 +265,7 @@ class MoonlightStreamActivity : ComponentActivity() {
                     companion.interaction(playing = allowed, menu = menu && hasWindowFocus())
                 },
             )
+            }
         }
     }
 
@@ -551,8 +558,17 @@ private fun MoonlightStreamContent(
         showMobileHint = status.phase == MoonlightStreamPhase.STREAMING && !controlsShown
         if (showMobileHint) { delay(3000); showMobileHint = false }
     }
-    LaunchedEffect(controlsShown) {
-        if (!controlsShown) panel = MoonlightPlaybackPage.NONE
+    LaunchedEffect(controlsShown, status.phase) {
+        if (!controlsShown) {
+            panel = MoonlightPlaybackPage.NONE
+            panelOrigin = MoonlightPlaybackPage.NONE
+        } else if (status.phase != MoonlightStreamPhase.STREAMING &&
+            panel in setOf(MoonlightPlaybackPage.TEXT, MoonlightPlaybackPage.PERFORMANCE)) {
+            // A disconnected session must not leave the live controls or a stale
+            // focus target active. The normal retry action remains reachable.
+            panel = MoonlightPlaybackPage.NONE
+            panelOrigin = MoonlightPlaybackPage.NONE
+        }
     }
     LaunchedEffect(status.phase, controlsShown, panel, focusRevision, startFailed) {
         onCompanionMode(status.phase, controlsShown || panel != MoonlightPlaybackPage.NONE ||
@@ -572,9 +588,11 @@ private fun MoonlightStreamContent(
             withFrameNanos { }
             runCatching {
                 val target = when {
-                    controlsShown && panelOrigin == MoonlightPlaybackPage.TEXT -> textFocus
+                    controlsShown && status.phase == MoonlightStreamPhase.STREAMING &&
+                        panelOrigin == MoonlightPlaybackPage.TEXT -> textFocus
                     controlsShown && panelOrigin == MoonlightPlaybackPage.INFO -> infoFocus
-                    controlsShown && panelOrigin == MoonlightPlaybackPage.PERFORMANCE && performanceButtonVisible -> performanceFocus
+                    controlsShown && status.phase == MoonlightStreamPhase.STREAMING &&
+                        panelOrigin == MoonlightPlaybackPage.PERFORMANCE && performanceButtonVisible -> performanceFocus
                     controlsShown && panelOrigin != MoonlightPlaybackPage.NONE -> settingsFocus
                     controlsShown && status.phase == MoonlightStreamPhase.STREAMING -> resumeFocus
                     startFailed || status.phase in setOf(MoonlightStreamPhase.FAILED, MoonlightStreamPhase.ENDED) -> retryFocus

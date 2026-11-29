@@ -56,6 +56,16 @@ internal class MoonlightPerformanceHistory {
     fun gap(realtimeMs: Long): List<MoonlightGraphObservation> =
         if (generation == 0L) emptyList() else append(realtimeMs, null)
 
+    /** Age an interrupted stream out of the graph; do not retain an all-null rolling buffer. */
+    fun advanceGap(realtimeMs: Long): List<MoonlightGraphObservation> {
+        val remaining = gap(realtimeMs)
+        if (remaining.none { point -> point.values.any { it != null } }) {
+            points.clear()
+            return emptyList()
+        }
+        return remaining
+    }
+
     private fun append(realtimeMs: Long, sample: MoonlightPerformanceSample?): List<MoonlightGraphObservation> {
         if (realtimeMs < 0L) {
             clear()
@@ -69,3 +79,7 @@ internal class MoonlightPerformanceHistory {
         return points.toList()
     }
 }
+
+/** The engine timestamps snapshots with nanoTime; never compare against elapsedRealtime. */
+internal fun moonlightPerformanceSampleFresh(sampleNanos: Long, nowNanos: Long): Boolean =
+    sampleNanos > 0L && nowNanos >= sampleNanos && nowNanos - sampleNanos <= 3_000_000_000L
