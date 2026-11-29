@@ -43,6 +43,27 @@ class MoonlightPerformanceSampleTest {
         assertNull(sample.callbackFps)
     }
 
+    @Test fun staleOrReplacedAudioDoesNotSupplyQueueOrUnderrunEvidence() {
+        val a = state(1_000_000_000, 100, 0, 90, 80)
+        val b = state(2_000_000_000, 160, 0, 150, 140)
+        fun withAudio(s: MoonlightStreamStatus, t: Long, generation: Long, underruns: Int) =
+            s.copy(metrics = s.metrics.copy(audio = MoonlightAudioMetrics(
+                audioGeneration = generation, sampledAtNanos = t, underruns = underruns,
+                estimatedQueuedMs = 20.0)))
+        val first = withAudio(a, 900_000_000, 1, 1)
+        val fresh = withAudio(b, 1_900_000_000, 1, 3)
+        val good = requireNotNull(moonlightPerformanceSample(first, fresh, owner))
+        assertEquals(2L, good.audioUnderruns)
+        assertEquals(20.0, good.audio.estimatedQueuedMs!!, .01)
+        val stale = requireNotNull(moonlightPerformanceSample(first,
+            withAudio(b, 900_000_000, 1, 3), owner))
+        assertNull(stale.audioUnderruns)
+        assertNull(stale.audio.estimatedQueuedMs)
+        val replacement = requireNotNull(moonlightPerformanceSample(first,
+            withAudio(b, 1_900_000_000, 2, 0), owner))
+        assertNull(replacement.audioUnderruns)
+    }
+
     @Test fun invalidatesCrossSessionDecoderAndCounterResets() {
         val a = state(1_000_000_000, 100, 0, 90, 80)
         val b = state(2_000_000_000, 160, 0, 150, 140)

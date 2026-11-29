@@ -63,14 +63,20 @@ internal fun moonlightPerformanceSample(
         val total = n.toDouble() + other.toDouble()
         return if (total > 0.0) n * 100.0 / total else null
     }
-    val audioUnderruns = if (a.audio.audioGeneration > 0 &&
-        a.audio.audioGeneration == b.audio.audioGeneration && !a.audio.recovering && !b.audio.recovering)
+    fun freshAudio(metrics: MoonlightStreamMetrics): Boolean =
+        metrics.audio.audioGeneration > 0L && !metrics.audio.recovering &&
+            metrics.audio.sampledAtNanos > 0L &&
+            metrics.sampledAtNanos >= metrics.audio.sampledAtNanos &&
+            metrics.sampledAtNanos - metrics.audio.sampledAtNanos <= 1_000_000_000L
+    val currentAudio = if (freshAudio(b)) b.audio else b.audio.copy(estimatedQueuedMs = null)
+    val audioUnderruns = if (freshAudio(a) && freshAudio(b) &&
+        a.audio.audioGeneration == b.audio.audioGeneration)
         delta(a.audio.underruns.toLong(), b.audio.underruns.toLong()) else null
     return MoonlightPerformanceSample(
         b.sampledAtNanos, target, received / seconds, released / seconds, callbackFps,
         ratio(missing, received), rejected, discarded, ratio(discarded, released),
         callbackFps?.let { ((target - it) / target * 100.0).coerceIn(0.0, 100.0) },
-        y, b.audio, b.rttMs, b.rttVarianceMs, b.pendingVideoFrames, b.pendingInputs,
+        y, currentAudio, b.rttMs, b.rttVarianceMs, b.pendingVideoFrames, b.pendingInputs,
         b.inputDispatchP95Ms, audioUnderruns,
     )
 }

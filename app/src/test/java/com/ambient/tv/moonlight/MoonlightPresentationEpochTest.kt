@@ -16,6 +16,17 @@ class MoonlightPresentationEpochTest {
         assertEquals(20_000L, replacement.snapshot().delayUs)
     }
 
+    @Test fun concurrentCallbacksPreserveEveryCount() {
+        val epoch = MoonlightPresentationEpoch()
+        val workers = List(8) {
+            Thread { repeat(10_000) { epoch.record(990_000L, 1_000_000_000L) } }
+        }
+        workers.forEach { it.start() }
+        workers.forEach { it.join() }
+        assertEquals(MoonlightPresentationEpoch.Snapshot(80_000L, 1_000_000_000L, 10_000L),
+            epoch.snapshot())
+    }
+
     @Test fun invalidOrOutOfOrderCallbackCountsButDoesNotOverwriteTiming() {
         val epoch = MoonlightPresentationEpoch()
         epoch.record(990_000L, 1_000_000_000L)
