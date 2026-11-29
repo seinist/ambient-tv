@@ -1418,7 +1418,7 @@ class AppPreferences @Inject constructor(
                         "graphHeight" -> number in setOf(48, 76, 104)
                         "interval" -> number in setOf(500, 1000, 2000, 5000)
                         "window" -> number in setOf(15, 30, 60, 120)
-                        else -> option.matches(Regex("graph_[a-z0-9_:]{1,48}")) && number in 0..1
+                        else -> option.matches(Regex("graph_[A-Za-z0-9_:]{1,48}")) && number in 0..1
                     }
             }.sorted().distinctBy { it.substringBefore('=') }.toSet()
             prefs.edit { putStringSet("statistics_card_options", valid) }

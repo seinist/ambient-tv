@@ -50,8 +50,9 @@ internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, 
 }
 
 internal val LocalStatisticsGraphCard = compositionLocalOf { StatisticsCardKind.HARDWARE }
+internal val LocalStatisticsGraphsVisible = compositionLocalOf { true }
 
-internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize, val priority: Int = 9, val offsetPx: Int = 0, val keepSide: Boolean = false)
+internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize, val priority: Int = 9, val offsetPx: Int = 0, val keepSide: Boolean = false, val avoidBottom: Boolean = false, val drawerOpen: Boolean = false, val externalOccupied: Boolean = false)
 
 internal fun statisticsSafeArea(window: IntSize, margin: Int, drawerWidth: Int, avoidBottom: Boolean): IntRect {
     val right = (window.width - drawerWidth.coerceAtLeast(0) - margin).coerceAtLeast(margin)
@@ -170,9 +171,13 @@ internal fun rememberStatisticsCardPlacement(
     val session = performanceOsdSession()
     val layout = chrome?.statisticsLayout ?: session?.statisticsLayout ?: fallback
     val navigation = LocalPlayerPanelNavigation.current ?: chrome?.panels
-    val drawer = drawerOpenOverride || LocalPerformanceDrawerOpen.current ||
+    val ownDrawer = drawerOpenOverride || LocalPerformanceDrawerOpen.current ||
         navigation?.externalPage != null ||
         (navigation?.panel?.let { it != UnifiedPlayerPanel.NONE } == true)
+    val others = layout.snapshot() - kind
+    val drawer = ownDrawer || others.values.any { it.drawerOpen }
+    val reserveBottom = avoidBottom || others.values.any { it.avoidBottom }
+    val reserveExternal = externalTopLeftOccupied || others.values.any { it.externalOccupied }
     val density = LocalDensity.current
     val window = LocalWindowInfo.current.containerSize
     val configuration = LocalConfiguration.current
@@ -184,16 +189,16 @@ internal fun rememberStatisticsCardPlacement(
         referenceRightPanelWidthDp(widthDp, LocalHandheldUi.current,
             configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE).dp.roundToPx()
     } else 0
-    val area = statisticsSafeArea(window, margin, drawerWidth, avoidBottom)
+    val area = statisticsSafeArea(window, margin, drawerWidth, reserveBottom)
     val priority = prefs.statisticsCardOption(kind.key, "priority", kind.ordinal)
     val offsetPx = with(density) { prefs.statisticsCardOption(kind.key, "offset", 0).dp.roundToPx() }
     val keepSide = prefs.statisticsCardOption(kind.key, "avoid", 0) != 0
-    fun request(size: IntSize) = StatisticsCardRequest(anchor, size, priority, offsetPx, keepSide)
+    fun request(size: IntSize) = StatisticsCardRequest(anchor, size, priority, offsetPx, keepSide, avoidBottom, ownDrawer, externalTopLeftOccupied)
     // A right-hand drawer never becomes the new right anchor. All cards use the left
     // edge while it is open, but their saved anchor is not modified.
-    val maxWidthPx = if (!drawer && widthDp >= 680) (area.width - gap) / 2 else area.width
+    val maxWidthPx = if (!drawer) (area.width - gap) / 2 else area.width
     val maxWidth = with(density) { maxWidthPx.coerceAtLeast(1).toDp() }.let { if (combined) minOf(it, 280.dp) else it }
-    val reserved = if (externalTopLeftOccupied) listOf(IntRect(0, 0, window.width / 2, window.height / 2)) else emptyList()
+    val reserved = if (reserveExternal) listOf(IntRect(0, 0, window.width / 2, window.height / 2)) else emptyList()
     var size by remember(layout, kind) { mutableStateOf(IntSize.Zero) }
     val owner = remember(layout, kind) { Any() }
     DisposableEffect(layout, kind, owner) { onDispose { layout.clear(kind, owner) } }
@@ -201,11 +206,10 @@ internal fun rememberStatisticsCardPlacement(
         if (size.width > 0 && size.height > 0) layout.publish(kind, owner, request(size))
         else layout.clear(kind, owner)
     }
-    val others = layout.snapshot()
     fun pages(measured: IntSize) = placeStatisticsCardPages(area, gap,
         others + (kind to request(measured)), rightEdgeAllowed = !drawer, reserved = reserved)
     val plans = pages(size)
-    val leader = others.keys.minByOrNull { it.ordinal } ?: kind
+    val leader = (others.keys + kind).minByOrNull { it.ordinal } ?: kind
     LaunchedEffect(layout, plans.size, leader, kind) {
         if (leader == kind && plans.size > 1) while (isActive) {
             delay(6000)
@@ -227,7 +231,7 @@ internal fun rememberStatisticsCardPlacement(
         if (side != null && animate) { opacity.snapTo(0f); opacity.animateTo(1f, tween(180)) }
         else opacity.snapTo(1f)
     }
-    return StatisticsCardPlacement(maxWidth, with(density) { area.height.toDp() }, position, { size = it }, positionFor, opacity.value, combined)
+    return StatisticsCardPlacement(maxWidth, with(density) { area.height.coerceAtLeast(0).toDp() }, position, { size = it }, positionFor, opacity.value, combined)
 }
 
 @Composable
@@ -316,7 +320,7 @@ internal fun StatisticsPagedColumn(
         }
     }
     Layout(modifier = modifier, content = {
-        content()
+        CompositionLocalProvider(LocalStatisticsGraphsVisible provides visible) { content() }
         androidx.tv.material3.Text("${page % count.coerceAtLeast(1) + 1}/$count",
             fontSize = 10.sp, lineHeight = 12.sp, color = Color.White.copy(alpha = 0.65f))
     }) { measurables, constraints ->

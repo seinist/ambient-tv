@@ -54,13 +54,14 @@ internal fun rememberStatisticsGraphSeries(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     val eligible = values.filter { mode >= 3 || (mode != 0 && prefs.statisticsGraphSelected(kind.key, it.group, it.group == statisticsAdditionalGraphDefault(kind))) }
-        .let { candidates -> if (mode == 1) candidates.filter { it.group == candidates.firstOrNull()?.group }.take(1) else candidates }
+        .let { candidates -> if (mode == 1) candidates.filter { it.value?.let { v -> v.isFinite() && v >= 0.0 } == true }.take(1) else candidates }
     val observed by rememberUpdatedState(eligible)
     var history by remember(owner, kind, mode, interval) { mutableStateOf<Map<String, StatisticsGraphSeries>>(emptyMap()) }
     LaunchedEffect(owner, kind, mode, interval, active, lifecycleState) {
         if (mode == 0) { history = emptyMap(); return@LaunchedEffect }
         if (!active || !lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) {
-            history = appendStatisticsGraphSamples(history, emptyList(), SystemClock.elapsedRealtime())
+            // Retain the last real sample during a paused game drawer; insert a gap on resume.
+            if (active) history = appendStatisticsGraphSamples(history, emptyList(), SystemClock.elapsedRealtime())
             return@LaunchedEffect
         }
         while (isActive) {
@@ -73,7 +74,7 @@ internal fun rememberStatisticsGraphSeries(
             (mode >= 3 || prefs.statisticsGraphSelected(kind.key, series.value.group, series.value.group == statisticsAdditionalGraphDefault(kind)))
     }
     val shown = when (mode) {
-        1 -> available.take(1)
+        1 -> available.filter { it.value.id == eligible.firstOrNull()?.id }.take(1)
         2, 3 -> available
         4 -> available.filter { it.value.issue }
         else -> emptyList()

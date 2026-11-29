@@ -363,13 +363,14 @@ internal fun BoxScope.PerformanceOsd(
     val heightBudget = performanceHeightBudget(windowHeight, avoidBottom)
     if (heightBudget < 80) return
     val hasVideo = session?.audioOnly != true && BackgroundPlaybackSession.snapshot.value.metadata?.hasVideo == true
+    val threadGraphsEnabled = threadVisible && prefs.statisticsGraphMode("threads", 0) != 0
     val interval = minOf(prefs.statisticsCardInterval("hardware"),
         if (coreVisible && prefs.statisticsGraphMode("cores", 0) != 0) prefs.statisticsCardInterval("cores", 1000L) else Long.MAX_VALUE,
         if (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0) prefs.statisticsCardInterval("threads", 1000L) else Long.MAX_VALUE)
     val media = rememberMediaPerformance(handle.takeIf { hardwareVisible && selection.hasMetrics }, level, hasVideo, interval)
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
     var history by remember(collectGraphs) { mutableStateOf<Map<String, List<FrameDropHistoryPoint>>>(emptyMap()) }
-    LaunchedEffect(interval, level, context, lifecycle, collectGraphs, coreVisible, threadVisible, threadSelection.level) {
+    LaunchedEffect(interval, level, context, lifecycle, collectGraphs, coreVisible, threadVisible, threadSelection.level, threadGraphsEnabled) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         sample = null
         history = emptyMap()
@@ -397,8 +398,8 @@ internal fun BoxScope.PerformanceOsd(
                     if (level >= 1 && android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
                     counters.sample(now, level == 2 || coreVisible || threadVisible,
                         coresRequested = coreVisible || collectGraphs.any { it.startsWith("core:") }, threadsRequested = threadVisible,
-                        allThreads = threadSelection.level in 3..4 || (threadVisible && prefs.statisticsGraphMode("threads", 0) != 0),
-                        cpuRequested = level >= 1 || collectGraphs.any { it == "system_cpu" || it.startsWith("core:") },
+                        allThreads = threadSelection.level in 3..4 || threadGraphsEnabled,
+                        cpuRequested = coreVisible || level >= 1 || collectGraphs.any { it == "system_cpu" || it.startsWith("core:") },
                         gpuRequested = level >= 1 || "gpu" in collectGraphs))
             }
             sample = result

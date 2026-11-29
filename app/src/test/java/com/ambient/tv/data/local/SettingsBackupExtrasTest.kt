@@ -39,6 +39,8 @@ class SettingsBackupExtrasTest {
         statisticsCardsCombined = true
         setStatisticsCardOption("moonlight", "graphMode", 2)
         setStatisticsCardOption("moonlight", "graph_stream:rtt", 1)
+        setStatisticsCardOption("nerds", "graph_videoBitrate", 0)
+        setStatisticsCardOption("cores", "graph_coreClock", 1)
         saveStatisticsProfile(2)
         performanceOsdOpacity = 40
         performanceGraphWindowSeconds = 120
@@ -84,6 +86,8 @@ class SettingsBackupExtrasTest {
         assertTrue(target.statisticsCardsCombined)
         assertEquals(2, target.statisticsGraphMode("moonlight", 0))
         assertTrue(target.statisticsGraphSelected("moonlight", "stream:rtt", false))
+        assertFalse(target.statisticsGraphSelected("nerds", "videoBitrate", true))
+        assertTrue(target.statisticsGraphSelected("cores", "coreClock", false))
         assertEquals(40, target.performanceOsdOpacity)
         assertEquals(120, target.performanceGraphWindowSeconds)
         assertFalse(target.performanceGraphSmooth)

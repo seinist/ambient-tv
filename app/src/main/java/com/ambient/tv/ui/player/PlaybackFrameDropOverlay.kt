@@ -191,7 +191,8 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
         stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
     }
-    val availableGraphs = listOf("drops") + if (deficitPoints.any { it.percent != null }) listOf("deficit") else emptyList()
+    val availableGraphs = listOfNotNull("drops".takeIf { historyPoints.any { it.percent != null } },
+        "deficit".takeIf { deficitPoints.any { it.percent != null } })
     val graphs = selectedStatisticsGraphs(graphMode, availableGraphs,
         availableGraphs.filter { prefs.statisticsGraphSelected("drops", it, it == "drops") }.toSet(),
         availableGraphs.toSet(), setOfNotNull("drops".takeIf { (smoothed?.counterDropPercent ?: 0.0) >= 1.0 },
@@ -266,12 +267,12 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val graphCard = card ?: LocalStatisticsGraphCard.current
     val windowMs = prefs.statisticsGraphWindow(graphCard.key) * 1000L
     val profile = com.ambient.tv.ui.performance.LocalPerformanceProfile.current
-    val smoothScroll = prefs.statisticsGraphSmooth(graphCard.key) && !profile.reducedEffects && !profile.reducedPlayback
+    val smoothScroll = LocalStatisticsGraphsVisible.current && prefs.statisticsGraphSmooth(graphCard.key) && !profile.reducedEffects && !profile.reducedPlayback
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
     val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
     val ceiling = if (numericUnit != null) {
         val maximum = maxOf(1.0, peak)
-        val step = if (prefs.statisticsGraphAutoScale(graphCard.key)) Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(maximum))) / 2.0 else Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(maximum)))
+        val step = if (prefs.statisticsGraphAutoScale(graphCard.key)) Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(maximum))) / 2.0 else Math.pow(10.0, kotlin.math.ceil(kotlin.math.log10(maximum)))
         (kotlin.math.ceil(maximum / step) * step).coerceAtLeast(1.0)
     } else if (milliseconds) {
         val minimum = (targetMs ?: 16.67) * 2
