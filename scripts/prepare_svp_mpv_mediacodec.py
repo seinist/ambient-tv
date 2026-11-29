@@ -89,6 +89,15 @@ insert("video/out/gpu/hwdec.c",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    &ra_hwdec_mediacodec_svp_vulkan,",
        "    &ra_hwdec_mediacodec_planes_vulkan,")
+insert("video/out/gpu/hwdec.c",
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_planes_vulkan;",
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_hdr10plus_vulkan;\n"
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_planes_vulkan;",
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_hdr10plus_vulkan;")
+insert("video/out/gpu/hwdec.c",
+       "    &ra_hwdec_mediacodec_planes_vulkan,",
+       "    &ra_hwdec_mediacodec_hdr10plus_vulkan,\n    &ra_hwdec_mediacodec_planes_vulkan,",
+       "    &ra_hwdec_mediacodec_hdr10plus_vulkan,")
 p = source / "video/out/hwdec/hwdec_vulkan.c"
 suffix = '\n#if HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n#include "svp_mpv_mediacodec.h"\n#endif\n'
 # An explicit exported marker is compiled only with the actual driver.
