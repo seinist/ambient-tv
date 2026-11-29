@@ -18,9 +18,11 @@
 #if CONFIG_AV1_DECODER
 #include "cbs.h"
 #include "cbs_av1.h"
+#include "av1_parse.h"
 #include "itut35.h"
 #endif
 #define AMBIENT_MC_DOVI_CAPACITY 64
+#define AMBIENT_MC_AV1_BATCH 8
 struct ambient_mc_dovi_entry {
     int64_t pts;
     AVBufferRef *metadata;
@@ -35,6 +37,8 @@ struct ambient_mc_dovi {
 #if CONFIG_AV1_DECODER
     CodedBitstreamContext *av1;
     bool av1_needs_csd;
+    AVPacket av1_ready[AMBIENT_MC_AV1_BATCH];
+    unsigned av1_ready_next,av1_ready_count;
 #endif
 };
 
@@ -46,6 +50,8 @@ static inline void ambient_mc_dovi_flush(struct ambient_mc_dovi *b)
     }
     b->failed=false;
 #if CONFIG_AV1_DECODER
+    for(unsigned i=0;i<AMBIENT_MC_AV1_BATCH;i++)av_packet_unref(&b->av1_ready[i]);
+    b->av1_ready_next=b->av1_ready_count=0;
     if(b->av1){ff_cbs_flush(b->av1);b->av1_needs_csd=true;}
 #endif
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
@@ -390,14 +396,102 @@ done:
     ff_cbs_fragment_free(&frag);
     return rc;
 }
+/* Split only complete, explicitly delimited temporal units with a
+ * losslessly represented, bitstream-declared constant display interval.
+ * A packet PTS alone cannot identify several displayed pictures. */
+static inline bool ambient_mc_av1_interval(const AV1RawSequenceHeader *seq,
+    AVRational timebase,int64_t step)
+{
+    if(!seq || !seq->timing_info_present_flag ||
+        !seq->timing_info.equal_picture_interval || timebase.num<=0 || timebase.den<=0 || step<=0)
+        return false;
+    const AV1RawTimingInfo *t=&seq->timing_info;
+    uint64_t ticks=(uint64_t)t->num_ticks_per_picture_minus_1+1;
+    if(!t->num_units_in_display_tick || !t->time_scale ||
+        ticks>INT64_MAX/t->num_units_in_display_tick)return false;
+    AVRational interval;
+    if(!av_reduce(&interval.num,&interval.den,ticks*t->num_units_in_display_tick,
+                  t->time_scale,INT_MAX))return false;
+    return av_rescale_q_rnd(1,interval,timebase,AV_ROUND_DOWN)==step &&
+           av_rescale_q_rnd(1,interval,timebase,AV_ROUND_UP)==step;
+}
+static inline int ambient_mc_dovi_av1_batch(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
+{
+    if(!b->av1 || !pkt || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT ||
+        ambient_mc_packet_configuration_changed(pkt) || b->av1_ready_count)
+        return AVERROR_INVALIDDATA;
+    int offsets[AMBIENT_MC_AV1_BATCH+1]={0};
+    unsigned count=1,nals=0;
+    bool initial_delimiter=false;
+    for(int pos=0;pos<pkt->size;){
+        AV1OBU obu={0};
+        int size=ff_av1_extract_obu(&obu,pkt->data+pos,pkt->size-pos,avctx);
+        if(size<=0 || size>pkt->size-pos || ++nals>4096)return AVERROR_INVALIDDATA;
+        if(obu.type==AV1_OBU_TEMPORAL_DELIMITER){
+            if(!pos)initial_delimiter=true;
+            else{
+                if(!initial_delimiter || count==AMBIENT_MC_AV1_BATCH)return AVERROR_INVALIDDATA;
+                offsets[count++]=pos;
+            }
+        }
+        pos+=size;
+    }
+    if(count==1)return ambient_mc_dovi_av1_packet(b,avctx,pkt);
+    // Per-packet side data cannot generally be distributed across displays.
+    if(pkt->side_data_elems || pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
+        pkt->duration<=0 || pkt->duration%count || pkt->pts>INT64_MAX-pkt->duration)
+        return AVERROR_INVALIDDATA;
+    const int64_t step=pkt->duration/count;
+    offsets[count]=pkt->size;
+    int rc=0;
+    for(unsigned i=0;i<count;i++){
+        AVPacket *unit=&b->av1_ready[i];
+        rc=av_new_packet(unit,offsets[i+1]-offsets[i]);
+        if(rc<0)goto fail;
+        memcpy(unit->data,pkt->data+offsets[i],unit->size);
+        rc=av_packet_copy_props(unit,pkt);
+        if(rc<0)goto fail;
+        unit->pts=pkt->pts+(int64_t)i*step;unit->duration=step;
+        if(i){unit->dts=AV_NOPTS_VALUE;unit->flags&=~AV_PKT_FLAG_KEY;}
+        rc=ambient_mc_dovi_av1_packet(b,avctx,unit);
+        if(rc<0)goto fail;
+        const CodedBitstreamAV1Context *c=b->av1->priv_data;
+        bool display=false;
+        for(unsigned j=0;j<AMBIENT_MC_DOVI_CAPACITY;j++)
+            if(b->pending[j].metadata && b->pending[j].pts==unit->pts){display=true;break;}
+        if(!display || !ambient_mc_av1_interval(c->sequence_header,avctx->pkt_timebase,step)){
+            rc=AVERROR_INVALIDDATA;goto fail;
+        }
+    }
+    av_packet_unref(pkt);av_packet_move_ref(pkt,&b->av1_ready[0]);
+    b->av1_ready_next=1;b->av1_ready_count=count;
+    return 0;
+fail:
+    // The CBS/Dolby state has consumed part of the aggregate. Do not retry
+    // this packet or leak an unsubmitted display into a later session.
+    ambient_mc_dovi_flush(b);b->failed=true;return rc;
+}
 #endif
+/* The decoder consumes the already parsed/stripped remainder before it
+ * obtains another demux packet. Never parse those units a second time. */
+static inline bool ambient_mc_dovi_take_av1_batch(struct ambient_mc_dovi *b,AVPacket *pkt)
+{
+#if CONFIG_AV1_DECODER
+    if(b->av1_ready_next<b->av1_ready_count){
+        av_packet_move_ref(pkt,&b->av1_ready[b->av1_ready_next++]);
+        if(b->av1_ready_next==b->av1_ready_count)b->av1_ready_next=b->av1_ready_count=0;
+        return true;
+    }
+#endif
+    return false;
+}
 static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     struct ambient_rpu_au au={0};
     if (!b->active || b->hdrplus || b->failed || ambient_mc_packet_configuration_changed(pkt))return AVERROR_INVALIDDATA;
 #if CONFIG_AV1_DECODER
-    if(b->parser.cfg.dv_profile==10)return ambient_mc_dovi_av1_packet(b,avctx,pkt);
+    if(b->parser.cfg.dv_profile==10)return ambient_mc_dovi_av1_batch(b,avctx,pkt);
 #endif
     const bool mel=b->parser.cfg.dv_profile==7;
     int picture=ambient_mc_dovi_au(pkt,&au,mel && !b->split_track,b->split_track);
