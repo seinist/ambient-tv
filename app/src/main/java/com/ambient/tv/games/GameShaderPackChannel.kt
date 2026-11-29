@@ -37,7 +37,9 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
             it.tag.matches(Regex("shader-packs-[a-zA-Z0-9._-]{1,70}")) }
             ?: throw IOException("No published shader packs")
         // V1 remains published for older app builds. Prefer the richer signed V2 asset.
-        val name = if (release.assets.any { it.name == "shader-pack-v2.zip" }) "shader-pack-v2.zip" else "shader-pack.zip"
+        val name = listOf("shader-pack-v3.zip", "shader-pack-v2.zip", "shader-pack.zip")
+            .firstOrNull { candidate -> release.assets.any { it.name == candidate } }
+            ?: throw IOException("Signed shader pack archive missing")
         val url = release.assets.singleOrNull { it.name == name }?.url
             ?: throw IOException("Signed shader pack archive missing")
         // Do not accept metadata-driven arbitrary URLs; GitHub may redirect to its asset CDN.

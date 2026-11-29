@@ -96,7 +96,7 @@ uniform COMPAT_PRECISION int FrameCount;
 uniform COMPAT_PRECISION vec2 OutputSize;
 uniform COMPAT_PRECISION vec2 TextureSize;
 uniform COMPAT_PRECISION vec2 InputSize;
-uniform highp sampler2D s_p;
+uniform highp sampler2D Texture;
 IN vec2 texCoord;
 
 const   float halfpi            = 1.5707963267948966192313216916398;
@@ -155,24 +155,24 @@ void main()
     dy = dy/TextureSize;
     tc = tc/TextureSize;
 
-    vec3 c00 = tex2D(s_p, tc    -dx    -dy).xyz;
-    vec3 c10 = tex2D(s_p, tc           -dy).xyz;
-    vec3 c20 = tex2D(s_p, tc    +dx    -dy).xyz;
-    vec3 c30 = tex2D(s_p, tc+2.0*dx    -dy).xyz;
-    vec3 c01 = tex2D(s_p, tc    -dx       ).xyz;
-    vec3 c11 = tex2D(s_p, tc              ).xyz;
-    vec3 c21 = tex2D(s_p, tc    +dx       ).xyz;
-    vec3 c31 = tex2D(s_p, tc+2.0*dx       ).xyz;
-    vec3 c02 = tex2D(s_p, tc    -dx    +dy).xyz;
-    vec3 c12 = tex2D(s_p, tc           +dy).xyz;
-    vec3 c22 = tex2D(s_p, tc    +dx    +dy).xyz;
-    vec3 c32 = tex2D(s_p, tc+2.0*dx    +dy).xyz;
-    vec3 c03 = tex2D(s_p, tc    -dx+2.0*dy).xyz;
-    vec3 c13 = tex2D(s_p, tc       +2.0*dy).xyz;
-    vec3 c23 = tex2D(s_p, tc    +dx+2.0*dy).xyz;
-    vec3 c33 = tex2D(s_p, tc+2.0*dx+2.0*dy).xyz;
+    vec3 c00 = tex2D(Texture, tc    -dx    -dy).xyz;
+    vec3 c10 = tex2D(Texture, tc           -dy).xyz;
+    vec3 c20 = tex2D(Texture, tc    +dx    -dy).xyz;
+    vec3 c30 = tex2D(Texture, tc+2.0*dx    -dy).xyz;
+    vec3 c01 = tex2D(Texture, tc    -dx       ).xyz;
+    vec3 c11 = tex2D(Texture, tc              ).xyz;
+    vec3 c21 = tex2D(Texture, tc    +dx       ).xyz;
+    vec3 c31 = tex2D(Texture, tc+2.0*dx       ).xyz;
+    vec3 c02 = tex2D(Texture, tc    -dx    +dy).xyz;
+    vec3 c12 = tex2D(Texture, tc           +dy).xyz;
+    vec3 c22 = tex2D(Texture, tc    +dx    +dy).xyz;
+    vec3 c32 = tex2D(Texture, tc+2.0*dx    +dy).xyz;
+    vec3 c03 = tex2D(Texture, tc    -dx+2.0*dy).xyz;
+    vec3 c13 = tex2D(Texture, tc       +2.0*dy).xyz;
+    vec3 c23 = tex2D(Texture, tc    +dx+2.0*dy).xyz;
+    vec3 c33 = tex2D(Texture, tc+2.0*dx+2.0*dy).xyz;
 
-    color = tex2D(s_p, texCoord).xyz;
+    color = tex2D(Texture, texCoord).xyz;
 
     //  Get min/max samples
     vec3 min_sample = min4(c11, c21, c12, c22);
@@ -200,6 +200,6 @@ void main()
     color = mix(aux, color, JINC2_AR_STRENGTH);
 
     // final sum and weight normalization
-    FragColor.xyz = color;
+    FragColor = vec4(color, 1.0);
 }
 #endif

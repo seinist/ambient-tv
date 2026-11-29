@@ -398,24 +398,29 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             (!GameRetroShaders.isCustom(shader) || kotlin.math.abs(shaderIntensity - 1f) < 0.0001f) &&
             GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer)
     }
-    var nativeSlangPreparation by remember(context, nativeSlangRequest, nativeTransfer) {
+    val nativePackRequest = selectedPack?.takeIf {
+        BuildConfig.LIBRASHADER_NATIVE && session.vulkan && effect == null &&
+            nativeTransfer == GameVulkanTransferMode.SDR && selectedPackConfig != null && !selectedPackPending
+    }
+    var nativeSlangPreparation by remember(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackConfig) {
         mutableStateOf<Pair<Boolean, String?>>(false to null)
     }
-    LaunchedEffect(context, nativeSlangRequest, nativeTransfer) {
-        val requested = nativeSlangRequest ?: return@LaunchedEffect
+    LaunchedEffect(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackConfig) {
+        if (nativeSlangRequest == null && nativePackRequest == null) return@LaunchedEffect
         val prepared = withContext(Dispatchers.IO) {
-            GameVulkanSlangPresets.prepare(context.applicationContext, requested, null, nativeTransfer)
+            if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest)
+            else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer)
         }
         nativeSlangPreparation = true to prepared
     }
     val nativeSlangPath = nativeSlangPreparation.second
-    val nativeSlangPending = nativeSlangRequest != null && !nativeSlangPreparation.first
+    val nativeSlangPending = (nativeSlangRequest != null || nativePackRequest != null) && !nativeSlangPreparation.first
     // SDR as HDR10 is fixed when the view is created (EGL config and PQ surface); a change restarts.
     val sdrToHdrSession = remember(session) {
         settings.sdrToHdr && toneMap == GameHdrToneMap.OFF && GameHdrDisplayProbe.capture(physicalContext).hdr10
     }
-    val nativePictureSupported = selectedPack == null && effect == null && !sdrToHdrSession &&
-        (GameVulkanPictureCompatibility.rawFullscreenEligible(shader) || nativeSlangPath != null)
+    val nativePictureSupported = effect == null && !sdrToHdrSession &&
+        (nativeSlangPath != null || (selectedPack == null && GameVulkanPictureCompatibility.rawFullscreenEligible(shader)))
     val saveStates by model.saveStates.collectAsState()
     val coverUrl by produceState<String?>(null, game.fileId) { value = model.coverUrl() }
 

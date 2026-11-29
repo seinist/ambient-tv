@@ -43,7 +43,11 @@ data class GameShaderPackPreset(
     val scale: Int = 1,
     val inputLinear: Boolean = false,
     val resolveLinear: Boolean = false,
+    val nativePasses: List<GameShaderNativePass> = emptyList(),
 )
+
+@Serializable
+data class GameShaderNativePass(val sha256: String, val scale: Int, val linear: Boolean)
 
 /** Stable external selection syntax: pack-id/preset-id, never a filesystem path. */
 data class InstalledGameShaderPreset(
@@ -65,7 +69,7 @@ internal object GameShaderPackArchive {
     const val MAX_ARCHIVE_BYTES = 512 * 1024
     const val MAX_UNCOMPRESSED_BYTES = 256 * 1024
     private const val MAX_SHADER_BYTES = 16 * 1024
-    private const val MAX_ENTRIES = 40
+    private const val MAX_ENTRIES = 80
     private val idPattern = Regex("[a-z0-9][a-z0-9_-]{0,39}")
     private val hashPattern = Regex("[0-9a-f]{64}")
     private val categories = setOf("scaling", "crt", "handheld", "signal", "effects")
@@ -84,7 +88,8 @@ internal object GameShaderPackArchive {
                 if (entry.isDirectory || ++total > MAX_ENTRIES) throw IOException("Invalid shader archive entries")
                 val name = entry.name
                 val allowed = name == "manifest.json" || name == "manifest.sig" ||
-                    Regex("shaders/[a-z0-9][a-z0-9_-]{0,39}\\.frag").matches(name)
+                    Regex("shaders/[a-z0-9][a-z0-9_-]{0,39}\\.frag").matches(name) ||
+                    Regex("slang/[a-z0-9][a-z0-9_-]{0,39}-[01]\\.slang").matches(name)
                 if (!allowed || entries.containsKey(name)) throw IOException("Unsafe or duplicate shader file")
                 val maxSize = if (name == "manifest.json") 32 * 1024 else if (name == "manifest.sig") 512 else MAX_SHADER_BYTES
                 val bytes = readBounded(archive, maxSize)
@@ -99,7 +104,7 @@ internal object GameShaderPackArchive {
         if (!GameCoreChannel.verify(raw, sig, publicKey)) throw IOException("Invalid shader manifest signature")
         val manifest = runCatching { json.decodeFromString<GameShaderPackManifest>(raw.decodeToString()) }
             .getOrElse { throw IOException("Malformed shader manifest", it) }
-        if (manifest.version !in 1..2 || !validId(manifest.id) || manifest.title.length !in 1..100 ||
+        if (manifest.version !in 1..3 || !validId(manifest.id) || manifest.title.length !in 1..100 ||
             manifest.presets.isEmpty() || manifest.presets.size > 32)
             throw IOException("Unsupported shader pack metadata")
         val seen = HashSet<String>()
@@ -117,6 +122,13 @@ internal object GameShaderPackArchive {
             if (digest(bytes) != preset.sha256) throw IOException("Shader source checksum mismatch")
             if (!validSource(preset, bytes)) throw IOException("Unsupported GLSL program")
             uncompressed += bytes.size
+            preset.nativePasses.forEachIndexed { index, pass ->
+                val nativePath = nativeFile(preset.id, index)
+                needed.add(nativePath)
+                val native = entries[nativePath] ?: throw IOException("Missing signed Slang source")
+                if (digest(native) != pass.sha256 || !validNativeSource(native)) throw IOException("Invalid Slang source")
+                uncompressed += native.size
+            }
             if (uncompressed > MAX_UNCOMPRESSED_BYTES) throw IOException("Shader content too large")
         }
         if (entries.keys != needed + setOf("manifest.json", "manifest.sig"))
@@ -127,9 +139,33 @@ internal object GameShaderPackArchive {
     /** V1 remains byte-compatible; the new contract permits only a single
      * reviewed RetroArch program, normalized input and an optional 2x/3x resolve.
      * No arbitrary chain, includes, textures, or filesystem references. */
-    fun validFormat(version: Int, preset: GameShaderPackPreset): Boolean = when (preset.sourceFormat) {
+    fun nativeFile(id: String, index: Int) = "slang/$id-$index.slang"
+
+    fun validNativeSource(bytes: ByteArray): Boolean {
+        if (bytes.size !in 1..MAX_SHADER_BYTES) return false
+        val source = bytes.decodeToString()
+        return source.startsWith("#version 450") &&
+            source.split("#pragma stage vertex").size == 2 &&
+            source.split("#pragma stage fragment").size == 2 &&
+            source.indexOf("#pragma stage vertex") < source.indexOf("#pragma stage fragment") &&
+            !Regex("(?m)^\\s*#\\s*(include|extension|reference)\\b").containsMatchIn(source) &&
+            !Regex("(?m)^\\s*#\\s*pragma\\s+format\\b").containsMatchIn(source) &&
+            !Regex("\\b(?:OriginalHistory|PassFeedback)\\d*\\b").containsMatchIn(source)
+    }
+
+    private fun validNativePasses(version: Int, preset: GameShaderPackPreset): Boolean {
+        val passes = preset.nativePasses
+        if (passes.isEmpty()) return true
+        if (version != 3 || preset.sourceFormat != "retroarch-glsl" || passes.size !in 1..2 ||
+            passes.any { !hashPattern.matches(it.sha256) || it.scale !in 1..3 }) return false
+        // Single viewport pass, or one fixed 2x/3x source pass then viewport resolve.
+        return if (passes.size == 1) passes[0].scale == 1 && preset.scale == 1
+        else passes[0].scale == preset.scale && preset.scale in 2..3 && passes[1].scale == 1
+    }
+
+    fun validFormat(version: Int, preset: GameShaderPackPreset): Boolean = validNativePasses(version, preset) && when (preset.sourceFormat) {
         "fragment" -> preset.scale == 1 && !preset.inputLinear && !preset.resolveLinear
-        "retroarch-glsl" -> version == 2 && preset.category == "scaling" &&
+        "retroarch-glsl" -> version in 2..3 && preset.category == "scaling" &&
             preset.scale in 1..3 && (preset.scale > 1 || !preset.resolveLinear)
         else -> false
     }
@@ -186,6 +222,14 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     private val directory: File get() = File(context.noBackupFilesDir, "games/shader-packs")
     private val key: String get() = BuildConfig.CORES_PUBLIC_KEY
     private val json = Json { ignoreUnknownKeys = false }
+    // Process-lifetime immutable snapshots: native parsing can outlive a UI choice,
+    // removal or update. Bound the total and never delete a live native dependency.
+    private val nativeSnapshots: File by lazy {
+        File(context.noBackupFilesDir, "games/shader-pack-native-snapshots").apply {
+            deleteRecursively()
+            check(mkdirs())
+        }
+    }
     val available: Boolean get() = key.isNotBlank()
 
     /** Fully validate the archive, then install atomically. An invalid pack never replaces a valid one. */
@@ -271,6 +315,58 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         })
     }
 
+    /** Materialize only a verified SDR closure. No downloaded preset or external path
+     * is accepted: the filename, shader paths, dimensions and sampling are generated here. */
+    @Synchronized
+    fun prepareNative(selection: String): String? = runCatching {
+        val split = selection.split('/')
+        if (split.size != 2 || split.any { !GameShaderPackArchive.validId(it) }) return@runCatching null
+        val folder = File(directory, split[0])
+        val manifest = validateInstalled(folder) ?: return@runCatching null
+        val preset = manifest.presets.firstOrNull { it.id == split[1] } ?: return@runCatching null
+        if (preset.nativePasses.isEmpty()) return@runCatching null
+        val identity = GameShaderPackArchive.digest(File(folder, "manifest.json").readBytes()) + "-" + preset.id
+        val root = nativeSnapshots
+        val target = File(root, identity)
+        val filename = "external-scale" + preset.nativePasses[0].scale + ".slangp"
+        val output = File(target, filename)
+        val sources = preset.nativePasses.mapIndexed { index, pass ->
+            val bytes = File(folder, GameShaderPackArchive.nativeFile(preset.id, index).substringAfterLast('/')).readBytes()
+            check(GameShaderPackArchive.validNativeSource(bytes) && GameShaderPackArchive.digest(bytes) == pass.sha256)
+            bytes
+        }
+        val descriptor = buildString {
+            appendLine("shaders = " + sources.size)
+            preset.nativePasses.forEachIndexed { index, pass ->
+                appendLine("shader$index = pass$index.slang")
+                appendLine("filter_linear$index = " + pass.linear)
+                appendLine("scale_type$index = " + if (pass.scale > 1) "source" else "viewport")
+                appendLine("scale$index = " + pass.scale + ".0")
+                appendLine("wrap_mode$index = clamp_to_edge")
+            }
+        }
+        if (target.exists()) {
+            check(output.isFile && output.length() == descriptor.toByteArray().size.toLong() &&
+                output.readText() == descriptor)
+            sources.forEachIndexed { i, bytes ->
+                val path = File(target, "pass$i.slang")
+                check(path.isFile && path.length() == bytes.size.toLong() &&
+                    MessageDigest.isEqual(path.readBytes(), bytes))
+            }
+        } else {
+            // At most 32 distinct active/retired snapshots per process, < 1.1 MiB.
+            check(root.listFiles().orEmpty().count { it.isDirectory } < 32)
+            val staging = File(root, ".incoming-" + UUID.randomUUID())
+            check(staging.mkdir())
+            try {
+                sources.forEachIndexed { i, bytes -> File(staging, "pass$i.slang").writeBytes(bytes) }
+                File(staging, filename).writeText(descriptor)
+                check(staging.renameTo(target))
+            } finally { staging.deleteRecursively() }
+        }
+        output.absolutePath
+    }.getOrNull()
+
     private fun validateInstalled(folder: File, expectedId: String = folder.name): GameShaderPackManifest? = runCatching {
         if (!folder.isDirectory) return@runCatching null
         val manifestFile = File(folder, "manifest.json")
@@ -281,7 +377,7 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val sig = signatureFile.readBytes()
         if (!GameCoreChannel.verify(raw, sig, key)) return@runCatching null
         val manifest = json.decodeFromString<GameShaderPackManifest>(raw.decodeToString())
-        if (manifest.version !in 1..2 || manifest.id != expectedId ||
+        if (manifest.version !in 1..3 || manifest.id != expectedId ||
             manifest.presets.isEmpty() || manifest.presets.size > 32) return@runCatching null
         if (manifest.presets.map { it.id }.toSet().size != manifest.presets.size || manifest.presets.any {
             !GameShaderPackArchive.validId(it.id) || it.sha256.length != 64 ||
@@ -292,6 +388,12 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
                             !GameShaderPackArchive.validSource(it, bytes) }
                 }
         }) return@runCatching null
+        if (manifest.presets.any { preset -> preset.nativePasses.withIndex().any { (index, pass) ->
+            val source = File(folder, GameShaderPackArchive.nativeFile(preset.id, index).substringAfterLast('/'))
+            !source.isFile || source.length() !in 1..16384 ||
+                source.readBytes().let { bytes -> GameShaderPackArchive.digest(bytes) != pass.sha256 ||
+                    !GameShaderPackArchive.validNativeSource(bytes) }
+        } }) return@runCatching null
         manifest
     }.getOrNull()
 
