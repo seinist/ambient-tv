@@ -13,9 +13,16 @@ adb_ get-state | grep -qx device
 adb_ shell pm path "$package" | grep -q '^package:'
 adb_ shell pm path "$package.test" | grep -q '^package:'
 adb_ shell getprop > "$results/device-properties.txt"
+old_level="$(adb_ shell getprop debug.ambienttv.mpv.log | tr -d '\r')"
+restore_log_level() { adb_ shell setprop debug.ambienttv.mpv.log "$old_level" >/dev/null 2>&1 || true; }
+trap restore_log_level EXIT
+if [[ "${TEST_MEDIACODEC_DOVI:-0}" == 1 ]]; then
+    adb_ shell setprop debug.ambienttv.mpv.log info
+fi
 run_case() {
     local name="$1" file="$2" hdr="$3" decoder="$4" transport="$5" expect="$6" scaler="$7" denoise="$8"
     local required_format="${9:-}" width="${10:-3840}" height="${11:-2160}" deint="${12:-}" cadence="${13:-}"
+    local required_evidence="${14:-}" start_log=""
     local -a format_arg=() deint_arg=()
     if [[ -n "$deint" ]]; then
         deint_arg=(-e deinterlace on -e deinterlaceFilter "$deint" -e requiredGpuDeinterlace true -e requiredFilteredFps "$cadence")
@@ -26,6 +33,9 @@ run_case() {
     adb_ push "$file" "$remote" >/dev/null
     adb_ shell chmod 644 "$remote"
     adb_ shell am force-stop "$package"
+    if [[ -n "$required_evidence" ]]; then
+        start_log="$(adb_ shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')"
+    fi
     local rc=0
     adb_ shell am instrument -w -e matrix true -e backends mpv \
         -e clip "file:$remote" -e output vulkan -e decoder "$decoder" \
@@ -34,6 +44,12 @@ run_case() {
         -e scaler "$scaler" -e denoise "$denoise" -e sampleMs 15000 "${format_arg[@]}" "${deint_arg[@]}" \
         -e strictSmoothness true "$runner" > "$results/$name.txt" 2>&1 || rc=$?
     adb_ shell dumpsys meminfo "$package" > "$results/$name.meminfo.txt" || true
+    if [[ -n "$required_evidence" ]]; then
+        adb_ logcat -d -T "$start_log" -s AmbientMPV:I > "$results/$name.native.txt"
+        if ! grep -Fq "$required_evidence" "$results/$name.native.txt"; then
+            echo "Missing native evidence: $required_evidence" >&2; rc=1
+        fi
+    fi
     adb_ shell rm -f "$remote"
     if (( rc != 0 )) || ! grep -q 'RENDERER MATRIX CASE PASSED' "$results/$name.txt" ||
         grep -q 'FAIL:' "$results/$name.txt"; then
@@ -62,6 +78,13 @@ fi
 if [[ "${TEST_MEDIACODEC_DEINTERLACE:-0}" == 1 ]]; then
     run_case mc-bwdif "$fixtures/interlaced1080i50.mp4" SDR mediacodec resident mediacodec nnedi3_nns32 off nv12 1920 1080 bwdif 25
     run_case mc-bwdif2x "$fixtures/interlaced1080i50.mp4" SDR mediacodec resident mediacodec nnedi3_nns32 off nv12 1920 1080 bwdif2x 50
+fi
+# Strict physical Dolby tests: real authored P7 FEL and P10 AV1 clips.
+# The additional native log evidence differentiates a genuine EL acquire
+# and RPU mapping from a merely successful base-layer decoder.
+if [[ "${TEST_MEDIACODEC_DOVI:-0}" == 1 ]]; then
+    run_case dovi-fel-ahb "$fixtures/dovi-p7-fel.mp4" DOLBY_VISION mediacodec resident mediacodec bilinear off p010 3840 2160 "" "" "Ambient FEL dual-resident BL/EL acquired"
+    run_case dovi-av1-p10-ahb "$fixtures/dovi-p10-av1.mp4" DOLBY_VISION mediacodec resident mediacodec bilinear off p010 3840 2160 "" "" "Ambient P10 raw AV1 RPU mapped"
 fi
 # Native Vulkan Video, not opaque MediaCodec RGB, retains YUV and metadata.
 # Run on a device with support for the exact compressed profile.
