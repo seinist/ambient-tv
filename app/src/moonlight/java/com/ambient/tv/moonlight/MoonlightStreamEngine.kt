@@ -923,19 +923,15 @@ class MoonlightStreamEngine @Inject constructor(
         synchronized(lock) {
             if (active !== session || session.cancelled || session.metricsJob != null) return
             session.metricsJob = scope.launch(Dispatchers.IO) {
-                var lastFrames = 0L
-                var lastPresented = 0L
                 var lastReceived = 0L
-                var noOutputSeconds = 0
-                var backlogSeconds = 0
-                var noPresentationSeconds = 0
+                val videoHealth = MoonlightVideoHealth()
                 var poorNetworkSeconds = 0
                 var requiredHdrMissingSeconds = 0
                 var lastMissing = 0L
                 val avPolicy = MoonlightAvQueuePolicy()
                 val networkBuffers = MoonlightNetworkBufferPolicy(session.profile.pacing)
                 var appliedNetworkBuffers = MoonlightNetworkBufferPolicy.Targets()
-                var lastTime = System.nanoTime()
+                val metricsStartedAt = System.nanoTime()
                 while (isOwned(session)) {
                     kotlinx.coroutines.delay(1000)
                     if (!isOwned(session)) break
@@ -954,11 +950,6 @@ class MoonlightStreamEngine @Inject constructor(
                     val pendingVideo = synchronized(inputGate) {
                         if (isOwned(session)) runCatching { MoonBridge.getPendingVideoFrames() }.getOrDefault(0) else 0
                     }
-                    // Once stalled, the recovery deadline keeps running even when IDR
-                    // recovery suppresses incoming pictures. Don't wait forever for more packets.
-                    if (video.rendered > lastFrames) noOutputSeconds = 0
-                    else if (video.received > lastReceived || noOutputSeconds > 0 || lastFrames == 0L)
-                        noOutputSeconds++
                     val intervalReceived = (video.received - lastReceived).coerceAtLeast(0L)
                     val intervalMissing = (video.missing - lastMissing).coerceAtLeast(0L)
                     lastReceived = video.received
@@ -983,33 +974,27 @@ class MoonlightStreamEngine @Inject constructor(
                             adaptNetworkQuality = true)
                         break
                     }
-                    backlogSeconds = if (pendingVideo >= moonlightVideoBacklogThreshold(video.fps.takeIf { it > 0 } ?: session.profile.fps)) backlogSeconds + 1 else 0
-                    noPresentationSeconds = if (lastPresented > 0 && video.presented == lastPresented && video.rendered > lastFrames)
-                        noPresentationSeconds + 1 else 0
-                    if (noOutputSeconds == 3 || backlogSeconds == 3 || noPresentationSeconds == 3) session.video?.requestRecovery()
-                    if (noOutputSeconds >= 7 || backlogSeconds >= 7 || noPresentationSeconds >= 7) {
+                    val now = System.nanoTime()
+                    val health = videoHealth.sample(now, metricsStartedAt, video, pendingVideo,
+                        moonlightVideoBacklogThreshold(video.fps.takeIf { it > 0 } ?: session.profile.fps))
+                    if (health.recover) session.video?.requestRecovery()
+                    if (health.stalled) {
                         fail(session, "Moonlight decoder stopped producing frames", retryable = true)
                         break
                     }
-                    val now = System.nanoTime()
                     val queueBalance = avPolicy.sample(now, audio, video, pendingVideo)
                     session.audio?.setQueueReduction(queueBalance.reductionMs)
-                    val interval = (now - lastTime).coerceAtLeast(1L)
-                    val fps = (video.rendered - lastFrames) * 1e9 / interval
-                    val presentedFps = (video.presented - lastPresented) * 1e9 / interval
-                    lastFrames = video.rendered
-                    lastPresented = video.presented
-                    lastTime = now
                     synchronized(lock) {
                         if (active === session && !session.cancelled)
                             mutable.value = mutable.value.copy(metrics = MoonlightStreamMetrics(
                                 video, audio, rtt?.let { (it shr 32).toInt().takeIf { n -> n >= 0 } },
-                                rtt?.let { it.toInt().takeIf { n -> n >= 0 } }, fps.coerceAtLeast(0.0),
-                                presentedFps.coerceAtLeast(0.0), pendingVideo.coerceAtLeast(0), session.networkPoor,
+                                rtt?.let { it.toInt().takeIf { n -> n >= 0 } }, health.outputFps ?: 0.0,
+                                health.callbackFps ?: 0.0, pendingVideo.coerceAtLeast(0), session.networkPoor,
                                 session.inputLatency.p95Ms(), session.inputMailbox.depth(),
                                 queueBalance.differenceMs, queueBalance.reductionMs, sampledAtNanos = now,
                                 measurementId = session.measurementId, inputOldestHistogram = session.inputLatency.snapshot(),
-                                inputLatestHistogram = session.inputLatestLatency.snapshot(), inputOperationHistogram = session.inputOperationLatency.snapshot()))
+                                inputLatestHistogram = session.inputLatestLatency.snapshot(), inputOperationHistogram = session.inputOperationLatency.snapshot(),
+                                outputFpsKnown = health.outputFps != null, presentedFpsKnown = health.callbackFps != null))
                     }
                 }
             }

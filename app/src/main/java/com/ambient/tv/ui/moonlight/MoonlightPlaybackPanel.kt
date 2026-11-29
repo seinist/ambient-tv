@@ -304,7 +304,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_video, video.mime.substringAfter('/'),
                             video.width, video.height, video.fps,
                             stringResource(if (video.hdr) R.string.moonlight_stats_hdr else R.string.moonlight_stats_sdr)))
-                        RightPanelInfoRow(stringResource(R.string.moonlight_stats_output, metrics.outputFps))
+                        if (metrics.outputFpsKnown) RightPanelInfoRow(stringResource(R.string.moonlight_stats_output, metrics.outputFps))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_decoder, video.decoder.ifBlank { "–" }))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_color,
                             video.outputColorStandard?.toString() ?: "–", video.outputColorTransfer?.toString() ?: "–",
@@ -315,7 +315,7 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                                 "mismatch" -> R.string.moonlight_hdr_output_mismatch
                                 else -> R.string.moonlight_hdr_output_unknown
                             })))
-                        if (video.presented > 0) RightPanelInfoRow(stringResource(R.string.moonlight_stats_presented, metrics.presentedFps))
+                        if (metrics.presentedFpsKnown) RightPanelInfoRow(stringResource(R.string.moonlight_stats_presented, metrics.presentedFps))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_drops, video.missing, video.dropped))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_video_queue, metrics.pendingVideoFrames))
                         RightPanelInfoRow(stringResource(R.string.moonlight_stats_latency_p95,

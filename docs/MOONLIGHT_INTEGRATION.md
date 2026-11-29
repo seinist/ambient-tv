@@ -406,3 +406,5 @@ startup or a format notification. No OutputFrame/format reference escapes its
 owned slot. Reference: https://developer.android.com/reference/android/media/MediaCodec.OutputFrame
 
 See [MOONLIGHT_COMBINED_LICENSE_AUDIT.md](MOONLIGHT_COMBINED_LICENSE_AUDIT.md) for the open distribution license findings and exact review scope.
+
+Decoder watchdog and normal info panel now use generation-scoped callback evidence, suppress unknown FPS rather than showing a misleading zero, and use monotonic elapsed stall deadlines (one recovery per session). Full combined license clearance is explicitly outside the remaining PR implementation scope; existing source/notice and evidence packaging is retained and does not imply legal approval.

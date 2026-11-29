@@ -91,4 +91,6 @@ data class MoonlightStreamMetrics(
     val inputOldestHistogram: List<Long> = emptyList(),
     val inputLatestHistogram: List<Long> = emptyList(),
     val inputOperationHistogram: List<Long> = emptyList(),
+    val outputFpsKnown: Boolean = false,
+    val presentedFpsKnown: Boolean = false,
 )
