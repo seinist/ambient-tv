@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="frame_transport_prefer_resident">Zero-Copy bevorzugen (experimentell)</string>
-    <string name="frame_transport_hint">Gilt beim erneuten Öffnen der Wiedergabe. Geeignete Vulkan-RGB-Verarbeitung ist bis 4K möglich. Ungeeignete Formate oder Filter verwenden Copy-back. Die Auswahl Standard (Copy-back) hat Vorrang vor dem SVP-Bildtransport. Für SVP gilt eine eigene Auflösungsgrenze.</string>
+    <string name="frame_transport_hint">Gilt beim erneuten Öffnen der Wiedergabe. Geeignete Vulkan-RGB-Verarbeitung ist bis 4K möglich. Ungeeignete Formate oder Filter verwenden Copy-back. Eine feste Auswahl hat Vorrang vor dem SVP-Bildtransport. Für SVP gilt eine eigene Auflösungsgrenze.</string>
     <string name="frame_transport_active_resident">Aktiver Bildtransport: Zero-Copy</string>
     <string name="frame_transport_active_copy">Aktiver Bildtransport: Copy-back</string>
     <string name="frame_transport_svp_override">Der Bildtransport wird unter Ausgabe ausgewählt.</string>
     <string name="frame_transport_vlc_hint">VLC nutzt die unterstützte HardwareBuffer-Ausgabe, falls verfügbar. Copy-back deaktiviert diesen Pfad. Native HDR-Ausgabe und ungeeignete Formate behalten ihre kompatiblen Ausgabepfade.</string>
     <string name="frame_transport_media3_gpu">Media3: GPU-Oberfläche initialisiert; der Player steuert den Bildtransport.</string>
     <string name="frame_transport_media3_auto">Media3: automatischer Bildtransport; keine manuelle Copy-back-Auswahl.</string>
+    <string name="frame_transport_gpu_denoise">Entrauschen · GPU / CPU-Fallback</string>
 </resources>
