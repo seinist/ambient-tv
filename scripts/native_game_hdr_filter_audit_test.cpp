@@ -734,6 +734,62 @@ void auditRawCapture(Audit& audit) {
     std::puts("AUDIT: GLES3 raw RGBA8/FP16 capture preserves filtered output and foreign GL pack/draw state");
 }
 
+// The byte-array preview API must convert signed/extended linear FP16
+// before quantizing to RGBA8, without applying the window filter or PQ wrapper.
+void auditScRgbCapture(Audit& audit) {
+    if (audit.version < 3) return;
+    audit.run("raw-capture", "scRGB signed FP16 to SDR preview", [&] {
+        Video video(options(3,true),prefixed(pixel(),gameAuditScRgbPass(false)),true,0,false,false,Rect(0,0,1,1),{});
+        setLayout(video);
+        const std::array<std::array<float,4>,6> samples {{
+            {{0.0f,0.0f,0.0f,0.0f}}, {{0.5f,0.5f,0.5f,0.0f}},
+            {{2.5f,2.5f,2.5f,0.0f}}, {{8.0f,8.0f,8.0f,0.0f}},
+            {{-0.25f,2.0f,0.5f,0.0f}}, {{4.0f,-0.5f,1.0f,0.0f}},
+        }};
+        for (const auto& color : samples) {
+            video.bindHWContext();
+            glBindFramebuffer(GL_FRAMEBUFFER,video.getCurrentFramebuffer());
+            GLint texture=0;
+            glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME,&texture);
+            require(texture!=0,"scRGB fixture has no shared texture");
+            glBindTexture(GL_TEXTURE_2D,texture);
+            std::vector<float> values(64*64*4);
+            for(size_t i=0;i<values.size();i+=4)
+                std::copy(color.begin(),color.end(),values.begin()+i);
+            glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA16F,64,64,0,GL_RGBA,GL_FLOAT,values.data());
+            require(glCheckFramebufferStatus(GL_FRAMEBUFFER)==GL_FRAMEBUFFER_COMPLETE,"scRGB fixture FBO incomplete");
+            require(glGetError()==GL_NO_ERROR,"scRGB fixture upload failed");
+            glBindTexture(GL_TEXTURE_2D,0);glBindFramebuffer(GL_FRAMEBUFFER,0);glFinish();video.bindMainContext();
+            video.onNewFrame(RETRO_HW_FRAME_BUFFER_VALID,SOURCE,SOURCE,0);
+            // Change the transfer on the same cached capture program.
+            for(unsigned transfer:{3u,0u,3u}) {
+                video.setSourceTransfer(transfer);
+                video.setSdrToHdr(0);
+                video.renderFrame(true);
+                const auto reference=at(48,32);
+                // The window's PQ encoding must not leak into a preview.
+                video.setSdrToHdr(203);
+                video.renderFrame(true);
+                const auto before=readImage();
+                int width=0,height=0;
+                const auto raw=video.captureRawFrame(width,height,17);
+                require(width==17&&height==17&&raw.size()==17u*17u*4u,"wrong scRGB preview extent");
+                for(size_t i=0;i<raw.size();i+=4) {
+                    for(size_t c=0;c<3;++c) {
+                        const int expected=transfer==3u ? int(reference[c]) :
+                            int(std::lround(std::clamp(color[c],0.0f,1.0f)*255.0f));
+                        require(std::abs(int(raw[i+c])-expected)<=2,"scRGB capture clipped before conversion or used stale transfer");
+                    }
+                    require(raw[i+3]==255,"scRGB preview must be opaque");
+                }
+                video.renderFrame(true);
+                compareImages(before,readImage(),0,"scRGB capture changed the following frame");
+            }
+        }
+    });
+}
+
 void auditEffects(Audit& audit) {
     const auto samples=patterns();const auto base=gameAuditFilters();
     for(const auto& effectName:gameAuditEffects()) {
@@ -779,7 +835,7 @@ int main(int argc,char** argv) {
         if(phase=="all"||phase=="rgb10")auditPreciseInput(audit,false);
         if(phase=="all"||phase=="fp16")auditPreciseInput(audit,true);
         if(phase=="all"||phase=="finite")auditFinite(audit);
-        if(phase=="all"||phase=="capture")auditRawCapture(audit);
+        if(phase=="all"||phase=="capture") { auditRawCapture(audit); auditScRgbCapture(audit); }
         std::printf("AUDIT SUMMARY GLES%d: %d passed, %d failed\n",version,audit.passed,audit.failed);
         return audit.failed ? 1:0;
     } catch(const std::exception& error) {
