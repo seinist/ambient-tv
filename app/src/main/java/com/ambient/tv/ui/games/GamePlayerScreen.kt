@@ -347,10 +347,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val effect = settings.effect(system, game.saveKey)
     val gamePictureScope = settings.gamePictureScope(game.saveKey)
     var resolvedPack by remember(session) {
-        mutableStateOf(GameShaderPackResolution(session.initialPackSelection, session.initialPackConfig))
+        mutableStateOf(GameShaderPackResolution(session.initialPackSelection, session.initialPackConfig, session.initialPackDigest))
     }
     val selectedPackPending = selectedPack != null && !resolvedPack.matches(selectedPack)
     val selectedPackConfig = resolvedPack.configFor(selectedPack)
+    val selectedPackDigest = resolvedPack.manifestDigest.takeIf { resolvedPack.matches(selectedPack) }
     LaunchedEffect(session, selectedPack) {
         if (resolvedPack.matches(selectedPack)) return@LaunchedEffect
         // Switching to a built-in filter needs no disk work or intermediate wait.
@@ -358,21 +359,21 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             resolvedPack = GameShaderPackResolution(null, null)
             return@LaunchedEffect
         }
-        val verified = withContext(Dispatchers.IO) { model.shaderPacks.config(selectedPack) }
+        val verified = withContext(Dispatchers.IO) { model.shaderPacks.resolve(selectedPack) }
         // Cancellation alone cannot interrupt blocking disk IO. Check the live selection too.
         if (GameSettings.state.packShader(system, game.saveKey) == selectedPack) {
-            resolvedPack = GameShaderPackResolution(selectedPack, verified)
+            resolvedPack = GameShaderPackResolution(selectedPack, verified?.first, verified?.second)
         }
     }
     var pendingPackChoice by remember(session) { mutableStateOf<GameShaderPackChoice?>(null) }
     LaunchedEffect(session, pendingPackChoice) {
         val request = pendingPackChoice ?: return@LaunchedEffect
-        val verified = withContext(Dispatchers.IO) { model.shaderPacks.config(request.selection) }
+        val verified = withContext(Dispatchers.IO) { model.shaderPacks.resolve(request.selection) }
         // Another picture choice, scope change or settings reload wins over stale IO.
         if (pendingPackChoice !== request) return@LaunchedEffect
         pendingPackChoice = null
         if (verified != null && request.stillApplies(GameSettings.state, system, game.saveKey)) {
-            resolvedPack = GameShaderPackResolution(request.selection, verified)
+            resolvedPack = GameShaderPackResolution(request.selection, verified.first, verified.second)
             GameSettings.update {
                 it.withPackShader(system, game.saveKey.takeIf { request.forGame }, request.selection)
             }
@@ -400,15 +401,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     val nativePackRequest = selectedPack?.takeIf {
         BuildConfig.LIBRASHADER_NATIVE && session.vulkan && effect == null &&
-            nativeTransfer == GameVulkanTransferMode.SDR && selectedPackConfig != null && !selectedPackPending
+            nativeTransfer == GameVulkanTransferMode.SDR && selectedPackConfig != null &&
+            selectedPackDigest != null && !selectedPackPending
     }
-    var nativeSlangPreparation by remember(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackConfig) {
+    var nativeSlangPreparation by remember(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackDigest) {
         mutableStateOf<Pair<Boolean, String?>>(false to null)
     }
-    LaunchedEffect(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackConfig) {
+    LaunchedEffect(context, nativeSlangRequest, nativePackRequest, nativeTransfer, selectedPackDigest) {
         if (nativeSlangRequest == null && nativePackRequest == null) return@LaunchedEffect
         val prepared = withContext(Dispatchers.IO) {
-            if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest)
+            if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest, checkNotNull(selectedPackDigest))
             else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer)
         }
         nativeSlangPreparation = true to prepared

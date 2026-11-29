@@ -8,6 +8,7 @@ import com.swordfish.libretrodroid.ShaderConfig
 internal data class GameShaderPackResolution(
     val selection: String?,
     val config: ShaderConfig.Custom?,
+    val manifestDigest: String? = null,
 ) {
     fun matches(request: String?): Boolean = selection == request
     fun configFor(request: String?): ShaderConfig.Custom? = config.takeIf { matches(request) }

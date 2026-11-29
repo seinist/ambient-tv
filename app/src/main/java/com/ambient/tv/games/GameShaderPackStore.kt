@@ -315,17 +315,32 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         })
     }
 
+    /** Capture the GLES configuration and authenticated revision together. An
+     * install/remove cannot interleave with either half of this resolution. */
+    @Synchronized
+    fun resolve(selection: String?): Pair<ShaderConfig.Custom, String>? {
+        val config = config(selection) ?: return null
+        val id = checkNotNull(selection).substringBefore('/')
+        return runCatching {
+            val file = File(File(directory, id), "manifest.json")
+            check(file.length() in 1..32768)
+            config to GameShaderPackArchive.digest(file.readBytes())
+        }.getOrNull()
+    }
+
     /** Materialize only a verified SDR closure. No downloaded preset or external path
      * is accepted: the filename, shader paths, dimensions and sampling are generated here. */
     @Synchronized
-    fun prepareNative(selection: String): String? = runCatching {
+    fun prepareNative(selection: String, expectedManifest: String): String? = runCatching {
         val split = selection.split('/')
         if (split.size != 2 || split.any { !GameShaderPackArchive.validId(it) }) return@runCatching null
         val folder = File(directory, split[0])
         val manifest = validateInstalled(folder) ?: return@runCatching null
         val preset = manifest.presets.firstOrNull { it.id == split[1] } ?: return@runCatching null
         if (preset.nativePasses.isEmpty()) return@runCatching null
-        val identity = GameShaderPackArchive.digest(File(folder, "manifest.json").readBytes()) + "-" + preset.id
+        val revision = GameShaderPackArchive.digest(File(folder, "manifest.json").readBytes())
+        if (revision != expectedManifest) return@runCatching null
+        val identity = revision + "-" + preset.id
         val root = nativeSnapshots
         val target = File(root, identity)
         val filename = "external-scale" + preset.nativePasses[0].scale + ".slangp"
