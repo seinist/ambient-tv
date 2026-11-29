@@ -213,6 +213,22 @@ static AVPacket *av1_fixture(int64_t pts,unsigned peak,bool duplicate)
     av_free(t35);av_free(m);ff_dovi_ctx_unref(&enc);
     return pkt;
 }
+/* Add an extension header to the Dolby metadata and/or frame OBU.
+ * The actual coded payload and OBU length remain byte-for-byte unchanged. */
+static AVPacket *av1_temporal_fixture(int64_t pts, unsigned metadata_id, unsigned frame_id)
+{
+    AVPacket *pkt=av1_fixture(pts,3200,false);
+    const int frame= pkt->size-(sizeof(av1_picture)-14);
+    assert(pkt->data[14]==0x2a && pkt->data[frame]==0x32);
+    assert(av_grow_packet(pkt,2)==0);
+    memmove(pkt->data+frame+3,pkt->data+frame+1,pkt->size-frame-3);
+    pkt->data[frame+1]=0x36;
+    pkt->data[frame+2]=frame_id<<5;
+    memmove(pkt->data+16,pkt->data+15,frame-15);
+    pkt->data[14]=0x2e;
+    pkt->data[15]=metadata_id<<5;
+    return pkt;
+}
 static void test_av1(void)
 {
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
@@ -233,6 +249,23 @@ static void test_av1(void)
     assert(a->size==sizeof(av1_picture)&&!memcmp(a->data,av1_picture,sizeof(av1_picture)));
     assert(ambient_mc_dovi_packet(&b,ctx,c)==0);
     assert(take_peak(&b,ctx,40)==3500&&take_peak(&b,ctx,0)==3000);
+    AVPacket *temporal=av1_temporal_fixture(60,1,1);
+    assert(ambient_mc_dovi_packet(&b,ctx,temporal)==0);
+    assert(take_peak(&b,ctx,60)==3200);
+    assert(temporal->size==sizeof(av1_picture)+1 && temporal->data[14]==0x36 &&
+        temporal->data[15]==0x20);
+    av_packet_free(&temporal);
+    AVPacket *mismatch=av1_temporal_fixture(65,1,0);
+    assert(ambient_mc_dovi_packet(&b,ctx,mismatch)<0);
+    av_packet_free(&mismatch);
+    ambient_mc_dovi_flush(&b);
+    AVPacket *two=av1_fixture(70,3200,false);
+    const int old_size=two->size;
+    assert(av_grow_packet(two,sizeof(av1_picture)-14)==0);
+    memcpy(two->data+old_size,av1_picture+14,sizeof(av1_picture)-14);
+    assert(ambient_mc_dovi_packet(&b,ctx,two)<0);
+    av_packet_free(&two);
+    ambient_mc_dovi_flush(&b);
     AVPacket *dup=av1_fixture(80,3200,true);
     assert(ambient_mc_dovi_packet(&b,ctx,dup)<0);
     ambient_mc_dovi_flush(&b);
