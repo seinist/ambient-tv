@@ -274,6 +274,10 @@ int main(void)
     struct ambient_mc_dovi b={0};assert(ambient_mc_dovi_init(&b,ctx)==0);
     parameter_only(&b,ctx);
     AVPacket *a=fixture(0,3000),*c=fixture(40,3500),*duplicate=fixture(40,3000);
+    AVPacket *changed=av_packet_clone(a);assert(changed);
+    assert(av_packet_new_side_data(changed,AV_PKT_DATA_NEW_EXTRADATA,8));
+    assert(ambient_mc_dovi_packet(&b,ctx,changed)<0);
+    av_packet_free(&changed);
     AVPacket *multiple=extra_picture(a);
     assert(ambient_mc_dovi_packet(&b,ctx,multiple)<0);
     av_packet_free(&multiple);
