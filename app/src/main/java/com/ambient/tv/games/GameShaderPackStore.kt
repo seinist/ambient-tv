@@ -258,8 +258,8 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         ))
         fun pass(source: String, scale: Float = 1f, linear: Boolean = false) =
             ShaderConfig.Custom.ShaderPass(
-                vertex = "#version 100\\n#define VERTEX\\n$source",
-                fragment = "#version 100\\n#define FRAGMENT\\n$source",
+                vertex = "#version 100\n#define VERTEX\n$source",
+                fragment = "#version 100\n#define FRAGMENT\n$source",
                 linear = linear, scale = scale,
             )
         // Exactly the same padded/flipped core-image normalization as built-ins.

@@ -65,6 +65,30 @@
           "blob": "af1cce6c8c0d1a571d1ad02b5a41792853f762c4"
         }
       ]
+    },
+    {
+      "id": "fsr-easu",
+      "title": "FSR 1.0 (EASU)",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/glsl-shaders/blob/a35069864b4bf30f8c8e740d57206543fb7e745e/fsr/shaders/fsr-pass0.glsl",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": true,
+      "resolveLinear": false,
+      "upstreamBlob": "17e574bc918600c2717c9940eeddc1315ef7ed09"
+    },
+    {
+      "id": "jinc2",
+      "title": "Jinc2",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/glsl-shaders/blob/a35069864b4bf30f8c8e740d57206543fb7e745e/windowed/shaders/jinc2.glsl",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": false,
+      "resolveLinear": false,
+      "upstreamBlob": "4376b5559cd8cc8644012ec8c65c13b00d1dbc26"
     }
   ]
 }

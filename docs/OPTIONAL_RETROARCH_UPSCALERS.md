@@ -34,3 +34,5 @@ rather than the upstream fixed-scale preset.
 - GPL/other license texts and any shader-specific legal issues must be audited before release.
 - Keep this PR based on feat/libretro-direct-frame-transport until #568 is ready. Merge
   this change into that branch, not main, after reconciling its final head and validating CI.
+
+FSR 1.0 EASU (without RCAS) and Jinc2 are also included in the GLES pack. The full FSR chain remains open.
