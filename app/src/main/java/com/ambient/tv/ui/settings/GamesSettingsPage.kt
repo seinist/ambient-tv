@@ -13,6 +13,13 @@ import androidx.compose.material.icons.filled.Storage
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -41,7 +48,7 @@ import com.ambient.tv.ui.theme.LocalUiTokens
 /** Settings/Games is a small destination hub, not one long list of every installed core. */
 internal enum class GamesSettingsPage {
     HOME, LIBRARY, METADATA, SYSTEMS, SYSTEM, CORE, ALL_CORES, CONTROLS, PLAY, ACHIEVEMENTS,
-    STORAGE, SHADERS, SYSTEM_FILES, CACHE,
+    STORAGE, SHADERS, SYSTEM_FILES, CACHE, BIOS,
 }
 
 /** Search keeps niche settings discoverable without filling the overview with technical rows. */
@@ -73,7 +80,7 @@ internal fun gamesSettingsParent(page: GamesSettingsPage, fromSystem: Boolean = 
     GamesSettingsPage.CORE -> if (fromSystem) GamesSettingsPage.SYSTEM else GamesSettingsPage.SYSTEMS
     GamesSettingsPage.ALL_CORES -> GamesSettingsPage.SYSTEMS
     GamesSettingsPage.ACHIEVEMENTS -> GamesSettingsPage.PLAY
-    GamesSettingsPage.SHADERS, GamesSettingsPage.SYSTEM_FILES, GamesSettingsPage.CACHE -> GamesSettingsPage.STORAGE
+    GamesSettingsPage.SHADERS, GamesSettingsPage.SYSTEM_FILES, GamesSettingsPage.CACHE, GamesSettingsPage.BIOS -> GamesSettingsPage.STORAGE
     else -> GamesSettingsPage.HOME
 }
 
@@ -91,11 +98,68 @@ internal fun GamesSettingsScreen(
     val savedPages = rememberSaveableStateHolder()
     var page by rememberSaveable { mutableStateOf(GamesSettingsPage.HOME) }
     var libraryParent by rememberSaveable { mutableStateOf(GamesSettingsPage.HOME) }
+    var libraryNameDatabases by rememberSaveable { mutableStateOf(false) }
+    var metadataParent by rememberSaveable { mutableStateOf(GamesSettingsPage.HOME) }
+    var coresParent by rememberSaveable { mutableStateOf(GamesSettingsPage.SYSTEMS) }
     var selectedSystemId by rememberSaveable { mutableStateOf<String?>(null) }
     var selectedCoreId by rememberSaveable { mutableStateOf<String?>(null) }
     var showOtherSystems by rememberSaveable { mutableStateOf(false) }
     var metadataDialog by remember { mutableStateOf(false) }
     var indexedSystemIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val libraryModel: com.ambient.tv.ui.games.GameLibraryViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+    val libraryState by libraryModel.state.collectAsState()
+    var storage by remember { mutableStateOf<GameStorageOverview?>(null) }
+    var storageReadFailed by remember { mutableStateOf(false) }
+    var storageRevision by remember { mutableStateOf(0) }
+    var storageBusy by remember { mutableStateOf(false) }
+    var storageAction by remember { mutableStateOf<String?>(null) }
+    var storageError by remember { mutableStateOf(false) }
+    LaunchedEffect(page, libraryState.scanning, storageRevision) {
+        if (page in setOf(GamesSettingsPage.HOME, GamesSettingsPage.METADATA, GamesSettingsPage.SYSTEMS, GamesSettingsPage.STORAGE)) {
+            storageReadFailed = false
+            try {
+                storage = withContext(Dispatchers.IO) { readGameStorageOverview(entry) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { storageReadFailed = true; storage = null }
+        }
+    }
+    val unknownStorage = stringResource(if (storageReadFailed) R.string.game_error_library else R.string.player_loading)
+    fun formatBytes(bytes: Long): String = android.text.format.Formatter.formatShortFileSize(context, bytes)
+    val databaseSummary = storage?.let { stringResource(R.string.game_name_databases_summary,
+        it.databases.size, java.text.NumberFormat.getIntegerInstance().format(it.databases.values.sum())) } ?: unknownStorage
+    val coreSummary = storage?.let { stringResource(R.string.games_storage_cores_status, it.cores, formatBytes(it.coreBytes)) } ?: unknownStorage
+    val shaderSummary = storage?.let { stringResource(R.string.games_storage_shaders_status, it.shaderPacks, it.shaderPresets) } ?: unknownStorage
+    val biosSummary = storage?.let { stringResource(R.string.games_storage_bios_status, it.biosFiles) } ?: unknownStorage
+    val filesSummary = storage?.let { stringResource(R.string.games_storage_files_status, it.systemFiles, formatBytes(it.systemBytes)) } ?: unknownStorage
+    val artworkSummary = storage?.let { stringResource(R.string.games_storage_artwork_status,
+        it.media.artwork, formatBytes(it.media.artworkBytes), formatBytes(it.media.removableArtworkBytes)) } ?: unknownStorage
+    val metadataSummary = storage?.let { stringResource(R.string.games_storage_metadata_status, it.media.metadata) } ?: unknownStorage
+    val cacheSummary = storage?.let { stringResource(R.string.games_storage_cache_status, formatBytes(it.romCacheBytes)) } ?: unknownStorage
+    storageAction?.let { action ->
+        com.ambient.tv.ui.common.AppDialog(
+            onDismiss = { storageAction = null },
+            title = stringResource(if (action == "artwork") R.string.games_storage_artwork_clear else R.string.games_storage_metadata_reset),
+            hint = stringResource(if (action == "artwork") R.string.games_storage_artwork_clear_hint else R.string.games_storage_metadata_reset_hint),
+            footer = {
+                com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.files_cancel), onClick = { storageAction = null })
+                com.ambient.tv.ui.common.TvActionButton(stringResource(R.string.game_library_remove), enabled = !storageBusy && !libraryState.scanning, onClick = {
+                    storageAction = null
+                    storageBusy = true
+                    storageError = false
+                    scope.launch {
+                        try {
+                            if (action == "artwork") entry.library().clearDownloadedArtwork()
+                            else entry.library().resetAutomaticMetadata()
+                        } catch (cancelled: CancellationException) { throw cancelled }
+                        catch (_: Exception) { storageError = true }
+                        finally { storageBusy = false; storageRevision++ }
+                    }
+                })
+            },
+        )
+    }
     // Auto-detected folders have systemId="auto"; look at the indexed ROM systems on IO,
     // never run the SQLite query as part of the Settings composition.
     LaunchedEffect(page) {
@@ -110,15 +174,21 @@ internal fun GamesSettingsScreen(
     }
 
     fun back() {
-        page = if (page == GamesSettingsPage.LIBRARY) libraryParent
-            else gamesSettingsParent(page, selectedSystemId != null)
+        page = when (page) {
+            GamesSettingsPage.LIBRARY -> libraryParent
+            GamesSettingsPage.METADATA -> metadataParent
+            GamesSettingsPage.ALL_CORES -> coresParent
+            else -> gamesSettingsParent(page, selectedSystemId != null)
+        }
         if (page == GamesSettingsPage.SYSTEMS) selectedSystemId = null
         if (page != GamesSettingsPage.CORE) selectedCoreId = null
     }
-    fun openRoot(target: GamesSettingsPage) {
+    fun openRoot(target: GamesSettingsPage, nameDatabases: Boolean = false) {
         selectedSystemId = null
         selectedCoreId = null
-        if (target == GamesSettingsPage.LIBRARY) libraryParent = page
+        if (target == GamesSettingsPage.LIBRARY) { libraryParent = page; libraryNameDatabases = nameDatabases }
+        if (target == GamesSettingsPage.METADATA) metadataParent = page
+        if (target == GamesSettingsPage.ALL_CORES) coresParent = page
         page = target
     }
     // The normal Settings header, remote Back and phone system Back all use the same parent
@@ -152,6 +222,7 @@ internal fun GamesSettingsScreen(
                 onBack = ::back,
                 embeddedManager = true,
                 modifier = modifier,
+                startNameDatabases = libraryNameDatabases,
                 focusSettingsContent = focusContent,
             )
             return@SaveableStateProvider
@@ -185,6 +256,7 @@ internal fun GamesSettingsScreen(
                     GamesSettingsPage.SHADERS -> stringResource(R.string.games_shader_packs_title)
                     GamesSettingsPage.SYSTEM_FILES -> stringResource(R.string.games_system_files)
                     GamesSettingsPage.CACHE -> stringResource(R.string.games_cache)
+                    GamesSettingsPage.BIOS -> stringResource(R.string.games_bios)
                     GamesSettingsPage.LIBRARY -> stringResource(R.string.games_settings_library_heading)
                     GamesSettingsPage.HOME -> ""
                 }
@@ -205,7 +277,7 @@ internal fun GamesSettingsScreen(
                     item(key = "games-metadata") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_settings_metadata_heading),
-                            summary = stringResource(R.string.games_settings_metadata_summary),
+                            summary = databaseSummary,
                             icon = Icons.Filled.Image,
                             onClick = { openRoot(GamesSettingsPage.METADATA) },
                         )
@@ -213,7 +285,7 @@ internal fun GamesSettingsScreen(
                     item(key = "games-systems") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_settings_systems_heading),
-                            summary = stringResource(R.string.games_settings_systems_summary),
+                            summary = coreSummary,
                             icon = Icons.Filled.SportsEsports,
                             onClick = { openRoot(GamesSettingsPage.SYSTEMS) },
                         )
@@ -237,7 +309,7 @@ internal fun GamesSettingsScreen(
                     item(key = "games-storage") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_settings_storage_heading),
-                            summary = stringResource(R.string.games_settings_storage_summary),
+                            summary = cacheSummary,
                             icon = Icons.Filled.Storage,
                             onClick = { openRoot(GamesSettingsPage.STORAGE) },
                         )
@@ -259,6 +331,13 @@ internal fun GamesSettingsScreen(
                             onClick = { metadataDialog = true },
                         )
                     }
+                    item(key = "games-metadata-databases") {
+                        SettingsNavigationRow(
+                            title = stringResource(R.string.game_name_databases_manage),
+                            summary = databaseSummary,
+                            onClick = { openRoot(GamesSettingsPage.LIBRARY, nameDatabases = true) },
+                        )
+                    }
                     item(key = "games-metadata-recognition") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_settings_detect_title),
@@ -266,6 +345,38 @@ internal fun GamesSettingsScreen(
                             onClick = { openRoot(GamesSettingsPage.LIBRARY) },
                         )
                     }
+                    item(key = "games-metadata-refresh") {
+                        SettingsNavigationRow(
+                            title = stringResource(R.string.games_storage_metadata_refresh),
+                            summary = metadataSummary,
+                            enabled = !storageBusy && !libraryState.scanning,
+                            onClick = libraryModel::refreshAllMetadata,
+                        )
+                    }
+                    item(key = "games-metadata-reset") {
+                        SettingsNavigationRow(
+                            title = stringResource(R.string.games_storage_metadata_reset),
+                            summary = metadataSummary,
+                            enabled = !storageBusy && !libraryState.scanning && (storage?.media?.metadata ?: 0) > 0,
+                            onClick = { storageAction = "metadata" },
+                        )
+                    }
+                    item(key = "games-artwork-clear") {
+                        SettingsNavigationRow(
+                            title = stringResource(R.string.games_storage_artwork_clear),
+                            summary = artworkSummary,
+                            enabled = !storageBusy && !libraryState.scanning && (storage?.media?.removableArtworkBytes ?: 0L) > 0L,
+                            onClick = { storageAction = "artwork" },
+                        )
+                    }
+                    if (storageBusy || libraryState.scanning) item(key = "games-metadata-progress") {
+                        SettingsHint(stringResource(R.string.player_loading))
+                        if (libraryState.scanning) com.ambient.tv.ui.common.TvActionButton(
+                            stringResource(R.string.game_library_scan_cancel), onClick = libraryModel::cancelScan)
+                    }
+                    if (storageError) item(key = "games-metadata-storage-error") { SettingsHint(stringResource(R.string.game_error_library)) }
+                    libraryState.error?.let { error -> item(key = "games-metadata-work-error") { SettingsHint(error) } }
+                    libraryState.message?.let { message -> item(key = "games-metadata-work-message") { SettingsHint(message) } }
                 }
                 GamesSettingsPage.SYSTEMS -> {
                     item(key = "games-my-systems") {
@@ -296,8 +407,8 @@ internal fun GamesSettingsScreen(
                     item(key = "games-all-cores") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_settings_all_cores),
-                            summary = stringResource(R.string.games_cores_hint),
-                            onClick = { selectedSystemId = null; selectedCoreId = null; page = GamesSettingsPage.ALL_CORES },
+                            summary = coreSummary,
+                            onClick = { openRoot(GamesSettingsPage.ALL_CORES) },
                         )
                     }
                 }
@@ -376,24 +487,43 @@ internal fun GamesSettingsScreen(
                 }
                 GamesSettingsPage.ACHIEVEMENTS -> item(key = "games-ra-controls") { GamesRetroAchievements() }
                 GamesSettingsPage.STORAGE -> {
+                    item(key = "games-storage-databases") {
+                        SettingsNavigationRow(
+                            title = stringResource(R.string.game_name_databases_manage),
+                            summary = databaseSummary,
+                            onClick = { openRoot(GamesSettingsPage.LIBRARY, nameDatabases = true) },
+                        )
+                    }
+                    item(key = "games-storage-cores") {
+                        SettingsNavigationRow(title = stringResource(R.string.games_cores),
+                            summary = coreSummary, onClick = { openRoot(GamesSettingsPage.ALL_CORES) })
+                    }
+                    item(key = "games-storage-bios") {
+                        SettingsNavigationRow(title = stringResource(R.string.games_bios),
+                            summary = biosSummary, onClick = { page = GamesSettingsPage.BIOS })
+                    }
+                    item(key = "games-storage-artwork") {
+                        SettingsNavigationRow(title = stringResource(R.string.games_settings_metadata_heading),
+                            summary = artworkSummary, onClick = { openRoot(GamesSettingsPage.METADATA) })
+                    }
                     item(key = "games-pack-link") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_shader_packs_title),
-                            summary = stringResource(R.string.games_shader_packs_hint),
+                            summary = shaderSummary,
                             onClick = { page = GamesSettingsPage.SHADERS },
                         )
                     }
                     item(key = "games-system-files-link") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_system_files),
-                            summary = stringResource(R.string.games_system_files_hint),
+                            summary = filesSummary,
                             onClick = { page = GamesSettingsPage.SYSTEM_FILES },
                         )
                     }
                     item(key = "games-cache-link") {
                         SettingsNavigationRow(
                             title = stringResource(R.string.games_cache),
-                            summary = stringResource(R.string.games_settings_storage_cache),
+                            summary = cacheSummary,
                             onClick = { page = GamesSettingsPage.CACHE },
                         )
                     }
@@ -401,6 +531,7 @@ internal fun GamesSettingsScreen(
                 GamesSettingsPage.SHADERS -> item(key = "games-packs") { GamesShaderPacks() }
                 GamesSettingsPage.SYSTEM_FILES -> item(key = "games-sys-files") { GamesSystemFiles() }
                 GamesSettingsPage.CACHE -> item(key = "games-rom-cache") { GamesCache() }
+                GamesSettingsPage.BIOS -> item(key = "games-bios-files") { GamesBios(onOpenFiles) }
             }
         }
     }
@@ -417,4 +548,28 @@ private fun GamesSettingsSystemRow(system: GameSystem, coreInstalled: Boolean, o
             stringResource(if (coreInstalled) R.string.games_settings_ready else R.string.games_core_missing),
         onClick = onClick,
     )
+}
+
+private data class GameStorageOverview(
+    val databases: Map<String, Int>, val cores: Int, val coreBytes: Long,
+    val shaderPacks: Int, val shaderPresets: Int, val biosFiles: Int,
+    val systemFiles: Int, val systemBytes: Long, val romCacheBytes: Long,
+    val media: com.ambient.tv.games.library.GameLibraryRepository.MediaStorage,
+)
+
+/** Only local storage, never a provider request or NAS listing. Called from IO on page entry. */
+private suspend fun readGameStorageOverview(entry: GamesSettingsEntryPoint): GameStorageOverview {
+    val coreManager = entry.cores()
+    val variants = com.ambient.tv.games.GameCoreSource.entries.filter {
+        it == com.ambient.tv.games.GameCoreSource.AUTO || it.experimentalProfile != null
+    }
+    val cores = GameSystems.cores.flatMap { core -> variants.map { coreManager.file(core, it) } }
+        .distinctBy { it.path }.filter { it.isFile && it.length() > 0 }
+    val presets = entry.shaderPacks().installed()
+    val firmware = GameSystems.alphabetical.flatMap { it.bios }.map { entry.bios().file(it) }
+        .distinctBy { it.path }.count { it.isFile }
+    val files = entry.data().systemFiles()
+    return GameStorageOverview(entry.library().datCatalogSizes(), cores.size, cores.sumOf { it.length() },
+        presets.map { it.selection.substringBefore('/') }.distinct().size, presets.size, firmware,
+        files.size, files.sumOf { it.size }, entry.roms().cacheBytes(), entry.library().mediaStorage())
 }
