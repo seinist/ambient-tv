@@ -51,4 +51,9 @@
     <string name="performance_graph_history">Performance-Verlauf</string>
     <string name="performance_graph_metric">Graph-Messwert</string>
     <string name="performance_graph_app_ram_share">App-RAM-Anteil (PSS)</string>
+    <string name="game_frame_core_interval">Core-Frame-Intervall: %1$.2f ms</string>
+    <string name="game_frame_gles_draws">GLES-Zeichnungen/s: %1$.1f</string>
+    <string name="game_frame_wsi_accepted">Vulkan WSI angenommen/s: %1$.1f</string>
+    <string name="game_frame_wsi_rejected">Vulkan WSI abgelehnt: %1$d</string>
+    <string name="game_frame_wsi_acquire">WSI-Bild nicht verfügbar: %1$d</string>
 </resources>

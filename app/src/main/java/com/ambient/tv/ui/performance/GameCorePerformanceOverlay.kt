@@ -26,8 +26,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
 
-internal data class GameCoreCounter(val timeMs: Long, val frames: Long, val workNs: Long, val target: Double)
-internal data class GameCoreSample(val fps: Double, val target: Double, val workMs: Double?) {
+internal data class GameCoreCounter(val timeMs: Long, val frames: Long, val workNs: Long, val target: Double,
+    val intervalCount: Long? = null, val intervalSumNs: Long? = null,
+    val glesDraws: Long? = null, val wsiAccepted: Long? = null, val wsiRejected: Long? = null,
+    val wsiAcquireUnavailable: Long? = null)
+internal data class GameCoreSample(val fps: Double, val target: Double, val workMs: Double?,
+    val intervalMs: Double? = null, val glesDrawsPerSecond: Double? = null,
+    val wsiAcceptedPerSecond: Double? = null, val wsiRejected: Long? = null, val wsiAcquireUnavailable: Long? = null) {
     val deficit get() = ((target - fps) * 100.0 / target).coerceIn(0.0, 100.0)
 }
 internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter): GameCoreSample? {
@@ -37,8 +42,20 @@ internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter
     val frames = current.frames - previous.frames
     val work = current.workNs - previous.workNs
     if (time !in 500L..2500L || frames < 0 || work < 0) return null
+    fun delta(old: Long?, new: Long?): Long? = if (old != null && new != null && old >= 0 && new >= old) new - old else null
+    val intervals = delta(previous.intervalCount, current.intervalCount)
+    val sum = delta(previous.intervalSumNs, current.intervalSumNs)
+    val interval = if (intervals != null && intervals > 0 && sum != null && sum > 0) sum.toDouble() / intervals / 1000000.0 else null
+    val gles = delta(previous.glesDraws, current.glesDraws)
+    val accepted = delta(previous.wsiAccepted, current.wsiAccepted)
+    val rejected = delta(previous.wsiRejected, current.wsiRejected)
+    val unavailable = delta(previous.wsiAcquireUnavailable, current.wsiAcquireUnavailable)
+    val hasWsi = (accepted ?: 0L) + (rejected ?: 0L) + (unavailable ?: 0L) > 0
     return GameCoreSample(frames * 1000.0 / time, current.target,
-        if (frames > 0) work / frames / 1000000.0 else null)
+        if (frames > 0) work / frames / 1000000.0 else null, interval,
+        gles?.takeIf { it > 0 }?.let { it * 1000.0 / time },
+        accepted?.takeIf { hasWsi }?.let { it * 1000.0 / time },
+        rejected?.takeIf { hasWsi }, unavailable?.takeIf { hasWsi })
 }
 
 @Composable
@@ -82,7 +99,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 val now = SystemClock.elapsedRealtime()
                 val counter = runCatching {
                     val raw = LibretroDroid.getCorePerformanceCounters()
-                    GameCoreCounter(now, raw[0], raw[1], LibretroDroid.getContentFps())
+                    GameCoreCounter(now, raw[0], raw[1], LibretroDroid.getContentFps(),
+                        raw.getOrNull(2), raw.getOrNull(3), raw.getOrNull(4), raw.getOrNull(5), raw.getOrNull(6), raw.getOrNull(7))
                 }.getOrNull()
                 val next = counter?.let { gameCoreSample(previous, it) }
                 previous = counter
@@ -114,6 +132,13 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp)
         if (performance) current.workMs?.let {
             Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp)
+        }
+        if (performance && prefs.performanceOsdLevel >= 1) {
+            current.intervalMs?.let { Text(stringResource(R.string.game_frame_core_interval, it), color = Color.White, fontSize = 11.sp) }
+            current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp) }
+            current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp) }
+            current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp) }
+            current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp) }
         }
         if (showGraph) PlaybackFrameDropHistory(points, locale,
             stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds))

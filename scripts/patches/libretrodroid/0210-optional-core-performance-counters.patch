@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/coreperformancecounters.h b/src/main/cpp/coreperforman
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/coreperformancecounters.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,77 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <atomic>
@@ -17,11 +17,33 @@ new file mode 100644
 +    std::atomic<bool> enabled {false};
 +    std::atomic<uint64_t> frames {0};
 +    std::atomic<uint64_t> workNs {0};
++    std::atomic<uint64_t> epoch {0};
++    std::atomic<uint64_t> lastCompletionNs {0};
++    std::atomic<uint64_t> intervalCount {0};
++    std::atomic<uint64_t> intervalSumNs {0};
++    std::atomic<uint64_t> glesDraws {0};
++    std::atomic<uint64_t> wsiAccepted {0};
++    std::atomic<uint64_t> wsiRejected {0};
++    std::atomic<uint64_t> wsiAcquireUnavailable {0};
 +};
 +
 +inline CorePerformanceCounters& corePerformanceCounters() {
 +    static CorePerformanceCounters counters;
 +    return counters;
++}
++
++inline void recordGameGlesDraw() noexcept {
++    auto& c = corePerformanceCounters();
++    if (c.enabled.load(std::memory_order_relaxed)) c.glesDraws.fetch_add(1, std::memory_order_relaxed);
++}
++inline void recordGameWsiPresent(bool accepted) noexcept {
++    auto& c = corePerformanceCounters();
++    if (c.enabled.load(std::memory_order_relaxed))
++        (accepted ? c.wsiAccepted : c.wsiRejected).fetch_add(1, std::memory_order_relaxed);
++}
++inline void recordGameWsiAcquireUnavailable() noexcept {
++    auto& c = corePerformanceCounters();
++    if (c.enabled.load(std::memory_order_relaxed)) c.wsiAcquireUnavailable.fetch_add(1, std::memory_order_relaxed);
 +}
 +
 +class CorePerformanceScope {
@@ -30,18 +52,30 @@ new file mode 100644
 +        active(corePerformanceCounters().enabled.load(std::memory_order_relaxed) &&
 +            (std::strcmp(label, "AmbientGame core run") == 0 ||
 +             std::strcmp(label, "AmbientGame netplay core") == 0)),
++        epoch(active ? corePerformanceCounters().epoch.load(std::memory_order_acquire) : 0),
 +        start(active ? Clock::now() : Clock::time_point{}),
 +        exceptions(active ? std::uncaught_exceptions() : 0) {}
 +    ~CorePerformanceScope() {
 +        if (!active || std::uncaught_exceptions() != exceptions) return;
 +        auto& counters = corePerformanceCounters();
-+        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(Clock::now() - start).count();
++        if (!counters.enabled.load(std::memory_order_relaxed) ||
++            epoch != counters.epoch.load(std::memory_order_acquire)) return;
++        const auto end = Clock::now();
++        const auto ns = std::chrono::duration_cast<std::chrono::nanoseconds>(end - start).count();
++        const auto timestamp = static_cast<uint64_t>(
++            std::chrono::duration_cast<std::chrono::nanoseconds>(end.time_since_epoch()).count());
++        const auto prior = counters.lastCompletionNs.exchange(timestamp, std::memory_order_relaxed);
++        if (prior && timestamp > prior && timestamp - prior <= 1000000000ULL) {
++            counters.intervalSumNs.fetch_add(timestamp - prior, std::memory_order_relaxed);
++            counters.intervalCount.fetch_add(1, std::memory_order_relaxed);
++        }
 +        counters.workNs.fetch_add(static_cast<uint64_t>(ns), std::memory_order_relaxed);
 +        counters.frames.fetch_add(1, std::memory_order_release);
 +    }
 +private:
 +    using Clock = std::chrono::steady_clock;
 +    const bool active;
++    const uint64_t epoch;
 +    const Clock::time_point start;
 +    const int exceptions;
 +};
@@ -72,24 +106,35 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +#include "coreperformancecounters.h"
  
  #include <EGL/egl.h>
-@@ -65,6 +66,24 @@
+@@ -65,6 +66,35 @@
  extern "C" {
  
 +
 +JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCorePerformanceEnabled(
 +    JNIEnv*, jclass, jboolean enabled
 +) {
-+    corePerformanceCounters().enabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
++    auto& c = corePerformanceCounters();
++    c.enabled.store(false, std::memory_order_release);
++    c.epoch.fetch_add(1, std::memory_order_acq_rel);
++    c.lastCompletionNs.store(0, std::memory_order_relaxed);
++    c.enabled.store(enabled == JNI_TRUE, std::memory_order_release);
 +}
 +
 +JNIEXPORT jlongArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getCorePerformanceCounters(
 +    JNIEnv* env, jclass
 +) {
 +    auto& counters = corePerformanceCounters();
-+    jlong values[2] = {static_cast<jlong>(counters.frames.load(std::memory_order_acquire)),
-+        static_cast<jlong>(counters.workNs.load(std::memory_order_relaxed))};
-+    jlongArray result = env->NewLongArray(2);
-+    if (result) env->SetLongArrayRegion(result, 0, 2, values);
++    jlong values[] = {static_cast<jlong>(counters.frames.load(std::memory_order_acquire)),
++        static_cast<jlong>(counters.workNs.load(std::memory_order_relaxed)),
++        static_cast<jlong>(counters.intervalCount.load(std::memory_order_relaxed)),
++        static_cast<jlong>(counters.intervalSumNs.load(std::memory_order_relaxed)),
++        static_cast<jlong>(counters.glesDraws.load(std::memory_order_relaxed)),
++        static_cast<jlong>(counters.wsiAccepted.load(std::memory_order_relaxed)),
++        static_cast<jlong>(counters.wsiRejected.load(std::memory_order_relaxed)),
++        static_cast<jlong>(counters.wsiAcquireUnavailable.load(std::memory_order_relaxed))};
++    constexpr jsize count = sizeof(values) / sizeof(values[0]);
++    jlongArray result = env->NewLongArray(count);
++    if (result) env->SetLongArrayRegion(result, 0, count, values);
 +    return result;
 +}
 +
@@ -104,7 +149,7 @@ diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/
  public class LibretroDroid {
  
 +    public static native void setCorePerformanceEnabled(boolean enabled);
-+    /** Cumulative completed core runs and work time in nanoseconds (not display presents). */
++    /** Cumulative core cadence/work, GLES draw and Vulkan WSI submission counters; no scanout proof. */
 +    public static native long[] getCorePerformanceCounters();
 +
      static {
@@ -112,3 +157,29 @@ diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/
      }
  
      public static final int MOTION_SOURCE_DPAD = 0;
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1276,3 +1276,4 @@
+     GameTraceScope trace("AmbientGame GLES draw");
+     video->renderFrame(draw == NativePresentationGate::PrimaryDraw::Force);
++    recordGameGlesDraw();
+ }
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1936,5 +1936,8 @@
+             const VkResult acquired = vk.acquireNextImage(
+                 device, nativeSdrSwapchain, 0, nativeSdrAcquireSlots.get(slotIndex), VK_NULL_HANDLE, &sdrIndex);
++            if (nativePresentation.isFullscreenActive() &&
++                (acquired == VK_NOT_READY || acquired == VK_TIMEOUT))
++                recordGameWsiAcquireUnavailable();
+             nativeWsiDepth.observe(acquired == VK_NOT_READY || acquired == VK_TIMEOUT,
+                 acquired == VK_SUCCESS || acquired == VK_SUBOPTIMAL_KHR,
+                 nativePresentFencesEnabled && !nativeSlang.requested() &&
+@@ -2200,3 +2203,5 @@
+         }
+         recordNativePresentResult(sdrIndex, presentResult);
++        if (nativePresentation.isFullscreenActive())
++            recordGameWsiPresent(presentResult == VK_SUCCESS || presentResult == VK_SUBOPTIMAL_KHR);
+         if (presentResult == VK_ERROR_DEVICE_LOST) {
