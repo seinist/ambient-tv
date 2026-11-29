@@ -117,7 +117,7 @@ data class MpvAccelerationPlan(
     fun hwdecForProcessing(copyBack: Boolean, deinterlace: Boolean, cpuFrames: Boolean = copyBack): String = when {
         decoder == "software" -> "no"
         forceCopyBack -> hwdec
-        ((svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && copyBack) -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
+        (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" && (cpuFrames || deinterlace) -> "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
@@ -145,9 +145,13 @@ internal fun MpvAccelerationPlan.withFrameTransport(
         zeroCopy = false, svpResident = false, residentInterop = false, forceCopyBack = gpu)
     return copy(residentInterop = o.frameTransport == "resident" && supported &&
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed) && o.svpMode == "off" &&
-        o.chromaScaler in setOf("bilinear", "lanczos") &&
+        mpvRgbResidentChromaCompatible(o) &&
         !mpvStartupRequiresCopyBack(o))
 }
+
+/** The import performs YCbCr conversion on the GPU; separate chroma-plane hooks require a different route. */
+internal fun mpvRgbResidentChromaCompatible(options: MpvImageOptions): Boolean =
+    options.chromaScaler in setOf("bilinear", "lanczos")
 
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
