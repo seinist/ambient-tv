@@ -1562,7 +1562,15 @@ void borrowedCoreSourceContracts() {
     backend.nativeSlang.renderBorrowed = +[](libra_vk_filter_chain_t*, VkCommandBuffer,
         size_t, libra_image_vk_t, VkImageView, libra_image_vk_t,
         const libra_viewport_t*, const float*, const frame_vk_opt_t*) -> libra_error_t { return nullptr; };
+    assert(!backend.describePendingCoreImage(proof)); // no fresh set_image
+    backend.pendingImage.descriptionPending = true;
+    invalid = proof;
+    invalid.view = object<VkImageView>(701);
+    assert(!backend.describePendingCoreImage(invalid));
+    assert(!backend.describePendingCoreImage(proof)); // rejected first description consumed it
+    backend.pendingImage.descriptionPending = true;
     assert(backend.describePendingCoreImage(proof));
+    assert(!backend.describePendingCoreImage(proof)); // one attestation per set_image
     assert(backend.presentFrame(256,224,4.0F/3.0F,true));
     assert(driver.slangInput == proof.image && driver.slangBorrowed == proof.view);
     // Proof is single-use even when set_image is not repeated.
@@ -1571,6 +1579,8 @@ void borrowedCoreSourceContracts() {
     // No original source on a contradictory geometry, missing runtime or
     // unproven foreign-queue ownership.
     backend.coreFrameSubmitted = false;
+    assert(!backend.describePendingCoreImage(proof));
+    backend.pendingImage.descriptionPending = true;
     assert(backend.describePendingCoreImage(proof));
     backend.nativeSlang.renderBorrowed = nullptr;
     assert(backend.presentFrame(256,224,4.0F/3.0F,true));

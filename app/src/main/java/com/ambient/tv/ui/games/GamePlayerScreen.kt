@@ -499,9 +499,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var vulkanFrameStatus by remember(session) { mutableStateOf(GameVulkanFrameStatus()) }
     var softwareFramebufferStatus by remember(session) { mutableIntStateOf(0) }
     /** Native VkImage pixel layout, NOT color transfer or HDR source provenance. */
-    var vulkanCoreSourceFormat by remember { mutableStateOf(GameVulkanCoreSourceFormat()) }
+    var vulkanCoreSourceFormat by remember(session) { mutableStateOf(GameVulkanCoreSourceFormat()) }
     /** Actual libretro SET_PIXEL_FORMAT acceptance, independent of user settings. */
-    var coreHdrHandshake by remember { mutableStateOf(GameCoreHdrPixelHandshake()) }
+    var coreHdrHandshake by remember(session) { mutableStateOf(GameCoreHdrPixelHandshake()) }
     val nativeSourceContract = GameVulkanHdrSourceEvidence.observe(
         core.id, session.vulkan,
         settings.effectiveCoreOptions(core, game.saveKey) + if (session.vulkan) core.vulkanOptions else core.glOptions,

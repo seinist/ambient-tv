@@ -54,11 +54,16 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
  #include "vulkancoresyncindices.h"
 +#include "ambientcoreframe.h"
  #include "nativepresentation.h"
-@@ -100,4 +100,12 @@
+@@ -100,4 +100,17 @@
      void setPreferDirectBridge(bool enabled) noexcept {
          preferDirectBridge.store(enabled, std::memory_order_relaxed);
      }
 +    bool describePendingCoreImage(const AmbientVulkanFrameSource& proof) noexcept {
++        if (!pendingImage.descriptionPending) return false;
++        // A description belongs to one fresh set_image, not to an old image
++        // surviving a duplicate callback or a new core run on the same index.
++        pendingImage.descriptionPending = false;
++        pendingImage.exactSource = {};
 +        if (!isStarted() || shutdownReady || hasFatalError() || coreFrameSubmitted ||
 +            pendingImageIndex != coreSync.index() || proof.version != 1 || proof.size != sizeof(proof) ||
 +            !proof.image || proof.image != pendingImage.image || !proof.view ||
@@ -67,11 +72,12 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 +        return true;
 +    }
      // Actual VkFormat of the latest libretro Vulkan core image; not its EOTF.
-@@ -200,3 +200,5 @@
+@@ -200,3 +200,6 @@
      struct PendingImage {
          VkImage image = VK_NULL_HANDLE;
 +        VkImageView view = VK_NULL_HANDLE;
 +        AmbientVulkanFrameSource exactSource {};
++        bool descriptionPending = false;
          VkFormat format = VK_FORMAT_UNDEFINED;
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
@@ -94,11 +100,12 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1860,3 +1860,11 @@
+@@ -1860,3 +1860,12 @@
          pendingImage.range, width, height
      };
 +    const auto exactSource = pendingImage.exactSource;
 +    pendingImage.exactSource = {}; // never reuse a proof on a later callback
++    pendingImage.descriptionPending = false;
 +    const bool borrowCoreSource = preferDirectBridge.load(std::memory_order_relaxed) &&
 +        nativeSlang.requested() && nativeOutputTransfer == 0u &&
 +        pendingImage.layout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
@@ -169,14 +176,16 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +                    VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 0, nullptr, 1, &restore);
 +            } else if (normalized.sharedBridge) {
                  bridgeLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-@@ -2300,3 +2300,4 @@
+@@ -2300,3 +2300,5 @@
      if (!isStarted()) return true; // software/GLES core: no Vulkan index to reserve
      coreFrameSubmitted = false;
 +    pendingImage.exactSource = {};
++    pendingImage.descriptionPending = false;
      if (!coreSync.begin())
-@@ -2350,3 +2350,5 @@
+@@ -2350,3 +2350,6 @@
      self->pendingImageIndex = self->coreSync.index();
      self->pendingImage.image = image->create_info.image;
 +    self->pendingImage.view = image->image_view;
 +    self->pendingImage.exactSource = {};
++    self->pendingImage.descriptionPending = true;
      self->pendingImage.format = image->create_info.format;
