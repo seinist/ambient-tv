@@ -159,6 +159,8 @@ jobs:
       - name: Native frame pacing contracts
         # Deterministic deadlines, fractional refresh rates and bounded catch-up.
         run: python3 scripts/test_game_frame_pacing.py --sanitize
+        c++ -std=c++17 -O1 -Wall -Wextra -Werror -pthread -I third_party/libretrodroid/src/main/cpp scripts/native_game_core_performance_test.cpp -o /tmp/native-game-core-performance-test
+        /tmp/native-game-core-performance-test
 
       - name: Native rewind contracts
         # Exercise the exact Android codec/timeline with bounds and undefined-behavior checks.

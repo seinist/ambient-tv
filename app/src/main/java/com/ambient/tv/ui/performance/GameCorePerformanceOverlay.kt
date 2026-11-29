@@ -79,13 +79,18 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val performance = prefs.performanceOsdEnabled
     if (mode == 0 && !performance) return
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
+    var timing by remember(sessionKey) { mutableStateOf<CoreFrameIntervalStats?>(null) }
+    var intervals by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var points by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
     LaunchedEffect(sessionKey, running) {
         sample = null
+        timing = null
         autoVisible = false
         if (!running) {
             val now = SystemClock.elapsedRealtime()
+            intervals = (intervals + FrameDropHistoryPoint(now, null, false))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
             points = (points + FrameDropHistoryPoint(now, null, true))
                 .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
             return@LaunchedEffect
@@ -105,6 +110,11 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 val next = counter?.let { gameCoreSample(previous, it) }
                 previous = counter
                 sample = next
+                timing = if (next != null) runCatching {
+                    coreFrameIntervalStats(LibretroDroid.getCoreFrameIntervals())
+                }.getOrNull() else null
+                intervals = (intervals + FrameDropHistoryPoint(now, next?.intervalMs, false))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
                 points = (points + FrameDropHistoryPoint(now, next?.deficit, true))
                     .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
                 if (next != null && next.deficit >= 5.0) {
@@ -134,14 +144,22 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp)
         }
         if (performance && prefs.performanceOsdLevel >= 1) {
+            timing?.onePercentLowFps?.let { Text(stringResource(R.string.game_frame_one_percent_low, it), color = Color.White, fontSize = 11.sp) }
             current.intervalMs?.let { Text(stringResource(R.string.game_frame_core_interval, it), color = Color.White, fontSize = 11.sp) }
             current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp) }
             current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp) }
             current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp) }
             current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp) }
         }
-        if (showGraph) PlaybackFrameDropHistory(points, locale,
-            stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds))
+        if (showGraph) {
+            PlaybackFrameDropHistory(points, locale,
+                stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds))
+            if (prefs.performanceOsdLevel >= 1 && intervals.any { it.percent != null }) {
+                PlaybackFrameDropHistory(intervals, locale,
+                    stringResource(R.string.game_frame_interval_history), milliseconds = true,
+                    targetMs = 1000.0 / current.target)
+            }
+        }
         else if (mode == 3) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp)
     }
 }

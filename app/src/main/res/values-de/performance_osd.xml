@@ -56,4 +56,6 @@
     <string name="game_frame_wsi_accepted">Vulkan WSI angenommen/s: %1$.1f</string>
     <string name="game_frame_wsi_rejected">Vulkan WSI abgelehnt: %1$d</string>
     <string name="game_frame_wsi_acquire">WSI-Bild nicht verfügbar: %1$d</string>
+    <string name="game_frame_one_percent_low">Core 1%% Low: %1$.1f FPS</string>
+    <string name="game_frame_interval_history">Core-Frame-Intervall</string>
 </resources>
