@@ -204,13 +204,11 @@ sed -i 's/-Dmanpage-build=disabled.*/-Dmanpage-build=disabled -Dvulkan=disabled/
 # Apply changed options to existing Meson directories as well as fresh ones.
 sed -i 's/meson setup \$build /meson setup $build --reconfigure /; s/--reconfigure --reconfigure/--reconfigure/' \
   "$BUILDSCRIPTS/scripts/libplacebo.sh" "$BUILDSCRIPTS/scripts/mpv.sh"
-(
-  cd "$BUILDSCRIPTS"
-  ./buildall.sh --arch arm64 mpv
-  ./buildall.sh mpv
-  ./buildall.sh --arch x86 mpv
-  ./buildall.sh --arch x86_64 mpv
-)
+MPV_ANDROID_ABIS="${MPV_ANDROID_ABIS:-arm64 armv7l x86 x86_64}"
+for arch in $MPV_ANDROID_ABIS; do
+  case "$arch" in arm64|armv7l|x86|x86_64) ;; *) echo "Invalid MPV architecture: $arch" >&2; exit 1 ;; esac
+  (cd "$BUILDSCRIPTS"; ./buildall.sh --arch "$arch" mpv)
+done
 
 find_ndk() {
   local sdk_root="$BUILDSCRIPTS/sdk"
@@ -311,15 +309,21 @@ install_arch() {
   find "$dest" -maxdepth 1 -type f -name '*.so' -printf '  %f\n' 2>/dev/null || ls -1 "$dest"/*.so
 }
 
-install_arch "arm64" "arm64-v8a" "aarch64-linux-android"
-install_arch "armv7l" "armeabi-v7a" "armv7a-linux-androideabi"
-install_arch "x86" "x86" "i686-linux-android"
-install_arch "x86_64" "x86_64" "x86_64-linux-android"
-printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
+for arch in $MPV_ANDROID_ABIS; do
+  case "$arch" in
+    arm64) install_arch arm64 arm64-v8a aarch64-linux-android ;;
+    armv7l) install_arch armv7l armeabi-v7a armv7a-linux-androideabi ;;
+    x86) install_arch x86 x86 i686-linux-android ;;
+    x86_64) install_arch x86_64 x86_64 x86_64-linux-android ;;
+  esac
+done
+if [[ "$MPV_ANDROID_ABIS" == "arm64 armv7l x86 x86_64" ]]; then
+  printf 'mpv_android_ref=%s\nffmpeg_ref=%s\nffmpeg_commit=%s\n' "$MPV_ANDROID_REF" "$FFMPEG_REF" "$FFMPEG_COMMIT" > "$ROOT_DIR/app/src/main/jniLibs/.mpv-version"
+fi
 
 # Rendering and decoding support must survive the next normal native rebuild.
 if [[ "${MPV_ENABLE_VULKAN:-1}" == 1 ]]; then
-  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
+  ANDROID_NDK_HOME="$NDK_DIR" MPV_BUILD_ROOT="$MPV_BUILD_ROOT" MPV_VULKAN_ABIS="${MPV_VULKAN_ABIS:-$MPV_ANDROID_ABIS}" bash "$ROOT_DIR/scripts/build_mpv_vulkan.sh"
 fi
 
 echo
