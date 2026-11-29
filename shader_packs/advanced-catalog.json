@@ -1,0 +1,153 @@
+{
+  "upstream": "02bf134555c4595bd6b69be89feaff923da83754",
+  "presets": [
+    {
+      "id": "vectorscale",
+      "title": "VectorScale",
+      "preset": "edge-smoothing/vectorscale/vectorscale.slangp",
+      "license": "ISC",
+      "licenseFile": "edge-smoothing/vectorscale/LICENSE"
+    },
+    {
+      "id": "vectorscale-single-aa",
+      "title": "VectorScale (Single AA)",
+      "preset": "edge-smoothing/vectorscale/vectorscale-single-aa.slangp",
+      "license": "ISC",
+      "licenseFile": "edge-smoothing/vectorscale/LICENSE"
+    },
+    {
+      "id": "fsr1",
+      "title": "FSR 1.0 (EASU + RCAS)",
+      "preset": "edge-smoothing/fsr/fsr.slangp",
+      "license": "Unlicense / MIT (AMD)"
+    },
+    {
+      "id": "nis",
+      "title": "NVIDIA Image Scaling",
+      "preset": "edge-smoothing/nis/nis.slangp",
+      "license": "MIT"
+    },
+    {
+      "id": "artcnn-c4f16",
+      "title": "ArtCNN C4F16 (2x)",
+      "preset": "edge-smoothing/artcnn/artcnn-c4f16-2x-luma.slangp",
+      "license": "MIT",
+      "licenseFile": "edge-smoothing/artcnn/LICENSE"
+    },
+    {
+      "id": "artcnn-c4f32",
+      "title": "ArtCNN C4F32 (2x)",
+      "preset": "edge-smoothing/artcnn/artcnn-c4f32-2x-luma.slangp",
+      "license": "MIT",
+      "licenseFile": "edge-smoothing/artcnn/LICENSE"
+    },
+    {
+      "id": "cunny-nvl-veryfast",
+      "title": "CuNNy NVL VeryFast (2x)",
+      "preset": "edge-smoothing/cunny/CuNNy-veryfast-nvl-2x-luma.slangp",
+      "license": "GPL-3.0",
+      "licenseFile": "edge-smoothing/cunny/LICENSE"
+    },
+    {
+      "id": "cunny-nvl-faster",
+      "title": "CuNNy NVL Faster (2x)",
+      "preset": "edge-smoothing/cunny/CuNNy-faster-nvl-2x-luma.slangp",
+      "license": "GPL-3.0",
+      "licenseFile": "edge-smoothing/cunny/LICENSE"
+    },
+    {
+      "id": "nnedi3-nns16-luma",
+      "title": "NNEDI3 NNS16 (2x Luma)",
+      "preset": "edge-smoothing/nnedi3/nnedi3-nns16-2x-luma.slangp",
+      "license": "LGPL-3.0",
+      "licenseFile": "edge-smoothing/nnedi3/LICENSE",
+      "additionalLicense": "GPL-3.0.txt"
+    },
+    {
+      "id": "nnedi3-nns16-rgb",
+      "title": "NNEDI3 NNS16 (2x RGB)",
+      "preset": "edge-smoothing/nnedi3/nnedi3-nns16-2x-rgb.slangp",
+      "license": "LGPL-3.0",
+      "licenseFile": "edge-smoothing/nnedi3/LICENSE",
+      "additionalLicense": "GPL-3.0.txt"
+    },
+    {
+      "id": "bandlimit-pixel",
+      "title": "Bandlimit Pixel",
+      "preset": "pixel-art-scaling/bandlimit-pixel.slangp",
+      "license": "MIT"
+    },
+    {
+      "id": "scale2x",
+      "title": "Scale2x",
+      "preset": "edge-smoothing/scalenx/scale2x.slangp",
+      "license": "GPL",
+      "additionalLicense": "GPL-2.0.txt"
+    },
+    {
+      "id": "scale3x",
+      "title": "Scale3x",
+      "preset": "edge-smoothing/scalenx/scale3x.slangp",
+      "license": "GPL",
+      "additionalLicense": "GPL-2.0.txt"
+    }
+  ],
+  "bundledNative": [
+    {
+      "id": "scalefx",
+      "title": "ScaleFX",
+      "sdr": "upstream/edge-smoothing/scalefx/scalefx",
+      "hdr": "hdr-derived/scalefx",
+      "license": "See bundled upstream notices"
+    },
+    {
+      "id": "sabr",
+      "title": "SABR",
+      "sdr": "upstream/edge-smoothing/sabr/sabr",
+      "hdr": "hdr-derived/sabr",
+      "license": "See bundled upstream notices"
+    },
+    {
+      "id": "xbr-lv2",
+      "title": "xBR Level 2",
+      "sdr": "upstream/edge-smoothing/xbr/other presets/xbr-lv2-standalone",
+      "hdr": "hdr-derived/xbr-lv2",
+      "license": "See bundled upstream notices"
+    },
+    {
+      "id": "xbrz-freescale",
+      "title": "xBRZ Freescale",
+      "sdr": "upstream/edge-smoothing/xbrz/xbrz-freescale",
+      "hdr": "hdr-derived/xbrz-freescale",
+      "license": "See bundled upstream notices"
+    },
+    {
+      "id": "xsal-2x",
+      "title": "xSaL 2x",
+      "sdr": "upstream/edge-smoothing/xsal/2xsal",
+      "hdr": "hdr-derived/xsal-2x",
+      "license": "See bundled upstream notices"
+    },
+    {
+      "id": "super-2xsai",
+      "title": "Super 2xSaI",
+      "sdr": "upstream/edge-smoothing/eagle/super-2xsai",
+      "hdr": "hdr-derived/super-2xsai",
+      "license": "See bundled upstream notices"
+    },
+    {
+      "id": "super-eagle",
+      "title": "SuperEagle",
+      "sdr": "upstream/edge-smoothing/eagle/supereagle",
+      "hdr": "hdr-derived/super-eagle",
+      "license": "See bundled upstream notices"
+    },
+    {
+      "id": "scalehq-2x",
+      "title": "ScaleHQ 2x",
+      "sdr": "upstream/edge-smoothing/scalehq/2xScaleHQ",
+      "hdr": "hdr-derived/scalehq-2x",
+      "license": "See bundled upstream notices"
+    }
+  ]
+}
