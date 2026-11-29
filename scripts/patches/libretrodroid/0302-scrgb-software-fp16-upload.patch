@@ -105,18 +105,6 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
              }
              // A v1 output_mode has no HLG enum; do not falsely call HLG PQ.
              // The platform EOTF mask can truthfully report HLG capability.
-@@ -655,9 +662,11 @@
-             return true;
-         }
- 
-         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
-             if (useHWAcceleration || useVulkan) return false;
-+            // The mapped AHB ABI currently supports RGB565/XRGB8888 only.
-+            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) return false;
-             return libretrodroid::SoftwareFramebufferScope::provide(data);
- 
-         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
-             return inputDescriptors.replace(static_cast<const retro_input_descriptor*>(data));
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
 --- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
 +++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
