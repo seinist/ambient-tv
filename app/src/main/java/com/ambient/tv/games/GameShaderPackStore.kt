@@ -44,6 +44,8 @@ data class GameShaderPackPreset(
     val inputLinear: Boolean = false,
     val resolveLinear: Boolean = false,
     val nativePasses: List<GameShaderNativePass> = emptyList(),
+    val nativeGraphs: Map<String, GameShaderNativeGraph> = emptyMap(),
+    val nativeOnly: Boolean = false,
 )
 
 @Serializable
@@ -56,6 +58,8 @@ data class InstalledGameShaderPreset(
     val category: String,
     val license: String,
     val packTitle: String,
+    val nativeOnly: Boolean = false,
+    val nativeTransfers: Set<String> = emptySet(),
 )
 
 internal data class VerifiedGameShaderPack(
@@ -68,8 +72,11 @@ internal data class VerifiedGameShaderPack(
 internal object GameShaderPackArchive {
     const val MAX_ARCHIVE_BYTES = 512 * 1024
     const val MAX_UNCOMPRESSED_BYTES = 256 * 1024
+    const val MAX_ADVANCED_ARCHIVE_BYTES = 8 * 1024 * 1024
+    private const val MAX_ADVANCED_UNCOMPRESSED_BYTES = 16 * 1024 * 1024
+    private const val MAX_ADVANCED_MANIFEST_BYTES = 256 * 1024
     private const val MAX_SHADER_BYTES = 16 * 1024
-    private const val MAX_ENTRIES = 80
+    private const val MAX_ENTRIES = 1024
     private val idPattern = Regex("[a-z0-9][a-z0-9_-]{0,39}")
     private val hashPattern = Regex("[0-9a-f]{64}")
     private val categories = setOf("scaling", "crt", "handheld", "signal", "effects")
@@ -82,19 +89,27 @@ internal object GameShaderPackArchive {
         val entries = LinkedHashMap<String, ByteArray>()
         var total = 0
         var extractedBytes = 0
-        ZipInputStream(BudgetInputStream(input, MAX_ARCHIVE_BYTES)).use { archive ->
+        ZipInputStream(BudgetInputStream(input, MAX_ADVANCED_ARCHIVE_BYTES)).use { archive ->
             while (true) {
                 val entry = archive.nextEntry ?: break
                 if (entry.isDirectory || ++total > MAX_ENTRIES) throw IOException("Invalid shader archive entries")
                 val name = entry.name
                 val allowed = name == "manifest.json" || name == "manifest.sig" ||
                     Regex("shaders/[a-z0-9][a-z0-9_-]{0,39}\\.frag").matches(name) ||
-                    Regex("slang/[a-z0-9][a-z0-9_-]{0,39}-[01]\\.slang").matches(name)
+                    Regex("slang/[a-z0-9][a-z0-9_-]{0,39}-[01]\\.slang").matches(name) ||
+                    Regex("graph/[a-z0-9][a-z0-9_-]{0,39}-(sdr|pq|hlg|scrgb)-(1[0-5]|[0-9])\\.slang").matches(name) ||
+                    Regex("graph/[a-z0-9][a-z0-9_-]{0,39}-(sdr|pq|hlg|scrgb)-lut[0-3]\\.png").matches(name)
                 if (!allowed || entries.containsKey(name)) throw IOException("Unsafe or duplicate shader file")
-                val maxSize = if (name == "manifest.json") 32 * 1024 else if (name == "manifest.sig") 512 else MAX_SHADER_BYTES
+                val maxSize = when {
+                    name == "manifest.json" -> MAX_ADVANCED_MANIFEST_BYTES
+                    name == "manifest.sig" -> 512
+                    name.startsWith("graph/") && name.endsWith(".png") -> GameShaderGraphPolicy.MAX_TEXTURE_BYTES
+                    name.startsWith("graph/") -> GameShaderGraphPolicy.MAX_SOURCE_BYTES
+                    else -> MAX_SHADER_BYTES
+                }
                 val bytes = readBounded(archive, maxSize)
                 extractedBytes += bytes.size
-                if (extractedBytes > MAX_UNCOMPRESSED_BYTES) throw IOException("Shader content too large")
+                if (extractedBytes > MAX_ADVANCED_UNCOMPRESSED_BYTES) throw IOException("Shader content too large")
                 entries[name] = bytes
                 archive.closeEntry()
             }
@@ -104,9 +119,12 @@ internal object GameShaderPackArchive {
         if (!GameCoreChannel.verify(raw, sig, publicKey)) throw IOException("Invalid shader manifest signature")
         val manifest = runCatching { json.decodeFromString<GameShaderPackManifest>(raw.decodeToString()) }
             .getOrElse { throw IOException("Malformed shader manifest", it) }
-        if (manifest.version !in 1..3 || !validId(manifest.id) || manifest.title.length !in 1..100 ||
-            manifest.presets.isEmpty() || manifest.presets.size > 32)
+        if (manifest.version !in 1..4 || !validId(manifest.id) || manifest.title.length !in 1..100 ||
+            manifest.presets.isEmpty() || manifest.presets.size > if (manifest.version == 4) 64 else 32)
             throw IOException("Unsupported shader pack metadata")
+        if (manifest.version < 4 && (extractedBytes > MAX_UNCOMPRESSED_BYTES ||
+                raw.size > 32 * 1024 || entries.size > 80))
+            throw IOException("Legacy shader pack exceeds size limit")
         val seen = HashSet<String>()
         val needed = HashSet<String>()
         var uncompressed = raw.size + sig.size
@@ -129,7 +147,19 @@ internal object GameShaderPackArchive {
                 if (digest(native) != pass.sha256 || !validNativeSource(native)) throw IOException("Invalid Slang source")
                 uncompressed += native.size
             }
-            if (uncompressed > MAX_UNCOMPRESSED_BYTES) throw IOException("Shader content too large")
+            for ((transfer, graph) in preset.nativeGraphs) {
+                val graphEntries = graphEntries(preset.id, transfer, graph)
+                var graphBytes = 0
+                for ((name, hash) in graphEntries) {
+                    if (!needed.add(name)) throw IOException("Duplicate graph resource")
+                    val data = entries[name] ?: throw IOException("Missing signed graph resource")
+                    if (!validGraphResource(name, hash, data)) throw IOException("Invalid graph resource")
+                    graphBytes += data.size
+                }
+                if (graphBytes > GameShaderGraphPolicy.MAX_GRAPH_BYTES) throw IOException("Shader graph too large")
+                uncompressed += graphBytes
+            }
+            if (uncompressed > MAX_ADVANCED_UNCOMPRESSED_BYTES) throw IOException("Shader content too large")
         }
         if (entries.keys != needed + setOf("manifest.json", "manifest.sig"))
             throw IOException("Unexpected shader archive file")
@@ -140,6 +170,22 @@ internal object GameShaderPackArchive {
      * reviewed RetroArch program, normalized input and an optional 2x/3x resolve.
      * No arbitrary chain, includes, textures, or filesystem references. */
     fun nativeFile(id: String, index: Int) = "slang/$id-$index.slang"
+
+    fun graphEntries(id: String, transfer: String, graph: GameShaderNativeGraph): List<Pair<String, String>> =
+        graph.passes.mapIndexed { i, p -> GameShaderGraphPolicy.sourceFile(id, transfer, i) to p.sha256 } +
+            graph.textures.mapIndexed { i, t -> GameShaderGraphPolicy.textureFile(id, transfer, i) to t.sha256 }
+
+    fun validGraphResource(name: String, expected: String, bytes: ByteArray): Boolean =
+        digest(bytes) == expected && if (name.endsWith(".png")) GameShaderGraphPolicy.validTexture(bytes)
+        else GameShaderGraphPolicy.validSource(bytes)
+
+    private fun validGraphs(version: Int, preset: GameShaderPackPreset): Boolean {
+        if (preset.nativeGraphs.isEmpty()) return !preset.nativeOnly
+        return version == 4 && preset.nativeGraphs.size <= 4 &&
+            preset.nativeGraphs.all { (transfer, graph) ->
+                transfer in GameShaderGraphPolicy.transfers && GameShaderGraphPolicy.valid(graph)
+            } && (!preset.nativeOnly || preset.sourceFormat == "fragment")
+    }
 
     fun validNativeSource(bytes: ByteArray): Boolean {
         if (bytes.size !in 1..MAX_SHADER_BYTES) return false
@@ -156,16 +202,16 @@ internal object GameShaderPackArchive {
     private fun validNativePasses(version: Int, preset: GameShaderPackPreset): Boolean {
         val passes = preset.nativePasses
         if (passes.isEmpty()) return true
-        if (version != 3 || preset.sourceFormat != "retroarch-glsl" || passes.size !in 1..2 ||
+        if (version !in 3..4 || preset.sourceFormat != "retroarch-glsl" || passes.size !in 1..2 ||
             passes.any { !hashPattern.matches(it.sha256) || it.scale !in 1..3 }) return false
         // Single viewport pass, or one fixed 2x/3x source pass then viewport resolve.
         return if (passes.size == 1) passes[0].scale == 1 && preset.scale == 1
         else passes[0].scale == preset.scale && preset.scale in 2..3 && passes[1].scale == 1
     }
 
-    fun validFormat(version: Int, preset: GameShaderPackPreset): Boolean = validNativePasses(version, preset) && when (preset.sourceFormat) {
+    fun validFormat(version: Int, preset: GameShaderPackPreset): Boolean = validNativePasses(version, preset) && validGraphs(version, preset) && when (preset.sourceFormat) {
         "fragment" -> preset.scale == 1 && !preset.inputLinear && !preset.resolveLinear
-        "retroarch-glsl" -> version in 2..3 && preset.category == "scaling" &&
+        "retroarch-glsl" -> version in 2..4 && preset.category == "scaling" &&
             preset.scale in 1..3 && (preset.scale > 1 || !preset.resolveLinear)
         else -> false
     }
@@ -281,7 +327,8 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
             .flatMap { folder ->
                 val manifest = validateInstalled(folder) ?: return@flatMap emptyList()
                 manifest.presets.map { p ->
-                    InstalledGameShaderPreset(manifest.id + "/" + p.id, p.title, p.category, p.license, manifest.title)
+                    InstalledGameShaderPreset(manifest.id + "/" + p.id, p.title, p.category, p.license, manifest.title,
+                        p.nativeOnly, p.nativeGraphs.keys + if (p.nativePasses.isNotEmpty()) setOf("sdr") else emptySet())
                 }
             }
 
@@ -323,7 +370,7 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val id = checkNotNull(selection).substringBefore('/')
         return runCatching {
             val file = File(File(directory, id), "manifest.json")
-            check(file.length() in 1..32768)
+            check(file.length() in 1..262144)
             config to GameShaderPackArchive.digest(file.readBytes())
         }.getOrNull()
     }
@@ -331,15 +378,17 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     /** Materialize only a verified SDR closure. No downloaded preset or external path
      * is accepted: the filename, shader paths, dimensions and sampling are generated here. */
     @Synchronized
-    fun prepareNative(selection: String, expectedManifest: String): String? = runCatching {
+    fun prepareNative(selection: String, expectedManifest: String, transfer: String = "sdr"): String? = runCatching {
         val split = selection.split('/')
         if (split.size != 2 || split.any { !GameShaderPackArchive.validId(it) }) return@runCatching null
         val folder = File(directory, split[0])
         val manifest = validateInstalled(folder) ?: return@runCatching null
         val preset = manifest.presets.firstOrNull { it.id == split[1] } ?: return@runCatching null
-        if (preset.nativePasses.isEmpty()) return@runCatching null
+        val graph = preset.nativeGraphs[transfer]
+        if (graph == null && (transfer != "sdr" || preset.nativePasses.isEmpty())) return@runCatching null
         val revision = GameShaderPackArchive.digest(File(folder, "manifest.json").readBytes())
         if (revision != expectedManifest) return@runCatching null
+        if (graph != null) return@runCatching prepareGraph(folder, preset.id, transfer, revision, graph)
         val identity = revision + "-" + preset.id
         val root = nativeSnapshots
         val target = File(root, identity)
@@ -382,18 +431,54 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         output.absolutePath
     }.getOrNull()
 
+    private fun prepareGraph(folder: File, id: String, transfer: String, revision: String, graph: GameShaderNativeGraph): String {
+        val root = nativeSnapshots
+        val target = File(root, "$revision-$id-$transfer")
+        val name = "external-graph-$transfer.slangp"
+        val output = File(target, name)
+        val descriptor = GameShaderGraphPolicy.descriptor(graph).toByteArray()
+        val files = LinkedHashMap<String, ByteArray>()
+        files[name] = descriptor
+        GameShaderPackArchive.graphEntries(id, transfer, graph).forEachIndexed { index, (path, hash) ->
+            val file = File(folder, path.substringAfterLast('/'))
+            val max = if (path.endsWith(".png")) GameShaderGraphPolicy.MAX_TEXTURE_BYTES else GameShaderGraphPolicy.MAX_SOURCE_BYTES
+            check(file.isFile && file.length() in 1..max.toLong())
+            val bytes = file.readBytes()
+            check(GameShaderPackArchive.validGraphResource(path, hash, bytes))
+            files[if (index < graph.passes.size) "pass$index.slang" else "lut" + (index - graph.passes.size) + ".png"] = bytes
+        }
+        check(files.values.sumOf { it.size.toLong() } <= GameShaderGraphPolicy.MAX_GRAPH_BYTES.toLong() + 16 * 1024)
+        if (target.exists()) {
+            files.forEach { (filename, bytes) ->
+                val path = File(target, filename)
+                check(path.isFile && path.length() == bytes.size.toLong() &&
+                    MessageDigest.isEqual(path.readBytes(), bytes))
+            }
+        } else {
+            // Immutable until process exit, bounded to 32 closures / ~65 MiB.
+            check(root.listFiles().orEmpty().count { it.isDirectory } < 32)
+            val staging = File(root, ".incoming-" + UUID.randomUUID())
+            check(staging.mkdir())
+            try {
+                files.forEach { (filename, bytes) -> File(staging, filename).writeBytes(bytes) }
+                check(staging.renameTo(target))
+            } finally { staging.deleteRecursively() }
+        }
+        return output.absolutePath
+    }
+
     private fun validateInstalled(folder: File, expectedId: String = folder.name): GameShaderPackManifest? = runCatching {
         if (!folder.isDirectory) return@runCatching null
         val manifestFile = File(folder, "manifest.json")
         val signatureFile = File(folder, "manifest.sig")
-        if (manifestFile.length() !in 1..32768 || signatureFile.length() !in 1..512)
+        if (manifestFile.length() !in 1..262144 || signatureFile.length() !in 1..512)
             return@runCatching null
         val raw = manifestFile.readBytes()
         val sig = signatureFile.readBytes()
         if (!GameCoreChannel.verify(raw, sig, key)) return@runCatching null
         val manifest = json.decodeFromString<GameShaderPackManifest>(raw.decodeToString())
-        if (manifest.version !in 1..3 || manifest.id != expectedId ||
-            manifest.presets.isEmpty() || manifest.presets.size > 32) return@runCatching null
+        if (manifest.version !in 1..4 || manifest.id != expectedId ||
+            manifest.presets.isEmpty() || manifest.presets.size > if (manifest.version == 4) 64 else 32) return@runCatching null
         if (manifest.presets.map { it.id }.toSet().size != manifest.presets.size || manifest.presets.any {
             !GameShaderPackArchive.validId(it.id) || it.sha256.length != 64 ||
                 !GameShaderPackArchive.validFormat(manifest.version, it) ||
@@ -409,6 +494,17 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
                 source.readBytes().let { bytes -> GameShaderPackArchive.digest(bytes) != pass.sha256 ||
                     !GameShaderPackArchive.validNativeSource(bytes) }
         } }) return@runCatching null
+        for (preset in manifest.presets) for ((transfer, graph) in preset.nativeGraphs) {
+            var graphBytes = 0L
+            for ((name, hash) in GameShaderPackArchive.graphEntries(preset.id, transfer, graph)) {
+                val file = File(folder, name.substringAfterLast('/'))
+                val max = if (name.endsWith(".png")) GameShaderGraphPolicy.MAX_TEXTURE_BYTES else GameShaderGraphPolicy.MAX_SOURCE_BYTES
+                if (!file.isFile || file.length() !in 1..max.toLong() ||
+                    !GameShaderPackArchive.validGraphResource(name, hash, file.readBytes())) return@runCatching null
+                graphBytes += file.length()
+            }
+            if (graphBytes > GameShaderGraphPolicy.MAX_GRAPH_BYTES) return@runCatching null
+        }
         manifest
     }.getOrNull()
 
