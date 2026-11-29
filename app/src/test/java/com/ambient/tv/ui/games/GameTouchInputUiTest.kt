@@ -319,14 +319,16 @@ class GameTouchInputUiTest {
         assertEquals(surface, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
     }
 
-    private fun assertControlsOutsidePicture(tags: List<String>) {
+    private fun assertControlsOutsidePicture(tags: List<String>, requireOutsidePicture: Boolean = true) {
         val surface = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val controls = tags.map { tag ->
             val target = rule.onNodeWithTag(tag, useUnmergedTree = true).assertIsDisplayed()
             val bounds = target.getBoundsInRoot()
             assertTrue("$tag lost its touch target", bounds.right - bounds.left >= 48.dp &&
                 bounds.bottom - bounds.top >= 48.dp)
-            target.fetchSemanticsNode().boundsInRoot.also { assertFalse("$tag covers the game picture", it.overlaps(surface)) }
+            target.fetchSemanticsNode().boundsInRoot.also {
+                if (requireOutsidePicture) assertFalse("$tag covers the game picture", it.overlaps(surface))
+            }
         }
         controls.forEachIndexed { index, bounds -> controls.drop(index + 1).forEach { other ->
             assertFalse("Utility controls overlap: $bounds and $other", bounds.overlaps(other))
@@ -361,20 +363,30 @@ class GameTouchInputUiTest {
 
     @Test
     @Config(qualifiers = "w640dp-h360dp-land-mdpi")
-    fun landscapeUtilitiesReservePictureSpaceAtCustomSizesAndKeepItWhileHidden() {
+    fun landscapePictureUsesFullHeightAtCustomSizesAndKeepsItWhileHidden() {
         val fixture = mount()
         rule.runOnIdle { fixture.mode = GameTouchMode.DUAL }
         for (fit in listOf(true, false)) for (scale in listOf(100, 125, 140)) {
             rule.runOnIdle { fixture.style = fixture.style.copy(scalePercent = scale); fixture.fitSurface = fit }
             val surface = rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot()
+            val root = rule.onNodeWithTag("game-touch-root").getBoundsInRoot()
+            assertEquals(root.top, surface.top)
+            assertEquals(root.bottom, surface.bottom)
+            if (fit) assertEquals(4f / 3f,
+                (surface.right - surface.left).value / (surface.bottom - surface.top).value, .01f)
+            else {
+                assertEquals(root.left, surface.left)
+                assertEquals(root.right, surface.right)
+            }
             rule.onNodeWithTag("game-player-rewind", useUnmergedTree = true).assertDoesNotExist()
             assertControlsOutsidePicture(listOf("game-player-menu") +
-                listOf("l", "l2", "r", "r2", "l3", "r3", "select", "start").map { "game-touch-$it" })
+                listOf("l", "l2", "r", "r2", "l3", "r3", "select", "start").map { "game-touch-$it" },
+                requireOutsidePicture = false)
             rule.runOnIdle { fixture.menuVisible = true }
             assertEquals(surface, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
             rule.runOnIdle { fixture.menuVisible = false; fixture.hiddenForGamepad = true }
             assertEquals(surface, rule.onNodeWithTag("game-player-surface", useUnmergedTree = true).getBoundsInRoot())
-            assertControlsOutsidePicture(listOf("game-player-menu", "game-touch-show"))
+            assertControlsOutsidePicture(listOf("game-player-menu", "game-touch-show"), requireOutsidePicture = false)
             rule.runOnIdle { fixture.hiddenForGamepad = false }
         }
     }
