@@ -100,4 +100,16 @@
     <string name="game_name_databases_remove_title">Namensdatenbanken entfernen?</string>
     <string name="game_name_databases_remove_hint">Spieldateien, Spielstände, Favoriten und manuelle Zuordnungen bleiben erhalten. Entfernte Datenbanken werden nicht automatisch geladen.</string>
     <string name="game_name_databases_removed">Namensdatenbanken entfernt.</string>
+    <string name="games_storage_cores_status">%1$d Emulator-Versionen installiert · %2$s</string>
+    <string name="games_storage_shaders_status">%1$d Pakete · %2$d Filter</string>
+    <string name="games_storage_bios_status">%1$d Firmware-Dateien vorhanden</string>
+    <string name="games_storage_files_status">%1$d Dateien · %2$s</string>
+    <string name="games_storage_artwork_status">%1$d Bilder · %2$s · %3$s entfernbar</string>
+    <string name="games_storage_metadata_status">%1$d Spiele mit Informationen</string>
+    <string name="games_storage_cache_status">%1$s zwischengespeichert</string>
+    <string name="games_storage_artwork_clear">Geladene Bilder entfernen</string>
+    <string name="games_storage_artwork_clear_hint">Nur geladene oder kopierte Bilder ohne manuelle Sperre werden entfernt. Originaldateien und manuell ausgewählte Bilder bleiben erhalten. Bilder können erneut geladen werden.</string>
+    <string name="games_storage_metadata_reset">Automatische Spielinformationen zurücksetzen</string>
+    <string name="games_storage_metadata_reset_hint">Automatisch geladene Informationen werden entfernt. Manuelle Zuordnungen, Bearbeitungen, Bilder, ROMs und Spielstände bleiben erhalten.</string>
+    <string name="games_storage_metadata_refresh">Spielinformationen aktualisieren</string>
 </resources>
