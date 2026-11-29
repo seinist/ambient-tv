@@ -497,6 +497,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val videoOwnsDisplay = backgroundVideo.active || backgroundVideo.replacingSource
     /** The native Vulkan image format, not merely the user's requested graphics mode. */
     var vulkanFrameStatus by remember(session) { mutableStateOf(GameVulkanFrameStatus()) }
+    var softwareFramebufferStatus by remember(session) { mutableIntStateOf(0) }
     /** Native VkImage pixel layout, NOT color transfer or HDR source provenance. */
     var vulkanCoreSourceFormat by remember { mutableStateOf(GameVulkanCoreSourceFormat()) }
     /** Actual libretro SET_PIXEL_FORMAT acceptance, independent of user settings. */
@@ -589,7 +590,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val owner = remember { GameLifecycleOwner() }
     val retroView = remember {
         // Set the atomic transport preference before the new renderer can submit.
-        if (session.vulkan) LibretroDroid.setPreferDirectBridge(settings.directBridge)
+        LibretroDroid.setPreferDirectBridge(settings.directBridge)
+        LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
+        LibretroDroid.resetSoftwareFramebufferStatus()
         GLRetroView(context, GLRetroViewData(context).apply {
             coreFilePath = session.coreFile.absolutePath
             if (game.direct) {
@@ -1248,8 +1251,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             val now = android.os.SystemClock.elapsedRealtime()
             val statusIntervalMs = if (nativeSdrFullscreenRequested) 500L else 2_000L
             if (event == GLRetroView.GLRetroEvents.FrameRendered &&
-                session.vulkan && now - lastStatusPollMs >= statusIntervalMs) {
+                now - lastStatusPollMs >= statusIntervalMs) {
                 lastStatusPollMs = now
+                if (!session.vulkan) {
+                    softwareFramebufferStatus = runCatching { LibretroDroid.getSoftwareFramebufferStatus() }.getOrDefault(0)
+                }
+                if (session.vulkan) {
                 // Frame notifications are conflated; keep status reads on a wall-clock cadence.
                 // A driver may switch to
                 // RGBA8 on resize, so a startup-only snapshot would become inaccurate.
@@ -1270,6 +1277,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         LibretroDroid.getNativeSdrVulkanStatus()
                     }.getOrDefault(0))
                     if (nativeSdrStatus != direct) nativeSdrStatus = direct
+                }
                 }
             }
             // Readiness and sampled frame notifications are independent. A completed
@@ -1993,7 +2001,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             )
                             GamePanelChoice(stringResource(R.string.game_panel_picture), selected = false,
                                 icon = Icons.Filled.Wallpaper, onClick = { openSettingsPanel(GamePanel.PICTURE) })
-                            if (session.vulkan || availableGameModes.size > 1 || gameDisplayProfile.active) GamePanelChoice(
+                            GamePanelChoice(
                                 stringResource(R.string.game_display_title), selected = false,
                                 icon = Icons.Filled.Tv, onClick = { openSettingsPanel(GamePanel.DISPLAY) })
                             if (availability.coreOptions) GamePanelChoice(stringResource(R.string.game_panel_core), selected = false,
@@ -2031,23 +2039,41 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             offered = availability.buttons(),
                         )
                         open == GamePanel.DISPLAY -> {
-                            if (session.vulkan) {
-                                GamePanelHeading(stringResource(R.string.game_transport_title))
-                                listOf(true, false).forEach { direct ->
-                                    GamePanelChoice(
-                                        text = stringResource(if (direct) R.string.game_transport_auto else R.string.game_transport_compatible),
-                                        subtitle = stringResource(if (direct) R.string.game_transport_auto_hint else R.string.game_transport_compatible_hint),
-                                        selected = settings.directBridge == direct,
-                                        enabled = !netplay.busy && !exiting && !destroyed,
-                                        onClick = {
-                                            GameSettings.update { it.withDirectBridge(direct) }
-                                            LibretroDroid.setPreferDirectBridge(direct)
-                                        },
-                                    )
+
+                            GamePanelHeading(stringResource(R.string.game_transport_title))
+                            listOf("auto", "1", "0").forEach { mode ->
+                                val label = when (mode) {
+                                    "1" -> R.string.game_transport_prefer
+                                    "0" -> R.string.game_transport_compatible
+                                    else -> R.string.game_transport_auto
                                 }
+                                val hint = when (mode) {
+                                    "1" -> R.string.game_transport_prefer_hint
+                                    "0" -> R.string.game_transport_compatible_hint
+                                    else -> R.string.game_transport_auto_hint
+                                }
+                                GamePanelChoice(
+                                    text = stringResource(label),
+                                    subtitle = stringResource(hint),
+                                    selected = settings.frameTransportMode == mode,
+                                    enabled = !netplay.busy && !exiting && !destroyed,
+                                    onClick = {
+                                        GameSettings.update { it.withFrameTransportMode(mode) }
+                                        LibretroDroid.setPreferDirectBridge(mode != "0")
+                                        LibretroDroid.setSoftwareFramebufferEnabled(mode == "1")
+                                    },
+                                )
+                            }
+                            if (session.vulkan) {
                                 val copies = vulkanFrameStatus.bridgeCopies
                                 GamePanelInfo(if (copies == null) stringResource(R.string.game_transport_pending)
                                     else stringResource(R.string.game_transport_copies, copies))
+                            } else if (softwareFramebufferStatus != 0 || !core.hardware) {
+                                GamePanelInfo(stringResource(when (softwareFramebufferStatus) {
+                                    1 -> R.string.game_transport_software_shared
+                                    2 -> R.string.game_transport_software_upload
+                                    else -> R.string.game_transport_pending
+                                }))
                             }
                             GameDisplayPanel(
                                 core.id, game.saveKey, availableGameModes, handheld, displayFormat, actualGameMode,
@@ -2470,6 +2496,13 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         )
                         gamePanels.diagnosticsOpen -> {
                             GamePanelInfo(stringResource(R.string.game_info_hdr_display_capabilities, displayHdr.supportedTypesLabel()))
+                            if (!session.vulkan && (softwareFramebufferStatus != 0 || !core.hardware)) {
+                                GamePanelInfo(stringResource(when (softwareFramebufferStatus) {
+                                    1 -> R.string.game_transport_software_shared
+                                    2 -> R.string.game_transport_software_upload
+                                    else -> R.string.game_transport_pending
+                                }))
+                            }
                             if (session.vulkan) {
                                 GamePanelInfo(stringResource(R.string.game_info_vulkan_surface_pairs, vulkanSurfaceFormats.candidateTypesLabel()))
                                 GamePanelInfo(stringResource(R.string.game_info_vulkan_core_source_format, vulkanCoreSourceFormat.label))
