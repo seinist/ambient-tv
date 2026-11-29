@@ -41,19 +41,34 @@ def prepare(root):
     env.write_text(source)
     audio=root/"audio.cpp"
     source=audio.read_text()
-    start=source.index('oboe::DataCallbackResult Audio::onAudioReady(')
-    match=re.search(r'\n\}',source[start:])
-    if not match:
-        raise ValueError("Missing PCM output callback boundary")
-    end=start+match.end()
-    section=source[start:end]
-    # The final successful return sees the completed PCM array. Early returns
-    # (silence or shutdown) deliberately do not attest audio output.
-    marker='return oboe::DataCallbackResult::Continue;'
-    at=section.rfind(marker)
-    if at<0:
-        raise ValueError("Missing successful PCM callback return")
-    section=section[:at]+guarded('    core_app_audit::audio_output(static_cast<const int16_t*>(audioData),numFrames);')+section[at:]
+    hook='    core_app_audit::audio_output(static_cast<const int16_t*>(audioData),numFrames);'
+    block='void Audio::processAudioBlock(void* audioData, int32_t numFrames) {'
+    if source.count(block)==1:
+        # The stream callback dispatches live generations here; retired streams,
+        # resets and retimes write silence in the callback and never reach it.
+        start=source.index(block)
+        match=re.search(r'\n\}',source[start:])
+        if not match:
+            raise ValueError("Missing PCM processing block boundary")
+        end=start+match.end()
+        section=source[start:end]
+        if 'return' in section[len(block):]:
+            raise ValueError("Unexpected early return in PCM processing block")
+        section=section[:-1]+guarded(hook)[1:]+'}'
+    else:
+        start=source.index('oboe::DataCallbackResult Audio::onAudioReady(')
+        match=re.search(r'\n\}',source[start:])
+        if not match:
+            raise ValueError("Missing PCM output callback boundary")
+        end=start+match.end()
+        section=source[start:end]
+        # The final successful return sees the completed PCM array. Early returns
+        # (silence or shutdown) deliberately do not attest audio output.
+        marker='return oboe::DataCallbackResult::Continue;'
+        at=section.rfind(marker)
+        if at<0:
+            raise ValueError("Missing successful PCM callback return")
+        section=section[:at]+guarded(hook)+section[at:]
     source='#include "core_app_replay.h"\n'+source[:start]+section+source[end:]
     audio.write_text(source)
 
