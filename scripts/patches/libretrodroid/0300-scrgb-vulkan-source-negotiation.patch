@@ -124,7 +124,10 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -1670,3 +1670,12 @@
+@@ -1730,9 +1730,18 @@
+                 (format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 || format == VK_FORMAT_A2B10G10R10_UNORM_PACK32);
+             const bool packedSoftware = data != RETRO_HW_FRAME_BUFFER_VALID &&
+                 environment.getPixelFormat() == RETRO_PIXEL_FORMAT_HDR10_2101010;
              nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
 +            if ((environment.getHdrSourceStatus() & 12u) == 12u) {
 +                // Never reinterpret signed scRGB as packed PQ or SDR, and
@@ -137,7 +140,13 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +            }
          }
          if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
-@@ -1697,5 +1706,10 @@
+             auto& backend = VulkanBackend::getInstance();
+             if (width > backend.getFrameBufferWidth() || height > backend.getFrameBufferHeight()) {
+                 attachVulkanFrame(std::max(width, backend.getFrameBufferWidth()),
+@@ -1741,11 +1750,16 @@
+                 // Report at the existing post-core boundary, never unwind the C callback.
+                 if (backend.hasFatalError()) return;
+             }
              // Both the native-fence path and the CPU fallback must protect the
              // allocation Vulkan is about to write, not merely any selected EGL
              // texture. Fail before exporting/importing a mismatched read fence.
@@ -148,3 +157,6 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +            backend.setScRgbFrameEvidence(nextSourceTransfer == 3u);
              if (backend.takeDeferredSparePreparation(nativePictureCompatible() &&
                      !secondaryOutput.hasWindow() && !rewinding.load()))
+                 backend.setSpareFrameImported(prepareSpareVulkanFrame());
+             if (backend.hasFatalError()) return;
+             const auto slotIndex = backend.submissionSlotIndex();

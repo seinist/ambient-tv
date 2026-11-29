@@ -172,17 +172,29 @@ diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -300,2 +300,3 @@
+@@ -305,8 +305,9 @@
+     return std::pair(data, size);
+ }
+ 
 -std::vector<uint8_t> LibretroDroid::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth) {
 +std::vector<uint8_t> LibretroDroid::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth,
 +                                                     bool losslessFp16) {
      if (video == nullptr || VulkanBackend::getInstance().hasFatalError()) {
-@@ -320,2 +321,4 @@
+         outWidth = 0;
+         outHeight = 0;
+         return {};
+@@ -318,8 +319,10 @@
+     }
+     if (video->presentsExternalFrames()) renderPrimaryFrame(true);
+     else if (video->isHWAccelerated()) video->bindMainContext();
 -    return video->captureRawFrame(outWidth, outHeight, maxWidth);
 +    if (losslessFp16 && video->presentsExternalFrames() &&
 +        !VulkanBackend::getInstance().isFp16Frame()) return {};
 +    return video->captureRawFrame(outWidth, outHeight, maxWidth, losslessFp16);
  }
+ 
+ std::pair<int8_t*, size_t> LibretroDroid::getMemoryData(unsigned int memoryType) {
+     size_t size = core->retro_get_memory_size(memoryType);
 diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
 --- a/src/main/cpp/libretrodroidjni.cpp
 +++ b/src/main/cpp/libretrodroidjni.cpp

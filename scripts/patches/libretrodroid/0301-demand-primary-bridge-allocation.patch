@@ -265,14 +265,23 @@ diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -309,5 +309,5 @@
+@@ -311,11 +311,11 @@
+         outHeight = 0;
+         return {};
+     }
      // Only native WSI needs a forced draw to restore its hidden GLES picture.
 -    if (video->presentsExternalFrames() && !VulkanBackend::getInstance().waitForPublishedBridge()) {
 +    if (video->presentsExternalFrames() && !ensurePublishedVulkanBridge()) {
          outWidth = outHeight = 0;
          return {};
      }
-@@ -427,4 +427,11 @@
+     if (video->presentsExternalFrames()) renderPrimaryFrame(true);
+     else if (video->isHWAccelerated()) video->bindMainContext();
+     return video->captureRawFrame(outWidth, outHeight, maxWidth);
+@@ -452,10 +452,17 @@
+         video->setBackgroundFrameBehind(backgroundFrameBehind);
+     }
+ 
      if (vulkan) {
 -        attachVulkanFrame(system_av_info.geometry.base_width, system_av_info.geometry.base_height);
 +        auto& backend = VulkanBackend::getInstance();
@@ -285,7 +294,13 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +        }
          checkVulkanFrameError();
          if (!vulkanContextReset && VulkanBackend::getInstance().isStarted() &&
-@@ -475,3 +482,16 @@
+             Environment::getInstance().getHwContextReset() != nullptr) {
+             Environment::getInstance().getHwContextReset()();
+             vulkanContextReset = true;
+@@ -474,9 +481,22 @@
+     }
+ }
+ 
 +bool LibretroDroid::ensurePublishedVulkanBridge() {
 +    auto& backend = VulkanBackend::getInstance();
 +    if (!video || !backend.waitForPublishedBridge() || !backend.getFrameBuffer()) return false;
@@ -302,13 +317,25 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
  void LibretroDroid::attachVulkanFrame(unsigned int width, unsigned int height) {
      auto& backend = VulkanBackend::getInstance();
      if (!video || backend.hasFatalError()) return;
-@@ -1281,4 +1301,3 @@
+     // ensureFrameBuffer can destroy the old VkImage/VkDeviceMemory before the
+     // ordinary per-frame bridge finish in handleVideoRefresh. Drain the old
+     // owning GLES context first; retain the existing post-import handoff too.
+@@ -1460,10 +1480,9 @@
+     const bool canSkip = video->presentsExternalFrames() && nativePictureCompatible() &&
+         !secondaryOutput.hasWindow() && !rewinding.load();
+     const auto draw = VulkanBackend::getInstance().primaryDraw(force, canSkip);
      if (draw == NativePresentationGate::PrimaryDraw::Skip) return;
 -    if (video->presentsExternalFrames() &&
 -        !VulkanBackend::getInstance().waitForPublishedBridge()) return;
 +    if (video->presentsExternalFrames() && !ensurePublishedVulkanBridge()) return;
      // Forced draws cover paused/duplicate frames after a native-only interval.
-@@ -1690,3 +1709,14 @@
+     // AHB copying and GL/Vulkan synchronization remain intact for captures/fallback.
+     GameTraceScope trace("AmbientGame GLES draw");
+     video->renderFrame(draw == NativePresentationGate::PrimaryDraw::Force);
+@@ -1741,9 +1760,20 @@
+                 nextSourceTransfer = 3u;
+             }
+         }
          if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
              auto& backend = VulkanBackend::getInstance();
 +            const bool nativeOnly = nativePictureCompatible() &&
@@ -323,7 +350,13 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +                    (backend.getFrameBuffer() && !video->hasPublishedExternalFrame())) &&
 +                    !ensurePublishedVulkanBridge()) return;
              if (width > backend.getFrameBufferWidth() || height > backend.getFrameBufferHeight()) {
-@@ -1745,5 +1775,12 @@
+                 attachVulkanFrame(std::max(width, backend.getFrameBufferWidth()),
+                                   std::max(height, backend.getFrameBufferHeight()));
+                 // No EGL import means no usable bridge, even if Vulkan allocation succeeded.
+@@ -1810,11 +1840,18 @@
+                 LOGW("Cannot queue Vulkan write fence in EGL; waiting for the owning slot");
+                 if (!backend.waitForSubmissionFrame()) return;
+             }
              if (!video->publishExternalFrame(slotIndex, buffer, bridgeWidth, bridgeHeight, bytes)) {
                  backend.rejectBridgeImport();
                  return;
@@ -336,8 +369,17 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +            }
 +            }
          }
-@@ -1795,3 +1832,2 @@
+ 
+         if (data == nullptr && video->presentsExternalFrames() &&
+             !VulkanBackend::getInstance().completeDuplicateFrame()) return;
+@@ -2080,9 +2117,8 @@
+     if (video == nullptr || !secondaryOutput.hasWindow() || VulkanBackend::getInstance().hasFatalError()) {
+         return;
+     }
 -    if (video->presentsExternalFrames() &&
 -        !VulkanBackend::getInstance().waitForPublishedBridge()) return;
 +    if (video->presentsExternalFrames() && !ensurePublishedVulkanBridge()) return;
      if (!secondaryOutput.beginFrame()) {
+         return;
+     }
+ 

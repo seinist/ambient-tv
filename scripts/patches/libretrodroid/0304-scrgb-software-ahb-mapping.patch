@@ -220,18 +220,33 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -1315,3 +1315,4 @@
+@@ -1506,9 +1506,10 @@
+     // source and retires only the current CPU mapping when retro_run returns.
+     SoftwareFramebufferScope softwareScope(
+         SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed) ? video.get() : nullptr,
          [](void* owner, retro_framebuffer* frame) {
 -            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame);
 +            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame,
 +                Environment::getInstance().getPixelFormat());
          },
-@@ -1681,4 +1682,2 @@
+         [](void* owner, bool completed) noexcept {
+             static_cast<Video*>(owner)->finishSoftwareFramebuffer(completed);
+         });
+@@ -1751,10 +1752,8 @@
+             const bool packedSoftware = data != RETRO_HW_FRAME_BUFFER_VALID &&
+                 environment.getPixelFormat() == RETRO_PIXEL_FORMAT_HDR10_2101010;
+             nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
              const bool softwareImage = data != RETRO_HW_FRAME_BUFFER_VALID && !video->isHWAccelerated();
 -            if (softwareImage && !video->prepareSoftwareSourceFormat(
 -                    environment.getPixelFormat(), width, height, pitch)) return;
              if ((environment.getHdrSourceStatus() & 12u) == 12u) {
-@@ -1692,3 +1691,8 @@
+                 // Hardware proof and software pointer ABI are independent.
+                 const bool linearSoftware = softwareImage &&
+                     environment.getPixelFormat() == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
+@@ -1762,9 +1761,14 @@
+                     VulkanBackend::getInstance().rejectBridgeImport();
+                     return;
+                 }
                  nextSourceTransfer = 3u;
              }
 +            if (softwareImage) {
@@ -240,3 +255,6 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +                if (!video->prepareSoftwareSourceFormat(environment.getPixelFormat(), width, height, pitch)) return;
 +            }
          }
+         if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
+             auto& backend = VulkanBackend::getInstance();
+             const bool nativeOnly = nativePictureCompatible() &&

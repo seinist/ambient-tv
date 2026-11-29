@@ -220,11 +220,20 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -600,2 +600,3 @@
+@@ -660,8 +660,9 @@
+     Environment::getInstance().setLanguage(language);
+     Environment::getInstance().setEnableMicrophone(enableMicrophone);
+ 
      openglESVersion = GLESVersion;
 +    Environment::getInstance().setSoftwareScRgbAvailable(GLESVersion >= 3);
      screenRefreshRate = refreshRate;
-@@ -1680,10 +1681,14 @@
+     skipDuplicateFrames = duplicateFrames;
+     this->timingFollowsGeometry = timingFollowsGeometry;
+     immersiveModeEnabled = GLESVersion >= 3 && immersiveModeConfig.has_value();
+@@ -1749,16 +1750,20 @@
+                 (format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 || format == VK_FORMAT_A2B10G10R10_UNORM_PACK32);
+             const bool packedSoftware = data != RETRO_HW_FRAME_BUFFER_VALID &&
+                 environment.getPixelFormat() == RETRO_PIXEL_FORMAT_HDR10_2101010;
              nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
 +            const bool softwareImage = data != RETRO_HW_FRAME_BUFFER_VALID && !video->isHWAccelerated();
 +            if (softwareImage && !video->prepareSoftwareSourceFormat(
@@ -242,3 +251,6 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
                  }
                  nextSourceTransfer = 3u;
              }
+         }
+         if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
+             auto& backend = VulkanBackend::getInstance();
