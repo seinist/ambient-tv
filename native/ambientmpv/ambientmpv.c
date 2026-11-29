@@ -160,6 +160,18 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     void *svp_lib = dlopen("libambientsvp.so", RTLD_NOW | RTLD_LOCAL);
     if (planes && *planes == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes"))
         strncat(features, "mpv-planes-resident,", sizeof(features) - strlen(features) - 1);
+    const int *dovi = mpv ? dlsym(mpv, "ambient_mpv_dovi_resident") : NULL;
+    if (!dovi) dovi = dlsym(RTLD_DEFAULT, "ambient_mpv_dovi_resident");
+    if (dovi && *dovi == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
+        mediacodec_option("ambient_raw_dovi"))
+        strncat(features, "mpv-dovi-resident,", sizeof(features) - strlen(features) - 1);
+    void *avfilter = dlopen("libavfilter.so", RTLD_NOW | RTLD_LOCAL);
+    if (avfilter) {
+        const void *(*get_filter)(const char *) = dlsym(avfilter, "avfilter_get_by_name");
+        if (get_filter && get_filter("bwdif_vulkan"))
+            strncat(features, "bwdif-vulkan,", sizeof(features) - strlen(features) - 1);
+        dlclose(avfilter);
+    }
     if (svp_lib) dlclose(svp_lib);
     if (mpv) dlclose(mpv);
     return new_utf(env, features);
