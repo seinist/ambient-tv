@@ -5,6 +5,7 @@
 #define LIBRA_RUNTIME_VULKAN
 #include "librashader.h"
 #include "vulkanslanggeometry.h"
+#include "vulkanslanggraphbudget.h"
 #include <cstdint>
 #include <chrono>
 #include <string>
@@ -30,7 +31,7 @@ public:
             return presetPath.size() >= suffix.size() &&
                 std::string_view(presetPath).substr(presetPath.size() - suffix.size()) == suffix;
         };
-        const bool pq = ends("/sharp-bilinear-pq.slangp") || ends("/color-boost-pq.slangp") ||
+        const bool pq = ends("/external-graph-pq.slangp") || ends("/sharp-bilinear-pq.slangp") || ends("/color-boost-pq.slangp") ||
             ends("/crt-light-pq.slangp") ||
             ends("/crt-geometry-pq.slangp") ||
             ends("/crt-aperture-pq.slangp") ||
@@ -43,7 +44,7 @@ public:
             ends("/xsal-2x-pq.slangp") ||
             ends("/super-2xsai-pq.slangp") ||
             ends("/scalehq-2x-pq.slangp") || ends("/scalefx-pq.slangp") || ends("/gb-dmg-pq.slangp") || ends("/gbc-grid-pq.slangp");
-        const bool hlg = ends("/sharp-bilinear-hlg.slangp") || ends("/color-boost-hlg.slangp") ||
+        const bool hlg = ends("/external-graph-hlg.slangp") || ends("/sharp-bilinear-hlg.slangp") || ends("/color-boost-hlg.slangp") ||
             ends("/crt-light-hlg.slangp") ||
             ends("/crt-geometry-hlg.slangp") ||
             ends("/crt-aperture-hlg.slangp") ||
@@ -56,7 +57,7 @@ public:
             ends("/xsal-2x-hlg.slangp") ||
             ends("/super-2xsai-hlg.slangp") ||
             ends("/scalehq-2x-hlg.slangp") || ends("/scalefx-hlg.slangp") || ends("/gb-dmg-hlg.slangp") || ends("/gbc-grid-hlg.slangp");
-        const bool scrgb = ends("/sharp-bilinear-scrgb.slangp") || ends("/color-boost-scrgb.slangp") ||
+        const bool scrgb = ends("/external-graph-scrgb.slangp") || ends("/sharp-bilinear-scrgb.slangp") || ends("/color-boost-scrgb.slangp") ||
             ends("/crt-light-scrgb.slangp") ||
             ends("/crt-geometry-scrgb.slangp") ||
             ends("/crt-aperture-scrgb.slangp") ||
@@ -94,6 +95,7 @@ private:
 
     std::string presetPath;
     SlangGeometryPolicy::Budget geometryBudget = SlangGeometryPolicy::Budget::Ordinary;
+    SlangGraphBudget graphBudget;
     void* dynamicLibrary = nullptr;
     libra_vk_filter_chain_t chain = nullptr;
     bool errorForThisPreset = false;
