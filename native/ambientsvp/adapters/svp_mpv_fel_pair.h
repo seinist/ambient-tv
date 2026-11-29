@@ -41,10 +41,16 @@ static inline bool svp_fel_eligible(const struct mp_image *a)
         (a->params.crop.x1&&a->params.crop.x1!=a->w)||
         (a->params.crop.y1&&a->params.crop.y1!=a->h))return false;
     const struct mp_image *el=a->enhancement_layer;
-    // Use only pairs matched by MPV's pinned f_enhancement_pair.
+    // Keep the native decoder's existing timestamp tolerance, but never
+    // relax the independent hardware-surface contract during SVP scheduling.
+    const bool resident=a->ambient_mc_fel || el->ambient_mc_el;
+    if(resident && (!a->ambient_mc_fel || a->ambient_mc_el || !el->ambient_mc_el ||
+        el->ambient_mc_fel || a->imgfmt!=IMGFMT_VULKAN || el->imgfmt!=IMGFMT_VULKAN ||
+        el->dovi || a->pts!=el->pts))return false;
     return el->w>0 && el->h>0 && !el->enhancement_layer&&!el->ambient_svp_pair&&!el->film_grain&&
-        !(el->fields&MP_IMGFIELD_INTERLACED)&&isfinite(el->pts)&&fabs(a->pts-el->pts)<=1e-6&&
-        ((el->w==a->w&&el->h==a->h)||(el->w*2==a->w&&el->h*2==a->h));
+        !(el->fields&MP_IMGFIELD_INTERLACED)&&isfinite(el->pts)&&el->pts!=MP_NOPTS_VALUE&&
+        fabs(a->pts-el->pts)<=1e-6&&
+        ((el->w==a->w&&el->h==a->h)||(!(a->w&1)&&!(a->h&1)&&el->w==a->w/2&&el->h==a->h/2));
 #else
     (void)a;return false;
 #endif
