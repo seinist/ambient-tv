@@ -223,6 +223,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      - name: Print failed test messages
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('app/build/test-results/**/*.xml', recursive=True) + glob.glob('libretrodroid_wrapper/build/test-results/**/*.xml', recursive=True):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      print(f"::group::{case.get('classname')}.{case.get('name')}")
+                      print((failure.get('message') or '')[:6000])
+                      print((failure.text or '')[:3000])
+                      print('::endgroup::')
+          PY
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v5
