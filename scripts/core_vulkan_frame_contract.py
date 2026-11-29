@@ -329,6 +329,23 @@ def prepare_mupen64plus(root):
     # prepare-ndk receives the libretro/ build directory for this core.
     path = root.parent / "mupen64plus-video-paraLLEl/rdp.cpp"
     source = path.read_text()
+    # The per-scanout timeline signal was never consumed (the only wait
+    # was commented out). It enqueues a second flush and a host-worker
+    # notification before scanout(), which already drains and flushes the
+    # command ring. Preserve SyncFull's separate emulated interrupt wait
+    # and Granite's frame-context retirement; do not make RDP asynchronous.
+    require(source, (
+        "frontend->wait_for_timeline(frontend->signal_timeline());",
+        "auto image = frontend->scanout(opts);",
+        "frontend->begin_frame_context();",
+    ), "Mupen64Plus RDP ordering")
+    for old in (
+        "static uint64_t pending_timeline_value, timeline_value;\n",
+        "\t//frontend->wait_for_timeline(pending_timeline_value);\n\t//pending_timeline_value = timeline_value;\n",
+        "\ttimeline_value = 0;\n\tpending_timeline_value = 0;\n",
+        "\ttimeline_value = frontend->signal_timeline();\n\n",
+    ):
+        source = replace(source, old, "", "Mupen64Plus unused scanout timeline")
     source = replace(source, "extern retro_environment_t environ_cb;\n",
                      "extern retro_environment_t environ_cb;\n" + DESCRIPTOR + C_LEASE_DESCRIPTOR,
                      "Mupen64Plus Vulkan descriptor")
