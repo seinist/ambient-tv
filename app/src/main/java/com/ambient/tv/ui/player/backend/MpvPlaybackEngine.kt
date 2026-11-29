@@ -109,6 +109,11 @@ internal fun initialMpvAccelerationPlan(
                 (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)),
                 nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                 hdrResidentAllowed = svpMpvHdrResident(sourceHdr, plan.decoder))
+                .withFrameTransport(effective,
+                    MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
+                        !videoImagePreferences(context).mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
+                    nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
+                    staticHdrAllowed = svpStaticHdrResident(sourceHdr))
         }
 }
 
@@ -606,7 +611,7 @@ internal class MpvPlaybackEngine(
             setOption("gpu-api", "vulkan")
             setOption("gpu-context", "androidvk")
             setOption("vulkan-device", VideoAccelerationRuntime.capabilities.value.device.device)
-            if (acceleration.svpResident && acceleration.decoder == "mediacodec") {
+            if ((acceleration.svpResident || acceleration.residentInterop) && acceleration.decoder == "mediacodec") {
                 setOption("gpu-hwdec-interop", "mediacodec-svp-vulkan")
             }
             setOption("hwdec", acceleration.hwdec)
@@ -2802,7 +2807,7 @@ internal class MpvPlaybackEngine(
                         }
                     } else missingHardwareVideoSinceNs = 0L
                     if (checkDroppedAudio()) return
-                    if (fileReady && acceleration.zeroCopy && checkZeroCopy()) return
+                    if (fileReady && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
                     if (fileReady && acceleration.decoder == "vulkan") {
                         getPropertyString("hwdec-current")?.takeIf { !it.startsWith("vulkan") && it.isNotBlank() }?.let {
                             val fallback = "Vulkan Video → $it: decoder negotiation"
@@ -2845,7 +2850,7 @@ internal class MpvPlaybackEngine(
                     }
                     // Only a video output/decoder failure is a zero-copy failure; network, demux
                     // and load errors would lock zero-copy for a problem it did not cause.
-                    if (acceleration.zeroCopy && !zeroCopyRetried && mpvZeroCopyFailureError(error, loadedWithVideo)) {
+                    if ((acceleration.zeroCopy || acceleration.residentInterop) && !zeroCopyRetried && mpvZeroCopyFailureError(error, loadedWithVideo)) {
                         failZeroCopy("playback_error_$error")
                         return@repeat
                     }
@@ -3045,7 +3050,7 @@ internal class MpvPlaybackEngine(
         if (mpvZeroCopyInteropFailed(acceleration, current)) {
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
             rememberZeroCopyFailure()
-            acceleration = acceleration.copy(zeroCopy = false)
+            acceleration = acceleration.copy(zeroCopy = false, residentInterop = false)
             return false
         }
         if (current?.trim() != "mediacodec" || !desiredPlayWhenReady || videoTracks().isEmpty()) {
@@ -3088,7 +3093,8 @@ internal class MpvPlaybackEngine(
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
-        acceleration = acceleration.copy(zeroCopy = false)
+        val wasResidentInterop = acceleration.residentInterop
+        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
@@ -3096,8 +3102,9 @@ internal class MpvPlaybackEngine(
         lastImageGeometry = null
         accelerationFallback = "MediaCodec zero-copy → copy-back: $reason"
         val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
-        fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
+        fallbackTrackSelection = captureOutputRestartState()
         setProperty("vo", "null")
+        if (wasResidentInterop) trySetProperty("gpu-hwdec-interop", "auto")
         setProperty("hwdec", acceleration.hwdec)
         setProperty("vo", configuredVo)
         fileReady = false
