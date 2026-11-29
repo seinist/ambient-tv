@@ -46,11 +46,11 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp
-@@ -19,3 +19,4 @@
- #include <EGL/egl.h>
- #include <signal.h>
- #include <cerrno>
+@@ -44,3 +44,4 @@
+ #include "renderers/es3/framebufferrenderer.h"
+ #include "softwareframebufferscope.h"
 +#include <unistd.h>
+ #include "renderers/es2/imagerendereres2.h"
 @@ -308,3 +309,7 @@
      // Only native WSI needs a forced draw to restore its hidden GLES picture.
 +    if (video->presentsExternalFrames() && !VulkanBackend::getInstance().waitForPublishedBridge()) {
