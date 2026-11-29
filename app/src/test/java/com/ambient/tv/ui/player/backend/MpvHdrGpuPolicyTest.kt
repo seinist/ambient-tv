@@ -216,4 +216,14 @@ class MpvHdrGpuPolicyTest {
         assertFalse(merged(source, device = false))
         assertFalse(merged(source.copy(schemaVersion = 63), device = true))
     }
+    @Test fun softwareDolbyVisionRequiresVerifiedCompatibleHdrOutput() {
+        assertEquals(MpvHdrGpuDecision.GPU, mpvSoftwareDvHdr10Decision(HdrStandard.HDR10, hdr10Display, caps, "auto", null))
+        assertEquals(MpvHdrGpuDecision.NOT_APPLICABLE, mpvSoftwareDvHdr10Decision(null, hdr10Display, caps, "auto", null))
+        assertEquals(MpvHdrGpuDecision.NOT_APPLICABLE, mpvSoftwareDvHdr10Decision(HdrStandard.HLG, hdr10Display, caps, "auto", null))
+        assertEquals(MpvHdrGpuDecision.NOT_APPLICABLE, mpvSoftwareDvHdr10Decision(HdrStandard.HDR10, emptySet(), caps, "auto", null))
+        assertEquals(MpvHdrGpuDecision.NOT_APPLICABLE, mpvSoftwareDvHdr10Decision(HdrStandard.HDR10, hdr10Display,
+            caps.copy(device = caps.device.copy(surfaceColorSpaces = listOf(0))), "vulkan", null))
+        assertEquals(MpvHdrGpuDecision.NOT_APPLICABLE, mpvSoftwareDvHdr10Decision(HdrStandard.HDR10, hdr10Display,
+            caps, "auto", MpvHdrGpuReason.NOT_CONFIRMED))
+    }
 }
