@@ -20,3 +20,15 @@
 Targeted patch-context reconstruction was performed for the software renderer, environment dispatch and color copy code; mismatched contexts were corrected. Isolated host policy checks under GCC and Clang sanitizers and Kotlin transport policy checks passed. These checks are not a complete native build or Android runtime test. Native regression fixtures were added for CI. Full local checkout/build was blocked by network/DNS access and the lack of Android NDK/GLES/Vulkan headers. CI on the final revision and device tests are required before marking the implementation complete.
 
 The PR remains a draft; this audit is a code-level interim audit, not a final release approval.
+
+
+## Follow-up audit
+
+- Raw native WSI uses the original core subresource directly for exact, matching encoded-format copies. Unsupported format, scaling, geometry and layout retain the normalized path. The current bridge copy remains for paused-frame capture and fallback, so this is not end-to-end zero copy.
+- Raw WSI and GLES both use the visible rectangle; padded transport is now permitted for raw WSI, while Slang still requires a tight source. Full-viewport raw presentation skips the redundant clear; letterboxed presentation orders the clear and subsequent transfer with a transfer-write barrier.
+- Shared software AHB slots now fence their last GLES reads when retired. The next CPU map waits only for that slot (bounded 2 ms), falling back to regular upload on timeout. A conservative glFinish remains when fence creation is unavailable. Invalid mapped callbacks cancel publication.
+- Native direct source telemetry is shown separately from bridge copy counts in the gaming panel and the paired performance OSD PR #565.
+- Corrected the software patch include context after the prior geometry/cache patch. Checked all 38 hunk counts of patches 0290–0292 and reconstructed the Vulkan color-copy header/implementation by applying 34 relevant hunks against their pinned patch stack without a context mismatch. Extended Vulkan color and synchronization fixtures for exact native copies and full-viewport clear elision. The complete patch stack, native CI and Android runtime were **not** executed in this follow-up.
+- Remaining: full direct core-image shader sampling needs a verified backing format, allocation extent and view/resource lifetime contract. A native-only path that does not maintain the latest bridge requires a safe owned snapshot or retained source lease for pause, duplicates, capture and immediate fallback. Do not remove the bridge until this contract is implemented and validated. Device-specific HDR/Slang and Android fence behavior remain unverified.
+
+The draft remains open. Do not treat the direct native output bit as a claim of zero copies across the entire render pipeline.
