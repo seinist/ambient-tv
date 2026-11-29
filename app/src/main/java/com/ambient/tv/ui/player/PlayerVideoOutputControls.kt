@@ -64,7 +64,7 @@ internal fun PlayerVideoOutputControls(backend: String) {
     val output = if (softwareDvAv1) {
         when (activeMpv?.configuredVideoOutput()) {
             "gpu-next / Vulkan" -> "vulkan"
-            "gpu" -> "gpu"
+            "gpu", "gpu-next / OpenGL" -> "gpu"
             else -> if (settings.mpvOutput != "gpu" && caps.mpvVulkanOutput &&
                 activeMpv?.accelerationFallback?.contains("OpenGL") != true) "vulkan" else "gpu"
         }
