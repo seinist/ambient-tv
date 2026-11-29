@@ -89,6 +89,8 @@ if "Ambient endpoint inverse mapping" not in d:
           "                    if (linear_curve) return AVERROR_PATCHWELCOME;\n                    int mmr_order_minus1 = get_bits(gb, 2);")
     rpudec.write_text(d)
 
+shutil.copyfile(root / "native/ambientmpv/ambient_mc_woven_contract.h",
+                lavc / "ambient_mc_woven_contract.h")
 p = lavc / "mediacodecdec.c"
 s = p.read_text()
 if "Ambient raw Dolby bridge" in s:
@@ -99,10 +101,12 @@ def replace(old, new):
         raise SystemExit("Dolby MediaCodec anchor mismatch: " + old[:100])
     s = s.replace(old, new, 1)
 replace('#include "mediacodecdec_common.h"',
-        '#include "mediacodecdec_common.h"\n#include "ambient_mpv_dovi_mc.h" // Ambient raw Dolby bridge')
+        '#include "mediacodecdec_common.h"\n#include "ambient_mpv_dovi_mc.h" // Ambient raw Dolby bridge\n#include "ambient_mc_woven_contract.h"')
 replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
     int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el, ambient_raw_split;
     char *ambient_field_reference;
+    int ambient_woven_fields;
+    struct ambient_woven_queue woven;
     struct ambient_mc_dovi dovi_bridge;""")
 replace("    ff_mediacodec_dec_close(avctx, s->ctx);",
         "    ambient_mc_dovi_close(&s->dovi_bridge);\n    ff_mediacodec_dec_close(avctx, s->ctx);")
@@ -144,12 +148,50 @@ replace("    if (s->use_ndk_codec < 0)", """    if (s->ambient_raw_el && (avctx-
             return AVERROR_INVALIDDATA;
     }
     if (s->use_ndk_codec < 0)""")
+# The actual selected codec, not the requested codec name, must match a
+# reviewed firmware/geometry tuple before any coded field metadata is used.
+replace("    sdk_int = ff_Build_SDK_INT(avctx);",
+        """    if (s->ambient_woven_fields) {
+        char fingerprint[256];
+        if (avctx->codec_id != AV_CODEC_ID_MPEG2VIDEO ||
+            s->ambient_field_reference || s->ambient_raw_dovi ||
+            s->ambient_raw_hdrplus || s->ambient_raw_el || s->ambient_raw_split ||
+            !s->ctx->surface || !ambient_woven_fingerprint(fingerprint) ||
+            !ambient_woven_match(fingerprint,s->ctx->codec_name,avctx->width,avctx->height)) {
+            ret = AVERROR_INVALIDDATA;
+            goto done;
+        }
+    }
+    sdk_int = ff_Build_SDK_INT(avctx);""")
+replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)",
+        """static int ambient_mc_receive(AVCodecContext *avctx, MediaCodecH264DecContext *s,
+                              AVFrame *frame, bool wait)
+{
+    int rc = ambient_mc_dovi_receive(&s->dovi_bridge,avctx,s->ctx,frame,wait);
+    if (rc < 0 || !s->ambient_woven_fields) return rc;
+    char fingerprint[256];
+    bool top;
+    if (!ambient_woven_fingerprint(fingerprint) ||
+        !ambient_woven_match(fingerprint,s->ctx->codec_name,frame->width,frame->height) ||
+        frame->format != AV_PIX_FMT_MEDIACODEC ||
+        !ambient_woven_queue_take(&s->woven,frame->pts,&top)) {
+        s->dovi_bridge.failed = true;
+        av_frame_unref(frame);
+        return AVERROR_INVALIDDATA;
+    }
+    frame->flags |= AV_FRAME_FLAG_INTERLACED;
+    if (top) frame->flags |= AV_FRAME_FLAG_TOP_FIELD_FIRST;
+    else frame->flags &= ~AV_FRAME_FLAG_TOP_FIELD_FIRST;
+    return rc;
+}
+
+static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)""")
 # MediaCodec must consume a complete edited access unit at a time.
 # Partial submission would reuse the same metadata PTS with an incomplete
 # picture; treat it as a decoder failure rather than continue silently.
 replace("            if (ret >= 0) {\n                s->buffered_pkt.size -= ret;",
         """            if (ret >= 0) {
-                if ((s->ambient_raw_dovi || s->ambient_raw_hdrplus || s->ambient_raw_el) &&
+                if ((s->ambient_raw_dovi || s->ambient_raw_hdrplus || s->ambient_raw_el || s->ambient_woven_fields) &&
                     ret != s->buffered_pkt.size) {
                     s->dovi_bridge.failed = true;
                     av_packet_unref(&s->buffered_pkt);
@@ -158,12 +200,26 @@ replace("            if (ret >= 0) {\n                s->buffered_pkt.size -= re
                 s->buffered_pkt.size -= ret;""")
 # Wrap all output paths including drain; an exact association is mandatory.
 s = s.replace("ff_mediacodec_dec_receive(avctx, s->ctx, frame, false)",
-              "ambient_mc_dovi_receive(&s->dovi_bridge, avctx, s->ctx, frame, false)")
+              "ambient_mc_receive(avctx, s, frame, false)")
 s = s.replace("ff_mediacodec_dec_receive(avctx, s->ctx, frame, true)",
-              "ambient_mc_dovi_receive(&s->dovi_bridge, avctx, s->ctx, frame, true)")
+              "ambient_mc_receive(avctx, s, frame, true)")
 replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
         """        bool ambient_prepared=ambient_mc_dovi_take_av1_batch(&s->dovi_bridge,&s->buffered_pkt);
         ret = ambient_prepared?0:ff_decode_get_packet(avctx, &s->buffered_pkt);
+        if (ret >= 0 && s->ambient_woven_fields) {
+            AVPacket *pkt = &s->buffered_pkt;
+            bool top;
+            if (ambient_mc_packet_configuration_changed(pkt) ||
+                !ambient_woven_mpeg2_picture(pkt->data,pkt->size,&top) ||
+                pkt->pts < 0 || avctx->pkt_timebase.num <= 0 || avctx->pkt_timebase.den <= 0 ||
+                av_rescale_q(av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q),
+                    AV_TIME_BASE_Q,avctx->pkt_timebase)!=pkt->pts ||
+                !ambient_woven_queue_put(&s->woven,pkt->pts,top)) {
+                s->dovi_bridge.failed = true;
+                av_packet_unref(pkt);
+                return AVERROR_INVALIDDATA;
+            }
+        }
         if (ret >= 0 && s->ambient_raw_el && ambient_mc_packet_configuration_changed(&s->buffered_pkt)) {
             s->dovi_bridge.failed = true;
             av_packet_unref(&s->buffered_pkt);
@@ -179,9 +235,11 @@ replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
             }
         }""")
 replace("    ff_mediacodec_dec_flush(avctx, s->ctx);",
-        "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
+        "    ambient_mc_dovi_flush(&s->dovi_bridge);\n    memset(&s->woven,0,sizeof(s->woven));\n    ff_mediacodec_dec_flush(avctx, s->ctx);")
 replace('static const AVOption ff_mediacodec_vdec_options[] = {',
         '''static const AVOption ff_mediacodec_vdec_options[] = {
+    { "ambient_woven_fields", "Qualified native MPEG-2 woven surface contract",
+      OFFSET(ambient_woven_fields), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_field_reference", "Isolated woven-field audit reference (not a device capability)",
       OFFSET(ambient_field_reference), AV_OPT_TYPE_STRING, {.str = NULL}, 0, 0, VD },
     { "ambient_raw_dovi", "Experimental HEVC/AV1 decoder with exact RPU side data",
