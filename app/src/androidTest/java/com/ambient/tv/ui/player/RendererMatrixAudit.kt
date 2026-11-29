@@ -161,14 +161,24 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
                         (requiredHeight == null || size?.second == requiredHeight)
                 }
             }
+            val requiredGpuDeinterlace = args.getString("requiredGpuDeinterlace") == "true"
+            val requiredFilteredFps = args.getString("requiredFilteredFps")?.toDoubleOrNull()
             args.getString("deinterlace")?.let { mode ->
+                val filter = args.getString("deinterlaceFilter") ?: "yadif2x"
                 main {
                     when (val h = BackgroundPlaybackSession.activeHandle()) {
-                        is MpvPlaybackController -> h.setDeinterlace(mode != "off", "yadif2x", mode == "auto")
-                        is VlcPlaybackController -> h.setDeinterlace(mode, "yadif2x")
+                        is MpvPlaybackController -> h.setDeinterlace(mode != "off", filter, mode == "auto")
+                        is VlcPlaybackController -> h.setDeinterlace(mode, filter)
                     }
                 }
                 Thread.sleep(2_000)
+            }
+            if (requiredGpuDeinterlace || requiredFilteredFps != null) {
+                await("confirmed native BWDIF and field cadence") {
+                    val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                    h != null && (!requiredGpuDeinterlace || h.activeVideoFilters()?.contains("bwdif_vulkan") == true) &&
+                        (requiredFilteredFps == null || kotlin.math.abs(h.videoFps() - requiredFilteredFps) <= 1.0)
+                }
             }
             assertPlaybackVideoMoves(instrumentation, "$backend initial")
             staleShader?.let {
@@ -268,6 +278,16 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             }
             val after = main { BackgroundPlaybackSession.snapshot.value.status.positionMs }
             log("SAMPLE_AFTER deltaMs=${after - before} svpFrames=${SvpNative.interpolatedFrames()} ${main { evidence() }}")
+            if (requiredGpuDeinterlace || requiredFilteredFps != null) main {
+                val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                check(h != null)
+                check(!requiredGpuDeinterlace || h.activeVideoFilters()?.contains("bwdif_vulkan") == true) {
+                    "Unexpected CPU deinterlacing fallback: ${h.activeVideoFilters()}"
+                }
+                check(requiredFilteredFps == null || kotlin.math.abs(h.videoFps() - requiredFilteredFps) <= 1.0) {
+                    "Unexpected filtered cadence: ${h.videoFps()}"
+                }
+            }
             if (args.getString("strictSmoothness") == "true") {
                 check(dropped != null && dropped in 0..2) { "Steady playback lost $dropped frames in $sampleMs ms" }
             }
