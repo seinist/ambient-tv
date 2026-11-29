@@ -865,7 +865,7 @@ fun PlayerIconButton(
             // Focus loss at a timeline boundary must not leave the remote on an unusable action.
             withFrameNanos { }
             if (!controlFocus.hasFocus) {
-                val fallback = playPauseFocus ?: controlFocus.playbackFallback()
+                val fallback = controlFocus.playbackFallback() ?: playPauseFocus
                 if (fallback != null) runCatching { fallback.requestFocus() }
             }
         }
