@@ -91,4 +91,13 @@
     <string name="game_name_databases_matching">Matching game names…</string>
     <string name="game_name_databases_matching_progress">Matching game names: %1$d / %2$d</string>
     <string name="game_name_databases_loading">Loading game names…</string>
+    <string name="game_name_databases_manage">Name databases</string>
+    <string name="game_name_databases_summary">%1$d systems · %2$s names</string>
+    <string name="game_name_databases_update">Update database</string>
+    <string name="game_name_databases_load_missing">Load missing databases</string>
+    <string name="game_name_databases_update_all">Update library databases</string>
+    <string name="game_name_databases_remove_all">Remove all name databases</string>
+    <string name="game_name_databases_remove_title">Remove name databases?</string>
+    <string name="game_name_databases_remove_hint">Game files, save states, favorites and manual matches remain. Removed databases are not downloaded automatically.</string>
+    <string name="game_name_databases_removed">Name databases removed.</string>
 </resources>
