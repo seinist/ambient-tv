@@ -107,8 +107,17 @@ internal fun PerformanceOsdControls() {
         if (prefs.performanceGraphSmooth) on else off, { prefs.performanceGraphSmooth = !prefs.performanceGraphSmooth })
     PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_auto_scale),
         if (prefs.performanceGraphAutoScale) on else off, { prefs.performanceGraphAutoScale = !prefs.performanceGraphAutoScale })
-    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_cpu),
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_history),
         if (prefs.performanceGraphCpu) on else off, { prefs.performanceGraphCpu = !prefs.performanceGraphCpu })
+    if (prefs.performanceGraphCpu) {
+        val options = listOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram") +
+            (0 until Runtime.getRuntime().availableProcessors().coerceIn(1, 256)).map { "core:$it" }
+        val choices = (options + prefs.performanceGraphMetric).distinct().map { it to performanceMetricLabel(it) }
+        com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+            label = stringResource(R.string.performance_graph_metric), value = performanceMetricLabel(prefs.performanceGraphMetric),
+            options = choices, selectedKey = prefs.performanceGraphMetric,
+            onSelected = { prefs.performanceGraphMetric = it })
+    }
     val intervals = listOf(500L, 1000L, 2000L, 5000L)
     com.ambient.tv.ui.common.PlayerDropUpSelector(
         icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_interval),
@@ -126,6 +135,11 @@ internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     if (!prefs.performanceOsdEnabled) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
+    val graphMetric = prefs.performanceGraphMetric
+    val graphEnabled = prefs.performanceGraphCpu
     val level = prefs.performanceOsdLevel
     val playback by BackgroundPlaybackSession.snapshot.collectAsState()
     val handle = if (!gaming && playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
@@ -133,9 +147,8 @@ internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
     val media = rememberMediaPerformance(handle, level == 2)
     val interval = prefs.performanceOsdInterval
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
-    var history by remember { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(interval, level, context, lifecycle) {
+    var history by remember(graphMetric) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    LaunchedEffect(interval, level, context, lifecycle, graphMetric, graphEnabled) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         sample = null
         history = emptyList()
@@ -160,11 +173,11 @@ internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
                 }
                 HardwareSample(cpu, memory.totalMem, memory.availMem, pss,
                     if (android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
-                    counters.sample(now, level == 2))
+                    counters.sample(now, level == 2 || (graphEnabled && graphMetric.startsWith("core:"))))
             }
             sample = result
             val now = SystemClock.elapsedRealtime()
-            history = (history + FrameDropHistoryPoint(now, result.appCpu, false))
+            if (graphEnabled) history = (history + FrameDropHistoryPoint(now, result.graphValue(graphMetric), false))
                 .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
             delay(interval)
         }
@@ -196,9 +209,9 @@ internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
                     }))
             }
         }
-        if (prefs.performanceGraphCpu) {
+        if (graphEnabled && history.any { it.percent != null }) {
             Box(Modifier.width(240.dp)) {
-                PlaybackFrameDropHistory(history, Locale.getDefault(), stringResource(R.string.performance_graph_cpu), utilization = true)
+                PlaybackFrameDropHistory(history, Locale.getDefault(), performanceMetricLabel(graphMetric), utilization = true)
             }
         }
         if (level == 2) {
@@ -216,6 +229,25 @@ internal fun BoxScope.PerformanceOsd(gaming: Boolean = false) {
         }
     }
 }
+private fun HardwareSample.graphValue(metric: String): Double? = when (metric) {
+    "app_cpu" -> appCpu
+    "system_cpu" -> counters.systemCpu
+    "gpu" -> counters.gpuBusy
+    "ram" -> if (totalRam > 0) ((totalRam - availableRam) * 100.0 / totalRam).coerceIn(0.0, 100.0) else null
+    "app_ram" -> if (totalRam > 0) pssKb?.let { (it * 1024.0 * 100 / totalRam).coerceIn(0.0, 100.0) } else null
+    else -> metric.substringAfter(':').toIntOrNull()?.let { id -> counters.cores.firstOrNull { it.id == id }?.busy }
+}
+
+@Composable
+private fun performanceMetricLabel(metric: String): String = when (metric) {
+    "app_cpu" -> stringResource(R.string.performance_osd_app_cpu)
+    "system_cpu" -> stringResource(R.string.performance_osd_system_cpu)
+    "gpu" -> "GPU"
+    "ram" -> stringResource(R.string.performance_osd_system_ram)
+    "app_ram" -> stringResource(R.string.performance_graph_app_ram_share)
+    else -> "CPU ${metric.substringAfter(':')}"
+}
+
 private fun percent(value: Double) = String.format(Locale.getDefault(), "%.0f %%", value)
 private fun frequency(khz: Long) = String.format(Locale.getDefault(), "%.2f GHz", khz / 1000000.0)
 

@@ -644,6 +644,7 @@ class SettingsBackupManager @Inject constructor(
                     performanceGraphSmooth = preferences.performanceGraphSmooth,
                     performanceGraphAutoScale = preferences.performanceGraphAutoScale,
                     performanceGraphCpu = preferences.performanceGraphCpu,
+                    performanceGraphMetric = preferences.performanceGraphMetric,
                     performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
@@ -1199,6 +1200,7 @@ class SettingsBackupManager @Inject constructor(
             settings.performanceGraphSmooth?.let { preferences.performanceGraphSmooth = it }
             settings.performanceGraphAutoScale?.let { preferences.performanceGraphAutoScale = it }
             settings.performanceGraphCpu?.let { preferences.performanceGraphCpu = it }
+            settings.performanceGraphMetric?.let { preferences.performanceGraphMetric = it }
             settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }

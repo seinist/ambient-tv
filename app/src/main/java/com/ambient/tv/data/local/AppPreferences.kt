@@ -1318,6 +1318,18 @@ class AppPreferences @Inject constructor(
     var performanceGraphAutoScale: Boolean
         get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_auto_scale", false) }
         set(value) { prefs.edit { putBoolean("performance_graph_auto_scale", value) }; performanceOsdRevision.intValue++ }
+    var performanceGraphMetric: String
+        get() {
+            performanceOsdRevision.intValue
+            return prefs.getString("performance_graph_metric", "app_cpu")?.takeIf(::validPerformanceGraphMetric) ?: "app_cpu"
+        }
+        set(value) {
+            prefs.edit { putString("performance_graph_metric", value.takeIf(::validPerformanceGraphMetric) ?: "app_cpu") }
+            performanceOsdRevision.intValue++
+        }
+    private fun validPerformanceGraphMetric(value: String): Boolean =
+        value in setOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram") ||
+            (value.startsWith("core:") && value.substringAfter(':').toIntOrNull()?.let { it in 0..255 } == true)
     var performanceGraphCpu: Boolean
         get() { performanceOsdRevision.intValue; return prefs.getBoolean("performance_graph_cpu", false) }
         set(value) { prefs.edit { putBoolean("performance_graph_cpu", value) }; performanceOsdRevision.intValue++ }

@@ -196,10 +196,17 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val ceiling = if (utilization) 100.0 else if (prefs.performanceGraphAutoScale)
         (kotlin.math.ceil(peak / 10.0) * 10.0).coerceIn(20.0, 100.0) else FRAME_DROP_HISTORY_MAX_PERCENT
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
-    LaunchedEffect(smoothScroll) {
-        if (smoothScroll) while (isActive) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    LaunchedEffect(smoothScroll, lifecycleState) {
+        if (smoothScroll && lifecycleState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) while (isActive) {
             withFrameNanos { graphNow.longValue = android.os.SystemClock.elapsedRealtime() }
         }
+    }
+    val density = LocalDensity.current
+    val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
+    val colors = remember(points, utilization) {
+        points.map { point -> point.percent?.let { if (utilization) Color(0xFF81C995) else frameDropBarColor(it) } }
     }
     val estimated = latest?.estimated == true
     val value = (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
@@ -235,11 +242,10 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
             val latestTime = points.lastOrNull()?.realtimeMs ?: return@Canvas
             val now = if (smoothScroll) maxOf(latestTime, graphNow.longValue) else latestTime
             val start = now - windowMs
-            val dashed = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))
             var previous: Offset? = null
             var previousEstimated = false
             clipRect {
-            for (point in points) {
+            for ((index, point) in points.withIndex()) {
                 val percent = point.percent
                 if (percent == null) {
                     previous = null
@@ -248,7 +254,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
                 val x = ((point.realtimeMs - start).toFloat() / windowMs) * size.width
                 val y = bottom - (percent / ceiling).coerceIn(0.0, 1.0).toFloat() * plotHeightPx
                 val position = Offset(x, y)
-                val pointColor = if (utilization) Color(0xFF81C995) else frameDropBarColor(percent)
+                val pointColor = colors[index] ?: continue
                 if (previous != null && previousEstimated == point.estimated) {
                     drawLine(pointColor, previous, position, 1.75.dp.toPx(), cap = StrokeCap.Round,
                         pathEffect = if (point.estimated) dashed else null)

@@ -31,7 +31,7 @@ internal data class GameCoreSample(val fps: Double, val target: Double, val work
     val deficit get() = ((target - fps) * 100.0 / target).coerceIn(0.0, 100.0)
 }
 internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter): GameCoreSample? {
-    if (previous == null || !current.target.isFinite() || current.target !in 1.0..240.0 ||
+    if (previous == null || !previous.target.isFinite() || !current.target.isFinite() || current.target !in 1.0..240.0 ||
         kotlin.math.abs(previous.target - current.target) > current.target * 0.005) return null
     val time = current.timeMs - previous.timeMs
     val frames = current.frames - previous.frames
@@ -60,11 +60,19 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val prefs = remember(context) { videoImagePreferences(context) }
     val mode = prefs.gameFrameDiagnosticsMode
     val performance = prefs.performanceOsdEnabled
-    if (!running || (mode == 0 && !performance)) return
+    if (mode == 0 && !performance) return
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
     var points by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
-    LaunchedEffect(sessionKey) {
+    LaunchedEffect(sessionKey, running) {
+        sample = null
+        autoVisible = false
+        if (!running) {
+            val now = SystemClock.elapsedRealtime()
+            points = (points + FrameDropHistoryPoint(now, null, true))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
+            return@LaunchedEffect
+        }
         if (runCatching { LibretroDroid.setCorePerformanceEnabled(true) }.isFailure) return@LaunchedEffect
         var previous: GameCoreCounter? = null
         var bad = 0
@@ -94,6 +102,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             runCatching { LibretroDroid.setCorePerformanceEnabled(false) }
         }
     }
+    if (!running) return
     val current = sample ?: return
     val showGraph = mode == 2 || (mode == 1 && autoVisible)
     if (!performance && mode != 3 && !showGraph) return

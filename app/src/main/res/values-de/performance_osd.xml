@@ -48,4 +48,7 @@
     <string name="performance_media_lost_audio">Verlorene Audiopuffer</string>
     <string name="performance_media_av_sync">A/V-Synchronität</string>
     <string name="performance_media_processing_offset">Video-Zeitabweichung</string>
+    <string name="performance_graph_history">Performance-Verlauf</string>
+    <string name="performance_graph_metric">Graph-Messwert</string>
+    <string name="performance_graph_app_ram_share">App-RAM-Anteil (PSS)</string>
 </resources>
