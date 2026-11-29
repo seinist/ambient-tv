@@ -40,6 +40,7 @@ patch("filters/f_enhancement_pair.c", [
      """        struct mp_image *bl = p->bl_pending[0];
         if (!isfinite(bl->pts) || bl->pts == MP_NOPTS_VALUE) {
             take_head(&p->bl_pending, &p->num_bl_pending);
+            if(bl->ambient_mc_fel){ talloc_free(bl); mp_filter_internal_mark_failed(f); return; }
             bl->enhancement_layer = NULL;
             MP_WARN(f, "FEL base frame has no valid PTS; emitting without residual.\\n");
             mp_pin_in_write(out, MAKE_FRAME(MP_FRAME_VIDEO, bl));
@@ -52,10 +53,23 @@ patch("filters/f_enhancement_pair.c", [
             continue;
         }
         int cmp"""),
+    ("            inherit_dovi_from_el(bl, el);",
+     """            if (bl->ambient_mc_fel && (!el->ambient_mc_el || bl->params.no_enhancement_layer ||
+                el->imgfmt != IMGFMT_VULKAN || !((el->w==bl->w && el->h==bl->h) ||
+                (el->w*2==bl->w && el->h*2==bl->h)))) {
+                talloc_free(bl); talloc_free(el); mp_filter_internal_mark_failed(f); return;
+            }
+            inherit_dovi_from_el(bl, el);"""),
+    ("        if (!give_up)\n            return;",
+     """        if(bl->ambient_mc_fel && (give_up || p->num_bl_pending>=QUEUE_MAX)) {
+            mp_filter_internal_mark_failed(f); return;
+        }
+        if (!give_up)
+            return;"""),
 ], "Ambient exact FEL timestamps")
 patch("video/mp_image.h", [
     ("    struct mp_image *enhancement_layer;",
-     "    struct mp_image *enhancement_layer;\n    struct AVBufferRef *ambient_svp_pair; // SVP FEL private source pair"),
+     "    struct mp_image *enhancement_layer;\n    bool ambient_mc_fel, ambient_mc_el; // strict imported layer roles\n    struct AVBufferRef *ambient_svp_pair; // SVP FEL private source pair"),
 ], "SVP FEL private source pair")
 patch("video/mp_image.c", [
     ("    mp_image_unrefp(&mpi->enhancement_layer);",
@@ -65,7 +79,7 @@ patch("video/mp_image.c", [
     ("    new->enhancement_layer = NULL;\n    return new;",
      "    new->enhancement_layer = NULL;\n    new->ambient_svp_pair = NULL;\n    return new;"),
     ("    mp_image_setrefp(&dst->enhancement_layer, src->enhancement_layer);",
-     "    mp_image_setrefp(&dst->enhancement_layer, src->enhancement_layer);\n    assign_bufref(&dst->ambient_svp_pair, src->ambient_svp_pair);"),
+     "    mp_image_setrefp(&dst->enhancement_layer, src->enhancement_layer);\n    dst->ambient_mc_fel=src->ambient_mc_fel;\n    dst->ambient_mc_el=src->ambient_mc_el;\n    assign_bufref(&dst->ambient_svp_pair, src->ambient_svp_pair);"),
 ], "SVP FEL ownership")
 patch("video/out/vo_gpu_next.c", [
     ("    struct hwdec_slot el_hwdec;",
@@ -75,7 +89,9 @@ patch("video/out/vo_gpu_next.c", [
     ("static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src,",
      '#include "svp_mpv_fel_vo.h"\n\nstatic bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src,'),
     ("    fp->hwdec = ra_hwdec_get(&p->hwdec_ctx, mpi->imgfmt);",
-     "    if (mpi->ambient_svp_pair && svp_fel_vo_map(p, vo, mpi, frame))\n        return true;\n\n    fp->hwdec = ra_hwdec_get(&p->hwdec_ctx, mpi->imgfmt);"),
+     "    if (mpi->ambient_svp_pair && svp_fel_vo_map(p, vo, mpi, frame))\n        return true;\n\n    if (mpi->ambient_mc_fel && (!mpi->enhancement_layer || !mpi->enhancement_layer->ambient_mc_el)) {\n        MP_ERR(vo, \"Ambient FEL requires matching resident EL\\n\"); talloc_free(mpi); return false;\n    }\n    fp->hwdec = ra_hwdec_get(&p->hwdec_ctx, mpi->imgfmt);"),
+    ("        } else {\n            MP_WARN(vo, \"Failed setting up enhancement layer; \"",
+     "        } else {\n            if (mpi->ambient_mc_fel) { MP_ERR(vo, \"Ambient FEL EL mapping failed\\n\"); talloc_free(mpi); return false; }\n            MP_WARN(vo, \"Failed setting up enhancement layer; \""),
     ("    slot_release_owner(p, &p->hwdec, mpi);",
      "    svp_fel_vo_retire_output(p, &fp->svp_fel_output);\n    pl_tex_destroy(gpu, &fp->svp_fel_output);\n    slot_release_owner(p, &p->hwdec, mpi);"),
     ("    // Drain any in-flight uploads.",
