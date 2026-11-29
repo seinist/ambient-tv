@@ -25,6 +25,14 @@ class RealPackTest {
                 assertEquals(version.toLong(), store.revision.value)
                 assertEquals(installed.presets.size, store.installed().size)
             }
+            val groups = store.installed().associate { it.selection.substringAfter('/') to GameShaderPackFamily.of(it) }
+            assertEquals(GameShaderPackFamily.NEURAL, groups["artcnn-c4f16"])
+            assertEquals(GameShaderPackFamily.PIXEL_ART, groups["vectorscale"])
+            assertEquals(GameShaderPackFamily.GENERAL, groups["fsr1"])
+            assertEquals(GameShaderPackFamily.CLASSIC, groups["native-xsal-2x"])
+            assertEquals(GameShaderPackFamily.INTERPOLATION, groups["jinc2"])
+            assertEquals(GameShaderPackFamily.PIXEL_ACCURATE, groups["sharp-shimmerless"])
+            assertEquals(GameShaderPackFamily.CRT, groups["crt-soft-bloom"])
             val scale = GameShaderPackMigration.selection("scalefx")!!
             val pair = store.resolve(scale)!!
             val passes = pair.first.passes

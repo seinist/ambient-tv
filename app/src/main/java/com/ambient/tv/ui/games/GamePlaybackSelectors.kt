@@ -10,6 +10,8 @@ import com.ambient.tv.games.GameOptionOrigin
 import com.ambient.tv.games.GamePictureDefaults
 import com.ambient.tv.games.GameShader
 import com.ambient.tv.games.GameShaderGroup
+import com.ambient.tv.games.GameShaderPackFamily
+import com.ambient.tv.games.GameShaderPackMigration
 import com.ambient.tv.games.GameSystem
 import com.ambient.tv.games.InstalledGameShaderPreset
 import com.ambient.tv.ui.common.GroupedPlayerDropUpSelector
@@ -56,7 +58,7 @@ internal fun GamePictureFilterSelector(
     val recommended = GamePictureDefaults.recommended(system)
     val recommendedLabel = stringResource(R.string.game_shader_recommended)
     val choices = GameShader.entries.filter {
-        !com.ambient.tv.games.GameShaderPackMigration.isExternal(it) && (it == shader || GamePictureDefaults.offers(system, it))
+        !GameShaderPackMigration.isExternal(it) && (it == shader || GamePictureDefaults.offers(system, it))
     }
     val groups = GameShaderGroup.entries.filter { group -> choices.any { it.group == group } }
         .sortedBy { group -> recommended.none { it.group == group } }
@@ -66,15 +68,36 @@ internal fun GamePictureFilterSelector(
                 val title = stringResource(choice.titleRes)
                 "shader:${choice.key}" to if (choice in recommended) "$title · $recommendedLabel" else title
             })
-    } + installedPresets.groupBy { it.packTitle to it.license }.map { (pack, presets) ->
-        PlayerDropUpSection(listOf(pack.first, pack.second).filter(String::isNotBlank).joinToString(" · "),
-            presets.map { "pack:${it.selection}" to it.title })
+    } + GameShaderPackFamily.entries.mapNotNull { family ->
+        val presets = installedPresets.filter { GameShaderPackFamily.of(it) == family }
+        if (presets.isEmpty()) return@mapNotNull null
+        val title = stringResource(when (family) {
+            GameShaderPackFamily.PIXEL_ACCURATE -> R.string.game_shader_pack_pixel_accurate
+            GameShaderPackFamily.PIXEL_ART -> R.string.game_shader_pack_pixel_art
+            GameShaderPackFamily.GENERAL -> R.string.game_shader_pack_general
+            GameShaderPackFamily.NEURAL -> R.string.game_shader_pack_neural
+            GameShaderPackFamily.INTERPOLATION -> R.string.game_shader_pack_interpolation
+            GameShaderPackFamily.CLASSIC -> R.string.game_shader_pack_classic
+            GameShaderPackFamily.CRT -> R.string.game_shader_group_crt
+            GameShaderPackFamily.HANDHELD -> R.string.game_shader_group_handheld
+            GameShaderPackFamily.SIGNAL -> R.string.game_shader_group_signal
+            GameShaderPackFamily.EFFECTS -> R.string.game_shader_group_effects
+        })
+        val vulkanLabel = stringResource(R.string.game_shader_pack_vulkan_only)
+        val optionalLabel = stringResource(R.string.game_shader_pack_optional)
+        fun recommendedPreset(preset: InstalledGameShaderPreset): Boolean =
+            GameShaderPackMigration.legacyKey(preset.selection)?.let(GameShader::fromKey) in recommended
+        PlayerDropUpSection("$title · $optionalLabel", presets.sortedBy { !recommendedPreset(it) }.map { preset ->
+            val qualifiers = listOfNotNull(recommendedLabel.takeIf { recommendedPreset(preset) },
+                vulkanLabel.takeIf { preset.nativeOnly })
+            "pack:${preset.selection}" to (listOf(preset.title) + qualifiers).joinToString(" · ")
+        })
     }
     val currentPreset = installedPresets.firstOrNull { it.selection == selectedPack }
     GroupedPlayerDropUpSelector(
         label = stringResource(R.string.game_picture_filter),
         value = if (selectedPack == null) stringResource(shader.titleRes)
-            else currentPreset?.title ?: com.ambient.tv.games.GameShaderPackMigration.legacyKey(selectedPack)
+            else currentPreset?.title ?: GameShaderPackMigration.legacyKey(selectedPack)
                 ?.let { GameShader.fromKey(it) }?.let { stringResource(it.titleRes) }
                 ?: stringResource(R.string.games_shader_packs_missing),
         sections = sections,

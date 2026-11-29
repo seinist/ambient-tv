@@ -2,4 +2,12 @@
 <resources>
     <string name="game_shader_native_fallback">This filter requires native Vulkan output. Until it is active, the original image is displayed.</string>
     <string name="game_shader_hdr_guided">Experimental HDR-guided reconstruction. Original HDR colors remain a separate reference; this is not a natively HDR-trained model.</string>
+    <string name="game_shader_pack_pixel_accurate">Pixel-accurate scaling</string>
+    <string name="game_shader_pack_pixel_art">Pixel-art upscalers</string>
+    <string name="game_shader_pack_general">General and 3D upscalers</string>
+    <string name="game_shader_pack_neural">Neural upscalers</string>
+    <string name="game_shader_pack_interpolation">Interpolation</string>
+    <string name="game_shader_pack_classic">Classic pixel filters</string>
+    <string name="game_shader_pack_vulkan_only">Vulkan only</string>
+    <string name="game_shader_pack_optional">Optional</string>
 </resources>

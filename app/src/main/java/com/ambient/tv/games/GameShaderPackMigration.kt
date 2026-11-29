@@ -22,3 +22,29 @@ object GameShaderPackMigration {
     fun legacyKey(selection: String?): String? =
         byKey.entries.firstOrNull { "ambient-extras/" + it.value == selection }?.key
 }
+
+/** Functional groups, independent of upstream author/license. Unknown future
+ * presets retain the broad signed category instead of guessing from titles. */
+enum class GameShaderPackFamily {
+    PIXEL_ACCURATE, PIXEL_ART, GENERAL, NEURAL, INTERPOLATION, CLASSIC, CRT, HANDHELD, SIGNAL, EFFECTS;
+
+    companion object {
+        fun of(preset: InstalledGameShaderPreset): GameShaderPackFamily {
+            val id = preset.selection.substringAfter('/')
+            return when (preset.category) {
+                "crt" -> CRT
+                "handheld" -> HANDHELD
+                "signal" -> SIGNAL
+                "effects" -> EFFECTS
+                else -> when {
+                    id in setOf("sharp-shimmerless","bandlimit-pixel") -> PIXEL_ACCURATE
+                    id.startsWith("artcnn-") || id.startsWith("cunny-") || id.startsWith("nnedi3-") -> NEURAL
+                    id in setOf("fsr-easu","fsr1","nis","adaptive-deblur") -> GENERAL
+                    id in setOf("jinc2","ddt") -> INTERPOLATION
+                    id in setOf("scale2x","scale3x","native-xsal-2x","native-super-2xsai","native-super-eagle","native-scalehq-2x") -> CLASSIC
+                    else -> PIXEL_ART
+                }
+            }
+        }
+    }
+}

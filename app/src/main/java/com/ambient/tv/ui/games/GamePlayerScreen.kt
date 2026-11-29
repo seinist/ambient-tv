@@ -2156,7 +2156,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (activeExternal != null && packTransfer in activeExternal.guidedTransfers) {
                                 GamePanelText(stringResource(R.string.game_shader_hdr_guided))
                             }
-                            if (activeExternal?.nativeOnly == true && !nativeSdrStatus.shaderPresenting) {
+                            if (activeExternal?.nativeOnly == true &&
+                                (!nativeSdrFullscreenRequested || !nativeSdrStatus.shaderPresenting ||
+                                    nativeSdrStatus.presentingTransfer != nativeTransfer)) {
                                 GamePanelText(stringResource(R.string.game_shader_native_fallback))
                             }
                             GamePictureFilterSelector(
