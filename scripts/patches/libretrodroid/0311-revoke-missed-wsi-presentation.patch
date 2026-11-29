@@ -7,7 +7,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    nativeSdrStatus.store(nativeSdrWindow == nullptr ? 0u : ((nativeSdrDisabled || hasFatalError()) ? 9u : 1u),
                            std::memory_order_release);
      return true;
-@@ -2530,5 +2530,9 @@
+@@ -2530,4 +2530,8 @@
                            (directNativeSource && nativePresentation.hasPresentedFrame() ? 64u : 0u),
                            std::memory_order_release);
 +        // A new GLES-only frame (e.g. VK_NOT_READY/TIMEOUT during acquire)
