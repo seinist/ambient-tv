@@ -208,6 +208,8 @@ data class MpvImageOptions(
      * decoder/driver converted with the SD matrix (red, too warm), "709_to_601" the reverse.
      */
     val colorMatrix: String = "auto",
+    /** Decoder-to-renderer transport preference; applied when opening playback. */
+    val frameTransport: String = "auto",
 ) {
     fun normalized(): MpvImageOptions {
         val safeScaler = scaler.takeIf { it in VideoImageCatalog.mpvScalers } ?: "lanczos"
@@ -228,8 +230,19 @@ data class MpvImageOptions(
             svpMode = normalizeSvpMode(svpMode),
             filmGrain = filmGrain.takeIf { it in VideoImageCatalog.strengths } ?: "off",
             colorMatrix = colorMatrix.takeIf { it in VideoImageCatalog.colorMatrix } ?: "auto",
+            frameTransport = normalizeFrameTransport(frameTransport),
         )
     }
+}
+
+internal fun normalizeFrameTransport(value: String): String =
+    value.takeIf { it in setOf("auto", "resident", "copy") } ?: "auto"
+
+/** Auto preserves the user's legacy SVP choice; explicit transport applies to both. */
+internal fun SvpOptions.withFrameTransport(transport: String): SvpOptions = when (normalizeFrameTransport(transport)) {
+    "resident" -> copy(hardwareResident = true)
+    "copy" -> copy(hardwareResident = false)
+    else -> this
 }
 
 @Serializable
@@ -244,8 +257,10 @@ data class VlcImageOptions(
     val gamma: Int = 0,
     val svpMode: String = "off",
     val svp: SvpOptions = SvpOptions(),
+    val frameTransport: String = "auto",
 ) {
     fun normalized() = copy(
+        frameTransport = normalizeFrameTransport(frameTransport),
         svp = svp.normalized(),
         svpMode = normalizeSvpMode(svpMode),
         scaler = scaler.takeIf { it in VideoImageCatalog.vlcScalers } ?: "bilinear",

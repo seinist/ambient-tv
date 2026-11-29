@@ -38,7 +38,8 @@ class ApkArtifactNamesTest(unittest.TestCase):
         return subprocess.run(
             [
                 "bash", "-c",
-                'source "$1"\nROOT_DIR="$2"\nDIST_DIR="$ROOT_DIR/dist"\n' + body,
+                'source "$1"\nROOT_DIR="$2"\nDIST_DIR="$ROOT_DIR/dist"\n'
+                'verify_frame_transport_apk() { printf "%s\\n" "$@" >> "$ROOT_DIR/verified-apks.txt"; }\n' + body,
                 "test-apk-names", str(BUILD_SCRIPT), str(self.root),
             ],
             env=env, text=True, capture_output=True, timeout=15,
@@ -115,6 +116,8 @@ build_debug
             sorted(path.name for path in (self.root / "dist").iterdir()),
         )
         self.assertEqual(b"fresh debug APK", (self.root / "dist/ambient-tv-debug-1.0.353.apk").read_bytes())
+        self.assertEqual([str(self.root / "app/build/outputs/apk/debug/app-debug.apk")],
+                         (self.root / "verified-apks.txt").read_text().splitlines())
 
     def prepare_release_outputs(self, unsigned: bool, name: str = "1.0", code: int | str = 353) -> None:
         output = self.root / "app/build/outputs/apk/release"
@@ -143,6 +146,9 @@ for variant in ARM64 ARMV7 X86 X86_64; do
 done
 """)
         self.assert_shell_success(result)
+        verified = (self.root / "verified-apks.txt").read_text().splitlines()
+        self.assertEqual(list(ABIS.values()), verified[1::2])
+        self.assertEqual(4, len(verified[::2]))
         marker = "-unsigned" if unsigned and not sign else ""
         expected = {
             f"ambient-tv-{variant.lower()}{marker}-1.0.353.apk": variant.encode()

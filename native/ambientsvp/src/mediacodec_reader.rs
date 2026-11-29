@@ -44,7 +44,7 @@ unsafe extern "C"{
     pub(crate) fn AHardwareBuffer_release(buffer:*mut c_void);
 }
 
-struct ReaderInner{reader:*mut c_void,window:*mut c_void,allow_p010:bool}
+struct ReaderInner{reader:*mut c_void,window:*mut c_void,allow_p010:bool,allow_uhd:bool}
 impl Drop for ReaderInner{
     fn drop(&mut self){unsafe{AImageReader_delete(self.reader)}}
 }
@@ -121,6 +121,9 @@ fn checked_info(crop:Crop,d:Desc,image_format:i32,timestamp_ns:i64)->Option<Fram
     checked_info_format(crop,d,image_format,timestamp_ns,false)
 }
 fn checked_info_format(crop:Crop,d:Desc,image_format:i32,timestamp_ns:i64,allow_p010:bool)->Option<FrameInfo>{
+    checked_info_transport(crop,d,image_format,timestamp_ns,allow_p010,false)
+}
+fn checked_info_transport(crop:Crop,d:Desc,image_format:i32,timestamp_ns:i64,allow_p010:bool,allow_uhd:bool)->Option<FrameInfo>{
     let explicit_p010=allow_p010 && d.format==0x36 && matches!(image_format,PRIVATE|0x36);
     if crop.left<0 || crop.top<0 || crop.right<=crop.left || crop.bottom<=crop.top
         || crop.right as u32>d.width || crop.bottom as u32>d.height
@@ -133,7 +136,7 @@ fn checked_info_format(crop:Crop,d:Desc,image_format:i32,timestamp_ns:i64,allow_
     let (width,height)=((crop.right-crop.left) as u32,(crop.bottom-crop.top) as u32);
     if width<32 || height<32 || width>3840 || height>2160
         || (width|height|crop.left as u32|crop.top as u32)&1!=0
-        || u64::from(width)*u64::from(height)>1920*1080 || timestamp_ns<0
+        || (!allow_uhd && u64::from(width)*u64::from(height)>1920*1080) || timestamp_ns<0
     {return None;}
     Some(FrameInfo{timestamp_ns,crop_left:crop.left as u32,crop_top:crop.top as u32,
         width,height,buffer_width:d.width,buffer_height:d.height})
@@ -144,12 +147,13 @@ pub unsafe extern "C" fn ambient_svp_mediacodec_reader_create(width:u32,height:u
     unsafe{ambient_svp_mediacodec_reader_create_format(width,height,0)}
 }
 // Mode 1 keeps the PRIVATE Surface but accepts explicitly identified P010
-// leases. Vendor-private formats still need importer-side proof of depth.
+// leases. Mode 2 also accepts UHD for general RGB transport. Existing SVP callers
+// retain the HD limit. Vendor-private formats still need importer-side proof of depth.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ambient_svp_mediacodec_reader_create_format(width:u32,height:u32,mode:u32)->*mut Reader{
-    if mode>1{return ptr::null_mut();}
+    if mode>2{return ptr::null_mut();}
     if width<32 || height<32 || width>3840 || height>2160 || (width|height)&1!=0
-        || u64::from(width)*u64::from(height)>1920*1080{return ptr::null_mut();}
+        || (mode!=2 && u64::from(width)*u64::from(height)>1920*1080){return ptr::null_mut();}
     catch_unwind(AssertUnwindSafe(||{
         let mut reader=ptr::null_mut();
         if unsafe{AImageReader_newWithUsage(width as i32,height as i32,PRIVATE,GPU_SAMPLED_IMAGE,MAX_IMAGES,&mut reader)}!=0
@@ -158,7 +162,7 @@ pub unsafe extern "C" fn ambient_svp_mediacodec_reader_create_format(width:u32,h
         if unsafe{AImageReader_getWindow(reader,&mut window)}!=0 || window.is_null(){
             unsafe{AImageReader_delete(reader)};return ptr::null_mut();
         }
-        Box::into_raw(Box::new(Reader(Arc::new(ReaderInner{reader,window,allow_p010:mode==1}))))
+        Box::into_raw(Box::new(Reader(Arc::new(ReaderInner{reader,window,allow_p010:mode!=0,allow_uhd:mode==2}))))
     })).unwrap_or(ptr::null_mut())
 }
 #[unsafe(no_mangle)]
@@ -194,6 +198,7 @@ pub unsafe extern "C" fn ambient_svp_mediacodec_acquire(reader:*const Reader,out
         }
         if image.is_null(){if fence>=0{unsafe{libc::close(fence)};}return -1;}
         let allow_p010=r.allow_p010;
+        let allow_uhd=r.allow_uhd;
         let mut frame=Frame{_reader:Some(r),external:None,image,buffer:ptr::null_mut(),acquire_fd:fence,info:FrameInfo::default()};
         let mut crop=Crop::default();
         let mut timestamp=0;
@@ -204,7 +209,7 @@ pub unsafe extern "C" fn ambient_svp_mediacodec_acquire(reader:*const Reader,out
             || unsafe{AImage_getFormat(image,&mut format)}!=0{return -1;}
         let mut desc=Desc::default();
         unsafe{AHardwareBuffer_describe(frame.buffer,&mut desc)};
-        let Some(info)=checked_info_format(crop,desc,format,timestamp,allow_p010)else{return -1;};
+        let Some(info)=checked_info_transport(crop,desc,format,timestamp,allow_p010,allow_uhd)else{return -1;};
         frame.info=info;
         unsafe{*out=Box::into_raw(Box::new(frame));}
         1
@@ -225,6 +230,17 @@ pub unsafe extern "C" fn ambient_svp_mediacodec_frame_discard(frame:*mut Frame){
 #[cfg(test)]
 mod tests{
     use super::*;
+    #[test]
+    fn uhd_requires_explicit_reader_mode_and_preserves_depth_and_crop_checks(){
+        let d=Desc{width:3840,height:2176,layers:1,format:PRIVATE as u32,usage:GPU_SAMPLED_IMAGE,..Default::default()};
+        let c=Crop{left:0,top:0,right:3840,bottom:2160};
+        assert!(checked_info_format(c,d,PRIVATE,10,true).is_none());
+        assert!(checked_info_transport(c,d,PRIVATE,10,true,true).is_some());
+        assert!(checked_info_transport(c,Desc{format:0x36,..d},PRIVATE,10,true,true).is_some());
+        assert!(checked_info_transport(c,Desc{format:0x36,..d},PRIVATE,10,false,true).is_none());
+        assert!(checked_info_transport(Crop{bottom:2176,..c},d,PRIVATE,10,true,true).is_none());
+        assert!(checked_info_transport(c,Desc{usage:d.usage|(1<<14),..d},PRIVATE,10,true,true).is_none());
+    }
     #[test]
     fn rejects_protected_and_invalid_crop_without_misreading_padding(){
         let d=Desc{width:128,height:80,layers:1,format:PRIVATE as u32,usage:GPU_SAMPLED_IMAGE,..Default::default()};

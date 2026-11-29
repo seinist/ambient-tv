@@ -958,6 +958,10 @@ prepare_nnedi3_quality_ladder() {
     fi
 }
 
+verify_frame_transport_apk() {
+    python3 "$ROOT_DIR/scripts/verify_frame_transport_apk.py" "$1" "$ROOT_DIR/app/src/main/jniLibs" "${@:2}"
+}
+
 build_debug() {
     ensure_monogram_native "${SUPPORTED_ABIS[*]}"
     prepare_nnedi3_quality_ladder
@@ -983,6 +987,7 @@ build_debug() {
     label="$(apk_version_label "$name" "$code")"
     dest="$DIST_DIR/ambient-tv-debug-${label}.apk"
     [[ -n "$src" && -f "$src" ]] || fail "Debug APK was not created under $debug_dir"
+    verify_frame_transport_apk "$src"
     cp "$src" "$dest"
     log "Debug APK: ${dest#$ROOT_DIR/}"
 }
@@ -1000,6 +1005,16 @@ package_release_variant_output() {
     fi
     [[ -n "$src" && -f "$src" ]] || fail "${variant} release APK was not created under app/build/outputs/apk/release/."
 
+    local expected_native_abis
+    case "$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')" in
+        arm64|arm64-v8a) expected_native_abis=arm64-v8a ;;
+        armv7|armeabi-v7a) expected_native_abis=armeabi-v7a ;;
+        x86) expected_native_abis=x86 ;;
+        x86_64) expected_native_abis=x86_64 ;;
+        universal) expected_native_abis=arm64-v8a,armeabi-v7a,x86,x86_64 ;;
+        *) fail "Unknown native APK variant: $variant" ;;
+    esac
+    verify_frame_transport_apk "$src" "$expected_native_abis"
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"

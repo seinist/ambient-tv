@@ -33,7 +33,8 @@ typedef struct {
  * Calls on all handles must be externally serialized. */
 AmbientSvpMediaReader *ambient_svp_mediacodec_reader_create(uint32_t width,uint32_t height);
 /* Optional PRIVATE reader mode 1 accepts explicit P010 leases in
- * addition to the SDR8 layouts. No change to the original ABI. */
+ * addition to the SDR8 layouts. Mode 2 also accepts UHD (3840x2160)
+ * for general RGB import; modes 0 and 1 retain the HD limit. */
 AmbientSvpMediaReader *ambient_svp_mediacodec_reader_create_format(uint32_t width,uint32_t height,uint32_t mode);
 void ambient_svp_mediacodec_reader_destroy(AmbientSvpMediaReader *);
 /* Borrowed ANativeWindow. For Java/FFmpeg MediaCodec the Surface is a
@@ -93,6 +94,13 @@ int ambient_svp_ahb_submit_into(const AmbientSvpAhbImporter *,AmbientSvpMediaFra
  * Same timeline/lifetime contract as submit_into; never use RGBA8 view. */
 int ambient_svp_ahb_submit_into_format(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **frame,
     uint32_t mode,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **job);
+/* Raw plane import: mode 8 = NV12 (R8/RG8), 10 = P010 (R16/RG16).
+ * Both destinations must use distinct images and timeline semaphores, with
+ * exact full/half extent. Caller guarantees enabled extended storage-image
+ * formats and retains both views until job retirement. Chroma siting: 0 left,
+ * 1 center, 2 top-left, must match native sampler. No RGB conversion. */
+int ambient_svp_ahb_submit_planes(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **frame,
+    uint32_t mode,uint32_t chroma_siting,const AmbientSvpAhbDestination *y,const AmbientSvpAhbDestination *uv,AmbientSvpAhbJob **job);
 /* Borrow a GENERAL-layout GPU image/view. Use ONLY on the same queue
  * after the conversion submission (ordered GPU barrier); no ownership
  * transfer to a different queue is implied. Preserve the job until all

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Stage HDR10+ spatial mapping after the private MPV FEL patch.
-Only SVP-generated, measured intermediate frames opt into this path.
+Measured intermediate frames and original native Vulkan P010 frames use this path.
 """
 import pathlib
 import shutil
@@ -8,6 +8,7 @@ import sys
 source = pathlib.Path(sys.argv[1])
 adapter = pathlib.Path(__file__).resolve().parents[1] / "native/ambientsvp/adapters"
 shutil.copyfile(adapter / "svp_mpv_hdr_spatial.h", source / "video/out/svp_mpv_hdr_spatial.h")
+shutil.copyfile(adapter / "svp_mpv_hdr_metadata.h", source / "video/out/svp_mpv_hdr_metadata.h")
 out = source / "video/out/hdr10plus"
 out.mkdir(exist_ok=True)
 shared = adapter.parents[1] / "vlc-aar/experimental"
@@ -39,6 +40,8 @@ patch("video/mp_image.c", [
 patch("video/out/vo_gpu_next.c", [
     ("    struct svp_fel_vo_cache *svp_fel; // SVP FEL renderer cache",
      "    struct svp_fel_vo_cache *svp_fel; // SVP FEL renderer cache\n    uint64_t svp_hdr_serial; // SVP HDR spatial cache revision"),
+    ("    uint64_t svp_hdr_serial; // SVP HDR spatial cache revision",
+     "    uint64_t svp_hdr_serial; // SVP HDR spatial cache revision\n    const char *ambient_hdr_route;"),
     ("    pl_tex svp_fel_output;",
      "    pl_tex svp_fel_output;\n    struct svp_hdr_spatial_frame *svp_hdr;"),
     ('#include "svp_mpv_fel_vo.h"',
