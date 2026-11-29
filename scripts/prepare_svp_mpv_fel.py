@@ -34,8 +34,9 @@ def patch(path, edits, marker):
 # non-finite times. A malformed BL is emitted unpaired, a malformed EL
 # is discarded, and the next valid timestamps are matched normally.
 patch("filters/f_enhancement_pair.c", [
+    ("    bool el_seen;", "    bool el_seen;\n    bool ambient_split_reported;"),
     ('#include "video/mp_image.h"',
-     '#include "video/mp_image.h"\n#include <math.h> // Ambient exact FEL timestamps'),
+     '#include "video/mp_image.h"\n#include <math.h> // Ambient exact FEL timestamps\n#include <libavutil/frame.h>'),
     ("        struct mp_image *bl = p->bl_pending[0];\n        int cmp",
      """        struct mp_image *bl = p->bl_pending[0];
         if (!isfinite(bl->pts) || bl->pts == MP_NOPTS_VALUE) {
@@ -85,11 +86,34 @@ patch("filters/f_enhancement_pair.c", [
                 // The RPU now belongs to the BL. EL is an original residual
                 // codeword image, not a second Dolby Vision display image.
                 if(el->dovi) {
+                    int rpu=-1;
+                    for(int i=0;i<bl->num_ff_side_data;i++){
+                        if(bl->ff_side_data[i].type==AV_FRAME_DATA_DOVI_METADATA){
+                            talloc_free(bl); talloc_free(el); mp_filter_internal_mark_failed(f); return;
+                        }
+                    }
+                    for(int i=0;i<el->num_ff_side_data;i++){
+                        if(el->ff_side_data[i].type!=AV_FRAME_DATA_DOVI_METADATA)continue;
+                        if(rpu>=0){
+                            talloc_free(bl); talloc_free(el); mp_filter_internal_mark_failed(f); return;
+                        }
+                        rpu=i;
+                    }
+                    if(rpu<0){
+                        talloc_free(bl); talloc_free(el); mp_filter_internal_mark_failed(f); return;
+                    }
+                    MP_TARRAY_APPEND(NULL, bl->ff_side_data, bl->num_ff_side_data,
+                        el->ff_side_data[rpu]);
+                    memmove(el->ff_side_data+rpu,el->ff_side_data+rpu+1,
+                        (el->num_ff_side_data-rpu-1)*sizeof(*el->ff_side_data));
+                    el->num_ff_side_data--;
+                    mp_image_params_restore_dovi_mapping(&el->params);
                     el->params.repr.dovi=NULL;
-                    el->params.repr.sys=el->params.sys_orig;
-                    el->params.color.primaries=el->params.primaries_orig;
-                    el->params.color.transfer=el->params.transfer_orig;
                     av_buffer_unref(&el->dovi);
+                    if(!p->ambient_split_reported){
+                        MP_INFO(f,"Ambient FEL separate-track RPU transferred\\n");
+                        p->ambient_split_reported=true;
+                    }
                 }
             }"""),
     ("        if (!give_up)\n            return;",
