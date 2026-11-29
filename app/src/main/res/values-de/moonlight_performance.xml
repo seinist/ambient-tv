@@ -18,4 +18,6 @@
     <string name="moonlight_perf_video_queue">Video-Warteschlange (Bilder)</string>
     <string name="moonlight_perf_input_queue">Eingabe-Warteschlange</string>
     <string name="moonlight_perf_audio_queue">Geschätzter Audio-Puffer</string>
+    <string name="moonlight_perf_output_discard_share">Verworfene Decoder-Ausgaben</string>
+    <string name="moonlight_perf_callback_deficit">Render-Rückmeldungen unter Soll</string>
 </resources>

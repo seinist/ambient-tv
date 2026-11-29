@@ -93,6 +93,25 @@ def compare(before, after, expected_hdr=None, minimum_seconds=60, expected_input
         deltas[field] = delta
     if not deltas["received"]:
         raise ValueError("No received video frames during measurement")
+    split_fields = ("input_rejected", "output_discarded", "decoder_render_callbacks")
+    split_deltas = None
+    if any(field in snapshot for snapshot in (before, after) for field in split_fields):
+        if not all(field in snapshot for snapshot in (before, after) for field in split_fields):
+            raise ValueError("Incomplete decoder-specific counters")
+        split_deltas = {field: integer(after, field) - integer(before, field) for field in split_fields}
+        if any(value < 0 for value in split_deltas.values()):
+            raise ValueError("Decoder-specific counter reset")
+    discard_fraction = None
+    callback_fps = None
+    if split_deltas is not None:
+        discarded = split_deltas["output_discarded"]
+        denominator = discarded + deltas["released"]
+        discard_fraction = discarded / denominator if denominator else None
+        if integer(before, "decoder_render_callbacks") > 0:
+            callback_fps = split_deltas["decoder_render_callbacks"] / elapsed
+    elif integer(before, "presented") > 0:
+        # Legacy reports have session-wide callbacks only; no generation-scoped proof.
+        callback_fps = deltas["presented"] / elapsed
     # Optional fields preserve compatibility with older v2 diagnostic snapshots.
     copy_fields = ("native_direct_pictures", "native_array_fallback_pictures", "legacy_array_pictures")
     input_path = before.get("compressed_input_path")
@@ -140,8 +159,15 @@ def compare(before, after, expected_hdr=None, minimum_seconds=60, expected_input
             "end_to_end_zero_copy": "not established",
         },
         "released_fps": deltas["released"] / elapsed,
-        # No callbacks means no verified presentation measurement, not zero FPS.
-        "presented_fps": deltas["presented"] / elapsed if integer(after, "presented") else None,
+        # Backwards-compatible key: this is a codec callback, not a physical present.
+        "presented_fps": callback_fps,
+        "decoder_observations": {
+            "counter_deltas": split_deltas,
+            "output_discard_fraction": discard_fraction,
+            "render_callback_fps": callback_fps,
+            "callback_scope": "decoder_generation" if split_deltas is not None else "legacy_session",
+            "physical_display_drops": None,
+        },
         "missing_frame_fraction": deltas["missing"] / (deltas["received"] + deltas["missing"]),
         "interval_latency": {field: interval_histogram(before, after, field) for field in HISTOGRAMS},
         "latest_decoder_telemetry": {

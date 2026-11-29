@@ -376,3 +376,16 @@ operation discards data if the permit changes while it runs, and the panel
 rejects a late result even if the window has regained focus. Already submitted
 network sends cannot be recalled. Render-callback evidence is now scoped to the
 current decoder generation rather than cumulative session history.
+
+The redacted diagnostics export now includes local decoder input rejection,
+output discard and generation-specific render-callback counters. The device
+comparison script treats older snapshots as legacy and never derives physical
+display losses from them. For the shared graph, Moonlight supplies six metric IDs
+(network frame gaps, output discard share, estimated callback cadence deficit,
+RTT, decoder release p95 and input-dispatch p95), using an elapsedRealtime
+history bounded to 120 seconds and 241 observations. Invalid samples are gaps;
+new owner/session/measurement and lifecycle exit clear old histories. After #565
+lands, bind the shared overlay's externalContent and externalGraphContent to one
+MoonlightPerformanceReading. Map observations to FrameDropHistoryPoint using
+MoonlightGraphMetric.milliseconds and estimated; reuse PlaybackFrameDropHistory
+and the shared graph selection/preferences. No physical display drop claim.

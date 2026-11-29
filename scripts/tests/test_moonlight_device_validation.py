@@ -29,6 +29,21 @@ class DeviceValidationTest(unittest.TestCase):
         self.assertTrue(report["decoder_and_display_capability_evidence"])
         self.assertEqual(report["profile"]["display_mode"], "1920x1080 60 Hz")
 
+    def test_decoder_specific_counters_and_missing_callback_evidence(self):
+        before, after = sample(10**9, 60, 50), sample(61 * 10**9, 3660, 3600)
+        before.update(input_rejected="2", output_discarded="3", decoder_render_callbacks="0")
+        after.update(input_rejected="5", output_discarded="9", decoder_render_callbacks="3550")
+        result = validation.compare(before, after)["decoder_observations"]
+        self.assertIsNone(result["render_callback_fps"])
+        self.assertEqual(result["counter_deltas"]["input_rejected"], 3)
+        self.assertAlmostEqual(result["output_discard_fraction"], 6 / 3606)
+        self.assertIsNone(result["physical_display_drops"])
+        before["decoder_render_callbacks"] = "10"
+        self.assertEqual(validation.compare(before, after)["presented_fps"], 3540 / 60)
+        del after["output_discarded"]
+        with self.assertRaisesRegex(ValueError, "Incomplete decoder-specific counters"):
+            validation.compare(before, after)
+
     def test_compressed_input_observations_do_not_claim_zero_copy(self):
         before, after = sample(10**9, 60), sample(61 * 10**9, 3660)
         self.assertIsNone(validation.compare(before, after)["compressed_input"]["picture_copy_counts"])

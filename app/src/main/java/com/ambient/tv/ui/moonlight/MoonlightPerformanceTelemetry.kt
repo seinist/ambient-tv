@@ -1,11 +1,16 @@
 package com.ambient.tv.ui.moonlight
 
+import android.os.SystemClock
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ambient.tv.R
 import com.ambient.tv.moonlight.MoonlightPerformanceSample
+import com.ambient.tv.moonlight.MoonlightPerformanceHistory
+import com.ambient.tv.moonlight.MoonlightGraphObservation
+import com.ambient.tv.moonlight.MoonlightGraphMetric
+import com.ambient.tv.moonlight.MoonlightStreamPhase
 import com.ambient.tv.moonlight.MoonlightStreamStatus
 import com.ambient.tv.moonlight.moonlightPerformanceSample
 import kotlinx.coroutines.delay
@@ -13,36 +18,64 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collect
 import java.util.Locale
 
-/** Shares the stream engine's sampled StateFlow; only composed by the enabled shared OSD. */
+internal data class MoonlightPerformanceReading(
+    val sample: MoonlightPerformanceSample? = null,
+    val history: List<MoonlightGraphObservation> = emptyList(),
+)
+
+/** One engine subscription supplies both graph and text; no per-frame callbacks or extra JNI. */
 @Composable
 internal fun rememberMoonlightPerformance(
     source: StateFlow<MoonlightStreamStatus>,
     owner: Any,
-): MoonlightPerformanceSample? {
+): MoonlightPerformanceReading {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val state by lifecycle.currentStateFlow.collectAsState()
-    if (!state.isAtLeast(Lifecycle.State.RESUMED)) return null
-    var sample by remember(source, owner) { mutableStateOf<MoonlightPerformanceSample?>(null) }
+    if (!state.isAtLeast(Lifecycle.State.RESUMED)) return MoonlightPerformanceReading()
+    val history = remember(source, owner) { MoonlightPerformanceHistory() }
+    var reading by remember(source, owner) { mutableStateOf(MoonlightPerformanceReading()) }
     LaunchedEffect(source, owner) {
         var previous: MoonlightStreamStatus? = null
         source.collect { current ->
             if (current.metrics.sampledAtNanos == previous?.metrics?.sampledAtNanos &&
                 current.owner === owner && current.phase == previous?.phase &&
                 current.generation == previous?.generation) return@collect
-            sample = moonlightPerformanceSample(previous, current, owner)
-            previous = current.takeIf { it.owner === owner }
+            if (current.owner !== owner || current.phase != MoonlightStreamPhase.STREAMING) {
+                history.clear()
+                reading = MoonlightPerformanceReading()
+                previous = null
+                return@collect
+            }
+            val sample = moonlightPerformanceSample(previous, current, owner)
+            val points = history.record(current.generation, current.metrics.measurementId,
+                SystemClock.elapsedRealtime(), sample)
+            reading = MoonlightPerformanceReading(sample, points)
+            previous = current
         }
     }
-    // A frozen metrics source must not leave the last healthy numbers on screen.
-    val stamp = sample?.sampledAtNanos
+    // A frozen source creates a gap rather than a stale green/healthy chart.
+    val stamp = reading.sample?.sampledAtNanos
     LaunchedEffect(stamp) {
         if (stamp != null) {
             delay(3000)
-            sample = null
+            reading = MoonlightPerformanceReading(null, history.gap(SystemClock.elapsedRealtime()))
         }
     }
-    return sample
+    return reading
 }
+
+@Composable
+internal fun moonlightPerformanceGraphOptions(): List<Pair<String, String>> =
+    MoonlightGraphMetric.entries.map { metric ->
+        metric.key to stringResource(when (metric) {
+            MoonlightGraphMetric.NETWORK_GAP -> R.string.moonlight_perf_network_gap
+            MoonlightGraphMetric.OUTPUT_DISCARD -> R.string.moonlight_perf_output_discard_share
+            MoonlightGraphMetric.CALLBACK_DEFICIT -> R.string.moonlight_perf_callback_deficit
+            MoonlightGraphMetric.RTT -> R.string.moonlight_perf_rtt
+            MoonlightGraphMetric.RELEASE_LATENCY -> R.string.moonlight_perf_release
+            MoonlightGraphMetric.INPUT_DISPATCH -> R.string.moonlight_perf_dispatch
+        })
+    }
 
 /** The shared overlay supplies its own PerformanceLine renderer and layout. */
 @Composable
@@ -66,6 +99,7 @@ internal fun MoonlightPerformanceLines(
     sample.networkFrameGapPercent?.let { line(stringResource(R.string.moonlight_perf_network_gap), number(it) + " %") }
     line(stringResource(R.string.moonlight_perf_input_rejected), sample.rejectedInput.toString())
     line(stringResource(R.string.moonlight_perf_output_discarded), sample.discardedOutput.toString())
+    sample.outputDiscardPercent?.let { line(stringResource(R.string.moonlight_perf_output_discard_share), number(it) + " %") }
     sample.rttVarianceMs?.let { line(stringResource(R.string.moonlight_perf_rtt_variance), "$it ms") }
     sample.audioUnderruns?.let { line(stringResource(R.string.moonlight_perf_underruns), it.toString()) }
     if (level < 2) return

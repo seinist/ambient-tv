@@ -18,4 +18,6 @@
     <string name="moonlight_perf_video_queue">Video queue (frames)</string>
     <string name="moonlight_perf_input_queue">Input queue</string>
     <string name="moonlight_perf_audio_queue">Estimated audio queue</string>
+    <string name="moonlight_perf_output_discard_share">Decoder output discard share</string>
+    <string name="moonlight_perf_callback_deficit">Render callback cadence deficit</string>
 </resources>
