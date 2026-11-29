@@ -240,6 +240,20 @@ jobs:
           done
           grep -q 'ambient_raw_dovi' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
           grep -q 'ambient_raw_hdrplus' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
+      - name: Inventory pinned original Dolby reference samples
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          pin=ccdefdd2081e825ac441e2a802ad24928aa6416e
+          for entry in "5 70e53b60d17e74ae68d18819d15dfeaaacc93ad5" "8-1 129881c2d1b599c03b759ac47a0320919adca8f1"; do
+            read -r profile blob <<< "$entry"
+            name="glass-blowing2-dolby-vision-profile-$profile-frag.mp4"
+            curl --proto '=https' --proto-redir '=https' -fSL --retry 3 --connect-timeout 15 --max-time 90 --max-filesize 10000000 \
+              "https://raw.githubusercontent.com/chromium/chromium/$pin/media/test/data/$name" -o "$tmp/$name"
+            [[ "$(git hash-object "$tmp/$name")" == "$blob" ]]
+            python3 scripts/audit_dovi_reference.py "$tmp/$name" --report "$tmp/$profile.json"
+          done
       - name: Link and execute pinned FFmpeg Dolby RPU and HDR10+ regressions
         if: ${{ !cancelled() }}
         run: |
