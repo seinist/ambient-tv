@@ -195,7 +195,7 @@ class CompanionSettingsCompletenessTest {
             settingsLevelKey = "simple", autoPictureInPicture = false, projectmShowPresetName = true,
             projectmPresetShuffle = false, gaplessMusicEnabled = false, teletextSubtitleChoice = "150",
             lyricsVisible = false, lyricsOnlineEnabled = false, frameDropOverlayHistory = true,
-            performanceOsdEnabled = true, performanceOsdLevel = 2, gameFrameDiagnosticsMode = 3,
+            performanceOsdEnabled = true, performanceOsdMode = 2, performanceOsdLevel = 2, gameFrameDiagnosticsMode = 3,
             performanceOsdPosition = 2, performanceOsdOpacity = 40, performanceGraphWindowSeconds = 120,
             performanceGraphSmooth = false, performanceGraphAutoScale = true, performanceGraphCpu = true,
             performanceGraphMetric = "gpu", performanceOsdInterval = 2000L,
