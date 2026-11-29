@@ -46,7 +46,7 @@ GPU load, CPU load, dropped frames, and power on representative devices.
   expose a switch between decoder CPU copy-back and hardware-buffer transport.
   No unsupported option is presented as operational.
 - Native Vulkan Video already supplies actual YUV planes and preserves supported
-  dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ and Dolby Vision profile variants use exact-PTS metadata extracted before MediaCodec submission. Native Vulkan BWDIF supports compatible resident decoding; interlaced MediaCodec surfaces retain the established route.
+  dynamic HDR metadata. The separate raw MediaCodec interop supplies eligible NV12/P010 planes. Its HDR10+ and Dolby Vision profile variants use exact-PTS metadata extracted before MediaCodec submission. Native Vulkan BWDIF supports compatible resident decoding, including imported woven MediaCodec surfaces.
 
 ## Physical test runner
 
@@ -91,7 +91,7 @@ the submitted bitstream, and associates parsed FFmpeg side data with the
 exact output PTS. Dolby uses ordinary HEVC decoding rather than vendor
 Dolby decoding. Duplicate, missing, ambiguous or stale metadata fails
 closed. Seek/flush clears the bounded pending queue. Unrelated SEI messages
-are retained. The raw MediaCodec route accepts validated P5, P8.1, P8.2, P8.4 and residual-free P7 MEL. Residual-bearing P7 FEL and other profiles use the native FFmpeg decoder route instead of ordinary MediaCodec copy-back.
+are retained. The raw MediaCodec route accepts validated P5, P8.1, P8.2, P8.4 and residual-free P7 MEL. Validated residual-bearing P7 FEL may use the independent AHB BL/EL import described below. Unsupported sources use native FFmpeg decoding rather than ordinary MediaCodec copy-back.
 
 The shared HDR10+ spatial renderer accepts eligible P010 Y/UV textures and
 validated one-to-three-window metadata, including supported ellipse masks,
@@ -123,7 +123,7 @@ AHB sampling, or reference-color result is claimed by this commit.
 ## Extended profile and field support
 
 - The raw HEVC RPU contract now accepts P5 full-range codewords, compatible P8.1/P8.2/P8.4 base signals, and P7 MEL only after the actual RPU proves residual reconstruction is unnecessary. The decoder sees ordinary HEVC without RPU or wrapped MEL NALs. Exact PTS matching, format/range checks and fallback remain mandatory. P5/P8.2/P8.4 and MEL are experimental pending device comparison against the native FFmpeg/libplacebo reference.
-- When the raw dynamic HDR import fails, the MPV plan reopens on native Vulkan Video (or FFmpeg software if unavailable). It excludes ordinary MediaCodec-copy from that fallback list so RPU and enhancement-layer information are not silently discarded. P7 FEL uses the pinned MPV demux/EL decoder and libplacebo enhancement-layer path; separate MediaCodec AHB surfaces for simultaneous BL/EL decoding and AV1 P10 raw MediaCodec RPU extraction are not implemented. Missing or invalid BL/EL timestamps cannot form a pair. This is not a guarantee of FEL reconstruction on every device or source.
+- When the raw dynamic HDR import fails, the MPV plan reopens on native Vulkan Video (or FFmpeg software if unavailable). It excludes ordinary MediaCodec-copy from that fallback list so RPU and enhancement-layer information are not silently discarded. P7 FEL uses the pinned MPV demux/EL decoder and libplacebo enhancement-layer path; separate MediaCodec AHB surfaces and raw AV1 P10 RPU extraction are implemented experimentally as described below. Missing or invalid BL/EL timestamps cannot form a pair. This is not a guarantee of FEL reconstruction on every device or source.
 - Native AHB deinterlacing accepts woven interlaced 4:2:0 frames, preserves frame flags and feeds bwdif_vulkan using the shared Vulkan frames context. Broadcast startup prefers the raw route when available. Explicit BWDIF selection can reopen the RGB route once to request raw planes, preserving playback position and track selection. Repeated fields, uncertain source layout, dynamic HDR and unsupported decoder/filters fall back. TEST_MEDIACODEC_DEINTERLACE=1 requires an interlaced1080i50.mp4 fixture (1920x1080, 25 pictures/s, 50 fields/s), checks the actual decoder and NV12 format, the native BWDIF filter and measured 25/50 fps cadence. No physical test results are recorded yet.
 - The spatial HDR10+ renderer now accepts three independent 10-bit Y/U/V 4:2:0 textures in addition to two-plane P010 and packed inputs. CPU-reference GPU tests compare split planes, limited/full range, shifts and flipping. Equal inner/outer ellipse radii are treated as hard selectors. The normative ST 2094-40:2020 section 6.7.1 requires the same overlap option for overlapping elliptical selectors; mixed modes on disjoint selected pixels remain supported, and conflicting overlapping modes remain rejected. See https://pub.smpte.org/pub/st2094-40/st2094-40-2020.pdf (p. 8). Do not invent a standards-defined transform for malformed inputs.
 
@@ -135,4 +135,16 @@ P10 (AV1) accepts supported single-layer Dolby configuration records with compat
 
 ### Native build and physical validation
 
-The PR-linked ARM64 workflow builds the real Android FFmpeg, MPV Vulkan runtime and JNI shared object, checks ELF ABI/symbols and publishes the libraries as a CI artifact. Other architectures retain the normal default distribution build. Run `TEST_MEDIACODEC_DOVI=1 bash scripts/test_frame_transport_device.sh SERIAL FIXTURE_DIRECTORY RESULTS_DIRECTORY` on an isolated renderaudit installation with independently verified 4K `dovi-p7-fel.mp4` and `dovi-p10-av1.mp4` fixtures, plus the base SDR/HDR fixture set. It verifies active decoder/format, frame progression, dropped-frame delta, memory evidence and the native EL-acquisition/P10-RPU markers. It restores the prior MPV log level. Physical color validation additionally needs independently captured calibrated display output or raw pre-render GPU reference samples; ordinary Android screenshots are not sufficient to certify Dolby Vision color or HDR output. No physical device results or successful linked build are claimed here.
+The PR-linked distribution workflow builds Android FFmpeg, MPV Vulkan, JNI and the matching AHB/SVP engine for ARM64, ARMv7, x86 and x86_64. It checks ELF ABI and required exported symbols and publishes the matching libraries with SHA-256 manifests. Successful workflow results are required before treating those distributions as verified. Run `TEST_MEDIACODEC_DOVI=1 bash scripts/test_frame_transport_device.sh SERIAL FIXTURE_DIRECTORY RESULTS_DIRECTORY` on an isolated renderaudit installation with independently verified 4K `dovi-p7-fel.mp4` and `dovi-p10-av1.mp4` fixtures, plus the base SDR/HDR fixture set. It verifies active decoder/format, frame progression, dropped-frame delta, memory evidence and the native EL-acquisition/P10-RPU markers. It restores the prior MPV log level. Physical color validation additionally needs independently captured calibrated display output or raw pre-render GPU reference samples; ordinary Android screenshots are not sufficient to certify Dolby Vision color or HDR output. No physical device results or successful linked build are claimed here.
+
+### Final integration audit follow-up
+
+Secondary renderer fallback preserves the native FFmpeg metadata path after a
+raw Dolby/HDR10+ import fails. Native HDR presentation does not silently
+fall back to an SDR OpenGL surface under the metadata-preservation contract.
+Mid-stream codec configuration side data and partial input submission are
+rejected for the strict raw decoder paths. The original source is reopened
+through the compatible decoder rather than reusing an incomplete picture.
+A static check of all 53 literal MPV staging edits against the pinned source
+found unique anchors. This does not substitute for the native linker,
+physical device or standards-reference color tests.
