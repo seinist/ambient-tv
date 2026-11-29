@@ -36,6 +36,17 @@ class MoonlightVideoHealthTest {
         }
     }
 
+    @Test fun replacementDecoderMustProduceFirstOutputEvenWithoutMoreInput() {
+        val health = MoonlightVideoHealth()
+        health.sample(1_000_000_000L, 0, v(rendered = 60), 0, 5)
+        health.sample(2_000_000_000L, 0, v(2, 60), 0, 5)
+        for (s in 3L..9L) {
+            val result = health.sample(s * 1_000_000_000L, 0, v(2, 60), 0, 5)
+            assertEquals(s == 5L, result.recover)
+            assertEquals(s == 9L, result.stalled)
+        }
+    }
+
     @Test fun establishedCallbackStallTriggersRecovery() {
         val health = MoonlightVideoHealth()
         health.sample(1_000_000_000L, 0, v(rendered = 60, callbacks = 20), 0, 5)

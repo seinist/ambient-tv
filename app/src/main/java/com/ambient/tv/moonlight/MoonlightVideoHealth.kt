@@ -11,6 +11,7 @@ internal class MoonlightVideoHealth {
     private var callbackStallSince: Long? = null
     private var backlogSince: Long? = null
     private var recoveryRequested = false
+    private var waitingForFirstOutput = true
 
     fun sample(now: Long, startedAt: Long, video: MoonlightVideoMetrics,
                pendingFrames: Int, backlogThreshold: Int): Reading {
@@ -24,7 +25,8 @@ internal class MoonlightVideoHealth {
         }
         val generationChanged = old != null && old.decoderGeneration != video.decoderGeneration
         if (generationChanged) {
-            outputStallSince = null; callbackStallSince = null; backlogSince = null
+            outputStallSince = now; callbackStallSince = null; backlogSince = null
+            waitingForFirstOutput = true
         }
         val released = old?.let { video.rendered - it.rendered }
         val received = old?.let { video.received - it.received }
@@ -39,9 +41,12 @@ internal class MoonlightVideoHealth {
 
         // Once an output stall starts, missing IDR/packets must not cancel the deadline.
         // On startup a static/empty stream still needs to produce its first picture.
-        if (released != null && released > 0 || generationChanged) outputStallSince = null
-        else if (video.rendered == 0L || received != null && received > 0 || outputStallSince != null)
+        if (!generationChanged && (released != null && released > 0 || old == null && video.rendered > 0)) {
+            outputStallSince = null
+            waitingForFirstOutput = false
+        } else if (waitingForFirstOutput || received != null && received > 0 || outputStallSince != null) {
             outputStallSince = outputStallSince ?: if (old == null) startedAt else oldTime
+        }
         // Only a decoder with established callbacks can be diagnosed as a callback stall.
         if (valid && old!!.presentationCallbacksInGeneration > 0 && callbacks == 0L && released!! > 0)
             callbackStallSince = callbackStallSince ?: oldTime
