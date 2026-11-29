@@ -295,6 +295,53 @@ static AVPacket *av1_temporal_fixture(int64_t pts, unsigned metadata_id, unsigne
     pkt->data[15]=metadata_id<<5;
     return pkt;
 }
+/* Re-serialize the real 10-bit sequence header with explicit 25 fps
+ * timing. This is a declared interval, not an estimate from pkt duration. */
+static AVPacket *av1_timed_fixture(int64_t pts,unsigned peak)
+{
+    CodedBitstreamContext *cbs=NULL;CodedBitstreamFragment frag={0};
+    AVPacket *seq=av_packet_alloc();assert(seq && av_new_packet(seq,12)==0);
+    memcpy(seq->data,av1_picture+2,12);
+    assert(ff_cbs_init(&cbs,AV_CODEC_ID_AV1,NULL)==0);
+    assert(ff_cbs_read_packet(cbs,&frag,seq)==0 && frag.nb_units==1);
+    AV1RawOBU *obu=frag.units[0].content;assert(obu);
+    AV1RawSequenceHeader *h=&obu->obu.sequence_header;
+    assert(!h->reduced_still_picture_header);
+    h->timing_info_present_flag=1;h->decoder_model_info_present_flag=0;
+    h->timing_info=(AV1RawTimingInfo){.num_units_in_display_tick=1,.time_scale=25,
+        .equal_picture_interval=1,.num_ticks_per_picture_minus_1=0};
+    assert(ff_cbs_write_packet(cbs,seq,&frag)==0);
+    AVPacket *base=av1_fixture(pts,peak,false),*pkt=av_packet_alloc();
+    assert(pkt && av_new_packet(pkt,base->size-12+seq->size)==0);
+    memcpy(pkt->data,base->data,2);
+    memcpy(pkt->data+2,seq->data,seq->size);
+    memcpy(pkt->data+2+seq->size,base->data+14,base->size-14);
+    pkt->pts=pts;pkt->duration=40;
+    av_packet_free(&base);av_packet_free(&seq);
+    ff_cbs_fragment_free(&frag);ff_cbs_close(&cbs);
+    return pkt;
+}
+static void test_av1_batch(struct ambient_mc_dovi *b,AVCodecContext *ctx)
+{
+    AVPacket *a=av1_timed_fixture(200,3000),*second=av1_timed_fixture(240,3500);
+    int first_size=a->size;
+    assert(av_grow_packet(a,second->size)==0);
+    memcpy(a->data+first_size,second->data,second->size);a->duration=80;
+    AVPacket *bad=av_packet_clone(a);assert(bad);bad->duration=82;
+    assert(ambient_mc_dovi_packet(b,ctx,bad)<0);
+    assert(!b->av1_ready_count);
+    av_packet_free(&bad);
+    ambient_mc_dovi_flush(b);
+    assert(ambient_mc_dovi_packet(b,ctx,a)==0);
+    assert(a->pts==200 && a->duration==40);
+    AVPacket *next=av_packet_alloc();assert(next);
+    assert(ambient_mc_dovi_take_av1_batch(b,next));
+    assert(next->pts==240 && next->duration==40);
+    assert(!ambient_mc_dovi_take_av1_batch(b,next));
+    assert(take_peak(b,ctx,240)==3500&&take_peak(b,ctx,200)==3000);
+    av_packet_free(&next);av_packet_free(&a);av_packet_free(&second);
+    ambient_mc_dovi_flush(b);
+}
 static void test_av1(void)
 {
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
@@ -310,6 +357,7 @@ static void test_av1(void)
     struct ambient_mc_dovi b={0};assert(ambient_mc_dovi_init(&b,ctx)==0);
     assert(ctx->sw_pix_fmt==AV_PIX_FMT_YUV420P10);
     assert(ctx->color_range==AVCOL_RANGE_MPEG);
+    test_av1_batch(&b,ctx);
     AVPacket *a=av1_fixture(0,3000,false),*c=av1_fixture(40,3500,false);
     assert(ambient_mc_dovi_packet(&b,ctx,a)==0);
     assert(a->size==sizeof(av1_picture)&&!memcmp(a->data,av1_picture,sizeof(av1_picture)));
