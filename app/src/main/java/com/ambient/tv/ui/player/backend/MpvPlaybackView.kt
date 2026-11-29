@@ -135,7 +135,7 @@ fun rememberMpvPlaybackController(
             .withResolution(resolution).withTitle(title))
     val ready = metadata?.resumeState as? com.ambient.tv.ui.player.PlayerUiState.Ready
     val softwareDvAv1 = ready?.let {
-        !it.hardwareVideoDecoder && com.ambient.tv.ui.player.RendererCapabilityPolicy.nativeDolbyVisionAllowed(
+        (it.forceMpvSoftware || !it.hardwareVideoDecoder) && com.ambient.tv.ui.player.RendererCapabilityPolicy.nativeDolbyVisionAllowed(
             it.videoCodec, it.videoDynamicRange, it.videoProfile,
             it.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
             it.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE)
@@ -176,7 +176,10 @@ fun rememberMpvPlaybackController(
         dolbyVisionRuntime = activeSame?.dolbyVisionDetected == true))
     // A recorded failure plays "Direkt" without a session override, so nothing reaches the title store.
     val outputMode = if (softwareDvAv1) {
-        if (settings.mpvOutput != "gpu" && capabilities.mpvVulkanOutput) "vulkan" else "gpu"
+        // Freeze automatic selection for this acquisition; a late capability probe must not reopen it.
+        remember(url, settings.mpvOutput, softwareDvAv1) {
+            if (settings.mpvOutput != "gpu" && VideoAccelerationRuntime.current(context).mpvVulkanOutput) "vulkan" else "gpu"
+        }
     } else mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
     val hdrGpuPassthrough = !softwareDvAv1 && hdrGpu.gpu
     val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpuPassthrough
