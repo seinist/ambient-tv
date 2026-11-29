@@ -3,8 +3,9 @@
 
 The source is a real x265-coded woven 128x96 image with field_seq_flag=0,
 frame_field_info_present_flag=1 and pic_struct=3 or 4. x265 marks its
-source scan type progressive; change only that explicit SEI bit to interlaced.
-No SPS, VCL, picture payload or production decoder is changed.
+source scan type progressive; change the VPS/SPS PTL source flags and the
+explicit SEI source_scan_type consistently to interlaced. The picture remains
+frame-coded; no VCL, picture payload or production decoder is changed.
 """
 import re
 import sys
@@ -52,9 +53,23 @@ assert want in (3, 4)
 parts = re.split(rb"(\x00\x00(?:\x00)?\x01)", raw)
 assert not parts[0]
 found = 0
+parameter_sets = set()
 for i in range(2, len(parts), 2):
     nal = parts[i]
-    if len(nal) < 3 or (nal[0] >> 1) & 63 != 39:
+    if len(nal) < 3:
+        continue
+    kind = (nal[0] >> 1) & 63
+    if kind in (32, 33):
+        rbsp = unescape(nal[2:])
+        # PTL starts at bit 32 in VPS and bit 8 in SPS; the source
+        # flags follow the first 40 PTL bits (profile + compatibility).
+        at = 9 if kind == 32 else 6
+        assert len(rbsp) > at and rbsp[at] & 0xc0 == 0x80
+        rbsp[at] = (rbsp[at] & 0x3f) | 0x40
+        parts[i] = nal[:2] + escape(rbsp)
+        parameter_sets.add(kind)
+        continue
+    if kind != 39:
         continue
     rbsp = unescape(nal[2:])
     pos = 0
@@ -72,5 +87,5 @@ for i in range(2, len(parts), 2):
         pos += size
     if changed:
         parts[i] = nal[:2] + escape(rbsp)
-assert found == 1
+assert found == 1 and parameter_sets == {32, 33}
 Path(sys.argv[2]).write_bytes(b"".join(parts))

@@ -334,6 +334,11 @@ jobs:
               -c:v libx265 -threads 1 -x265-params "pools=none:frame-threads=1:log-level=error:pic-struct=$pic:hrd=1:vbv-maxrate=1000:vbv-bufsize=1000" -f hevc "$tmp/$parity-progressive.hevc"
             "$tmp/test_woven_avc_hevc" hevc "$tmp/$parity-progressive.hevc" N
             python3 scripts/tests/stage_woven_hevc_fixture.py "$tmp/$parity-progressive.hevc" "$tmp/$parity.hevc" "$pic"
+            # Metadata-only fixture edits must preserve decoded pixels.
+            for sample in "$tmp/$parity-progressive.hevc" "$tmp/$parity.hevc"; do
+              ffmpeg -v error -i "$sample" -pix_fmt yuv420p -f rawvideo - | sha256sum > "$sample.sha256"
+            done
+            cmp "$tmp/$parity-progressive.hevc.sha256" "$tmp/$parity.hevc.sha256"
             "$tmp/test_woven_avc_hevc" hevc "$tmp/$parity.hevc" "$parity"
           done
       - name: Cross-check shared libplacebo quality bridge against pinned headers
