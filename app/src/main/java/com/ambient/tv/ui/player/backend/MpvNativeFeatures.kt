@@ -19,6 +19,8 @@ internal object MpvNativeFeatures {
     const val SVP_RESIDENT = "mpv-svp-resident"
     const val PLANES_RESIDENT = "mpv-planes-resident"
     const val DOVI_RESIDENT = "mpv-dovi-resident"
+    const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
+    const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"
     const val HDRPLUS_RESIDENT = "mpv-hdrplus-resident"
     const val BWDIF_VULKAN = "bwdif-vulkan"
 

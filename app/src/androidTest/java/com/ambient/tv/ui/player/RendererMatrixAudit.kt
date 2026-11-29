@@ -50,7 +50,7 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             val c = h.player.videoDecoderCounters?.also { it.ensureUpdated() }
             "media3 format=${h.player.videoFormat} rendered=${c?.renderedOutputBufferCount} dropped=${c?.droppedBufferCount} audio=${h.player.audioFormat}"
         }
-        is MpvPlaybackController -> "mpv output=${h.configuredVideoOutput()} decoder=${h.decoder()} hwPixelFormat=${h.hardwarePixelFormat()} drops=${h.frameDropCount()} decodeDrops=${h.decoderFrameDropCount()} hdr=${h.sourceHdrStandard} audio=${h.audioOutputDriver()}/${h.audioOutputFormat()} fallback=${h.accelerationFallback}"
+        is MpvPlaybackController -> "mpv output=${h.configuredVideoOutput()} decoder=${h.decoder()} hwPixelFormat=${h.hardwarePixelFormat()} transport=${h.frameTransportEvidence()} drops=${h.frameDropCount()} decodeDrops=${h.decoderFrameDropCount()} hdr=${h.sourceHdrStandard} audio=${h.audioOutputDriver()}/${h.audioOutputFormat()} fallback=${h.accelerationFallback}"
         is VlcPlaybackController -> "vlc output=${h.videoOutputDescription} stats=${h.runtimeStats()} fallback=${h.accelerationFallback} pendingSeek=${h.hasPendingSeek()} nativeTime=${h.player.time}"
         else -> "no active engine"
     }
@@ -148,6 +148,15 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
             }
             log("START_MS=${SystemClock.elapsedRealtime() - start} ${main { evidence() }}")
             val requiredDecoder = args.getString("requiredDecoder")
+            val requiredTransport = args.getString("requiredTransport")
+            val requiredPass = args.getString("requiredRenderPass")
+            if (requiredTransport != null || requiredPass != null) {
+                await("observed decoder transport and render pass") {
+                    val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                    h != null && (requiredTransport == null || h.frameTransportEvidence() == requiredTransport) &&
+                        (requiredPass == null || h.renderingPasses()?.contains(requiredPass, ignoreCase = true) == true)
+                }
+            }
             val requiredHwPixelFormat = args.getString("requiredHwPixelFormat")
             val requiredWidth = args.getString("requiredWidth")?.toInt()
             val requiredHeight = args.getString("requiredHeight")?.toInt()
@@ -258,6 +267,15 @@ internal class RendererMatrixAudit(private val instrumentation: Instrumentation,
                 Thread.sleep(250)
                 main {
                     droppedFrames(); evidence()
+                    if (requiredTransport != null || requiredPass != null) {
+                        val h = BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController
+                        check(h != null && (requiredTransport == null || h.frameTransportEvidence() == requiredTransport)) {
+                            "Transport changed during sustained sample: ${h?.frameTransportEvidence()}"
+                        }
+                        check(requiredPass == null || h.renderingPasses()?.contains(requiredPass, ignoreCase = true) == true) {
+                            "Required GPU render pass missing: $requiredPass"
+                        }
+                    }
                     if (args.getString("convertHdr") == "true") {
                         val request = com.ambient.tv.ui.display.SdrToHdrRequest(300, activity.display!!.displayId, activity.display!!.mode.modeId)
                         val status = BackgroundPlaybackSession.activeHandle()?.updateSdrToHdr(request)

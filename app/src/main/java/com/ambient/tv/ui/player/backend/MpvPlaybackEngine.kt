@@ -121,7 +121,7 @@ internal fun initialMpvAccelerationPlan(
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
-                    preferDeinterlacePlanes = preferDeinterlacePlanes && MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current)
+                    preferDeinterlacePlanes = false)
         }
 }
 
@@ -340,8 +340,7 @@ internal class MpvPlaybackEngine(
     private var deinterlaceGpu = false
     private var deinterlaceGpuRejected = false
     private var pendingCpuDeinterlaceRestore = false
-    private var pendingRawDeinterlaceRestore = false
-    private var residentVideoMissingSinceNs = 0L
+     private var residentVideoMissingSinceNs = 0L
     private var residentVideoClock = Double.NaN
     private var residentAudioClock = Double.NaN
     private var residentClockStalledSinceNs = 0L
@@ -2635,6 +2634,12 @@ internal class MpvPlaybackEngine(
     fun displayFps(): Double? = getPropertyDouble("display-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
     fun pixelFormat(): String? = getPropertyString("video-params/pixelformat")?.takeIf { it.isNotBlank() }
     fun hardwarePixelFormat(): String? = getPropertyString("video-params/hw-pixelformat")?.takeIf { it.isNotBlank() }
+    // Report observed frame formats, not merely the requested decoder mode.
+    fun frameTransportEvidence(): String? = mpvObservedFrameTransport(
+        decoder(), pixelFormat(), hardwarePixelFormat(), outputPixelFormat(),
+        getPropertyString("hwdec-interop"), activeCpuImageFilters.values.any { !it.endsWith(":hwresident=1") } ||
+            (deinterlaceRequested && !deinterlaceGpu))
+    fun renderingPasses(): String? = getPropertyString("vo-passes")
     fun outputPixelFormat(): String? = getPropertyString("video-out-params/pixelformat")?.takeIf { it.isNotBlank() }
     fun activeVideoFilters(): String? = getPropertyString("vf")?.takeIf { it.isNotBlank() && it != "[]" }
     /** Raw mpv `deinterlace` property (yes/no/auto). Explicit vf deinterlacers leave this at "no". */
@@ -2972,9 +2977,8 @@ internal class MpvPlaybackEngine(
                     }
                     fileReady = true
                     deferredSeek.takePendingPosition()?.let(::seekTo)
-                    if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore || pendingRawDeinterlaceRestore) {
+                    if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore) {
                         pendingCpuDeinterlaceRestore = false
-                        pendingRawDeinterlaceRestore = false
                         setDeinterlace(deinterlaceModeKey != "off", deinterlaceFilterKey, deinterlaceModeKey == "auto")
                         if (!fileReady) return@repeat
                     }
@@ -3154,7 +3158,7 @@ internal class MpvPlaybackEngine(
         // Continue checking after startup: video can disappear during a later scene.
         val nowWatch = System.nanoTime()
         val expectVideo = attached && desiredPlayWhenReady && !audioOnly &&
-            getPropertyString("vid") != "no" && videoTracks().isNotEmpty()
+            dvPrimeTarget == null && videoTracks().isNotEmpty()
         val watchActive = expectVideo && getPropertyString("paused-for-cache") != "yes" &&
             getPropertyString("seeking") != "yes" && getPropertyString("pause") != "yes"
         if (!watchActive) resetResidentVideoWatch()
@@ -3189,8 +3193,6 @@ internal class MpvPlaybackEngine(
         }
         if (mpvZeroCopyInteropFailed(acceleration, current)) {
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
-            rememberZeroCopyFailure()
-            accelerationFallback = "MediaCodec zero-copy → copy-back: decoder negotiation"
             failZeroCopy("decoder_negotiation", remember = true)
             return true
         }
@@ -3247,7 +3249,6 @@ internal class MpvPlaybackEngine(
         zeroCopyFrameWatch.reset()
         resetResidentVideoWatch()
         val restoreDeinterlace = deinterlaceRequested || deinterlaceModeKey != "off"
-        pendingRawDeinterlaceRestore = false
         val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
         fallbackTrackSelection = captureOutputRestartState()
         onOutputTransition()

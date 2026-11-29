@@ -41,6 +41,7 @@ struct svp_mc_state {
     uint32_t family;
     unsigned width,height;
     bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement;
+    bool transport_reported;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -326,7 +327,7 @@ static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
         av_buffer_unref(&ref);return false;
     }
     av_buffer_unref(&s->frames);
-    s->frames=ref;s->width=w;s->height=h;s->high_depth=high;
+    s->frames=ref;s->width=w;s->height=h;s->high_depth=high;s->transport_reported=false;
     return true;
 }
 
@@ -526,6 +527,11 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     int role=s->enhancement?2:1;
     if(s->require_dovi && dovi &&
         !av_dovi_get_header((const AVDOVIMetadata *)dovi->data)->disable_residual_flag)role=3;
+    if (!s->transport_reported) {
+        av_log(avctx, AV_LOG_INFO, "Ambient AHB GPU import submitted: %s %ux%u (no CPU pixel copy)\n",
+            s->raw_planes ? (high ? "p010" : "nv12") : (high ? "rgba16f" : "rgba8"), s->width, s->height);
+        s->transport_reported=true;
+    }
     av_frame_unref(src);
     av_frame_move_ref(src,out);
     av_frame_free(&out);

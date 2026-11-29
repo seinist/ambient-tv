@@ -983,6 +983,7 @@ build_debug() {
     label="$(apk_version_label "$name" "$code")"
     dest="$DIST_DIR/ambient-tv-debug-${label}.apk"
     [[ -n "$src" && -f "$src" ]] || fail "Debug APK was not created under $debug_dir"
+    python3 "$ROOT_DIR/scripts/verify_frame_transport_apk.py" "$src" "$ROOT_DIR/app/src/main/jniLibs"
     cp "$src" "$dest"
     log "Debug APK: ${dest#$ROOT_DIR/}"
 }
@@ -1000,6 +1001,7 @@ package_release_variant_output() {
     fi
     [[ -n "$src" && -f "$src" ]] || fail "${variant} release APK was not created under app/build/outputs/apk/release/."
 
+    python3 "$ROOT_DIR/scripts/verify_frame_transport_apk.py" "$src" "$ROOT_DIR/app/src/main/jniLibs"
     local suffix label
     suffix="$(printf '%s' "$variant" | tr '[:upper:]' '[:lower:]')"
     label="$(apk_version_label "$name" "$code")"

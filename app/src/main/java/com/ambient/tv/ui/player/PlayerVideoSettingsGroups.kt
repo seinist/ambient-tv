@@ -425,9 +425,9 @@ private fun MpvVideoGroups(
     if (section == "output" && controller.supportsGpuFilters) {
         SettingsHint(playbackProfileScopeSummary())
         MpvFrameTransportChoice(options.frameTransport) { change(options.copy(frameTransport = it)) }
-        val activeTransport = when (controller.decoder()) {
-            "mediacodec", "vulkan" -> R.string.frame_transport_active_resident
-            "mediacodec-copy", "vulkan-copy" -> R.string.frame_transport_active_copy
+        val activeTransport = when (controller.frameTransportEvidence()) {
+            "vulkan", "ahb-planes", "ahb-rgb" -> R.string.frame_transport_active_resident
+            "copy" -> R.string.frame_transport_active_copy
             else -> null
         }
         activeTransport?.let { ImageHint(stringResource(it)) }

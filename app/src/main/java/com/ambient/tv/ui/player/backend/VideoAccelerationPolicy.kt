@@ -412,3 +412,16 @@ internal fun vlcAhbExperimentEligible(
     supportedHdrGpu: Boolean = false,
 ): Boolean = experiment && vulkan && (!preserveHdr || supportedHdrGpu) && !softwareProcessing &&
     svpMode == "off" && deinterlaceMode == "off" && !copyBackRetried
+
+/** Observed decoder/filtered frame evidence, not an end-to-end zero-copy claim. */
+internal fun mpvObservedFrameTransport(decoder: String?, format: String?, hwFormat: String?,
+    outputFormat: String?, interop: String?, cpuFilters: Boolean): String? {
+    if (decoder == null) return null
+    if (decoder.endsWith("-copy")) return "copy"
+    if (cpuFilters || format == null || outputFormat == null) return null
+    val vulkanFrames = format == "vulkan" && outputFormat == "vulkan" && !hwFormat.isNullOrBlank()
+    if (decoder == "vulkan" && vulkanFrames) return "vulkan"
+    if (decoder == "mediacodec" && vulkanFrames && interop?.contains("mediacodec-") == true)
+        return if (hwFormat in setOf("nv12", "p010", "p010le")) "ahb-planes" else "ahb-rgb"
+    return null
+}

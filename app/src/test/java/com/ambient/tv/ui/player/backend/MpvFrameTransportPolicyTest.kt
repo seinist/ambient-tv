@@ -171,6 +171,14 @@ class MpvFrameTransportPolicyTest {
         assertEquals("vulkan-copy", selected.hwdecForProcessing(true, false, cpuFrames = true))
     }
 
+    @Test fun observedTransportNeedsActualFrameFormats() {
+        assertNull(mpvObservedFrameTransport("mediacodec", "mediacodec", null, "mediacodec", null, false))
+        assertEquals("ahb-planes", mpvObservedFrameTransport("mediacodec", "vulkan", "p010", "vulkan", "mediacodec-planes-vulkan", false))
+        assertNull(mpvObservedFrameTransport("mediacodec", "vulkan", "p010", "yuv420p10", "mediacodec-planes-vulkan", true))
+        assertEquals("vulkan", mpvObservedFrameTransport("vulkan", "vulkan", "nv12", "vulkan", null, false))
+        assertEquals("copy", mpvObservedFrameTransport("vulkan-copy", "yuv420p", null, "yuv420p", null, true))
+    }
+
     @Test fun copyBackKeepsDynamicHdrMetadata() {
         val copy = resident.copy(frameTransport = "copy")
         for (dovi in listOf(false, true)) {

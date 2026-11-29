@@ -16,14 +16,22 @@ adb_ shell getprop > "$results/device-properties.txt"
 old_level="$(adb_ shell getprop debug.ambienttv.mpv.log | tr -d '\r')"
 restore_log_level() { adb_ shell setprop debug.ambienttv.mpv.log "$old_level" >/dev/null 2>&1 || true; }
 trap restore_log_level EXIT
-if [[ "${TEST_MEDIACODEC_DOVI:-0}" == 1 ]]; then
-    adb_ shell setprop debug.ambienttv.mpv.log info
-fi
+adb_ shell setprop debug.ambienttv.mpv.log info
 run_case() {
     local name="$1" file="$2" hdr="$3" decoder="$4" transport="$5" expect="$6" scaler="$7" denoise="$8"
     local required_format="${9:-}" width="${10:-3840}" height="${11:-2160}" deint="${12:-}" cadence="${13:-}"
     local required_evidence="${14:-}" start_log=""
-    local -a format_arg=() deint_arg=()
+    local -a format_arg=() deint_arg=() transport_arg=()
+    local observed_transport=""
+    if [[ "$expect" == mediacodec && "$transport" == resident ]]; then
+        observed_transport=ahb-rgb
+        if [[ "$required_format" == nv12 || "$required_format" == p010 ]]; then observed_transport=ahb-planes; fi
+        transport_arg=(-e requiredTransport "$observed_transport")
+    elif [[ "$expect" == vulkan ]]; then
+        transport_arg=(-e requiredTransport vulkan)
+    elif [[ "$expect" == *-copy ]]; then
+        transport_arg=(-e requiredTransport copy)
+    fi
     if [[ -n "$deint" ]]; then
         deint_arg=(-e deinterlace on -e deinterlaceFilter "$deint" -e requiredGpuDeinterlace true -e requiredFilteredFps "$cadence")
     fi
@@ -41,7 +49,7 @@ run_case() {
         -e clip "file:$remote" -e output vulkan -e decoder "$decoder" \
         -e frameTransport "$transport" -e hdr "$hdr" \
         -e requiredDecoder "$expect" -e requiredWidth "$width" -e requiredHeight "$height" \
-        -e scaler "$scaler" -e denoise "$denoise" -e sampleMs 15000 "${format_arg[@]}" "${deint_arg[@]}" \
+        -e scaler "$scaler" -e denoise "$denoise" -e sampleMs 15000 "${format_arg[@]}" "${deint_arg[@]}" "${transport_arg[@]}" \
         -e strictSmoothness true "$runner" > "$results/$name.txt" 2>&1 || rc=$?
     adb_ shell dumpsys meminfo "$package" > "$results/$name.meminfo.txt" || true
     if [[ -n "$required_evidence" ]]; then
@@ -72,12 +80,10 @@ if [[ "${TEST_MEDIACODEC_PLANES:-0}" == 1 ]]; then
     run_case hdr10-planes "$fixtures/hdr10.mp4" HDR10 mediacodec resident mediacodec fsr off p010
     run_case hdr10plus-planes "$fixtures/hdr10plus.mp4" HDR10_PLUS mediacodec resident mediacodec bilinear off p010
 fi
-# 1080i50 woven frames, 25 pictures/s, known native chroma siting.
-# A plane-sensitive shader forces the import before playback begins; the
-# audit then demands native BWDIF and measures the actual output cadence.
-if [[ "${TEST_MEDIACODEC_DEINTERLACE:-0}" == 1 ]]; then
-    run_case mc-bwdif "$fixtures/interlaced1080i50.mp4" SDR mediacodec resident mediacodec nnedi3_nns32 off nv12 1920 1080 bwdif 25
-    run_case mc-bwdif2x "$fixtures/interlaced1080i50.mp4" SDR mediacodec resident mediacodec nnedi3_nns32 off nv12 1920 1080 bwdif2x 50
+# Native Vulkan Video BWDIF only; MediaCodec field layout remains unproven.
+if [[ "${TEST_NATIVE_VULKAN_DEINTERLACE:-0}" == 1 ]]; then
+    run_case vk-bwdif "$fixtures/interlaced1080i50.mp4" SDR vulkan resident vulkan bilinear off "" 1920 1080 bwdif 25
+    run_case vk-bwdif2x "$fixtures/interlaced1080i50.mp4" SDR vulkan resident vulkan bilinear off "" 1920 1080 bwdif2x 50
 fi
 # Strict physical Dolby tests: real authored P7 FEL and P10 AV1 clips.
 # The additional native log evidence differentiates a genuine EL acquire

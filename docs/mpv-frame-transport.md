@@ -148,3 +148,7 @@ through the compatible decoder rather than reusing an incomplete picture.
 A static check of all 53 literal MPV staging edits against the pinned source
 found unique anchors. This does not substitute for the native linker,
 physical device or standards-reference color tests.
+
+### Audit hardening
+
+MediaCodec AHB BWDIF is gated off until per-picture field order, repeat flags and woven layout can be proven; native Vulkan BWDIF remains available. The runtime checks for missing video and clock stalls after startup, retires filters before fallback, rejects failed native property changes, and retains dynamic HDR metadata on explicit Copy-back. Native feature markers distinguish HEVC Dolby, AV1 Dolby and EL capability (not device-level guarantees). The renderer logs actual submitted AHB formats and spatial HDR10+ fallback decisions. The playback panel describes observed GPU-resident frames, not a guarantee of end-to-end zero CPU transfers. Device tests can demand observed transport and a named GPU render pass; calibrated color and actual FEL correctness remain physical acceptance criteria. Build staging preserves old generated edits in a diff when migrating. Normal build.sh packaging checks APK-native ELF architecture and build identity against its source libraries.

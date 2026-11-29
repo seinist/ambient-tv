@@ -40,6 +40,8 @@ patch("video/mp_image.c", [
 patch("video/out/vo_gpu_next.c", [
     ("    struct svp_fel_vo_cache *svp_fel; // SVP FEL renderer cache",
      "    struct svp_fel_vo_cache *svp_fel; // SVP FEL renderer cache\n    uint64_t svp_hdr_serial; // SVP HDR spatial cache revision"),
+    ("    uint64_t svp_hdr_serial; // SVP HDR spatial cache revision",
+     "    uint64_t svp_hdr_serial; // SVP HDR spatial cache revision\\n    const char *ambient_hdr_route;"),
     ("    pl_tex svp_fel_output;",
      "    pl_tex svp_fel_output;\n    struct svp_hdr_spatial_frame *svp_hdr;"),
     ('#include "svp_mpv_fel_vo.h"',
