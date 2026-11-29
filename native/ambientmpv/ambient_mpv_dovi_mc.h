@@ -10,6 +10,7 @@
 #include "libavutil/mathematics.h"
 #include "libavutil/mem.h"
 #include "ambient_mpv_dovi_au.h"
+#include "ambient_mpv_hdr10plus_mc.h"
 
 #if CONFIG_HEVC_DECODER
 #include "dovi_rpu.h"
@@ -20,7 +21,7 @@ struct ambient_mc_dovi_entry {
     AVBufferRef *metadata;
 };
 struct ambient_mc_dovi {
-    bool active;
+    bool active,hdrplus,failed;
 #if CONFIG_HEVC_DECODER
     DOVIContext parser;
 #endif
@@ -31,17 +32,18 @@ static inline void ambient_mc_dovi_flush(struct ambient_mc_dovi *b)
 {
     for (unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++)
         av_buffer_unref(&b->pending[i].metadata);
+    b->failed=false;
 #if CONFIG_HEVC_DECODER
-    if (b->active) ff_dovi_ctx_flush(&b->parser);
+    if (b->active && !b->hdrplus) ff_dovi_ctx_flush(&b->parser);
 #endif
 }
 static inline void ambient_mc_dovi_close(struct ambient_mc_dovi *b)
 {
     ambient_mc_dovi_flush(b);
 #if CONFIG_HEVC_DECODER
-    if (b->active) ff_dovi_ctx_unref(&b->parser);
+    if (b->active && !b->hdrplus) ff_dovi_ctx_unref(&b->parser);
 #endif
-    b->active=false;
+    b->active=false;b->hdrplus=false;
 }
 static inline int ambient_mc_dovi_init(struct ambient_mc_dovi *b, AVCodecContext *avctx)
 {
@@ -54,6 +56,7 @@ static inline int ambient_mc_dovi_init(struct ambient_mc_dovi *b, AVCodecContext
     if (cfg->dv_profile!=8 || cfg->dv_bl_signal_compatibility_id!=1 ||
         !cfg->bl_present_flag || !cfg->rpu_present_flag || cfg->el_present_flag ||
         cfg->dv_md_compression>1) return AVERROR_INVALIDDATA;
+    b->hdrplus=false;
     b->parser.logctx=avctx;
     b->parser.cfg=*cfg;
     b->active=true;
@@ -61,6 +64,34 @@ static inline int ambient_mc_dovi_init(struct ambient_mc_dovi *b, AVCodecContext
 #else
     return AVERROR(ENOSYS);
 #endif
+}
+static inline int ambient_mc_hdr10plus_init(struct ambient_mc_dovi *b,AVCodecContext *avctx)
+{
+    if(avctx->codec_id!=AV_CODEC_ID_HEVC ||
+        av_packet_side_data_get(avctx->coded_side_data,avctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF))
+        return AVERROR_INVALIDDATA;
+    b->active=true;b->hdrplus=true;
+    return 0;
+}
+static inline int ambient_mc_hdr10plus_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
+{
+    AVBufferRef *metadata=NULL;
+    int rc=ambient_mc_hdr10plus_edit(pkt,&metadata);
+    if(rc<=0)return rc;
+    if(pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 || !avctx->pkt_timebase.num || !avctx->pkt_timebase.den ||
+        av_rescale_q(av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q),AV_TIME_BASE_Q,avctx->pkt_timebase)!=pkt->pts){
+        av_buffer_unref(&metadata);return AVERROR_INVALIDDATA;
+    }
+    unsigned slot=AMBIENT_MC_DOVI_CAPACITY;
+    for(unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++){
+        if(b->pending[i].metadata && b->pending[i].pts==pkt->pts){
+            av_buffer_unref(&metadata);return AVERROR_INVALIDDATA;
+        }
+        if(!b->pending[i].metadata && slot==AMBIENT_MC_DOVI_CAPACITY)slot=i;
+    }
+    if(slot==AMBIENT_MC_DOVI_CAPACITY){av_buffer_unref(&metadata);return AVERROR(ENOBUFS);}
+    b->pending[slot]=(struct ambient_mc_dovi_entry){pkt->pts,metadata};
+    return 0;
 }
 #if CONFIG_HEVC_DECODER
 /* Require exactly one recognized RPU on each base-layer picture and reject
@@ -109,7 +140,8 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
     const AVDOVIRpuDataHeader *h=&b->parser.header;
     if (!h->disable_residual_flag || h->bl_bit_depth!=10 ||
         h->bl_video_full_range_flag || h->ext_mapping_idc_0_4 ||
-        h->ext_mapping_idc_5_7 || h->el_spatial_resampling_filter_flag)
+        h->ext_mapping_idc_5_7 || h->el_spatial_resampling_filter_flag ||
+        b->parser.mapping->nlq_method_idc!=AV_DOVI_NLQ_NONE)
         return AVERROR_INVALIDDATA;
     AVDOVIMetadata *metadata=NULL;
     int size=ff_dovi_get_metadata(&b->parser,&metadata);
@@ -130,18 +162,22 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
 static inline int ambient_mc_dovi_receive(struct ambient_mc_dovi *b,AVCodecContext *avctx,
     MediaCodecDecContext *ctx,AVFrame *frame,bool wait)
 {
+    if(b->failed)return AVERROR_INVALIDDATA;
     int rc=ff_mediacodec_dec_receive(avctx,ctx,frame,wait);
     if (rc<0 || !b->active) return rc;
     for (unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++) {
         struct ambient_mc_dovi_entry *e=&b->pending[i];
         if (!e->metadata || e->pts!=frame->pts) continue;
-        if (av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA) ||
+        enum AVFrameSideDataType type=b->hdrplus?AV_FRAME_DATA_DYNAMIC_HDR_PLUS:AV_FRAME_DATA_DOVI_METADATA;
+        if (av_frame_get_side_data(frame,type) ||
+            (b->hdrplus && av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA)) ||
             av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
-            !av_frame_new_side_data_from_buf(frame,AV_FRAME_DATA_DOVI_METADATA,e->metadata))
+            !av_frame_new_side_data_from_buf(frame,type,e->metadata))
             break;
         e->metadata=NULL;
         return rc;
     }
+    b->failed=true;
     av_frame_unref(frame);
     return AVERROR_INVALIDDATA;
 }
