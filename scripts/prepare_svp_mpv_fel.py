@@ -83,13 +83,15 @@ patch("video/mp_image.c", [
 ], "SVP FEL ownership")
 patch("video/out/vo_gpu_next.c", [
     ("    struct hwdec_slot el_hwdec;",
-     "    struct hwdec_slot el_hwdec;\n    struct svp_fel_vo_cache *svp_fel; // SVP FEL renderer cache"),
+     "    struct hwdec_slot el_hwdec;\n    bool ambient_fel_reported;\n    struct svp_fel_vo_cache *svp_fel; // SVP FEL renderer cache"),
     ("    struct pl_frame el_frame;",
      "    struct pl_frame el_frame;\n    pl_tex svp_fel_output;"),
     ("static bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src,",
      '#include "svp_mpv_fel_vo.h"\n\nstatic bool map_frame(pl_gpu gpu, pl_tex *tex, const struct pl_source_frame *src,'),
     ("    fp->hwdec = ra_hwdec_get(&p->hwdec_ctx, mpi->imgfmt);",
      "    if (mpi->ambient_svp_pair && svp_fel_vo_map(p, vo, mpi, frame))\n        return true;\n\n    if (mpi->ambient_mc_fel && (!mpi->enhancement_layer || !mpi->enhancement_layer->ambient_mc_el)) {\n        MP_ERR(vo, \"Ambient FEL requires matching resident EL\\n\"); talloc_free(mpi); return false;\n    }\n    fp->hwdec = ra_hwdec_get(&p->hwdec_ctx, mpi->imgfmt);"),
+    ("            frame->enhancement_layer = &fp->el_frame;",
+     "            frame->enhancement_layer = &fp->el_frame;\n            if (mpi->ambient_mc_fel && !p->ambient_fel_reported) {\n                p->ambient_fel_reported=true;\n                MP_INFO(vo, \"Ambient FEL dual-resident BL/EL mapped\\n\");\n            }"),
     ("        } else {\n            MP_WARN(vo, \"Failed setting up enhancement layer; \"",
      "        } else {\n            if (mpi->ambient_mc_fel) { MP_ERR(vo, \"Ambient FEL EL mapping failed\\n\"); talloc_free(mpi); return false; }\n            MP_WARN(vo, \"Failed setting up enhancement layer; \""),
     ("    slot_release_owner(p, &p->hwdec, mpi);",
