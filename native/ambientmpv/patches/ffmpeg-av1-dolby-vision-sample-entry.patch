@@ -1,0 +1,16 @@
+Ambient TV: recognize the Dolby Vision AV1 non-backwards-compatible MP4 sample
+entry dav1. Keep av01 first so ordinary AV1 muxing is unchanged. The existing
+dvvC parser supplies the configuration record; the AV1 decoder parses the RPU
+metadata OBUs. This alias is not permission to discard or reinterpret the RPU.
+
+diff --git a/libavformat/isom_tags.c b/libavformat/isom_tags.c
+--- a/libavformat/isom_tags.c
++++ b/libavformat/isom_tags.c
+@@ -154,6 +154,7 @@
+     { AV_CODEC_ID_VP8,  MKTAG('v', 'p', '0', '8') }, /* VP8 */
+     { AV_CODEC_ID_VP9,  MKTAG('v', 'p', '0', '9') }, /* VP9 */
+     { AV_CODEC_ID_AV1,  MKTAG('a', 'v', '0', '1') }, /* AV1 */
++    { AV_CODEC_ID_AV1,  MKTAG('d', 'a', 'v', '1') }, /* AV1-based Dolby Vision */
+ 
+     { AV_CODEC_ID_MPEG1VIDEO, MKTAG('m', '1', 'v', ' ') },
+     { AV_CODEC_ID_MPEG1VIDEO, MKTAG('m', '1', 'v', '1') }, /* Apple MPEG-1 Camcorder */
