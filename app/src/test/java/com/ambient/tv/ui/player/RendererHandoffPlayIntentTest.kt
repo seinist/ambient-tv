@@ -7,25 +7,25 @@ import org.junit.Test
 class RendererHandoffPlayIntentTest {
     @Test fun `decoder failure does not turn an intended Play into Pause on same-item fallback`() {
         assertTrue(rendererHandoffPlayIntent(
-            samePlayback = true, failed = true, readyToPlay = false, requestedToPlay = true))
+            samePlayback = true, readyToPlay = false, requestedToPlay = true))
     }
 
     @Test fun `explicit Pause stays paused even if failed renderer is replaced`() {
         assertFalse(rendererHandoffPlayIntent(
-            samePlayback = true, failed = true, readyToPlay = false, requestedToPlay = false))
+            samePlayback = true, readyToPlay = false, requestedToPlay = false))
     }
 
     @Test fun `healthy handoff preserves requested play while the renderer is not ready`() {
         assertTrue(rendererHandoffPlayIntent(
-            samePlayback = true, failed = false, readyToPlay = false, requestedToPlay = true))
-        assertTrue(rendererHandoffPlayIntent(
-            samePlayback = true, failed = false, readyToPlay = true, requestedToPlay = false))
+            samePlayback = true, readyToPlay = false, requestedToPlay = true))
+        assertFalse(rendererHandoffPlayIntent(
+            samePlayback = true, readyToPlay = true, requestedToPlay = false))
     }
 
     @Test fun `automatic display hold remains play intent for the same item only`() {
-        assertTrue(rendererHandoffPlayIntent(true, false, false, false, automaticHold = true))
-        assertFalse(rendererHandoffPlayIntent(false, false, false, false, automaticHold = true))
-        assertFalse(rendererHandoffPlayIntent(true, false, false, false))
+        assertTrue(rendererHandoffPlayIntent(true, false, false, automaticHold = true))
+        assertFalse(rendererHandoffPlayIntent(false, false, false, automaticHold = true))
+        assertFalse(rendererHandoffPlayIntent(true, false, false))
     }
 
     @Test fun `display hold cannot resume after explicit pause or a newer lease`() {
@@ -54,6 +54,6 @@ class RendererHandoffPlayIntentTest {
 
     @Test fun `different item does not inherit errored decoder play request`() {
         assertFalse(rendererHandoffPlayIntent(
-            samePlayback = false, failed = true, readyToPlay = false, requestedToPlay = true))
+            samePlayback = false, readyToPlay = false, requestedToPlay = true))
     }
 }

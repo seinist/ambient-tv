@@ -195,15 +195,16 @@ internal suspend fun holdForDisplaySwitch(
             hdmiAudio?.stop()
             val owned = stillOwned()
             if (audioReplugged && owned) runCatching { player.reopenAudioOutput() }
-            if (effective == DisplaySwitchHold.MUTE) {
-                // Unmute even when the title changed: the engine can be reused by the next title.
-                runCatching { player.setOutputMuted(false) }
-            } else if (!userTookOver && owned) {
-                // Never replay the opening seconds: the start lease held the initial frame,
-                // and a real resume position (including late source seeks) must survive HDMI.
-                player.play()
-            }
-            player.finishHold()
+            try {
+                if (effective == DisplaySwitchHold.MUTE) {
+                    // Unmute even when the title changed: the engine can be reused by the next title.
+                    runCatching { player.setOutputMuted(false) }
+                } else if (!userTookOver && owned) {
+                    // Never replay the opening seconds: the start lease held the initial frame,
+                    // and a real resume position (including late source seeks) must survive HDMI.
+                    player.play()
+                }
+            } finally { player.finishHold() }
             if (!completed) Timber.i("DisplaySwitchPause cancelled owned=%s", owned)
         }
     }

@@ -554,20 +554,18 @@ internal class MpvPlaybackEngine(
         renderCheckJob?.cancel()
         renderCheckJob = null
         dismissRenderOverload()
-        play()
     }
 
     fun reduceAfterOverload() {
         val reduce = pendingOverloadReduce
         dismissRenderOverload()
         reduce?.invoke()
-        play()
     }
 
     private fun raiseRenderOverload(dropPercent: Double?, reduce: (() -> Unit)?) {
         overloadDropPercent = dropPercent
         if (renderCheckSignature != null && renderCheckSignature == overloadSuspendedSignature) return
-        pause()
+        // Advisory only: never replace the viewer's play intent because a filter drops frames.
         pendingOverloadReduce = reduce
         renderOverloaded = true
     }
@@ -1495,7 +1493,7 @@ internal class MpvPlaybackEngine(
      * SVP also watches native cost and plex-svp bypass.
      * All active processing keeps checking decoder and renderer pressure after warmup. Quality (preset 3)
      * is not installed until the light preset survives one of these samples.
-     * One overload takes one fallback step, then the existing pause dialog.
+     * One overload takes one fallback step, then the existing warning dialog.
      */
     private fun armRenderCheck() {
         val effective = effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context))
@@ -1564,7 +1562,7 @@ internal class MpvPlaybackEngine(
                 ) {
                     if (sdrToHdr.engaged) {
                         // Prefer removing the optional conversion before the existing effects
-                        // watchdog pauses playback. Re-sample the original effects afterward.
+                        // watchdog raises an overload warning. Re-sample the original effects afterward.
                         sdrToHdr.fail()
                         if (sdrToHdr.rollbackFailed) stopUnsafeConversionOutput()
                         else {
@@ -1613,7 +1611,7 @@ internal class MpvPlaybackEngine(
 
     /**
      * Same path for dropped frames, native cost, and plex-svp bypass_reason:
-     * pause and show the render-overload dialog. Quality is rewritten to the
+     * show the render-overload warning without pausing. Quality is rewritten to the
      * lighter preset that held, including saved settings. Other modes still
      * drop SVP for the session.
      */
