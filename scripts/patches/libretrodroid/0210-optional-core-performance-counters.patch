@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/coreperformancecounters.h b/src/main/cpp/coreperforman
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/coreperformancecounters.h
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,114 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <array>
@@ -83,10 +83,11 @@ new file mode 100644
 +class CorePerformanceScope {
 +public:
 +    explicit CorePerformanceScope(const char* label) noexcept :
-+        active(corePerformanceCounters().enabled.load(std::memory_order_relaxed) &&
++        epoch(corePerformanceCounters().epoch.load(std::memory_order_acquire)),
++        active(corePerformanceCounters().enabled.load(std::memory_order_acquire) &&
 +            (std::strcmp(label, "AmbientGame core run") == 0 ||
-+             std::strcmp(label, "AmbientGame netplay core") == 0)),
-+        epoch(active ? corePerformanceCounters().epoch.load(std::memory_order_acquire) : 0),
++             std::strcmp(label, "AmbientGame netplay core") == 0) &&
++            epoch == corePerformanceCounters().epoch.load(std::memory_order_acquire)),
 +        start(active ? Clock::now() : Clock::time_point{}),
 +        exceptions(active ? std::uncaught_exceptions() : 0) {}
 +    ~CorePerformanceScope() {
@@ -110,8 +111,8 @@ new file mode 100644
 +    }
 +private:
 +    using Clock = std::chrono::steady_clock;
-+    const bool active;
 +    const uint64_t epoch;
++    const bool active;
 +    const Clock::time_point start;
 +    const int exceptions;
 +};

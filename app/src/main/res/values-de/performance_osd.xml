@@ -58,4 +58,5 @@
     <string name="game_frame_wsi_acquire">WSI-Bild nicht verfügbar: %1$d</string>
     <string name="game_frame_one_percent_low">Core 1%% Low: %1$.1f FPS</string>
     <string name="game_frame_interval_history">Core-Frame-Intervall</string>
+    <string name="game_frame_p99_max">Core P99 / Maximum: %1$.1f / %2$.1f ms</string>
 </resources>

@@ -22,6 +22,8 @@ import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
 import com.ambient.tv.ui.player.PlaybackFrameDropHistory
 import com.ambient.tv.ui.player.videoImagePreferences
 import com.swordfish.libretrodroid.LibretroDroid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.util.Locale
@@ -110,9 +112,10 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 val next = counter?.let { gameCoreSample(previous, it) }
                 previous = counter
                 sample = next
-                timing = if (next != null) runCatching {
-                    coreFrameIntervalStats(LibretroDroid.getCoreFrameIntervals())
-                }.getOrNull() else null
+                timing = if (next != null) {
+                    val rawIntervals = runCatching { LibretroDroid.getCoreFrameIntervals() }.getOrNull()
+                    if (rawIntervals != null) withContext(Dispatchers.Default) { coreFrameIntervalStats(rawIntervals) } else null
+                } else null
                 intervals = (intervals + FrameDropHistoryPoint(now, next?.intervalMs, false))
                     .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(121)
                 points = (points + FrameDropHistoryPoint(now, next?.deficit, true))
@@ -145,6 +148,9 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         }
         if (performance && prefs.performanceOsdLevel >= 1) {
             timing?.onePercentLowFps?.let { Text(stringResource(R.string.game_frame_one_percent_low, it), color = Color.White, fontSize = 11.sp) }
+            if (prefs.performanceOsdLevel == 2) timing?.let {
+                Text(stringResource(R.string.game_frame_p99_max, it.p99Ms, it.maxMs), color = Color.White, fontSize = 11.sp)
+            }
             current.intervalMs?.let { Text(stringResource(R.string.game_frame_core_interval, it), color = Color.White, fontSize = 11.sp) }
             current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp) }
             current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp) }

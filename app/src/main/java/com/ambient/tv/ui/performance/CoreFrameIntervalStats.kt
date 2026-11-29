@@ -13,13 +13,17 @@ internal data class CoreFrameIntervalStats(
  * Require at least 100 valid intervals; don't report an invented warm-up value.
  */
 internal fun coreFrameIntervalStats(intervalsNs: LongArray): CoreFrameIntervalStats? {
-    val sorted = intervalsNs.filter { it > 0 }.sorted()
-    if (sorted.isEmpty()) return null
-    val count = sorted.size
+    val sorted = intervalsNs.copyOf()
+    sorted.sort()
+    val first = sorted.indexOfFirst { it > 0 }
+    if (first < 0) return null
+    val count = sorted.size - first
     val slowest = ceil(count / 100.0).toInt().coerceAtLeast(1)
-    val slowMeanNs = sorted.takeLast(slowest).map { it.toDouble() }.average()
+    var slowSumNs = 0.0
+    for (i in sorted.size - slowest until sorted.size) slowSumNs += sorted[i]
+    val slowMeanNs = slowSumNs / slowest
     return CoreFrameIntervalStats(count,
         if (count >= 100) 1_000_000_000.0 / slowMeanNs else null,
-        sorted[(ceil(count * 0.99).toInt() - 1).coerceIn(0, count - 1)] / 1_000_000.0,
+        sorted[first + (ceil(count * 0.99).toInt() - 1).coerceIn(0, count - 1)] / 1_000_000.0,
         sorted.last() / 1_000_000.0)
 }
