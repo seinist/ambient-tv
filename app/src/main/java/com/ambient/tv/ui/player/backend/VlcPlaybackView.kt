@@ -415,7 +415,8 @@ class VlcPlaybackController(
         effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard, hdrResidentAvailable(), combinedHdrResidentRoute()).svpMode
     private var configuredSoftwareProcessing = vlcOptionsForNativeHdr(
         effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)), nativeHdrPreferred, sourceHdrStandard, hdrResidentAvailable(), combinedHdrResidentRoute()).softwareProcessing
-    private var configuredSvpOptions = initialImageOptions.svp.normalized()
+    private var configuredFrameTransport = initialImageOptions.normalized().frameTransport
+    private var configuredSvpOptions = effectiveVlcImageOptions(initialImageOptions, reducedVideoEffects(context), vlcSvpAllowed(context)).svp
     private var configuredSvpRate = svpOutputFps(svpDisplayFps(context), configuredSvpOptions)
     internal var deinterlaceMode by mutableStateOf(initialDeinterlaceMode)
         private set
@@ -433,10 +434,10 @@ class VlcPlaybackController(
             com.ambient.tv.BuildConfig.VLC_SVP && SvpNative.residentOutputsOrNull() != null &&
             VideoAccelerationRuntime.current(context).let { it.checked && it.device.render }
     private var configuredResident = wantsResident(initialImageOptions.copy(svpMode = configuredSvpMode,
-        softwareProcessing = configuredSoftwareProcessing), configuredDeinterlaceMode)
+        svp = configuredSvpOptions, softwareProcessing = configuredSoftwareProcessing), configuredDeinterlaceMode)
     // Serialize the posted fallback with Surface callbacks and other reopens.
     private var vulkanFallbackPosted = false
-    private val ahbExperimentActive: Boolean get() = vlcAhbExperimentEligible(
+    private val ahbExperimentActive: Boolean get() = configuredFrameTransport != "copy" && vlcAhbExperimentEligible(
         com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT &&
             experimentalFeaturesEnabled && VlcNativeRetirement.supported,
         vulkanOutput, preserveHdrSource,
@@ -1601,6 +1602,7 @@ class VlcPlaybackController(
         val desiredSceneMode = hdrSceneSession?.mode ?: 0
         val rebuild = forceOutputRebuild || configuredHdrSceneMode != desiredSceneMode ||
             configuredResident != desiredResident || configuredSoftwareProcessing != effectiveImage.softwareProcessing ||
+            configuredFrameTransport != effectiveImage.frameTransport ||
             configuredSvpOptions != effectiveImage.svp || configuredSvpMode != effectiveImage.svpMode || svpTargetChanged(effectiveImage.svpMode, configuredSvpRate, targetRate) ||
             configuredDeinterlaceMode != effectiveDeinterlaceMode || configuredDeinterlaceFilter != effectiveDeinterlace
         if (rebuild && nativeMediaOpened) {
@@ -1634,6 +1636,7 @@ class VlcPlaybackController(
             val retiringScenes = retiredHdrScenes.toList()
             retiredHdrScenes.clear()
             configuredSoftwareProcessing = effectiveImage.softwareProcessing
+            configuredFrameTransport = effectiveImage.frameTransport
             configuredResident = desiredResident
             configuredHdrSceneMode = desiredSceneMode
             configuredSvpOptions = effectiveImage.svp
@@ -2005,7 +2008,8 @@ class VlcPlaybackController(
     ) {
         val safe = options.normalized()
         if (!automaticFallback) imageProcessingFallback = false
-        if (!automaticFallback && safe.svp.hardwareResident != imageOptions.svp.hardwareResident) residentRejected = false
+        if (!automaticFallback && (safe.svp.hardwareResident != imageOptions.svp.hardwareResident ||
+                safe.frameTransport != imageOptions.frameTransport)) residentRejected = false
         if (released || safe == imageOptions) return
         if (hdrSceneSession != null || hdrSceneJob != null) cancelHdrScenePass()
         imageOptions = safe
