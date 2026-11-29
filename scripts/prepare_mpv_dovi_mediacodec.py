@@ -65,6 +65,18 @@ replace("    if (s->use_ndk_codec < 0)", """    if (s->ambient_raw_el && (avctx-
             return AVERROR_INVALIDDATA;
     }
     if (s->use_ndk_codec < 0)""")
+# MediaCodec must consume a complete edited access unit at a time.
+# Partial submission would reuse the same metadata PTS with an incomplete
+# picture; treat it as a decoder failure rather than continue silently.
+replace("            if (ret >= 0) {\n                s->buffered_pkt.size -= ret;",
+        """            if (ret >= 0) {
+                if ((s->ambient_raw_dovi || s->ambient_raw_hdrplus || s->ambient_raw_el) &&
+                    ret != s->buffered_pkt.size) {
+                    s->dovi_bridge.failed = true;
+                    av_packet_unref(&s->buffered_pkt);
+                    return AVERROR_INVALIDDATA;
+                }
+                s->buffered_pkt.size -= ret;""")
 # Wrap all output paths including drain; an exact association is mandatory.
 s = s.replace("ff_mediacodec_dec_receive(avctx, s->ctx, frame, false)",
               "ambient_mc_dovi_receive(&s->dovi_bridge, avctx, s->ctx, frame, false)")
@@ -72,6 +84,11 @@ s = s.replace("ff_mediacodec_dec_receive(avctx, s->ctx, frame, true)",
               "ambient_mc_dovi_receive(&s->dovi_bridge, avctx, s->ctx, frame, true)")
 replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
         """        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);
+        if (ret >= 0 && s->ambient_raw_el && ambient_mc_packet_configuration_changed(&s->buffered_pkt)) {
+            s->dovi_bridge.failed = true;
+            av_packet_unref(&s->buffered_pkt);
+            return AVERROR_INVALIDDATA;
+        }
         if (ret >= 0 && (s->ambient_raw_dovi || s->ambient_raw_hdrplus)) {
             ret = s->ambient_raw_dovi ? ambient_mc_dovi_packet(&s->dovi_bridge, avctx, &s->buffered_pkt) :
                 ambient_mc_hdr10plus_packet(&s->dovi_bridge, avctx, &s->buffered_pkt);
