@@ -197,7 +197,7 @@ private fun CoreSelector(
                             stringResource(R.string.games_core_selected).takeIf { core.id == currentCore.id && variant == currentSource },
                             details,
                         ).joinToString(" · "),
-                        enabled = availability != BuildAvailability.UNAVAILABLE,
+                        enabled = availability != BuildAvailability.UNAVAILABLE && availability != BuildAvailability.CHECKING,
                         onClick = {
                             if (gameScope) selectedSource = variant
                             else { onSystem(core, variant); close() }
