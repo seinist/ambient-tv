@@ -122,6 +122,9 @@ jobs:
       - name: Archive pinned Moonlight source and license packages
         run: python3 scripts/package_moonlight_sources.py
 
+      - name: Bind dependency evidence to the exact distribution
+        run: python3 scripts/moonlight_distribution_inventory.py dist --bind > dist/dependency-evidence/binding.json
+
       - uses: actions/upload-artifact@v5
         with:
           name: moonlight-full-distribution-verification-${{ github.run_id }}

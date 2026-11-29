@@ -58,7 +58,7 @@ internal class MoonlightLinearBlockInput(
         val probe = MediaCodec.LinearBlock.obtain(4096, names)
         try {
             val mapped = probe.map()
-            check(!mapped.isReadOnly && mapped.capacity() >= 4096)
+            check(!mapped.isReadOnly && mapped.isDirect && mapped.capacity() >= 4096)
         } finally { probe.recycle() }
         decoder.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
@@ -67,11 +67,27 @@ internal class MoonlightLinearBlockInput(
             override fun onOutputBufferAvailable(codec: MediaCodec, index: Int, info: MediaCodec.BufferInfo) {
                 if (closing.get()) return
                 try {
-                    val render = active.get() && !failed.get() && info.size > 0 &&
-                        info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
+                    // Block-model output carries its metadata in OutputFrame. CTS
+                    // uses the hardware-buffer presence to identify a video picture.
+                    // Close the temporary Java handle without mapping or copying it.
+                    val frame = codec.getOutputFrame(index)
+                    val pts = frame.presentationTimeUs
+                    val flags = frame.flags
+                    val hardware = frame.hardwareBuffer
+                    val hasPicture = hardware != null
+                    hardware?.close()
+                    // Unexpected linear output must not leak its block or count as video.
+                    frame.linearBlock?.recycle()
+                    if (frame.changedKeys.isNotEmpty()) {
+                        pacer.reset()
+                        latestFormat.set(frame.format)
+                        if (active.get()) onFormat(frame.format)
+                    }
+                    val render = active.get() && !failed.get() && hasPicture &&
+                        flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0
                     if (render) {
                         codec.releaseOutputBuffer(index, pacer.presentationTime(System.nanoTime()))
-                        onReleased(info.presentationTimeUs)
+                        onReleased(pts)
                     } else codec.releaseOutputBuffer(index, false)
                 } catch (_: Exception) { fail() }
             }
@@ -106,10 +122,13 @@ internal class MoonlightLinearBlockInput(
             val acquired = MediaCodec.LinearBlock.obtain(length, names)
             block = acquired
             val mapped = acquired.map()
-            if (mapped.isReadOnly || mapped.capacity() < length) return false
+            if (mapped.isReadOnly || mapped.capacity() < length || !mapped.isDirect) {
+                fail()
+                return false
+            }
             mapped.clear()
             if (!fill(mapped)) return false
-            // QueueRequest only accepts CONFIG and EOS flags; the bitstream carries IDR.
+            // Use CONFIG/EOS only; the bitstream carries IDR, and codecs need not use the key-frame input flag.
             val queueFlags = flags and (MediaCodec.BUFFER_FLAG_CODEC_CONFIG or MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             // From here the slot's ownership is uncertain on failure; never reinsert it.
             submitted = true

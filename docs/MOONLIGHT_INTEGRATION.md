@@ -389,3 +389,11 @@ lands, bind the shared overlay's externalContent and externalGraphContent to one
 MoonlightPerformanceReading. Map observations to FrameDropHistoryPoint using
 MoonlightGraphMetric.milliseconds and estimated; reuse PlaybackFrameDropHistory
 and the shared graph selection/preferences. No physical display drop claim.
+
+The experimental block output path reads OutputFrame metadata and checks the
+presence of a graphic buffer, as in Android's MediaCodecBlockModelTest, closing
+only the temporary hardware-buffer handle before Surface release. No pixel
+readback is introduced. This is a source-level correction, not device evidence.
+The distribution inventory rejects mixed or duplicate ABI payloads, hashes the
+whole APK, and binds the dependency/POM evidence to the corresponding-source
+and update manifests. This integrity binding still does not grant legal clearance.
