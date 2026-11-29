@@ -54,7 +54,29 @@ struct VulkanBackend {
         if (readFenceFatal) fatal = true;
         return fd >= 0 && readFenceAccepted && !fatal;
     }
-    void* getFrameBuffer() { return this; }
+    bool primaryDeferred = false, primaryReleaseEligible = false, directWithoutBridge = false;
+    unsigned primaryDrops = 0, materializations = 0;
+    bool primaryBridgeDeferred() const { return primaryDeferred; }
+    bool canReleasePrimaryBridge() const { return primaryReleaseEligible && !primaryDeferred && !fatal; }
+    bool releasePrimaryBridgeForNative() {
+        assert(canReleasePrimaryBridge());
+        primaryDeferred = true;
+        ++primaryDrops;
+        return true;
+    }
+    bool canPresentWithoutPrimary(unsigned, unsigned, bool compatible) {
+        return primaryDeferred && compatible && directWithoutBridge && !fatal;
+    }
+    bool waitForPublishedBridge() {
+        if (fatal) return false;
+        if (primaryDeferred) {
+            primaryDeferred = false;
+            ++materializations;
+            ++allocations;
+        }
+        return true;
+    }
+    void* getFrameBuffer() { return primaryDeferred ? nullptr : this; }
     uint64_t getFrameBufferAllocationBytes() const { return fp16 ? 8192 : 4096; }
     unsigned spareIdentity = 0, spareEnsures = 0, spareReleases = 0;
     bool dual = false, spareImported = false, writeWaitAccepted = true;
@@ -163,6 +185,13 @@ struct Video {
         return writeFenceAccepted;
     }
     bool drainAccepted = true, pendingUse = true, sparePendingUse = true;
+    bool externalPublished = true;
+    bool hasPublishedExternalFrame() const { return externalPublished; }
+    void bindMainContext() {}
+    bool dropPrimaryExternalFrame() {
+        externalPublished = false;
+        return true;
+    }
     bool presentsExternalFrames() const { return external; }
     int exportExternalReadFence() { ++fenceExports; return fenceFd; }
     bool finishExternalFrameUse(bool allowEmpty = false) {
@@ -222,6 +251,7 @@ struct Video {
         assert(w == backend.width && h == backend.height && backend.allocations > imports);
         assert(allocationBytes == backend.getFrameBufferAllocationBytes());
         ++imports;
+        externalPublished = true;
         selected = 0;
         pendingUse = true;
         return backend.fp16 ? fp16ImportAccepted : rgbaImportAccepted;
@@ -276,6 +306,7 @@ struct LibretroDroid {
     bool nativePictureCompatible() const { return true; }
     void attachVulkanFrame(unsigned width, unsigned height);
     bool prepareSpareVulkanFrame();
+    bool ensurePublishedVulkanBridge();
     void renderPrimaryFrame() {}
     void handleVideoRefresh(const void*, unsigned, unsigned, size_t);
 };
@@ -283,6 +314,26 @@ struct LibretroDroid {
 // Written by the runner from the prepared production source, including the
 // original function signatures and full bodies. No rewritten implementation here.
 #include "game_video_refresh_under_test.h"
+
+void demandPrimaryBridgeContracts() {
+    Environment::getInstance() = {0, RETRO_PIXEL_FORMAT_XRGB8888};
+    auto& backend = VulkanBackend::getInstance();
+    backend = {};
+    backend.primaryReleaseEligible = backend.directWithoutBridge = true;
+    Video video;
+    LibretroDroid host {&video};
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.primaryDeferred && backend.primaryDrops == 1 && !video.externalPublished);
+    for (unsigned i = 0; i < 10; ++i)
+        host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.submissions == 11 && backend.allocations == 0 && backend.materializations == 0);
+    backend.primaryReleaseEligible = false;
+    host.secondaryOutput.enabled = true;
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(!backend.primaryDeferred && video.externalPublished);
+    assert(backend.materializations == 1 && backend.allocations == 1 && video.imports == 1);
+    std::puts("PASS primary bridge retired, absent through native frames, materialized for GLES");
+}
 
 void bridgeImportContracts() {
     struct Case {
@@ -629,6 +680,7 @@ int main() {
     hiddenBridgeIngressContracts();
     dualSlotIngressContracts();
     writeFenceHandoffContracts();
+    demandPrimaryBridgeContracts();
     bridgeImportContracts();
     readFenceHandoffContracts();
     bridgeIdentityContracts();

@@ -49,6 +49,7 @@ def main():
         source = (native / "libretrodroid.cpp").read_text()
         (work / "game_video_refresh_under_test.h").write_text("\n".join(
             cpp_function(source, signature) for signature in (
+                "bool LibretroDroid::ensurePublishedVulkanBridge(",
                 "void LibretroDroid::attachVulkanFrame(",
                 "bool LibretroDroid::prepareSpareVulkanFrame(",
                 "void LibretroDroid::handleVideoRefresh(",
