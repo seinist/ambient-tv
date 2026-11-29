@@ -25,6 +25,7 @@ class SvpRuntimePolicyTest {
         assertEquals(SvpInactiveReason.TIMING, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_TIMING))
         assertEquals(SvpInactiveReason.PASSTHROUGH, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_UNAVAILABLE))
         assertEquals(SvpInactiveReason.PASSTHROUGH, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_ERROR))
+        assertEquals(SvpInactiveReason.STARTING, svpRuntimeReason(0, SvpNativeReason.PASSTHROUGH_STARTING))
         assertEquals(SvpInactiveReason.PASSTHROUGH, svpRuntimeReason(3, 0))
         assertEquals(SvpInactiveReason.PERFORMANCE_MODE, svpRuntimeReason(SvpNativeReason.BYPASS_GATE, 0))
     }
@@ -41,6 +42,7 @@ class SvpRuntimePolicyTest {
         assertFalse(intended(inChain = false))                // Not attached for this file.
         assertFalse(intended(runtime = SvpInactiveReason.FORMAT))
         assertFalse(intended(runtime = SvpInactiveReason.OVERLOAD))
+        assertTrue(intended(runtime = SvpInactiveReason.STARTING))
         assertTrue(intended(runtime = SvpInactiveReason.TIMING)) // Transient gap: no mode switch.
     }
 

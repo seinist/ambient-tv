@@ -50,6 +50,14 @@ struct MaskCache {
 // remapping after submission and service callbacks during the readback wait.
 const MAX_UPLOAD_SLOTS: usize = 8;
 const MAX_UPLOAD_BYTES: u64 = 48 * 1024 * 1024;
+// Android drivers have exhibited corruption/crashes in the host-visible
+// texture staging path at video resolutions. Keep large uploads on the
+// fresh mapped-at-creation path instead of remapping a previously submitted
+// allocation. Small motion/mask uploads still use the bounded pool.
+// This is a conservative driver workaround, not a proof of the root cause.
+fn reusable_upload(android: bool, bytes: u64) -> bool {
+    !android || bytes < 1024 * 1024
+}
 struct UploadSlot {
     buffer: wgpu::Buffer,
     status: Arc<AtomicU8>, // 0 pending, 1 mapped, 2 failed
@@ -377,13 +385,14 @@ impl Gpu {
         let pitch = stride.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT)
             * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let size = u64::from(pitch) * u64::from(h);
-        let staging = {
+        let reusable = reusable_upload(cfg!(target_os = "android"), size);
+        let staging = if reusable {
             let mut pool = self.uploads.lock().unwrap();
             pool.slots.retain(|slot| slot.status.load(Ordering::Acquire) != 2);
             let reuse = pool.slots.iter().position(|slot|
                 slot.buffer.size() == size && slot.status.load(Ordering::Acquire) == 1);
             reuse.map(|i| pool.slots.swap_remove(i).buffer)
-        }.unwrap_or_else(|| self.device.create_buffer(&wgpu::BufferDescriptor {
+        } else { None }.unwrap_or_else(|| self.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("SVP explicit texture upload"),
             size,
             usage: wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::MAP_WRITE,
@@ -406,6 +415,9 @@ impl Gpu {
             texture.as_image_copy(),
             wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
         );
+        // Keep every staging handle alive through queue.submit, including
+        // one-shot Android allocations. The submitted command retains it
+        // until completion; recycle_uploads only remaps eligible buffers.
         self.uploads.lock().unwrap().submitted.push(staging);
     }
 
@@ -414,6 +426,7 @@ impl Gpu {
         let submitted = std::mem::take(&mut pool.submitted);
         let mut bytes: u64 = pool.slots.iter().map(|s| s.buffer.size()).sum();
         for buffer in submitted {
+            if !reusable_upload(cfg!(target_os = "android"), buffer.size()) { continue; }
             if pool.slots.len() >= MAX_UPLOAD_SLOTS || bytes + buffer.size() > MAX_UPLOAD_BYTES {
                 continue;
             }
@@ -595,11 +608,30 @@ impl Gpu {
                 mapped_at_creation: false,
             })).clone();
         let pending = self.submit(first, first_sources[0], first_sources[1], self.readback.clone())?;
-        let pending_next = self.submit(second, second_sources[0], second_sources[1], second_buffer)?;
+        let pending_next = match self.submit(second, second_sources[0], second_sources[1], second_buffer) {
+            Ok(next) => next,
+            Err(error) => {
+                // The first submission already requested a read map. Cancel it
+                // and retire both allocations; neither may be reused while a
+                // previous submission or map callback is still outstanding.
+                pending.buffer.unmap();
+                self.readback = self.new_readback("SVP replacement readback");
+                self.readback_next = None;
+                return Err(error);
+            }
+        };
         self.pending_next = Some(pending_next);
         #[cfg(test)]
         if first.n != second.n { self.cross_pair_submissions += 1; }
         self.finish(pending, output)
+    }
+
+    fn new_readback(&self, label: &str) -> wgpu::Buffer {
+        self.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label), size: self.bytes,
+            usage: wgpu::BufferUsages::MAP_READ | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        })
     }
 
     pub fn finish_prefetched(&mut self, output: impl FnOnce(&[u8])) -> Result<(), String> {
@@ -615,6 +647,55 @@ impl Gpu {
             pending.buffer.unmap();
             self.readback_next = None;
         }
+    }
+
+    fn pipeline_key(p: &GpuParams) -> [i32; 6] {
+        [p.algorithm, p.cubic, p.cubic_ref, p.has_sad, p.linear_luma, p.dither]
+    }
+
+    fn ensure_pipeline(&mut self, p: &GpuParams) {
+        let key = Self::pipeline_key(p);
+        if !self.pipelines.contains_key(&key) {
+            let constants = [
+                ("ALGO", p.algorithm as f64),
+                ("CUBIC", (p.cubic != 0) as u8 as f64),
+                ("CUBIC_REF", (p.cubic_ref != 0) as u8 as f64),
+                ("HAS_SAD", (p.has_sad != 0) as u8 as f64),
+                ("LINEAR_LUMA", (p.linear_luma != 0) as u8 as f64),
+                ("DITHER", (p.dither != 0) as u8 as f64),
+            ];
+            let constants = constants
+                .into_iter()
+                .map(|(k, v)| (k.to_string(), v))
+                .collect();
+            let pipeline =
+                self.device
+                    .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                        label: None,
+                        layout: Some(&self.pipeline_layout),
+                        module: &self.shader,
+                        entry_point: Some("render"),
+                        compilation_options: wgpu::PipelineCompilationOptions {
+                            constants: &constants,
+                            ..Default::default()
+                        },
+                        cache: self.driver_cache.as_ref().map(|(_, cache)| cache),
+                    });
+            self.pipelines.insert(key, pipeline);
+            self.cache_dirty = true;
+        }
+    }
+
+    /// Compile representative synthesis variants on the preparation worker.
+    /// No source pixels or synthetic test output are published or retained.
+    pub(super) fn warm_pipelines(&mut self, job: &GpuJob) -> Result<(), String> {
+        self.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        for p in &job.params { self.ensure_pipeline(p); }
+        if let Some(error) = pollster::block_on(self.device.pop_error_scope()) {
+            self.pipelines.clear();
+            return Err(error.to_string());
+        }
+        Ok(())
     }
 
     fn submit(
@@ -669,6 +750,7 @@ impl Gpu {
             }
             self.mask = Some(mask);
         }
+        for p in &job.params { self.ensure_pipeline(p); }
         let base = &self.base_field.as_ref().unwrap().texture;
         let ext = if job.ext.is_some() {
             &self.ext_field.as_ref().unwrap().texture
@@ -684,43 +766,7 @@ impl Gpu {
         #[cfg(test)]
         if self.force_clear_output { encoder.clear_buffer(&self.output, 0, None); }
         for (plane, p) in job.params.iter().enumerate() {
-            let key = [
-                p.algorithm,
-                p.cubic,
-                p.cubic_ref,
-                p.has_sad,
-                p.linear_luma,
-                p.dither,
-            ];
-            if !self.pipelines.contains_key(&key) {
-                let constants = [
-                    ("ALGO", p.algorithm as f64),
-                    ("CUBIC", (p.cubic != 0) as u8 as f64),
-                    ("CUBIC_REF", (p.cubic_ref != 0) as u8 as f64),
-                    ("HAS_SAD", (p.has_sad != 0) as u8 as f64),
-                    ("LINEAR_LUMA", (p.linear_luma != 0) as u8 as f64),
-                    ("DITHER", (p.dither != 0) as u8 as f64),
-                ];
-                let constants = constants
-                    .into_iter()
-                    .map(|(k, v)| (k.to_string(), v))
-                    .collect();
-                let pipeline =
-                    self.device
-                        .create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                            label: None,
-                            layout: Some(&self.pipeline_layout),
-                            module: &self.shader,
-                            entry_point: Some("render"),
-                            compilation_options: wgpu::PipelineCompilationOptions {
-                                constants: &constants,
-                                ..Default::default()
-                            },
-                            cache: self.driver_cache.as_ref().map(|(_, cache)| cache),
-                        });
-                self.pipelines.insert(key, pipeline);
-                self.cache_dirty = true;
-            }
+            let key = Self::pipeline_key(p);
             let luma = self.width * self.height;
             let start = [0, luma, luma * 5 / 4][plane];
             let (stride_words, groups_x, groups_y) = dispatch_geometry(start, p.width as u32, p.height as u32);
@@ -801,7 +847,18 @@ impl Gpu {
                 Err(_) => std::thread::sleep(Duration::from_micros(200)),
             }
         };
-        mapped?;
+        if let Err(error) = mapped {
+            // Cancel a timed-out/pending map before discarding the allocation.
+            // Never hand unverified data to the player or submit into a mapped buffer.
+            pending.buffer.unmap();
+            if pending.buffer == self.readback {
+                self.readback = self.new_readback("SVP replacement readback");
+            } else if self.readback_next.as_ref() == Some(&pending.buffer) {
+                self.readback_next = None;
+            }
+            self.cancel_prefetch();
+            return Err(error);
+        }
         {
             let mapped = pending.buffer.slice(..).get_mapped_range();
             // The caller can deliver directly to a padded player picture
@@ -919,6 +976,14 @@ mod tests {
     }
 
     #[test]
+    fn android_large_staging_is_never_remapped() {
+        assert!(reusable_upload(true, 64 * 1024));
+        assert!(!reusable_upload(true, 1024 * 1024));
+        assert!(!reusable_upload(true, 2048 * 1620));
+        assert!(reusable_upload(false, 2048 * 1620));
+    }
+
+    #[test]
     fn dispatch_covers_every_word_once() {
         for (w, h) in [(32, 32), (33, 17), (64, 64), (65, 33), (960, 540), (1920, 1080)] {
             for base in [0, 1, 2, 3, 4096] {
@@ -962,14 +1027,17 @@ mod tests {
     #[test]
     #[ignore = "requires hardware Vulkan"]
     fn texture_upload_round_trip_at_video_resolutions() {
-        for (w, h) in [(128, 72), (1920, 1080), (2560, 1440), (3840, 2160)] {
-            for cycle in 0..3 {
-                let mut gpu = Gpu::new(w, h).unwrap();
+        for (w, h) in [(128, 72), (1280, 720), (1920, 1080), (2560, 1440), (3840, 2160)] {
+            let mut gpu = Gpu::new(w, h).unwrap();
+            for cycle in 0..4 {
+                // Reuse the same texture and GPU across different input frames.
+                gpu.discard_source(0);
                 let data: Vec<u8> = (0..w as usize * h as usize * 3 / 2)
                     .map(|n| ((n * 17 + n / w as usize + cycle * 31) % 251) as u8).collect();
                 let mut upload = gpu.device.create_command_encoder(&Default::default());
                 gpu.source(0, &data, false, &mut upload);
                 gpu.queue.submit([upload.finish()]);
+                gpu.recycle_uploads();
                 let pitch = w.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
                 let readback = gpu.device.create_buffer(&wgpu::BufferDescriptor {
                     label: Some("SVP upload regression readback"),
@@ -1006,6 +1074,14 @@ mod tests {
                 }
                 drop(mapped);
                 readback.unmap();
+                // Ensure the next iteration really exercises the production
+                // remap pool on supported paths (unless over its byte budget).
+                let staging_size = pitch as u64 * (h * 3 / 2) as u64;
+                if reusable_upload(cfg!(target_os = "android"), staging_size) && staging_size <= MAX_UPLOAD_BYTES {
+                    gpu.device.poll(wgpu::Maintain::Wait);
+                    assert!(gpu.uploads.lock().unwrap().slots.iter().any(|slot|
+                        slot.buffer.size() == staging_size && slot.status.load(Ordering::Acquire) == 1));
+                }
                 eprintln!("PASS upload {w}x{h} cycle={cycle}");
             }
         }

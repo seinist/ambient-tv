@@ -43,6 +43,7 @@ vlc_module_end()
 
 typedef struct {
     SvpApi api; AmbientSvp *engine; AmbientSvpConfig config;
+    AmbientSvpPrepare *preparation;
     uint8_t *buffer; size_t bytes; bool bypass;
     picture_t *reference;
     bool measure_rate;
@@ -53,8 +54,25 @@ typedef struct {
     vlc_tick_t rate_origin, rate_last;
 } filter_sys_t;
 // Lossless I420/NV12 packing; retain decoder padding/crop and output format.
-static void Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
+static bool Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
     const bool nv12 = pic->format.i_chroma == VLC_CODEC_NV12;
+    if (!data || (!nv12 && pic->format.i_chroma != VLC_CODEC_I420)
+        || w <= 0 || h <= 0 || pic->i_planes < (nv12 ? 2 : 3)
+        || (pic->format.i_x_offset | pic->format.i_y_offset) & 1
+        || pic->format.i_visible_width != (unsigned)w
+        || pic->format.i_visible_height != (unsigned)h)
+        return false;
+    // Validate all plane windows before writing any pixels.
+    for (int plane = 0; plane < (nv12 ? 2 : 3); plane++) {
+        int shift = plane != 0;
+        size_t factor = nv12 && shift ? 2 : 1;
+        size_t x = (pic->format.i_x_offset >> shift) * factor;
+        size_t y = pic->format.i_y_offset >> shift;
+        if (!pic->p[plane].p_pixels || pic->p[plane].i_pitch <= 0 || pic->p[plane].i_lines <= 0
+            || !svp_window_fits(pic->p[plane].i_pitch, pic->p[plane].i_lines,
+                x, y, (w >> shift) * factor, h >> shift))
+            return false;
+    }
     for (int plane = 0, offset = 0; plane < 3; plane++) {
         int shift = plane != 0, pw = w >> shift, ph = h >> shift;
         int ox = pic->format.i_x_offset >> shift;
@@ -74,29 +92,31 @@ static void Transfer(picture_t *pic, uint8_t *data, int w, int h, bool pack) {
         else svp_copy_plane(pixels, pitch, data + offset, pw, pw, ph);
         offset += pw*ph;
     }
+    return true;
 }
 typedef struct {
     picture_t *picture;
     int w, h;
+    bool filled;
 } SvpFillContext;
 static int FillInput(void *context, uint8_t *dst, size_t len) {
     SvpFillContext *src = context;
     if (len != (size_t)src->w * src->h * 3 / 2) return -1;
-    Transfer(src->picture, dst, src->w, src->h, true);
-    return 0;
+    return Transfer(src->picture, dst, src->w, src->h, true) ? 0 : -1;
 }
 static int PushPicture(filter_sys_t *s, picture_t *pic) {
     const int w = s->config.width, h = s->config.height;
     int64_t pts = US_FROM_VLC_TICK(pic->date);
     if (s->api.push_fill) {
-        SvpFillContext context = {pic, w, h};
+        SvpFillContext context = {pic, w, h, false};
         return s->api.push_fill(s->engine, pts, &context, FillInput);
     }
-    Transfer(pic, s->buffer, w, h, true);
+    if (!Transfer(pic, s->buffer, w, h, true)) return -1;
     return s->api.push(s->engine, s->buffer, s->bytes, pts);
 }
 static void DropEngine(filter_t *f) {
     filter_sys_t *s = f->p_sys;
+    svp_cancel_preparation(&s->api, &s->preparation);
     if (s->engine) s->api.destroy(s->engine);
     s->engine = NULL;
     if (s->reference) picture_Release(s->reference);
@@ -108,6 +128,7 @@ static void Flush(filter_t *f) {
     // measured source rate and warm Vulkan pipelines: rebuilding either on
     // every flush creates a latency -> flush -> pipeline compilation loop.
     // Overload/error is sticky for this filter instance, including seeks.
+    if (!s->api.enabled() || s->bypass) svp_cancel_preparation(&s->api, &s->preparation);
     if (s->engine) {
         AmbientSvpStats stats = {0};
         if (s->api.stats(s->engine, &stats) || stats.bypass_reason == 1 || stats.bypass_reason == 3)
@@ -125,9 +146,9 @@ static void Close(filter_t *f) {
 }
 static void VisitOutput(void *context, const uint8_t *data, size_t len) {
     SvpFillContext *dst = context;
-    if (len != (size_t)dst->w * dst->h * 3 / 2) return;
+    if (!data || len != (size_t)dst->w * dst->h * 3 / 2) return;
     // Transfer only reads data in the unpack direction.
-    Transfer(dst->picture, (uint8_t *)data, dst->w, dst->h, false);
+    dst->filled = Transfer(dst->picture, (uint8_t *)data, dst->w, dst->h, false);
 }
 static picture_t *Drain(filter_t *f, bool eof) {
     filter_sys_t *s = f->p_sys; picture_t *head = NULL, **tail = &head;
@@ -143,7 +164,7 @@ static picture_t *Drain(filter_t *f, bool eof) {
         int64_t pts;
         picture_t *out = filter_NewPicture(f);
         if (!out) { s->api.bypass(s->engine, 3); break; }
-        SvpFillContext context = {out, s->config.width, s->config.height};
+        SvpFillContext context = {out, s->config.width, s->config.height, false};
         int r = s->api.receive_visit
             ? s->api.receive_visit(s->engine, &context, VisitOutput, &pts, eof)
             : s->api.receive(s->engine, s->buffer, s->bytes, &pts, eof);
@@ -152,8 +173,13 @@ static picture_t *Drain(filter_t *f, bool eof) {
             if (r < 0) s->api.bypass(s->engine, 3);
             break;
         }
-        picture_CopyProperties(out, s->reference);
         if (!s->api.receive_visit) VisitOutput(&context, s->buffer, s->bytes);
+        if (!context.filled) {
+            picture_Release(out);
+            s->api.bypass(s->engine, 3);
+            break;
+        }
+        picture_CopyProperties(out, s->reference);
         out->date = VLC_TICK_FROM_US(pts);
         *tail = out; tail = &out->p_next;
     }
@@ -161,7 +187,10 @@ static picture_t *Drain(filter_t *f, bool eof) {
 }
 static picture_t *Filter(filter_t *f, picture_t *pic) {
     filter_sys_t *s = f->p_sys;
-    if (!pic) return Drain(f, true);
+    if (!pic) {
+        svp_cancel_preparation(&s->api, &s->preparation);
+        return Drain(f, true);
+    }
     if (!s->api.enabled() || s->bypass || !pic->b_progressive || pic->date == VLC_TICK_INVALID) {
         DropEngine(f);
         return pic;
@@ -190,7 +219,8 @@ static picture_t *Filter(filter_t *f, picture_t *pic) {
             s->rate_last=pic->date;
             return pic;
         }
-        s->engine = s->api.create(&s->config);
+        int prepared = svp_prepare_engine(&s->api, &s->config, &s->preparation, &s->engine);
+        if (prepared == 0) return pic;
         if (!s->engine) { s->bypass = true; msg_Warn(f, "SVP unavailable; passing through"); return pic; }
         msg_Info(f, "Open-SVPFlow %ux%u %u/%u -> %u/%u", s->config.width, s->config.height,
             s->config.source_num, s->config.source_den, s->config.target_num, s->config.target_den);

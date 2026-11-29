@@ -319,6 +319,40 @@ impl AmbientSvp {
         })
     }
 
+    // Compile representative initial synthesis variants with a small independent
+    // fixture. Pipeline keys depend on quality flags, not video dimensions.
+    // The real engine starts with empty temporal history.
+    #[cfg(all(feature = "vulkan", any(test, target_os = "android")))]
+    fn warm_initial_pipelines(&mut self) {
+        use svpflow_core::smooth_engine::Output;
+        if self.gpu.is_none() { return; }
+        let config = Config { width:128, height:96, backend:1, threads:1, ..self.config };
+        let Ok(mut fixture) = Self::new(config) else { return; };
+        let (w,h) = (config.width as usize,config.height as usize);
+        let mut previous = None;
+        for n in 0..5i32 {
+            let mut raw = vec![128; w*h*3/2];
+            for y in 0..h {
+                for x in 0..w {
+                    raw[y*w+x] = if (x+w-n as usize*2)%w < 48 { 180 } else { 64 };
+                }
+            }
+            let Ok(current) = fixture.builder.build(&raw) else { return; };
+            if let Some(last) = previous.as_ref() {
+                let Ok(vectors) = fixture.pool.install(||fixture.analyser.analyse(last,&current)) else { return; };
+                fixture.smoother.set_vectors(n-1,Arc::new(vectors));
+            }
+            previous=Some(current);
+        }
+        let gpu = self.gpu.as_mut().unwrap();
+        for output in 1..=12 {
+            if fixture.required_input(fixture.smoother.plan(output)) >= 5 { break; }
+            if let Output::Gpu(job) = fixture.smoother.prepare_gpu(output) {
+                if gpu.warm_pipelines(&job).is_err() { break; }
+            }
+        }
+    }
+
     pub fn frame_len(&self) -> usize {
         self.config.width as usize * self.config.height as usize * 3 / 2
     }
@@ -890,6 +924,106 @@ pub extern "system" fn Java_com_ambient_tv_ui_player_backend_SvpNative_enabled(
     ambient_svp_enabled() as u8
 }
 
+// A single background preparation slot bounds CPU/GPU work during rapid
+// filter toggles. Only configuration crosses the thread boundary; no player
+// references, frames, or callbacks are retained. The rendezvous channel keeps
+// an unclaimed engine on the worker so cancellation never destroys it on the
+// playback thread. Android adapters keep this library mapped (RTLD_NODELETE).
+#[cfg(any(test, target_os = "android"))]
+mod async_prepare {
+    use super::*;
+    use std::sync::{atomic::{AtomicBool, Ordering}, mpsc};
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    pub struct Prepare(pub mpsc::Receiver<Option<AmbientSvp>>);
+    struct Slot;
+    impl Drop for Slot {
+        fn drop(&mut self) { BUSY.store(false, Ordering::Release); }
+    }
+
+    pub fn start(config: Config) -> Result<Option<Prepare>, ()> {
+        if BUSY.compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire).is_err() {
+            return Ok(None);
+        }
+        let (send, receive) = mpsc::sync_channel(0);
+        let slot = Slot;
+        // The closure owns Slot even on spawn failure, so capacity is restored.
+        std::thread::Builder::new().name("svp-prepare".into()).spawn(move || {
+            let _slot = slot;
+            let result = catch_unwind(AssertUnwindSafe(|| {
+                let mut engine = AmbientSvp::new(config).ok()?;
+                #[cfg(feature = "vulkan")]
+                engine.warm_initial_pipelines();
+                Some(engine)
+            })).ok().flatten();
+            // Cancelled receiver -> drop any completed GPU on this worker.
+            let _ = send.send(result);
+        }).map_err(|_| ())?;
+        Ok(Some(Prepare(receive)))
+    }
+
+    #[cfg(test)]
+    #[test]
+    fn cancellation_and_claim_release_the_bounded_preparation_slot() {
+        let c = Config { abi: AMBIENTSVP_ABI, width:64, height:64,
+            source_num:24, source_den:1, target_num:48, target_den:1,
+            preset:1, backend:1, threads:1, artifacts:0, scene:0,
+            algo:13, block:16, overlap:1, pel:1, search:1 };
+        let abandoned = start(c).unwrap().unwrap();
+        assert!(start(c).unwrap().is_none());
+        drop(abandoned);
+        let deadline = Instant::now()+std::time::Duration::from_secs(10);
+        let prepared = loop {
+            if let Some(job) = start(c).unwrap() { break job; }
+            assert!(Instant::now()<deadline,"cancelled worker did not retire");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        let engine = prepared.0.recv_timeout(std::time::Duration::from_secs(10)).unwrap().unwrap();
+        assert_eq!(engine.stats().input_frames,0);
+        assert_eq!(engine.stats().backend,1);
+    }
+}
+
+/// Optional Android-only preparation API, retaining the existing ABI and
+/// synchronous entry point. Returns 1 started, 0 busy, -1 invalid/error.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_start(
+    c: *const Config, out: *mut *mut async_prepare::Prepare,
+) -> i32 {
+    if out.is_null() || c.is_null() || ambient_svp_enabled()==0 { return -1; }
+    unsafe { *out = std::ptr::null_mut(); }
+    catch_unwind(AssertUnwindSafe(|| match async_prepare::start(unsafe { *c }) {
+        Ok(Some(job)) => { unsafe { *out = Box::into_raw(Box::new(job)); } 1 },
+        Ok(None) => 0,
+        Err(()) => -1,
+    })).unwrap_or(-1)
+}
+
+/// Nonblocking claim. The caller cancels/releases the preparation handle
+/// exactly once, including after a successful claim.
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_poll(
+    job: *mut async_prepare::Prepare, out: *mut *mut AmbientSvp,
+) -> i32 {
+    if job.is_null() || out.is_null() { return -1; }
+    unsafe { *out = std::ptr::null_mut(); }
+    if ambient_svp_enabled()==0 { return -1; }
+    catch_unwind(AssertUnwindSafe(|| match unsafe { &*job }.0.try_recv() {
+        Ok(Some(engine)) => { unsafe { *out = Box::into_raw(Box::new(engine)); } 1 },
+        Err(std::sync::mpsc::TryRecvError::Empty) => 0,
+        _ => -1,
+    })).unwrap_or(-1)
+}
+
+#[cfg(target_os = "android")]
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ambient_svp_prepare_cancel(job: *mut async_prepare::Prepare) {
+    if !job.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(unsafe { Box::from_raw(job) })));
+    }
+}
+
 // Foreign buffers/handles must follow include/ambientsvp.h. Rust panics never
 // unwind through a C player. A failed operation is an observable fallback.
 #[unsafe(no_mangle)]
@@ -1379,6 +1513,72 @@ mod pipelining_tests {
             assert_eq!(fast.stats.bypass_reason,0);
         }
         assert!(observed,"test must exercise adjacent source pairs");
+    }
+
+    // Exercise full-sized synthesis rather than only testing texture copies.
+    // The test drives the GPU directly so host software Vulkan timing does
+    // not trip the realtime playback overload watchdog.
+    #[test]
+    #[ignore = "requires Vulkan"]
+    fn hd_synthesis_preserves_both_chroma_halves_across_reuse() {
+        use svpflow_core::smooth_engine::Output;
+        let c = Config { width: 1280, height: 720, target_num: 72,
+            block: 32, overlap: 1, artifacts: 0, scene: 3, ..config() };
+        let mut engine = AmbientSvp::new(c).unwrap();
+        let (w,h) = (c.width as usize,c.height as usize);
+        let luma = w*h;
+        let input = |shift: usize, cycle: u8| {
+            let mut raw = vec![0; luma*3/2];
+            for y in 0..h {
+                for x in 0..w {
+                    raw[y*w+x] = if (x + w - shift) % 128 < 64 { 180 } else { 72 };
+                }
+            }
+            for y in 0..h/2 {
+                let (u,v) = if y<h/4 {(80+cycle*8,180-cycle*8)} else {(176-cycle*8,88+cycle*8)};
+                let row=y*w/2;
+                raw[luma+row..luma+row+w/2].fill(u);
+                raw[luma*5/4+row..luma*5/4+row+w/2].fill(v);
+            }
+            raw
+        };
+        let a = input(0,0);
+        let b = input(2,0);
+        let sa=engine.builder.build(&a).unwrap();
+        let sb=engine.builder.build(&b).unwrap();
+        let vectors=engine.pool.install(||engine.analyser.analyse(&sa,&sb)).unwrap();
+        engine.smoother.set_vectors(0,Arc::new(vectors));
+        let Output::Gpu(first)=engine.smoother.prepare_gpu(1) else {panic!("expected first synthetic frame");};
+        let Output::Gpu(second)=engine.smoother.prepare_gpu(2) else {panic!("expected second synthetic frame");};
+        assert_eq!(first.n,0);
+        assert_eq!(second.n,0);
+        let gpu=engine.gpu.as_mut().expect("Vulkan adapter");
+        let mut out_a=vec![0;luma*3/2];
+        let mut out_b=out_a.clone();
+        let mut serial=out_a.clone();
+        for cycle in 0..3u8 {
+            let a=input(0,cycle);
+            let b=input(2,cycle);
+            gpu.clear_sources();
+            gpu.render_pair(&first,&second,[&a,&b],[&a,&b],|data|out_a.copy_from_slice(data)).unwrap();
+            gpu.finish_prefetched(|data|out_b.copy_from_slice(data)).unwrap();
+            for (job,out) in [(&first,&out_a),(&second,&out_b)] {
+                gpu.render(job,&a,&b,|data|serial.copy_from_slice(data)).unwrap();
+                assert_eq!(out,&serial,"pipelined output differs from serial, cycle {cycle}");
+                for (plane,base) in [(1,luma),(2,luma*5/4)] {
+                    for row in 16..h/2-16 {
+                        // Motion/cubic taps near the central color edge are
+                        // deliberately excluded. All other rows are constant.
+                        if row.abs_diff(h/4)<16 {continue;}
+                        let expected = a[base+row*w/2];
+                        for &actual in &out[base+row*w/2+16..base+(row+1)*w/2-16] {
+                            assert!(actual.abs_diff(expected)<=4,
+                                "cycle {cycle}, plane {plane}, row {row}: {actual} vs {expected}");
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
