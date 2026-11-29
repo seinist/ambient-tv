@@ -46,12 +46,62 @@ class GameCoreManager @Inject constructor(
     private val channel: GameCoreChannel,
 ) {
     private val directory: File get() = File(context.noBackupFilesDir, "games/cores")
-    private fun directory(source: GameCoreSource): File = source.experimentalProfile?.let { File(directory, "experiments/$it") } ?: directory
+    private fun directory(source: GameCoreSource): File = when {
+        source == GameCoreSource.BUILDBOT -> File(directory, "buildbot")
+        source.experimentalProfile != null -> File(directory, "experiments/${source.experimentalProfile}")
+        else -> directory
+    }
+
+    /** Old builds shared the baseline directory. Read them in place until the first write. */
+    private fun variantDirectory(core: GameCore, source: GameCoreSource): File {
+        val target = directory(source)
+        if (source != GameCoreSource.BUILDBOT) return target
+        val name = "${core.id}_libretro_android.so"
+        if (File(target, name).isFile && sourceMatches(source, File(target, "${core.id}.json"))) return target
+        return if (File(directory, name).isFile && sourceMatches(source, File(directory, "${core.id}.json"))) directory else target
+    }
+
+    /** Preserve old original builds before a baseline install can replace their shared slot. */
+    @Synchronized
+    private fun migrateLegacyBuildbot(core: GameCore) {
+        val target = directory(GameCoreSource.BUILDBOT)
+        val pairs = listOf(
+            "${core.id}_libretro_android.so" to "${core.id}.json",
+            "${core.id}_libretro_android.previous.so" to "${core.id}.previous.json",
+        )
+        for ((binaryName, infoName) in pairs) {
+            val binary = File(directory, binaryName)
+            val info = File(directory, infoName)
+            if (!binary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, info)) continue
+            target.mkdirs()
+            val newBinary = File(target, binaryName)
+            val newInfo = File(target, infoName)
+            if (!newBinary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, newInfo)) {
+                val stagedBinary = File.createTempFile("legacy-core-", ".so", target)
+                val stagedInfo = File.createTempFile("legacy-core-", ".json", target)
+                try {
+                    binary.copyTo(stagedBinary, overwrite = true)
+                    info.copyTo(stagedInfo, overwrite = true)
+                    checkElf(stagedBinary, pageSize(), abi)
+                    stagedBinary.setReadOnly()
+                    Files.move(stagedBinary.toPath(), newBinary.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    Files.move(stagedInfo.toPath(), newInfo.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                } finally {
+                    stagedBinary.delete()
+                    stagedInfo.delete()
+                }
+            }
+            // Only remove a legacy slot once the independent copy is complete.
+            if (newBinary.isFile && sourceMatches(GameCoreSource.BUILDBOT, newInfo)) {
+                if (binary.delete()) info.delete()
+            }
+        }
+    }
 
     /** The buildbot ABI folder for this device, or null when none fits. */
     val abi: String? = Build.SUPPORTED_ABIS.firstOrNull { it in BUILDBOT_ABIS && (it in setOf("arm64-v8a", "x86_64")) == android.os.Process.is64Bit() }
 
-    fun file(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File = File(directory(source), "${core.id}_libretro_android.so")
+    fun file(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File = File(variantDirectory(core, source), "${core.id}_libretro_android.so")
 
     @Synchronized
     fun installed(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File? =
@@ -132,12 +182,22 @@ class GameCoreManager @Inject constructor(
 
     @Synchronized
     fun remove(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO, keepPrevious: Boolean = false) {
-        file(core, source).let { it.setWritable(true); it.delete() }
-        infoFile(core, source).delete()
-        if (!keepPrevious) {
-            rollbackFile(core, source).delete()
-            rollbackInfoFile(core, source).delete()
+        // Do not remove another publisher's binary when a variant is not installed.
+        if (source != GameCoreSource.AUTO && installed(core, source) == null && !canRollback(core, source)) return
+        val active = file(core, source)
+        val metadata = infoFile(core, source)
+        val previous = rollbackFile(core, source)
+        val previousMetadata = rollbackInfoFile(core, source)
+        if (sourceMatches(source, metadata)) {
+            active.setWritable(true)
+            active.delete()
+            metadata.delete()
         }
+        if (!keepPrevious && sourceMatches(source, previousMetadata)) {
+            previous.delete()
+            previousMetadata.delete()
+        }
+
     }
 
     /** The previous working binary is kept until a replacement has been tested. */
@@ -157,8 +217,8 @@ class GameCoreManager @Inject constructor(
         if (runCatching { checkElf(old, pageSize(), abi) }.isFailure) return false
         val oldInfo = rollbackInfoFile(core, source)
         val currentInfo = infoFile(core, source)
-        val stagedInfo = File(directory(source), "${core.id}.rollback-info.tmp")
-        val savedCurrentInfo = File(directory(source), "${core.id}.rollback-active-info.tmp")
+        val stagedInfo = File(current.parentFile, "${core.id}.rollback-info.tmp")
+        val savedCurrentInfo = File(current.parentFile, "${core.id}.rollback-active-info.tmp")
         var movedCurrentInfo = false
         try {
             // Prepare metadata before touching either binary. A full disk leaves the running
@@ -267,7 +327,7 @@ class GameCoreManager @Inject constructor(
                     }
                 }
             }
-            install(core, counting.buffered(), zipped = true, origin = SOURCE_BUILDBOT)
+            install(core, counting.buffered(), zipped = true, origin = SOURCE_BUILDBOT, source = GameCoreSource.BUILDBOT)
         } finally {
             connection.disconnect()
         }
@@ -278,7 +338,8 @@ class GameCoreManager @Inject constructor(
      * a download; [origin] is shown in settings (the buildbot or the file it came from).
      */
     suspend fun install(core: GameCore, input: InputStream, zipped: Boolean, origin: String, source: GameCoreSource = GameCoreSource.AUTO): File = withContext(Dispatchers.IO) {
-        val directory = directory(source)
+        val actualSource = if (source == GameCoreSource.AUTO && origin == SOURCE_BUILDBOT) GameCoreSource.BUILDBOT else source
+        val directory = directory(actualSource)
         directory.mkdirs()
         val partial = File.createTempFile("core-${core.id}-", ".download", directory)
         val job = currentCoroutineContext()[kotlinx.coroutines.Job]
@@ -330,7 +391,7 @@ class GameCoreManager @Inject constructor(
             } else input.use(::copy)
             checkElf(partial, pageSize(), abi)
             job?.ensureActive()
-            replaceInstalled(core, source, partial, origin)
+            replaceInstalled(core, actualSource, partial, origin)
         } finally {
             partial.delete()
         }
@@ -338,10 +399,11 @@ class GameCoreManager @Inject constructor(
 
     @Synchronized
     private fun replaceInstalled(core: GameCore, source: GameCoreSource, partial: File, origin: String): File {
-        val target = file(core, source)
-        val previous = rollbackFile(core, source)
-        val oldInfo = rollbackInfoFile(core, source)
-        val info = infoFile(core, source)
+        if (source.experimentalProfile == null) migrateLegacyBuildbot(core)
+        val target = File(directory(source), "${core.id}_libretro_android.so")
+        val previous = File(target.parentFile, "${core.id}_libretro_android.previous.so")
+        val oldInfo = File(target.parentFile, "${core.id}.previous.json")
+        val info = File(target.parentFile, "${core.id}.json")
         val installed = target.isFile
         // Save one known previous version for rollback before replacing the core.
         if (installed) {
@@ -444,9 +506,9 @@ class GameCoreManager @Inject constructor(
     }.getOrDefault(emptyList())
 
     private val optionsDirectory: File get() = File(context.noBackupFilesDir, "games/options")
-    private fun infoFile(core: GameCore, source: GameCoreSource) = File(directory(source), "${core.id}.json")
-    private fun rollbackFile(core: GameCore, source: GameCoreSource) = File(directory(source), "${core.id}_libretro_android.previous.so")
-    private fun rollbackInfoFile(core: GameCore, source: GameCoreSource) = File(directory(source), "${core.id}.previous.json")
+    private fun infoFile(core: GameCore, source: GameCoreSource) = File(variantDirectory(core, source), "${core.id}.json")
+    private fun rollbackFile(core: GameCore, source: GameCoreSource) = File(variantDirectory(core, source), "${core.id}_libretro_android.previous.so")
+    private fun rollbackInfoFile(core: GameCore, source: GameCoreSource) = File(variantDirectory(core, source), "${core.id}.previous.json")
 
     companion object {
         /** [GameCoreInfo.origin] of cores from the libretro buildbot. */
