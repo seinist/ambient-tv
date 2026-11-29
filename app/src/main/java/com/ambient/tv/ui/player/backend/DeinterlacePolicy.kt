@@ -88,8 +88,12 @@ internal fun mpvDeinterlaceGraph(key: String, automatic: Boolean, weightsPath: S
 internal fun mpvVulkanDeinterlaceDecoderEligible(plan: MpvAccelerationPlan, actualDecoder: String?): Boolean {
     if (!plan.vulkan || plan.forceCopyBack) return false
     val native = plan.decoder == "vulkan"
-    // A raw MediaCodec surface does not prove per-picture field order or woven layout.
-    return native && (actualDecoder.isNullOrBlank() || actualDecoder == "vulkan")
+    // Only the isolated audit can prove actual AHB plane contents on every
+    // picture. A production MediaCodec surface still has no woven contract.
+    val auditedAhb = plan.ahbFieldAudit && plan.decoder == "mediacodec" &&
+        plan.residentInterop && plan.residentPlanes && !plan.residentDynamicHdr
+    return (native && (actualDecoder.isNullOrBlank() || actualDecoder == "vulkan")) ||
+        (auditedAhb && (actualDecoder.isNullOrBlank() || actualDecoder == "mediacodec"))
 }
 
 internal fun mpvVulkanDeinterlaceGraph(key: String, automatic: Boolean, singleRate: Boolean,
