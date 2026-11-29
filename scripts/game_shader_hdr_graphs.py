@@ -55,7 +55,8 @@ def replace(source, old, new):
     return source.replace(old, new)
 
 def insert_common(source, code):
-    return replace(source, "#pragma stage vertex", code + "\n#pragma stage vertex")
+    # Common helper definitions must precede all original helper call sites.
+    return re.sub(r"(?m)^(#pragma format [^\n]+)\n", lambda m: m[0] + code + "\n", source, count=1)
 
 def add_direct(source, transfer, ident):
     """Audited source anchors; no catch-all color transformation of tensors."""
@@ -87,6 +88,38 @@ vec3 ambientBilinear(sampler2D image, vec2 uv) {
 """
         source = replace(source, "texture(Source, mod_texel * params.SourceSize.zw).rgb",
                          "ambientEncode(ambientBilinear(Source, mod_texel * params.SourceSize.zw))")
+    elif ident == "cleanedge":
+        # CleanEdge selects exact input texels; its -1 sentinel must use alpha,
+        # since negative red is valid scRGB. Distances are in code/metric space.
+        if transfer == "scrgb":
+            source = replace(source, "distance(col1, col2)", "distance(vec4(ambientMetric(col1.rgb),col1.a),vec4(ambientMetric(col2.rgb),col2.a))")
+            source = replace(source, "distance(col1.rgba, col2.rgba)", "distance(vec4(ambientMetric(col1.rgb),col1.a),vec4(ambientMetric(col2.rgb),col2.a))")
+            source = replace(source, "distance(thisCol.rgb, highestColor) < distance(otherCol.rgb, highestColor)",
+                             "distance(ambientMetric(thisCol.rgb), highestColor) < distance(ambientMetric(otherCol.rgb), highestColor)")
+        for name in ("c_col", "b_col", "u_col"):
+            source = replace(source, name+".r >= 0.0", name+".a >= 0.0")
+    elif ident in ("scale2x", "scale3x", "stock"):
+        # Exact source colors/equality are preserved, including signed scRGB.
+        pass
+    elif ident == "bicubic":
+        source = replace(source, "return texture(tex, vec2(xpos, ypos)).rgb;",
+                         "return ambientDecode(texture(tex, vec2(xpos, ypos)).rgb);")
+        source = replace(source, "FragColor = final;", "FragColor = vec4(ambientEncode(final.rgb),1.0);")
+    elif ident == "linearize":
+        source = with_format(source, "R16G16B16A16_SFLOAT")
+        source = replace(source, "gamma(texture(Source, vTexCoord).rgb)", "ambientDecode(texture(Source, vTexCoord).rgb)")
+    elif ident == "bandlimit-pixel":
+        # Input is already linear FP16, and hardware bilinear filtering is in light.
+        source = source.replace("mediump", "highp")
+        source = replace(source, "sqrt(clamp(result, 0.0, 1.0))", "ambientEncode(result)")
+    elif ident == "ddt":
+        source, count = re.subn(r"tex2D\(decal,([^\n;]+)\)\.xyz",r"ambientDecode(tex2D(decal,\1).rgb)",source)
+        if count != 4:
+            raise ValueError("DDT sample anchors changed")
+        source = replace(source, "return dot(color, Y);", "return dot(ambientMetric(color), Y);")
+        if transfer != "scrgb":
+            source = replace(source, "float3(.2126, .7152, .0722)", "float3(.2627, .6780, .0593)")
+        source = replace(source, "FragColor = vec4(color, 1.0);", "FragColor = vec4(ambientEncode(color), 1.0);")
     elif ident == "jinc2":
         # All 16 taps are decoded before reconstruction and anti-ringing.
         source, count = re.subn(r"texture\(Source, ([^\n;]+)\)\.xyz", r"ambientDecode(texture(Source, \1).rgb)", source)
@@ -211,6 +244,26 @@ def guided_graph(ident, sdr, transfer, entries, compile_shader, work):
     final=reconstruct_source(transfer)
     add(final,pass_meta(final.encode()))
     result["passes"]=passes
+    result["method"]="hdr-guided"
     for i, texture in enumerate(sdr["textures"]):
         entries[f"graph/{ident}-{transfer}-lut{i}.png"]=entries[f"graph/{ident}-sdr-lut{i}.png"]
+    return result
+
+
+def direct_graph(ident, sdr, transfer, algorithms, entries, compile_shader, work):
+    result=copy.deepcopy(sdr)
+    if len(algorithms)!=len(sdr["passes"]):
+        raise ValueError("Unexpected audited direct graph shape: "+ident)
+    for i, algorithm in enumerate(algorithms):
+        source=entries[f"graph/{ident}-sdr-{i}.slang"].decode("utf-8")
+        source=add_direct(source,transfer,algorithm)
+        data=source.encode("utf-8")
+        compile_shader(source,f"{ident}-{transfer}-{i}",work)
+        result["passes"][i]["sha256"]=hashlib.sha256(data).hexdigest()
+        result["passes"][i]["floatFramebuffer"]=False
+        result["passes"][i]["srgbFramebuffer"]=False
+        if algorithm=="sharp-shimmerless":
+            result["passes"][i]["linear"]=False
+        entries[f"graph/{ident}-{transfer}-{i}.slang"]=data
+    result["method"]="direct"
     return result

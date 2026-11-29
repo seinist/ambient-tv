@@ -14,6 +14,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 from import_game_upscalers import adapted_sources, presets as legacy_gles_presets
+from game_shader_hdr_graphs import TRANSFERS, direct_graph, guided_graph
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "app/src/main/assets/games/slang"
@@ -199,6 +200,33 @@ def graph(root, preset, ident, transfer, entries, work, notices=()):
         raise ValueError(f"Graph exceeds resource budget: {preset}")
     return dict(passes=passes, parameters=params, textures=textures)
 
+def v3_native_graph(preset, entries, work):
+    """Reuse the exact native V3 sources; do not silently change its SDR algorithm."""
+    ident = preset["id"]
+    passes = []
+    for i, stage in enumerate(preset["nativePasses"]):
+        data = entries[f"slang/{ident}-{i}.slang"]
+        scale = stage["scale"]
+        passes.append(dict(sha256=sha(data), typeX="source" if scale > 1 else "viewport",
+                           typeY="source" if scale > 1 else "viewport", scaleX=float(scale),
+                           scaleY=float(scale), linear=stage["linear"], wrap="clamp_to_edge",
+                           alias="", floatFramebuffer=False, srgbFramebuffer=False))
+        entries[f"graph/{ident}-sdr-{i}.slang"] = data
+    return dict(passes=passes, parameters={}, textures={})
+
+def add_hdr_graphs(ident, sdr, entries, work, algorithms=None):
+    graphs={"sdr":sdr}
+    for transfer in TRANSFERS:
+        graphs[transfer] = (direct_graph(ident,sdr,transfer,algorithms,entries,compile_shader,work)
+                            if algorithms else guided_graph(ident,sdr,transfer,entries,compile_shader,work))
+    for transfer, closure in graphs.items():
+        names = [f"graph/{ident}-{transfer}-{i}.slang" for i in range(len(closure["passes"]))]
+        names += [f"graph/{ident}-{transfer}-lut{i}.png" for i in range(len(closure["textures"]))]
+        assert all(0 < len(entries[name]) <= MAX_RESOURCE for name in names)
+        if sum(len(entries[name]) for name in names)>MAX_GRAPH:
+            raise ValueError(f"HDR graph exceeds resource budget: {ident}/{transfer}")
+    return graphs
+
 def build(v3, upstream, output, key):
     catalog = json.loads(CATALOG.read_text("utf-8"))
     revision = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
@@ -215,6 +243,24 @@ def build(v3, upstream, output, key):
     ids = {p["id"] for p in manifest["presets"]}
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
+        direct = {"scale2x":["scale2x","bicubic"],"scale3x":["scale3x","bicubic"],
+                  "bandlimit-pixel":["linearize","bandlimit-pixel"]}
+        # All seven V2 extras have native graph variants. DDT uses the pinned
+        # Slang revision (its current algorithm is not identical to old GLES).
+        for preset in manifest["presets"]:
+            ident=preset["id"]
+            if preset.get("nativePasses"):
+                sdr=v3_native_graph(preset,entries,work)
+                algorithms={"mmpx":["mmpx","stock"],"sharp-shimmerless":["sharp-shimmerless"],
+                            "cleanedge":["cleanedge"],"omniscale-legacy":["omniscale-legacy"]}[ident]
+            elif ident in ("ddt","jinc2","fsr-easu"):
+                path={"ddt":"edge-smoothing/ddt/ddt.slangp","jinc2":"interpolation/jinc2.slangp",
+                      "fsr-easu":"edge-smoothing/fsr/fsr-easu.slangp"}[ident]
+                sdr=graph(upstream,upstream/path,ident,"sdr",entries,work)
+                algorithms=None if ident=="fsr-easu" else [ident]
+            else:
+                continue
+            preset["nativeGraphs"]=add_hdr_graphs(ident,sdr,entries,work,algorithms)
         for item in catalog["presets"]:
             ident = item["id"]
             assert ID.fullmatch(ident) and ident not in ids
@@ -223,7 +269,8 @@ def build(v3, upstream, output, key):
                 notices.append(inside(upstream, upstream / item["licenseFile"]).read_text("utf-8"))
             if item.get("additionalLicense"):
                 notices.append((ASSETS / "upstream" / item["additionalLicense"]).read_text("utf-8"))
-            graphs = {"sdr": graph(upstream, upstream / item["preset"], ident, "sdr", entries, work, notices)}
+            sdr = graph(upstream, upstream / item["preset"], ident, "sdr", entries, work, notices)
+            graphs = add_hdr_graphs(ident, sdr, entries, work, direct.get(ident))
             # Native-only filters have a deliberately explicit, inexpensive GLES fallback.
             # The UI must label these as Vulkan-only and report when the fallback is in use.
             entries[f"shaders/{ident}.frag"] = FALLBACK
