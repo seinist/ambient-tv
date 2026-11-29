@@ -315,6 +315,8 @@ jobs:
           sed -e "s/@majorver@/$major/g" -e "s/@apiver@/$api/g" -e 's/@extra_defs@/#define PL_HAVE_VULKAN 1/' \
             "$inc/libplacebo/config.h.in" > "$inc/libplacebo/config.h"
           printf '%s\n' '#include "svp_placebo_quality.h"' > "$tmp/bridge.c"
+          printf '%s\n' '#include "ambient_dovi_tpb_gpu.h"' > "$tmp/tpb.c"
+          cc -std=c11 -Wall -Wextra -Werror -fsyntax-only -I "$inc" -I native/ambientmpv "$tmp/tpb.c"
           cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -fsyntax-only \
             -I "$inc" -I native/ambientsvp/include -I native/ambientsvp/adapters "$tmp/bridge.c"
       - name: Test C adapters' shared helpers

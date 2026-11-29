@@ -4,6 +4,8 @@ on:
     paths:
       - 'native/vlc-aar/experimental/**'
       - 'native/ambientmpv/ambient_mpv_dovi_mc.h'
+      - 'native/ambientmpv/ambient_dovi_tpb*.h'
+      - 'native/ambientmpv/tests/test_dovi_tpb*.c'
       - 'native/ambientmpv/ambient_mpv_hdr10plus_mc.h'
       - 'native/ambientmpv/tests/test_dovi_mc.c'
       - 'native/vlc-aar/patches/**'
@@ -260,6 +262,10 @@ jobs:
             native/vlc-aar/experimental/test_hdr10plus_spatial_gpu.c \
             -L .ci/pl-build/src -Wl,-rpath,"$PWD/.ci/pl-build/src" -lplacebo -lm -o .ci/test-hdrplus-spatial
           run_validated .ci/test-hdrplus-spatial
+          cc -std=c11 -I .ci/libplacebo/src/include -I .ci/pl-build/src/include \
+            native/ambientmpv/tests/test_dovi_tpb_gpu.c \
+            -L .ci/pl-build/src -Wl,-rpath,"$PWD/.ci/pl-build/src" -lplacebo -lm -o .ci/test-dovi-tpb
+          run_validated .ci/test-dovi-tpb
           cc -std=c11 -I .ci/libplacebo/src/include -I .ci/pl-build/src/include \
             native/vlc-aar/experimental/test_dovi_fel_gpu.c \
             -L .ci/pl-build/src -Wl,-rpath,"$PWD/.ci/pl-build/src" -lplacebo -lm -o .ci/test-dovi-fel
