@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -28,7 +29,8 @@ internal fun GamePlayerTransportControls(
     onExit: () -> Unit,
     onReset: () -> Unit,
     onFastForward: () -> Unit,
-    onRewind: (Boolean) -> Unit,
+    onRewind: () -> Unit,
+    onAccelerate: () -> Unit = {},
     onSave: () -> Unit,
     onLoad: () -> Unit,
     onStates: () -> Unit,
@@ -36,8 +38,8 @@ internal fun GamePlayerTransportControls(
     statesModifier: Modifier = Modifier,
 ) {
     PlayerIconButton(Icons.Filled.FastRewind,
-        stringResource(R.string.game_rewind_hold), onClick = {}, selected = rewinding && availability.rewind,
-        enabled = availability.rewind, focusWhenDisabled = false, osd = OsdButton.GAME_REWIND, onHold = onRewind)
+        stringResource(R.string.game_rewind), onClick = onRewind,
+        enabled = availability.seekBack && !rewinding, focusWhenDisabled = false, osd = OsdButton.GAME_REWIND)
     if (canResume) PlayerIconButton(Icons.Filled.PlayArrow, stringResource(R.string.game_continue),
         onResume, modifier = resumeModifier, primary = true)
     if (availability.reset) PlayerIconButton(Icons.Filled.RestartAlt, stringResource(R.string.game_reset),
@@ -45,12 +47,15 @@ internal fun GamePlayerTransportControls(
     PlayerIconButton(Icons.Filled.Stop, stringResource(R.string.game_exit), onExit, osd = OsdButton.EXIT)
     PlayerIconButton(Icons.Filled.FastForward,
         stringResource(R.string.game_fast_forward), onFastForward,
-        selected = fastForward && availability.fastForward, enabled = availability.fastForward, focusWhenDisabled = false,
+        enabled = availability.fastForward && !rewinding, focusWhenDisabled = false,
         osd = OsdButton.GAME_FAST_FORWARD)
-    if (availability.save) PlayerIconButton(Icons.Filled.Save, stringResource(R.string.game_save_state),
-        onSave, osd = OsdButton.GAME_SAVE)
-    if (availability.latestLoadableManual != null) PlayerIconButton(Icons.Filled.SettingsBackupRestore,
-        stringResource(R.string.game_quick_load), onLoad, osd = OsdButton.GAME_LOAD)
+    PlayerIconButton(Icons.Filled.Speed, stringResource(R.string.game_accelerate), onAccelerate,
+        selected = fastForward && availability.accelerate, enabled = availability.accelerate,
+        focusWhenDisabled = false, osd = OsdButton.GAME_ACCELERATE)
+    if (availability.stateAvailable) PlayerIconButton(Icons.Filled.Save, stringResource(R.string.game_save_state),
+        onSave, enabled = availability.save, focusWhenDisabled = false, osd = OsdButton.GAME_SAVE)
+    if (availability.stateAvailable) PlayerIconButton(Icons.Filled.SettingsBackupRestore,
+        stringResource(R.string.game_quick_load), onLoad, enabled = availability.latestLoadableManual != null, focusWhenDisabled = false, osd = OsdButton.GAME_LOAD)
     if (availability.manageStates) PlayerIconButton(Icons.Filled.Bookmarks, stringResource(R.string.game_states),
         onStates, modifier = statesModifier, selected = statesOpen, osd = OsdButton.GAME_STATES)
 }
