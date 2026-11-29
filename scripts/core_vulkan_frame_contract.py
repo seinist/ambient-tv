@@ -125,7 +125,69 @@ def prepare_flycast(root):
     for f, source in ((header,h),(implementation,c),(presentation,p)):
         f.write_text(source)
 
+
+# The C cores expose their live allocation metadata, so no extra image allocation
+# or guessed usage flags are needed. Keep this v1 proof restricted to SDR.
+C_DESCRIPTOR = DESCRIPTOR.replace("namespace {\n", "").removesuffix("}\n")
+
+def prepare_parallel_n64(root):
+    path = root / "mupen64plus-video-paraLLEl/parallel.c"
+    source = path.read_text()
+    source = replace(source, "extern retro_environment_t environ_cb;\n",
+                     "extern retro_environment_t environ_cb;\n" + C_DESCRIPTOR,
+                     "ParaLLEl N64 descriptor")
+    anchor = "vulkan->set_image(vulkan->handle, &retro_images[index], 0, NULL, VK_QUEUE_FAMILY_IGNORED);"
+    if source.count(anchor) != 2:
+        raise ValueError("ParaLLEl N64: pinned frame callbacks changed")
+    source = source.replace(anchor, anchor + """
+    if (environ_cb && image->view &&
+        image->info.type == VK_IMAGE_TYPE_2D && image->info.depth == 1 &&
+        image->info.format == VK_FORMAT_R8G8B8A8_UNORM &&
+        image->view->info.format == image->info.format &&
+        image->view->info.base_level == 0 && image->view->info.base_layer == 0 &&
+        image->view->info.view_type == VK_IMAGE_VIEW_TYPE_2D) {
+        struct AmbientVulkanFrameSource proof = {
+            1u, (uint32_t)sizeof(struct AmbientVulkanFrameSource),
+            image->image, retro_images[index].image_view, image->info.format,
+            image->info.width, image->info.height, image->info.usage,
+            image->info.levels, image->info.layers, image->info.samples
+        };
+        (void)environ_cb(0x24154u, &proof);
+    }""")
+    path.write_text(source)
+
+def prepare_beetle_psx(root):
+    path = root / "rhi/rhi_lib_vulkan.c"
+    source = path.read_text()
+    source = replace(source, '#include "libretro_vulkan.h"\n',
+                     '#include "libretro_vulkan.h"\n' + C_DESCRIPTOR,
+                     "Beetle PSX descriptor")
+    anchor = "vulkan->set_image(vulkan->handle, image, 0,\n         NULL, VK_QUEUE_FAMILY_IGNORED);"
+    source = replace(source, anchor, anchor + """
+   if (environ_cb && !psx_hdr_active) {
+      const ImageCreateInfo *info = image_get_create_info(ih_get(&scanout));
+      const ImageViewCreateInfo *view = imageview_get_create_info(image_get_view(ih_get(&scanout)));
+      if (info->type == VK_IMAGE_TYPE_2D && info->depth == 1 &&
+          info->format == VK_FORMAT_R8G8B8A8_UNORM &&
+          view->format == info->format && view->base_level == 0 && view->base_layer == 0 &&
+          (view->swizzle.r == VK_COMPONENT_SWIZZLE_R || view->swizzle.r == VK_COMPONENT_SWIZZLE_IDENTITY) &&
+          (view->swizzle.g == VK_COMPONENT_SWIZZLE_G || view->swizzle.g == VK_COMPONENT_SWIZZLE_IDENTITY) &&
+          (view->swizzle.b == VK_COMPONENT_SWIZZLE_B || view->swizzle.b == VK_COMPONENT_SWIZZLE_IDENTITY) &&
+          (view->swizzle.a == VK_COMPONENT_SWIZZLE_A || view->swizzle.a == VK_COMPONENT_SWIZZLE_IDENTITY)) {
+         struct AmbientVulkanFrameSource proof = {
+            1u, (uint32_t)sizeof(struct AmbientVulkanFrameSource),
+            image->create_info.image, image->image_view, info->format,
+            info->width, info->height, info->usage,
+            info->levels, info->layers, info->samples
+         };
+         (void)environ_cb(0x24154u, &proof);
+      }
+   }""", "Beetle PSX per-frame source proof")
+    path.write_text(source)
+
 CORE_SOURCES = {
+    "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
+    "mednafen_psx_hw": {"rhi/rhi_lib_vulkan.c"},
     "swanstation": {"src/common/vulkan/texture.h", "src/common/vulkan/texture.cpp", "src/core/gpu_hw_vulkan.cpp"},
     "flycast": {"core/rend/vulkan/texture.h", "core/rend/vulkan/texture.cpp", "core/rend/vulkan/vk_context_lr.cpp"},
 }
@@ -135,3 +197,7 @@ def prepare_vulkan_frame_contract(root, core):
         prepare_swanstation(root)
     elif core == "flycast":
         prepare_flycast(root)
+    elif core == "parallel_n64":
+        prepare_parallel_n64(root)
+    elif core == "mednafen_psx_hw":
+        prepare_beetle_psx(root)

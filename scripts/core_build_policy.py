@@ -716,6 +716,7 @@ def prepare_snes_threading(root):
 
 
 def prepare_ndk(root, core, profile):
+    prepare_vulkan_frame_contract(root, core)
     if core == "mupen64plus_next_gles3" and "-flto=thin" in PROFILES[profile][0]:
         prepare_mupen_offsets(root)
         return
