@@ -425,4 +425,8 @@
     <string name="game_transport_compatible_hint">Use the established image transfer path.</string>
     <string name="game_transport_pending">Frame transport not measured yet</string>
     <string name="game_transport_copies">Bridge copies per submitted frame: %1$d</string>
+    <string name="game_transport_prefer">Prefer direct</string>
+    <string name="game_transport_prefer_hint">Also try experimental shared buffers for compatible software cores.</string>
+    <string name="game_transport_software_shared">Software frame: shared GPU buffer (no upload)</string>
+    <string name="game_transport_software_upload">Software frame: texture upload</string>
 </resources>
