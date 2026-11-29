@@ -2,7 +2,7 @@ diff --git a/src/main/cpp/coreperformancecounters.h b/src/main/cpp/coreperforman
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/coreperformancecounters.h
-@@ -0,0 +1,128 @@
+@@ -0,0 +1,144 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <array>
@@ -59,7 +59,7 @@ new file mode 100644
 +    std::atomic<uint64_t> pacingChecks {0};
 +    std::atomic<uint64_t> pacingLateChecks {0};
 +    std::atomic<uint64_t> pacingElapsedDeadlines {0};
-+    // Only acquired by the enabled core-completion path and the one-second sampler.
++    // Only acquired for enabled telemetry updates and the one-second snapshot.
 +    std::mutex coreMutex;
 +    CoreIntervalHistory history;
 +};
@@ -69,29 +69,45 @@ new file mode 100644
 +    return counters;
 +}
 +
-+inline void recordGameGlesDraw() noexcept {
++// Keep related counters coherent across a sampled window and epoch transitions.
++// The disabled path does not take a lock or evaluate the callback.
++template<typename Update>
++inline void updateGamePerformanceCounters(Update&& update) noexcept {
 +    auto& c = corePerformanceCounters();
-+    if (c.enabled.load(std::memory_order_relaxed)) c.glesDraws.fetch_add(1, std::memory_order_relaxed);
++    const auto epoch = c.epoch.load(std::memory_order_acquire);
++    if (!c.enabled.load(std::memory_order_acquire)) return;
++    const std::lock_guard<std::mutex> lock(c.coreMutex);
++    if (!c.enabled.load(std::memory_order_acquire) ||
++        c.epoch.load(std::memory_order_acquire) != epoch) return;
++    update(c);
++}
++
++inline void recordGameGlesDraw() noexcept {
++    updateGamePerformanceCounters([](CorePerformanceCounters& c) {
++        c.glesDraws.fetch_add(1, std::memory_order_relaxed);
++    });
 +}
 +inline void recordGameWsiPresent(bool accepted) noexcept {
-+    auto& c = corePerformanceCounters();
-+    if (c.enabled.load(std::memory_order_relaxed))
++    updateGamePerformanceCounters([accepted](CorePerformanceCounters& c) {
 +        (accepted ? c.wsiAccepted : c.wsiRejected).fetch_add(1, std::memory_order_relaxed);
++    });
 +}
 +inline void recordGameWsiAcquireUnavailable() noexcept {
-+    auto& c = corePerformanceCounters();
-+    if (c.enabled.load(std::memory_order_relaxed)) c.wsiAcquireUnavailable.fetch_add(1, std::memory_order_relaxed);
++    updateGamePerformanceCounters([](CorePerformanceCounters& c) {
++        c.wsiAcquireUnavailable.fetch_add(1, std::memory_order_relaxed);
++    });
 +}
 +
 +// A late pacing check is a software scheduling observation, never physical scanout loss.
 +template<typename Duration>
 +inline void recordGamePacingCheck(Duration lateness, Duration period) noexcept {
-+    auto& c = corePerformanceCounters();
-+    if (!c.enabled.load(std::memory_order_relaxed) || period <= Duration::zero()) return;
-+    c.pacingChecks.fetch_add(1, std::memory_order_relaxed);
-+    if (lateness < period) return;
-+    c.pacingLateChecks.fetch_add(1, std::memory_order_relaxed);
-+    c.pacingElapsedDeadlines.fetch_add(static_cast<uint64_t>(lateness / period), std::memory_order_relaxed);
++    if (period <= Duration::zero()) return;
++    updateGamePerformanceCounters([=](CorePerformanceCounters& c) {
++        c.pacingChecks.fetch_add(1, std::memory_order_relaxed);
++        if (lateness < period) return;
++        c.pacingLateChecks.fetch_add(1, std::memory_order_relaxed);
++        c.pacingElapsedDeadlines.fetch_add(static_cast<uint64_t>(lateness / period), std::memory_order_relaxed);
++    });
 +}
 +
 +class CorePerformanceScope {
@@ -184,14 +200,14 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +        values[1] = static_cast<jlong>(counters.workNs.load(std::memory_order_relaxed));
 +        values[2] = static_cast<jlong>(counters.intervalCount.load(std::memory_order_relaxed));
 +        values[3] = static_cast<jlong>(counters.intervalSumNs.load(std::memory_order_relaxed));
++        values[4] = static_cast<jlong>(counters.glesDraws.load(std::memory_order_relaxed));
++        values[5] = static_cast<jlong>(counters.wsiAccepted.load(std::memory_order_relaxed));
++        values[6] = static_cast<jlong>(counters.wsiRejected.load(std::memory_order_relaxed));
++        values[7] = static_cast<jlong>(counters.wsiAcquireUnavailable.load(std::memory_order_relaxed));
++        values[8] = static_cast<jlong>(counters.pacingChecks.load(std::memory_order_relaxed));
++        values[9] = static_cast<jlong>(counters.pacingLateChecks.load(std::memory_order_relaxed));
++        values[10] = static_cast<jlong>(counters.pacingElapsedDeadlines.load(std::memory_order_relaxed));
 +    }
-+    values[4] = static_cast<jlong>(counters.glesDraws.load(std::memory_order_relaxed));
-+    values[5] = static_cast<jlong>(counters.wsiAccepted.load(std::memory_order_relaxed));
-+    values[6] = static_cast<jlong>(counters.wsiRejected.load(std::memory_order_relaxed));
-+    values[7] = static_cast<jlong>(counters.wsiAcquireUnavailable.load(std::memory_order_relaxed));
-+    values[8] = static_cast<jlong>(counters.pacingChecks.load(std::memory_order_relaxed));
-+    values[9] = static_cast<jlong>(counters.pacingLateChecks.load(std::memory_order_relaxed));
-+    values[10] = static_cast<jlong>(counters.pacingElapsedDeadlines.load(std::memory_order_relaxed));
 +    constexpr jsize count = 11;
 +    jlongArray result = env->NewLongArray(count);
 +    if (result) env->SetLongArrayRegion(result, 0, count, values);

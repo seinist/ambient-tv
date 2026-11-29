@@ -2,6 +2,7 @@
 #include "coreperformancecounters.h"
 #include <cassert>
 #include <cstdio>
+#include <thread>
 
 int main() {
     using namespace libretrodroid;
@@ -49,5 +50,25 @@ int main() {
     assert(counters.pacingChecks.load() == 4);
     recordGameGlesDraw();
     assert(counters.glesDraws.load() == 1);
-    std::puts("PASS: core interval history, opt-in and epoch gating, renderer counters");
+    // Each observed pacing event contributes one coherent snapshot of checks, late checks and elapsed deadlines.
+    counters.enabled.store(true);
+    counters.pacingChecks.store(0);
+    counters.pacingLateChecks.store(0);
+    counters.pacingElapsedDeadlines.store(0);
+    std::atomic<bool> done {false};
+    std::thread producer([&] {
+        for (int i = 0; i < 10000; ++i)
+            recordGamePacingCheck(milliseconds(48), milliseconds(16));
+        done.store(true, std::memory_order_release);
+    });
+    do {
+        const std::lock_guard<std::mutex> lock(counters.coreMutex);
+        const auto checks = counters.pacingChecks.load();
+        assert(checks == counters.pacingLateChecks.load());
+        assert(checks * 3 == counters.pacingElapsedDeadlines.load());
+    } while (!done.load(std::memory_order_acquire));
+    producer.join();
+    assert(counters.pacingChecks.load() == 10000);
+    counters.enabled.store(false);
+    std::puts("PASS: core interval history, opt-in and epoch gating, coherent renderer counters");
 }
