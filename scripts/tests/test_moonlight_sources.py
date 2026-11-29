@@ -1,4 +1,5 @@
 import gzip
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -57,6 +58,43 @@ class MoonlightSourcesTest(unittest.TestCase):
             apk("x86")
             (root / "x86.apk").unlink()
             with self.assertRaises(ValueError):
+                package.collect_apks(root)
+
+    def test_update_manifest_is_bound_to_final_apks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            apks = {abi: {"apk": abi + ".apk", "size": 7, "sha256": "a" * 64}
+                    for abi in package.ABIS}
+            entries = [{"abi": abi, "name": info["apk"], "size": info["size"],
+                        "sha256": info["sha256"]} for abi, info in sorted(apks.items())]
+            path = root / "update.json"
+            def write():
+                path.write_text(json.dumps({"schemaVersion": 1, "packageName": "com.ambient.tv",
+                                            "apks": entries}))
+            write()
+            self.assertEqual(package.verify_update_manifest(root, apks), package.digest(path))
+            entries[0]["sha256"] = "b" * 64
+            write()
+            with self.assertRaisesRegex(ValueError, "does not match final APK"):
+                package.verify_update_manifest(root, apks)
+            entries[0]["sha256"] = "a" * 64
+            entries[0] = dict(entries[1])
+            write()
+            with self.assertRaisesRegex(ValueError, "duplicate ABI"):
+                package.verify_update_manifest(root, apks)
+
+    def test_duplicate_native_zip_entry_is_rejected(self):
+        import warnings
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with zipfile.ZipFile(root / "duplicate.apk", "w") as archive:
+                for notice in package.NOTICES:
+                    archive.writestr("assets/moonlight-licenses/" + notice, b"fixture")
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", UserWarning)
+                    for _ in range(2):
+                        archive.writestr("lib/x86/libmoonlight-core.so", b"fixture")
+            with self.assertRaisesRegex(ValueError, "exactly one Moonlight ABI"):
                 package.collect_apks(root)
 
 

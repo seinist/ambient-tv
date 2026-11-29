@@ -124,16 +124,38 @@ def collect_apks(dist, expected_notices=None):
                         actual = hashlib.file_digest(stream, "sha256").hexdigest()
                     if actual != expected_notices[entry[len(prefix):]]:
                         raise ValueError(f"Moonlight license bytes mismatch: {apk.name}: {entry}")
-            native = [n for n in names if n.startswith("lib/") and n.endswith("/libmoonlight-core.so")]
+            native = [n for n in package.namelist() if n.startswith("lib/") and n.endswith("/libmoonlight-core.so")]
             if len(native) != 1:
                 raise ValueError(f"Expected exactly one Moonlight ABI: {apk.name}")
             abi = native[0].split("/")[1]
             if abi not in ABIS or abi in results or package.getinfo(native[0]).file_size <= 0:
                 raise ValueError(f"Invalid or duplicate ABI: {apk.name}")
-            results[abi] = {"apk": apk.name, "sha256": digest(apk)}
+            results[abi] = {"apk": apk.name, "sha256": digest(apk), "size": apk.stat().st_size}
     if set(results) != ABIS:
         raise ValueError("Full release must contain one Moonlight APK for every ABI")
     return results
+
+
+def verify_update_manifest(dist, apks):
+    """Bind the update manifest to the exact four final APKs in the source package."""
+    path = dist / "update.json"
+    manifest = json.loads(path.read_text())
+    if manifest.get("schemaVersion") != 1 or manifest.get("packageName") != "com.ambient.tv":
+        raise ValueError("Invalid distribution update manifest identity")
+    entries = manifest.get("apks")
+    if not isinstance(entries, list) or len(entries) != len(apks):
+        raise ValueError("Update manifest must describe each distribution ABI exactly once")
+    seen = set()
+    for entry in entries:
+        abi = entry.get("abi")
+        if abi not in apks or abi in seen:
+            raise ValueError("Unknown or duplicate ABI in update manifest")
+        expected = apks[abi]
+        if (entry.get("name"), entry.get("size"), entry.get("sha256")) != (
+                expected["apk"], expected["size"], expected["sha256"]):
+            raise ValueError(f"Update manifest does not match final APK: {abi}")
+        seen.add(abi)
+    return digest(path)
 
 
 def main():
@@ -145,6 +167,7 @@ def main():
     notices = moon / "app/protocol-only-assets/moonlight-licenses"
     notice_hashes = prepared_notices(notices)
     apks = collect_apks(dist, notice_hashes)
+    update_manifest_sha256 = verify_update_manifest(dist, apks)
     common_path = "app/src/main/jni/moonlight-core/moonlight-common-c"
     common = moon / common_path
     verify_notice_originals(moon, common, notices, ROOT)
@@ -177,6 +200,7 @@ def main():
         for path in [ROOT / "gradle/external-versions.properties", ROOT / "build.sh",
                      ROOT / "settings.gradle.kts", ROOT / "app/build.gradle.kts",
                      ROOT / "scripts/package_moonlight_sources.py",
+                     ROOT / "scripts/generate_update_manifest.py",
                      ROOT / "scripts/moonlight/native-artifacts.git-blobs",
                      ROOT / ".github/workflows/release.yml", ROOT / ".github/workflows/moonlight-distribution.yml",
                      ROOT / "scripts/fetch_moonlight_sources.sh", ROOT / "scripts/build_moonlight_opus.sh",
@@ -185,7 +209,8 @@ def main():
         shutil.copytree(notices, out / "notices")
         (out / "manifest.json").write_text(json.dumps({
             "scope": "Moonlight and Ambient integration source; other combined-app obligations require separate review",
-            "apks": apks, "sources": sources, "license_sha256": notice_hashes,
+            "apks": apks, "update_manifest_sha256": update_manifest_sha256,
+            "sources": sources, "license_sha256": notice_hashes,
             "build_input_sha256": inputs,
             "build_environment": {key: os.environ.get(key) for key in (
                 "NDK_VERSION", "ORG_GRADLE_PROJECT_versionName", "ORG_GRADLE_PROJECT_versionCode",
