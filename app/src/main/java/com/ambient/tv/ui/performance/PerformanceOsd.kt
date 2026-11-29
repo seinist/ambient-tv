@@ -72,12 +72,7 @@ internal fun PerformanceOsdControls() {
 }
 
 private data class HardwareSample(val appCpu: Double?, val totalRam: Long, val availableRam: Long,
-    val pssKb: Long?, val thermal: Int?, val coreClocks: List<Pair<Int, Long>>)
-
-private fun coreClocks(cores: Int): List<Pair<Int, Long>> = (0 until cores).mapNotNull { core ->
-    val khz = runCatching { java.io.File("/sys/devices/system/cpu/cpu$core/cpufreq/scaling_cur_freq").readText().trim().toLong() }.getOrNull()
-    khz?.takeIf { it > 0 }?.let { core to it }
-}
+    val pssKb: Long?, val thermal: Int?, val counters: DeviceCounters)
 
 @Composable
 internal fun BoxScope.PerformanceOsd() {
@@ -92,6 +87,7 @@ internal fun BoxScope.PerformanceOsd() {
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val counters = HardwarePerformanceCounters()
         var previous: PerformanceCpuReading? = null
         var lastPss = Long.MIN_VALUE
         var pss: Long? = null
@@ -108,7 +104,7 @@ internal fun BoxScope.PerformanceOsd() {
                 }
                 HardwareSample(cpu, memory.totalMem, memory.availMem, pss,
                     if (android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
-                    if (level == 2) coreClocks(cores) else emptyList())
+                    counters.sample(now, level == 2))
             }
             sample = result
             delay(interval)
@@ -121,6 +117,8 @@ internal fun BoxScope.PerformanceOsd() {
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
+        current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
+        current.counters.gpuBusy?.let { PerformanceLine("GPU", percent(it)) }
         if (level >= 1) {
             if (current.totalRam > 0) PerformanceLine(stringResource(R.string.performance_osd_system_ram),
                 String.format(Locale.getDefault(), "%.1f / %.1f GiB",
@@ -134,11 +132,23 @@ internal fun BoxScope.PerformanceOsd() {
                     }))
             }
         }
-        if (level == 2) current.coreClocks.forEach { (core, khz) ->
-            PerformanceLine("CPU $core", String.format(Locale.getDefault(), "%.2f GHz", khz / 1000000.0))
+        if (level == 2) {
+            current.counters.gpuKhz?.let { PerformanceLine(stringResource(R.string.performance_osd_gpu_clock), frequency(it)) }
+            current.counters.cores.take(16).forEach { core ->
+                val details = listOfNotNull(core.busy?.let(::percent), core.khz?.let(::frequency),
+                    core.maximumKhz?.let { " / " + frequency(it) }).joinToString("  ")
+                PerformanceLine("CPU ${core.id}", details)
+            }
+            if (current.counters.threads.isNotEmpty()) {
+                Text(stringResource(R.string.performance_osd_threads), color = Color.White, fontSize = 11.sp)
+                current.counters.threads.forEach { PerformanceLine(it.name.take(28), percent(it.busy)) }
+            }
         }
     }
 }
+private fun percent(value: Double) = String.format(Locale.getDefault(), "%.0f %%", value)
+private fun frequency(khz: Long) = String.format(Locale.getDefault(), "%.2f GHz", khz / 1000000.0)
+
 @Composable
 private fun PerformanceLine(label: String, value: String) {
     Text("$label  $value", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp)

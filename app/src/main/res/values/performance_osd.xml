@@ -15,4 +15,7 @@
     <string name="performance_osd_thermal_normal">Normal</string>
     <string name="performance_osd_thermal_warm">Elevated</string>
     <string name="performance_osd_thermal_hot">High</string>
+    <string name="performance_osd_system_cpu">Device CPU</string>
+    <string name="performance_osd_gpu_clock">GPU clock</string>
+    <string name="performance_osd_threads">Threads (per core)</string>
 </resources>
