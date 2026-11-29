@@ -136,7 +136,7 @@ internal fun cachedGameMatchesFolder(
         else GameSystems.acceptsFile(system, filename)
 }
 
-private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_library.db", null, 9) {
+private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_library.db", null, 10) {
     init { setWriteAheadLoggingEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_entries (
@@ -156,7 +156,7 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_li
             PRIMARY KEY(system_id, crc32))""")
         db.execSQL("CREATE INDEX game_dat_search ON game_dat_entries(system_id,search_title)")
         db.execSQL("""CREATE TABLE game_dat_versions (
-            system_id TEXT NOT NULL PRIMARY KEY, revision INTEGER NOT NULL)""")
+            system_id TEXT NOT NULL PRIMARY KEY, revision INTEGER NOT NULL, auto_blocked INTEGER NOT NULL DEFAULT 0)""")
         GameLibraryQueryIndex.create(db)
         GameMetadataStorage.create(db)
     }
@@ -208,6 +208,7 @@ private class GameIndexDb(context: Context) : SQLiteOpenHelper(context, "game_li
         }
         if (oldVersion < 9)
             db.execSQL("CREATE INDEX IF NOT EXISTS game_dat_search ON game_dat_entries(system_id,search_title)")
+        if (oldVersion < 10) db.execSQL("ALTER TABLE game_dat_versions ADD COLUMN auto_blocked INTEGER NOT NULL DEFAULT 0")
     }
 }
 
@@ -484,6 +485,17 @@ class GameLibraryRepository @Inject constructor(
         }
     }
 
+    /** A removed catalog stays removed until an explicit download or import. */
+    suspend fun blockedNameCatalogs(): Set<String> = withContext(Dispatchers.IO) {
+        db.readableDatabase.rawQuery("SELECT system_id FROM game_dat_versions WHERE auto_blocked=1", null).use { rows ->
+            buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+        }
+    }
+
+    suspend fun removeDat(systemId: String) {
+        replaceDat(systemId, removing = true) { 0 }
+    }
+
     /** Folders holding games of [systemId]: the ones a new name catalog for it changes. */
     suspend fun foldersWithSystem(systemId: String): Set<String> = withContext(Dispatchers.IO) {
         db.readableDatabase.rawQuery("SELECT DISTINCT folder_id FROM game_entries WHERE system_id=?",
@@ -522,7 +534,7 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private suspend fun replaceDat(
-        systemId: String, read: ((GameRomDatReader.Entry) -> Unit) -> Int,
+        systemId: String, removing: Boolean = false, read: ((GameRomDatReader.Entry) -> Unit) -> Int,
     ): Int = scanLock.withLock {
         require(GameSystems.byId(systemId) != null)
         withContext(Dispatchers.IO) {
@@ -542,13 +554,13 @@ class GameLibraryRepository @Inject constructor(
                         writable.insertWithOnConflict("game_dat_entries", null, values,
                             SQLiteDatabase.CONFLICT_REPLACE)
                     }
-                    require(imported > 0) { "DAT contains no ROM CRC32 entries" }
+                    require(removing || imported > 0) { "DAT contains no ROM CRC32 entries" }
                     val previous = writable.rawQuery(
                         "SELECT revision FROM game_dat_versions WHERE system_id=?", arrayOf(systemId)
                     ).use { if (it.moveToFirst()) it.getLong(0) else 0L }
                     writable.execSQL(
-                        "INSERT OR REPLACE INTO game_dat_versions(system_id,revision) VALUES(?,?)",
-                        arrayOf<Any>(systemId, previous + 1)
+                        "INSERT OR REPLACE INTO game_dat_versions(system_id,revision,auto_blocked) VALUES(?,?,?)",
+                        arrayOf<Any>(systemId, previous + 1, if (removing) 1 else 0)
                     )
                     // Reuse checksums already collected for these files before asking their
                     // source for anything. Manual title/metadata locks remain untouched.
