@@ -313,6 +313,9 @@ def prepare_fixed_states(root, core):
     entry.write_bytes(frontend.encode("utf-8"))
 
 
+from core_vulkan_frame_contract import CORE_SOURCES as VULKAN_FRAME_SOURCES
+
+
 def patched_sources(core, abi, profile):
     """Files that must participate in the selected linked core, including headers.
     Build recipe changes are checked by the separate effective-macro audit.
@@ -323,6 +326,7 @@ def patched_sources(core, abi, profile):
     if core in PATCHES:
         files = {path for path, old, _ in PATCHES[core]
                  if full or (core == "noods" and noods_compatibility_patch(path, old))}
+        files.update(VULKAN_FRAME_SOURCES.get(core, ()))
         if core == "ppsspp":
             files.add("libretro/LibretroVulkanPresentation.cpp")
         if core == "picodrive" and not (abi == "armeabi-v7a" or
