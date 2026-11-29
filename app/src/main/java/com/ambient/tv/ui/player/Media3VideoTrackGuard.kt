@@ -12,14 +12,16 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 
-internal fun media3HasUnsupportedVideo(tracks: Tracks, videoDisabled: Boolean): Boolean {
+internal fun media3HasUnsupportedVideo(tracks: Tracks, videoDisabled: Boolean, expectVideo: Boolean = false): Boolean {
     if (videoDisabled) return false
     val video = tracks.groups.filter { it.type == C.TRACK_TYPE_VIDEO }
-    return media3HasUnsupportedVideo(video.map { group -> (0 until group.length).any(group::isTrackSupported) }, videoDisabled)
+    return media3HasUnsupportedVideo(video.map { group -> (0 until group.length).any(group::isTrackSupported) },
+        videoDisabled, expectVideo, tracks.groups.any { it.type == C.TRACK_TYPE_AUDIO })
 }
 
-internal fun media3HasUnsupportedVideo(videoGroupsSupported: List<Boolean>, videoDisabled: Boolean): Boolean =
-    !videoDisabled && videoGroupsSupported.isNotEmpty() && videoGroupsSupported.none { it }
+internal fun media3HasUnsupportedVideo(videoGroupsSupported: List<Boolean>, videoDisabled: Boolean,
+    expectVideo: Boolean = false, hasAudio: Boolean = false): Boolean =
+    !videoDisabled && (if (videoGroupsSupported.isEmpty()) expectVideo && hasAudio else videoGroupsSupported.none { it })
 
 /** Unsupported video can be omitted without onPlayerError while audio reaches READY. */
 @Composable
@@ -32,10 +34,8 @@ internal fun Media3VideoTrackGuard(player: ExoPlayer, expectVideo: Boolean = fal
         val check = Runnable {
             if (!reported && player.playbackState == Player.STATE_READY && player.videoFormat == null &&
                 (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)?.player === player &&
-                C.TRACK_TYPE_VIDEO !in player.trackSelectionParameters.disabledTrackTypes &&
-                (media3HasUnsupportedVideo(player.currentTracks, false) ||
-                    (expectedVideo && player.currentTracks.groups.none { it.type == C.TRACK_TYPE_VIDEO } &&
-                        player.currentTracks.groups.any { it.type == C.TRACK_TYPE_AUDIO }))) {
+                media3HasUnsupportedVideo(player.currentTracks,
+                    C.TRACK_TYPE_VIDEO in player.trackSelectionParameters.disabledTrackTypes, expectedVideo)) {
                 reported = true
                 callback()
             }
