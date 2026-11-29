@@ -106,6 +106,11 @@ if [[ "${TEST_MEDIACODEC_DOVI:-0}" == 1 ]]; then
     run_case dovi-fel-ahb "$fixtures/dovi-p7-fel.mp4" DOLBY_VISION mediacodec resident mediacodec bilinear off p010 3840 2160 "" "" "Ambient FEL dual-resident BL/EL acquired"
     run_case dovi-av1-p10-ahb "$fixtures/dovi-p10-av1.mp4" DOLBY_VISION mediacodec resident mediacodec bilinear off p010 3840 2160 "" "" "Ambient P10 raw AV1 RPU mapped"
 fi
+if [[ "${TEST_MEDIACODEC_DOVI_SPLIT:-0}" == 1 ]]; then
+    # Independently authored two-track P7 fixture with RPU only on the EL.
+    run_case dovi-fel-split "$fixtures/dovi-p7-fel-split.mp4" DOLBY_VISION mediacodec resident mediacodec bilinear off p010 3840 2160 "" "" "Ambient FEL dual-resident BL/EL acquired"
+    grep -Fq "Ambient FEL separate-track RPU transferred" "$results/dovi-fel-split.native.txt"
+fi
 # Native Vulkan Video, not opaque MediaCodec RGB, retains YUV and metadata.
 # Run on a device with support for the exact compressed profile.
 if [[ "${TEST_NATIVE_VULKAN:-0}" == 1 ]]; then
