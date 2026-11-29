@@ -229,7 +229,7 @@ class VlcPlaybackController(
     val gpuRenderAtPanel: Boolean get() = com.ambient.tv.ui.player.gpuRenderAtPanelResolution(
         videoImagePreferences(context).gpuRenderResolutionKey, rendersVideoOnGpu,
         com.ambient.tv.ui.player.performanceProfile(context).lowEndDevice,
-        effectiveImage().copy(svpMode = "off", svp = VlcImageOptions().svp) != VlcImageOptions().normalized().copy(svp = VlcImageOptions().svp),
+        effectiveImage().copy(svpMode = "off", svp = VlcImageOptions().svp, frameTransport = "auto") != VlcImageOptions().normalized().copy(svp = VlcImageOptions().svp),
     )
     /** Confirmed SurfaceHolder size, independent of the UI and decoded source dimensions. */
     var renderSurfaceSize by mutableStateOf<Pair<Int, Int>?>(null)
