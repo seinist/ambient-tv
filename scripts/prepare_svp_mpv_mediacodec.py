@@ -144,6 +144,8 @@ insert("video/decode/vd_lavc.c", "#include <float.h>",
        '#include "config.h" // SVP decoder guard\n#include <libavutil/version.h>\n#include <float.h>',
        "SVP decoder guard")
 # Explicit EL role, never infer from timestamps or decoder order.
+insert("video/decode/vd_lavc.c", "    int hwdec_fail_count;",
+       "    int hwdec_fail_count;\n    bool ambient_av1_rpu_reported;", "bool ambient_av1_rpu_reported;")
 insert("demux/stheader.h", "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)",
        "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)\n"
        "    bool ambient_dovi_el; // independent Dolby enhancement decoder",
@@ -203,6 +205,9 @@ insert("video/decode/vd_lavc.c",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    mpi->ambient_mc_el=ambient_import==2;\n"
        "    mpi->ambient_mc_fel=ambient_import==3;\n"
+       "    if (ambient_import>0 && avctx->codec_id==AV_CODEC_ID_AV1 && mpi->dovi && !ctx->ambient_av1_rpu_reported) {\n"
+       "        ctx->ambient_av1_rpu_reported=true; MP_INFO(vd, \"Ambient P10 raw AV1 RPU mapped\\n\");\n"
+       "    }\n"
        "    if (mpi->ambient_mc_fel && (!mpi->dovi || mpi->params.repr.sys!=PL_COLOR_SYSTEM_DOLBYVISION)) {\n"
        "        talloc_free(mpi); av_frame_unref(ctx->pic); ctx->hwdec_failed=true; return AVERROR_EXTERNAL;\n"
        "    }\n#endif\n"
