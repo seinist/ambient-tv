@@ -139,7 +139,7 @@ fun PlayerToolButtons() {
                 finally { PlayerToolsWork.savingScreenshot = false }
             }
         }
-    }, osd = OsdButton.SCREENSHOT)
+    }, enabled = !PlayerToolsWork.savingScreenshot, osd = OsdButton.SCREENSHOT)
     PlaybackBookmarks.keyFor(metadata)?.let { key ->
         PlayerIconButton(OsdButton.BOOKMARK.icon, stringResource(R.string.player_tools_bookmark_add), {
             val position = handle.status().positionMs
