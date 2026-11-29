@@ -150,6 +150,7 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     planesSupported: Boolean = false, hdr10Plus: Boolean = false, hdr10PlusSupported: Boolean = false,
     dovi: Boolean = false, doviSupported: Boolean = false,
     preferDeinterlacePlanes: Boolean = false,
+    nativeVulkanDecode: Boolean = false,
 ): MpvAccelerationPlan {
     val o = options.normalized()
     if (o.frameTransport == "copy") {
@@ -167,6 +168,14 @@ internal fun MpvAccelerationPlan.withFrameTransport(
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
     val requiresPlanes = (preferDeinterlacePlanes && planesSupported) || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
     val raw = eligible && planesSupported && requiresPlanes
+    val dynamic = dovi || hdr10Plus
+    if (o.frameTransport == "resident" && gpu && dynamic &&
+        !(raw && (!dovi || doviSupported) && (!hdr10Plus || hdr10PlusSupported))) {
+        // Explicit GPU transport must never negotiate an ordinary MediaCodec
+        // decoder that can consume RPU/EL or HDR10+ before the renderer sees it.
+        return dynamicHdrFallback(vulkan && nativeVulkanDecode && decoder != "software",
+            cpuFrames = mpvStartupRequiresCopyBack(o))
+    }
     return copy(residentInterop = eligible && (!requiresPlanes || raw), residentPlanes = raw,
         residentHdr10Plus = raw && hdr10Plus && hdr10PlusSupported, residentDovi = raw && dovi && doviSupported)
 }

@@ -121,7 +121,8 @@ internal fun initialMpvAccelerationPlan(
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
-                    preferDeinterlacePlanes = false)
+                    preferDeinterlacePlanes = false,
+                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode)
         }
 }
 
@@ -340,6 +341,7 @@ internal class MpvPlaybackEngine(
     private var deinterlaceGpu = false
     private var deinterlaceGpuRejected = false
     private var pendingCpuDeinterlaceRestore = false
+    private var residentVideoExpected = false
     private var residentVideoMissingSinceNs = 0L
     private var residentVideoClock = Double.NaN
     private var residentQueuedFrames = Double.NaN
@@ -2213,6 +2215,13 @@ internal class MpvPlaybackEngine(
         val sdrConfirmed = fileReady && isMpvSdrTransfer(sourceGamma)
         if (sourceSdrConfirmed != sdrConfirmed) sourceSdrConfirmed = sdrConfirmed
         sourceHdrStandard = runtimeSourceHdrStandard(sourceGamma)
+        if (fileReady && acceleration.gpu && imageOptions.frameTransport in setOf("resident", "copy") &&
+            sourceHdrStandard in setOf(HdrStandard.DOLBY_VISION, HdrStandard.HDR10_PLUS) &&
+            acceleration.decoder != "software" && !acceleration.residentDynamicHdr &&
+            !acceleration.preserveDynamicMetadata) {
+            failZeroCopy("dynamic_hdr_discovered", remember = false)
+            return
+        }
         if (dolbyVisionDetected && hdrPassthroughActive) failHdrPassthrough(MpvHdrGpuReason.DOLBY_VISION)
         checkHdrPassthrough(sourceGamma)
         // Network/live inputs may omit HDR until decoding starts. Reopen once on GL
@@ -2804,8 +2813,10 @@ internal class MpvPlaybackEngine(
         }
         if (name == "audio-codec-name" || name == "video-codec" || name == "hwdec-current") mediaInfoGeneration++
         // Observe even a short seek/cache pause which starts and ends between HDR polls.
-        if (observed[name] == true && (name == "pause" || name == "seeking" || name == "paused-for-cache"))
+        if (observed[name] == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
             conversionSampleStarted = 0L
+            resetResidentVideoWatch()
+        }
     }
 
     private var missingHardwareVideoSinceNs = 0L
@@ -2971,6 +2982,7 @@ internal class MpvPlaybackEngine(
                     zeroCopyFrameCheckSinceNs = 0L
                     zeroCopyFrameWatch.reset()
                     resetResidentVideoWatch()
+                    residentVideoExpected = false
                     // A new file: read its Dolby Vision profile again (latchDolbyVisionProfile).
                     dolbyVisionProfile = null
                     dvSurfaceRestart = false
@@ -3166,8 +3178,10 @@ internal class MpvPlaybackEngine(
         }
         // Continue checking after startup: video can disappear during a later scene.
         val nowWatch = System.nanoTime()
-        val expectVideo = attached && desiredPlayWhenReady && !audioOnly &&
-            dvPrimeTarget == null && videoTracks().isNotEmpty()
+        // Track-list may itself disappear when mpv gives up on video.
+        if (!residentVideoExpected && videoTracks().isNotEmpty()) residentVideoExpected = true
+        val expectVideo = attached && nativePlayWanted && !audioOnly &&
+            dvPrimeTarget == null && !ended && residentVideoExpected
         val watchActive = expectVideo && getPropertyString("paused-for-cache") != "yes" &&
             getPropertyString("seeking") != "yes" && getPropertyString("pause") != "yes"
         if (!watchActive) resetResidentVideoWatch()
@@ -3264,9 +3278,10 @@ internal class MpvPlaybackEngine(
         if (deferHdrTransition("decoder-fallback") { failZeroCopy(reason,remember) }) return
         Timber.w("%s MPV zero-copy %s (%s); reopening on safe decoder", HDR_AUDIT_TAG,
             if (remember) "failed" else "not used", reason)
-        val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
+        val wasResidentDynamicHdr = acceleration.residentDynamicHdr
+        val preserveDynamicHdr = wasResidentDynamicHdr || reason == "dynamic_hdr_discovered"
         // Profile-specific incompatibility must not lock every MediaCodec source.
-        if (remember && !wasResidentDynamicHdr) rememberZeroCopyFailure()
+        if (remember && !preserveDynamicHdr) rememberZeroCopyFailure()
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
@@ -3280,10 +3295,11 @@ internal class MpvPlaybackEngine(
         deinterlaceGpu = false
         svpCopyBackSession = false
         fileReady = false
-        val wasResidentInterop = acceleration.residentInterop
-        acceleration = if (wasResidentDynamicHdr) {
-            acceleration.dynamicHdrFallback(VideoAccelerationRuntime.current(context).mpvVulkanDecode,
-                deinterlaceRequested || reason == "dynamic_hdr_filter_copyback")
+        val wasResidentInterop = acceleration.residentInterop || acceleration.svpResident
+        acceleration = if (preserveDynamicHdr) {
+            acceleration.dynamicHdrFallback(acceleration.vulkan && VideoAccelerationRuntime.current(context).mpvVulkanDecode,
+                deinterlaceRequested || imageOptions.frameTransport == "copy" ||
+                    reason in setOf("dynamic_hdr_filter_copyback", "gpu_filter_copyback"))
         } else acceleration.copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
             residentHdr10Plus = false, residentDovi = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
@@ -3291,7 +3307,7 @@ internal class MpvPlaybackEngine(
         imageApplyStale = true
         lastImageTransfer = null
         lastImageGeometry = null
-        accelerationFallback = if (wasResidentDynamicHdr) "MediaCodec dynamic HDR → ${acceleration.decoder}: $reason"
+        accelerationFallback = if (preserveDynamicHdr) "Dynamic HDR → ${acceleration.decoder}: $reason"
             else "MediaCodec zero-copy → copy-back: $reason"
         if (!trySetProperty("vo", "null") ||
             (wasResidentInterop && !trySetProperty("gpu-hwdec-interop", "auto")) ||

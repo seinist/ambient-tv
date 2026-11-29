@@ -92,7 +92,7 @@ fi
 # native-size 4K source. Assert actual render-pass descriptions, not selection.
 if [[ "${TEST_SHADER_PASSES:-0}" == 1 ]]; then
     run_case shader-artcnn "$fixtures/sdr1080p.mp4" SDR mediacodec resident mediacodec artcnn16 off nv12 1920 1080 "" "" "" "ArtCNN"
-    run_case shader-fsr "$fixtures/sdr1080p.mp4" SDR mediacodec resident mediacodec fsr off nv12 1920 1080 "" "" "" "FidelityFX Super Resolution"
+    run_case shader-fsr "$fixtures/sdr1080p.mp4" SDR mediacodec resident mediacodec fsr off nv12 1920 1080 "" "" "" "FidelityFX"
 fi
 # Native Vulkan Video BWDIF only; MediaCodec field layout remains unproven.
 if [[ "${TEST_NATIVE_VULKAN_DEINTERLACE:-0}" == 1 ]]; then

@@ -179,6 +179,25 @@ class MpvFrameTransportPolicyTest {
         assertEquals("copy", mpvObservedFrameTransport("vulkan-copy", "yuv420p", null, "yuv420p", null, true))
     }
 
+    @Test fun unavailableResidentDynamicHdrUsesMetadataPreservingDecoder() {
+        for (dovi in listOf(false, true)) {
+            val software = mc.withFrameTransport(resident, false, true, dovi = dovi, hdr10Plus = !dovi)
+            assertFalse(software.residentDynamicHdr)
+            assertTrue(software.preserveDynamicMetadata)
+            assertEquals("no", software.hwdec)
+            val vulkan = mc.withFrameTransport(resident, false, true, dovi = dovi,
+                hdr10Plus = !dovi, nativeVulkanDecode = true)
+            assertTrue(vulkan.preserveDynamicMetadata)
+            assertEquals("vulkan", vulkan.hwdec)
+            val gl = mc.copy(output = "gpu").withFrameTransport(resident, false, true, dovi = dovi,
+                hdr10Plus = !dovi, nativeVulkanDecode = true)
+            assertEquals("no", gl.hwdec)
+            val direct = mc.copy(output = "direct").withFrameTransport(resident, false, true,
+                dovi = dovi, hdr10Plus = !dovi)
+            assertEquals("mediacodec", direct.hwdec)
+        }
+    }
+
     @Test fun copyBackKeepsDynamicHdrMetadata() {
         val copy = resident.copy(frameTransport = "copy")
         for (dovi in listOf(false, true)) {
