@@ -389,7 +389,7 @@ private fun MpvVideoGroups(
             } else ImageHint(stringResource(if (options.scaler == "nis") R.string.image_nis_integrated_sharpen else R.string.image_fsr_integrated_sharpen))
             // SDR-only cleanup: MPV prefers the GPU luma hook; lavfi is a fallback.
             if (visibility.denoise) {
-                ImageChoice(R.string.image_denoise, options.denoise, imageStrengths()) { change(options.copy(denoise = it)) }
+                ImageChoice(if (options.frameTransport == "resident") R.string.frame_transport_gpu_denoise else R.string.image_denoise, options.denoise, imageStrengths()) { change(options.copy(denoise = it)) }
                 ImageChoice(R.string.image_deblock, options.deblock, imageStrengths()) { change(options.copy(deblock = it)) }
             }
             // PQ output (HDR über GPU): grain is not loaded, see mpvImageShaderKeys(pqOutput).
