@@ -1,5 +1,7 @@
 package com.ambient.tv.ui.settings
 
+import com.ambient.tv.youtube.preferenceKey
+
 import com.ambient.tv.ui.mobile.DeviceActionRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -1004,27 +1006,18 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                     }
                 }
                 item(key = "youtube-quality-section") { SettingsSubheader(stringResource(R.string.settings_system_video_quality)) }
-                item(key = "youtube-video-preset") {
-                    val youtubeContext = LocalContext.current
-                    val devicePreset = remember {
-                        com.ambient.tv.youtube.YouTubeDeviceVideo.videoTarget(youtubeContext, com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO, 0)
-                    }
+                items(count = 5, key = { "youtube-quality-field-$it" }) { index ->
+                    val profile = com.ambient.tv.youtube.youtubeDesiredQuality(uiState.youtubeVideoPreset)
+                    val field = com.ambient.tv.ui.youtube.youtubeQualityFields(profile)[index]
                     SettingsSelect(
-                        label = stringResource(R.string.settings_youtube_video_preset),
-                        description = stringResource(R.string.settings_youtube_quality_hint),
-                        options = buildList {
-                            add(SettingsSelectOption(
-                                text = stringResource(R.string.settings_youtube_video_preset_auto, devicePreset.label),
-                                selected = uiState.youtubeVideoPreset == com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO,
-                                onClick = { viewModel.onYoutubeVideoPresetChanged(com.ambient.tv.youtube.YOUTUBE_PRESET_AUTO) },
-                            ))
-                            com.ambient.tv.youtube.YOUTUBE_VIDEO_PRESETS.forEach { preset ->
-                                add(SettingsSelectOption(
-                                    text = preset.label,
-                                    selected = uiState.youtubeVideoPreset == preset.key,
-                                    onClick = { viewModel.onYoutubeVideoPresetChanged(preset.key) },
-                                ))
-                            }
+                        label = field.label,
+                        description = if (index == 0) stringResource(R.string.youtube_quality_future_videos) else null,
+                        options = field.options.map { (key, label) ->
+                            SettingsSelectOption(
+                                text = label,
+                                selected = key == field.selected,
+                                onClick = { viewModel.onYoutubeVideoPresetChanged(field.update(profile, key).preferenceKey()) },
+                            )
                         },
                     )
                 }

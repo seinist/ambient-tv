@@ -98,6 +98,7 @@ data class YouTubeAdaptiveFormat(
     val fps: Int = 0,
     val audioTrackId: String? = null,
     val language: String? = null,
+    val frameRate: Double = fps.toDouble(),
 )
 
 data class YouTubePlayback(
