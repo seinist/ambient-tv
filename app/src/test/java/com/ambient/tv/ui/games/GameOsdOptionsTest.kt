@@ -18,8 +18,7 @@ class GameOsdOptionsTest {
     private fun ready() = GameOsdAvailability(
         loaded = true, stateAvailable = true, frameExact = true,
         supportsCheats = true, supportsNetplay = true, achievements = true,
-        discCount = 2, states = listOf(manual), coreId = "core", coreStamp = "sha256:current",
-        legacyCoreStamp = "1024:1234", rewindAvailable = true,
+        discCount = 2, states = listOf(manual), coreId = "core", rewindAvailable = true,
     )
 
     @Test fun everyGameActionCanBeHiddenWithoutChangingVideoVisibility() {
@@ -100,15 +99,15 @@ class GameOsdOptionsTest {
         assertTrue(ready().copy(loaded = false).manageStates)
     }
 
-    @Test fun stateCompatibilityIncludesCoreIdentityAndResolvedLegacyStamp() {
+    @Test fun stateCompatibilityUsesCoreIdentityNotBuildStamp() {
         val actions = ready()
         val legacy = manual.copy(coreStamp = "1024:1234")
         assertTrue(actions.canLoad(manual))
         assertTrue(actions.canLoad(legacy))
         assertFalse(actions.canLoad(manual.copy(coreId = "different-core")))
-        assertFalse(actions.canLoad(manual.copy(coreStamp = "sha256:different")))
-        assertFalse(actions.copy(legacyCoreStamp = null).canLoad(legacy))
-        assertFalse(actions.copy(coreStamp = "").canLoad(manual.copy(coreStamp = "")))
+        assertTrue(actions.canLoad(manual.copy(coreStamp = "sha256:different")))
+        assertTrue(actions.canLoad(manual.copy(coreStamp = "romm:other")))
+        assertFalse(actions.copy(coreId = "").canLoad(manual))
     }
 
     @Test fun quickloadUsesNewestCompatibleManualRatherThanNewestIncompatibleOrAutoState() {
@@ -118,6 +117,8 @@ class GameOsdOptionsTest {
         val undo = manual.copy(id = "undo", kind = GameStateKind.UNDO, createdAt = 5)
         val actions = ready().copy(states = listOf(newestIncompatible, auto, undo, manual, newer))
         assertEquals(newer, actions.latestLoadableManual)
+        assertEquals(newestIncompatible.copy(coreId = "core"),
+            actions.copy(states = listOf(newer, newestIncompatible.copy(coreId = "core"))).latestLoadableManual)
         assertTrue(actions.available(OsdButton.GAME_LOAD))
         assertNull(actions.copy(states = listOf(newestIncompatible, auto, undo)).latestLoadableManual)
         assertNull(actions.copy(hardcore = true).latestLoadableManual)
@@ -127,7 +128,7 @@ class GameOsdOptionsTest {
     @Test fun loadRestrictionExplainsWhyStateCannotBeRestored() {
         assertNull(ready().loadBlockedReason(manual))
         assertEquals(com.ambient.tv.R.string.game_message_load_other_core,
-            ready().loadBlockedReason(manual.copy(coreStamp = "different")))
+            ready().loadBlockedReason(manual.copy(coreId = "different")))
         assertEquals(com.ambient.tv.R.string.game_message_hardcore_blocked,
             ready().copy(hardcore = true).loadBlockedReason(manual))
         assertEquals(com.ambient.tv.R.string.game_message_netplay_blocked,
