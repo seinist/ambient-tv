@@ -235,6 +235,7 @@ internal fun MpvImageOptionsEditor(
         }
         "motion" -> SvpSettingsGroup(o.svpMode, o.svp) { mode, svp -> change(o.copy(svpMode = mode, svp = svp)) }
         "output" -> {
+            MpvFrameTransportChoice(o.frameTransport) { change(o.copy(frameTransport = it)) }
             ImageChoice(
                 R.string.image_tonemap,
                 o.toneMapping,
@@ -524,6 +525,16 @@ internal fun Media3RenderOverloadDialog(
 }
 
 /** Readable names for mpv's tone-mapping curves instead of the raw option keys. */
+@Composable
+internal fun MpvFrameTransportChoice(value: String, changed: (String) -> Unit) {
+    ImageChoice(R.string.svp_transport, value, listOf(
+        "auto" to stringResource(R.string.player_automatic),
+        "resident" to stringResource(R.string.frame_transport_prefer_resident),
+        "copy" to stringResource(R.string.svp_transport_standard),
+    ), changed = changed)
+    ImageHint(stringResource(R.string.frame_transport_hint))
+}
+
 @Composable
 internal fun toneMappingChoices(): List<Pair<String, String>> = VideoImageCatalog.toneMapping.map { key ->
     key to when (key) {
