@@ -339,6 +339,7 @@ internal class MpvPlaybackEngine(
     private var deinterlaceRequested = false
     private var deinterlaceGpu = false
     private var deinterlaceGpuRejected = false
+    private var pendingCpuDeinterlaceRestore = false
     /** Live field-rate input (50/59.94 fps reported): the deinterlacer runs single-rate. */
     private var deinterlaceSingleRate = false
     /** Method actually in the chain, after reduced-effects mapping. */
@@ -2952,7 +2953,8 @@ internal class MpvPlaybackEngine(
                     }
                     fileReady = true
                     deferredSeek.takePendingPosition()?.let(::seekTo)
-                    if (shieldSoftwareDecode) {
+                    if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore) {
+                        pendingCpuDeinterlaceRestore = false
                         setDeinterlace(deinterlaceModeKey != "off", deinterlaceFilterKey, deinterlaceModeKey == "auto")
                     }
                     vulkanOutputReported = false
@@ -3179,28 +3181,31 @@ internal class MpvPlaybackEngine(
         if (deferHdrTransition("decoder-fallback") { failZeroCopy(reason,remember) }) return
         Timber.w("%s MPV zero-copy %s (%s); reopening with mediacodec-copy", HDR_AUDIT_TAG,
             if (remember) "failed" else "not used", reason)
-        if (remember) rememberZeroCopyFailure()
+        val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
+        // Profile-specific incompatibility must not lock every MediaCodec source.
+        if (remember && !wasResidentDynamicHdr) rememberZeroCopyFailure()
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
-        if (deinterlaceGpu && acceleration.residentPlanes) {
+        val retireGpuDeinterlace = deinterlaceGpu && acceleration.residentPlanes
+        if (retireGpuDeinterlace) {
+            if (!clearNativeVideoFilters()) return
             deinterlaceGpuRejected = true
             deinterlaceGpu = false
-            val cpuGraph = mpvDeinterlaceGraph(appliedDeinterlaceKey, deinterlaceAutomatic, singleRate = deinterlaceSingleRate)
-            if (!rebuildMpvVideoFilterChain(emptyMap(), cpuGraph?.let { "lavfi=[$it]" })) {
-                failFilterRetirement()
-                return
-            }
         }
         val wasResidentInterop = acceleration.residentInterop
-        val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
-        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false)
+        acceleration = if (wasResidentDynamicHdr) {
+            acceleration.dynamicHdrFallback(VideoAccelerationRuntime.current(context).mpvVulkanDecode,
+                deinterlaceRequested || reason == "dynamic_hdr_filter_copyback")
+        } else acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false,
+            residentHdr10Plus = false, residentDovi = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
         lastImageTransfer = null
         lastImageGeometry = null
-        accelerationFallback = "MediaCodec zero-copy → copy-back: $reason"
+        accelerationFallback = if (wasResidentDynamicHdr) "MediaCodec dynamic HDR → ${acceleration.decoder}: $reason"
+            else "MediaCodec zero-copy → copy-back: $reason"
         val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
         fallbackTrackSelection = captureOutputRestartState()
         setProperty("vo", "null")
@@ -3208,6 +3213,7 @@ internal class MpvPlaybackEngine(
         if (wasResidentDynamicHdr && !restoreOrdinaryDecoderOptions()) return
         setProperty("hwdec", acceleration.hwdec)
         setProperty("vo", configuredVo)
+        if (retireGpuDeinterlace) pendingCpuDeinterlaceRestore = true
         fileReady = false
         svpFilterDecided = false
         ended = false
