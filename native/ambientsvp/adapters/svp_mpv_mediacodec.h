@@ -304,7 +304,12 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
             !avctx->priv_data || av_opt_get_int(avctx->priv_data,"ambient_raw_dovi",0,&raw)<0 || raw!=1 ||
             src->color_range!=AVCOL_RANGE_MPEG) return -1;
     }
-    if (s->require_hdr10plus && (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || !svp_mc_hdr10plus_valid(hdrplus,src->width,src->height))) return -1;
+    if (s->require_hdr10plus) {
+        int64_t raw=0;
+        if (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || !avctx->priv_data ||
+            av_opt_get_int(avctx->priv_data,"ambient_raw_hdrplus",0,&raw)<0 || raw!=1 ||
+            !svp_mc_hdr10plus_valid(hdrplus,src->width,src->height)) return -1;
+    }
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
         desc->log2_chroma_w!=1 || desc->log2_chroma_h!=1 ||
