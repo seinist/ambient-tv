@@ -1610,9 +1610,31 @@ void nativeWsiMissRevokesPresentedStatus() {
         assert(backend.presentFrame(256,224,4.0F/3.0F,true));
         assert((backend.getNativeSdrStatus() & 4u) != 0);
         assert(backend.nativePresentation.hasConfirmedGeneration());
+
+        // Rejected input is not a new presentation, even though no usable
+        // GLES frame was submitted. Retain the old bridge without advertising
+        // its WSI evidence as proof of the current frame.
+        const auto image = backend.pendingImage.image;
+        const auto queueFamily = backend.pendingImage.srcQueueFamily;
+        for (bool missingImage : {true, false}) {
+            const auto priorPresents = driver.presents;
+            if (missingImage) backend.pendingImage.image = VK_NULL_HANDLE;
+            else backend.pendingImage.srcQueueFamily = backend.queueFamily + 1;
+            backend.beginNativeStep();
+            assert(!backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert(!backend.hasFatalError() && driver.presents == priorPresents);
+            assert((backend.getNativeSdrStatus() & (4u | 16u | 32u | 64u | 128u)) == 0);
+            assert((backend.getNativeSdrStatus() & 1u) != 0);
+            assert(!backend.nativePresentation.hasConfirmedGeneration());
+            backend.pendingImage.image = image;
+            backend.pendingImage.srcQueueFamily = queueFamily;
+            backend.beginNativeStep();
+            assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert((backend.getNativeSdrStatus() & 4u) != 0);
+        }
         backend.shutdown();
     }
-    std::puts("PASS missed WSI acquire revokes presentation evidence; fresh frame recovers");
+    std::puts("PASS missed WSI acquire and rejected ingress revoke presentation evidence; fresh frame recovers");
 }
 
 void nativeWsiAcknowledgementContracts() {
