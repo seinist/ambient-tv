@@ -160,11 +160,13 @@ class GamePlayerControlBarLayoutTest {
         }
     }
 
-    @Test fun unavailableOrHiddenGameActionsDoNotLeaveDisabledTransportButtons() {
+    @Test fun unavailableSpeedControlsStayVisibleWithoutExecutingAndOtherUnavailableActionsDisappear() {
         mount(handheld = false)
         rule.runOnIdle { availability = availability.copy(netplay = true, rewindAvailable = false) }
-        listOf(R.string.game_rewind_hold, R.string.game_reset, R.string.game_fast_forward,
-            R.string.game_quick_load).forEach { action(it).assertDoesNotExist() }
+        listOf(R.string.game_reset, R.string.game_quick_load).forEach { action(it).assertDoesNotExist() }
+        action(R.string.game_rewind_hold).assertIsDisplayed().performTouchInput { click() }
+        action(R.string.game_fast_forward).assertIsDisplayed().performTouchInput { click() }
+        rule.runOnIdle { assertTrue(rewind.isEmpty()); assertEquals(0, fastForwarded) }
         action(R.string.game_continue).assertIsDisplayed()
         action(R.string.game_exit).assertIsDisplayed()
         action(R.string.game_save_state).assertIsDisplayed()
