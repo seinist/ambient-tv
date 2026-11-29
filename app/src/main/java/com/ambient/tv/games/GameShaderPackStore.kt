@@ -313,6 +313,22 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
             check(mkdirs())
         }
     }
+    // A single V4 pack can contain 64 presets x 4 transfers. Retain the
+    // immutable closures across live renderer switches, within a hard disk
+    // byte limit as well as a directory limit. Never evict a live snapshot.
+    private var nativeSnapshotBytes = 0L
+    private var nativeSnapshotCount = 0
+
+    private fun reserveSnapshot(bytes: Long) {
+        check(bytes > 0 && nativeSnapshotCount < 512 &&
+            bytes <= 128L * 1024 * 1024 - nativeSnapshotBytes)
+    }
+
+    private fun recordSnapshot(bytes: Long) {
+        nativeSnapshotBytes += bytes
+        nativeSnapshotCount++
+    }
+
     val available: Boolean get() = key.isNotBlank()
     private val changes = MutableStateFlow(0L)
     val revision = changes.asStateFlow()
@@ -475,14 +491,15 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
                     MessageDigest.isEqual(path.readBytes(), bytes))
             }
         } else {
-            // At most 32 distinct active/retired snapshots per process, < 1.1 MiB.
-            check(root.listFiles().orEmpty().count { it.isDirectory } < 32)
+            val bytes = sources.sumOf { it.size.toLong() } + descriptor.toByteArray().size
+            reserveSnapshot(bytes)
             val staging = File(root, ".incoming-" + UUID.randomUUID())
             check(staging.mkdir())
             try {
                 sources.forEachIndexed { i, bytes -> File(staging, "pass$i.slang").writeBytes(bytes) }
                 File(staging, filename).writeText(descriptor)
                 check(staging.renameTo(target))
+                recordSnapshot(bytes)
             } finally { staging.deleteRecursively() }
         }
         output.absolutePath
@@ -512,13 +529,14 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
                     MessageDigest.isEqual(path.readBytes(), bytes))
             }
         } else {
-            // Immutable until process exit, bounded to 32 closures / ~65 MiB.
-            check(root.listFiles().orEmpty().count { it.isDirectory } < 32)
+            val bytes = files.values.sumOf { it.size.toLong() }
+            reserveSnapshot(bytes)
             val staging = File(root, ".incoming-" + UUID.randomUUID())
             check(staging.mkdir())
             try {
-                files.forEach { (filename, bytes) -> File(staging, filename).writeBytes(bytes) }
+                files.forEach { (filename, data) -> File(staging, filename).writeBytes(data) }
                 check(staging.renameTo(target))
+                recordSnapshot(bytes)
             } finally { staging.deleteRecursively() }
         }
         return output.absolutePath

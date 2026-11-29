@@ -54,6 +54,14 @@ class RealPackTest {
                 }
                 assertNull(store.prepareNative(selection, "0".repeat(64), "pq"))
             }
+            // More than the old 32-snapshot limit: the entire current pack
+            // remains selectable without restarting or deleting live files.
+            val extra = "ambient-extras/mmpx"
+            val extraRevision = store.resolve(extra)!!.second
+            for (transfer in listOf("sdr","pq","hlg","scrgb")) {
+                assertNotNull(store.prepareNative(extra, extraRevision, transfer))
+            }
+            assertEquals(36, File(root,"games/shader-pack-native-snapshots").listFiles()!!.count { it.isDirectory })
             assertTrue(store.remove("ambient-extras"))
             assertEquals(5L,store.revision.value)
             assertNull(store.resolve(scale))
