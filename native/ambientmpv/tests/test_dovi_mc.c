@@ -360,6 +360,12 @@ static void test_av1_altref(void)
     const size_t displays[]={14,214,2};
     for(unsigned i=0;i<3;i++){
         AVPacket *pkt=av1_wrap_display(bases[i],sizes[i],displays[i],i*40,3000+i*100);
+        if(i==1){
+            // Insert a distinct RPU before the first hidden reference
+            // picture as well as the RPU before the actual display.
+            AVPacket *both=av1_wrap_display(pkt->data,pkt->size,2,pkt->pts,3900);
+            av_packet_free(&pkt);pkt=both;
+        }
         assert(ambient_mc_dovi_packet(&b,ctx,pkt)==0);
         assert(pkt->size==sizes[i]&&!memcmp(pkt->data,bases[i],sizes[i]));
         av_packet_free(&pkt);
