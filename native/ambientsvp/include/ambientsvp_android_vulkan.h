@@ -33,7 +33,8 @@ typedef struct {
  * Calls on all handles must be externally serialized. */
 AmbientSvpMediaReader *ambient_svp_mediacodec_reader_create(uint32_t width,uint32_t height);
 /* Optional PRIVATE reader mode 1 accepts explicit P010 leases in
- * addition to the SDR8 layouts. No change to the original ABI. */
+ * addition to the SDR8 layouts. Mode 2 also accepts UHD (3840x2160)
+ * for general RGB import; modes 0 and 1 retain the HD limit. */
 AmbientSvpMediaReader *ambient_svp_mediacodec_reader_create_format(uint32_t width,uint32_t height,uint32_t mode);
 void ambient_svp_mediacodec_reader_destroy(AmbientSvpMediaReader *);
 /* Borrowed ANativeWindow. For Java/FFmpeg MediaCodec the Surface is a
