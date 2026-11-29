@@ -44,8 +44,8 @@ internal data class GameOsdAvailability(
     val accelerate get() = loaded && !busy && !netplay && !recoveryRequired
     val fastForward get() = rewind && rewindHistoryFrames > 0L && rewindShownFrames > 0L
     val seekBack get() = rewind && rewindShownFrames < rewindHistoryFrames
-    val coreOptions get() = interactive && supportsCoreOptions && !netplay && !recoveryRequired
-    val cheats get() = interactive && supportsCheats && !hardcore && !netplay && !recoveryRequired
+    val coreOptions get() = interactive && !previewPending && supportsCoreOptions && !netplay && !recoveryRequired
+    val cheats get() = interactive && !previewPending && supportsCheats && !hardcore && !netplay && !recoveryRequired
     /** An existing session must retain its disconnect controls if a capability changes. */
     val netplaySetup get() = interactive && !previewPending && (netplay ||
         (supportsNetplay && stateAvailable && frameExact && !directContent && !hardcore && !recoveryRequired))
@@ -92,5 +92,6 @@ internal data class GameOsdAvailability(
     fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter { it == OsdButton.GAME_REWIND || it == OsdButton.GAME_FAST_FORWARD || it == OsdButton.GAME_ACCELERATE || it == OsdButton.GAME_RESET ||
             ((stateAvailable || states.isNotEmpty()) && it == OsdButton.GAME_STATES) ||
             (discCount > 1 && it == OsdButton.GAME_DISC) ||
-            (stateAvailable && (it == OsdButton.GAME_SAVE || it == OsdButton.GAME_LOAD)) || available(it) }
+            (stateAvailable && (it == OsdButton.GAME_SAVE || it == OsdButton.GAME_LOAD)) || available(it) ||
+            (previewPending && it in setOf(OsdButton.GAME_CORE, OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY) && copy(previewPending = false).available(it)) }
 }
