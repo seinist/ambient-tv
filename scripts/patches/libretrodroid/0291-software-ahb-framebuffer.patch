@@ -60,7 +60,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -0,0 +1,302 @@
+@@ -0,0 +1,329 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <libretro.h>
@@ -72,8 +72,8 @@ new file mode 100644
 +#include <EGL/eglext.h>
 +#include <GLES3/gl3.h>
 +#include <GLES2/gl2ext.h>
-+#include <array>
 +#endif
++#include <array>
 +
 +namespace libretrodroid {
 +// Validate the libretro callback's exact mapped-pointer/geometry contract without
@@ -91,6 +91,37 @@ new file mode 100644
 +                pitch == expectedPitch ? 1 : -1;
 +        }
 +        return 0;
++    }
++};
++
++// Host-testable selection: never reuse/trim the displayed or GPU-busy slot.
++struct SoftwareAhbPoolPolicy {
++    static constexpr int count = 3;
++    struct State { uint64_t bytes = 0; bool ready = false, matches = false; };
++    struct Choice { int index = -1; unsigned trim = 0; };
++    static Choice choose(const std::array<State, count>& slots, int active,
++                         uint64_t requested, uint64_t budget) noexcept {
++        if (!requested || requested > budget) return {};
++        for (int i = 0; i < count; ++i)
++            if (i != active && slots[i].ready && slots[i].matches) return {i, 0};
++        // Prefer an empty slot if it fits without discarding other allocations.
++        for (int pass = 0; pass < 3; ++pass) {
++            for (int i = 0; i < count; ++i) {
++                if (i == active || !slots[i].ready || (pass == 0 && slots[i].bytes)) continue;
++                uint64_t retained = 0;
++                for (int j = 0; j < count; ++j) if (j != i) retained += slots[j].bytes;
++                unsigned trim = 0;
++                if (pass == 2) {
++                    for (int j = 0; j < count && retained > budget - requested; ++j) {
++                        if (j == i || j == active || !slots[j].ready || !slots[j].bytes) continue;
++                        retained -= slots[j].bytes;
++                        trim |= 1u << j;
++                    }
++                }
++                if (retained <= budget - requested) return {i, trim};
++            }
++        }
++        return {};
 +    }
 +};
 +
@@ -131,22 +162,18 @@ new file mode 100644
 +                return false;
 +            }
 +        }
-+        int index = -1;
-+        for (int pass = 0; pass < 2 && index < 0; ++pass) {
-+            for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
-+                if (i == active_) continue;
-+                auto& candidate = slots_[i];
-+                if (candidate.locked || (pass == 0 && !candidate.matches(frame->width, frame->height, format))) continue;
-+                if (!candidate.readyForCpu()) continue;
-+                uint64_t retainedBytes = 0;
-+                for (int j = 0; j < static_cast<int>(slots_.size()); ++j)
-+                    if (i != j) retainedBytes += slots_[j].bytes();
-+                if (retainedBytes + uint64_t(frame->width) * frame->height * bpp > maxPoolBytes) continue;
-+                index = i;
-+                break;
-+            }
++        std::array<SoftwareAhbPoolPolicy::State, SoftwareAhbPoolPolicy::count> states {};
++        for (int i = 0; i < SoftwareAhbPoolPolicy::count; ++i) {
++            auto& candidate = slots_[i];
++            states[i] = {candidate.bytes(), i != active_ && !candidate.locked && candidate.readyForCpu(),
++                         candidate.matches(frame->width, frame->height, format)};
 +        }
++        const auto choice = SoftwareAhbPoolPolicy::choose(states, active_,
++            uint64_t(frame->width) * frame->height * bpp, maxPoolBytes);
++        const int index = choice.index;
 +        if (index < 0) return false; // ordinary upload this run
++        for (int i = 0; i < SoftwareAhbPoolPolicy::count; ++i)
++            if (choice.trim & (1u << i)) slots_[i].release();
 +        auto& slot = slots_[index];
 +        if (!slot.matches(frame->width, frame->height, format)) {
 +            slot.release();
@@ -348,7 +375,7 @@ new file mode 100644
 +        active_ = -1;
 +    }
 +    // A third slot absorbs GPU overlap without increasing the 64 MiB pool cap.
-+    std::array<Slot, 3> slots_;
++    std::array<Slot, SoftwareAhbPoolPolicy::count> slots_;
 +    int active_ = -1, writer_ = -1;
 +    bool selected_ = false, failed_ = false;
 +#else
