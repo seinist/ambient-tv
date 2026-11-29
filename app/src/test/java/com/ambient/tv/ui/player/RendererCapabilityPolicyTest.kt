@@ -78,17 +78,19 @@ class RendererCapabilityPolicyTest {
     @Test fun `known AV1 Dolby Vision permits native decoders but unknown DV stays protected`() {
         for (requested in listOf("mpv", "vlc")) {
             assertEquals("media3", RendererCapabilityPolicy.effectiveBackend(requested, "video/dolby-vision", null, null))
-            assertEquals(requested, RendererCapabilityPolicy.effectiveBackend(requested, "dav1.10.09", null, null))
+            assertEquals(if (requested == "vlc") "media3" else requested, RendererCapabilityPolicy.effectiveBackend(requested, "dav1.10.09", null, null))
             for (range in listOf("Dolby Vision", "Dolby Vision P10.0", "Dolby Vision P10.1", "Dolby Vision P10.4")) {
-                assertEquals(requested, RendererCapabilityPolicy.effectiveBackend(requested, "av1", range, "main 10"))
+                val expected = if (requested == "vlc" && range !in setOf("Dolby Vision P10.1", "Dolby Vision P10.4")) "media3" else requested
+                assertEquals(expected, RendererCapabilityPolicy.effectiveBackend(requested, "av1", range, "main 10"))
             }
-            assertEquals(requested, RendererCapabilityPolicy.effectiveBackend(requested, "av1", null, null, detectedDolbyVision = true))
+            assertEquals(if (requested == "vlc") "media3" else requested, RendererCapabilityPolicy.effectiveBackend(requested, "av1", null, null, detectedDolbyVision = true))
         }
         assertFalse(RendererCapabilityPolicy.nativeDolbyVisionAllowed("av1", "HDR10", "main 10"))
         assertFalse(RendererCapabilityPolicy.nativeDolbyVisionAllowed("hevc", "Dolby Vision P7", "main 10"))
         assertFalse(RendererCapabilityPolicy.nativeDolbyVisionAllowed("av1", "Dolby Vision P10.1", null, videoTranscoded = true))
         assertTrue(RendererAvailability(true, true, nativeDolbyVisionAllowed = true).canSelect("mpv"))
-        assertTrue(RendererAvailability(true, true, nativeDolbyVisionAllowed = true).canSelect("vlc"))
+        assertFalse(RendererAvailability(true, true, nativeDolbyVisionAllowed = true).canSelect("vlc"))
+        assertTrue(RendererAvailability(true, true, nativeDolbyVisionAllowed = true, compatibleDvBase = true).canSelect("vlc"))
         assertFalse(RendererAvailability(true, false, nativeDolbyVisionAllowed = true).canSelect("mpv"))
     }
 
