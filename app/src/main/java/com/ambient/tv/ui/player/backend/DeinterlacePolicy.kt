@@ -85,9 +85,18 @@ internal fun mpvDeinterlaceGraph(key: String, automatic: Boolean, weightsPath: S
 
 /** Same BWDIF algorithm/cadence on actual Vulkan decoder frames. Other selected
  * algorithms must not be silently replaced. CPU processing keeps the established path. */
+internal fun mpvVulkanDeinterlaceDecoderEligible(plan: MpvAccelerationPlan, actualDecoder: String?): Boolean {
+    if (!plan.vulkan || plan.forceCopyBack) return false
+    val native = plan.decoder == "vulkan"
+    val imported = plan.decoder == "mediacodec" && plan.residentInterop && plan.residentPlanes &&
+        !plan.residentDovi && !plan.residentHdr10Plus
+    return (native || imported) && (actualDecoder.isNullOrBlank() ||
+        actualDecoder == if (native) "vulkan" else "mediacodec")
+}
+
 internal fun mpvVulkanDeinterlaceGraph(key: String, automatic: Boolean, singleRate: Boolean,
     supported: Boolean, plan: MpvAccelerationPlan, transport: String, cpuFrames: Boolean): String? {
-    if (!supported || !plan.vulkan || plan.decoder != "vulkan" || plan.forceCopyBack ||
+    if (!supported || !mpvVulkanDeinterlaceDecoderEligible(plan, null) ||
         transport != "resident" || cpuFrames || key !in setOf("auto", "bwdif", "bwdif2x")) return null
     val mode = if (singleRate || key == "bwdif") "send_frame" else "send_field"
     val deint = if (automatic) "interlaced" else "all"
