@@ -1913,12 +1913,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (availability.cheats) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
                                 gamePanels.open(GamePanel.CHEATS)
                             }, selected = panel == GamePanel.CHEATS, osd = OsdButton.GAME_CHEATS)
-                            if (availability.netplaySetup) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
+                            if (availability.netplaySetup || (rewindSeekPending && availability.copy(previewPending = false).netplaySetup)) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
                                 gamePanels.open(GamePanel.NETPLAY)
-                            }, selected = panel == GamePanel.NETPLAY, osd = OsdButton.GAME_NETPLAY)
-                            if (availability.discs) PlayerIconButton(Icons.Filled.Album, stringResource(R.string.game_panel_disc), {
+                            }, selected = panel == GamePanel.NETPLAY, enabled = availability.netplaySetup, osd = OsdButton.GAME_NETPLAY)
+                            if (discCount > 1) PlayerIconButton(Icons.Filled.Album, stringResource(R.string.game_panel_disc), {
                                 gamePanels.open(GamePanel.DISC)
-                            }, selected = panel == GamePanel.DISC, osd = OsdButton.GAME_DISC)
+                            }, selected = panel == GamePanel.DISC, enabled = availability.discs, osd = OsdButton.GAME_DISC)
                             PlayerIconButton(Icons.Filled.Info, stringResource(R.string.game_panel_info), {
                                 gamePanels.open(GamePanel.INFO)
                             }, selected = panel == GamePanel.INFO, osd = OsdButton.GAME_INFO)
