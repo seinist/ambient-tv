@@ -25,7 +25,7 @@ edits = {
          "    });\n\n"
          "    // LINEAR_DZ dequantization."),
         ("color.rgb += sign(el_centered) * (abs(el_centered) * $slp + $thr);",
-         "color.rgb += clamp(sign(el_centered) * (abs(el_centered) * $slp + $thr), -$lim, $lim);"),
+         "color.rgb = clamp(color.rgb + clamp(sign(el_centered) * (abs(el_centered) * $slp + $thr), -$lim, $lim), vec3(0.0), vec3(1.0));"),
     ],
 }
 # Validate every anchor before writing any file; repeat builds are no-ops.
