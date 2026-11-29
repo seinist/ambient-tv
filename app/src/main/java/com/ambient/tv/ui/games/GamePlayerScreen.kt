@@ -870,8 +870,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     }
                     val wasRecoveryRequired = stateRecoveryRequired
                     if (!wasRecoveryRequired && entry.kind != GameStateKind.UNDO) model.saveState(session, GameStateKind.UNDO, previous, preview)
-                    if (destroyed || exiting || !activityResumed || achievements.hardcore || netplay.busy) return@launch
-                    val restored = withContext(Dispatchers.Default) {
+                    if (destroyed || exiting || !activityResumed || hardcoreRules || netplay.busy) return@launch
+                    val restored = withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
                         restoreGameState(bytes, previous, retroView::unserializePersistedState)
                     }
                     when (restored) {
@@ -1199,7 +1199,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         openMenu()
                         message = context.getString(R.string.game_message_load_failed)
                     } else if (!destroyed && !exiting && activityResumed) {
-                        val restored = withContext(Dispatchers.Default) {
+                        val restored = withContext(Dispatchers.Default + kotlinx.coroutines.NonCancellable) {
                             restoreGameState(bytes, previous, retroView::unserializePersistedState)
                         }
                         when (restored) {
@@ -1521,7 +1521,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         vulkanSurfaceHost?.pointerIcon = if (showGamePointer) null else hiddenPointer
         if (!handheld) {
             CompanionGamepadSession.setInteraction(input, companionInteraction, gameInputPage,
-                canResume = !netplay.synchronizing)
+                canResume = !stateRecoveryRequired && !stateBusy && !netplay.synchronizing)
             CompanionGamepadSession.setRewind(input, availability.rewind, rewindHistory.seconds)
         }
     }
@@ -1616,7 +1616,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             currentDisc = withContext(Dispatchers.Default) { runCatching { retroView.getCurrentDisk() }.getOrDefault(0) }
         }
     }
-    LaunchedEffect(osd.visible.value) { if (!osd.visible.value && panel == null && !stateRecoveryRequired) menuOpen = false }
+    LaunchedEffect(osd.visible.value, stateRecoveryRequired, panel) {
+        if (!osd.visible.value && panel == null) {
+            if (stateRecoveryRequired) osd.expand() else menuOpen = false
+        }
+    }
     RequestGameOsdFocus(menuOpen && activityResumed, gamePanels, playRequester, settingsRequester)
     // Back while playing (a device whose Back does not play) opens the menu; in the menu it continues.
     BackHandler(enabled = panel == null && !stateDialogOpen) {
