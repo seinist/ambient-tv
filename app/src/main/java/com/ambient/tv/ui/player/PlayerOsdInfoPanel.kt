@@ -149,7 +149,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                 StatisticsCardDetailControl(preferences, StatisticsCardKind.DROPS)
                 StatisticsIntervalControl(preferences, StatisticsCardKind.DROPS, fallback = 1000L)
                 StatisticsGraphControls(preferences, StatisticsCardKind.DROPS,
-                    listOf("drops" to stringResource(R.string.player_frame_drop_overlay)), setOf("drops"),
+                    statisticsDropGraphOptions(), setOf("drops"),
                     fallback = if (session.showFrameDropHistory) 1 else 0)
             }
             OsdInfoEntry.PERFORMANCE -> {

@@ -42,6 +42,21 @@ internal fun PlayerOsdSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = a
             else {
                 com.ambient.tv.ui.player.StatisticsCardPositionControl(viewModel.preferences, kind, inSettings = true)
                 com.ambient.tv.ui.player.StatisticsCardDetailControl(viewModel.preferences, kind, inSettings = true)
+                when (kind) {
+                    com.ambient.tv.ui.player.StatisticsCardKind.DROPS -> {
+                        com.ambient.tv.ui.player.StatisticsIntervalControl(viewModel.preferences, kind, inSettings = true, fallback = 1000L)
+                        com.ambient.tv.ui.player.StatisticsGraphControls(viewModel.preferences, kind,
+                            com.ambient.tv.ui.player.statisticsDropGraphOptions(), setOf("drops"), inSettings = true,
+                            fallback = if (viewModel.preferences.frameDropOverlayHistory) 1 else 0)
+                    }
+                    com.ambient.tv.ui.player.StatisticsCardKind.GAME -> {
+                        com.ambient.tv.ui.player.StatisticsIntervalControl(viewModel.preferences, kind, inSettings = true)
+                        com.ambient.tv.ui.player.StatisticsGraphControls(viewModel.preferences, kind,
+                            com.ambient.tv.ui.player.statisticsGameGraphOptions(kind), setOf("deficit"), inSettings = true,
+                            fallback = when(viewModel.preferences.gameFrameDiagnosticsMode) { 1 -> 4; 2 -> 3; else -> 0 })
+                    }
+                    else -> Unit
+                }
             }
         }
         SettingsSectionHeader(stringResource(R.string.performance_osd_title))

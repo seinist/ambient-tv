@@ -348,3 +348,9 @@ internal fun statisticsGameGraphOptions(kind: StatisticsCardKind): List<Pair<Str
         "wsi" to stringResource(R.string.game_frame_wsi_failure_history))
     else -> emptyList()
 }
+
+@Composable
+internal fun statisticsDropGraphOptions(): List<Pair<String, String>> = listOf(
+    "drops" to stringResource(R.string.statistics_counter_drops),
+    "deficit" to stringResource(R.string.statistics_frame_deficit),
+)

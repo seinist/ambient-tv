@@ -161,16 +161,19 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     var lastReading by remember(handle) { mutableStateOf<FrameDropReading?>(null) }
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
     var historyPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    var deficitPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     val interval = prefs.statisticsCardInterval("drops", 1000L)
     LaunchedEffect(handle, frameSource, interval) {
         smoothed = null
         historyPoints = emptyList()
+        deficitPoints = emptyList()
         val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS, interval)
         while (isActive) {
             val current = frameSource.read(handle)
             lastReading = current
             smoothed = smoothFrameDrop(smoothed, history.record(current))
             historyPoints = history.points
+            deficitPoints = history.deficitPoints
             targetFps = current.targetFps
             delay(interval)
         }
@@ -188,7 +191,12 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
         stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
     }
-    val showHistory = graphRequested && (graphMode != 4 || (smoothed?.deficitPercent ?: 0.0) >= 5.0 || (smoothed?.counterDropPercent ?: 0.0) >= 1.0)
+    val availableGraphs = listOf("drops") + if (deficitPoints.any { it.percent != null }) listOf("deficit") else emptyList()
+    val graphs = selectedStatisticsGraphs(graphMode, availableGraphs,
+        availableGraphs.filter { prefs.statisticsGraphSelected("drops", it, it == "drops") }.toSet(),
+        availableGraphs.toSet(), setOfNotNull("drops".takeIf { (smoothed?.counterDropPercent ?: 0.0) >= 1.0 },
+            "deficit".takeIf { (smoothed?.deficitPercent ?: 0.0) >= 5.0 }))
+    val showHistory = graphs.isNotEmpty()
     if (!selection.hasMetrics && !showHistory) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.DROPS, prefs.statisticsCardPosition("drops"))
     val graphWidth = minOf(320.dp, placement.maxWidth)
@@ -240,7 +248,10 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                 if (selection.shows("droppedRate")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_dropped_rate), formatFrameOutputFps(smoothed?.droppedFps, locale))
                 if (selection.shows("dropped")) lastReading?.dropped?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_dropped_frames), it.toString()) }
                 if (selection.shows("rendered")) lastReading?.rendered?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_rendered_frames), it.toString()) }
-                if (showHistory) PlaybackFrameDropHistory(historyPoints, locale, card = StatisticsCardKind.DROPS)
+                for (graph in graphs) key(graph) {
+                    if (graph == "deficit") PlaybackFrameDropHistory(deficitPoints, locale, stringResource(R.string.statistics_frame_deficit), card = StatisticsCardKind.DROPS)
+                    else PlaybackFrameDropHistory(historyPoints, locale, card = StatisticsCardKind.DROPS)
+                }
             }
         }
     }
@@ -284,6 +295,11 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val axisWidth = 42.dp
     BoxWithConstraints {
+    if (maxHeight < 72.dp || maxWidth < 120.dp) {
+        Text((heading ?: stringResource(R.string.player_frame_drop_history_title, (windowMs / 1000).toInt())) + " · " + value,
+            color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 2)
+        return@BoxWithConstraints
+    }
     val plotHeight = minOf(graphHeight, prefs.statisticsGraphHeight(graphCard.key).dp, (maxHeight - 52.dp).coerceAtLeast(12.dp))
     Column {
     val seconds = (windowMs / 1_000).toInt()
