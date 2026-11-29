@@ -41,6 +41,8 @@
 #   MONOGRAM_NATIVE=0         Omit Monogram from ./build.sh release.
 #   MONOGRAM_ABIS="arm64-v8a" Restrict standalone Monogram native build to ABI(s).
 #   SKIP_MPV_NATIVE=1         Do not build/check MPV before Android artifacts.
+#   RESET_GRADLE_CACHE=1     Explicitly discard project Gradle state (troubleshooting only).
+#   GRADLE_CONFIGURATION_CACHE=1  Opt in to configuration cache (experimental).
 #   REBUILD_MPV=1             Force rebuilding MPV even when .so files exist.
 #   REBUILD_SVP=1             Run SVP tests/build even when the runtime is cached.
 #   SVP_ABIS="arm64-v8a"      Restrict a standalone SVP build (default: all four).
@@ -268,7 +270,9 @@ ensure_android_sdk() {
     local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
     if [[ -n "$sdk" ]]; then
         [[ -d "$sdk" ]] || fail "ANDROID_HOME/ANDROID_SDK_ROOT does not exist: $sdk"
-        printf 'sdk.dir=%s\n' "$sdk" > "$ROOT_DIR/local.properties"
+        if ! cmp -s <(printf 'sdk.dir=%s\n' "$sdk") "$ROOT_DIR/local.properties"; then
+            printf 'sdk.dir=%s\n' "$sdk" > "$ROOT_DIR/local.properties"
+        fi
         return 0
     fi
 
@@ -418,7 +422,10 @@ require_project() {
     disable_legacy_gradle_shadow_files
     verify_kotlin_dsl_entrypoints
     ensure_root_build_kts
-    rm -rf "$ROOT_DIR/.gradle"
+    if [[ "${RESET_GRADLE_CACHE:-0}" == 1 ]]; then
+        log "Explicit Gradle project cache reset"
+        rm -rf "$ROOT_DIR/.gradle"
+    fi
     verify_build_toolchain_matrix
     log "Build toolchain: $(grep -E '^(agp|kotlin|ksp|hilt) = ' "$ROOT_DIR/gradle/libs.versions.toml" | paste -sd ' ' -) / Gradle 9.8.1 / JVM bytecode 17"
     [[ -f "$APP_GRADLE" ]] || fail "Run this script from the Ambient TV project root. Missing app/build.gradle.kts."
@@ -613,11 +620,8 @@ ensure_youtube_engine() {
         return 0
     fi
     [[ -x "$YOUTUBE_ENGINE_SCRIPT" ]] || chmod +x "$YOUTUBE_ENGINE_SCRIPT"
-    rm -rf "$ROOT_DIR/.gradle" "$ROOT_DIR/build" "$ROOT_DIR/app/build"
-    rm -rf "$ROOT_DIR/smarttube_wrappers/youtubeapi/build" \
-           "$ROOT_DIR/smarttube_wrappers/sharedutils/build" \
-           "$ROOT_DIR/smarttube_wrappers/mediaserviceinterfaces/build" \
-           "$ROOT_DIR/smarttube_wrappers/j2v8/build"
+    # Gradle tracks the patched sources and wrapper build files. Preserve its
+    # execution history and unrelated app outputs when refreshing the engine.
     "$YOUTUBE_ENGINE_SCRIPT"
     youtube_engine_ready || fail "SmartTube live-patch integration did not validate after preparation."
     log "SmartTube live-patch integration ready (catalog AGP/Kotlin/JVM 17)"
@@ -778,11 +782,7 @@ svp_adapter_hash() {
     bash "$ROOT_DIR/scripts/prepare_svp_sources.sh" --hash "$1"
 }
 
-# Release-only native size optimization. Source jniLibs are restored after each build,
-# so debug builds keep the original symbols while release artifacts get stripped copies.
-NATIVE_RELEASE_BACKUP_DIR=""
-NATIVE_RELEASE_STRIP_TOOL=""
-
+# Release symbol stripping runs on AGP output, never on source jniLibs.
 find_native_strip_tool() {
     local sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
     local ndk_root="${ANDROID_NDK_HOME:-${ANDROID_NDK_ROOT:-}}"
@@ -828,80 +828,6 @@ find_native_strip_tool() {
     fi
     return 1
 }
-# Every packaged .so. FFmpeg is built with --disable-stripping, and SVP keeps its
-# symtab, so the allow-list used to miss libambientsvp.so and libc++_shared.so.
-native_release_library_selected() {
-    [[ "$(basename "$1")" == *.so ]]
-}
-
-human_bytes() {
-    local bytes="$1"
-    if command -v numfmt >/dev/null 2>&1; then
-        numfmt --to=iec-i --suffix=B "$bytes"
-    else
-        printf '%s bytes\n' "$bytes"
-    fi
-}
-
-prepare_native_release_libs() {
-    [[ -z "$NATIVE_RELEASE_BACKUP_DIR" ]] || return 0
-
-    NATIVE_RELEASE_STRIP_TOOL="$(find_native_strip_tool || true)"
-    if [[ -z "$NATIVE_RELEASE_STRIP_TOOL" ]]; then
-        warn "NDK llvm-strip not found; release build continues without manual native stripping."
-        return 0
-    fi
-
-    local jni_root="$ROOT_DIR/app/src/main/jniLibs"
-    [[ -d "$jni_root" ]] || return 0
-    NATIVE_RELEASE_BACKUP_DIR="$(mktemp -d "${TMPDIR:-/tmp}/ambient-tv-native.XXXXXX")"
-
-    local before=0 after=0 count=0 so rel size_before size_after backup
-    while IFS= read -r -d '' so; do
-        native_release_library_selected "$so" || continue
-        rel="${so#$jni_root/}"
-        backup="$NATIVE_RELEASE_BACKUP_DIR/$rel"
-        mkdir -p "$(dirname "$backup")"
-        cp -p "$so" "$backup"
-        size_before="$(wc -c < "$so")"
-        before=$((before + size_before))
-
-        if "$NATIVE_RELEASE_STRIP_TOOL" --strip-unneeded "$so" >/dev/null 2>&1; then
-            size_after="$(wc -c < "$so")"
-            after=$((after + size_after))
-            count=$((count + 1))
-            printf '    %-48s %10s -> %10s\n' "$rel" "$(human_bytes "$size_before")" "$(human_bytes "$size_after")"
-        else
-            cp -p "$backup" "$so"
-            after=$((after + size_before))
-            warn "Could not strip $rel; keeping original library."
-        fi
-    done < <(find "$jni_root" -type f -name '*.so' -print0)
-
-    if (( count > 0 )); then
-        local saved=$((before - after))
-        log "Native release strip: $count libraries, $(human_bytes "$before") -> $(human_bytes "$after") (saved $(human_bytes "$saved"))"
-    else
-        rm -rf "$NATIVE_RELEASE_BACKUP_DIR"
-        NATIVE_RELEASE_BACKUP_DIR=""
-    fi
-}
-
-restore_native_release_libs() {
-    [[ -n "$NATIVE_RELEASE_BACKUP_DIR" && -d "$NATIVE_RELEASE_BACKUP_DIR" ]] || return 0
-    local jni_root="$ROOT_DIR/app/src/main/jniLibs"
-    local backup rel dest
-    while IFS= read -r -d '' backup; do
-        rel="${backup#$NATIVE_RELEASE_BACKUP_DIR/}"
-        dest="$jni_root/$rel"
-        mkdir -p "$(dirname "$dest")"
-        cp -p "$backup" "$dest"
-    done < <(find "$NATIVE_RELEASE_BACKUP_DIR" -type f -name '*.so' -print0)
-    rm -rf "$NATIVE_RELEASE_BACKUP_DIR"
-    NATIVE_RELEASE_BACKUP_DIR=""
-    log "Restored unstripped native libraries for debug/development builds"
-}
-
 # PRIVATE_KEYS=1 -> private-keys.env in the repository; any other non-empty value is a path.
 private_keys_file() {
     local choice="${PRIVATE_KEYS:-}"
@@ -913,28 +839,31 @@ private_keys_file() {
     printf '%s' "$file"
 }
 
+run_gradle() {
+    local -a options=()
+    # CI is intentionally isolated; local builds reuse the warm Gradle daemon.
+    if [[ -n "${CI:-}" ]]; then options+=(--no-daemon); fi
+    if [[ "${GRADLE_CONFIGURATION_CACHE:-0}" == 1 ]]; then
+        options+=(--configuration-cache)
+    else
+        options+=(--no-configuration-cache)
+    fi
+    "$ROOT_DIR/gradlew" "${options[@]}" "${BUILD_VERSION_ARGS[@]}" "$@"
+}
+
 run_release_gradle() {
-    # Resolved before set +e below, so a missing key file still stops the build.
-    local keys_file
-    keys_file="$(private_keys_file)" || exit 1
-    prepare_native_release_libs
-    local rc=0
-    set +e
+    local keys_file strip_tool
+    keys_file="$(private_keys_file)" || return 1
+    strip_tool="$(find_native_strip_tool || true)"
     local -a strip_args=()
-    [[ -n "$NATIVE_RELEASE_STRIP_TOOL" ]] && strip_args+=("-PRELEASE_STRIP_TOOL=$NATIVE_RELEASE_STRIP_TOOL")
+    [[ -n "$strip_tool" ]] && strip_args+=("-PRELEASE_STRIP_TOOL=$strip_tool")
     if [[ -n "$keys_file" ]]; then
         strip_args+=("-PprivateKeysFile=$keys_file")
         log "Private build: account keys from $keys_file are built in (do not publish this APK)"
     fi
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache "${BUILD_VERSION_ARGS[@]}" "${strip_args[@]}" "$@"
-    rc=$?
-    set -e
-    restore_native_release_libs
-    return "$rc"
+    run_gradle "${strip_args[@]}" "$@"
 }
 
-# Safety net: never leave release-stripped binaries in the development source tree.
-trap restore_native_release_libs EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
@@ -1014,7 +943,7 @@ sign_release_apk() {
 
 verify_gradle_build_graph() {
     log "Verifying active Gradle build graph and SmartTube JVM targets"
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache "${BUILD_VERSION_ARGS[@]}" "$@" verifySmartTubeBuildGraph
+    run_gradle "$@" verifySmartTubeBuildGraph
 }
 
 prepare_nnedi3_quality_ladder() {
@@ -1041,7 +970,7 @@ build_debug() {
     ensure_projectm
     verify_gradle_build_graph
     log "Building Ambient TV DEBUG APK"
-    "$ROOT_DIR/gradlew" --no-daemon --no-configuration-cache "${BUILD_VERSION_ARGS[@]}" assembleDebug
+    run_gradle assembleDebug
     mkdir -p "$DIST_DIR"
     local debug_dir="$ROOT_DIR/app/build/outputs/apk/debug"
     local src name code metadata label dest

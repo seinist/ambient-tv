@@ -94,14 +94,56 @@ if [[ "$cpu_tune" == cortex-a57 && "$requested" != "arm64-v8a," ]]; then
     echo "Cortex-A57 tuning is opt-in and requires MONOGRAM_ABIS=arm64-v8a" >&2
     exit 1
 fi
+# Retain each native ABI independently of the currently packaged ABI set.
+cache_key="$(printf '%s\n' "$version" "$ref" "$mono_rs_ref" "$patch_digest" "$builder_digest" "$build_config" | sha256sum | cut -d' ' -f1)"
+cache_dir="$root/.native/monogram-aar-cache/$cache_key"
+merge_digest="$(sha256sum "$root/scripts/merge_monogram_aars.py" | cut -d' ' -f1)"
+mkdir -p "$cache_dir" "$(dirname "$output")"
+# Standalone preparations and build.sh share the upstream source and active AAR.
+exec 9>"$root/.native/monogram-aar-cache.lock"
+flock 9
+
 if [[ "${REBUILD_MONOGRAM:-0}" != "1" && -s "$output" && -f "$stamp" ]] &&
     grep -Fx "version=$version" "$stamp" >/dev/null &&
     grep -Fx "ref=$ref" "$stamp" >/dev/null &&
     grep -Fx "abis=$requested" "$stamp" >/dev/null &&
     grep -Fx "patch=$patch_digest" "$stamp" >/dev/null &&
     grep -Fx "builder=$builder_digest" "$stamp" >/dev/null &&
-    grep -Fx "build_config=$build_config" "$stamp" >/dev/null; then
+    grep -Fx "build_config=$build_config" "$stamp" >/dev/null &&
+    grep -Fx "cache_key=$cache_key" "$stamp" >/dev/null &&
+    grep -Fx "merge=$merge_digest" "$stamp" >/dev/null &&
+    grep -Fx "aar_sha256=$(sha256sum "$output" | cut -d' ' -f1)" "$stamp" >/dev/null; then
     echo "Reusing pinned Monogram MTProto-only AAR ($requested)"
+    exit 0
+fi
+
+cached_abi_ready() {
+    local abi="$1"
+    [[ "${REBUILD_MONOGRAM:-0}" != 1 && -s "$cache_dir/$abi.aar" && -s "$cache_dir/$abi.aar.sha256" ]] &&
+        ( cd "$cache_dir"; sha256sum --status -c "$abi.aar.sha256" )
+}
+
+publish_monogram() {
+    local abi temp_stamp
+    local -a args=()
+    for abi in "${abis[@]}"; do args+=("$abi=$cache_dir/$abi.aar"); done
+    python3 "$root/scripts/merge_monogram_aars.py" "$output" "${args[@]}"
+    temp_stamp="$(mktemp "$stamp.XXXXXX")"
+    printf 'version=%s\nref=%s\nabis=%s\npatch=%s\nbuilder=%s\nbuild_config=%s\nopt_level=%s\ncpu_tune=%s\npgo_mode=%s\npgo_profile=%s\ncache_key=%s\nmerge=%s\naar_sha256=%s\n' \
+        "$version" "$ref" "$requested" "$patch_digest" "$builder_digest" "$build_config" "$profile" "$cpu_tune" "$pgo_mode" "$pgo_digest" "$cache_key" "$merge_digest" "$(sha256sum "$output" | cut -d' ' -f1)" > "$temp_stamp"
+    mv -f "$temp_stamp" "$stamp"
+}
+
+pending=()
+for abi in "${abis[@]}"; do
+    if cached_abi_ready "$abi"; then
+        echo "Reusing cached Monogram MTProto ABI $abi"
+    else
+        pending+=("$abi")
+    fi
+done
+if (( ${#pending[@]} == 0 )); then
+    publish_monogram
     exit 0
 fi
 # Askama derives relative template paths from the crate path and its canonical form. With a
@@ -151,7 +193,7 @@ monogram_gradle_retryable() {
 }
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-for abi in "${abis[@]}"; do
+for abi in "${pending[@]}"; do
     case "$abi" in
         arm64-v8a) target=aarch64-linux-android ;;
         armeabi-v7a) target=armv7-linux-androideabi ;;
@@ -185,10 +227,11 @@ for abi in "${abis[@]}"; do
     )
     aar="$source_dir/native/mtproto/build/outputs/aar/mtproto-release.aar"
     [[ -s "$aar" ]] || { echo "Missing $aar" >&2; exit 1; }
-    cp "$aar" "$scratch/$abi.aar"
+    # A checksum mismatch after an interrupted write is a cache miss.
+    temp_aar="$(mktemp "$cache_dir/$abi.aar.XXXXXX")"
+    cp "$aar" "$temp_aar"
+    mv -f "$temp_aar" "$cache_dir/$abi.aar"
+    ( cd "$cache_dir"; sha256sum "$abi.aar" > "$abi.aar.sha256.tmp"; mv -f "$abi.aar.sha256.tmp" "$abi.aar.sha256" )
 done
-args=()
-for abi in "${abis[@]}"; do args+=("$abi=$scratch/$abi.aar"); done
-python3 "$root/scripts/merge_monogram_aars.py" "$output" "${args[@]}"
-printf 'version=%s\nref=%s\nabis=%s\npatch=%s\nbuilder=%s\nbuild_config=%s\nopt_level=%s\ncpu_tune=%s\npgo_mode=%s\npgo_profile=%s\n' "$version" "$ref" "$requested" "$patch_digest" "$builder_digest" "$build_config" "$profile" "$cpu_tune" "$pgo_mode" "$pgo_digest" > "$stamp"
+publish_monogram
 echo "Only the upstream Monogram MTProto native module was compiled; GPL terms apply to the opt-in build."
