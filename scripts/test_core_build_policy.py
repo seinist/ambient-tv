@@ -569,7 +569,8 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
 
-    def test_swanstation_explicit_ipo_candidates(self):
+    @patch("core_build_policy.prepare_vulkan_frame_contract")
+    def test_swanstation_explicit_ipo_candidates(self, prepare_frame_contract):
         original = ('# Enable LTO/LTCG on Release builds.\n'
                     'if(CMAKE_BUILD_TYPE MATCHES "Release")\n'
                     '  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)\nendif()\n')
