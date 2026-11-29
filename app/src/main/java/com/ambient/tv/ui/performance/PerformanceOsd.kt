@@ -50,6 +50,8 @@ internal fun processCpuPercent(previous: PerformanceCpuReading?, current: Perfor
 }
 
 internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { null }
+/** Persistent playback can retain its composition while minimized; never sample there. */
+internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
 
 @Composable
 internal fun PerformanceOsdButton() {
@@ -145,7 +147,7 @@ internal fun BoxScope.PerformanceOsd(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
-    if (!prefs.performanceOsdEnabled) return
+    if (!prefs.performanceOsdEnabled || !LocalPerformanceOsdAllowed.current) return
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return

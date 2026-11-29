@@ -2845,6 +2845,10 @@ private fun AmbientTvApp(
                 com.ambient.tv.ui.common.LocalClockSettings provides clockSettings,
                 com.ambient.tv.ui.weather.LocalWeatherPresentation provides weatherPresentation,
                 LocalPersistentPlaybackVideoHost provides persistentVideoHost,
+                com.ambient.tv.ui.performance.LocalPerformanceOsdAllowed provides (
+                    (onPlayerRoute || currentRoute == Destinations.GAME_PLAYER) &&
+                        !pipPresentation && !introVisible && !screensaverActive && !standbyRequested
+                    ),
                 LocalVisibleBackgroundVideo provides showVisibleBackgroundVideo,
                 LocalSidebarContentReadyReporter provides reportSidebarContentReady,
                 LocalSidebarContentPending provides sidebarContentPending,

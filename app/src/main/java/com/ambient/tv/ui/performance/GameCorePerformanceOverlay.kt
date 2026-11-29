@@ -90,7 +90,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val prefs = remember(context) { videoImagePreferences(context) }
     val mode = prefs.gameFrameDiagnosticsMode
     val performance = prefs.performanceOsdEnabled
-    if (mode == 0 && !performance) return
+    if ((mode == 0 && !performance) || !LocalPerformanceOsdAllowed.current) return
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
     var timing by remember(sessionKey) { mutableStateOf<CoreFrameIntervalStats?>(null) }
     var intervals by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
@@ -123,8 +123,16 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                     GameCoreCounter(now, raw[0], raw[1], LibretroDroid.getContentFps(),
                         raw.getOrNull(2), raw.getOrNull(3), raw.getOrNull(4), raw.getOrNull(5), raw.getOrNull(6), raw.getOrNull(7))
                 }.getOrNull()
-                val next = counter?.let { gameCoreSample(previous, it) }
-                previous = counter
+                val prior = previous
+                val rateChanged = prior != null && counter != null &&
+                    prior.target.isFinite() && counter.target.isFinite() &&
+                    kotlin.math.abs(prior.target - counter.target) > counter.target * 0.005
+                if (rateChanged) {
+                    // Low-FPS history must never mix two distinct nominal core cadences.
+                    runCatching { LibretroDroid.setCorePerformanceEnabled(true) }
+                }
+                val next = counter?.let { gameCoreSample(prior, it) }
+                previous = if (rateChanged) null else counter
                 sample = next
                 timing = if (next != null) {
                     val rawIntervals = runCatching { LibretroDroid.getCoreFrameIntervals() }.getOrNull()
@@ -157,7 +165,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val position = gameDiagnosticsPosition(performance, hardwareOverlayPosition(prefs.performanceOsdPosition, false, avoidBottom))
     Column(Modifier.align(if (position == 0) Alignment.TopStart else Alignment.TopEnd).padding(24.dp)
         .then(if (showGraph) Modifier.width(280.dp) else Modifier)
-        .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(6.dp)).padding(8.dp)) {
+        .background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f), RoundedCornerShape(6.dp)).padding(8.dp)) {
         Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp)
         if (performance) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp)
         if (performance) current.workMs?.let {
