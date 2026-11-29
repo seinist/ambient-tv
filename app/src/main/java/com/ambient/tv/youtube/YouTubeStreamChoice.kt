@@ -17,18 +17,34 @@ const val YOUTUBE_STREAM_AUTO = "auto"
  * A selectable video quality: one resolution/frame rate/codec combination. [hardware] false: no
  * hardware decoder reports this size and frame rate; VLC/MPV may still decode it in software.
  */
-data class YouTubeVideoOption(val key: String, val height: Int, val fps: Int, val family: String, val hdr: String? = null, val hardware: Boolean = true) {
-    val label: String get() = "${height}p${if (fps > 0 && fps != 30) fps.toString() else ""} · ${youtubeFamilyLabel(family)}" +
+data class YouTubeVideoOption(val key: String, val height: Int, val fps: Int, val family: String, val hdr: String? = null, val hardware: Boolean = true, val frameRate: Double = fps.toDouble()) {
+    val label: String get() = "${height}p" + (youtubeFpsLabel(frameRate)?.let { " · $it" } ?: "") + " · ${youtubeFamilyLabel(family)}" +
         when (hdr) { "hdr10" -> " · HDR10"; "hlg" -> " · HLG"; else -> "" } + if (hardware) "" else " · SW"
 }
+
+/** Canonical display/key form, without inventing a cadence for missing metadata. */
+fun youtubeFpsValue(rate: Double): String? =
+    rate.takeIf { it.isFinite() && it > 0.0 }?.let {
+        String.format(Locale.ROOT, "%.3f", it).trimEnd('0').trimEnd('.')
+    }
+
+fun youtubeFpsLabel(rate: Double): String? = youtubeFpsValue(rate)?.let { "$it FPS" }
 
 /**
  * SmartTube's video format presets: the target resolution, frame rate and codec. Automatic
  * selection takes the best stream within the target and prefers its codec.
  */
-data class YouTubeVideoPreset(val height: Int, val fps: Int, val family: String) {
-    val key: String get() = "$height:$fps:$family"
-    val label: String get() = "${height}p$fps · ${youtubeFamilyLabel(family)}"
+data class YouTubeVideoPreset(
+    val height: Int, val fps: Int, val family: String,
+    val frameRate: Double = fps.toDouble(),
+    val preferFps: Boolean = false,
+    val dynamicRange: String = "auto",
+) {
+    val key: String get() {
+        val base = "$height:${youtubeFpsValue(frameRate) ?: "0"}:$family"
+        return if (!preferFps && dynamicRange == "auto") base else "$base:${if (preferFps) "fps" else "resolution"}:$dynamicRange"
+    }
+    val label: String get() = "${height}p · ${youtubeFpsLabel(frameRate).orEmpty()} · ${youtubeFamilyLabel(family)}"
 }
 
 const val YOUTUBE_PRESET_AUTO = "auto"
@@ -44,7 +60,31 @@ val YOUTUBE_VIDEO_PRESETS = listOf(
     YouTubeVideoPreset(4320, 60, "av1"),
 )
 
-fun youtubeVideoPreset(key: String?): YouTubeVideoPreset? = YOUTUBE_VIDEO_PRESETS.firstOrNull { it.key == key }
+val YOUTUBE_QUALITY_HEIGHTS = listOf(0, 144, 240, 360, 480, 720, 1080, 1440, 2160, 4320)
+val YOUTUBE_QUALITY_RATES = listOf(0.0, 23.976, 24.0, 25.0, 29.97, 30.0, 48.0, 50.0, 59.94, 60.0)
+val YOUTUBE_QUALITY_FAMILIES = listOf("auto", "avc", "vp9", "av1")
+val YOUTUBE_QUALITY_RANGES = listOf("auto", "hdr", "sdr")
+
+fun youtubeVideoPreset(key: String?): YouTubeVideoPreset? {
+    val parts = key?.split(':') ?: return null
+    if (parts.size != 3 && parts.size != 5) return null
+    val height = parts[0].toIntOrNull()?.takeIf { it in YOUTUBE_QUALITY_HEIGHTS } ?: return null
+    val rate = parts[1].toDoubleOrNull()?.takeIf { it in YOUTUBE_QUALITY_RATES } ?: return null
+    val family = parts[2].takeIf { it in YOUTUBE_QUALITY_FAMILIES } ?: return null
+    val priority = parts.getOrNull(3) ?: "resolution"
+    if (priority !in setOf("resolution", "fps")) return null
+    val range = (parts.getOrNull(4) ?: "auto").takeIf { it in YOUTUBE_QUALITY_RANGES } ?: return null
+    return YouTubeVideoPreset(height, kotlin.math.ceil(rate).toInt(), family, rate, priority == "fps", range)
+}
+
+fun youtubeDesiredQuality(key: String?): YouTubeVideoPreset =
+    youtubeVideoPreset(key) ?: YouTubeVideoPreset(0, 0, "auto")
+
+fun YouTubeVideoPreset.preferenceKey(): String =
+    if (height == 0 && frameRate == 0.0 && family == "auto" && !preferFps && dynamicRange == "auto") YOUTUBE_PRESET_AUTO else key
+
+fun YouTubeVideoPreset.withRate(rate: Double): YouTubeVideoPreset =
+    copy(fps = kotlin.math.ceil(rate).toInt(), frameRate = rate)
 
 /** SmartTube's per-device default (PlayerData.getDefaultVideoFormat): VP9 where the hardware has it. */
 fun youtubeDefaultVideoPreset(decode: YouTubeDecodeCheck): YouTubeVideoPreset = when {
@@ -58,9 +98,14 @@ fun youtubeDefaultVideoPreset(decode: YouTubeDecodeCheck): YouTubeVideoPreset = 
  * default; both limited by [maxHeight] (the user's cap or the display, 0 = none).
  */
 fun youtubeVideoTarget(presetKey: String?, maxHeight: Int, decode: YouTubeDecodeCheck, maxFps: Int = 0): YouTubeVideoPreset {
-    val preset = youtubeVideoPreset(presetKey) ?: youtubeDefaultVideoPreset(decode)
-    val capped = if (maxHeight > 0 && maxHeight < preset.height) preset.copy(height = maxHeight) else preset
-    return if (maxFps > 0 && maxFps < capped.fps) capped.copy(fps = maxFps) else capped
+    val defaults = youtubeDefaultVideoPreset(decode)
+    val desired = youtubeVideoPreset(presetKey) ?: defaults
+    val requestedHeight = desired.height.takeIf { it > 0 } ?: defaults.height
+    val requestedRate = desired.frameRate.takeIf { it > 0 } ?: defaults.frameRate
+    return desired.copy(
+        height = if (maxHeight > 0) minOf(maxHeight, requestedHeight) else requestedHeight,
+        family = desired.family.takeUnless { it == "auto" } ?: defaults.family,
+    ).withRate(if (maxFps > 0) minOf(maxFps.toDouble(), requestedRate) else requestedRate)
 }
 
 /**
@@ -218,31 +263,31 @@ private fun youtubeListedVideos(formats: List<YouTubeAdaptiveFormat>, decode: Yo
 private fun codecWeight(family: String?) = when (family) { "vp9" -> 31; "avc" -> 28; "av1" -> 14; else -> 0 }
 
 private fun videoKey(format: YouTubeAdaptiveFormat) =
-    "v:${format.qualityHeight()}:${format.fps}:${youtubeVideoFamily(format.mimeType)}:${youtubeHdrKind(format.mimeType) ?: "sdr"}"
+    "v:${format.qualityHeight()}:${youtubeFpsValue(format.frameRate) ?: "0"}:${youtubeVideoFamily(format.mimeType)}:${youtubeHdrKind(format.mimeType) ?: "sdr"}"
 
 /** The qualities offered in the player panel, best first. */
 fun youtubeVideoOptions(formats: List<YouTubeAdaptiveFormat>, decode: YouTubeDecodeCheck, limit: YouTubeDisplayLimit? = null): List<YouTubeVideoOption> =
     youtubeListedVideos(formats, decode).filter { it.fits(limit) }
-        .map { YouTubeVideoOption(videoKey(it), it.qualityHeight(), it.fps, youtubeVideoFamily(it.mimeType)!!, youtubeHdrKind(it.mimeType), it.decodable(decode)) }
+        .map { YouTubeVideoOption(videoKey(it), it.qualityHeight(), it.fps, youtubeVideoFamily(it.mimeType)!!, youtubeHdrKind(it.mimeType), it.decodable(decode), it.frameRate) }
         .groupBy { it.key }.map { (_, same) -> same.firstOrNull { it.hardware } ?: same.first() }
         .sortedWith(
-            compareByDescending<YouTubeVideoOption> { it.height }.thenByDescending { it.fps }
+            compareByDescending<YouTubeVideoOption> { it.height }.thenByDescending { it.frameRate }
                 .thenBy { if (it.hdr != null) 0 else 1 }.thenByDescending { codecWeight(it.family) },
         )
 
-// SmartTube's VideoTrack comparison: 5 % size and 10 fps tolerance, frame rates below 10 count as 30.
+// Preserve the 5% size tolerance, but compare real cadences with only rounding tolerance.
 private fun sizeEquals(a: Int, b: Int) = kotlin.math.abs(a - b) < a / 100 * 5
 private fun sizeLess(a: Int, b: Int) = !sizeEquals(a, b) && a < b
-private fun effectiveFps(fps: Int) = if (fps < 10) 30 else fps
-private fun fpsLess(a: Int, b: Int) = kotlin.math.abs(a - b) >= 10 && a < b
+private fun effectiveFps(fps: Double) = if (!fps.isFinite() || fps <= 0) 30.0 else fps
+private fun fpsLess(a: Double, b: Double) = b - a > 0.012
 
 /** Within the target: not larger (5 %) and not faster (10 fps) than it. */
 private fun YouTubeAdaptiveFormat.within(target: YouTubeVideoPreset) =
-    !sizeLess(target.height, qualityHeight()) && !fpsLess(target.fps, effectiveFps(fps))
+    !sizeLess(target.height, qualityHeight()) && !fpsLess(target.frameRate, effectiveFps(frameRate))
 
 /** Within the display's [limit] (null = no limit). */
 private fun YouTubeAdaptiveFormat.fits(limit: YouTubeDisplayLimit?) =
-    limit == null || (!sizeLess(limit.height, qualityHeight()) && !fpsLess(limit.maxFps, effectiveFps(fps)))
+    limit == null || (!sizeLess(limit.height, qualityHeight()) && !fpsLess(limit.maxFps.toDouble(), effectiveFps(frameRate)))
 
 /** HDR 3 points, frame rate 2, resolution 1; a tie within one codec goes to the higher bitrate. */
 private fun compareVideo(a: YouTubeAdaptiveFormat, b: YouTubeAdaptiveFormat): Int {
@@ -250,7 +295,7 @@ private fun compareVideo(a: YouTubeAdaptiveFormat, b: YouTubeAdaptiveFormat): In
     val hdrA = youtubeHdrKind(a.mimeType) != null
     val hdrB = youtubeHdrKind(b.mimeType) != null
     if (hdrA != hdrB) score += if (hdrA) 3 else -3
-    if (fpsLess(effectiveFps(b.fps), effectiveFps(a.fps))) score += 2 else if (fpsLess(effectiveFps(a.fps), effectiveFps(b.fps))) score -= 2
+    if (fpsLess(effectiveFps(b.frameRate), effectiveFps(a.frameRate))) score += 2 else if (fpsLess(effectiveFps(a.frameRate), effectiveFps(b.frameRate))) score -= 2
     if (sizeLess(b.qualityHeight(), a.qualityHeight())) score += 1 else if (sizeLess(a.qualityHeight(), b.qualityHeight())) score -= 1
     if (score == 0 && youtubeVideoFamily(a.mimeType) == youtubeVideoFamily(b.mimeType)) return a.bitrate.compareTo(b.bitrate)
     return score
@@ -273,17 +318,30 @@ fun youtubePickVideo(
             .maxWithOrNull(compareBy<YouTubeAdaptiveFormat> { it.decodable(decode) }.thenBy { it.bitrate })?.let { return it }
     }
     val playable = youtubePlayableVideos(formats, decode)
-    val within = playable.filter { it.within(target) }
+    val within = playable.filter { it.within(target) && it.fits(limit) }
     if (within.isEmpty()) return playable.minWithOrNull(compareBy<YouTubeAdaptiveFormat> { it.qualityHeight() }.thenByDescending { codecWeight(youtubeVideoFamily(it.mimeType)) })
     // Prefer the codec only among comparable quality steps; otherwise an available VP9 360p
     // would win against a smooth H.264 1080p stream and VLC/MPV cannot upgrade afterwards.
-    val highestStep = within.maxOf { it.qualityHeight() }
-    val atHighestStep = within.filter { !sizeLess(it.qualityHeight(), highestStep) }
-    val candidates = atHighestStep.filter { youtubeVideoFamily(it.mimeType) == target.family }.ifEmpty { atHighestStep }
+    val candidates = youtubePreferredCandidates(within, target)
     return candidates.reduce { best, next ->
         val compared = compareVideo(next, best)
         if (compared > 0 || (compared == 0 && codecWeight(youtubeVideoFamily(next.mimeType)) > codecWeight(youtubeVideoFamily(best.mimeType)))) next else best
     }
+}
+
+private fun youtubePreferredCandidates(formats: List<YouTubeAdaptiveFormat>, target: YouTubeVideoPreset): List<YouTubeAdaptiveFormat> {
+    val byRate = if (target.preferFps) {
+        val bestRate = formats.maxOf { effectiveFps(it.frameRate) }
+        formats.filter { !fpsLess(effectiveFps(it.frameRate), bestRate) }
+    } else formats
+    val highestStep = byRate.maxOf { it.qualityHeight() }
+    val bySize = byRate.filter { !sizeLess(it.qualityHeight(), highestStep) }
+    val byRange = when (target.dynamicRange) {
+        "sdr" -> bySize.filter { youtubeHdrKind(it.mimeType) == null }
+        "hdr" -> bySize.filter { youtubeHdrKind(it.mimeType) != null }
+        else -> bySize
+    }.ifEmpty { bySize }
+    return byRange.filter { youtubeVideoFamily(it.mimeType) == target.family }.ifEmpty { byRange }
 }
 
 /**
@@ -299,9 +357,8 @@ fun youtubeMedia3PreferredVideoFamily(
         it.isVideo() && it.url?.startsWith("http", ignoreCase = true) == true &&
             youtubeVideoFamily(it.mimeType) != null && it.decodable(decode) && it.within(target)
     }
-    val highestStep = playable.maxOfOrNull { it.qualityHeight() } ?: return null
-    val atHighestStep = playable.filter { !sizeLess(it.qualityHeight(), highestStep) }
-    val candidates = atHighestStep.filter { youtubeVideoFamily(it.mimeType) == target.family }.ifEmpty { atHighestStep }
+    if (playable.isEmpty()) return null
+    val candidates = youtubePreferredCandidates(playable, target)
     val best = candidates.reduce { current, next ->
         val score = compareVideo(next, current)
         if (score > 0 || (score == 0 && codecWeight(youtubeVideoFamily(next.mimeType)) > codecWeight(youtubeVideoFamily(current.mimeType)))) next else current
