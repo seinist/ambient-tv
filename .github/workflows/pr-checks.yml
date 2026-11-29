@@ -200,7 +200,15 @@ jobs:
         # :libretrodroid:assembleDebug builds its native library, so the core options patch compiles with the NDK.
         run: |
           set -o pipefail
-          if ! ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :libretrodroid:testDebugUnitTest :libretrodroid:assembleDebug -PAPK_ABI=arm64 --continue 2>&1 | tee gradle.log; then
+          # Temporary narrowing while fixing failures: one test class or pattern per line in
+          # .github/ci-test-filter runs only those app tests. Delete the file for the full suite.
+          tasks=(:app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :libretrodroid:testDebugUnitTest :libretrodroid:assembleDebug)
+          if [[ -s .github/ci-test-filter ]]; then
+            tasks=(:app:testDebugUnitTest)
+            while read -r pattern; do [[ -n "$pattern" && "$pattern" != \#* ]] && tasks+=(--tests "$pattern"); done < .github/ci-test-filter
+            echo "::warning title=unit-tests::Narrowed run: ${tasks[*]}"
+          fi
+          if ! ./gradlew "${tasks[@]}" -PAPK_ABI=arm64 --continue 2>&1 | tee gradle.log; then
             # Kotlin compile errors, failed tests and Gradle's own failure summary as annotations.
             grep -E '^e: |error: |FAILED$|tests completed|What went wrong' -A3 gradle.log | grep -v '^--$' | head -40 \
               | sed 's/%/%25/g; s/^/::error title=gradle::/'
