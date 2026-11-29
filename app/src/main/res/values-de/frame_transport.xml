@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="frame_transport_prefer_resident">Zero-Copy bevorzugen (experimentell)</string>
+    <string name="frame_transport_hint">Gilt beim erneuten Öffnen der Wiedergabe. Geeignete Vulkan-RGB-Verarbeitung ist bis 4K möglich. Ungeeignete Formate oder Filter verwenden Copy-back. Die Auswahl Standard (Copy-back) hat Vorrang vor dem SVP-Bildtransport. Für SVP gilt eine eigene Auflösungsgrenze.</string>
+    <string name="frame_transport_active_resident">Aktiver Bildtransport: Zero-Copy</string>
+    <string name="frame_transport_active_copy">Aktiver Bildtransport: Copy-back</string>
+</resources>
