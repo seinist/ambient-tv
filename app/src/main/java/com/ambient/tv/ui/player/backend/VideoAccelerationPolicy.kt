@@ -96,6 +96,8 @@ data class MpvAccelerationPlan(
     val residentDovi: Boolean = false,
     val forceCopyBack: Boolean = false,
     val preserveDynamicMetadata: Boolean = false,
+    // Isolated renderaudit only. Each AHB frame must match its exact raw reference.
+    val ahbFieldAudit: Boolean = false,
 ) {
     val residentDynamicHdr get() = residentDovi || residentHdr10Plus
     val vulkan get() = output == "vulkan"
