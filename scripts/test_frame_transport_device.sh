@@ -79,6 +79,8 @@ if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
     root="$(cd "$(dirname "$0")/.." && pwd)"
     codec="${AHB_QUAL_CODEC:?Set AHB_QUAL_CODEC to mpeg2video, h264 or hevc}"
     case "$codec" in mpeg2video|h264|hevc) ;; *) echo "Unsupported qualification codec" >&2; exit 2;; esac
+    # A failed rerun cannot leave a previous pass available for review.
+    rm -f "$results/$codec.qualification-candidate.json"
     cleanup_fields() {
         adb_ shell am force-stop "$package" >/dev/null 2>&1 || true
         adb_ shell run-as "$package" rm -f cache/ahb-field-reference.txt >/dev/null 2>&1 || true
