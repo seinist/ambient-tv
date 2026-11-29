@@ -6,7 +6,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
      backend.setSpareFrameImported(false);
 +    backend.setSparePreparationDeferred(false);
      if (!backend.ensureFrameBuffer(width, height)) {
-@@ -490,3 +491,10 @@
+@@ -490,3 +491,9 @@
                                     backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
 -        if (backend.wantsSpareFrame()) backend.setSpareFrameImported(prepareSpareVulkanFrame());
 +        if (backend.wantsSpareFrame()) {
@@ -17,7 +17,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +                backend.setSpareFrameImported(prepareSpareVulkanFrame());
 +        }
          return;
-@@ -504,3 +512,9 @@
+@@ -504,3 +512,8 @@
                                         backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
 -            if (backend.wantsSpareFrame()) backend.setSpareFrameImported(prepareSpareVulkanFrame());
 +            if (backend.wantsSpareFrame()) {

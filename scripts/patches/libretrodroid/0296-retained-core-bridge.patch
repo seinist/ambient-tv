@@ -106,8 +106,9 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 -                                  bool pictureCompatible, int* writeFd) {
 +                                  bool pictureCompatible, int* writeFd, bool allowLazyBridge) {
      GameTraceScope trace("AmbientGame Vulkan frame");
-@@ -1990,4 +2056,11 @@
--    if (sourceRangeValid) {
+@@ -1988,10 +2054,17 @@
+     acquire[1].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+ 
 +    // Only a verified, immutable source with a prepared bridge. Raw
 +    // WSI may also scale the verified source directly; Slang needs its ABI.
 +    const bool lazyBridge = allowLazyBridge && useDirect &&
@@ -115,15 +116,16 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        exactCoreSource &&
 +        (!nativeSlang.requested() || (borrowCoreSource && nativeSlang.supportsBorrowedSource())) &&
 +        sourceLease.matches(pendingImage.image, pendingImage.view);
-+    if (sourceRangeValid) {
+     if (sourceRangeValid) {
          vk.cmdPipelineBarrier(commandBuffer,
                                VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
 -                              0, 0, nullptr, 0, nullptr, copied ? 2u : 1u, acquire);
 +                              0, 0, nullptr, 0, nullptr, copied && !lazyBridge ? 2u : 1u, acquire);
-@@ -1995,2 +2069,2 @@
+     }
 -    if (copied) colorCopy.record(commandBuffer, pendingImage.image, sourceLayout, colorSource, frameImage);
 +    if (copied && !lazyBridge) colorCopy.record(commandBuffer, pendingImage.image, sourceLayout, colorSource, frameImage);
      VkImageLayout bridgeLayout = copied && normalized.sharedBridge
+         ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
 @@ -2102,4 +2175,10 @@
 -            if (!directNativeSource)
 -                vk.cmdBlitImage(commandBuffer, normalized.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, target,
