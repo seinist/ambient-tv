@@ -124,6 +124,21 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         return entry
     }
 
+    /** Preserve a rejected automatic state before subsequent progress replaces its slot. */
+    @Synchronized fun archiveAutomatic(game: PreparedGame, expected: ByteArray): Boolean {
+        val current = entry(game, GameStateKind.AUTO) ?: return true
+        val bytes = read(game, current) ?: return false
+        if (!bytes.contentEquals(expected)) return false
+        val existing = list(game)
+        val directory = storage.statesDirectory(game)
+        var time = current.createdAt.coerceAtLeast(0)
+        while (File(directory, "m$time.state").exists()) time++
+        val number = (existing.filter { it.kind == GameStateKind.MANUAL }.maxOfOrNull { it.number } ?: 0) + 1
+        val archived = current.copy(id = "m$time", kind = GameStateKind.MANUAL, number = number)
+        put(game, archived, bytes, screenshot(game, current)?.let { storage.read(it) })
+        return true
+    }
+
     /**
      * Stores a state exactly as a server (RomM) holds it: same id and metadata, no renumbering or
      * pruning. Used to mirror the server's states into this device's working copy.
