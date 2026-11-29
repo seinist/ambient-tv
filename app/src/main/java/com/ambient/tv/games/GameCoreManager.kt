@@ -182,7 +182,8 @@ class GameCoreManager @Inject constructor(
 
     @Synchronized
     fun remove(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO, keepPrevious: Boolean = false) {
-        // Do not remove another publisher's binary when a variant is not installed.
+        // A legacy rollback may belong to a different source than the active file.
+        if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return
         if (source != GameCoreSource.AUTO && installed(core, source) == null && !canRollback(core, source)) return
         val active = file(core, source)
         val metadata = infoFile(core, source)
@@ -202,8 +203,13 @@ class GameCoreManager @Inject constructor(
 
     /** The previous working binary is kept until a replacement has been tested. */
     @Synchronized
-    fun canRollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean =
-        rollbackFile(core, source).isFile && sourceMatches(source, rollbackInfoFile(core, source))
+    fun canRollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
+        if (source == GameCoreSource.BUILDBOT) {
+            val legacy = File(directory, "${core.id}_libretro_android.previous.so")
+            if (legacy.isFile && sourceMatches(source, File(directory, "${core.id}.previous.json"))) return true
+        }
+        return rollbackFile(core, source).isFile && sourceMatches(source, rollbackInfoFile(core, source))
+    }
 
     /**
      * Recover the previous installed core after a failed library load. One prior build is retained,
@@ -211,9 +217,10 @@ class GameCoreManager @Inject constructor(
      */
     @Synchronized
     fun rollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
+        if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return false
         val old = rollbackFile(core, source)
         val current = file(core, source)
-        if (!canRollback(core, source)) return false
+        if (!canRollback(core, source) || !old.isFile || !sourceMatches(source, rollbackInfoFile(core, source))) return false
         if (runCatching { checkElf(old, pageSize(), abi) }.isFailure) return false
         val oldInfo = rollbackInfoFile(core, source)
         val currentInfo = infoFile(core, source)
@@ -267,7 +274,7 @@ class GameCoreManager @Inject constructor(
      */
     suspend fun download(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO, onProgress: (Float?) -> Unit): File = withContext(Dispatchers.IO) {
         val abi = abi ?: throw GameCoreIncompatibleException("No core build for ${Build.SUPPORTED_ABIS.joinToString()}")
-        if (core.supportedAbis.isNotEmpty() && abi !in core.supportedAbis) {
+        if (!source.supportsCore(core, abi)) {
             throw GameCoreIncompatibleException("${core.name} is not available for $abi")
         }
         if (source != GameCoreSource.BUILDBOT && channel.available) {
@@ -483,7 +490,7 @@ class GameCoreManager @Inject constructor(
     /** Where the installed core came from and when, or null (older installs, none). */
     @Synchronized
     fun info(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): GameCoreInfo? = file(core, source)
-        .takeIf { it.isFile && it.length() > 0 }?.let {
+        .takeIf { it.isFile && it.length() > 0 && sourceMatches(source, infoFile(core, source)) }?.let {
             readInfo(infoFile(core, source)) ?: GameCoreInfo(SOURCE_UNKNOWN, it.lastModified())
         }
 
