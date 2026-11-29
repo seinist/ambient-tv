@@ -134,7 +134,11 @@ struct VulkanBackend {
     }
     bool isFp16Frame() const { return fp16; }
     bool verifiedScRgb = false;
-    void setScRgbFrameEvidence(bool verified) { verifiedScRgb = verified; }
+    unsigned verifiedTransfer = 0;
+    void setFrameTransferEvidence(unsigned verified) {
+        verifiedTransfer = verified;
+        verifiedScRgb = verified == 3u;
+    }
     bool ensureFrameBuffer(unsigned w, unsigned h) {
         assert(drains > 0 && !fatal);
         ++allocations;
@@ -864,6 +868,8 @@ int main() {
         const unsigned previousFinishes = glFinishes;
         host.handleVideoRefresh(data, 256, 224, 1024);
         assert(video.transfer == test.expectedTransfer);
+        if (test.input == Input::Vulkan && !test.fatal && test.bridgeAccepted)
+            assert(backend.verifiedTransfer == test.expectedTransfer);
         assert(video.transferUpdates == test.expectedUpdates);
         assert(video.frameCalls == test.expectedFrames);
         const bool vulkan = test.input == Input::Vulkan && !test.fatal;

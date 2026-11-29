@@ -1522,6 +1522,38 @@ void scrgbSurfaceContracts() {
     std::puts("PASS scRGB requires matching source, FP16 bridge and exact linear surface pair");
 }
 
+void nativeFrameTransferEvidenceContracts() {
+    // The UI's asynchronous PQ declaration must not authorize the next SDR
+    // picture after a core changes pixel format, even if packing is unchanged.
+    for (unsigned transfer : {1u, 2u, 3u}) {
+        VulkanBackend b;
+        setup(b); window(b);
+        b.frameSlot.bridgeImage.fp16 = true;
+        b.setNativeOutputTransfer(transfer);
+        b.setNativeCoreSourceTransfer(transfer);
+        driver.surfaceFormat = transfer == 3u
+            ? VkSurfaceFormatKHR{VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT}
+            : VkSurfaceFormatKHR{VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+                transfer == 1u ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_HDR10_HLG_EXT};
+        assert(b.ensureNativeSdrSwapchain());
+        const auto swapchain = b.nativeSdrSwapchain;
+        b.setFrameTransferEvidence(transfer);
+        assert(b.nativeCoreSourceTransfer == transfer && b.nativeSdrSwapchain == swapchain);
+        b.setFrameTransferEvidence(0);
+        assert(b.nativeCoreSourceTransfer == 0 && !b.nativeSdrSwapchain);
+        assert(!b.ensureNativeSdrSwapchain() && driver.swapchainFrees == 1);
+    }
+    VulkanBackend b;
+    setup(b);
+    b.setFrameTransferEvidence(1);
+    assert(b.nativeCoreSourceTransfer == 0); // PQ needs independent core provenance
+    b.setFrameTransferEvidence(3);
+    assert(b.nativeCoreSourceTransfer == 3); // explicit native scRGB negotiation
+    b.setFrameTransferEvidence(1);
+    assert(b.nativeCoreSourceTransfer == 0);
+    std::puts("PASS current frame revokes stale HDR WSI evidence");
+}
+
 void filteredPresetSwitchRetainsSwapchain() {
     VulkanBackend backend;
     setup(backend); window(backend);
@@ -2614,6 +2646,7 @@ int main() {
     nativeSlangHistoryContracts();
     filteredPresetSwitchRetainsSwapchain();
     scrgbSurfaceContracts();
+    nativeFrameTransferEvidenceContracts();
     borrowedCoreSourceContracts();
     retainedCoreLeaseContracts();
     reusableSubmitStorage();

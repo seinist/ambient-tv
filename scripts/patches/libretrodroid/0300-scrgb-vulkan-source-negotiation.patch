@@ -111,17 +111,20 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -89,10 +89,15 @@
+@@ -89,10 +89,18 @@
      bool isFp16Frame() const { return frameSlot.bridgeImage.fp16; }
      // Actual frame transport, read atomically from the UI: Vulkan, FP16, requested, fallback.
      uint32_t getFrameStatus() const { return frameStatus.load(std::memory_order_acquire); }
      void setPreferDirectBridge(bool enabled) noexcept {
          preferDirectBridge.store(enabled, std::memory_order_relaxed);
      }
-+    // Per-frame source evidence takes precedence over asynchronous UI polling.
-+    void setScRgbFrameEvidence(bool verified) {
-+        if (verified) setNativeCoreSourceTransfer(3u);
-+        else if (nativeCoreSourceTransfer == 3u) setNativeCoreSourceTransfer(0u);
++    // A native frame may revoke stale UI evidence before WSI consumes it.
++    // Only the explicit scRGB contract independently grants permission here;
++    // PQ/HLG still require the separate core provenance supplied by the UI.
++    void setFrameTransferEvidence(unsigned verified) {
++        if (verified == 3u) setNativeCoreSourceTransfer(3u);
++        else if (nativeCoreSourceTransfer != 0u && nativeCoreSourceTransfer != verified)
++            setNativeCoreSourceTransfer(0u);
 +    }
      bool describePendingCoreImage(const AmbientVulkanFrameSource& proof) noexcept {
          if (!pendingImage.descriptionPending) return false;
@@ -160,7 +163,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +                backend.rejectBridgeImport();
 +                return;
 +            }
-+            backend.setScRgbFrameEvidence(nextSourceTransfer == 3u);
++            backend.setFrameTransferEvidence(nextSourceTransfer);
              if (backend.takeDeferredSparePreparation(nativePictureCompatible() &&
                      !secondaryOutput.hasWindow() && !rewinding.load()))
                  backend.setSpareFrameImported(prepareSpareVulkanFrame());

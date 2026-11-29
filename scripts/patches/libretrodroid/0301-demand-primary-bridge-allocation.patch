@@ -366,7 +366,7 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +                    backend.rejectBridgeImport();
 +                    return;
 +                }
-+                backend.setScRgbFrameEvidence(nextSourceTransfer == 3u);
++                backend.setFrameTransferEvidence(nextSourceTransfer);
 +            }
 +            if (backend.canPresentWithoutPrimary(width, height, nativeOnly)) {
 +                if (!backend.presentFrame(width, height, getAspectRatio(), true, nullptr, true)) return;
