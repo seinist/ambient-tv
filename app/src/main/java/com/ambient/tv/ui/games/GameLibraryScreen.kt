@@ -123,6 +123,7 @@ fun GameLibraryScreen(
     model: GameLibraryViewModel = hiltViewModel(),
     embeddedManager: Boolean = false,
     modifier: Modifier = Modifier,
+    startNameDatabases: Boolean = false,
     focusSettingsContent: () -> Unit = {},
 ) {
     val state by model.state.collectAsState()
@@ -133,7 +134,7 @@ fun GameLibraryScreen(
     var removing by remember { mutableStateOf<GameLibraryFolder?>(null) }
     var metadataSettingsOpen by remember { mutableStateOf(false) }
     var choosingDatSystem by remember { mutableStateOf(false) }
-    var choosingNameDatabase by remember { mutableStateOf(false) }
+    var choosingNameDatabase by rememberSaveable(startNameDatabases) { mutableStateOf(startNameDatabases) }
     var datSystemId by rememberSaveable { mutableStateOf("snes") }
     var managerPage by rememberSaveable { mutableStateOf(GameLibraryManagerPage.HOME) }
     var selectedFolderId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -165,7 +166,7 @@ fun GameLibraryScreen(
             metadataSettingsOpen -> { metadataSettingsOpen = false; restoreMetadataFocus = true }
             controls.showOptions -> controls.closeOptions()
             choosingDatSystem -> choosingDatSystem = false
-            choosingNameDatabase -> choosingNameDatabase = false
+            choosingNameDatabase -> if (startNameDatabases) onBack() else choosingNameDatabase = false
             choosingSystem -> { choosingSystem = false; reassignFolderId = null }
             state.selectedSource != null -> if (!model.folderUp()) model.closePicker()
             managerPage != GameLibraryManagerPage.HOME -> { managerPage = GameLibraryManagerPage.HOME; selectedFolderId = null }
