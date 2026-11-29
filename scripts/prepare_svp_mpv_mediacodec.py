@@ -148,13 +148,13 @@ insert("video/decode/vd_lavc.c", "    int hwdec_fail_count;",
        "    int hwdec_fail_count;\n    bool ambient_av1_rpu_reported;", "bool ambient_av1_rpu_reported;")
 insert("demux/stheader.h", "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)",
        "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)\n"
-       "    bool ambient_dovi_el; // independent Dolby enhancement decoder\\n"
+       "    bool ambient_dovi_el; // independent Dolby enhancement decoder\n"
        "    bool ambient_dovi_separate; // validated independent P7 tracks",
        "bool ambient_dovi_el;")
 # A raw split session is enabled only for a demuxer-declared Dolby stream
 # group whose two actual configuration records identify compatible P7 roles.
 insert("demux/demux_lavf.c",
-       "    el_sh->dependent_track = true;\\n}\\n#endif\\n\\nstatic void handle_stream_groups",
+       "    el_sh->dependent_track = true;\n}\n#endif\n\nstatic void handle_stream_groups",
        """    el_sh->dependent_track = true;
     const AVPacketSideData *bs=av_packet_side_data_get(bl_st->codecpar->coded_side_data,
         bl_st->codecpar->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
@@ -231,7 +231,7 @@ insert("video/decode/vd_lavc.c",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    mpi->ambient_mc_el=ambient_import==2;\n"
        "    mpi->ambient_mc_fel=ambient_import==3;\n"
-       "    mpi->ambient_mc_split=ambient_import>0 && ctx->codec->ambient_dovi_separate;\n"
+       "    mpi->ambient_mc_split=(ambient_import==2 || ambient_import==3) && ctx->codec->ambient_dovi_separate;\n"
        "    if (ambient_import>0 && avctx->codec_id==AV_CODEC_ID_AV1 && mpi->dovi && !ctx->ambient_av1_rpu_reported) {\n"
        "        ctx->ambient_av1_rpu_reported=true; MP_INFO(vd, \"Ambient P10 raw AV1 RPU mapped\\n\");\n"
        "    }\n"
