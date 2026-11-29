@@ -1,0 +1,171 @@
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -48,12 +48,12 @@
+     serializationQuirks.store(0u, std::memory_order_release);
+     inputDescriptors.replace(nullptr);
+ }
+ 
+ void Environment::setConfiguredHdrOutput(unsigned mode) {
+-    configuredHdrOutput = mode == 1u ? 1u : 0u;
++    configuredHdrOutput = mode <= 2u ? mode : 0u;
+     hdrSourceStatus.store(0u, std::memory_order_release);
+ }
+ 
+ void Environment::setHdrDisplayInfo(float peak, float average, float minimum, unsigned eotfs) {
+     // Caller uses the same GL/emulation thread as core environment callbacks.
+     // Reject nonsensical Android values; unknown capability stays zero.
+@@ -503,20 +503,31 @@
+             if (requested == RETRO_PIXEL_FORMAT_HDR10_2101010) {
+                 const bool accepted = configuredHdrOutput == 1u && useVulkan &&
+                     libretrodroid::VulkanBackend::getInstance().isAvailable();
+                 // A refused request leaves the previously accepted pixel format
+                 // intact. Preserve its transfer contract until an accepted change.
+-                hdrSourceStatus.fetch_or(accepted ? 3u : 1u, std::memory_order_acq_rel);
++                const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
++                hdrSourceStatus.store(accepted ? ((previous & 5u) | 3u) : (previous | 1u),
++                    std::memory_order_release);
+                 if (!accepted) return false;
+                 pixelFormat = requested;
+                 return true;
+             }
+             if (requested == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) {
+-                hdrSourceStatus.fetch_or(4u, std::memory_order_acq_rel);
+-                return false; // No safe linear FP16 software input path.
++                // Only an explicitly configured Vulkan hardware context may
++                // negotiate scRGB. The actual FP16 bridge and image are checked
++                // again at video_refresh, before any pixels are copied.
++                const bool accepted = configuredHdrOutput == 2u && useVulkan &&
++                    libretrodroid::VulkanBackend::getInstance().isAvailable();
++                const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
++                hdrSourceStatus.store(accepted ? ((previous & 5u) | 12u) : (previous | 4u),
++                    std::memory_order_release);
++                if (!accepted) return false;
++                pixelFormat = requested;
++                return true;
+             }
+             // An SDR fallback revokes HDR acceptance but preserves the fact
+             // that the core requested HDR; useful for diagnostics after a
+             // rejected SET_PIXEL_FORMAT. A new session resets all flags.
+             // The GLES software upload and screenshot path currently only understand
+             // these three SDR formats. New libretro cores may ask for XRGB2101010
+             // (3), HDR10/PQ (4) or scRGB FP16 (5): do not silently treat 32/64-bit
+@@ -542,14 +553,17 @@
+             retro_hdr_metadata state {};
+             state.version = 1;
+             state.size = sizeof(state);
+             // Only advertise the packed 10-bit input format that the software
+             // upload/capture and Vulkan hardware path truly support.
+             if (configuredHdrOutput == 1u && useVulkan &&
+                 libretrodroid::VulkanBackend::getInstance().isAvailable())
+                 state.source_formats = RETRO_HDR_SOURCE_FORMAT_HDR10_2101010;
++            if (configuredHdrOutput == 2u && useVulkan &&
++                libretrodroid::VulkanBackend::getInstance().isAvailable())
++                state.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
+             // The software/GLES path cannot accept HDR10/scRGB pixel formats.
+             // Report native PQ only after the *real* swapchain actually
+             // presented 10-bit PQ frames, never based on a requested setting.
+             const uint32_t status = libretrodroid::VulkanBackend::getInstance().getNativeSdrStatus();
+             // The libretro v1 spec permits returning the configured output
+             // contract before video initialization; only later do the status
+@@ -564,9 +578,18 @@
+                 state.max_nits = hdrDisplayPeakNits;
+                 state.min_nits = hdrDisplayMinNits;
+                 state.passthrough = true; // source already encoded; no extra PQ transform
+                 // max_cll/max_fall remain zero: core content metadata unknown.
+             }
++            if (configuredHdrOutput == 2u || ((status & 135u) == 135u && (status & 8u) == 0u)) {
++                state.output_mode = 2u; // linear Rec.709, 80 nits per source unit
++                state.color_primaries = 1u;
++                state.transfer_function = 8u;
++                state.paper_white_nits = 203.0f;
++                state.max_nits = hdrDisplayPeakNits;
++                state.min_nits = hdrDisplayMinNits;
++                state.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
++            }
+             std::memcpy(query, &state, sizeof(state));
+             return true;
+         }
+ 
+@@ -593,9 +616,20 @@
+                 state.hdr.paper_white_nits = 203.0f;
+                 state.hdr.max_nits = hdrDisplayPeakNits;
+                 state.hdr.min_nits = hdrDisplayMinNits;
+                 state.hdr.passthrough = true;
+             }
++            if (configuredHdrOutput == 2u || ((status & 135u) == 135u && (status & 8u) == 0u)) {
++                state.hdr.output_mode = 2u;
++                state.hdr.color_primaries = 1u;
++                state.hdr.transfer_function = 8u;
++                state.hdr.paper_white_nits = 203.0f;
++                state.hdr.max_nits = hdrDisplayPeakNits;
++                state.hdr.min_nits = hdrDisplayMinNits;
++                state.hdr.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
++                if (useVulkan && libretrodroid::VulkanBackend::getInstance().isAvailable())
++                    state.hdr.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
++            }
+             // A v1 output_mode has no HLG enum; do not falsely call HLG PQ.
+             // The platform EOTF mask can truthfully report HLG capability.
+             // Content-authored maxCLL/FALL and mastering primaries stay unknown.
+             std::memcpy(query, &state, sizeof(state));
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -89,10 +89,18 @@
+     bool isFp16Frame() const { return frameSlot.bridgeImage.fp16; }
+     // Actual frame transport, read atomically from the UI: Vulkan, FP16, requested, fallback.
+     uint32_t getFrameStatus() const { return frameStatus.load(std::memory_order_acquire); }
+     void setPreferDirectBridge(bool enabled) noexcept {
+         preferDirectBridge.store(enabled, std::memory_order_relaxed);
+     }
++    // A native frame may revoke stale UI evidence before WSI consumes it.
++    // Only the explicit scRGB contract independently grants permission here;
++    // PQ/HLG still require the separate core provenance supplied by the UI.
++    void setFrameTransferEvidence(unsigned verified) {
++        if (verified == 3u) setNativeCoreSourceTransfer(3u);
++        else if (nativeCoreSourceTransfer != 0u && nativeCoreSourceTransfer != verified)
++            setNativeCoreSourceTransfer(0u);
++    }
+     bool describePendingCoreImage(const AmbientVulkanFrameSource& proof) noexcept {
+         if (!pendingImage.descriptionPending) return false;
+         // A description belongs to one fresh set_image, not to an old image
+         // surviving a duplicate callback or a new core run on the same index.
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1730,9 +1730,18 @@
+                 (format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 || format == VK_FORMAT_A2B10G10R10_UNORM_PACK32);
+             const bool packedSoftware = data != RETRO_HW_FRAME_BUFFER_VALID &&
+                 environment.getPixelFormat() == RETRO_PIXEL_FORMAT_HDR10_2101010;
+             nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
++            if ((environment.getHdrSourceStatus() & 12u) == 12u) {
++                // Never reinterpret signed scRGB as packed PQ or SDR, and
++                // never pass a software FP16 pointer to an SDR upload path.
++                if (!vulkanImage || format != VK_FORMAT_R16G16B16A16_SFLOAT) {
++                    VulkanBackend::getInstance().rejectBridgeImport();
++                    return;
++                }
++                nextSourceTransfer = 3u;
++            }
+         }
+         if (data == RETRO_HW_FRAME_BUFFER_VALID && video->presentsExternalFrames()) {
+             auto& backend = VulkanBackend::getInstance();
+             if (width > backend.getFrameBufferWidth() || height > backend.getFrameBufferHeight()) {
+                 attachVulkanFrame(std::max(width, backend.getFrameBufferWidth()),
+@@ -1741,11 +1750,16 @@
+                 // Report at the existing post-core boundary, never unwind the C callback.
+                 if (backend.hasFatalError()) return;
+             }
+             // Both the native-fence path and the CPU fallback must protect the
+             // allocation Vulkan is about to write, not merely any selected EGL
+             // texture. Fail before exporting/importing a mismatched read fence.
++            if (nextSourceTransfer == 3u && !backend.isFp16Frame()) {
++                backend.rejectBridgeImport();
++                return;
++            }
++            backend.setFrameTransferEvidence(nextSourceTransfer);
+             if (backend.takeDeferredSparePreparation(nativePictureCompatible() &&
+                     !secondaryOutput.hasWindow() && !rewinding.load()))
+                 backend.setSpareFrameImported(prepareSpareVulkanFrame());
+             if (backend.hasFatalError()) return;
+             const auto slotIndex = backend.submissionSlotIndex();

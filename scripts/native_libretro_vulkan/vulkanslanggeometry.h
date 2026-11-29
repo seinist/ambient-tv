@@ -28,9 +28,19 @@ public:
             return path.size() >= suffix.size() &&
                 path.substr(path.size() - suffix.size()) == suffix;
         };
-        if (endsWith("/scalefx/scalefx.slangp")) return Budget::Scale3;
-        if (endsWith("/xsal/2xsal.slangp") || endsWith("/eagle/super-2xsai.slangp") ||
-            endsWith("/scalehq/2xScaleHQ.slangp")) return Budget::Scale2;
+        if (endsWith("/external-scale3.slangp") || endsWith("/scalefx/scalefx.slangp") || endsWith("/scalefx-pq.slangp") ||
+            endsWith("/scalefx-hlg.slangp") || endsWith("/scalefx-scrgb.slangp")) return Budget::Scale3;
+        if (endsWith("/external-scale2.slangp") || endsWith("/xsal/2xsal.slangp") || endsWith("/eagle/super-2xsai.slangp") ||
+            endsWith("/scalehq/2xScaleHQ.slangp") ||
+            endsWith("/xsal-2x-pq.slangp") ||
+            endsWith("/super-2xsai-pq.slangp") ||
+            endsWith("/scalehq-2x-pq.slangp") ||
+            endsWith("/xsal-2x-hlg.slangp") ||
+            endsWith("/super-2xsai-hlg.slangp") ||
+            endsWith("/scalehq-2x-hlg.slangp") ||
+            endsWith("/xsal-2x-scrgb.slangp") ||
+            endsWith("/super-2xsai-scrgb.slangp") ||
+            endsWith("/scalehq-2x-scrgb.slangp")) return Budget::Scale2;
         return Budget::Ordinary;
     }
 

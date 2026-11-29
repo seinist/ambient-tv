@@ -64,6 +64,7 @@ enum class GameHdrToneMap(val key: String, @StringRes val titleRes: Int) {
     OFF("off", R.string.game_picture_hdr_off),
     PQ("pq", R.string.game_picture_hdr_pq),
     HLG("hlg", R.string.game_picture_hdr_hlg),
+    SCRGB("scrgb", R.string.game_picture_hdr_scrgb),
     ;
 
     companion object {
@@ -203,12 +204,12 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun packShader(system: GameSystem, gameKey: String? = null): String? {
         val value = gameKey?.let { values["shader.game." + it] }
             ?: values["shader." + system.id] ?: values["shader"]
-        return value?.takeIf { it.startsWith("pack:") }?.removePrefix("pack:")
+        return GameShaderPackMigration.selection(value)
     }
 
     fun withPackShader(system: GameSystem, gameKey: String?, selection: String?): GameSettingsState {
         val key = if (gameKey != null) "shader.game." + gameKey else "shader." + system.id
-        return set(key, selection?.let { "pack:" + it })
+        return set(key, selection?.let { GameShaderPackMigration.legacyKey(it) ?: ("pack:" + it) })
     }
 
     fun withShader(system: GameSystem?, shader: GameShader?): GameSettingsState {
@@ -272,7 +273,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         val pack = packShader(system, gameKey)
         val current = this
         return current.withoutGamePicture(gameKey)
-            .set("shader.game.$gameKey", pack?.let { "pack:$it" } ?: current.shader(system, gameKey).key)
+            .set("shader.game.$gameKey", pack?.let { GameShaderPackMigration.legacyKey(it) ?: "pack:$it" } ?: current.shader(system, gameKey).key)
             .withShaderStrength(system, gameKey, current.shaderStrength(system, gameKey))
             .withGameAspect(gameKey, current.aspect(system, gameKey))
             .withGameIntegerScaling(gameKey, current.integerScaling(system, gameKey))
@@ -325,15 +326,29 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         if (!core.supportsVulkan || core.requiresVulkan) this
         else set("vulkan.${core.id}", "1".takeIf { on })
 
-    /** Manual PQ/HLG input decoding is meaningful only for a Vulkan hardware core. */
-    fun hdrToneMap(core: GameCore): GameHdrToneMap =
-        if (core.hardware && core.supportsVulkan)
-            GameHdrToneMap.fromKey(values["hdr.${core.id}"]) ?: GameHdrToneMap.OFF
-        else GameHdrToneMap.OFF
+    /** Prefer the direct bridge copy when the native format and extent allow it. */
+    val frameTransportMode: String get() = values["transport.direct"].takeIf { it == "0" || it == "1" } ?: "auto"
+    val directBridge: Boolean get() = frameTransportMode != "0"
+    val softwareFramebufferEnabled: Boolean get() = frameTransportMode == "1"
+
+    fun withFrameTransportMode(mode: String): GameSettingsState =
+        set("transport.direct", mode.takeIf { it == "0" || it == "1" })
+
+    /** Software cores can explicitly negotiate linear FP16; PQ/HLG remain Vulkan-only. */
+    fun hdrToneMap(core: GameCore): GameHdrToneMap {
+        val mode = GameHdrToneMap.fromKey(values["hdr.${core.id}"]) ?: GameHdrToneMap.OFF
+        return when {
+            core.hardware && core.supportsVulkan -> mode
+            !core.hardware && mode == GameHdrToneMap.SCRGB -> mode
+            else -> GameHdrToneMap.OFF
+        }
+    }
 
     fun withHdrToneMap(core: GameCore, mode: GameHdrToneMap): GameSettingsState =
-        if (!core.hardware || !core.supportsVulkan) this
-        else set("hdr.${core.id}", mode.key.takeIf { mode != GameHdrToneMap.OFF })
+        if ((core.hardware && core.supportsVulkan) ||
+            (!core.hardware && (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB)))
+            set("hdr.${core.id}", mode.key.takeIf { mode != GameHdrToneMap.OFF })
+        else this
 
     /** SDR games as HDR10 on HDR displays (GLES output, all games); off unless switched on. */
     val sdrToHdr: Boolean get() = values["hdr.sdr"] == "1"

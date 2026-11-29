@@ -126,6 +126,7 @@
     <string name="game_picture_hdr_off">Off (normal SDR)</string>
     <string name="game_picture_hdr_pq">PQ / HDR10 input</string>
     <string name="game_picture_hdr_hlg">HLG input</string>
+    <string name="game_picture_hdr_scrgb">Linear scRGB (FP16)</string>
     <string name="game_picture_hdr_hint">Compatible HDR games are adapted for SDR screens. SDR games retain their colors. The game restarts.</string>
     <string name="game_picture_hdr_unconfirmed">HDR could not be confirmed for this game. Colors remain unchanged.</string>
     <string name="game_picture_hdr_filter_note">Image filters remain available in OpenGL ES after HDR-to-SDR conversion. Direct Vulkan output supports only certain picture settings.</string>
@@ -260,7 +261,8 @@
     <string name="game_info_native_picture_requires_gles">Native RAW Vulkan fullscreen supports core/forced aspect ratio and integer pixel scaling, but only the Pixel filter. Other picture shaders stay in GLES.</string>
     <string name="game_info_hdr_core_accepts_pq">Libretro HDR10 source format: accepted by the core and frontend (not proof of an HDR display signal).</string>
     <string name="game_info_hdr_core_rejects_pq">Core requested HDR10, but the frontend rejected the source format. Native HDR is unavailable.</string>
-    <string name="game_info_hdr_core_rejects_scrgb">Core requested scRGB FP16; this source format is not yet supported.</string>
+    <string name="game_info_hdr_core_rejects_scrgb">Core requested scRGB FP16; source format negotiation was rejected.</string>
+    <string name="game_info_hdr_core_accepts_scrgb">Linear scRGB FP16 source negotiated (not proof of an HDR display signal).</string>
     <string name="game_info_hdr_core_not_negotiated">Core has not negotiated an HDR source format. Source transfer remains unknown.</string>
     <string name="game_shader_cut2">CUT2 upscale</string>
     <string name="game_shader_cut2_hint">Sharper edges when scaling up (moderate cost)</string>
@@ -323,6 +325,15 @@
     <string name="games_shader_packs_title">Shader packs</string>
     <string name="games_shader_packs_hint">Download additional picture filters</string>
     <string name="games_shader_packs_download">Download shader pack</string>
+    <string name="games_shader_packs_check">Check for updates</string>
+    <string name="games_shader_packs_update">Update shader pack</string>
+    <string name="games_shader_packs_current">Shader pack is up to date</string>
+    <string name="games_shader_packs_update_available">Update available</string>
+    <string name="games_shader_packs_local_info">Installed: V%1$d · %2$s · %3$d shaders · %4$s · %5$s</string>
+    <string name="games_shader_packs_remote_info">Available: V%1$d · %2$s · download %3$s</string>
+    <string name="games_shader_packs_legacy">The published legacy package has no signed update metadata. Its revision cannot be compared.</string>
+    <string name="games_shader_packs_check_failed">Could not check for shader updates. The installed package is unchanged.</string>
+    <string name="games_shader_packs_no_downgrade">The available package format is older than the installed one.</string>
     <string name="games_shader_packs_remove">Remove</string>
     <string name="games_shader_packs_confirm">Tap again to remove</string>
     <string name="games_shader_packs_empty">No shader packs installed</string>
@@ -419,4 +430,20 @@
     <string name="games_core_strategy_accuracy">Maximum accuracy</string>
     <string name="games_core_strategy_hint">Automatically chooses compatible core builds. Manual selections take precedence.</string>
     <string name="games_core_variant">Build variant</string>
+    <string name="game_transport_title">Frame transport</string>
+    <string name="game_transport_auto">Automatic</string>
+    <string name="game_transport_compatible">Compatible</string>
+    <string name="game_transport_auto_hint">Avoid extra image copies when supported.</string>
+    <string name="game_transport_compatible_hint">Use the established image transfer path.</string>
+    <string name="game_transport_pending">Frame transport not measured yet</string>
+    <string name="game_transport_copies">Bridge copies per submitted frame: %1$d</string>
+    <string name="game_transport_prefer">Prefer direct</string>
+    <string name="game_transport_prefer_hint">Also try experimental shared buffers for compatible software cores.</string>
+    <string name="game_transport_software_shared">Software frame: shared GPU buffer (no upload)</string>
+    <string name="game_transport_software_upload">Software frame: texture upload</string>
+    <string name="game_transport_native_source">Native output: direct core image</string>
+    <string name="game_fp16_export">Export FP16 source frame</string>
+    <string name="game_fp16_export_hint">OpenEXR · linear scRGB without filters or tone mapping</string>
+    <string name="game_fp16_export_done">FP16 source frame exported.</string>
+    <string name="game_fp16_export_failed">FP16 export unavailable or failed.</string>
 </resources>

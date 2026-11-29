@@ -8,6 +8,7 @@ from core_acceleration_audit import AUDITED, audit_acceleration, compiler_comman
 from core_link_evidence import target_commands
 from core_hotpath_patches import prepare_hotpaths, replace_once, patched_sources, SUPPORTED as HOTPATH_CORES
 from core_hotpath_remaining import prepare_remaining
+from core_vulkan_frame_contract import prepare_vulkan_frame_contract
 import subprocess
 import struct
 import sys
@@ -525,10 +526,179 @@ def prepare_swan_cmake(root):
     path.write_text(source)
 
 
+def prepare_ppsspp_direct_vulkan_source(root):
+    path = root / "libretro/LibretroVulkanPresentation.cpp"
+    source = path.read_text()
+    include = '#include "Common/GPU/Vulkan/VulkanContext.h"\n'
+    contract = """
+// Private Ambient TV v1 frame descriptor. Other libretro frontends simply
+// ignore the command; standard set_image remains the only required callback.
+namespace Libretro { extern retro_environment_t environ_cb; }
+namespace {
+struct AmbientVulkanFrameSource {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    VkFormat backingFormat;
+    uint32_t width, height;
+    VkImageUsageFlags usage;
+    uint32_t mipLevels, arrayLayers;
+    VkSampleCountFlagBits samples;
+};
+}
+"""
+    anchor = '\\tvulkan_->set_image(vulkan_->handle, &images_[imageIndex].retroImage, 0, nullptr, vulkan_->queue_index);'.replace('\\t', '\t')
+    # Only the pinned allocation recipe may attest these properties.
+    required = (
+        "info.format = format_;",
+        "info.extent = { extent_.width, extent_.height, 1 };",
+        "info.mipLevels = 1;",
+        "info.arrayLayers = 1;",
+        "info.samples = VK_SAMPLE_COUNT_1_BIT;",
+        "info.tiling = VK_IMAGE_TILING_OPTIMAL;",
+        "info.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;",
+        "img.retroImage.create_info.format = format_;",
+    )
+    lines = [line.strip() for line in source.splitlines()]
+    if any(lines.count(marker) != 1 for marker in required):
+        raise ValueError("PPSSPP exact Vulkan source allocation contract changed")
+    publish = """
+    if (Libretro::environ_cb) {
+        const auto &image = images_[imageIndex].retroImage;
+        AmbientVulkanFrameSource proof {
+            1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameSource)),
+            image.create_info.image, image.image_view, format_,
+            extent_.width, extent_.height,
+            VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT |
+                VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT,
+            1u, 1u, VK_SAMPLE_COUNT_1_BIT
+        };
+        (void)Libretro::environ_cb(0x24154u, &proof);
+    }"""
+    source = replace_once(source, include, include + contract, "PPSSPP Vulkan source declaration")
+    source = replace_once(source, anchor, anchor + publish, "PPSSPP per-frame source proof")
+    header = root / "libretro/LibretroVulkanPresentation.h"
+    h = header.read_text()
+    h = replace_once(h, """		retro_vulkan_image retroImage{};
+	};""", """		retro_vulkan_image retroImage{};
+        VkDevice device = VK_NULL_HANDLE;
+        std::atomic<unsigned> refs{1};
+        static void Retain(void* token);
+        static void Release(void* token);
+	};""", "PPSSPP stable presentation ownership")
+    h = replace_once(h, "std::vector<Image> images_;", """std::vector<Image*> images_;
+    uint32_t baseImageCount_ = 0;
+    bool ambientLeaseDisabled_ = false;
+    bool ambientLeaseEnabled_ = false;""", "PPSSPP stable image storage")
+    h = replace_once(h, "return images_[index].image;", "return images_[index]->image;", "PPSSPP image accessor")
+    source = replace_once(source, include, include + "#include <new>\n", "PPSSPP allocation header")
+    source = replace_once(source, "namespace {\nstruct AmbientVulkanFrameSource", """namespace {
+struct AmbientVulkanFrameLease {
+    uint32_t version, size;
+    VkImage image;
+    VkImageView view;
+    void* token;
+    void (*retain)(void*);
+    void (*release)(void*);
+};
+struct AmbientVulkanFrameSource""", "PPSSPP lease descriptor")
+    source = replace_once(source, "return imageIndex < images_.size() && imageIndex < 32 && (syncIndexMask_ & (1u << imageIndex)) != 0;", """return baseImageCount_ && imageIndex < images_.size() &&
+        imageIndex % baseImageCount_ < 32 &&
+        (syncIndexMask_ & (1u << (imageIndex % baseImageCount_))) != 0;""", "PPSSPP expanded presentation index")
+    source = replace_once(source, """	uint32_t count = ImageCountFromMask(syncIndexMask_);
+	auto fail = [this, context]() {
+		Destroy(context);
+		return false;
+	};""", """	baseImageCount_ = ImageCountFromMask(syncIndexMask_);
+    const uint64_t budget = 64ull * 1024 * 1024;
+    ambientLeaseEnabled_ = !ambientLeaseDisabled_ && Libretro::environ_cb &&
+        (syncIndexMask_ == 1u || syncIndexMask_ == 3u) &&
+        extent_.width && extent_.height &&
+        extent_.width <= 8192u && extent_.height <= 8192u &&
+        uint64_t(extent_.width) * extent_.height * 4 * baseImageCount_ <= budget &&
+        Libretro::environ_cb(0x24156u, nullptr);
+    const uint32_t count = baseImageCount_ * (ambientLeaseEnabled_ ? 2u : 1u);
+    uint64_t extraBytes = 0;
+	auto fail = [this, context]() {
+        const bool retry = ambientLeaseEnabled_;
+		Destroy(context);
+        if (retry) {
+            ambientLeaseDisabled_ = true;
+            return Create(context);
+        }
+		return false;
+	};""", "PPSSPP negotiated bounded spare images")
+    source = replace_once(source, "Image &img = images_[i];", """images_[i] = new (std::nothrow) Image;
+        if (!images_[i]) return fail();
+        Image &img = *images_[i];
+        img.device = device;""", "PPSSPP stable image allocation")
+    source = replace_once(source, "vkGetImageMemoryRequirements(device, img.image, &memreq);", """vkGetImageMemoryRequirements(device, img.image, &memreq);
+        if (i >= baseImageCount_) {
+            if (memreq.size > budget - extraBytes) return fail();
+            extraBytes += memreq.size;
+        }""", "PPSSPP actual spare memory budget")
+    source = replace_once(source, """void LibretroVulkanPresentation::Destroy(VulkanContext *context) {
+	VkDevice device = context->GetDevice();
+	for (Image &img : images_) {
+		if (img.retroImage.image_view) {
+			vkDestroyImageView(device, img.retroImage.image_view, nullptr);
+		}
+		if (img.image) {
+			vkDestroyImage(device, img.image, nullptr);
+		}
+		if (img.memory) {
+			vkFreeMemory(device, img.memory, nullptr);
+		}
+	}
+	images_.clear();""", """void LibretroVulkanPresentation::Image::Retain(void* token) {
+    static_cast<Image*>(token)->refs.fetch_add(1, std::memory_order_relaxed);
+}
+
+void LibretroVulkanPresentation::Image::Release(void* token) {
+    auto* img = static_cast<Image*>(token);
+    if (!img || img->refs.fetch_sub(1, std::memory_order_acq_rel) != 1) return;
+    if (img->retroImage.image_view) vkDestroyImageView(img->device, img->retroImage.image_view, nullptr);
+    if (img->image) vkDestroyImage(img->device, img->image, nullptr);
+    if (img->memory) vkFreeMemory(img->device, img->memory, nullptr);
+    delete img;
+}
+
+void LibretroVulkanPresentation::Destroy(VulkanContext *context) {
+    // The engine has retired its dependent framebuffers/views before
+    // Recreate. The frontend lease separately protects the exported view,
+    // image and memory even after this generation drops its ownership.
+    (void)context;
+    for (auto* img : images_) Image::Release(img);
+    images_.clear();
+    baseImageCount_ = 0;
+    ambientLeaseEnabled_ = false;""", "PPSSPP retained generation retirement")
+    source = replace_once(source, """	*imageIndex = vulkan_->get_sync_index(vulkan_->handle);
+	if (!IsValidImageIndex(*imageIndex)) {""", """	*imageIndex = vulkan_->get_sync_index(vulkan_->handle);
+    if (ambientLeaseEnabled_ && *imageIndex < baseImageCount_ &&
+        images_[*imageIndex]->refs.load(std::memory_order_acquire) > 1) {
+        *imageIndex += baseImageCount_;
+    }
+	if (!IsValidImageIndex(*imageIndex) ||
+        images_[*imageIndex]->refs.load(std::memory_order_acquire) != 1) {""", "PPSSPP unpinned backbuffer selection")
+    source = replace_once(source, "(void)Libretro::environ_cb(0x24154u, &proof);", """if (Libretro::environ_cb(0x24154u, &proof) && ambientLeaseEnabled_) {
+            AmbientVulkanFrameLease lease {
+                1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameLease)),
+                proof.image, proof.view, images_[imageIndex],
+                &Image::Retain, &Image::Release
+            };
+            (void)Libretro::environ_cb(0x24155u, &lease);
+        }""", "PPSSPP per-frame lifetime proof")
+    source = source.replace("images_[imageIndex].retroImage", "images_[imageIndex]->retroImage")
+    header.write_text(h)
+    path.write_text(source)
+
+
 def prepare_cmake(root, core, profile):
+    prepare_vulkan_frame_contract(root, core)
     if core == "citra2018":
         prepare_citra_cmake(root)
     if core == "ppsspp":
+        prepare_ppsspp_direct_vulkan_source(root)
         path = root / "Common/Input/InputState.cpp"
         source = path.read_text()
         marker = "#include <cstdio>\n"
@@ -660,6 +830,7 @@ def prepare_snes_threading(root):
 
 
 def prepare_ndk(root, core, profile):
+    prepare_vulkan_frame_contract(root, core)
     if core == "mupen64plus_next_gles3" and "-flto=thin" in PROFILES[profile][0]:
         prepare_mupen_offsets(root)
         return

@@ -149,8 +149,19 @@ contains no pack textures, no GLSL release archive and no new native runtime.
 
 - The user explicitly downloads a shader-pack release in Settings > Playback > Games.
   No download or account check is performed while opening a game.
-- The publisher creates a new immutable shader-packs-* GitHub release using the
-  manual game-shaders.yml workflow and the existing CORES_SIGNING_KEY private key.
+- The publisher updates the original shader release in place (stable tag
+  `shader-packs-37f9468720bc0a7146afea5be86c94142e78839e`) using game-shaders.yml and the existing
+  CORES_SIGNING_KEY private key. Relevant main changes or manual builds replace
+  the signed assets V1–V4. The release title date and build commit in the notes
+  identify the current content. The app looks up the fixed tag directly; local
+  installation remains explicit and atomically replaces the same pack ID.
+  Each ZIP has separately published copies of its signed manifest and signature.
+  Settings checks these on opening and on demand, compares the authenticated
+  manifest SHA-256 with the fully verified installed content, and downloads
+  the archive only on explicit installation/update. A changed offer during
+  upload cannot replace installed content unless the archive matches the
+  authenticated manifest. The original V1-only release remains installable
+  without update metadata until the first new publication.
   Each archive contains manifest.json, manifest.sig (ECDSA P-256) and hashed
   shaders/*.frag. Pack content, license and source provenance are reviewed first.
 - Only single-pass GLSL ES 100 fragments are accepted. Imports, arbitrary

@@ -126,6 +126,7 @@
     <string name="game_picture_hdr_off">Aus (normales SDR)</string>
     <string name="game_picture_hdr_pq">PQ-/HDR10-Eingabe</string>
     <string name="game_picture_hdr_hlg">HLG-Eingabe</string>
+    <string name="game_picture_hdr_scrgb">Lineares scRGB (FP16)</string>
     <string name="game_picture_hdr_hint">Geeignete HDR-Spiele werden für SDR-Bildschirme angepasst. SDR-Spiele behalten ihre Farben. Das Spiel startet neu.</string>
     <string name="game_picture_hdr_unconfirmed">HDR konnte für dieses Spiel nicht bestätigt werden. Die Farben bleiben unverändert.</string>
     <string name="game_picture_hdr_filter_note">Nach der HDR-zu-SDR-Umwandlung bleiben Bildfilter mit OpenGL ES verfügbar. Die direkte Vulkan-Ausgabe unterstützt nur bestimmte Bildeinstellungen.</string>
@@ -260,7 +261,8 @@
     <string name="game_info_native_picture_requires_gles">Natives RAW-Vulkan-Vollbild unterstützt Core-/gewähltes Seitenverhältnis und ganzzahlige Skalierung, aber nur den Pixel-Filter. Andere Bildshader bleiben bei GLES.</string>
     <string name="game_info_hdr_core_accepts_pq">Libretro-HDR10-Quellformat: vom Core angefordert und vom Frontend akzeptiert (kein Nachweis eines HDR-Ausgangssignals).</string>
     <string name="game_info_hdr_core_rejects_pq">Der Core hat HDR10 angefordert, das Frontend hat das Quellformat jedoch abgelehnt. Natives HDR ist nicht verfügbar.</string>
-    <string name="game_info_hdr_core_rejects_scrgb">Der Core hat scRGB FP16 angefordert; dieses Quellformat wird noch nicht unterstützt.</string>
+    <string name="game_info_hdr_core_rejects_scrgb">Der Core hat scRGB FP16 angefordert; die Quellformat-Aushandlung wurde abgelehnt.</string>
+    <string name="game_info_hdr_core_accepts_scrgb">Lineares scRGB-FP16-Quellformat ausgehandelt (kein Nachweis eines HDR-Ausgangssignals).</string>
     <string name="game_info_hdr_core_not_negotiated">Der Core hat kein HDR-Quellformat ausgehandelt. Die Quellkodierung bleibt unbekannt.</string>
     <string name="game_shader_cut2">CUT2-Upscaling</string>
     <string name="game_shader_cut2_hint">Schärfere Kanten beim Vergrößern (mittlere Last)</string>
@@ -323,6 +325,15 @@
     <string name="games_shader_packs_title">Shader-Pakete</string>
     <string name="games_shader_packs_hint">Zusätzliche Bildfilter zum Herunterladen</string>
     <string name="games_shader_packs_download">Shader-Paket herunterladen</string>
+    <string name="games_shader_packs_check">Nach Updates suchen</string>
+    <string name="games_shader_packs_update">Shader-Paket aktualisieren</string>
+    <string name="games_shader_packs_current">Shader-Paket ist aktuell</string>
+    <string name="games_shader_packs_update_available">Update verfügbar</string>
+    <string name="games_shader_packs_local_info">Installiert: V%1$d · %2$s · %3$d Shader · %4$s · %5$s</string>
+    <string name="games_shader_packs_remote_info">Verfügbar: V%1$d · %2$s · Download %3$s</string>
+    <string name="games_shader_packs_legacy">Für das ältere Paket fehlen signierte Update-Informationen. Die Version kann nicht verglichen werden.</string>
+    <string name="games_shader_packs_check_failed">Die Update-Prüfung ist fehlgeschlagen. Das installierte Paket bleibt unverändert.</string>
+    <string name="games_shader_packs_no_downgrade">Das verfügbare Paketformat ist älter als das installierte.</string>
     <string name="games_shader_packs_remove">Entfernen</string>
     <string name="games_shader_packs_confirm">Erneut drücken zum Entfernen</string>
     <string name="games_shader_packs_empty">Keine Shader-Pakete installiert</string>
@@ -419,4 +430,20 @@
     <string name="games_core_strategy_accuracy">Maximale Genauigkeit</string>
     <string name="games_core_strategy_hint">Wählt automatisch kompatible Core-Builds. Manuelle Einstellungen haben Vorrang.</string>
     <string name="games_core_variant">Build-Variante</string>
+    <string name="game_transport_title">Bildübertragung</string>
+    <string name="game_transport_auto">Automatisch</string>
+    <string name="game_transport_compatible">Kompatibel</string>
+    <string name="game_transport_auto_hint">Zusätzliche Bildkopien nach Möglichkeit vermeiden.</string>
+    <string name="game_transport_compatible_hint">Den bewährten Bildübertragungsweg verwenden.</string>
+    <string name="game_transport_pending">Bildübertragung noch nicht erfasst</string>
+    <string name="game_transport_copies">Bridge-Kopien je übertragenem Bild: %1$d</string>
+    <string name="game_transport_prefer">Direkt bevorzugen</string>
+    <string name="game_transport_prefer_hint">Auch experimentelle gemeinsame Bildspeicher für kompatible Software-Cores nutzen.</string>
+    <string name="game_transport_software_shared">Software-Bild: gemeinsamer GPU-Speicher (kein Upload)</string>
+    <string name="game_transport_software_upload">Software-Bild: Textur-Upload</string>
+    <string name="game_transport_native_source">Native Ausgabe: direkt aus Core-Bild</string>
+    <string name="game_fp16_export">FP16-Quellbild exportieren</string>
+    <string name="game_fp16_export_hint">OpenEXR · lineares scRGB ohne Filter oder Tonemapping</string>
+    <string name="game_fp16_export_done">FP16-Quellbild exportiert.</string>
+    <string name="game_fp16_export_failed">FP16-Export nicht verfügbar oder fehlgeschlagen.</string>
 </resources>

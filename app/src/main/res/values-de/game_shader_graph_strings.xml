@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_shader_native_fallback">Dieser Filter benötigt die native Vulkan-Ausgabe. Solange sie nicht aktiv ist, wird das Originalbild angezeigt.</string>
+    <string name="game_shader_hdr_guided">Experimentelle HDR-gestützte Rekonstruktion. Die HDR-Originalfarben bleiben separat erhalten; das Modell wurde nicht nativ für HDR trainiert.</string>
+    <string name="game_shader_pack_pixel_accurate">Pixelgetreue Skalierung</string>
+    <string name="game_shader_pack_pixel_art">Pixelgrafik-Upscaler</string>
+    <string name="game_shader_pack_general">Universelle und 3D-Upscaler</string>
+    <string name="game_shader_pack_neural">Neuronale Upscaler</string>
+    <string name="game_shader_pack_interpolation">Interpolation</string>
+    <string name="game_shader_pack_classic">Klassische Pixelfilter</string>
+    <string name="game_shader_pack_vulkan_only">Nur Vulkan</string>
+    <string name="game_shader_pack_optional">Optional</string>
+    <string name="game_shader_pack_test_output">Vulkan-Ausgabe testen</string>
+    <string name="game_shader_pack_test_output_hint">Spiel fortsetzen, um den Filter vor der Vollbildausgabe zu prüfen.</string>
+    <string name="game_shader_pack_use_native">Vulkan-Ausgabe verwenden</string>
+    <string name="game_shader_pack_use_native_hint">Den geprüften nativen Filter beim Fortsetzen im Vollbild anzeigen.</string>
+    <string name="game_shader_pack_native_unavailable">Für den aktuellen Filter und die Anzeigeeinstellungen ist keine native Ausgabe verfügbar.</string>
+</resources>

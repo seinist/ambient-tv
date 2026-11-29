@@ -406,7 +406,23 @@ class CoreBuildPolicyTest(unittest.TestCase):
             cmake = root / "CMakeLists.txt"
             cmake.write_text("\n".join(f'target_compile_options({target} PRIVATE "-O2")'
                                        for target in ("udis86", "cityhash", "zlib")))
+            presentation = root / "libretro/LibretroVulkanPresentation.cpp"
+            presentation.parent.mkdir(parents=True)
+            # Keep the actual pinned allocation/acquire/retirement anchors in this fixture.
+            presentation.write_text("#include \"libretro/LibretroVulkanPresentation.h\"\n\n#include \"Common/GPU/Vulkan/VulkanContext.h\"\n\nusing namespace PPSSPP_VK;\n\nLibretroVulkanPresentation::LibretroVulkanPresentation(retro_hw_render_interface_vulkan *vulkan, VkFormat format, VkExtent2D extent)\n\t: vulkan_(vulkan), format_(format), extent_(extent), requestedExtent_(PackExtent(extent)) {\n}\n\nuint32_t LibretroVulkanPresentation::ImageCountFromMask(uint32_t mask) {\n\tuint32_t count = 0;\n\twhile (mask) {\n\t\tcount++;\n\t\tmask >>= 1;\n\t}\n\treturn count;\n}\n\nbool LibretroVulkanPresentation::IsValidImageIndex(uint32_t imageIndex) const {\n\treturn imageIndex < images_.size() && imageIndex < 32 && (syncIndexMask_ & (1u << imageIndex)) != 0;\n}\n\nbool LibretroVulkanPresentation::Create(VulkanContext *context) {\n\tdedicatedAllocation_ = context->Extensions().KHR_dedicated_allocation;\n\n\tsyncIndexMask_ = vulkan_->get_sync_index_mask(vulkan_->handle);\n\tuint32_t count = ImageCountFromMask(syncIndexMask_);\n\tauto fail = [this, context]() {\n\t\tDestroy(context);\n\t\treturn false;\n\t};\n\n\tVkDevice device = context->GetDevice();\n\timages_.resize(count);\n\tfor (uint32_t i = 0; i < count; i++) {\n\t\tImage &img = images_[i];\n\n\t\tVkImageCreateInfo info{ VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };\n\t\tinfo.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;\n\t\tinfo.imageType = VK_IMAGE_TYPE_2D;\n\t\tinfo.format = format_;\n\t\tinfo.extent = { extent_.width, extent_.height, 1 };\n\t\tinfo.mipLevels = 1;\n\t\tinfo.arrayLayers = 1;\n\t\tinfo.samples = VK_SAMPLE_COUNT_1_BIT;\n\t\tinfo.tiling = VK_IMAGE_TILING_OPTIMAL;\n\t\tinfo.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;\n\t\tinfo.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;\n\t\tif (vkCreateImage(device, &info, nullptr, &img.image) != VK_SUCCESS) {\n\t\t\treturn fail();\n\t\t}\n\n\t\tVkMemoryRequirements memreq;\n\t\tvkGetImageMemoryRequirements(device, img.image, &memreq);\n\n\t\tVkMemoryAllocateInfo alloc{ VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };\n\t\talloc.allocationSize = memreq.size;\n\n\t\tVkMemoryDedicatedAllocateInfoKHR dedicated{ VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO_KHR };\n\t\tif (dedicatedAllocation_) {\n\t\t\talloc.pNext = &dedicated;\n\t\t\tdedicated.image = img.image;\n\t\t}\n\n\t\tif (!context->MemoryTypeFromProperties(memreq.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &alloc.memoryTypeIndex)) {\n\t\t\treturn fail();\n\t\t}\n\t\tif (vkAllocateMemory(device, &alloc, nullptr, &img.memory) != VK_SUCCESS) {\n\t\t\treturn fail();\n\t\t}\n\t\tif (vkBindImageMemory(device, img.image, img.memory, 0) != VK_SUCCESS) {\n\t\t\treturn fail();\n\t\t}\n\n\t\timg.retroImage.create_info.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;\n\t\timg.retroImage.create_info.image = img.image;\n\t\timg.retroImage.create_info.viewType = VK_IMAGE_VIEW_TYPE_2D;\n\t\timg.retroImage.create_info.format = format_;\n\t\timg.retroImage.create_info.components = { VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY };\n\t\timg.retroImage.create_info.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;\n\t\timg.retroImage.create_info.subresourceRange.layerCount = 1;\n\t\timg.retroImage.create_info.subresourceRange.levelCount = 1;\n\t\tif (vkCreateImageView(device, &img.retroImage.create_info, nullptr, &img.retroImage.image_view) != VK_SUCCESS) {\n\t\t\treturn fail();\n\t\t}\n\t\timg.retroImage.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;\n\t}\n\n\treturn true;\n}\n\nvoid LibretroVulkanPresentation::Destroy(VulkanContext *context) {\n\tVkDevice device = context->GetDevice();\n\tfor (Image &img : images_) {\n\t\tif (img.retroImage.image_view) {\n\t\t\tvkDestroyImageView(device, img.retroImage.image_view, nullptr);\n\t\t}\n\t\tif (img.image) {\n\t\t\tvkDestroyImage(device, img.image, nullptr);\n\t\t}\n\t\tif (img.memory) {\n\t\t\tvkFreeMemory(device, img.memory, nullptr);\n\t\t}\n\t}\n\timages_.clear();\n\tsyncIndexMask_ = 0;\n\tstd::lock_guard<std::mutex> lock(mutex_);\n\tpresentPending_ = false;\n\tcondVar_.notify_all();\n}\n\nbool LibretroVulkanPresentation::NeedsRecreate() const {\n\treturn vulkan_->get_sync_index_mask(vulkan_->handle) != syncIndexMask_ || requestedExtent_ != PackExtent(extent_);\n}\n\nbool LibretroVulkanPresentation::Recreate(VulkanContext *context) {\n\tDestroy(context);\n\tconst uint32_t requested = requestedExtent_;\n\textent_ = { requested >> 16, requested & 0xFFFF };\n\treturn Create(context);\n}\n\nVkResult LibretroVulkanPresentation::AcquireNextImage(VulkanContext *vulkan, VkSemaphore signalSemaphore, uint32_t *imageIndex) {\n\t// Unlike a real swapchain, RetroArch doesn't signal signalSemaphore for us here - PrepareSubmit()\n\t// strips any wait on it before the real vkQueueSubmit, matching the old hack's behavior.\n\tif (vulkan_->get_sync_index_mask(vulkan_->handle) != syncIndexMask_) {\n\t\treturn VK_ERROR_OUT_OF_DATE_KHR;\n\t}\n\tvulkan_->wait_sync_index(vulkan_->handle);\n\t*imageIndex = vulkan_->get_sync_index(vulkan_->handle);\n\tif (!IsValidImageIndex(*imageIndex)) {\n\t\treturn VK_ERROR_OUT_OF_DATE_KHR;\n\t}\n\treturn VK_SUCCESS;\n}\n\nVkResult LibretroVulkanPresentation::QueuePresent(VulkanContext *vulkan, VkQueue queue, uint32_t imageIndex, VkSemaphore waitSemaphore) {\n\tif (vulkan_->get_sync_index_mask(vulkan_->handle) != syncIndexMask_ || !IsValidImageIndex(imageIndex)) {\n\t\treturn VK_ERROR_OUT_OF_DATE_KHR;\n\t}\n\tstd::unique_lock<std::mutex> lock(mutex_);\n\tvulkan_->set_image(vulkan_->handle, &images_[imageIndex].retroImage, 0, nullptr, vulkan_->queue_index);\n\treturn VK_SUCCESS;\n}\n\nvoid LibretroVulkanPresentation::BeginPresent() {\n\tstd::lock_guard<std::mutex> lock(mutex_);\n\tpresentPending_ = true;\n}\n\nvoid LibretroVulkanPresentation::EndPresent() {\n\tstd::lock_guard<std::mutex> lock(mutex_);\n\tpresentPending_ = false;\n\tcondVar_.notify_all();\n}\n\nvoid LibretroVulkanPresentation::LockQueue() {\n\tvulkan_->lock_queue(vulkan_->handle);\n}\n\nvoid LibretroVulkanPresentation::UnlockQueue() {\n\tvulkan_->unlock_queue(vulkan_->handle);\n}\n\nvoid LibretroVulkanPresentation::PrepareSubmit(VkSubmitInfo &submitInfo) {\n\tsubmitInfo.waitSemaphoreCount = 0;\n\tsubmitInfo.pWaitSemaphores = nullptr;\n\tsubmitInfo.signalSemaphoreCount = 0;\n\tsubmitInfo.pSignalSemaphores = nullptr;\n}\n\nvoid LibretroVulkanPresentation::WaitForPresentation() {\n\tstd::unique_lock<std::mutex> lock(mutex_);\n\tcondVar_.wait(lock, [this] { return !presentPending_; });\n}\n")
+            presentation.with_suffix(".h").write_text("#pragma once\n\n#include <atomic>\n#include <vector>\n#include <mutex>\n#include <condition_variable>\n\n// Must come before <libretro_vulkan.h>: this is what defines VK_USE_PLATFORM_WIN32_KHR (etc.) before\n// the first inclusion of ext/vulkan/vulkan.h - since that header is include-guarded, whichever include\n// reaches it first determines whether the platform-specific declarations (e.g.\n// PFN_vkCreateWin32SurfaceKHR) exist for the rest of this translation unit.\n#include \"Common/GPU/Vulkan/VulkanPresentation.h\"\n\n#define VK_NO_PROTOTYPES\n#include <libretro_vulkan.h>\n\n// Implements VulkanContext's pluggable presentation backend (see VulkanPresentation.h) against\n// libretro's retro_hw_render_interface_vulkan: instead of a real VK_KHR_swapchain (which doesn't exist in\n// this model - RetroArch owns the real presentation surface itself), PPSSPP renders into its own rotating\n// set of VkImages, sized to match RetroArch's sync index mask, and hands each finished frame back via\n// set_image() rather than vkQueuePresentKHR.\nclass LibretroVulkanPresentation : public VulkanPresentation {\npublic:\n\t// vulkan must remain valid for the lifetime of this object - it's owned by RetroArch, not us.\n\tLibretroVulkanPresentation(retro_hw_render_interface_vulkan *vulkan, VkFormat format, VkExtent2D extent);\n\n\tbool Create(VulkanContext *context);\n\tvoid Destroy(VulkanContext *context) override;\n\tbool NeedsRecreate() const override;\n\tbool Recreate(VulkanContext *context) override;\n\n\tVkResult AcquireNextImage(VulkanContext *vulkan, VkSemaphore signalSemaphore, uint32_t *imageIndex) override;\n\tVkResult QueuePresent(VulkanContext *vulkan, VkQueue queue, uint32_t imageIndex, VkSemaphore waitSemaphore) override;\n\tvoid BeginPresent() override;\n\tvoid EndPresent() override;\n\n\tuint32_t GetImageCount() const override { return (uint32_t)images_.size(); }\n\tVkImage GetImage(uint32_t index) const override { return images_[index].image; }\n\tVkExtent2D GetExtent() const override { return extent_; }\n\tVkFormat GetFormat() const override { return format_; }\n\n\tVkImageLayout GetPresentLayout() const override { return VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL; }\n\n\tvoid LockQueue() override;\n\tvoid UnlockQueue() override;\n\t// RetroArch's shared VkQueue model doesn't let semaphores cross the frontend/core boundary\n\t// meaningfully - strip them before the real vkQueueSubmit.\n\tvoid PrepareSubmit(VkSubmitInfo &submitInfo) override;\n\n\t// Called from LibretroVulkanContext::SwapBuffers(), mirroring the old free-function\n\t// vk_libretro_wait_for_presentation().\n\tvoid WaitForPresentation();\n\n\t// RetroArch samples the whole image, whatever frame size we report, so the images have to be the\n\t// frame's size. They're recreated at the start of a later frame.\n\tvoid RequestExtent(VkExtent2D extent) {\n\t\trequestedExtent_ = PackExtent(extent);\n\t}\n\nprivate:\n\tstruct Image {\n\t\tVkImage image = VK_NULL_HANDLE;\n\t\tVkDeviceMemory memory = VK_NULL_HANDLE;\n\t\tretro_vulkan_image retroImage{};\n\t};\n\n\tretro_hw_render_interface_vulkan *vulkan_;\n\tVkFormat format_;\n\tVkExtent2D extent_;\n\tstd::atomic<uint32_t> requestedExtent_;\n\tbool dedicatedAllocation_ = false;\n\tuint32_t syncIndexMask_ = 0;\n\n\tstd::vector<Image> images_;\n\n\tstd::mutex mutex_;\n\tstd::condition_variable condVar_;\n\tbool presentPending_ = false;\n\n\tstatic uint32_t PackExtent(VkExtent2D extent) { return (extent.width << 16) | extent.height; }\n\tstatic uint32_t ImageCountFromMask(uint32_t mask);\n\tbool IsValidImageIndex(uint32_t imageIndex) const;\n};\n")
             prepare_cmake(root, "ppsspp", "optimized-a57")
+            self.assertIn("0x24154u", presentation.read_text())
+            self.assertIn("0x24155u", presentation.read_text())
+            self.assertIn("0x24156u", presentation.read_text())
+            self.assertIn("images_[*imageIndex]->refs.load", presentation.read_text())
+            self.assertIn("Image::Release(img)", presentation.read_text())
+            self.assertIn("std::vector<Image*>", presentation.with_suffix(".h").read_text())
+            self.assertLess(presentation.read_text().index("vulkan_->set_image("),
+                            presentation.read_text().index("Libretro::environ_cb(0x24154u"))
+            from core_hotpath_patches import patched_sources
+            self.assertIn("libretro/LibretroVulkanPresentation.cpp",
+                          patched_sources("ppsspp", "arm64-v8a", "baseline"))
             self.assertIn("#include <cstdlib>", source.read_text())
             self.assertEqual(decoder.read_text(), r'"1:\n"' + "\n" +
                              r'"blo 1b\n"' + "\n")
@@ -550,7 +566,136 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
 
-    def test_swanstation_explicit_ipo_candidates(self):
+    def test_c_core_vulkan_source_contracts(self):
+        from core_vulkan_frame_contract import CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        from core_build_policy import prepare_ndk
+        cases = (
+            ("parallel_n64", "mupen64plus-video-paraLLEl/parallel.c",
+             "extern retro_environment_t environ_cb;\n",
+             "vulkan->set_image(vulkan->handle, &retro_images[index], 0, NULL, VK_QUEUE_FAMILY_IGNORED);", 2, "image->info.usage"),
+            ("mednafen_psx_hw", "rhi/rhi_lib_vulkan.c",
+             '#include "libretro_vulkan.h"\n',
+             "vulkan->set_image(vulkan->handle, image, 0,\n         NULL, VK_QUEUE_FAMILY_IGNORED);",
+             1, "info->usage"),
+        )
+        for core, relative, header, callback, count, usage in cases:
+            with self.subTest(core=core), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                source = header + (callback + "\n") * count
+                if core == "parallel_n64":
+                    source += "static void hold(granite_image_t **slot, granite_image_t *image)\n"
+                if core == "mednafen_psx_hw":
+                    source += ("if (c->reference_count.count != 1)\n         continue;\n"
+                        "static void image_add_reference(struct Image *self) { counter_add_ref(&self->reference_count); }\n"
+                        "static void image_release_reference(struct Image *self);\n")
+                path.write_text(source)
+                prepare_ndk(root, core, "baseline")
+                patched = path.read_text()
+                self.assertEqual(patched.count("AmbientVulkanFrameSource proof"), count)
+                self.assertEqual(patched.count("environ_cb(0x24154u, &proof)"), count)
+                self.assertIn(usage, patched)
+                if core == "parallel_n64":
+                    self.assertEqual(patched.count("environ_cb(0x24155u, &lease)"), count)
+                    self.assertIn("image, ambient_vi_retain, ambient_vi_release", patched)
+                if core == "mednafen_psx_hw":
+                    self.assertIn("environ_cb(0x24155u, &lease)", patched)
+                    self.assertIn("ambient_scanout_retain, ambient_scanout_release", patched)
+                    self.assertIn("!show_vram", patched)
+                self.assertLess(patched.index(callback), patched.index("AmbientVulkanFrameSource proof"))
+                self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "baseline"))
+                broken = source.replace("->set_image(", "->other_callback(")
+                path.write_text(broken)
+                with self.assertRaises(ValueError):
+                    prepare_ndk(root, core, "baseline")
+                self.assertEqual(path.read_text(), broken)
+
+    def test_swanstation_direct_vulkan_source_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        fixtures = {
+            "src/common/vulkan/texture.h": "              VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage);\n",
+            "src/common/vulkan/texture.cpp": "                     VkImageViewType view_type, VkImageTiling tiling, VkImageUsageFlags usage)\n{\n  VkImageCreateInfo image_info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO,\n                                  nullptr,\n                                  0,\n",
+            "src/core/gpu_hw_vulkan.h": "  Vulkan::Texture m_frame_texture;\n  retro_vulkan_image m_frame_view = {};\n  VkFramebuffer m_frame_framebuffer = VK_NULL_HANDLE;\n",
+            "src/core/gpu_hw_vulkan.cpp": "  Vulkan::Util::SafeDestroyFramebuffer(m_frame_framebuffer);\n  m_frame_texture.Destroy();\n  if (m_frame_texture.GetWidth() == width && m_frame_texture.GetHeight() == height)\n    return true;\n  g_vulkan_context->DeferFramebufferDestruction(m_frame_framebuffer);\n  m_frame_texture.Destroy(true);\n#include <cstring>\nLog_SetChannel(GPU_HW_Vulkan);\n\n  m_frame_texture.TransitionToLayout(cmdbuffer, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);\n\n  m_ri->set_image(m_ri->handle, &m_frame_view, 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n\n  static constexpr VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |\n                                             VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;\n\n  if (!m_frame_texture.Create(width, height, 1, 1, FRAMEBUFFER_FORMAT, VK_SAMPLE_COUNT_1_BIT, view_type, tiling, usage))\n\n  m_frame_view.create_info.format = FRAMEBUFFER_FORMAT;\n\n  m_frame_view.create_info.subresourceRange = range;\n",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative, source in fixtures.items():
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(source)
+            prepare_vulkan_frame_contract(root, "swanstation")
+            presentation = (root / "src/core/gpu_hw_vulkan.cpp").read_text()
+            self.assertIn("0x24154u", presentation)
+            self.assertIn("AmbientVulkanFrameSource proof", presentation)
+            self.assertLess(presentation.index("->set_image("), presentation.index("AmbientVulkanFrameSource proof"))
+            self.assertIn("VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT", presentation)
+            self.assertIn("0x24155u", presentation)
+            self.assertIn("if (m_ambient_frames[alternate].pins) return false;", presentation)
+            # Deferral takes its argument by value, so the slot must no
+            # longer own that handle even when the next allocation fails.
+            retire = ("if (m_ambient_frames[m_ambient_frame_index].framebuffer != VK_NULL_HANDLE)\n"
+                      "    g_vulkan_context->DeferFramebufferDestruction(m_ambient_frames[m_ambient_frame_index].framebuffer);\n"
+                      "  m_ambient_frames[m_ambient_frame_index].framebuffer = VK_NULL_HANDLE;\n"
+                      "  m_ambient_frames[m_ambient_frame_index].view = {};\n"
+                      "  m_ambient_frames[m_ambient_frame_index].texture.Destroy(true);")
+            self.assertIn(retire, presentation)
+            self.assertLess(presentation.index(retire),
+                            presentation.index("if (!m_ambient_frames[m_ambient_frame_index].texture.Create("))
+            self.assertIn("std::array<AmbientFrameSlot, 2>", (root / "src/core/gpu_hw_vulkan.h").read_text())
+            self.assertIn("flags,", (root / "src/common/vulkan/texture.cpp").read_text())
+            self.assertTrue(CORE_SOURCES["swanstation"] <= patched_sources("swanstation", "arm64-v8a", "baseline"))
+            # A changed upstream anchor must fail before modifying any source.
+            for relative, source in fixtures.items():
+                (root / relative).write_text(source)
+            broken = root / "src/core/gpu_hw_vulkan.cpp"
+            broken.write_text(broken.read_text().replace("->set_image(", "->different_callback("))
+            original_header = (root / "src/common/vulkan/texture.h").read_bytes()
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, "swanstation")
+            self.assertEqual((root / "src/common/vulkan/texture.h").read_bytes(), original_header)
+
+    def test_flycast_direct_vulkan_source_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        fixtures = {
+            "core/rend/vulkan/vk_context_lr.h": "\tstd::vector<std::unique_ptr<FramebufferAttachment>> colorAttachments;\n",
+            "core/rend/vulkan/texture.h": "class FramebufferAttachment\n{\npublic:\n\tvoid Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name = \"\");\n",
+            "core/rend/vulkan/texture.cpp": "void FramebufferAttachment::Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name)\n\n\tif (usage & vk::ImageUsageFlagBits::eTransferSrc)\n\n\tvk::ImageCreateInfo imageCreateInfo(vk::ImageCreateFlags(), vk::ImageType::e2D, format, vk::Extent3D(extent, 1), 1, 1, vk::SampleCountFlagBits::e1,\n\t\t\tvk::ImageTiling::eOptimal, usage,\n\n\t\tvk::ImageViewCreateInfo imageViewCreateInfo(vk::ImageViewCreateFlags(), image.get(), vk::ImageViewType::e2D,\n\t\t\t\tformat, vk::ComponentMapping(),\tvk::ImageSubresourceRange(depth ? vk::ImageAspectFlagBits::eDepth : vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1));\n\nvoid TextureCache::Cleanup()\n",
+            "core/rend/vulkan/vk_context_lr.cpp": "\tif (colorAttachments[currentImage])\n\t{\n\t\tvk::Extent2D caExtent = colorAttachments[currentImage]->getExtent();\n\tframebuffers.clear();\n\tcolorAttachments.clear();\n#include <set>\n\n\n\tretro_image.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;\n\n\tretro_image.create_info.format = VK_FORMAT_R8G8B8A8_UNORM;\n\n\tretro_image.create_info.subresourceRange.levelCount = 1;\n\n\tretro_render_if->set_image(retro_render_if->handle, &retro_image, 0, nullptr, vk::QueueFamilyIgnored);\n\n\t\t\t\tvk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,\n\t\t\t\t\"COLOR ATTACHMENT \" + std::to_string(currentImage));\n",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative, source in fixtures.items():
+                target = root / relative
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(source)
+            prepare_vulkan_frame_contract(root, "flycast")
+            presentation = (root / "core/rend/vulkan/vk_context_lr.cpp").read_text()
+            self.assertIn("0x24154u", presentation)
+            self.assertIn("AmbientVulkanFrameSource proof", presentation)
+            self.assertLess(presentation.index("->set_image("), presentation.index("AmbientVulkanFrameSource proof"))
+            self.assertIn("eMutableFormat", presentation)
+            self.assertIn("0x24155u", presentation)
+            self.assertIn("std::swap(colorAttachments[currentImage], ambientAlternateAttachment)", presentation)
+            self.assertIn("ambientAlternateFramebuffer.reset()", presentation)
+            self.assertIn("readback &&", (root / "core/rend/vulkan/texture.cpp").read_text())
+            self.assertTrue(CORE_SOURCES["flycast"] <= patched_sources("flycast", "arm64-v8a", "baseline"))
+            # A changed upstream anchor must fail before modifying any source.
+            for relative, source in fixtures.items():
+                (root / relative).write_text(source)
+            broken = root / "core/rend/vulkan/vk_context_lr.cpp"
+            broken.write_text(broken.read_text().replace("->set_image(", "->different_callback("))
+            original_header = (root / "core/rend/vulkan/texture.h").read_bytes()
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, "flycast")
+            self.assertEqual((root / "core/rend/vulkan/texture.h").read_bytes(), original_header)
+
+    @patch("core_build_policy.prepare_vulkan_frame_contract")
+    def test_swanstation_explicit_ipo_candidates(self, prepare_frame_contract):
         original = ('# Enable LTO/LTCG on Release builds.\n'
                     'if(CMAKE_BUILD_TYPE MATCHES "Release")\n'
                     '  set(CMAKE_INTERPROCEDURAL_OPTIMIZATION ON)\nendif()\n')

@@ -1,0 +1,138 @@
+Pinned upstream: SnowflakePowered/librashader 07ac790cdb9826f37cf8e1daf5011f03e3c4daa7
+
+Optional C ABI extension; borrow a live core image view without owning it or creating another view.
+
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -699,8 +699,24 @@
+         cmd: vk::CommandBuffer,
+         frame_count: usize,
+-        options: Option<&FrameOptionsVulkan>,
+-    ) -> error::Result<()> {
+-        let intermediates =
+-            &mut self.residuals[self.common.internal_frame_count % self.residuals.len()];
++        options: Option<&FrameOptionsVulkan>,
++    ) -> error::Result<()> {
++        unsafe { self.frame_with_input_view(input, None, viewport, cmd, frame_count, options) }
++    }
++
++    /// The caller owns a supplied input view and guarantees its exact single-mip,
++    /// single-layer extent/format, identity components and SHADER_READ_ONLY layout.
++    /// It must remain valid until the submitted GPU work completes. History
++    /// copies still use the corresponding image (base mip/layer zero).
++    pub unsafe fn frame_with_input_view(
++        &mut self,
++        input: &VulkanImage,
++        borrowed_view: Option<vk::ImageView>,
++        viewport: &Viewport<VulkanImage>,
++        cmd: vk::CommandBuffer,
++        frame_count: usize,
++        options: Option<&FrameOptionsVulkan>,
++    ) -> error::Result<()> {
++        let intermediates =
++            &mut self.residuals[self.common.internal_frame_count % self.residuals.len()];
+         intermediates.dispose();
+ 
+@@ -721,6 +737,9 @@
+         }
+ 
+-        let original_image_view = unsafe {
+-            let create_info = vk::ImageViewCreateInfo::default()
++        let original_image_view = if let Some(view) = borrowed_view {
++            // Borrow only. Never register the core-owned view for destruction.
++            view
++        } else {
++            let create_info = vk::ImageViewCreateInfo::default()
+                 .image(input.image)
+                 .format(input.format)
+@@ -740,10 +759,11 @@
+                 );
+ 
+-            self.vulkan.device.create_image_view(&create_info, None)?
+-        };
+-        // Register immediately so resize/recompile/draw failures cannot leak this view.
+-        intermediates.dispose_image_view(original_image_view);
+-
+-        let filter = passes[0].meta.filter;
++            let view = unsafe { self.vulkan.device.create_image_view(&create_info, None)? };
++            // Register immediately so resize/recompile/draw failures cannot leak this view.
++            intermediates.dispose_image_view(view);
++            view
++        };
++
++        let filter = passes[0].meta.filter;
+         let wrap_mode = passes[0].meta.wrap_mode;
+ 
+diff --git a/librashader-capi/src/runtime/vk/filter_chain.rs b/librashader-capi/src/runtime/vk/filter_chain.rs
+--- a/librashader-capi/src/runtime/vk/filter_chain.rs
++++ b/librashader-capi/src/runtime/vk/filter_chain.rs
+@@ -357,8 +357,64 @@
+         }
+     }
+-}
+-
+-extern_fn! {
+-    /// Sets a parameter for the filter chain.
++}
++
++extern_fn! {
++    /// Ambient TV extension: borrow a caller-owned exact input view. The image
++    /// must have the same size, format and base-zero subresource as the view.
++    /// The view must survive the submitted commands and is never destroyed here.
++    nopanic fn libra_vk_filter_chain_frame_borrowed_view(
++        chain: *mut libra_vk_filter_chain_t,
++        command_buffer: vk::CommandBuffer,
++        frame_count: usize,
++        image: libra_image_vk_t,
++        image_view: vk::ImageView,
++        out: libra_image_vk_t,
++        viewport: *const libra_viewport_t,
++        mvp: *const f32,
++        opt: *const MaybeUninit<frame_vk_opt_t>
++    ) mut |chain| {
++        assert_some_ptr!(mut chain);
++        let image: VulkanImage = image.into();
++        let output = VulkanImage {
++            image: out.handle,
++            size: Size::new(out.width, out.height),
++            format: out.format
++        };
++        let mvp = if mvp.is_null() {
++            None
++        } else {
++            Some(<&[f32; 16]>::try_from(unsafe { slice::from_raw_parts(mvp, 16) }).unwrap())
++        };
++        let opt = if opt.is_null() {
++            None
++        } else {
++            Some(unsafe { opt.read() })
++        };
++        let opt = opt.map(FromUninit::from_uninit);
++
++        let viewport = if viewport.is_null() {
++            Viewport::new_render_target_sized_origin(output, mvp)?
++        } else {
++            let viewport = unsafe { viewport.read() };
++            Viewport {
++                x: viewport.x,
++                y: viewport.y,
++                output,
++                size: Size {
++                    height: viewport.height,
++                    width: viewport.width
++                },
++                mvp,
++            }
++        };
++
++        unsafe {
++            chain.frame_with_input_view(&image, if image_view == vk::ImageView::null() { None } else { Some(image_view) }, &viewport, command_buffer, frame_count, opt.as_ref())?;
++        }
++    }
++}
++
++extern_fn! {
++    /// Sets a parameter for the filter chain.
+     ///
+     /// If the parameter does not exist, returns an error.
