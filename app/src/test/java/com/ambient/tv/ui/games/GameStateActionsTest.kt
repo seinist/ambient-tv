@@ -124,7 +124,7 @@ class GameStateActionsTest {
         rule.setContent {
             CompositionLocalProvider(LocalHandheldUi provides true) {
                 AmbientTvTheme {
-                    if (mounted) GameStateStrip(open = true, states = listOf(entry), coreStamp = "build",
+                    if (mounted) GameStateStrip(open = true, states = listOf(entry), coreId = "core",
                         title = { "State 1" }, screenshot = { null }, onLoad = {}, onDelete = {},
                         onRename = { _, _ -> }, onClose = {}, canLoad = { false },
                         onDialogVisibilityChanged = { visibility += it })
@@ -149,7 +149,7 @@ class GameStateActionsTest {
             CompositionLocalProvider(LocalHandheldUi provides true) {
                 AmbientTvTheme {
                     val selection = remember { GameStateStripSelection() }
-                    if (stripMounted) GameStateStrip(open = true, states = listOf(entry), coreStamp = "build",
+                    if (stripMounted) GameStateStrip(open = true, states = listOf(entry), coreId = "core",
                         title = { "State 1" }, screenshot = { null }, onLoad = {}, onDelete = {},
                         onRename = { _, _ -> }, onClose = {}, canLoad = { true },
                         selection = selection, hostDialog = false)
@@ -173,7 +173,7 @@ class GameStateActionsTest {
         rule.setContent {
             CompositionLocalProvider(LocalHandheldUi provides true) {
                 AmbientTvTheme {
-                    GameStateStrip(open = true, states = listOf(entry), coreStamp = "build",
+                    GameStateStrip(open = true, states = listOf(entry), coreId = "core",
                         title = { "State 1" }, screenshot = { null }, onLoad = {}, onDelete = {},
                         onRename = { _, _ -> }, onClose = {}, canLoad = { true }, enabled = enabled,
                         onDialogVisibilityChanged = { dialog = it })
