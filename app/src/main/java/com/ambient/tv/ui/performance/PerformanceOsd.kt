@@ -1,0 +1,298 @@
+package com.ambient.tv.ui.performance
+
+import android.app.ActivityManager
+import android.content.Context
+import android.os.Debug
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.text.font.FontFamily
+import com.ambient.tv.ui.player.BackgroundPlaybackSession
+import com.ambient.tv.ui.player.playbackProfileAudio
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.ambient.tv.ui.player.FrameDropHistoryPoint
+import com.ambient.tv.ui.player.PlaybackFrameDropHistory
+import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
+import androidx.tv.material3.Text
+import com.ambient.tv.R
+import com.ambient.tv.ui.common.PlayerIconButton
+import com.ambient.tv.ui.common.PlayerPanelEntry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+internal data class PerformanceCpuReading(val elapsedMs: Long, val cpuMs: Long)
+internal fun processCpuPercent(previous: PerformanceCpuReading?, current: PerformanceCpuReading, cores: Int): Double? {
+    if (previous == null || cores <= 0) return null
+    val elapsed = current.elapsedMs - previous.elapsedMs
+    val cpu = current.cpuMs - previous.cpuMs
+    if (elapsed <= 0 || cpu < 0) return null
+    return (100.0 * cpu / elapsed / cores).coerceIn(0.0, 100.0)
+}
+
+internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { null }
+/** Persistent playback can retain its composition while minimized; never sample there. */
+internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
+
+@Composable
+internal fun PerformanceOsdButton() {
+    val context = LocalContext.current
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    val nav = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
+    val open = LocalPerformancePanelOpen.current ?: nav?.let { { it.open(com.ambient.tv.ui.common.UnifiedPlayerPanel.PERFORMANCE) } }
+    PlayerIconButton(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
+        { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled },
+        selected = prefs.performanceOsdEnabled, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE,
+        onLongClick = open)
+}
+
+@Composable
+internal fun PerformanceOsdPanelEntry(onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
+        stringResource(if (prefs.performanceOsdEnabled) R.string.player_on else R.string.player_off), onOpen)
+}
+
+@Composable
+internal fun PerformanceOsdControls(extraGraphMetrics: List<Pair<String, String>> = emptyList()) {
+    val context = LocalContext.current
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    val on = stringResource(R.string.player_on)
+    val off = stringResource(R.string.player_off)
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
+        if (prefs.performanceOsdEnabled) on else off, { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled })
+    val levels = listOf(R.string.performance_osd_compact, R.string.performance_osd_normal, R.string.performance_osd_detailed)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(
+        icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_mode),
+        value = stringResource(levels[prefs.performanceOsdLevel]),
+        options = levels.mapIndexed { i, label -> i.toString() to stringResource(label) },
+        selectedKey = prefs.performanceOsdLevel.toString(),
+        onSelected = { it.toIntOrNull()?.let { level -> prefs.performanceOsdLevel = level } })
+    val positions = listOf(R.string.performance_osd_top_left, R.string.performance_osd_top_right,
+        R.string.performance_osd_bottom_left, R.string.performance_osd_bottom_right)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.performance_osd_position), value = stringResource(positions[prefs.performanceOsdPosition]),
+        options = positions.mapIndexed { i, label -> i.toString() to stringResource(label) },
+        selectedKey = prefs.performanceOsdPosition.toString(),
+        onSelected = { it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos } })
+    val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
+    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.performance_osd_opacity), value = "${prefs.performanceOsdOpacity} %",
+        options = opacities.map { it.toString() to "$it %" }, selectedKey = prefs.performanceOsdOpacity.toString(),
+        onSelected = { it.toIntOrNull()?.let { value -> prefs.performanceOsdOpacity = value } })
+    val windows = listOf(15, 30, 60, 120)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.performance_graph_window), value = "${prefs.performanceGraphWindowSeconds} s",
+        options = windows.map { it.toString() to "$it s" }, selectedKey = prefs.performanceGraphWindowSeconds.toString(),
+        onSelected = { it.toIntOrNull()?.let { value -> prefs.performanceGraphWindowSeconds = value } })
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_smooth),
+        if (prefs.performanceGraphSmooth) on else off, { prefs.performanceGraphSmooth = !prefs.performanceGraphSmooth })
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_auto_scale),
+        if (prefs.performanceGraphAutoScale) on else off, { prefs.performanceGraphAutoScale = !prefs.performanceGraphAutoScale })
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_graph_history),
+        if (prefs.performanceGraphCpu) on else off, { prefs.performanceGraphCpu = !prefs.performanceGraphCpu })
+    if (prefs.performanceGraphCpu) {
+        val options = listOf("app_cpu", "system_cpu", "gpu", "ram", "app_ram") +
+            (0 until Runtime.getRuntime().availableProcessors().coerceIn(1, 256)).map { "core:$it" }
+        val choices = (options.map { it to performanceMetricLabel(it) } + extraGraphMetrics).distinctBy { it.first }
+        val selected = performanceGraphSelection(prefs.performanceGraphMetric, choices.map { it.first })
+        com.ambient.tv.ui.common.PlayerDropUpSelector(icon = Icons.Filled.Speed,
+            label = stringResource(R.string.performance_graph_metric), value = choices.first { it.first == selected }.second,
+            options = choices, selectedKey = selected,
+            onSelected = { prefs.performanceGraphMetric = it })
+    }
+    val intervals = listOf(500L, 1000L, 2000L, 5000L)
+    com.ambient.tv.ui.common.PlayerDropUpSelector(
+        icon = Icons.Filled.Speed, label = stringResource(R.string.performance_osd_interval),
+        value = stringResource(R.string.performance_osd_interval_value, prefs.performanceOsdInterval / 1000.0),
+        options = intervals.map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) },
+        selectedKey = prefs.performanceOsdInterval.toString(),
+        onSelected = { it.toLongOrNull()?.let { interval -> prefs.performanceOsdInterval = interval } })
+}
+
+private data class HardwareSample(val appCpu: Double?, val totalRam: Long, val availableRam: Long,
+    val pssKb: Long?, val thermal: Int?, val counters: DeviceCounters)
+
+@Composable
+internal fun BoxScope.PerformanceOsd(
+    gaming: Boolean = false,
+    // Optional telemetry supplied by a dedicated playback engine; no engine dependency here.
+    externalContent: (@Composable (level: Int) -> Unit)? = null,
+    externalTopLeftOccupied: Boolean = false,
+    externalGraphMetrics: Set<String> = emptySet(),
+    externalGraphContent: (@Composable (metric: String) -> Unit)? = null,
+    mediaPlayback: Boolean = true,
+    draw: Boolean = true,
+    avoidBottom: Boolean = false,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    if (!prefs.performanceOsdEnabled || !LocalPerformanceOsdAllowed.current || !draw) return
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val lifecycleState by lifecycle.currentStateFlow.collectAsState()
+    if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
+    val requestedMetric = prefs.performanceGraphMetric
+    val isExternalMetric = externalGraphContent != null && requestedMetric in externalGraphMetrics
+    val graphMetric = if (isExternalMetric || !requestedMetric.startsWith("stream:")) requestedMetric else "app_cpu"
+    val graphEnabled = prefs.performanceGraphCpu
+    val level = prefs.performanceOsdLevel
+    val handle = if (mediaPlayback && !gaming && externalContent == null) {
+        val playback by BackgroundPlaybackSession.snapshot.collectAsState()
+        if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
+    } else null
+    val session = playbackProfileAudio(handle)
+    val media = rememberMediaPerformance(handle, level == 2)
+    val interval = prefs.performanceOsdInterval
+    var sample by remember { mutableStateOf<HardwareSample?>(null) }
+    var history by remember(graphMetric) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    LaunchedEffect(interval, level, context, lifecycle, graphMetric, graphEnabled, isExternalMetric) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        sample = null
+        history = emptyList()
+        val app = context.applicationContext
+        val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val counters = HardwarePerformanceCounters()
+        var previous: PerformanceCpuReading? = null
+        var lastPss = Long.MIN_VALUE
+        var pss: Long? = null
+        while (isActive) {
+            val result = withContext(Dispatchers.IO) {
+                val now = SystemClock.elapsedRealtime()
+                val reading = PerformanceCpuReading(now, Process.getElapsedCpuTime())
+                val cpu = processCpuPercent(previous, reading, cores)
+                previous = reading
+                val memory = ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) }
+                if (lastPss == Long.MIN_VALUE || now - lastPss >= 5000) {
+                    pss = runCatching { Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss.toLong() }.getOrNull()
+                    lastPss = now
+                }
+                HardwareSample(cpu, memory.totalMem, memory.availMem, pss,
+                    if (android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
+                    counters.sample(now, level == 2 || (graphEnabled && graphMetric.startsWith("core:"))))
+            }
+            sample = result
+            val now = SystemClock.elapsedRealtime()
+            if (graphEnabled && !isExternalMetric) history = (history + FrameDropHistoryPoint(now, result.graphValue(graphMetric), false))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+            delay(interval)
+        }
+        }
+    }
+    val current = sample ?: return
+    val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
+    val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
+    val occupied = externalTopLeftOccupied || (!gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true))
+    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom)
+    val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
+    val windowDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+        .takeIf { it > 0 } ?: LocalConfiguration.current.screenWidthDp
+    val sizing = diagnosticOverlaySizing(windowDp, gaming, 300)
+    Column(Modifier.align(alignment).padding(sizing.marginDp.dp).widthIn(max = sizing.widthDp.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
+        RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
+        PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
+        if (externalContent != null) externalContent(level)
+        else MediaPerformanceLines(media, level, showFps = session?.showFpsOverlay != true && session?.performanceHint != true)
+        current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
+        current.counters.gpuBusy?.let { PerformanceLine("GPU", percent(it)) }
+        if (level >= 1) {
+            if (current.totalRam > 0) PerformanceLine(stringResource(R.string.performance_osd_system_ram),
+                String.format(Locale.getDefault(), "%.1f / %.1f GiB",
+                    (current.totalRam - current.availableRam).coerceAtLeast(0) / 1073741824.0, current.totalRam / 1073741824.0))
+            current.thermal?.let { status ->
+                PerformanceLine(stringResource(R.string.performance_osd_thermal),
+                    stringResource(when (status) {
+                        0 -> R.string.performance_osd_thermal_normal
+                        1, 2 -> R.string.performance_osd_thermal_warm
+                        else -> R.string.performance_osd_thermal_hot
+                    }))
+            }
+        }
+        if (graphEnabled && isExternalMetric) {
+            Box(Modifier.width(240.dp)) { externalGraphContent?.invoke(graphMetric) }
+        } else if (graphEnabled && history.any { it.percent != null }) {
+            Box(Modifier.width(240.dp)) {
+                PlaybackFrameDropHistory(history, Locale.getDefault(), performanceMetricLabel(graphMetric), utilization = true)
+            }
+        }
+        if (level == 2) {
+            current.counters.gpuKhz?.let { PerformanceLine(stringResource(R.string.performance_osd_gpu_clock), frequency(it)) }
+            current.counters.cores.take(16).forEach { core ->
+                val details = listOfNotNull(core.busy?.let(::percent), core.khz?.let(::frequency),
+                    core.maximumKhz?.let { " / " + frequency(it) }).joinToString("  ")
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)) { PerformanceLine("CPU ${core.id}", details) }
+                    core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
+                }
+            }
+            if (current.counters.threads.isNotEmpty()) {
+                Text(stringResource(R.string.performance_osd_threads), color = Color.White, fontSize = 11.sp)
+                current.counters.threads.forEach { PerformanceLine(it.name.take(28), percent(it.busy)) }
+            }
+        }
+    }
+}
+/** Unsupported dedicated-engine choices fall back locally, without rewriting shared preferences. */
+internal fun performanceGraphSelection(requested: String, supported: List<String>): String =
+    requested.takeIf { it in supported } ?: "app_cpu"
+
+private fun HardwareSample.graphValue(metric: String): Double? = when (metric) {
+    "app_cpu" -> appCpu
+    "system_cpu" -> counters.systemCpu
+    "gpu" -> counters.gpuBusy
+    "ram" -> if (totalRam > 0) ((totalRam - availableRam) * 100.0 / totalRam).coerceIn(0.0, 100.0) else null
+    "app_ram" -> if (totalRam > 0) pssKb?.let { (it * 1024.0 * 100 / totalRam).coerceIn(0.0, 100.0) } else null
+    else -> metric.substringAfter(':').toIntOrNull()?.let { id -> counters.cores.firstOrNull { it.id == id }?.busy }
+}
+
+@Composable
+private fun performanceMetricLabel(metric: String): String = when (metric) {
+    "app_cpu" -> stringResource(R.string.performance_osd_app_cpu)
+    "system_cpu" -> stringResource(R.string.performance_osd_system_cpu)
+    "gpu" -> "GPU"
+    "ram" -> stringResource(R.string.performance_osd_system_ram)
+    "app_ram" -> stringResource(R.string.performance_graph_app_ram_share)
+    else -> "CPU ${metric.substringAfter(':')}"
+}
+
+private fun percent(value: Double) = String.format(Locale.getDefault(), "%.0f %%", value)
+private fun frequency(khz: Long) = String.format(Locale.getDefault(), "%.2f GHz", khz / 1000000.0)
+
+@Composable
+internal fun PerformanceLine(label: String, value: String) {
+    Text("$label  $value", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = FontFamily.Monospace, maxLines = 1)
+}
+
+@Composable
+private fun PerformanceLoadBar(value: Double, modifier: Modifier = Modifier.width(100.dp)) {
+    Canvas(modifier.height(3.dp)) {
+        drawRect(Color.White.copy(alpha = 0.18f))
+        drawRect(if (value >= 90) Color(0xFFEF5350) else if (value >= 60) Color(0xFFFFB74D) else Color(0xFF81C995),
+            size = Size(size.width * (value / 100).coerceIn(0.0, 1.0).toFloat(), size.height))
+    }
+}

@@ -90,7 +90,7 @@ internal val OsdButton.icon: ImageVector get() = when (this) {
     OsdButton.REPEAT -> Icons.Filled.Repeat
     OsdButton.DETAILS -> Icons.Outlined.Info
     OsdButton.STATS -> Icons.Filled.Info
-    OsdButton.FPS -> Icons.Filled.Speed
+    OsdButton.FPS, OsdButton.PERFORMANCE -> Icons.Filled.Speed
     OsdButton.SCREENSHOT -> Icons.Filled.PhotoCamera
     OsdButton.BOOKMARK -> Icons.Filled.BookmarkAdd
     OsdButton.AB_REPEAT -> Icons.Filled.Loop

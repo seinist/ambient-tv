@@ -11,6 +11,20 @@ class PlaybackFrameDropTest {
     )
     private val after = before.copy(dropped = 20, rendered = 140, positionMs = 2_000, realtimeMs = 2_000)
 
+    @Test fun extendedHistoryRetainsExactlyTwoMinutesAndPreservesGaps() {
+        val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS)
+        for (i in 0..150) {
+            history.record(before.copy(realtimeMs = i * 1000L, rendered = i * 50L,
+                dropped = 0L, playing = i != 149))
+        }
+        assertEquals(121, history.points.size)
+        assertEquals(30_000L, history.points.first().realtimeMs)
+        assertEquals(150_000L, history.points.last().realtimeMs)
+        assertNull(history.points[119].percent)
+        assertNull(history.points[120].percent)
+        assertEquals(0.0, history.points[118].percent!!, 0.001)
+    }
+
     @Test fun media3UnknownNominalRateStillUsesItsRealCounters() {
         // Raw AVC/HEVC TS can report Format.NO_VALUE even while decoder counters advance.
         val start = before.copy(fps = -1.0)

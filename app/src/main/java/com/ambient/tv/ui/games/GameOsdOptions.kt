@@ -78,7 +78,7 @@ internal data class GameOsdAvailability(
         OsdButton.GAME_CHEATS -> cheats
         OsdButton.GAME_NETPLAY -> netplaySetup
         OsdButton.GAME_DISC -> discs
-        OsdButton.EXIT, OsdButton.GAME_PICTURE, OsdButton.GAME_CONTROLS, OsdButton.GAME_INFO -> true
+        OsdButton.EXIT, OsdButton.GAME_PICTURE, OsdButton.GAME_CONTROLS, OsdButton.GAME_INFO, OsdButton.PERFORMANCE -> true
         else -> false
     }
 

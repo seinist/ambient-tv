@@ -1,0 +1,132 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
+package com.ambient.tv.ui.performance
+
+import androidx.compose.runtime.*
+import androidx.compose.ui.res.stringResource
+import com.ambient.tv.R
+import com.ambient.tv.ui.player.*
+import com.ambient.tv.ui.player.backend.MpvPlaybackController
+import com.ambient.tv.ui.player.backend.VlcPlaybackController
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+internal data class MediaPerformanceReading(
+    val frame: FrameDropSample? = null,
+    val decoder: String? = null,
+    val sourceFps: Double? = null,
+    val bufferMs: Long? = null,
+    val cacheBytesPerSecond: Long? = null,
+    val bandwidthEstimate: Long? = null,
+    val dropped: Long? = null,
+    val audioUnderruns: Long? = null,
+    val avSyncSeconds: Double? = null,
+    val averageProcessingOffsetUs: Long? = null,
+    val lostAudioBuffers: Long? = null,
+)
+
+/** Backend methods belong on the player/main looper. Hardware IO is collected separately. */
+@Composable
+internal fun rememberMediaPerformance(handle: PlaybackHandle?, detailed: Boolean): MediaPerformanceReading? {
+    if (handle == null) return null
+    val media3 = handle as? Media3PlaybackHandle
+    val stats = if (media3 != null && detailed) rememberMedia3NerdStats(media3.player, true) else null
+    val currentStats by rememberUpdatedState(stats)
+    var reading by remember(handle, detailed) { mutableStateOf<MediaPerformanceReading?>(null) }
+    LaunchedEffect(handle, detailed) {
+        var previous: FrameDropReading? = null
+        while (isActive) {
+            reading = runCatching {
+                val current = readFrameDrops(handle)
+                val frame = frameDropWindow(previous, current)
+                previous = current
+                when (handle) {
+                    is Media3PlaybackHandle -> {
+                        val s = currentStats
+                        MediaPerformanceReading(frame = frame, decoder = s?.videoDecoderName ?: s?.audioDecoderName,
+                            sourceFps = handle.player.videoFormat?.frameRate?.toDouble()?.takeIf { it > 0 },
+                            bufferMs = handle.player.totalBufferedDuration.takeIf { it >= 0L },
+                            bandwidthEstimate = s?.bandwidthEstimateBitsPerSecond,
+                            dropped = current.dropped, audioUnderruns = s?.audioUnderruns?.toLong(),
+                            averageProcessingOffsetUs = s?.averageVideoProcessingOffsetUs)
+                    }
+                    is MpvPlaybackController -> MediaPerformanceReading(frame = frame,
+                        decoder = if (detailed) handle.decoder() else null,
+                        sourceFps = handle.containerFps(),
+                        bufferMs = if (detailed) handle.cacheDurationSeconds()?.takeIf { it.isFinite() && it >= 0 }?.let { (it * 1000).toLong() } else null,
+                        cacheBytesPerSecond = if (detailed) handle.cacheSpeedBytesPerSecond() else null,
+                        dropped = current.dropped, avSyncSeconds = if (detailed) handle.avSyncSeconds() else null)
+                    is VlcPlaybackController -> {
+                        val s = if (detailed) handle.runtimeStats() else null
+                        MediaPerformanceReading(frame = frame, sourceFps = s?.videoFps,
+                            dropped = current.dropped, lostAudioBuffers = s?.lostAudioBuffers?.toLong())
+                    }
+                    else -> null
+                }
+            }.getOrNull()
+            if (reading == null) previous = null
+            delay(1000)
+        }
+    }
+    return reading
+}
+
+@Composable
+internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int, showFps: Boolean) {
+    reading ?: return
+    if (showFps) {
+        reading.frame?.let { frame ->
+            val fps = formatFrameOutputFps(frame.actualFps)
+            val value = if (frame.estimated) "≈" + fps else fps
+            PerformanceLine(stringResource(R.string.performance_media_output_fps), value)
+            if (level >= 1) frame.targetFps?.let { PerformanceLine(stringResource(R.string.performance_media_target_fps), formatFrameTargetFps(it)) }
+        }
+    }
+    if (level < 1) return
+    reading.dropped?.let { PerformanceLine(stringResource(R.string.performance_media_dropped), it.toString()) }
+    formatNerdDurationMs(reading.bufferMs)?.let { PerformanceLine(stringResource(R.string.performance_media_buffer), it) }
+    if (level < 2) return
+    reading.decoder?.takeIf { it.isNotBlank() }?.let { PerformanceLine(stringResource(R.string.performance_media_decoder), it.take(35)) }
+    formatNerdFps(reading.sourceFps)?.let { PerformanceLine(stringResource(R.string.performance_media_source_fps), it) }
+    formatNerdBitrate(reading.bandwidthEstimate)?.let { PerformanceLine(stringResource(R.string.performance_media_bandwidth), it) }
+    formatNerdByteRate(reading.cacheBytesPerSecond)?.let { PerformanceLine(stringResource(R.string.performance_media_cache_rate), it) }
+    reading.audioUnderruns?.let { PerformanceLine(stringResource(R.string.performance_media_audio_underruns), it.toString()) }
+    reading.lostAudioBuffers?.let { PerformanceLine(stringResource(R.string.performance_media_lost_audio), it.toString()) }
+    formatNerdSeconds(reading.avSyncSeconds)?.let { PerformanceLine(stringResource(R.string.performance_media_av_sync), it) }
+    reading.averageProcessingOffsetUs?.let { PerformanceLine(stringResource(R.string.performance_media_processing_offset),
+        String.format(java.util.Locale.getDefault(), "%+.1f ms", it / 1000.0)) }
+}
+
+/** Keep top-left playback diagnostics clear; game diagnostics use the opposite horizontal edge. */
+internal fun hardwareOverlayPosition(preferred: Int, topLeftOccupied: Boolean, avoidBottom: Boolean = false): Int {
+    val corner = preferred.coerceIn(0, 3).let { if (avoidBottom && it >= 2) it - 2 else it }
+    return if (corner == 0 && topLeftOccupied) 1 else corner
+}
+
+internal fun gameDiagnosticsPosition(hardwareEnabled: Boolean, hardwarePosition: Int): Int =
+    if (hardwareEnabled && hardwarePosition in listOf(0, 2)) 1 else 0
+
+/** Both game overlays share the available width rather than overlap on handhelds. */
+internal data class DiagnosticOverlaySizing(val widthDp: Int, val marginDp: Int)
+internal fun diagnosticOverlaySizing(windowWidthDp: Int, paired: Boolean, preferredWidthDp: Int): DiagnosticOverlaySizing {
+    val width = windowWidthDp.coerceAtLeast(1)
+    val margin = if (width >= 680) 24 else 8
+    val available = (width / (if (paired) 2 else 1) - 2 * margin).coerceAtLeast(1)
+    return DiagnosticOverlaySizing(minOf(preferredWidthDp, available), margin)
+}
+
+/** The most actionable graph gets the first slot on shorter displays. */
+internal enum class GameDiagnosticGraph { CORE, PACING, WSI, INTERVAL }
+internal fun gameDiagnosticGraphs(heightDp: Int, pacingIssue: Boolean, wsiIssue: Boolean, intervalAvailable: Boolean): List<GameDiagnosticGraph> {
+    val budget = when {
+        heightDp < 540 -> 1
+        heightDp < 800 -> 2
+        else -> 4
+    }
+    return buildList {
+        if (wsiIssue) add(GameDiagnosticGraph.WSI)
+        if (pacingIssue) add(GameDiagnosticGraph.PACING)
+        add(GameDiagnosticGraph.CORE)
+        if (intervalAvailable) add(GameDiagnosticGraph.INTERVAL)
+    }.take(budget)
+}

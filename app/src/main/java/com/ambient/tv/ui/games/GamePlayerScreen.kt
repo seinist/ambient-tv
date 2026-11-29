@@ -1646,6 +1646,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         LocalPlayerChromeState provides chrome,
         LocalPlayerControlFocus provides chrome.focus,
         LocalPlayerPanelNavigation provides gamePanels.navigation,
+        com.ambient.tv.ui.performance.LocalPerformancePanelOpen provides { gamePanels.open(GamePanel.PERFORMANCE) },
     ) {
         // The game is paused while its menu shows, so the menu never hides on its own.
         PlayerControlsAutoHide(
@@ -1748,6 +1749,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 loadBlockedReason = availability::loadBlockedReason,
             )
 
+            val avoidTouchArea = handheld && touchControls &&
+                !(touchStyle.hideOnGamepadInput && hidingGamepadId != null)
+            com.ambient.tv.ui.performance.PerformanceOsd(
+                mediaPlayback = false, gaming = true, draw = !menuOpen && panel == null && !stateDialogOpen,
+                avoidBottom = avoidTouchArea,
+            )
+            com.ambient.tv.ui.performance.GameCorePerformanceOverlay(
+                running = running && !activeRewinding && !fastForward && coreReady,
+                sessionKey = retroView, avoidBottom = avoidTouchArea,
+            )
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()
                 ReferencePlayerClock(modifier = Modifier.align(Alignment.TopEnd).padding(top = 34.dp, end = 48.dp))
@@ -1951,6 +1962,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     panels = gamePanels,
                     title = when {
                         open == GamePanel.SETTINGS -> stringResource(R.string.player_playback_settings)
+                        open == GamePanel.PERFORMANCE -> stringResource(R.string.performance_osd_title)
                         open == GamePanel.OSD_BUTTONS -> stringResource(R.string.osd_buttons)
                         open == GamePanel.CORE && category != null -> categoryTitle.orEmpty()
                         open == GamePanel.PICTURE -> stringResource(R.string.game_panel_picture)
@@ -1975,6 +1987,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 ) {
                     when {
                         open == GamePanel.SETTINGS -> {
+                            com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { gamePanels.open(GamePanel.PERFORMANCE) }
                             val offered = availability.buttons()
                             val hidden = osdHiddenButtons()
                             fun openSettingsPanel(target: GamePanel) {
@@ -2022,6 +2035,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             )
                             GamePanelChoice(stringResource(R.string.game_exit), selected = false,
                                 icon = Icons.Filled.Stop, onClick = exit)
+                        }
+                        open == GamePanel.PERFORMANCE -> {
+                            com.ambient.tv.ui.performance.PerformanceOsdControls()
+                            com.ambient.tv.ui.performance.GameCorePerformanceControls()
                         }
                         open == GamePanel.OSD_BUTTONS -> PlayerOsdButtonPanelControls(
                             hasVideo = true,
