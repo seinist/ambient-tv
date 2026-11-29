@@ -391,6 +391,31 @@ jobs:
             if [[ "$CORE" == cemu ]]; then
               unset CC CXX VCPKG_FORCE_SYSTEM_BINARIES
             fi
+            # BEGIN CEMU RATE LIMIT RETRY
+            configure=(cmake)
+            if [[ "$CORE" == cemu ]]; then
+              configure_cemu() {
+                local attempt status
+                local -a fresh=()
+                for attempt in 1 2 3; do
+                  if command cmake "${fresh[@]}" "$@" 2>&1 | tee "reports/configure-attempt-$attempt.log"; then
+                    return 0
+                  else
+                    status=$?
+                  fi
+                  if (( attempt == 3 )) || ! grep -Eq 'curl operation failed with response code 429\.' "reports/configure-attempt-$attempt.log"; then
+                    return "$status"
+                  fi
+                  echo "::warning::Cemu dependency download rate limited; retrying configuration"
+                  sleep "$((30 * attempt))"
+                  # Clear the failed CMake cache (including the chainload selection),
+                  # but retain downloaded sources and installed vcpkg packages.
+                  fresh=(--fresh)
+                done
+              }
+              configure=(configure_cemu)
+            fi
+            # END CEMU RATE LIMIT RETRY
             python3 scripts/core_build_policy.py prepare-cmake --root src --core "$CORE" --profile "$PROFILE"
             flags=()
             if [ -n "${CORE_CCACHE:-}" ]; then
@@ -405,7 +430,7 @@ jobs:
             if [[ "$PROFILE" = o3* || "$PROFILE" = optimized* || "$PROFILE" = pgo-* || "$PROFILE" = citra-arm64-jit ]]; then
               flags+=("-DCMAKE_C_FLAGS_RELEASE=-O3 -DNDEBUG" "-DCMAKE_CXX_FLAGS_RELEASE=-O3 -DNDEBUG")
             fi
-            cmake -G "Unix Makefiles" -S src -B build \
+            "${configure[@]}" -G "Unix Makefiles" -S src -B build \
               -DCMAKE_TOOLCHAIN_FILE="$NDK/build/cmake/android.toolchain.cmake" \
               -DANDROID_ABI="$ABI" -DANDROID_PLATFORM=android-29 \
               -DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON \
@@ -421,6 +446,16 @@ jobs:
             if [[ "$CORE" == cemu ]]; then output_root=src/bin; fi
             lib=$(python3 scripts/core_build_policy.py select --nm "$bin/llvm-nm" --root "$output_root" --pattern '*libretro*.so')
           else
+            # BEGIN SAMEBOY GENERATED SOURCES
+            if [[ "$CORE" == sameboy ]]; then
+              # GNU Make deletes .INTERMEDIATE targets after linking. Keep the
+              # exact generated boot ROM C sources for the signed source archive.
+              sameboy_mk="src/$JNI/jni/Android.mk"
+              [[ "$(grep -Fxc '.INTERMEDIATE: $(GENERATED_SOURCES)' "$sameboy_mk")" == 1 ]]
+              sed -i 's/^\.INTERMEDIATE: \$(GENERATED_SOURCES)$/.SECONDARY: $(GENERATED_SOURCES)/' "$sameboy_mk"
+              [[ "$(grep -Fxc '.SECONDARY: $(GENERATED_SOURCES)' "$sameboy_mk")" == 1 ]]
+            fi
+            # END SAMEBOY GENERATED SOURCES
             python3 scripts/core_build_policy.py prepare-ndk --root "src/$JNI" --core "$CORE" --profile "$PROFILE"
             python3 scripts/core_build_policy.py ndk-flags \
               --application "src/$JNI/jni/Application.mk" --profile "$PROFILE" --cppflags="$CPPFLAGS_EXTRA" "${pgo_args[@]}"
