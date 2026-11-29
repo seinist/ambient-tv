@@ -64,6 +64,7 @@ internal fun currentPlayerRendererAvailability(
             RendererCapabilityPolicy.nativeDolbyVisionAllowed(it.videoCodec, it.videoDynamicRange, it.videoProfile,
                 observedDolbyVision || runtimeDolbyVision, it.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE)
         } == true,
+        compatibleDvBase = ready?.let { dolbyVision10CompatibleBase(it.videoCodec, it.videoDynamicRange, it.videoProfile) != null } == true,
     )
 }
 
