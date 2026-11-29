@@ -52,6 +52,7 @@ import androidx.compose.ui.semantics.Role
 import com.ambient.tv.games.GameBiosState
 import com.ambient.tv.games.GameStateEntry
 import com.ambient.tv.games.GameStateKind
+import com.ambient.tv.ui.settings.titleRes
 import com.ambient.tv.games.GameStateStore
 import com.ambient.tv.ui.common.activateOnTvKey
 import kotlinx.coroutines.currentCoroutineContext
@@ -202,10 +203,11 @@ fun GamePlayerScreen(onBack: () -> Unit, model: GamePlayerViewModel = hiltViewMo
                 val core = current.core
                 StatePanel(
                     title = stringResource(R.string.game_core_needed, core.name),
-                    body = if (current.source.experimentalProfile != null) stringResource(R.string.games_core_experimental_hint) + "\n" + core.license else stringResource(
-                        if (core.freeLicense) R.string.game_core_needed_body else R.string.game_core_needed_body_noncommercial,
-                        current.game.system.name, core.license,
-                    ),
+                    body = stringResource(if (current.source in com.ambient.tv.games.GameCoreSource.regular)
+                        current.source.titleRes() else current.source.experimentTitle) + " · " + core.license + "\n" +
+                        if (current.source == com.ambient.tv.games.GameCoreSource.BUILDBOT)
+                            stringResource(R.string.game_buildbot_confirm_body, core.name)
+                        else stringResource(R.string.games_core_selection_save_hint),
                     actionLabel = stringResource(R.string.game_core_load),
                     onAction = model::downloadCore,
                     secondaryActionLabel = stringResource(if (model.testingCore) R.string.games_core_test_play_regular else R.string.back),
@@ -1294,7 +1296,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 .filter { it.visible }
                     }
                 }.onSuccess { (declared, parsed) ->
-                    if (!model.testingCore) model.saveDeclaredOptions(core, declared)
+                    model.saveDeclaredOptions(core, declared)
                     coreOptionsSnapshot = parsed
                 }
                 (0 until RetroPorts.COUNT).forEach { port ->
@@ -1793,9 +1795,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     PlayerTechBadgeRow {
                         MetaBadge("libretro", emphasized = true)
                         MetaBadge(core.name)
-                        if (session.coreSource.experimentalProfile != null) {
-                            MetaBadge(stringResource(session.coreSource.experimentTitle))
-                        }
+                        MetaBadge(stringResource(if (session.coreSource in com.ambient.tv.games.GameCoreSource.regular)
+                            session.coreSource.titleRes() else session.coreSource.experimentTitle))
                         if (game.direct) MetaBadge(stringResource(R.string.game_direct_source))
                         if (core.hardware) MetaBadge(vulkanFrameStatus.badge(session.vulkan))
                         if (sdrToHdrSession && retroView.sdrToHdrActive) MetaBadge(stringResource(R.string.game_badge_sdr_to_hdr))
@@ -2253,7 +2254,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (category == null && !model.testingCore && system.alternatives.isNotEmpty()) {
                                 // Which core plays this game; switching saves and starts it again.
                                 GamePanelHeading(stringResource(R.string.game_info_core_choice))
-                                val own = settings.ownGameCore(system, game.saveKey)
                                 system.cores.forEach { choice ->
                                     GamePanelChoice(
                                         text = choice.name,
@@ -2265,19 +2265,20 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                             stringResource(R.string.game_info_core_needs_bios).takeIf { choice.needsBios },
                                         ).joinToString(" · "),
                                         selected = choice.id == core.id,
-                                        enabled = !netplay.busy,
+                                        enabled = !netplay.busy && !exiting && android.os.Build.SUPPORTED_ABIS.any {
+                                            com.ambient.tv.games.GameCoreSource.AUTO.supportsCore(choice, it) &&
+                                                ((it == "arm64-v8a" || it == "x86_64") == android.os.Process.is64Bit())
+                                        },
                                         focusKey = "game-core-choice:${choice.id}",
                                         onClick = {
-                                            if (choice.id != core.id || own != null) {
+                                            if (choice.id != core.id && !exiting && !netplay.busy) {
                                                 GameSettings.update {
-                                                    it.withGameCore(system, game.saveKey, choice.takeIf { c -> c.id != it.systemCore(system).id })
+                                                    it.withGameCoreSelection(system, game.saveKey, choice, com.ambient.tv.games.GameCoreSource.AUTO)
                                                 }
-                                                if (choice.id != core.id && !exiting) {
-                                                    // Saves, ends this core and starts the game with the other one.
-                                                    exiting = true
-                                                    destroy()
-                                                    model.restart()
-                                                }
+                                                // Save and stop before starting the newly selected emulator.
+                                                exiting = true
+                                                destroy()
+                                                model.restart()
                                             }
                                         },
                                     )

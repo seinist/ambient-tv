@@ -229,7 +229,7 @@
     <string name="games_core_source_ambient">Ambient TV – Standard</string>
     <string name="games_core_source_optimized">Optimiert</string>
     <string name="games_core_source_optimized_a57">Cortex-A57</string>
-    <string name="games_core_source_buildbot">Libretro</string>
+    <string name="games_core_source_buildbot">Libretro Original</string>
     <string name="games_core_source_unavailable">Signierte Ambient-TV-Cores sind in dieser App-Version nicht verfügbar.</string>
     <string name="games_core_source_optimized_hint">Bevorzugt optimierte Cores, danach signierte Standard-Cores. Der Libretro-Buildserver erfordert eine Bestätigung.</string>
     <string name="games_core_source_a57_hint">Bevorzugt Cortex-A57, danach optimierte und signierte Standard-Cores. Der Libretro-Buildserver erfordert eine Bestätigung.</string>
@@ -390,7 +390,7 @@
     <string name="games_core_tests_load_failed">Weitere signierte Testversionen konnten nicht geprüft werden.</string>
     <string name="games_core_test_option">%1$s · %2$s</string>
     <string name="games_core_test_play">Testversion starten</string>
-    <string name="games_core_test_play_regular">Regulär starten</string>
+    <string name="games_core_test_play_regular">Gespeicherte Core-Auswahl starten</string>
     <string name="games_core_test_hotpaths">Core-spezifische Optimierungen</string>
     <string name="games_core_test_o3">Compiler-Optimierung mit O3</string>
     <string name="games_core_test_thinlto">Link-Optimierung mit ThinLTO</string>
@@ -400,5 +400,22 @@
     <string name="games_core_test_threaded">SNES-Renderer auf eigenem Thread</string>
     <string name="games_core_test_threaded_hint">Den Renderer in den Core-Optionen einschalten und den Test neu starten.</string>
     <string name="games_core_experimental_hint">Spielstände und RomM-Synchronisierung werden gemeinsam genutzt. Zum Laden eines Spielstands kann die ursprüngliche Core-Version erforderlich sein.</string>
-    <string name="games_core_from_experiment">Experimentell: %1$s · %2$s</string>
+    <string name="games_core_from_experiment">Build %1$s · %2$s</string>
+    <string name="games_core_selector">Emulator / Core</string>
+    <string name="games_core_global_default">Globale Vorgabe</string>
+    <string name="games_core_selected">Aktuelle Auswahl</string>
+    <string name="games_core_available">Zum Download verfügbar</string>
+    <string name="games_core_availability_unknown">Download-Verfügbarkeit noch nicht geprüft</string>
+    <string name="games_core_variant_unavailable">Für dieses Gerät nicht verfügbar</string>
+    <string name="games_core_selection_save_hint">Speicherstände sind an den Core und seinen Build gebunden. Inkompatible Zustände bleiben für ihren ursprünglichen Core erhalten.</string>
+    <string name="games_core_play_once">Einmalig spielen</string>
+    <string name="games_core_apply_game">Für dieses Spiel übernehmen</string>
+    <string name="games_core_apply_system">Für dieses System übernehmen</string>
+    <string name="games_core_strategy">Automatische Core-Auswahl</string>
+    <string name="games_core_strategy_balanced">Ausgewogen (empfohlen)</string>
+    <string name="games_core_strategy_compatible">Maximale Kompatibilität</string>
+    <string name="games_core_strategy_performance">Maximale Leistung</string>
+    <string name="games_core_strategy_accuracy">Maximale Genauigkeit</string>
+    <string name="games_core_strategy_hint">Wählt automatisch kompatible Core-Builds. Manuelle Einstellungen haben Vorrang.</string>
+    <string name="games_core_variant">Build-Variante</string>
 </resources>
