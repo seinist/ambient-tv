@@ -54,3 +54,5 @@ The original core texture is now usable directly by native Slang for the explici
 - Direct PQ sharp-bilinear uses ST2084 decode/interpolation/encode and requires a negotiated PQ source and matching HDR10 swapchain; other shaders and transfers remain GLES. FP16 PQ is distinct from linear scRGB. New code and core build need CI and Android device validation.
 
 - Follow-up: retained bridge ownership carries its exact slot and image identity. Raw WSI can use a verified source directly for scaling without the bridge; both slot routes remain synchronous while a lease is outstanding. Materialization reinitializes the appropriate normalizer and checks its allocation identity. Added explicit mock bridge-write counting and offscreen FP16 PQ shader inputs. These are new CI fixtures, not completed GPU/device tests.
+
+- Genuine duplicate callbacks preserve the confirmed native image while its immutable lease is held. A surface/preset generation change still invalidates it. The native fixture now covers raw/Slang, single/dual slots, source replacement, duplicate, capture and state mutation.
