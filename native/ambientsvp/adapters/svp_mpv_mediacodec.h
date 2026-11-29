@@ -35,7 +35,7 @@ struct svp_mc_state {
     VkQueue queue;
     uint32_t family;
     unsigned width,height;
-    bool high_depth;
+    bool high_depth,allow_uhd;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -184,7 +184,13 @@ static int svp_mc_init(struct ra_hwdec *hw)
         dlsym(s->lib,"ambient_svp_mediacodec_reader_create_format");
     s->submit_format=dlsym(s->lib,"ambient_svp_ahb_submit_into_format");
     if (!create_format || !s->submit_format) s->submit_format=NULL;
-    if (s->submit_format) s->reader=create_format(64,64,1);
+    if (s->submit_format) {
+        // Mode 2 is the general UHD import route; older native libraries
+        // reject it and retain their original HD-only transport.
+        s->reader=create_format(64,64,2);
+        s->allow_uhd=s->reader!=NULL;
+        if (!s->reader) s->reader=create_format(64,64,1);
+    }
     if (!s->reader) {
         s->submit_format=NULL;
         s->reader=s->reader_create(64,64);
@@ -268,7 +274,8 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         (src->color_range!=AVCOL_RANGE_MPEG && src->color_range!=AVCOL_RANGE_JPEG) ||
         src->pts==AV_NOPTS_VALUE ||
         src->pts<0 || !src->data[3] || src->width<32 || src->height<32 ||
-        (src->width|src->height)&1 || (uint64_t)src->width*src->height>1920u*1080u ||
+        (src->width|src->height)&1 || src->width>3840 || src->height>2160 ||
+        (!s->allow_uhd && (uint64_t)src->width*src->height>1920u*1080u) ||
         (src->flags&AV_FRAME_FLAG_INTERLACED) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
@@ -276,9 +283,11 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     // Reserve a slot and prepare the output pool before consuming decoder
     // output. A bounded wait is only for backpressure, not a per-frame wait.
     unsigned slot=MC_SLOTS;
+    // Limit UHD conversion jobs independently of the SVP working set.
+    unsigned max_pending=(uint64_t)src->width*src->height>1920u*1080u?2:MC_SLOTS;
     for (int i=0;i<100 && slot==MC_SLOTS;i++) {
-        svp_mc_reap(s);
-        for (unsigned k=0;k<MC_SLOTS;k++) if (!s->jobs[k].job) {slot=k;break;}
+        if (svp_mc_reap(s)<max_pending)
+            for (unsigned k=0;k<MC_SLOTS;k++) if (!s->jobs[k].job) {slot=k;break;}
         if (slot==MC_SLOTS) svp_mc_sleep();
     }
     if (slot==MC_SLOTS || !svp_mc_pool(s,src->width,src->height,high)) return -1;
