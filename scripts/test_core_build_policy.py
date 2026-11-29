@@ -160,11 +160,18 @@ class CoreBuildPolicyTest(unittest.TestCase):
             coroutine = "#include <stdlib.h>\n#include <assert.h>\ntypedef void *cothread_t;\n#define ASM_PREFIX \"\"\nstatic long long co_active_buffer[64];\nstatic cothread_t co_active_handle = 0;\ncothread_t co_active(void) { if (!co_active_handle) co_active_handle = &co_active_buffer; return co_active_handle; }\nstatic void crash(void) { abort(); }\ncothread_t co_create(unsigned int size, void (*entrypoint)(void)) {\n    co_active(); size += 512; size &= ~15;\n    void *h = malloc(size);\n    long long *p = (long long*)((char*)h + size);\n    *--p = (long long)crash; *--p = (long long)entrypoint; *(long long*)h = (long long)p;\n    return h;\n}\nvoid co_delete(cothread_t h) { free(h); }\n__asm__(\n\".intel_syntax noprefix         \\n\"\n\".globl \" ASM_PREFIX \"co_switch              \\n\"\nASM_PREFIX \"co_switch:                     \\n\"\n\"mov rsi, [rip+\" ASM_PREFIX \"co_active_handle]\\n\"\n\"mov [rsi],rsp                  \\n\"\n\"mov [rsi+0x08],rbp             \\n\"\n\"mov [rsi+0x10],rbx             \\n\"\n\"mov [rsi+0x18],r12             \\n\"\n\"mov [rsi+0x20],r13             \\n\"\n\"mov [rsi+0x28],r14             \\n\"\n\"mov [rsi+0x30],r15             \\n\"\n\"mov [rip+\" ASM_PREFIX \"co_active_handle], rdi\\n\"\n\"mov rsp,[rdi]                  \\n\"\n\"mov rbp,[rdi+0x08]             \\n\"\n\"mov rbx,[rdi+0x10]             \\n\"\n\"mov r12,[rdi+0x18]             \\n\"\n\"mov r13,[rdi+0x20]             \\n\"\n\"mov r14,[rdi+0x28]             \\n\"\n\"mov r15,[rdi+0x30]             \\n\"\n\"ret                            \\n\"\n\".att_syntax                    \\n\"\n);\n"
             recipe = root / "jni/Android.mk"
             launcher = root / "jni/ambient-mupen-cc"
+            rdp = root.parent / "mupen64plus-video-paraLLEl/rdp.cpp"
+            rdp.parent.mkdir()
+            rdp_source = ("extern retro_environment_t environ_cb;\n" +
+                          "vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n" * 2)
             for profile in ("baseline", "optimized", "optimized-a57", "thinlto"):
                 recipe.write_text(original)
                 amd64.write_text(coroutine)
                 launcher.unlink(missing_ok=True)
+                rdp.write_text(rdp_source)
                 prepare_ndk(root, "mupen64plus_next_gles3", profile)
+                self.assertEqual(rdp.read_text().count("environ_cb(0x24154u, &proof)"), 2)
+                self.assertEqual(rdp.read_text().count("environ_cb(0x24155u, &lease)"), 2)
                 if profile == "baseline":
                     self.assertEqual(recipe.read_text(), original)
                     self.assertFalse(launcher.exists())
@@ -189,6 +196,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
                                 str(library), "-Wl,-rpath," + str(root), "-o", str(executable)], check=True)
                 subprocess.run([str(executable)], check=True, timeout=10)
             recipe.write_text("changed")
+            rdp.write_text(rdp_source)
             with self.assertRaises(ValueError):
                 prepare_ndk(root, "mupen64plus_next_gles3", "optimized")
             # Exercise the actual generated launcher with an argument recorder
@@ -565,6 +573,37 @@ class CoreBuildPolicyTest(unittest.TestCase):
             with self.subTest(invalid=invalid), patch("core_build_policy.subprocess.check_output", return_value=valid + invalid):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
+
+    def test_mupen_vulkan_scanout_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        core = "mupen64plus_next_gles3"
+        relative = "mupen64plus-video-paraLLEl/rdp.cpp"
+        callback = "vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / relative
+            path.parent.mkdir()
+            (root / "libretro").mkdir()
+            source = "extern retro_environment_t environ_cb;\n" + (callback + "\n") * 2
+            path.write_text(source)
+            prepare_vulkan_frame_contract(root / "libretro", core)
+            patched = path.read_text()
+            self.assertEqual(patched.count("AmbientVulkanFrameSource proof"), 2)
+            self.assertEqual(patched.count("environ_cb(0x24155u, &lease)"), 2)
+            self.assertIn("image->get_create_info()", patched)
+            self.assertIn("image->get_view().get_create_info()", patched)
+            self.assertIn("info.usage, info.levels, info.layers, info.samples", patched)
+            self.assertIn("static_cast<Vulkan::Image*>(token)->add_reference()", patched)
+            self.assertIn("static_cast<Vulkan::Image*>(token)->release_reference()", patched)
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "optimized"))
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "armeabi-v7a", "baseline"))
+            self.assertNotIn(relative, patched_sources(core, "x86_64", "optimized"))
+            broken = source.replace(callback, "other_callback();", 1)
+            path.write_text(broken)
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root / "libretro", core)
+            self.assertEqual(path.read_text(), broken)
 
     def test_c_core_vulkan_source_contracts(self):
         from core_vulkan_frame_contract import CORE_SOURCES
