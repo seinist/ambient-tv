@@ -169,7 +169,7 @@ fun UnifiedBackendPlayerPanel(
     val back: () -> Unit = {
         navigation?.back(panel) ?: onPanelChange(when (panel) {
             UnifiedPlayerPanel.SETTINGS -> UnifiedPlayerPanel.NONE
-            UnifiedPlayerPanel.OSD_BUTTONS -> UnifiedPlayerPanel.OSD_INFO
+            UnifiedPlayerPanel.OSD_BUTTONS, UnifiedPlayerPanel.PERFORMANCE -> UnifiedPlayerPanel.OSD_INFO
             UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY -> UnifiedPlayerPanel.YOUTUBE_QUALITY
             else -> UnifiedPlayerPanel.SETTINGS
         })
@@ -266,7 +266,7 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.TOOLS) },
                 )
             }
-            if (advancedLevel) PlayerOsdInfoPanelEntry(
+            PlayerOsdInfoPanelEntry(
                 audioSession = audioSession,
                 hasVideo = hasVideo && audioSession?.audioOnly != true,
                 onOpen = { onPanelChange(UnifiedPlayerPanel.OSD_INFO) },
@@ -327,6 +327,11 @@ fun UnifiedBackendPlayerPanel(
             }
             // The scope selector lives in the fixed footer, not at the end of the list.
         }
+        UnifiedPlayerPanel.PERFORMANCE -> UnifiedPlayerSidePanel(
+            title = stringResource(R.string.performance_osd_title), modifier = modifier, onBack = back,
+        ) {
+            com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = { navigation?.close() ?: onPanelChange(UnifiedPlayerPanel.NONE) })
+        }
         UnifiedPlayerPanel.SEEK -> UnifiedPlayerSidePanel(
             title = stringResource(R.string.settings_seek_page_title),
             modifier = modifier,
@@ -354,6 +359,7 @@ fun UnifiedBackendPlayerPanel(
                 audioSession = audioSession,
                 hasVideo = hasVideo && audioSession?.audioOnly != true,
                 onOpenButtons = { onPanelChange(UnifiedPlayerPanel.OSD_BUTTONS) },
+                onOpenPerformance = { onPanelChange(UnifiedPlayerPanel.PERFORMANCE) },
             )
         }
         UnifiedPlayerPanel.LIVE_TV -> UnifiedPlayerSidePanel(

@@ -30,6 +30,21 @@ class GamePanelNavigationTest {
         assertEquals("bar:settings", navigation.restoreKey)
     }
 
+    @Test fun performanceReturnsViaOsdThenSettings() {
+        val nav = PlayerPanelNavigation()
+        val game = GamePanelNavigation(nav)
+        game.open(GamePanel.SETTINGS)
+        nav.fromOrigin("entry:osd", false) { game.open(GamePanel.OSD_INFO) }
+        nav.fromOrigin("entry:performance", false) { game.open(GamePanel.PERFORMANCE) }
+        assertEquals(3, nav.depth)
+        game.back()
+        assertEquals(GamePanel.OSD_INFO, game.panel)
+        assertEquals("entry:performance", nav.restoreKey)
+        game.back()
+        assertEquals(GamePanel.SETTINGS, game.panel)
+        assertEquals("entry:osd", nav.restoreKey)
+    }
+
     @Test fun directPictureDoesNotInventASettingsParent() {
         val navigation = PlayerPanelNavigation()
         val game = GamePanelNavigation(navigation)

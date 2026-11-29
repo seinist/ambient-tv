@@ -1,3 +1,5 @@
+@file:androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+
 package com.ambient.tv.connectivity
 
 import androidx.media3.common.PlaybackException
@@ -40,14 +42,24 @@ object PlaybackServerUnreachable {
         else -> false
     }
 
+    fun httpResponseCode(cause: Throwable?): Int? =
+        generateSequence(cause) { it.cause }.take(8)
+            .filterIsInstance<androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException>()
+            .firstOrNull()?.responseCode
+
+    internal fun isGatewayStatus(code: Int): Boolean = code in setOf(502, 503, 504)
+
     fun isNetworkish(error: PlaybackException): Boolean {
-        // Media3 IO / timeout codes are 1xxx–2xxx; prefer named constants when present.
+        httpResponseCode(error)?.let { return isGatewayStatus(it) }
+        // A bad HTTP status is a response from the server, not a connection failure.
+        if (error.errorCode == 2004) return isNetworkish(error.cause, error.message)
         val code = error.errorCode
-        if (code in NETWORK_ERROR_CODES || code in 2000..2008 || code == 1003) return true
+        if (isNetworkErrorCode(code)) return true
         return isNetworkish(error.cause, error.message)
     }
 
     fun isNetworkish(cause: Throwable?, message: String?): Boolean {
+        httpResponseCode(cause)?.let { return isGatewayStatus(it) }
         if (looksNetworkMessage(message)) return true
         var current = cause
         var depth = 0
@@ -79,14 +91,7 @@ object PlaybackServerUnreachable {
 
     // Media3 PlaybackException IO/timeout codes (1.4.x). Kept as literals so a BOM bump cannot
     // break compile if a constant is renamed.
-    private val NETWORK_ERROR_CODES = intArrayOf(
-        2000, // ERROR_CODE_IO_UNSPECIFIED
-        2001, // ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
-        2002, // ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
-        2003, // ERROR_CODE_IO_INVALID_HTTP_CONTENT_TYPE
-        2004, // ERROR_CODE_IO_BAD_HTTP_STATUS
-        1003, // ERROR_CODE_TIMEOUT
-    )
+    internal fun isNetworkErrorCode(code: Int): Boolean = code == 2001 || code == 2002 || code == 1003
 
     private val NETWORK_MESSAGE_FRAGMENTS = listOf(
         "timeout",

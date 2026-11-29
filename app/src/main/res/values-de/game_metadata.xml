@@ -51,6 +51,7 @@
     <string name="game_folder_remove_hint">Spieleinträge und gespeicherte Bilder dieses Ordners werden entfernt. Spiele in anderen zugeordneten Ordnern behalten ihre Daten. Originaldateien bleiben erhalten.</string>
     <string name="game_folder_removing">Ordner wird entfernt…</string>
     <string name="game_error_update">Die Änderung konnte nicht übernommen werden. Bitte erneut versuchen.</string>
+    <string name="game_error_scan_running">Die Bibliothek wird gerade gescannt. Bitte nach dem Scan erneut versuchen.</string>
     <string name="game_error_library">Die Spielebibliothek konnte nicht geladen werden. Bitte erneut versuchen.</string>
     <string name="game_error_search">Spielinformationen konnten nicht geladen werden. Bitte erneut versuchen.</string>
     <string name="game_error_import">Der Spielenamen-Katalog konnte nicht importiert werden. Prüfe die ausgewählte Datei.</string>

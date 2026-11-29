@@ -1,4 +1,4 @@
-@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+@file:OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 
 package com.ambient.tv.ui.common
 
@@ -6,6 +6,7 @@ import com.ambient.tv.ui.theme.appOsdControlSurface
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.horizontalScroll
@@ -101,6 +102,7 @@ enum class UnifiedPlayerPanel {
     YOUTUBE_QUALITY, YOUTUBE_DESIRED_QUALITY,
     /** Control-bar appearance and playback information overlays. */
     OSD_INFO,
+    PERFORMANCE,
     /** Which action-bar buttons the current player shows. */
     OSD_BUTTONS,
     /** A-B repeat, frame step and screenshot. */
@@ -125,6 +127,7 @@ enum class UnifiedPlayerPanel {
  */
 @Stable
 class PlayerPanelNavigation {
+    internal val performanceSession = com.ambient.tv.ui.performance.PerformanceOsdSession()
     private class Level(val panel: UnifiedPlayerPanel, val originKey: String?, val externalPage: Any? = null) {
         /** Last focused keyed row of this level; focus returns there when the level's content is rebuilt. */
         var focusedKey: String? = null
@@ -452,7 +455,10 @@ fun PlayerControlBar(
         com.ambient.tv.ui.player.LocalOsdPlayer provides player,
         com.ambient.tv.ui.player.LocalOsdPresence provides presence.takeIf { player != null },
     ) {
-        PlayerControlBarContent(modifier, leftContent, rightContent, belowContent, onDown)
+        PlayerControlBarContent(modifier, leftContent, {
+            if (player != null) com.ambient.tv.ui.performance.PerformanceOsdButton()
+            rightContent()
+        }, belowContent, onDown)
     }
 }
 
@@ -821,6 +827,8 @@ fun PlayerIconButton(
     onHold: ((Boolean) -> Unit)? = null,
     /** Strictly disabled actions are skipped by focus and have no click target. */
     focusWhenDisabled: Boolean = true,
+    /** Optional alternate action for a long press; normal buttons retain immediate OK handling. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     if (osd != null) {
         // Registered before the visibility check: a hidden button stays switchable in the settings.
@@ -852,6 +860,7 @@ fun PlayerIconButton(
         onDispose { controlFocus?.unregister(controlKey, controlOwner) }
     }
     val click: () -> Unit = { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, onClick) ?: onClick() } }
+    val longClick = onLongClick?.let { action -> { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, action) ?: action() } } }
     Row(
         modifier = modifier
             .then(if (controlFocus != null) Modifier.focusRequester(controlRequester).onFocusChanged {
@@ -872,6 +881,9 @@ fun PlayerIconButton(
                 shape = shape, pressed = pressed && enabled && barInteractive,
             )
             .then(if (onHold != null) Modifier.holdAction(enabled && barInteractive, onHold, interactions)
+                else if (longClick != null) Modifier.playerAlternateActivation(enabled && barInteractive, click, longClick)
+                    .combinedClickable(interactionSource = interactions, indication = null,
+                        enabled = acceptsFocus, role = Role.Button, onClick = click, onLongClick = longClick)
                 else Modifier.then(if (enabled || focusWhenDisabled) Modifier.activateOnTvKey(onClick = click) else Modifier)
                     .clickable(interactionSource = interactions, indication = null,
                         enabled = acceptsFocus, role = Role.Button, onClick = click)),

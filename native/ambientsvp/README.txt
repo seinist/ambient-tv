@@ -826,6 +826,15 @@ does write an intermediate image; the original buffer is imported
 without copying its backing memory. Only explicit SDR8 metadata from
 the decoder is accepted, not protected, HDR or unknown streams.
 
+The YCbCr conversion, immutable sampler, descriptor/pipeline layouts and
+compute pipeline depend only on the reported external format and the
+suggested reconstruction (model, range, swizzle, chroma offsets) plus
+the output depth. The importer caches them per such key (at most four;
+jobs keep an evicted entry alive until they retire), so a stream builds
+them once instead of per frame. Only the AHB image, its memory and view
+are per frame. The fixed-size descriptor pool is recycled together with
+the command pool and fence after a positively signaled conversion fence.
+
 A duplicate of the acquire FD is temporarily imported into a binary
 Vulkan semaphore; the original remains with the AImage lease. The
 command buffer acquires/relinquishes FOREIGN_EXT queue-family ownership
@@ -1880,3 +1889,13 @@ ownership ticket even if seal fails. Final destruction of borrowed
 Vulkan images/device still requires proven completion or device loss;
 a permanently unresponsive external driver cannot safely be forcibly
 freed by the interpolation library.
+
+The same rule applies to the engine-owned wgpu synthesis device. After a
+missed readback deadline (or a lost map callback, or an experimental
+motion deadline) the device is marked stalled and intentionally leaked
+rather than dropped: wgpu-core's queue drop would otherwise block the
+player thread for up to 6.3 s and then panic while the GPU may still use
+the resources. The engine continues with CPU synthesis, and later
+engines in the same process do not create another Vulkan synthesis
+device, which bounds the leak to the devices already active when the
+GPU stalled (normally one).

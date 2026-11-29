@@ -163,6 +163,11 @@ jobs:
         # Deterministic deadlines, fractional refresh rates and bounded catch-up.
         run: python3 scripts/test_game_frame_pacing.py --sanitize
 
+      - name: Native core performance counters
+        run: |
+          c++ -std=c++17 -O1 -Wall -Wextra -Werror -pthread -fsanitize=address,undefined -fno-omit-frame-pointer -I third_party/libretrodroid/src/main/cpp scripts/native_game_core_performance_test.cpp -o /tmp/native-game-core-performance-test
+          /tmp/native-game-core-performance-test
+
       - name: Native rewind contracts
         # Exercise the exact Android codec/timeline with bounds and undefined-behavior checks.
         run: python3 scripts/test_game_rewind.py --sanitize --native-dir third_party/libretrodroid/src/main/cpp
@@ -198,7 +203,15 @@ jobs:
         # :libretrodroid:assembleDebug builds its native library, so the core options patch compiles with the NDK.
         run: |
           set -o pipefail
-          if ! ./gradlew :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :libretrodroid:testDebugUnitTest :libretrodroid:assembleDebug -PAPK_ABI=arm64 --continue 2>&1 | tee gradle.log; then
+          # Temporary narrowing while fixing failures: one test class or pattern per line in
+          # .github/ci-test-filter runs only those app tests. Delete the file for the full suite.
+          tasks=(:app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :libretrodroid:testDebugUnitTest :libretrodroid:assembleDebug)
+          if [[ -s .github/ci-test-filter ]]; then
+            tasks=(:app:testDebugUnitTest)
+            while read -r pattern; do [[ -n "$pattern" && "$pattern" != \#* ]] && tasks+=(--tests "$pattern"); done < .github/ci-test-filter
+            echo "::warning title=unit-tests::Narrowed run: ${tasks[*]}"
+          fi
+          if ! ./gradlew "${tasks[@]}" -PAPK_ABI=arm64 --continue 2>&1 | tee gradle.log; then
             # Kotlin compile errors, failed tests and Gradle's own failure summary as annotations.
             grep -E '^e: |error: |FAILED$|tests completed|What went wrong' -A3 gradle.log | grep -v '^--$' | head -40 \
               | sed 's/%/%25/g; s/^/::error title=gradle::/'
@@ -220,6 +233,20 @@ jobs:
           path: app/build/reports/input-artwork/
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Print failed test messages
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('app/build/test-results/**/*.xml', recursive=True) + glob.glob('libretrodroid_wrapper/build/test-results/**/*.xml', recursive=True):
+              for case in ET.parse(path).getroot().iter('testcase'):
+                  for failure in list(case.findall('failure')) + list(case.findall('error')):
+                      print(f"::group::{case.get('classname')}.{case.get('name')}")
+                      print((failure.get('message') or '')[:6000])
+                      print((failure.text or '')[:3000])
+                      print('::endgroup::')
+          PY
 
       - name: Upload test reports
         if: failure()

@@ -1,0 +1,258 @@
+package com.ambient.tv.ui.performance
+
+import android.os.SystemClock
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import com.ambient.tv.R
+import com.ambient.tv.ui.games.GameFrameTransportTelemetry
+import com.ambient.tv.ui.common.PlayerDropUpSelector
+import com.ambient.tv.ui.player.FrameDropHistoryPoint
+import com.ambient.tv.ui.player.FRAME_DROP_HISTORY_MAX_WINDOW_MS
+import com.ambient.tv.ui.player.PlaybackFrameDropHistory
+import com.ambient.tv.ui.player.videoImagePreferences
+import com.swordfish.libretrodroid.LibretroDroid
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import java.util.Locale
+
+internal data class GameCoreCounter(val timeMs: Long, val frames: Long, val workNs: Long, val target: Double,
+    val intervalCount: Long? = null, val intervalSumNs: Long? = null,
+    val glesDraws: Long? = null, val wsiAccepted: Long? = null, val wsiRejected: Long? = null,
+    val wsiAcquireUnavailable: Long? = null,
+    val pacingChecks: Long? = null, val pacingLateChecks: Long? = null, val pacingElapsedDeadlines: Long? = null)
+internal data class GameCoreSample(val fps: Double, val target: Double, val workMs: Double?,
+    val intervalMs: Double? = null, val glesDrawsPerSecond: Double? = null,
+    val wsiAcceptedPerSecond: Double? = null, val wsiRejected: Long? = null, val wsiAcquireUnavailable: Long? = null,
+    val wsiAttemptCount: Long? = null, val pacingChecks: Long? = null,
+    val pacingLateChecks: Long? = null, val pacingElapsedDeadlines: Long? = null) {
+    val deficit get() = ((target - fps) * 100.0 / target).coerceIn(0.0, 100.0)
+    val emulationSpeedPercent get() = fps * 100.0 / target
+    val pacingLatePercent get() = wsiSubmissionFailurePercent(pacingChecks, pacingLateChecks)
+    val wsiFailurePercent: Double? get() {
+        val rejected = wsiRejected ?: return null
+        return wsiSubmissionFailurePercent(wsiAttemptCount, rejected)
+    }
+}
+internal fun wsiSubmissionFailurePercent(attempts: Long?, rejected: Long?): Double? =
+    if (attempts == null || rejected == null || attempts <= 0 || rejected !in 0L..attempts) null
+    else rejected * 100.0 / attempts
+
+internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter): GameCoreSample? {
+    if (previous == null || !previous.target.isFinite() || !current.target.isFinite() || current.target !in 1.0..240.0 ||
+        kotlin.math.abs(previous.target - current.target) > current.target * 0.005) return null
+    val time = current.timeMs - previous.timeMs
+    val frames = current.frames - previous.frames
+    val work = current.workNs - previous.workNs
+    if (time !in 500L..2500L || frames < 0 || work < 0) return null
+    fun delta(old: Long?, new: Long?): Long? = if (old != null && new != null && old >= 0 && new >= old) new - old else null
+    val intervals = delta(previous.intervalCount, current.intervalCount)
+    val sum = delta(previous.intervalSumNs, current.intervalSumNs)
+    val interval = if (intervals != null && intervals > 0 && sum != null && sum > 0) sum.toDouble() / intervals / 1000000.0 else null
+    val gles = delta(previous.glesDraws, current.glesDraws)
+    val accepted = delta(previous.wsiAccepted, current.wsiAccepted)
+    val rejected = delta(previous.wsiRejected, current.wsiRejected)
+    val unavailable = delta(previous.wsiAcquireUnavailable, current.wsiAcquireUnavailable)
+    val hasWsi = (accepted ?: 0L) + (rejected ?: 0L) + (unavailable ?: 0L) > 0
+    return GameCoreSample(frames * 1000.0 / time, current.target,
+        if (frames > 0) work / frames / 1000000.0 else null, interval,
+        gles?.takeIf { it > 0 }?.let { it * 1000.0 / time },
+        accepted?.takeIf { hasWsi }?.let { it * 1000.0 / time },
+        rejected?.takeIf { hasWsi }, unavailable?.takeIf { hasWsi },
+        if (accepted != null && rejected != null) accepted + rejected else null,
+        delta(previous.pacingChecks, current.pacingChecks),
+        delta(previous.pacingLateChecks, current.pacingLateChecks),
+        delta(previous.pacingElapsedDeadlines, current.pacingElapsedDeadlines))
+}
+
+@Composable
+internal fun GameCorePerformanceControls() {
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val labels = listOf(R.string.player_off, R.string.game_frame_auto, R.string.game_frame_always, R.string.game_frame_counter)
+    PlayerDropUpSelector(icon = Icons.Filled.Speed,
+        label = stringResource(R.string.game_frame_diagnostics), value = stringResource(labels[prefs.gameFrameDiagnosticsMode]),
+        options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
+        selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
+        onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value } })
+    if (prefs.gameFrameDiagnosticsMode in 1..2) PerformanceHistoryControls(prefs)
+}
+
+/** Counts completed core runs, not EGL swaps or display presents. Pause/seek/FF invalidate the window. */
+@Composable
+internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: Any, avoidBottom: Boolean = false) {
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val mode = prefs.gameFrameDiagnosticsMode
+    val performance = performanceOsdVisible(prefs)
+    if ((mode == 0 && !performance) || !LocalPerformanceOsdAllowed.current) return
+    val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
+    var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
+    var timing by remember(sessionKey) { mutableStateOf<CoreFrameIntervalStats?>(null) }
+    var intervals by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    var points by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    var wsiPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    var pacingPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
+    var autoVisible by remember(sessionKey) { mutableStateOf(false) }
+    val collectDetailedTiming by rememberUpdatedState(performance && prefs.performanceOsdLevel >= 1)
+    val interval by rememberUpdatedState(if (mode == 1) minOf(1000L, prefs.performanceOsdInterval) else prefs.performanceOsdInterval)
+    LaunchedEffect(sessionKey, running) {
+        sample = null
+        timing = null
+        autoVisible = false
+        if (!running) {
+            val now = SystemClock.elapsedRealtime()
+            intervals = (intervals + FrameDropHistoryPoint(now, null, false))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+            pacingPoints = (pacingPoints + FrameDropHistoryPoint(now, null, false))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+            wsiPoints = (wsiPoints + FrameDropHistoryPoint(now, null, false))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+            points = (points + FrameDropHistoryPoint(now, null, true))
+                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+            return@LaunchedEffect
+        }
+        if (runCatching { LibretroDroid.setCorePerformanceEnabled(true) }.isFailure) return@LaunchedEffect
+        var previous: GameCoreCounter? = null
+        var bad = 0
+        var good = 0
+        try {
+            while (isActive) {
+                val now = SystemClock.elapsedRealtime()
+                val counter = runCatching {
+                    val raw = LibretroDroid.getCorePerformanceCounters()
+                    GameCoreCounter(now, raw[0], raw[1], LibretroDroid.getContentFps(),
+                        raw.getOrNull(2), raw.getOrNull(3), raw.getOrNull(4), raw.getOrNull(5), raw.getOrNull(6), raw.getOrNull(7),
+                        raw.getOrNull(8), raw.getOrNull(9), raw.getOrNull(10))
+                }.getOrNull()
+                val prior = previous
+                val rateChanged = prior != null && counter != null &&
+                    prior.target.isFinite() && counter.target.isFinite() &&
+                    kotlin.math.abs(prior.target - counter.target) > counter.target * 0.005
+                if (rateChanged) {
+                    // Low-FPS history must never mix two distinct nominal core cadences.
+                    runCatching { LibretroDroid.setCorePerformanceEnabled(true) }
+                }
+                val next = counter?.let { gameCoreSample(prior, it) }
+                previous = if (rateChanged) null else counter
+                sample = next
+                timing = if (next != null && collectDetailedTiming) {
+                    val rawIntervals = runCatching { LibretroDroid.getCoreFrameIntervals() }.getOrNull()
+                    if (rawIntervals != null) withContext(Dispatchers.Default) { coreFrameIntervalStats(rawIntervals) } else null
+                } else null
+                intervals = (intervals + FrameDropHistoryPoint(now, next?.intervalMs, false))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+                points = (points + FrameDropHistoryPoint(now, next?.deficit, true))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+                wsiPoints = (wsiPoints + FrameDropHistoryPoint(now, next?.wsiFailurePercent, false))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+                pacingPoints = (pacingPoints + FrameDropHistoryPoint(now, next?.pacingLatePercent, false))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+                if (next != null && (next.deficit >= 5.0 || (next.wsiFailurePercent ?: 0.0) >= 1.0 || (next.pacingLatePercent ?: 0.0) >= 5.0)) {
+                    bad++; good = 0
+                    if (bad >= 2) autoVisible = true
+                } else if (next != null) {
+                    bad = 0; good++
+                    if (good >= 3) autoVisible = false
+                } else {
+                    bad = 0; good = 0
+                    autoVisible = false
+                }
+                delay(interval)
+            }
+        } finally {
+            runCatching { LibretroDroid.setCorePerformanceEnabled(false) }
+        }
+    }
+    if (!running) return
+    val current = sample ?: return
+    val showGraph = mode == 2 || (mode == 1 && autoVisible)
+    if (!performance && mode != 3 && !showGraph) return
+    val locale = Locale.getDefault()
+    val position = gameDiagnosticsPosition(performance, hardwareOverlayPosition(prefs.performanceOsdPosition, false, avoidBottom))
+    val configuration = LocalConfiguration.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val windowWidthDp = with(LocalDensity.current) { windowSize.width.toDp().value.toInt() }
+        .takeIf { it > 0 } ?: configuration.screenWidthDp
+    val windowHeightDp = with(LocalDensity.current) { windowSize.height.toDp().value.toInt() }
+        .takeIf { it > 0 } ?: configuration.screenHeightDp
+    val sizing = diagnosticOverlaySizing(windowWidthDp, performance, 280)
+    Column(Modifier.align(if (position == 0) Alignment.TopStart else Alignment.TopEnd).padding(sizing.marginDp.dp)
+        .widthIn(max = sizing.widthDp.dp)
+        .then(if (showGraph) Modifier.width(sizing.widthDp.dp) else Modifier)
+        .background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f), RoundedCornerShape(6.dp)).padding(8.dp)) {
+        Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp)
+        if (performance) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp)
+        if (performance) {
+            transport.vulkanBridgeCopies?.let {
+                Text(stringResource(R.string.performance_game_bridge_copies, it), color = Color.White, fontSize = 11.sp)
+            }
+            if (transport.directNativeSource) {
+                Text(stringResource(R.string.performance_game_native_source), color = Color.White, fontSize = 11.sp)
+            }
+            when (transport.softwarePath) {
+                1 -> Text(stringResource(R.string.performance_game_software_shared), color = Color.White, fontSize = 11.sp)
+                2 -> Text(stringResource(R.string.performance_game_software_upload), color = Color.White, fontSize = 11.sp)
+            }
+        }
+        if (performance) current.workMs?.let {
+            Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp)
+        }
+        if (performance && prefs.performanceOsdLevel >= 1) {
+            timing?.onePercentLowFps?.let { Text(stringResource(R.string.game_frame_one_percent_low, it), color = Color.White, fontSize = 11.sp) }
+            if (prefs.performanceOsdLevel == 2) timing?.let {
+                Text(stringResource(R.string.game_frame_p99_max, it.p99Ms, it.maxMs), color = Color.White, fontSize = 11.sp)
+            }
+            current.intervalMs?.let { Text(stringResource(R.string.game_frame_core_interval, it), color = Color.White, fontSize = 11.sp) }
+            current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp) }
+            current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp) }
+            current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp) }
+            current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp) }
+            current.pacingLatePercent?.let { Text(stringResource(R.string.game_frame_pacing_late, it), color = Color.White, fontSize = 11.sp) }
+            current.pacingElapsedDeadlines?.takeIf { current.pacingChecks != null && current.pacingChecks > 0 }?.let {
+                Text(stringResource(R.string.game_frame_pacing_elapsed, it), color = Color.White, fontSize = 11.sp)
+            }
+        }
+        if (showGraph) {
+            val graphs = gameDiagnosticGraphs(
+                windowHeightDp,
+                pacingIssue = pacingPoints.any { (it.percent ?: 0.0) > 0.0 },
+                wsiIssue = wsiPoints.any { (it.percent ?: 0.0) > 0.0 },
+                intervalAvailable = prefs.performanceOsdLevel >= 1 && intervals.any { it.percent != null },
+            )
+            val graphHeight = if (windowHeightDp < 540) 48.dp else 76.dp
+            for (graph in graphs) {
+                key(graph) {
+                    when (graph) {
+                        GameDiagnosticGraph.CORE -> PlaybackFrameDropHistory(points, locale,
+                            stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds), graphHeight = graphHeight)
+                        GameDiagnosticGraph.PACING -> PlaybackFrameDropHistory(pacingPoints, locale,
+                            stringResource(R.string.game_frame_pacing_history), graphHeight = graphHeight)
+                        GameDiagnosticGraph.WSI -> PlaybackFrameDropHistory(wsiPoints, locale,
+                            stringResource(R.string.game_frame_wsi_failure_history), graphHeight = graphHeight)
+                        GameDiagnosticGraph.INTERVAL -> PlaybackFrameDropHistory(intervals, locale,
+                            stringResource(R.string.game_frame_interval_history), milliseconds = true,
+                            targetMs = 1000.0 / current.target, graphHeight = graphHeight)
+                    }
+                }
+            }
+        }
+        else if (mode == 3) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp)
+    }
+}

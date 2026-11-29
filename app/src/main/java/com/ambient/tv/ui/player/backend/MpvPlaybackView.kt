@@ -133,8 +133,17 @@ fun rememberMpvPlaybackController(
     val settings = BackgroundPlaybackSession.videoSettings(metadata,
         com.ambient.tv.ui.player.PlayerVideoSettings.from(preferences).copy(mpvOutput = videoOutputMode)
             .withResolution(resolution).withTitle(title))
-    val decoderMode = effectiveMpvDecoder(settings.mpvDecoder, com.ambient.tv.ui.player.RuntimeCodecSupport.hasHardwareVideoDecoder)
-    val declaredHdr = metadata?.handheldHdrStandard
+    val ready = metadata?.resumeState as? com.ambient.tv.ui.player.PlayerUiState.Ready
+    val softwareDvAv1 = ready?.let {
+        (it.forceMpvSoftware || !it.hardwareVideoDecoder) && com.ambient.tv.ui.player.RendererCapabilityPolicy.nativeDolbyVisionAllowed(
+            it.videoCodec, it.videoDynamicRange, it.videoProfile,
+            it.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
+            it.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE)
+    } == true
+    // Device-wide hardware support (e.g. H.264) says nothing about this AV1 stream.
+    val decoderMode = if (softwareDvAv1) "software" else
+        effectiveMpvDecoder(settings.mpvDecoder, com.ambient.tv.ui.player.RuntimeCodecSupport.hasHardwareVideoDecoder)
+    val declaredHdr = if (softwareDvAv1) HdrStandard.DOLBY_VISION else metadata?.handheldHdrStandard
     val displayHdr = HdrSupport.displayStandards(context)
     // HDR über GPU: HDR10 → HDR10 display through gpu-next/Vulkan passthrough instead of the direct surface.
     val capabilities by VideoAccelerationRuntime.capabilities.collectAsState()
@@ -163,12 +172,24 @@ fun rememberMpvPlaybackController(
         explicitDirect = explicitDirect, effectsActive = effectsActive, tvDevice = tvDevice)
     // Dolby Vision read by the running player wins at once, before the server/runtime HDR10 of
     // its base layer can route this file onto the passthrough.
-    val hdrGpu = decide(mpvHdrGpuSourceStandard(declaredHdr, MpvHdrGpuSession.detectedHdr(mediaKey),
+    val softwareCaps = if (softwareDvAv1) remember(url, settings.mpvOutput, softwareDvAv1) {
+        VideoAccelerationRuntime.current(context)
+    } else capabilities
+    val hdrGpu = if (softwareDvAv1) mpvSoftwareDvHdr10Decision(
+        ready?.let { com.ambient.tv.ui.player.dolbyVision10CompatibleBase(it.videoCodec, it.videoDynamicRange, it.videoProfile) },
+        displayHdr, softwareCaps, settings.mpvOutput, hdrFailure)
+    else decide(mpvHdrGpuSourceStandard(declaredHdr, MpvHdrGpuSession.detectedHdr(mediaKey),
         dolbyVisionRuntime = activeSame?.dolbyVisionDetected == true))
     // A recorded failure plays "Direkt" without a session override, so nothing reaches the title store.
-    val outputMode = mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
-    val nativeHdr = nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpu.gpu
-    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpu.gpu, refreshToken)
+    val outputMode = if (softwareDvAv1) {
+        // The capability snapshot is fixed until a deliberate output change; only a verified
+        // HDR10 route or its recorded runtime failure may change the negotiated output.
+        if (hdrGpu.gpu) if (hdrGpu.openGl) "gpu" else "vulkan"
+        else if (settings.mpvOutput != "gpu" && softwareCaps.mpvVulkanOutput && hdrFailure != MpvHdrGpuReason.VULKAN_FALLBACK) "vulkan" else "gpu"
+    } else mpvHdrGpuOutputMode(hdrGpu, settings.mpvOutput, hdrFailure)
+    val hdrGpuPassthrough = hdrGpu.gpu
+    val nativeHdr = !softwareDvAv1 && nativeHdrSurfacePreferred(declaredHdr, displayHdr) && !hdrGpuPassthrough
+    val key = listOf(url, startPositionMs, headers, audioPassthroughEnabled, outputMode, decoderMode, networkCache, nativeHdr, hdrGpuPassthrough, refreshToken)
     val controller = remember(metadata?.route, key) {
         runCatching {
             val previous = (BackgroundPlaybackSession.activeHandle() as? MpvPlaybackController)
@@ -185,7 +206,8 @@ fun rememberMpvPlaybackController(
                 liveStream = metadata?.isLive == true, declaredHdr = declaredHdr, audioOnly = metadata?.hasVideo == false, preferOriginalAudio = metadata?.source == "youtube",
                 reopeningTimeshift = previous?.url == url,
                 broadcastSource = metadata?.isLive == true || metadata?.liveTvSourceId != null,
-                hdrGpuPassthrough = hdrGpu.gpu, zeroCopyScope = zeroCopyScope).also {
+                hdrGpuPassthrough = hdrGpuPassthrough, zeroCopyScope = zeroCopyScope,
+                expectedLibraryVideo = ready?.let { com.ambient.tv.ui.player.libraryVideoExpected(it.mediaType, it.videoCodec) } == true).also {
                 it.saveImageDefaults = saveDefaults
                 restoreOutputState?.invoke(it)
                 if (previous == null) (title?.mpvDeinterlaceMode ?: resolution?.mpvDeinterlaceMode)?.let { mode ->
@@ -214,7 +236,7 @@ fun rememberMpvPlaybackController(
         // Remembered per title: with "HDR über GPU" a detected HDR10 reopens on the passthrough route.
         // Live channels keep it only for a while and reopen at most once per window.
         if (detectedHdr != null && mediaKey != null) MpvHdrGpuSession.recordDetected(mediaKey, detectedHdr, live = metadata?.isLive == true)
-        if (controller != null && metadata != null && controller.supportsGpuFilters && !controller.hdrGpuPassthrough &&
+        if (!softwareDvAv1 && controller != null && metadata != null && controller.supportsGpuFilters && !controller.hdrGpuPassthrough &&
             nativeHdrSurfacePreferred(runtimeHdr, displayHdr) && !decide(detectedHdr).gpu && settings.mpvOutput != "direct") {
             // Marked automatic: routes this playback, but is neither a choice for "HDR über GPU"
             // nor stored for the title or a profile.

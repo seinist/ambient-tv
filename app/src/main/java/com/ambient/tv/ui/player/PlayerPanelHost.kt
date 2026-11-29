@@ -48,6 +48,7 @@ import com.ambient.tv.ui.common.UnifiedBackendPlayerPanel
 import com.ambient.tv.ui.common.UnifiedPlayerPanel
 import com.ambient.tv.ui.common.projectm.LocalProjectMBrowser
 import com.ambient.tv.ui.common.projectm.ProjectMBrowser
+import com.ambient.tv.ui.performance.PerformanceOsd
 
 /**
  * What the player panel shows, supplied by the active engine. The panel itself is drawn once by
@@ -178,6 +179,7 @@ internal fun PersistentPlayerOverlays(
                 playerOsdIdentityMatches(model.sourceIdentity, expectedSourceIdentity)
             }
             if (!hideSourceInfo) {
+                PerformanceOsd(draw = navigation.panel != UnifiedPlayerPanel.DETAILS)
                 activeModel?.Content(chrome.visible.value, navigation.panel)
                 if (activeModel != null || expectedSourceIdentity == null) {
                     chrome.panelModel.value?.let { PlayerPanelContent(it, navigation) }

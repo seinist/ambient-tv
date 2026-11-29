@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.SettingsBackupRestore
 import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.Subscriptions
@@ -91,6 +92,7 @@ internal val OsdButton.icon: ImageVector get() = when (this) {
     OsdButton.DETAILS -> Icons.Outlined.Info
     OsdButton.STATS -> Icons.Filled.Info
     OsdButton.FPS -> Icons.Filled.Speed
+    OsdButton.PERFORMANCE -> Icons.Filled.Analytics
     OsdButton.SCREENSHOT -> Icons.Filled.PhotoCamera
     OsdButton.BOOKMARK -> Icons.Filled.BookmarkAdd
     OsdButton.AB_REPEAT -> Icons.Filled.Loop

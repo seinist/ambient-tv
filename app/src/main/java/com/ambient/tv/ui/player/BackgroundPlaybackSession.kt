@@ -161,6 +161,10 @@ interface PlaybackHandle {
     val usesRendererScaling: Boolean get() = false
     /** Keep the display target rate when the renderer is generating intermediate frames. */
     val usesFrameInterpolation: Boolean get() = false
+    /** Optional analysis that holds playback before it starts (HDR10+ two-pass); null: none. */
+    fun preparation(): PlaybackPreparation? = null
+    /** Ends a running [preparation] and continues with normal playback. False when none runs. */
+    fun skipPreparation(): Boolean = false
     fun status(): PlaybackStatus
     /** Playback intent can differ from isPlaying while a newly created renderer is buffering. */
     fun wantsToPlay(): Boolean = status().playing
@@ -751,6 +755,10 @@ object BackgroundPlaybackSession {
                     anyLanguageFallback = metadata?.source == "youtube" && prefs.youtubeSubtitlesEnabled)
             } else if (nativeSubtitlesSuppressed) player.applySubtitle(null)
         }
+        val ready = snapshot.value.metadata?.resumeState as? PlayerUiState.Ready
+        (player as? Media3PlaybackHandle)?.checkExpectedVideo(ready?.let {
+            libraryVideoExpected(it.mediaType, it.videoCodec)
+        } == true && !snapshot.value.replacingSource)
         val status = player.status()
         // Persist edits while playing/paused, not only on clean Stop. MPV exposes cached state here.
         if (now - lastTitleSettingsSave >= 1_000L) {
@@ -921,8 +929,17 @@ object BackgroundPlaybackSession {
         userPlayAt(explicitTargetMs = 0L)
     }
 
+    /** Play/Pause during a pre-playback analysis means "watch now": skip it, keep playing. */
+    private fun skipPlaybackPreparation(): Boolean {
+        if (handle?.skipPreparation() != true) return false
+        registerUserInteraction()
+        tick()
+        return true
+    }
+
     private fun userPlayAt(explicitTargetMs: Long?) {
         checkThread()
+        if (skipPlaybackPreparation()) return
         registerUserInteraction()
         if (resumePreparationPending) return // Repeated Play must not bypass the pending seek.
         val requestVersion = ++resumeRequestVersion
@@ -1006,6 +1023,7 @@ object BackgroundPlaybackSession {
 
     fun userToggle() {
         checkThread()
+        if (skipPlaybackPreparation()) return
         if (DisplayPlaybackStartup.isWaiting(handle) || DisplaySwitchPlayIntent.isHeld(handle) || resumePreparationPending ||
             (handle?.wantsToPlay() ?: snapshot.value.wantsToPlay)) userPause() else userPlay()
     }

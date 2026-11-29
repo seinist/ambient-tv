@@ -64,7 +64,7 @@ private fun sameFrameTarget(first: Double?, second: Double?): Boolean =
  * True counter measurements ignore window-relative live positions. Reader generations mark
  * seeks, pauses and renderer changes; non-monotone counters invalidate either measurement.
  */
-internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropReading): FrameDropSample? {
+internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropReading, maxElapsedMs: Long = 2500L): FrameDropSample? {
     if (previous == null || !previous.playing || !current.playing ||
         previous.estimated != current.estimated || previous.generation != current.generation) return null
     if (!previous.speed.isFinite() || previous.speed <= 0.0 ||
@@ -72,7 +72,7 @@ internal fun frameDropWindow(previous: FrameDropReading?, current: FrameDropRead
     val target = current.targetFps
     if (!sameFrameTarget(previous.targetFps, target)) return null
     val elapsed = current.realtimeMs - previous.realtimeMs
-    if (elapsed !in 500L..2500L) return null
+    if (elapsed !in 500L..maxElapsedMs.coerceIn(2500L, 6000L)) return null
     if (current.dropped?.let { it < 0 } == true || previous.dropped?.let { it < 0 } == true) return null
     if (current.dropped != null && previous.dropped != null && current.dropped < previous.dropped) return null
     val seconds = elapsed / 1000.0
@@ -109,7 +109,7 @@ internal fun smoothFrameDrop(previous: FrameDropSample?, sample: FrameDropSample
 
 internal const val FRAME_DROP_HISTORY_WINDOW_MS = 60_000L
 internal const val FRAME_DROP_HISTORY_MAX_PERCENT = 20.0
-private const val FRAME_DROP_HISTORY_CAPACITY = 61
+internal const val FRAME_DROP_HISTORY_MAX_WINDOW_MS = 120_000L
 
 /** An interval ends at [realtimeMs]; null is an explicit gap, never a zero-drop measurement. */
 internal data class FrameDropHistoryPoint(val realtimeMs: Long, val percent: Double?, val estimated: Boolean)
@@ -119,8 +119,9 @@ internal data class FrameDropHistoryPoint(val realtimeMs: Long, val percent: Dou
  * Keep raw counter ratios, before smoothing. Invalid windows (pause/seek/counter generation)
  * stay as gaps; a new handle owns a new history, and a non-monotone clock starts it over.
  */
-internal class FrameDropHistory {
-    private val buffer = ArrayDeque<FrameDropHistoryPoint>(FRAME_DROP_HISTORY_CAPACITY)
+internal class FrameDropHistory(private val windowMs: Long = FRAME_DROP_HISTORY_WINDOW_MS) {
+    private val capacity = (windowMs / 1000L + 1L).toInt().coerceIn(2, 121)
+    private val buffer = ArrayDeque<FrameDropHistoryPoint>(capacity)
     private var previous: FrameDropReading? = null
     val points: List<FrameDropHistoryPoint> get() = buffer.toList()
 
@@ -132,8 +133,8 @@ internal class FrameDropHistory {
         val sample = frameDropWindow(previous, current)
         val percent = sample?.counterDropPercent?.takeIf { it.isFinite() && it in 0.0..100.0 }
         buffer.addLast(FrameDropHistoryPoint(current.realtimeMs, percent, current.estimated))
-        while (buffer.size > FRAME_DROP_HISTORY_CAPACITY ||
-            buffer.first().realtimeMs < current.realtimeMs - FRAME_DROP_HISTORY_WINDOW_MS) buffer.removeFirst()
+        while (buffer.size > capacity ||
+            buffer.first().realtimeMs < current.realtimeMs - windowMs) buffer.removeFirst()
         previous = current
         return sample
     }

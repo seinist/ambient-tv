@@ -41,6 +41,15 @@ const MAX_FRAMES: i32 = 100_000_000;
 const MAX_RECYCLED_FRAME_BYTES: usize = 32 * 1024 * 1024;
 const ADAPTIVE_PRESET: u32 = 4;
 const MAX_ADAPTIVE_LEVEL: u32 = 2;
+/// Consecutive comfortably fast one-second windows before the adaptive preset
+/// tries one more expensive analysis level again.
+const ADAPTIVE_RECOVERY_WINDOWS: u32 = 10;
+/// A window counts as comfortable below 40% of the real-time budget, far from
+/// the 85% overload threshold, so a raised level does not immediately fall back.
+const ADAPTIVE_RECOVERY_COST_US: u64 = 400_000;
+/// A reduction within this many windows after a recovery marks the oscillation:
+/// that level stays the most expensive one for the rest of the session.
+const ADAPTIVE_RECOVERY_PROBATION: u32 = 10;
 
 // Decoder, audio and render threads must retain CPU time. Small images
 // don't amortize dispatch overhead as well as HD images. Explicit settings
@@ -152,6 +161,11 @@ pub struct AmbientSvp {
     analyser: Analyser,
     analysis_options: String,
     adaptive_level: u32,
+    /// Most expensive level the adaptive preset may still return to.
+    adaptive_ceiling: u32,
+    fast_windows: u32,
+    /// Windows since the last recovery; None if none is on probation.
+    recovery_probation: Option<u32>,
     smoother: Smoother,
     pool: rayon::ThreadPool,
     previous: Option<SuperFrame>,
@@ -282,6 +296,9 @@ impl AmbientSvp {
             analyser,
             analysis_options,
             adaptive_level: 0,
+            adaptive_ceiling: 0,
+            fast_windows: 0,
+            recovery_probation: None,
             smoother,
             pool,
             previous: None,
@@ -433,15 +450,38 @@ impl AmbientSvp {
             return false;
         }
         let next = self.adaptive_level + 1;
+        if !self.set_analysis_level(next) { return false; }
+        // Falling back soon after a recovery: never retry the faster-failing level.
+        if self.recovery_probation.take().is_some() {
+            self.adaptive_ceiling = self.adaptive_ceiling.max(next);
+        }
+        true
+    }
+
+    /// Returns to one more expensive level after a sustained comfortable margin.
+    /// The same vector-header contract as a reduction applies.
+    fn restore_analysis_effort(&mut self) -> bool {
+        if self.config.preset != ADAPTIVE_PRESET || self.adaptive_level == 0
+            || self.adaptive_level <= self.adaptive_ceiling || self.stats.bypass_reason != 0 {
+            return false;
+        }
+        let next = self.adaptive_level - 1;
+        if !self.set_analysis_level(next) { return false; }
+        self.recovery_probation = Some(0);
+        true
+    }
+
+    fn set_analysis_level(&mut self, level: u32) -> bool {
         let Ok(analyser) = Analyser::with_options(
-            &self.builder, &format!("{},fast:{next}}}", self.analysis_options)
+            &self.builder, &format!("{},fast:{level}}}", self.analysis_options)
         ) else { return false; };
         if analyser.vector_header() != self.analyser.vector_header() { return false; }
         self.analyser = analyser;
-        self.adaptive_level = next;
+        self.adaptive_level = level;
         self.repeated_vectors = None;
         self.slow_inputs = 0;
         self.slow_windows = 0;
+        self.fast_windows = 0;
         self.window_cost_us = 0;
         self.window_inputs = 0;
         true
@@ -484,9 +524,8 @@ impl AmbientSvp {
         let data = stored.as_slice();
         #[cfg(feature = "vulkan")]
         if self.stats.bypass_reason == 0 && self.gpu.as_mut().is_some_and(|gpu| gpu.stage_source(self.input, data).is_err()) {
-            self.gpu = None;
+            self.retire_gpu();
             self.stats.backend = 1;
-            self.prefetched = None;
         }
         let analysis = (|| -> Result<(), i32> {
         if self.stats.bypass_reason == 0 {
@@ -530,8 +569,9 @@ impl AmbientSvp {
                                     // analyser as a successful experimental run.
                                     self.experimental_motion_failures+=1;
                                     self.experimental_motion=false;
-                                    self.gpu=None;
+                                    // Field-level retirement: `previous` is still borrowed.
                                     self.prefetched=None;
+                                    if let Some(gpu)=self.gpu.take(){gpu.retire();}
                                     self.stats.backend=1;
                                     // A rejected experimental packet never
                                     // replaces the upstream CPU result.
@@ -608,12 +648,25 @@ impl AmbientSvp {
             } else {
                 self.slow_windows = 0;
             }
+            let comfortable = self.stats.input_frames > (self.window_inputs * 2) as u64
+                && self.window_cost_us < ADAPTIVE_RECOVERY_COST_US;
+            let window_cost = self.window_cost_us;
+            self.window_inputs = 0;
+            self.window_cost_us = 0;
+            if let Some(age) = self.recovery_probation.as_mut() {
+                *age += 1;
+                if *age >= ADAPTIVE_RECOVERY_PROBATION { self.recovery_probation = None; }
+            }
             if (self.slow_windows >= 2 || adaptive && self.slow_windows >= 1)
                 && !self.reduce_analysis_effort() {
                 self.bypass(1);
+            } else if self.slow_windows == 0 && window_cost > 0 {
+                self.fast_windows = if comfortable { self.fast_windows + 1 } else { 0 };
+                if self.fast_windows >= ADAPTIVE_RECOVERY_WINDOWS {
+                    self.fast_windows = 0;
+                    self.restore_analysis_effort();
+                }
             }
-            self.window_inputs = 0;
-            self.window_cost_us = 0;
         }
         Ok(())
     }
@@ -629,10 +682,14 @@ impl AmbientSvp {
         self.repeated_vectors = None;
         self.smoother.forget_before(self.input);
         #[cfg(feature = "vulkan")]
-        {
-            self.gpu = None;
-            self.prefetched = None;
-        }
+        self.retire_gpu();
+    }
+
+    /// Never drop a stalled device on the player thread; see `Gpu::retire`.
+    #[cfg(feature = "vulkan")]
+    fn retire_gpu(&mut self) {
+        self.prefetched = None;
+        if let Some(gpu) = self.gpu.take() { gpu.retire(); }
     }
 
     fn required_input(&self, plan: [i32; 4]) -> i32 {
@@ -725,7 +782,8 @@ impl AmbientSvp {
                     GPU_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     true
                 } else {
-                    self.gpu = None;
+                    // Field-level retirement: `emit` still borrows the frames.
+                    if let Some(gpu) = self.gpu.take() { gpu.retire(); }
                     self.stats.backend = 1;
                     false
                 }
@@ -779,8 +837,9 @@ impl AmbientSvp {
                                 eprintln!("SVP Vulkan synthesis fallback at output {}: {error}",self.output);
                                 #[cfg(not(test))]
                                 let _=error;
-                                self.gpu = None;
+                                // Field-level retirement: `emit` still borrows the frames.
                                 self.prefetched = None;
+                                if let Some(gpu) = self.gpu.take() { gpu.retire(); }
                                 self.stats.backend = 1;
                                 false
                             }
@@ -1790,6 +1849,44 @@ mod adaptive_tests {
         assert!(!engine.reduce_analysis_effort());
         let mut fixed = AmbientSvp::new(config(1)).unwrap();
         assert!(!fixed.reduce_analysis_effort());
+    }
+
+    #[test]
+    fn adaptive_recovery_returns_one_level_and_stops_after_oscillation() {
+        let mut engine = AmbientSvp::new(config(ADAPTIVE_PRESET)).unwrap();
+        let header = engine.analyser.vector_header();
+        // Nothing to restore at the most expensive level, nor for fixed presets.
+        assert!(!engine.restore_analysis_effort());
+        assert!(!AmbientSvp::new(config(2)).unwrap().restore_analysis_effort());
+        assert!(engine.reduce_analysis_effort());
+        assert!(engine.reduce_analysis_effort());
+        assert_eq!(engine.adaptive_level, 2);
+        assert!(engine.restore_analysis_effort());
+        assert_eq!(engine.adaptive_level, 1);
+        assert_eq!(header, engine.analyser.vector_header());
+        // Overload during probation: level 2 becomes the ceiling for this session.
+        assert!(engine.reduce_analysis_effort());
+        assert_eq!((engine.adaptive_level, engine.adaptive_ceiling), (2, 2));
+        assert!(!engine.restore_analysis_effort());
+        // A flush keeps the learned ceiling, and a bypass stops all changes.
+        engine.reset().unwrap();
+        assert!(!engine.restore_analysis_effort());
+        let mut other = AmbientSvp::new(config(ADAPTIVE_PRESET)).unwrap();
+        assert!(other.reduce_analysis_effort());
+        other.bypass(1);
+        assert!(!other.restore_analysis_effort());
+    }
+
+    #[test]
+    fn adaptive_recovery_after_probation_keeps_retrying() {
+        let mut engine = AmbientSvp::new(config(ADAPTIVE_PRESET)).unwrap();
+        assert!(engine.reduce_analysis_effort());
+        assert!(engine.restore_analysis_effort());
+        engine.recovery_probation = None; // probation elapsed without overload
+        assert!(engine.reduce_analysis_effort());
+        assert_eq!(engine.adaptive_ceiling, 0);
+        assert!(engine.restore_analysis_effort());
+        assert_eq!(engine.adaptive_level, 0);
     }
 
     #[test]

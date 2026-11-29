@@ -95,7 +95,7 @@ internal fun MpvPlayerContent(
     if (controller == null) {
         val message = stringResource(R.string.player_mpv_init_failed)
         LaunchedEffect(Unit) {
-            if (viewModel.acceptsPlaybackEvents("mpv")) viewModel.reportPlaybackError(message)
+            if (viewModel.acceptsPlaybackEvents("mpv", state.forceMpvSoftware)) viewModel.reportPlaybackError(message)
         }
         return
     }
@@ -188,7 +188,8 @@ internal fun MpvPlayerContent(
     val playFocusRequester = com.ambient.tv.ui.player.rememberPlayerPlayFocus()
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val projectMBrowser = rememberProjectMBrowser(state.projectmPresetCategoryKey)
-    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) || snapshot.confirmedAudioOnly
+    val audioOnlyContent = audioOnlyPlaybackHint(state.sourceRatingKey, state.mediaType, state.videoCodec) ||
+        (!libraryVideoExpected(state.mediaType, state.videoCodec) && snapshot.confirmedAudioOnly)
     val showProjectM = audioOnlyContent && state.audioVisualizerModeKey == "projectm" && ProjectMAvailability.isAvailable
     LaunchedEffect(controller, audioOnlyContent) {
         if (audioOnlyContent) controller.audioSession.updateAudioOnly(true)
@@ -242,13 +243,16 @@ internal fun MpvPlayerContent(
                 // Some SHIELD/libmpv MediaCodec combinations stop draining after a seek without
                 // reporting an error. Recover through the normal renderer hand-off instead of
                 // leaving a frozen frame (or overlapping two decoder instances).
-                viewModel.switchPlaybackBackend("vlc", positionMs, makeGlobal = false, persistForTitle = false)
+                if (RendererCapabilityPolicy.nativeDolbyVisionAllowed(state.videoCodec, state.videoDynamicRange, state.videoProfile,
+                        state.runtimeHdrStandard == HdrStandard.DOLBY_VISION, state.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE))
+                    viewModel.requestVideoFallback(positionMs, "Video decoder stalled")
+                else viewModel.switchPlaybackBackend("vlc", positionMs, makeGlobal = false, persistForTitle = false)
                 break
             }
         }
     }
-    LaunchedEffect(controller.errorMessage) {
-        if (!BackgroundPlaybackSession.owns(controller) || !viewModel.acceptsPlaybackEvents("mpv")) return@LaunchedEffect
+    LaunchedEffect(controller, controller.errorMessage) {
+        if (!BackgroundPlaybackSession.owns(controller) || !viewModel.acceptsPlaybackEvents("mpv", state.forceMpvSoftware)) return@LaunchedEffect
         controller.errorMessage?.let { message ->
             if (message.startsWith("MPV audio:")) viewModel.requestAudioFallback(snapshot.positionMs, message)
             else viewModel.reportPlaybackError(message)
@@ -310,6 +314,10 @@ internal fun MpvPlayerContent(
         if (audioOnlyContent) PlayerLyricsOverlay(state.lyricsRequest())
         PlayerBufferingSpinner(
             visible = waitingForPlaybackPicture(snapshot.wantsToPlay, snapshot.isPlaying),
+            modifier = Modifier.align(Alignment.Center),
+        )
+        PlayerPreparationNotice(
+            preparation = controller.preparation(),
             modifier = Modifier.align(Alignment.Center),
         )
         PlayerTouchLayer(
