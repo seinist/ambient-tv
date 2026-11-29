@@ -84,11 +84,12 @@ class GameOsdOptionsTest {
     @Test fun netplayHidesTimelineAndCoreMutationsButRetainsDisconnectPanel() {
         val actions = ready().copy(netplay = true)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_CHEATS, OsdButton.GAME_CORE,
-            OsdButton.GAME_DISC).forEach { assertFalse(it in offered) }
+        listOf(OsdButton.GAME_CHEATS, OsdButton.GAME_CORE).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_SAVE in offered)
         assertTrue(OsdButton.GAME_STATES in offered)
         assertTrue(OsdButton.GAME_NETPLAY in offered)
+        assertTrue(OsdButton.GAME_DISC in offered)
+        assertFalse(actions.discs)
         assertTrue(actions.copy(stateAvailable = false, frameExact = false, directContent = true,
             supportsNetplay = false, hardcore = true).netplaySetup)
     }
@@ -97,7 +98,7 @@ class GameOsdOptionsTest {
         for (actions in listOf(ready().copy(busy = true), ready().copy(loaded = false))) {
             val offered = actions.buttons()
             listOf(OsdButton.GAME_CORE,
-                OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC)
+                OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY)
                 .forEach { assertFalse(it in offered) }
             assertTrue(OsdButton.EXIT in offered)
             assertTrue(OsdButton.GAME_INFO in offered)
