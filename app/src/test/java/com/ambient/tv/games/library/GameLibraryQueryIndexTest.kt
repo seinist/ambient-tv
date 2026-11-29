@@ -57,6 +57,15 @@ class GameLibraryQueryIndexTest {
         assertTrue(names(GameLibraryQuery(section = "gba", search = "Zulu")).isEmpty())
     }
 
+    @Test fun filenameFirstPreviewShowsCleanDsNameBeforeAnyHeaderRead() {
+        val original = game("1", "0123 - Mario Kart DS (Europe)", system = "nds").copy(
+            filename = "0123 - Mario Kart DS (Europe).nds", internalTitle = null)
+        insert(original)
+        assertEquals(listOf("Mario Kart DS"), names(GameLibraryQuery()))
+        assertEquals(listOf("Mario Kart DS"), names(GameLibraryQuery(search = "Europe")))
+        assertEquals(listOf("Mario Kart DS"), names(GameLibraryQuery(search = "0123")))
+    }
+
     @Test fun allTitleModesPreserveManualAndVerifiedNamePrecedence() {
         val original = game("1", "Internal").copy(filename = "Raw_Name.sfc", verifiedTitle = "Verified")
         insert(original)

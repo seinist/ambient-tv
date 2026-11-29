@@ -25,6 +25,8 @@ import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.metadata.GameMetadataProviderIds
 import com.ambient.tv.games.metadata.GameMetadataStorage
 import com.ambient.tv.games.metadata.GameMetadataTicket
+import com.ambient.tv.games.metadata.gameFilenameLookupTitle
+import com.ambient.tv.games.metadata.hasDescriptiveGameFilename
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.io.InputStream
@@ -1280,7 +1282,7 @@ class GameLibraryRepository @Inject constructor(
                     fileId = cursor.getString(1), folderId = cursor.getString(0),
                     sourceId = cursor.getString(2), path = cursor.getString(3), filename = filename,
                     systemId = cursor.getString(5), title = custom ?: cursor.getString(17)?.takeIf(String::isNotBlank)
-                        ?: verified ?: internal ?: gameDisplayFileName(filename),
+                        ?: verified ?: internal ?: gameFilenameLookupTitle(cursor.getString(5), filename),
                     internalTitle = cursor.getString(6), size = cursor.getLong(7), modified = cursor.getLong(8),
                     favorite = portable?.favorite ?: (cursor.getInt(9) == 1),
                     lastPlayed = maxOf(cursor.getLong(10), portable?.lastPlayed ?: 0L),
@@ -1421,6 +1423,7 @@ class GameLibraryRepository @Inject constructor(
             access.prepare(source)
             val datVersions = catalogVersions()
             val remote = source.kind != "local"
+            val preferFilename = titleStyle() != "internal"
             // Archive header CRCs remain usable; do not inflate an entire remote 7z
             // just to synthesize a missing CRC. Local scans retain checksum verification.
             val archiveChecksumSystems = if (remote) emptySet()
@@ -1482,14 +1485,16 @@ class GameLibraryRepository @Inject constructor(
             // Cartridge files with a compatible extension are safe to publish from listings.
             fun earlySystem(entry: FileEntry): com.ambient.tv.games.GameSystem? {
                 val ext = GameSystems.extension(entry.name)
-                val target = assigned ?: manualSystems[entry.path]?.let(GameSystems::byId) ?: return null
-                if (GameSystems.acceptsFile(target, "playlist.m3u") || ext == "iso") return null
+                val target = assigned ?: manualSystems[entry.path]?.let(GameSystems::byId)
+                if (ext == "iso") return null
                 if (ext in GameSystems.archiveExtensions) {
                     val inner = entry.name.substringBeforeLast('.')
-                    return target.takeIf { GameSystems.acceptsFile(it, inner) }
+                    return target?.takeIf { !GameSystems.acceptsFile(it, "playlist.m3u") &&
+                        GameSystems.acceptsFile(it, inner) }
                 }
-                return GameSystems.forAssignedFile(entry.name, target.id,
+                val detected = GameSystems.forAssignedFile(entry.name, target?.id ?: "auto",
                     GameSystems.forSourceFile(entry.name, entry.path))
+                return detected?.takeUnless { GameSystems.acceptsFile(it, "playlist.m3u") }
             }
 
             // Bounded channel avoids 200k open file handles, 200k suspended coroutines, and
@@ -1589,7 +1594,9 @@ class GameLibraryRepository @Inject constructor(
                                         last.modified == entry.modified && entry.modified != 0L
                                     val needsArchiveChecksum = !remote && needsArchiveDatChecksum(entry.name, last,
                                         last?.let { datVersions[it.systemId] } ?: 0L)
-                                    val cachedProbe = unchanged && last.probeVersion == probeVersion(last.systemId) &&
+                                    val cachedProbe = unchanged &&
+                                        (last.probeVersion == probeVersion(last.systemId) ||
+                                            preferFilename && last.probeVersion == deferredProbeVersion(last.systemId)) &&
                                         (targetId == "auto" || targetId == last.systemId) && !needsArchiveChecksum
                                     val archive = if (ext in GameSystems.archiveExtensions && !cachedProbe) {
                                         if (ext == "rar") {
@@ -1624,11 +1631,20 @@ class GameLibraryRepository @Inject constructor(
                                         else -> classify(entry, ::reader, targetId)
                                     }
                                     if (system != null && (systemId == null || system.id == systemId)) {
+                                        val deferred = if (cachedProbe)
+                                            last.probeVersion == deferredProbeVersion(system.id)
+                                        else preferFilename && ext !in GameSystems.archiveExtensions &&
+                                            !(unchanged && last != null && last.systemId == system.id &&
+                                                (last.internalTitle != null || last.archiveCrc != null)) &&
+                                            hasDescriptiveGameFilename(system.id, entry.name)
                                         val internal = if (cachedProbe) last.internalTitle
-                                            else archive?.internalTitle ?: if (ext in GameSystems.archiveExtensions)
+                                            else archive?.internalTitle ?: if (deferred || ext in GameSystems.archiveExtensions)
                                                 null else extractTitle(entry, ::reader, system.id)
                                         val version = datVersions[system.id] ?: 0L
                                         val checksums = when {
+                                            deferred -> GameRomChecksums.Result(
+                                                last?.archiveCrc?.takeIf { unchanged && last.systemId == system.id },
+                                                last?.datCrc?.takeIf { unchanged && last.systemId == system.id })
                                             cachedProbe && reuseScanChecksums(last, version) ->
                                                 GameRomChecksums.Result(last.archiveCrc, last.datCrc)
                                             archive != null -> GameRomChecksums.Result(archive.crc32, archive.datCrc32)
@@ -1645,7 +1661,7 @@ class GameLibraryRepository @Inject constructor(
                                         }
                                         val resolved = IndexedGame(entry, system.id, internal,
                                             last?.favorite ?: false, last?.lastPlayed ?: 0L,
-                                            last?.customTitle, verified, probeVersion(system.id), version,
+                                            last?.customTitle, verified, if (deferred) deferredProbeVersion(system.id) else probeVersion(system.id), version,
                                             checksums.crc32, checksums.datCrc32)
                                         indexed += resolved
                                         if (entry.id !in previous && !GameSystems.acceptsFile(system, "playlist.m3u")) ready += resolved
@@ -1788,7 +1804,9 @@ class GameLibraryRepository @Inject constructor(
                             put("probe_version", game.probeVersion); put("dat_version", game.datVersion)
                             put("archive_crc", game.archiveCrc)
                             put("dat_crc", game.datCrc)
-                            put("dat_checked", if (game.datVersion > 0L) 1 else 0)
+                            put("dat_checked", if (game.datVersion > 0L &&
+                                (game.probeVersion != deferredProbeVersion(game.systemId) ||
+                                    game.archiveCrc != null || !GameNameDatabases.usesChecksums(game.systemId))) 1 else 0)
                         }
     }
 
@@ -1826,6 +1844,100 @@ class GameLibraryRepository @Inject constructor(
 
     // Invalidate only DS, 3DS and PSP probes so existing libraries recover new titles and alternate CRCs.
     private fun probeVersion(systemId: String): Int = if (systemId in setOf("nds", "n3ds", "psp")) PROBE_VERSION + 1 else PROBE_VERSION
+
+    private fun deferredProbeVersion(systemId: String): Int = 100 + probeVersion(systemId)
+
+    /**
+     * Explicit enrichment may resolve a filename miss. No wake or route preparation here:
+     * background artwork work must never wake a sleeping NAS. Failed transport stays retryable.
+     * Serialise with folder scans and publish only against the captured file/folder identity.
+     */
+    internal suspend fun probeDeferredMetadata(game: LibraryGame): Boolean = scanLock.withLock {
+        withContext(Dispatchers.IO) {
+            val ticket = metadataTicket(game.fileId) ?: return@withContext false
+            val current = this@GameLibraryRepository.game(game.fileId) ?: return@withContext false
+            if (current.sourceId != game.sourceId || current.path != game.path ||
+                current.systemId != game.systemId || current.size != game.size ||
+                current.modified != game.modified || current.verifiedTitle != null) return@withContext false
+            val deferred = deferredProbeVersion(current.systemId)
+            val pending = synchronized(queryLock) {
+                db.readableDatabase.rawQuery("SELECT 1 FROM game_entries WHERE folder_id=? AND file_id=? AND probe_version=?",
+                    arrayOf(current.folderId, current.fileId, deferred.toString())).use { it.moveToFirst() }
+            }
+            if (!pending) return@withContext false
+            val source = files.sources().firstOrNull { it.id == current.sourceId } ?: return@withContext false
+            val version = catalogVersions()[current.systemId] ?: 0L
+            val hash = version > 0L && GameNameDatabases.usesChecksums(current.systemId) &&
+                GameRomChecksums.canHashDuringScan(current.filename, current.size, source.kind != "local")
+            val titleRead = current.systemId in setOf("gb", "gba", "nds", "snes", "megadrive", "n64",
+                "gamecube", "wii", "psp") && GameSystems.extension(current.filename) !in
+                setOf("cue", "m3u", "gdi", "chd", "wbfs", "rvz", "ciso")
+            val result = try {
+                kotlinx.coroutines.runInterruptible {
+                    if ((!titleRead && !hash) || current.size <= 0L) null to GameRomChecksums.Result(null)
+                    else access.gameScanSession(source).use { session ->
+                        session.open(current.path).use { media ->
+                            if (media.size != current.size) throw IOException("ROM size changed")
+                            // The parser intentionally converts invalid headers to null. Keep
+                            // actual transport failures separate so they do not complete the probe.
+                            var readFailure: IOException? = null
+                            val title = if (titleRead) GameRomTitles.extract(current.systemId, current.filename) { offset, count ->
+                                if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                                if (offset < 0L || count <= 0 || count > 64 * 1024 || offset > media.size - count) null
+                                else try {
+                                    ByteArray(count).also {
+                                        if (media.read(offset, it, count) != count) throw IOException("ROM header read truncated")
+                                    }
+                                } catch (error: IOException) { readFailure = error; throw error }
+                            } else null
+                            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                            readFailure?.let { throw it }
+                            val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media::read)
+                                else GameRomChecksums.Result(null)
+                            title to crc
+                        }
+                    }
+                }
+            } catch (error: IOException) {
+                timber.log.Timber.w(error, "Deferred ROM identification unavailable")
+                return@withContext false
+            }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            synchronized(queryLock) {
+                val configuration = ensureQueryIndex()
+                if (!accepts(ticket) || files.sources().none { it.id == source.id && it.sameLocation(source) })
+                    return@synchronized false
+                val (title, checksums) = result
+                val verified = checksums.crc32?.let { datNameFromCrc(current.systemId, it) }
+                    ?: checksums.datCrc32?.let { datNameFromCrc(current.systemId, it) }
+                val writable = db.writableDatabase
+                writable.beginTransaction()
+                val updated: Boolean
+                try {
+                    val values = android.content.ContentValues().apply {
+                        put("probe_version", probeVersion(current.systemId))
+                        put("internal_title", title)
+                        if (checksums.crc32 != null) {
+                            put("archive_crc", checksums.crc32)
+                            put("dat_crc", checksums.datCrc32)
+                        }
+                        if (verified != null) put("verified_title", verified)
+                        put("dat_version", version)
+                        put("dat_checked", if (version > 0L &&
+                            (hash || !GameNameDatabases.usesChecksums(current.systemId))) 1 else 0)
+                    }
+                    updated = writable.update("game_entries", values,
+                        "file_id=? AND system_id=? AND file_size=? AND modified=? AND probe_version=?",
+                        arrayOf(current.fileId, current.systemId, current.size.toString(), current.modified.toString(),
+                            deferred.toString())) > 0
+                    if (updated) refreshQueryFiles(listOf(current.fileId), configuration, updateVerifiedMetadata = true)
+                    writable.setTransactionSuccessful()
+                } finally { writable.endTransaction() }
+                if (updated) metadataChanged()
+                updated && (title != null || checksums.crc32 != null)
+            }
+        }
+    }
 
     private fun extractTitle(entry: FileEntry, session: () -> GameScanFileSession, system: String): String? {
         if (entry.size <= 0 || system !in setOf("gb", "gba", "nds", "snes", "megadrive",

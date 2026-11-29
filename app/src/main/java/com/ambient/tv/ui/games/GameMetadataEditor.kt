@@ -262,9 +262,7 @@ internal fun gameMetadataSearchTitle(
     provider: String = metadata.provider.ifBlank { com.ambient.tv.games.metadata.GameMetadataProviderIds.LIBRETRO },
 ): String {
     val request = com.ambient.tv.games.metadata.gameMetadataQuery(game, metadata, "", "", null, provider = provider)
-    return if (request.canonicalTitle != null)
-        gameDisplayTitle(request.title)
-    else com.ambient.tv.games.metadata.gameMetadataSearchName(request.title)
+    return request.title
 }
 
 /** Provider changes may replace a suggested query, but never text the user entered. */
