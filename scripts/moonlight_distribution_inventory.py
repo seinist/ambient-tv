@@ -81,6 +81,8 @@ def bind_evidence(dist):
         raise ValueError("source package update manifest mismatch")
     files = ("apk-inventory.json", "resolved-dependencies.json", "gradle-release-runtime.txt",
              "external-versions.properties")
+    if (evidence / "license-review.json").is_file():
+        files += ("license-review.json",)
     for name in files:
         if not (evidence / name).is_file() or not (evidence / name).stat().st_size:
             raise ValueError(f"missing dependency evidence: {name}")

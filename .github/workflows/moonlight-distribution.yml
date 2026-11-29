@@ -8,6 +8,8 @@ on:
       - 'scripts/package_moonlight_sources.py'
       - 'scripts/moonlight_distribution_inventory.py'
       - 'scripts/moonlight_dependency_evidence.init.gradle'
+      - 'scripts/moonlight_license_review.py'
+      - 'scripts/tests/test_moonlight_license_review.py'
       - 'scripts/tests/test_moonlight_distribution_inventory.py'
       - 'scripts/generate_update_manifest.py'
       - 'scripts/tests/test_generate_update_manifest.py'
@@ -87,6 +89,8 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p 'test_moonlight_sources.py'
           python3 -m unittest discover -s scripts/tests -p 'test_generate_update_manifest.py'
           python3 -m unittest discover -s scripts/tests -p 'test_moonlight_distribution_inventory.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_moonlight_license_review.py'
+          python3 -m unittest discover -s scripts/tests -p 'test_moonlight_device_validation.py'
 
       - name: Run full release path with disposable signing key
         env:
@@ -118,6 +122,7 @@ jobs:
           ./gradlew --no-daemon --no-configuration-cache -PAPK_ABI=all -I scripts/moonlight_dependency_evidence.init.gradle :app:moonlightReleaseDependencyEvidence
           cp gradle/external-versions.properties dist/dependency-evidence/
           python3 scripts/moonlight_distribution_inventory.py dist > dist/dependency-evidence/apk-inventory.json
+          python3 scripts/moonlight_license_review.py dist/dependency-evidence > dist/dependency-evidence/license-review.json
 
       - name: Archive pinned Moonlight source and license packages
         run: python3 scripts/package_moonlight_sources.py

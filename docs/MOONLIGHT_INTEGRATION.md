@@ -404,3 +404,5 @@ The Surface path now only inspects the graphic buffer and consumes frame format
 synchronously on the callback looper, including the first actual picture after
 startup or a format notification. No OutputFrame/format reference escapes its
 owned slot. Reference: https://developer.android.com/reference/android/media/MediaCodec.OutputFrame
+
+See [MOONLIGHT_COMBINED_LICENSE_AUDIT.md](MOONLIGHT_COMBINED_LICENSE_AUDIT.md) for the open distribution license findings and exact review scope.
