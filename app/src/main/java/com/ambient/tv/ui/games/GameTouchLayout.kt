@@ -43,6 +43,36 @@ internal fun gameTouchDeckHeight(mode: GameTouchMode, width: Float = 320f,
     return scale * (portraitClusterSize(base) + plan.chrome + if (plan.secondary) PORTRAIT_SECONDARY_MAX else 0f)
 }
 
+/**
+ * Give a width-fitted portrait picture first claim on the height below the toolbar.
+ * Keep the separate touch deck, compacting its existing layout only when needed.
+ * On very short windows or tall game screens retain usable controls rather than
+ * collapsing them entirely; the picture then fits the remaining area normally.
+ */
+internal fun gamePortraitDeckHeight(
+    mode: GameTouchMode,
+    width: Float,
+    availableHeight: Float,
+    aspect: Float,
+    style: TouchControlStyle,
+    presentation: GameTouchPresentation,
+): Float {
+    if (width <= 0f || availableHeight <= 1f) return 0f
+    val preferred = gameTouchDeckHeight(mode, width, style, presentation)
+    val ratio = aspect.takeIf { it.isFinite() && it > 0f } ?: (4f / 3f)
+    val compactScale = minOf(.75f, width / 320f)
+    val compactMinimum = compactScale * portraitMinimumHeight(mode, width / compactScale, presentation)
+    val limit = (availableHeight - 1f).coerceAtLeast(0f)
+    val minimum = minOf(preferred, compactMinimum, limit)
+    return minOf(preferred, limit, (availableHeight - width / ratio).coerceAtLeast(minimum))
+}
+
+private fun portraitMinimumHeight(mode: GameTouchMode, width: Float, presentation: GameTouchPresentation): Float =
+    if (mode == GameTouchMode.DUAL && presentation.dualDpad) 380f
+    else portraitDeckPlan(mode, width, presentation).let { plan ->
+        144f + plan.chrome + if (plan.secondary) PORTRAIT_SECONDARY_MIN else 0f
+    }
+
 private const val PORTRAIT_MARGIN = 12f
 private const val PORTRAIT_SECONDARY_MIN = 96f
 private const val PORTRAIT_SECONDARY_MAX = 120f
@@ -143,13 +173,8 @@ internal fun gameTouchLayout(mode: GameTouchMode, width: Float, height: Float, p
 ): GameTouchLayout {
     val safeStyle = style.normalized()
     if (width <= 0f || height <= 0f) return GameTouchLayout(null, null, null, emptyMap(), emptyList())
-    fun minimumHeight(baseWidth: Float): Float = when {
-        !portrait -> 212f
-        mode == GameTouchMode.DUAL && presentation.dualDpad -> 380f
-        else -> portraitDeckPlan(mode, baseWidth, presentation).let { plan ->
-            144f + plan.chrome + if (plan.secondary) PORTRAIT_SECONDARY_MIN else 0f
-        }
-    }
+    fun minimumHeight(baseWidth: Float): Float =
+        if (portrait) portraitMinimumHeight(mode, baseWidth, presentation) else 212f
     // Row placement changes with the actual logical width. Using the narrowest 320dp
     // plan for a wider phone unnecessarily shrinks controls even when its own deck fits.
     val capacity = minOf(safeStyle.scalePercent / 100f, width / if (portrait) 320f else 568f)
