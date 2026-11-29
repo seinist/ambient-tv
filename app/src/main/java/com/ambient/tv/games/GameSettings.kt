@@ -379,6 +379,18 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     fun withGameCore(system: GameSystem, gameKey: String, core: GameCore?): GameSettingsState =
         set("gamecore.$gameKey", core?.id?.takeIf { system.core(it) != null })
+            .set("gamecoreexact.$gameKey", null)
+
+    /** Store emulator and build atomically; null/null restores full inheritance. */
+    fun withGameCoreSelection(system: GameSystem, gameKey: String, core: GameCore?, source: GameCoreSource?): GameSettingsState {
+        if (core != null && system.core(core.id) == null) return this
+        if (source != null && source !in GameCoreSource.regular) return this
+        return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, source)
+            .set("gamecoreexact.$gameKey", "1".takeIf { source != null && source != GameCoreSource.AUTO })
+    }
+
+    fun exactGameCoreSource(system: GameSystem, gameKey: String): Boolean =
+        ownGameCore(system, gameKey) != null && values["gamecoreexact.$gameKey"] == "1"
 
     /** Where cores are loaded from (the app's signed build, the libretro buildbot, or the first that has it). */
     val coreSource: GameCoreSource get() = GameCoreSource.fromKey(values["core_source"])
@@ -400,6 +412,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         ownGameCoreSource(gameKey) ?: systemCoreSource(system)
     fun withGameCoreSource(gameKey: String, source: GameCoreSource?): GameSettingsState =
         set("gamecoresource.$gameKey", source?.takeIf { it in GameCoreSource.regular }?.key)
+            .set("gamecoreexact.$gameKey", null)
 
     internal fun migrateCoreSource(): GameSettingsState =
         if (GameCoreSource.fromKey(values["core_source"]) !in GameCoreSource.regular) {
