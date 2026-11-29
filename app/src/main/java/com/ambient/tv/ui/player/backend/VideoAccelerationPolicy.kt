@@ -95,6 +95,7 @@ data class MpvAccelerationPlan(
     val residentHdr10Plus: Boolean = false,
     val residentDovi: Boolean = false,
     val forceCopyBack: Boolean = false,
+    val preserveDynamicMetadata: Boolean = false,
 ) {
     val vulkan get() = output == "vulkan"
     val gpu get() = output == "gpu" || vulkan
@@ -102,6 +103,7 @@ data class MpvAccelerationPlan(
     val context get() = if (vulkan) "androidvk" else "android"
     val hwdec get() = when {
         decoder == "software" -> "no"
+        preserveDynamicMetadata && decoder == "vulkan" -> if (forceCopyBack) "vulkan-copy" else "vulkan"
         gpu && forceCopyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
         decoder == "vulkan" -> "vulkan,mediacodec-copy"
         vulkan && (svpResident || residentInterop) -> MPV_ZERO_COPY_HWDEC
@@ -121,7 +123,7 @@ data class MpvAccelerationPlan(
         decoder == "software" -> "no"
         forceCopyBack -> hwdec
         (svpResident || residentInterop) && (cpuFrames || deinterlace) || residentInterop && !residentPlanes && copyBack -> if (decoder == "vulkan") "vulkan-copy,mediacodec-copy" else "mediacodec-copy"
-        decoder == "vulkan" && (cpuFrames || deinterlace) -> "vulkan-copy,mediacodec-copy"
+        decoder == "vulkan" && (cpuFrames || deinterlace) -> if (preserveDynamicMetadata) "vulkan-copy" else "vulkan-copy,mediacodec-copy"
         vulkan -> hwdec
         copyBack || deinterlace -> "mediacodec-copy"
         else -> hwdec
@@ -149,6 +151,8 @@ internal fun MpvAccelerationPlan.withFrameTransport(
     val o = options.normalized()
     if (o.frameTransport == "copy") return copy(
         zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false, forceCopyBack = gpu)
+    if (o.frameTransport == "resident" && vulkan && decoder == "vulkan" && (dovi || hdr10Plus))
+        return copy(preserveDynamicMetadata = true)
     val eligible = o.frameTransport == "resident" && supported &&
         vulkan && decoder == "mediacodec" && (!hdr || staticHdrAllowed || hdr10Plus && planesSupported && hdr10PlusSupported || dovi && planesSupported && doviSupported) && o.svpMode == "off"
     val requiresPlanes = preferDeinterlacePlanes || hdr10Plus || dovi || !mpvRgbResidentChromaCompatible(o) || mpvStartupRequiresCopyBack(o)
@@ -160,6 +164,15 @@ internal fun MpvAccelerationPlan.withFrameTransport(
 /** The import performs YCbCr conversion on the GPU; separate chroma-plane hooks require a different route. */
 internal fun mpvRgbResidentChromaCompatible(options: MpvImageOptions): Boolean =
     options.chromaScaler in setOf("bilinear", "lanczos")
+
+/** A raw dynamic HDR importer may reject FEL, AV1 P10, or an unsupported
+ * base signal. Retain the native FFmpeg RPU/EL path; do not silently decode
+ * just the compatible base with a MediaCodec copy-back decoder. */
+internal fun MpvAccelerationPlan.dynamicHdrFallback(vulkanDecode: Boolean, cpuFrames: Boolean): MpvAccelerationPlan =
+    copy(decoder = if (vulkanDecode) "vulkan" else "software",
+        zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
+        residentDovi = false, residentHdr10Plus = false, forceCopyBack = cpuFrames,
+        preserveDynamicMetadata = true)
 
 internal const val MPV_ZERO_COPY_HWDEC = "mediacodec,mediacodec-copy"
 
