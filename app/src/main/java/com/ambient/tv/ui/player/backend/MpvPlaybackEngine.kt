@@ -1416,7 +1416,8 @@ internal class MpvPlaybackEngine(
         if (mpvProcessingNeedsCopyBackReopen(
                 acceleration, getPropertyString("hwdec-current"), loadedShaderKeys,
                 cpuFiltersNeeded, deinterlaceRequested,
-            )) {
+            ) || acceleration.residentInterop && !mpvRgbResidentChromaCompatible(o) &&
+                getPropertyString("hwdec-current") == "mediacodec") {
             // The shader may have been selected while an opaque MediaCodec decoder was already
             // running (e.g. SmartTube switches to NNEDI3 mid-playback). Merely setting "hwdec"
             // will not reconstruct that decoder; reopen at the same position instead.
@@ -3050,6 +3051,7 @@ internal class MpvPlaybackEngine(
         if (mpvZeroCopyInteropFailed(acceleration, current)) {
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
             rememberZeroCopyFailure()
+            accelerationFallback = "MediaCodec zero-copy → copy-back: decoder negotiation"
             acceleration = acceleration.copy(zeroCopy = false, residentInterop = false)
             return false
         }
