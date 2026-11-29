@@ -31,6 +31,9 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
 import com.ambient.tv.games.GameSettings
@@ -96,6 +99,7 @@ internal fun GamesSettingsScreen(
     val parentBack = LocalSettingsNestedBack.current
     val landingQuery = LocalSettingsSearchLanding.current
     val savedPages = rememberSaveableStateHolder()
+    val focusMemory = remember { GamingSettingsFocusMemory() }
     var page by rememberSaveable { mutableStateOf(GamesSettingsPage.HOME) }
     var libraryParent by rememberSaveable { mutableStateOf(GamesSettingsPage.HOME) }
     var libraryNameDatabases by rememberSaveable { mutableStateOf(false) }
@@ -211,7 +215,8 @@ internal fun GamesSettingsScreen(
     val selectedCore = selectedCoreId?.let { id -> GameSystems.cores.firstOrNull { it.id == id } }
 
     androidx.compose.runtime.CompositionLocalProvider(com.ambient.tv.ui.common.LocalLinearSettingsFocus provides true) {
-    savedPages.SaveableStateProvider(page.name + ":" + selectedSystemId.orEmpty() + ":" + selectedCoreId.orEmpty()) {
+    val focusPage = page.name + ":" + selectedSystemId.orEmpty() + ":" + selectedCoreId.orEmpty()
+    savedPages.SaveableStateProvider(focusPage) {
         if (page == GamesSettingsPage.LIBRARY) {
             com.ambient.tv.ui.games.GameLibraryScreen(
                 initialSection = "all",
@@ -229,11 +234,12 @@ internal fun GamesSettingsScreen(
         }
         val listState = rememberLazyListState()
         LaunchedEffect(page, selectedSystemId, selectedCoreId) {
-            // Preserve the previously visited list's saved scroll state. The focused item may have
-            // been disposed when switching pages, so give the new page a fresh focus target.
             if (!handheld) {
                 withFrameNanos { }
-                focusContent()
+                // Restore the exact row after Back; the saved list state mounts its viewport.
+                val previous = focusMemory.last[focusPage]
+                val requester = previous?.let { focusMemory.requesters[focusPage to it] }
+                if (requester == null || !runCatching { requester.requestFocus() }.getOrDefault(false)) focusContent()
             }
         }
         TvLazyColumn(
@@ -268,6 +274,7 @@ internal fun GamesSettingsScreen(
                 GamesSettingsPage.HOME -> {
                     item(key = "games-library") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-library"),
                             title = stringResource(R.string.games_settings_library_heading),
                             summary = stringResource(R.string.games_settings_library_summary),
                             icon = Icons.Filled.Folder,
@@ -276,6 +283,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-metadata") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-metadata"),
                             title = stringResource(R.string.games_settings_metadata_heading),
                             summary = databaseSummary,
                             icon = Icons.Filled.Image,
@@ -284,6 +292,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-systems") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-systems"),
                             title = stringResource(R.string.games_settings_systems_heading),
                             summary = coreSummary,
                             icon = Icons.Filled.SportsEsports,
@@ -292,6 +301,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-controls") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-controls"),
                             title = stringResource(R.string.games_settings_controls_heading),
                             summary = stringResource(R.string.games_settings_controls_summary),
                             icon = Icons.Filled.Tune,
@@ -300,6 +310,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-play") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-play"),
                             title = stringResource(R.string.games_settings_play_heading),
                             summary = stringResource(R.string.games_settings_play_summary),
                             icon = Icons.Filled.PlayArrow,
@@ -308,6 +319,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-storage") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-storage"),
                             title = stringResource(R.string.games_settings_storage_heading),
                             summary = cacheSummary,
                             icon = Icons.Filled.Storage,
@@ -333,6 +345,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-metadata-databases") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-metadata-databases"),
                             title = stringResource(R.string.game_name_databases_manage),
                             summary = databaseSummary,
                             onClick = { openRoot(GamesSettingsPage.LIBRARY, nameDatabases = true) },
@@ -340,6 +353,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-metadata-recognition") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-metadata-recognition"),
                             title = stringResource(R.string.games_settings_detect_title),
                             summary = stringResource(R.string.games_settings_detect_hint),
                             onClick = { openRoot(GamesSettingsPage.LIBRARY) },
@@ -347,6 +361,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-metadata-refresh") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-metadata-refresh"),
                             title = stringResource(R.string.games_storage_metadata_refresh),
                             summary = metadataSummary,
                             enabled = !storageBusy && !libraryState.scanning,
@@ -355,6 +370,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-metadata-reset") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-metadata-reset"),
                             title = stringResource(R.string.games_storage_metadata_reset),
                             summary = metadataSummary,
                             enabled = !storageBusy && !libraryState.scanning && (storage?.media?.metadata ?: 0) > 0,
@@ -363,6 +379,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-artwork-clear") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-artwork-clear"),
                             title = stringResource(R.string.games_storage_artwork_clear),
                             summary = artworkSummary,
                             enabled = !storageBusy && !libraryState.scanning && (storage?.media?.removableArtworkBytes ?: 0L) > 0L,
@@ -386,26 +403,30 @@ internal fun GamesSettingsScreen(
                         SettingsHint(stringResource(R.string.games_settings_no_assigned))
                     }
                     items(mySystems, key = { "assigned:" + it.id }) { current ->
-                        GamesSettingsSystemRow(current, coreManager.installedPreferredSource(GameSettings.state.systemCore(current), GameSettings.state.systemCoreSource(current)) != null) {
+                        GamesSettingsSystemRow(current, coreManager.installedPreferredSource(GameSettings.state.systemCore(current), GameSettings.state.systemCoreSource(current)) != null,
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "assigned:" + current.id)) {
                             selectedSystemId = current.id
                             page = GamesSettingsPage.SYSTEM
                         }
                     }
                     item(key = "games-other-systems") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-other-systems"),
                             title = stringResource(R.string.games_settings_more_systems),
                             summary = if (showOtherSystems) null else otherSystems.size.toString(),
                             onClick = { showOtherSystems = !showOtherSystems },
                         )
                     }
                     if (showOtherSystems) items(otherSystems, key = { "other:" + it.id }) { current ->
-                        GamesSettingsSystemRow(current, coreManager.installedPreferredSource(GameSettings.state.systemCore(current), GameSettings.state.systemCoreSource(current)) != null) {
+                        GamesSettingsSystemRow(current, coreManager.installedPreferredSource(GameSettings.state.systemCore(current), GameSettings.state.systemCoreSource(current)) != null,
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "other:" + current.id)) {
                             selectedSystemId = current.id
                             page = GamesSettingsPage.SYSTEM
                         }
                     }
                     item(key = "games-all-cores") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-all-cores"),
                             title = stringResource(R.string.games_settings_all_cores),
                             summary = coreSummary,
                             onClick = { openRoot(GamesSettingsPage.ALL_CORES) },
@@ -440,7 +461,9 @@ internal fun GamesSettingsScreen(
                     item(key = "games-system-emulators-heading") { SettingsSubheader(stringResource(R.string.games_settings_manage_core)) }
                     items(system.cores, key = { "core:" + it.id }) { candidate ->
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-system-emulators-heading"),
                             title = candidate.name,
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "core:" + candidate.id),
                             summary = stringResource(when {
                                 coreManager.installedPreferredSource(candidate, GameSettings.state.systemCoreSource(system)) != null -> R.string.games_settings_ready
                                 coreManager.info(candidate) != null -> R.string.games_core_wrong_source
@@ -468,6 +491,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-control-mapping") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-control-mapping"),
                             title = stringResource(R.string.games_settings_control_mapping),
                             summary = stringResource(R.string.games_settings_control_mapping_hint),
                             onClick = onOpenControls,
@@ -478,6 +502,7 @@ internal fun GamesSettingsScreen(
                     item(key = "games-playback-options") { GamesPlay(includeRumble = false) }
                     item(key = "games-achievements-link") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-playback-options"),
                             title = stringResource(R.string.games_ra),
                             summary = entry.retroAchievements().account?.user
                                 ?: stringResource(R.string.games_settings_achievements_hint),
@@ -489,25 +514,27 @@ internal fun GamesSettingsScreen(
                 GamesSettingsPage.STORAGE -> {
                     item(key = "games-storage-databases") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-ra-controls"),
                             title = stringResource(R.string.game_name_databases_manage),
                             summary = databaseSummary,
                             onClick = { openRoot(GamesSettingsPage.LIBRARY, nameDatabases = true) },
                         )
                     }
                     item(key = "games-storage-cores") {
-                        SettingsNavigationRow(title = stringResource(R.string.games_cores),
+                        SettingsNavigationRow(modifier = gamingSettingsFocus(focusMemory, focusPage, "games-storage-cores"), title = stringResource(R.string.games_cores),
                             summary = coreSummary, onClick = { openRoot(GamesSettingsPage.ALL_CORES) })
                     }
                     item(key = "games-storage-bios") {
-                        SettingsNavigationRow(title = stringResource(R.string.games_bios),
+                        SettingsNavigationRow(modifier = gamingSettingsFocus(focusMemory, focusPage, "games-storage-bios"), title = stringResource(R.string.games_bios),
                             summary = biosSummary, onClick = { page = GamesSettingsPage.BIOS })
                     }
                     item(key = "games-storage-artwork") {
-                        SettingsNavigationRow(title = stringResource(R.string.games_settings_metadata_heading),
+                        SettingsNavigationRow(modifier = gamingSettingsFocus(focusMemory, focusPage, "games-storage-artwork"), title = stringResource(R.string.games_settings_metadata_heading),
                             summary = artworkSummary, onClick = { openRoot(GamesSettingsPage.METADATA) })
                     }
                     item(key = "games-pack-link") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-pack-link"),
                             title = stringResource(R.string.games_shader_packs_title),
                             summary = shaderSummary,
                             onClick = { page = GamesSettingsPage.SHADERS },
@@ -515,6 +542,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-system-files-link") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-system-files-link"),
                             title = stringResource(R.string.games_system_files),
                             summary = filesSummary,
                             onClick = { page = GamesSettingsPage.SYSTEM_FILES },
@@ -522,6 +550,7 @@ internal fun GamesSettingsScreen(
                     }
                     item(key = "games-cache-link") {
                         SettingsNavigationRow(
+                            modifier = gamingSettingsFocus(focusMemory, focusPage, "games-cache-link"),
                             title = stringResource(R.string.games_cache),
                             summary = cacheSummary,
                             onClick = { page = GamesSettingsPage.CACHE },
@@ -540,10 +569,11 @@ internal fun GamesSettingsScreen(
 }
 
 @Composable
-private fun GamesSettingsSystemRow(system: GameSystem, coreInstalled: Boolean, onClick: () -> Unit) {
+private fun GamesSettingsSystemRow(system: GameSystem, coreInstalled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val core = GameSettings.state.systemCore(system)
     SettingsNavigationRow(
         title = system.name,
+        modifier = modifier,
         summary = core.name + " · " +
             stringResource(if (coreInstalled) R.string.games_settings_ready else R.string.games_core_missing),
         onClick = onClick,
@@ -572,4 +602,22 @@ private suspend fun readGameStorageOverview(entry: GamesSettingsEntryPoint): Gam
     return GameStorageOverview(entry.library().datCatalogSizes(), cores.size, cores.sumOf { it.length() },
         presets.map { it.selection.substringBefore('/') }.distinct().size, presets.size, firmware,
         files.size, files.sumOf { it.size }, entry.roms().cacheBytes(), entry.library().mediaStorage())
+}
+
+private class GamingSettingsFocusMemory {
+    val last = mutableMapOf<String, String>()
+    val requesters = mutableMapOf<Pair<String, String>, FocusRequester>()
+}
+
+@Composable
+private fun gamingSettingsFocus(memory: GamingSettingsFocusMemory, page: String, key: String): Modifier {
+    if (LocalHandheldUi.current) return Modifier
+    val requester = remember(page, key) { FocusRequester() }
+    DisposableEffect(memory, page, key, requester) {
+        memory.requesters[page to key] = requester
+        onDispose { if (memory.requesters[page to key] === requester) memory.requesters.remove(page to key) }
+    }
+    return Modifier.focusRequester(requester).onFocusChanged {
+        if (it.hasFocus) memory.last[page] = key
+    }
 }
