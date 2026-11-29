@@ -225,6 +225,42 @@ class GameLibraryPresentationTest {
         }
     }
 
+    @Test fun landscapeCardsKeepWideStageEvenForPortraitCover() {
+        val entry = game("portrait", "psp").copy(coverWidth = 240, coverHeight = 400)
+        rule.setContent {
+            AmbientTvTheme {
+                GameTile(entry, modifier = Modifier.width(220.dp), artworkSlotAspectRatio = GAME_LANDSCAPE_RATIO,
+                    landscape = true, onPlay = {}, onInfo = {}, onFocus = {}, onRequester = {}, onDisposed = {})
+            }
+        }
+        val artwork = rule.onNodeWithTag("game-cover:portrait", useUnmergedTree = true).bounds()
+        assertEquals(GAME_LANDSCAPE_RATIO, artwork.width / artwork.height, .02f)
+    }
+
+    @Test fun shortGameTitleIsCenteredWithinReservedTwoLineArea() {
+        rule.setContent {
+            AmbientTvTheme {
+                Row {
+                    GameCenteredCardTitle("Mario", Modifier.width(130.dp).testTag("short-title-slot"))
+                    GameCenteredCardTitle("Super Mario World and the Lost Levels",
+                        Modifier.width(130.dp).testTag("long-title-slot"))
+                }
+            }
+        }
+        val short = rule.onNodeWithTag("short-title-slot", useUnmergedTree = true).bounds()
+        val long = rule.onNodeWithTag("long-title-slot", useUnmergedTree = true).bounds()
+        val shortText = rule.onNodeWithText("Mario", useUnmergedTree = true).bounds()
+        assertEquals(long.height, short.height, 2f)
+        assertEquals(short.center.y, shortText.center.y, 1f)
+        assertTrue(shortText.height < short.height)
+    }
+
+    @Test fun previewRatioUsesNativeSystemOrActualCoverDimensions() {
+        assertEquals(1.4f, gameLibraryCoverPreviewRatio(emptyList(), "snes"), .001f)
+        assertEquals(.58f, gameLibraryCoverPreviewRatio(emptyList(), "psp"), .001f)
+        assertEquals(.6f, gameLibraryCoverPreviewRatio(listOf(game().copy(coverWidth = 240, coverHeight = 400)), "snes"), .001f)
+    }
+
     @Test fun unusualArtworkFitsItsStageWithoutChangingTheSourceRatio() {
         for (ratio in listOf(1f / 8192f, .61f, 1f, 1.4f, 8192f)) {
             val size = gameCoverFrameSize(200.dp, 150.dp, ratio)

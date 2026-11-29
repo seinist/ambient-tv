@@ -49,6 +49,11 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
         fun fromKey(key: String?) = entries.firstOrNull { it.key == key } ?: AUTO
     }
 
+    /** Selectable concrete variants share one capability check regardless of release channel. */
+    fun supportsCore(core: GameCore, abi: String): Boolean =
+        (core.supportedAbis.isEmpty() || abi in core.supportedAbis) &&
+            (experimentalProfile == null || supportsExperiment(core, abi))
+
     /** Ordered signed preferences; optionally consider an already installed buildbot as the last resort. */
     fun preferredSources(core: GameCore, abi: String, includeInstalledBuildbot: Boolean = false): List<GameCoreSource> {
         val candidates = when (this) {
@@ -96,6 +101,13 @@ data class GameCoreExperiment(val coreId: String, val source: GameCoreSource) {
     val key: String get() = "$coreId:${source.key}"
 
     companion object {
+        /** General one-session selection. The old route key is kept for restored navigation. */
+        fun fromSelectionKey(key: String): GameCoreExperiment? {
+            val coreId = key.substringBefore(':', "").takeIf(String::isNotEmpty) ?: return null
+            val source = GameCoreSource.entries.firstOrNull { it.key == key.substringAfter(':', "") } ?: return null
+            return GameCoreExperiment(coreId, source)
+        }
+
         fun fromKey(key: String): GameCoreExperiment? {
             val coreId = key.substringBefore(':', "").takeIf(String::isNotEmpty) ?: return null
             val source = GameCoreSource.fromKey(key.substringAfter(':'))

@@ -27,6 +27,7 @@ import com.ambient.tv.games.RetroAchievementsClient
 import com.ambient.tv.games.GameCoreChannel
 import com.ambient.tv.games.GameCoreBuildbotConsentRequired
 import com.ambient.tv.games.GameCoreSource
+import com.ambient.tv.games.GameCoreStrategy
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -386,7 +387,9 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
         downloads[core.id] = null
         scope.launch {
             try {
-                val resolved = cores.resolvePreferredSource(core, source, preferInstalled = false)
+                val resolved = if (source == GameCoreSource.AUTO)
+                    cores.resolveAutomaticSource(core, GameSettings.state.coreStrategy, preferInstalled = false)
+                else source
                 cores.download(core, resolved) { value -> downloads[core.id] = value }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -430,23 +433,32 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
         SettingsHint(stringResource(R.string.games_cores_hint))
         val source = system?.let { GameSettings.state.systemCoreSource(it) } ?: GameSettings.state.coreSource
         if (onlyCoreId == null) {
+            val strategy = GameSettings.state.coreStrategy
+            SettingsSelect(
+                label = stringResource(R.string.games_core_strategy),
+                description = stringResource(R.string.games_core_strategy_hint),
+                options = GameCoreStrategy.entries.map { option ->
+                    SettingsSelectOption(
+                        text = stringResource(when (option) {
+                            GameCoreStrategy.BALANCED -> R.string.games_core_strategy_balanced
+                            GameCoreStrategy.COMPATIBILITY -> R.string.games_core_strategy_compatible
+                            GameCoreStrategy.PERFORMANCE -> R.string.games_core_strategy_performance
+                            GameCoreStrategy.ACCURACY -> R.string.games_core_strategy_accuracy
+                        }),
+                        selected = option == strategy && source == GameCoreSource.AUTO,
+                        onClick = { GameSettings.update { it.withCoreStrategy(option) } },
+                    )
+                },
+            )
+            // Global source restriction remains separate from the automatic policy.
             SettingsSelect(
                 label = stringResource(R.string.games_core_source),
-                description = when (source) {
-                    GameCoreSource.AUTO -> stringResource(R.string.games_core_source_auto_hint)
-                    GameCoreSource.AMBIENT -> stringResource(if (entry.channel().available)
-                        R.string.games_core_source_ambient_hint else R.string.games_core_source_unavailable)
-                    GameCoreSource.OPTIMIZED -> stringResource(R.string.games_core_source_optimized_hint)
-                    GameCoreSource.OPTIMIZED_A57 -> stringResource(R.string.games_core_source_a57_hint)
-                    GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT -> stringResource(R.string.games_core_source_jit_hint)
-                    else -> null
-                },
-                options = GameCoreSource.regular.map { option ->
+                options = (listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT) +
+                    listOf(source).filter { it !in listOf(GameCoreSource.AUTO, GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT) }).map { option ->
                     SettingsSelectOption(
                         text = stringResource(option.titleRes()),
                         selected = option == source,
-                        enabled = option.supportsSelectionAbi(cores.abi) &&
-                            (option == GameCoreSource.AUTO || option == GameCoreSource.BUILDBOT || entry.channel().available),
+                        enabled = option == GameCoreSource.AUTO || option == GameCoreSource.BUILDBOT || entry.channel().available,
                         onClick = { GameSettings.update { it.withCoreSource(option) } },
                     )
                 },
@@ -460,7 +472,16 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
         ordered.forEach { core ->
             key(core.id) {
                 val systems = GameSystems.alphabetical.filter { system -> system.cores.any { it.id == core.id } }.joinToString(", ") { it.name }
-                val actualSource = remember(version, source) { cores.installedPreferredSource(core, source) ?: source }
+                val variants = GameCoreSource.regular.filter { candidate ->
+                    cores.abi?.let { candidate.supportsCore(core, it) } == true
+                }
+                var managementSource by remember(core.id, source) {
+                    mutableStateOf(source.takeIf { it in variants } ?: GameCoreSource.AUTO)
+                }
+                val actualSource = remember(version, managementSource) {
+                    if (managementSource == GameCoreSource.AUTO) cores.installedPreferredSource(core, managementSource) ?: managementSource
+                    else managementSource
+                }
                 val otherInstalled = remember(version, actualSource) {
                     GameCoreSource.entries.filter { it == GameCoreSource.AUTO || it.experimentalProfile != null }
                         .filter { cores.file(core, it).path != cores.file(core, actualSource).path && cores.info(core, it) != null }
@@ -493,19 +514,31 @@ internal fun GamesCores(onlyCoreId: String? = null, system: com.ambient.tv.games
                     collapsible = onlyCoreId == null,
                 ) {
                     SettingsHint(stringResource(R.string.games_core_summary, systems, core.license))
-                    if (info != null && actualSource != source) SettingsHint(stringResource(
+                    SettingsSelect(
+                        label = stringResource(R.string.games_core_variant),
+                        options = variants.map { variant ->
+                            SettingsSelectOption(
+                                text = stringResource(variant.titleRes()),
+                                selected = variant == managementSource,
+                                enabled = !downloading && (variant == GameCoreSource.AUTO || variant == GameCoreSource.BUILDBOT ||
+                                    entry.channel().available || cores.installed(core, variant) != null),
+                                onClick = { managementSource = variant },
+                            )
+                        },
+                    )
+                    if (info != null && actualSource != managementSource) SettingsHint(stringResource(
                         R.string.games_core_source_fallback, stringResource(actualSource.titleRes()),
                     ))
                     if (info != null && !matchesSource) SettingsHint(stringResource(
-                        R.string.games_core_source_mismatch, stringResource(source.titleRes()),
+                        R.string.games_core_source_mismatch, stringResource(managementSource.titleRes()),
                     ))
                     SettingsActionRow {
                         TvActionButton(
                             text = stringResource(if (matchesSource) R.string.games_core_update else R.string.game_core_load),
                             loading = downloading,
                             enabled = !downloading && cores.abi?.let { core.supportedAbis.isEmpty() || it in core.supportedAbis } == true &&
-                                (source == GameCoreSource.AUTO || source == GameCoreSource.BUILDBOT || entry.channel().available),
-                            onClick = { download(core, source) },
+                                (managementSource == GameCoreSource.AUTO || managementSource == GameCoreSource.BUILDBOT || entry.channel().available),
+                            onClick = { download(core, managementSource) },
                         )
                         if (remember(version, actualSource) { cores.canRollback(core, actualSource) }) TvActionButton(
                             text = stringResource(R.string.games_core_rollback),
