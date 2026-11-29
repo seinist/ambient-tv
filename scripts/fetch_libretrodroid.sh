@@ -38,6 +38,15 @@ if [[ -f "$DEST/.ambient-libretrodroid" && "$(cat "$DEST/.ambient-libretrodroid"
     exit 0
 fi
 
+# Parse every patch before downloading the pinned upstream tree. This catches
+# malformed headers and hunk counts independently of source context; the real
+# git apply below remains the authoritative source-compatibility check.
+for patch in "$PATCHES"/*.patch; do
+    [[ -f "$patch" ]] || continue
+    (cd "$PATCHES" && git apply --numstat "$patch" >/dev/null) \
+        || fail "Malformed patch $(basename "$patch")"
+done
+
 log "Fetching LibretroDroid $COMMIT"
 remove_dir "$WORK"
 mkdir -p "$WORK"
