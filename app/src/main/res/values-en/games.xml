@@ -77,10 +77,11 @@
     <string name="game_state_number">State %1$d</string>
     <string name="game_save_state">Save state</string>
     <string name="game_states">Save states</string>
-    <string name="game_message_load_other_core">This state was saved with another core version and could not be loaded</string>
+    <string name="game_message_load_other_core">This save state belongs to another emulator and cannot be loaded.</string>
     <string name="game_state_delete_confirm">Hold again to delete</string>
-    <string name="game_state_other_core">Other core version</string>
+    <string name="game_state_other_core">Other emulator</string>
     <string name="game_state_load_unsupported">The current core cannot load save states right now.</string>
+    <string name="game_state_recovery_failed">The previous game state could not be restored. Reset the game or load another save state before continuing.</string>
     <string name="game_fast_forward">Fast forward</string>
     <string name="game_panel_disc">Change disc</string>
     <string name="game_disc">Disc %1$d</string>
