@@ -65,14 +65,17 @@ internal fun rememberMoonlightPerformance(
     }
     // A frozen source must advance gaps even with graph smoothing disabled.
     // Once the last real point has aged out, stop the timer/graph altogether.
-    LaunchedEffect(source, owner) {
+    val needsExpiry = reading.sample != null || reading.history.isNotEmpty()
+    LaunchedEffect(source, owner, needsExpiry) {
+        if (!needsExpiry) return@LaunchedEffect
         while (true) {
             delay(1000)
             val sample = reading.sample
-            if (sample != null && !moonlightPerformanceSampleFresh(sample.sampledAtNanos, System.nanoTime()) ||
-                sample == null && reading.history.isNotEmpty()) {
+            if ((sample != null && !moonlightPerformanceSampleFresh(sample.sampledAtNanos, System.nanoTime())) ||
+                (sample == null && reading.history.isNotEmpty())) {
                 reading = MoonlightPerformanceReading(null, history.advanceGap(SystemClock.elapsedRealtime()))
             }
+            if (reading.sample == null && reading.history.isEmpty()) break
         }
     }
     return reading

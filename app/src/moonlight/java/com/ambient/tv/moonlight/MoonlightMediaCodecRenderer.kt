@@ -46,7 +46,7 @@ class MoonlightMediaCodecRenderer(
                                    val range: Int? = null, val hdrStaticBytes: Int? = null,
                                    val linearBlockCopyFreeCompatible: Boolean? = null,
                                    val inputPath: String = "codec_input_buffer",
-                                   val generationCallbacks: AtomicLong = AtomicLong())
+                                   val presentation: MoonlightPresentationEpoch = MoonlightPresentationEpoch())
     private val outputColor = java.util.concurrent.atomic.AtomicReference(OutputColor())
 
     private fun captureOutputColor(decoder: MediaCodec, callbackFormat: MediaFormat? = null) {
@@ -79,8 +79,6 @@ class MoonlightMediaCodecRenderer(
     private val assemblyLatency = MoonlightLatencyHistogram()
     private val releaseLatency = MoonlightLatencyHistogram()
     private val presentationLatency = MoonlightLatencyHistogram()
-    private data class PresentationSample(val sampledAt: Long = 0L, val delayUs: Long = 0L)
-    @Volatile private var presentationSample = PresentationSample()
     private val directSubmit get() = capabilities and MoonBridge.CAPABILITY_DIRECT_SUBMIT != 0
 
     override fun setup(format: Int, width: Int, height: Int, redrawRate: Int): Int =
@@ -157,12 +155,11 @@ class MoonlightMediaCodecRenderer(
                     blockInput = experimental
                     codecStarted = true
                     decoderName = info.name
-                    val generationCallbacks = AtomicLong()
+                    val presentation = MoonlightPresentationEpoch()
                     outputColor.set(OutputColor(outputColor.get().generation + 1, activeHdr, pending = false,
                         linearBlockCopyFreeCompatible = blockCompatible,
                         inputPath = if (experimental != null) "linear_block" else "codec_input_buffer",
-                        generationCallbacks = generationCallbacks))
-                    presentationSample = PresentationSample()
+                        presentation = presentation))
                     val handlerThread = presentationThread ?: android.os.HandlerThread("moonlight-frame-presented").also {
                         it.start()
                         presentationThread = it
@@ -170,18 +167,13 @@ class MoonlightMediaCodecRenderer(
                     runCatching {
                         decoder.setOnFrameRenderedListener({ renderedCodec, presentationUs, renderNanos ->
                             if (codec === renderedCodec && !closing &&
-                                outputColor.get().generationCallbacks === generationCallbacks) {
-                                generationCallbacks.incrementAndGet()
+                                outputColor.get().presentation === presentation) {
+                                // The captured epoch owns its timing. Even if HDR changes
+                                // immediately after the identity check, this callback can
+                                // never publish a timestamp into the replacement epoch.
+                                presentation.record(presentationUs, renderNanos)
                                 presented.incrementAndGet()
-                                val elapsed = renderNanos / 1000L - presentationUs
-                                presentationLatency.recordUs(elapsed)
-                                val previous = presentationSample
-                                if (elapsed in 0L..1_000_000L && renderNanos - previous.sampledAt >= 50_000_000L) {
-                                    val filtered = if (previous.sampledAt == 0L ||
-                                        renderNanos - previous.sampledAt > 1_000_000_000L) elapsed
-                                        else (previous.delayUs * 3 + elapsed) / 4
-                                    presentationSample = PresentationSample(renderNanos, filtered)
-                                }
+                                presentationLatency.recordUs(renderNanos / 1000L - presentationUs)
                             }
                         },
                             android.os.Handler(handlerThread.looper))
@@ -484,8 +476,8 @@ class MoonlightMediaCodecRenderer(
     }
 
     internal fun metrics(): MoonlightVideoMetrics {
-        val timing = presentationSample
         val color = outputColor.get()
+        val timing = color.presentation.snapshot()
         val signal = hdrSignal
         val transition = color.pending || (signal != null && signal != color.hdr)
         return MoonlightVideoMetrics(
@@ -493,7 +485,8 @@ class MoonlightMediaCodecRenderer(
         received.get(), missing.get(), rendered.get(), dropped.get(), decodeMicros.get(),
         hostTenthsMs.get(), hostSamples.get(), presented.get(),
         assemblyLatency.p95Ms(), releaseLatency.p95Ms(), presentationLatency.p95Ms(),
-        timing.delayUs.takeIf { timing.sampledAt != 0L }?.div(1000.0), timing.sampledAt,
+        timing.delayUs.takeIf { !transition && timing.sampledAt != 0L }?.div(1000.0),
+        timing.sampledAt.takeUnless { transition } ?: 0L,
         color.standard.takeUnless { transition }, color.transfer.takeUnless { transition },
         color.range.takeUnless { transition }, color.hdrStaticBytes.takeUnless { transition },
         signal, negotiatedHdr10, transition, color.generation,
@@ -504,7 +497,7 @@ class MoonlightMediaCodecRenderer(
         nativeArrayFallbackPictures = nativeArrayFallbackPictures.get(),
         legacyArrayPictures = legacyArrayPictures.get(),
         inputRejected = inputRejected.get(), outputDiscarded = outputDiscarded.get(),
-        presentationCallbacksInGeneration = color.generationCallbacks.get(),
+        presentationCallbacksInGeneration = timing.callbacks.takeUnless { transition } ?: 0L,
         )
     }
 
@@ -541,7 +534,6 @@ class MoonlightMediaCodecRenderer(
             hdrReconfigure = codec != null
             if (hdrReconfigure) {
                 outputColor.set(OutputColor(old.generation, old.hdr, pending = true))
-                presentationSample = PresentationSample()
             }
         }
     }

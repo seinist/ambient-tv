@@ -979,7 +979,9 @@ class MoonlightStreamEngine @Inject constructor(
                         moonlightVideoBacklogThreshold(video.fps.takeIf { it > 0 } ?: session.profile.fps))
                     if (health.recover) session.video?.requestRecovery()
                     if (health.stalled) {
-                        fail(session, "Moonlight decoder stopped producing frames", retryable = true)
+                        fail(session, "Moonlight decoder stopped producing frames", retryable = true,
+                            safeDecoderRetry = video.compressedInputPath == "linear_block" ||
+                                session.profile.experimentalLinearBlock)
                         break
                     }
                     val queueBalance = avPolicy.sample(now, audio, video, pendingVideo)
