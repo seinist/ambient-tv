@@ -201,7 +201,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("other"), library.games(GameLibraryQuery(section = "gba")).map { it.fileId })
         assertTrue(library.games(GameLibraryQuery(section = "favorites")).isEmpty())
         raw().use { db ->
-            assertEquals(9, db.version)
+            assertEquals(10, db.version)
             db.rawQuery("SELECT revision FROM game_dat_versions WHERE system_id='snes'", null).use {
                 assertTrue(it.moveToFirst()); assertEquals(7L, it.getLong(0))
             }
@@ -216,7 +216,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "verified_datname"))
         assertTrue(library.searchDatTitles("gba", "verified").isEmpty())
         raw().use { db ->
-            assertEquals(9, db.version)
+            assertEquals(10, db.version)
             db.rawQuery("SELECT search_title FROM game_dat_entries", null).use { rows ->
                 assertTrue(rows.moveToFirst())
                 assertEquals("verifieddatname", rows.getString(0))
@@ -282,6 +282,65 @@ class GameLibraryRepositoryQueryTest {
         }
     }
 
+    @Test fun removingCatalogPreservesGamesAndBlocksAutomaticReloadAcrossReopen() = runBlocking {
+        seed("manual", favorite = true, played = 321L, manual = "My title", verified = "Verified DAT name")
+        val library = repository()
+        val locked = GameMetadata(title = "Manual metadata", provider = "libretro", matchLocked = true)
+        assertTrue(library.saveMetadata(library.metadataTicket("manual")!!, locked, manual = true))
+        val before = library.metadata("manual")
+        assertEquals(1, library.datCatalogSizes()["snes"])
+        library.removeDat("snes")
+        assertTrue(library.datCatalogSizes().isEmpty())
+        assertTrue(library.searchDatTitles("snes", "Verified").isEmpty())
+        assertEquals(setOf("snes"), library.blockedNameCatalogs())
+        val game = library.game("manual")!!
+        assertEquals("My title", game.title)
+        assertTrue(game.favorite)
+        assertEquals(321L, game.lastPlayed)
+        assertNull(game.verifiedTitle)
+        assertEquals(before, library.metadata("manual"))
+        val reopened = repository()
+        assertEquals(setOf("snes"), reopened.blockedNameCatalogs())
+        val metadata = metadataRepository(reopened, okhttp3.Interceptor {
+            throw AssertionError("A removed catalog must not download automatically")
+        })
+        try {
+            assertTrue(metadata.loadNameDatabases(listOf("snes"), onlyMissing = true).systemIds.isEmpty())
+        } finally { metadata.closeForTests() }
+        reopened.importDat("snes", """<datafile><game name="New name"><rom crc="12345678"/></game></datafile>""".byteInputStream())
+        assertTrue(reopened.blockedNameCatalogs().isEmpty())
+        assertEquals(1, reopened.datCatalogSizes()["snes"])
+    }
+
+    @Test fun clearingDownloadedGameMediaPreservesManualChoicesAndRejectsLateWrites() = runBlocking {
+        seed("automatic", favorite = true)
+        seed("manual", manual = "Manual title")
+        val library = repository()
+        val automatic = library.metadataTicket("automatic")!!
+        val manual = library.metadataTicket("manual")!!
+        assertTrue(library.saveMetadata(automatic, GameMetadata(title = "Online", provider = "libretro")))
+        assertTrue(library.saveMetadata(manual, GameMetadata(title = "My match", provider = "thegamesdb", matchLocked = true), manual = true))
+        assertTrue(library.setArtwork(automatic, GameArtworkKind.COVER, library.artworkFiles.stage(imageBytes().inputStream())))
+        assertTrue(library.setArtwork(manual, GameArtworkKind.COVER, library.artworkFiles.stage(imageBytes().inputStream()), pinned = true))
+        val oldPath = library.artworkPath("automatic", GameArtworkKind.COVER)!!
+        val pinnedPath = library.artworkPath("manual", GameArtworkKind.COVER)!!
+        assertEquals(2, library.mediaStorage().artwork)
+        assertEquals(1, library.clearDownloadedArtwork())
+        assertFalse(File(oldPath).exists())
+        assertTrue(File(pinnedPath).exists())
+        assertNull(library.game("automatic")!!.coverPath)
+        assertFalse(library.setArtwork(automatic, GameArtworkKind.COVER, library.artworkFiles.stage(imageBytes().inputStream())))
+        val fresh = library.metadataTicket("automatic")!!
+        assertEquals(1, library.resetAutomaticMetadata())
+        assertNull(library.metadata("automatic"))
+        assertTrue(library.game("automatic")!!.favorite)
+        assertFalse(library.saveMetadata(fresh, GameMetadata(title = "Late", provider = "libretro")))
+        assertEquals("My match", library.metadata("manual")!!.title)
+        assertEquals("Manual title", library.game("manual")!!.title)
+        assertEquals(pinnedPath, library.artworkPath("manual", GameArtworkKind.COVER))
+        assertEquals(1, library.mediaStorage().metadata)
+    }
+
     @Test fun invalidReplacementDatPreservesExistingNamesAndSearchKeys() = runBlocking {
         val library = repository()
         assertTrue(runCatching { library.importDat("snes", "<datafile/>".byteInputStream()) }.isFailure)
@@ -339,7 +398,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Super Mario World (USA)", oldLibrary.game("automatic")!!.verifiedTitle)
         assertEquals("INTERNAL NAME", oldLibrary.game("automatic")!!.title)
         raw().use { db ->
-            assertEquals(9, db.version)
+            assertEquals(10, db.version)
             // Reproduce the persisted display policy from the release before this repair.
             GameLibraryQueryIndex.signature(db, gameQueryDigest(listOf("3",
                 prefs.getString("game_library_folders", "[]").orEmpty(),
@@ -1089,7 +1148,7 @@ class GameLibraryRepositoryQueryTest {
         assertEquals("Online title", library.game("one")!!.title)
         assertEquals(1995, library.game("one")!!.metadataYear)
         assertEquals("Full description", library.metadata("one")!!.summary)
-        raw().use { assertEquals(9, it.version) }
+        raw().use { assertEquals(10, it.version) }
     }
 
     @Test fun metadataLocksAndCanonicalIdentitySurviveTitleAndFavoriteEdits() {
@@ -1196,7 +1255,7 @@ class GameLibraryRepositoryQueryTest {
         val revision = library.revisions.value
         assertEquals(0, library.backfillCoverGeometry { error("An already checked cover must not be reopened") })
         assertEquals(revision, library.revisions.value)
-        raw().use { assertEquals(9, it.version) }
+        raw().use { assertEquals(10, it.version) }
     }
 
     private fun pendingGeometry(fileId: String) = raw().use { db ->

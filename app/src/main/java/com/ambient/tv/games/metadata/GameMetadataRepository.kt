@@ -485,12 +485,14 @@ class GameMetadataRepository @Inject constructor(
      */
     suspend fun loadNameDatabases(
         only: Collection<String>? = null, onlyMissing: Boolean = false,
+        respectRemoved: Boolean = onlyMissing,
         onProgress: (Int, Int) -> Unit = { _, _ -> },
     ): NameDatabaseResult =
         nameDatabaseLock.withLock { withContext(Dispatchers.IO) {
             val existing = if (onlyMissing) library.datCatalogSizes() else emptyMap()
+            val blocked = if (respectRemoved) library.blockedNameCatalogs() else emptySet()
             val systems = (only ?: library.indexedSystems())
-                .filter { GameNameDatabases.files(it).isNotEmpty() && (!onlyMissing || (existing[it] ?: 0) == 0) }
+                .filter { GameNameDatabases.files(it).isNotEmpty() && it !in blocked && (!onlyMissing || (existing[it] ?: 0) == 0) }
                 .distinct().sorted()
             val staging = File(context.cacheDir, "game-name-databases-${java.util.UUID.randomUUID()}")
             if (!staging.mkdirs()) throw IOException("The game name database cannot be staged")
@@ -513,6 +515,14 @@ class GameMetadataRepository @Inject constructor(
                 NameDatabaseResult(loaded, names)
             } finally { staging.deleteRecursively() }
         } }
+
+    suspend fun removeNameDatabases(systemId: String?) = nameDatabaseLock.withLock {
+        val systems = systemId?.let { listOf(it) } ?: library.datCatalogSizes().keys.sorted()
+        for (system in systems) {
+            currentCoroutineContext().ensureActive()
+            library.removeDat(system)
+        }
+    }
 
     /** Prepare catalogs before the first checksum scan; isolate unavailable upstream systems.
      * Automatic metadata being disabled remains a user choice, including during folder scans. */

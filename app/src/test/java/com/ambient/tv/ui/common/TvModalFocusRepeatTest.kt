@@ -14,6 +14,9 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import com.ambient.tv.ui.settings.SettingsSelect
+import com.ambient.tv.ui.settings.SettingsSelectOption
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.util.createAndroidComposeRule
 import org.junit.Rule
@@ -73,6 +76,35 @@ class TvModalFocusRepeatTest {
         rule.onNodeWithTag("play").assertIsFocused()
         press(AndroidKeyEvent.KEYCODE_DPAD_UP)
         rule.onNodeWithTag("utility").assertIsFocused()
+    }
+
+    @Test fun gamingSettingsTraversesSelectsInBothDirections() {
+        val first = FocusRequester()
+        rule.setContent {
+            androidx.compose.runtime.CompositionLocalProvider(LocalLinearSettingsFocus provides true) {
+                Column(Modifier.fillMaxWidth().tvModalFocus(initialFocus = false, wrapVerticalFocus = false)) {
+                    TvActionButton("First", {}, Modifier.testTag("gaming-first").focusRequester(first))
+                    SettingsSelect(label = "Region", options = listOf(SettingsSelectOption("Europe", true, {})))
+                    SettingsSelect(label = "Disabled", options = listOf(SettingsSelectOption("Unavailable", true, {}, enabled = false)))
+                    SettingsSelect(label = "Language", options = listOf(SettingsSelectOption("German", true, {})))
+                    TvActionButton("Last", {}, Modifier.testTag("gaming-last"))
+                }
+            }
+        }
+        rule.waitForIdle()
+        rule.runOnIdle { first.requestFocus() }
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("Region").assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithText("Language").assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_DOWN)
+        rule.onNodeWithTag("gaming-last").assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        rule.onNodeWithText("Language").assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        rule.onNodeWithText("Region").assertIsFocused()
+        press(AndroidKeyEvent.KEYCODE_DPAD_UP)
+        rule.onNodeWithTag("gaming-first").assertIsFocused()
     }
 
     @Test fun freshDownOnTheLastAreaWrapsToTheFirst() {

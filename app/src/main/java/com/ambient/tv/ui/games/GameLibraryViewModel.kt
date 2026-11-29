@@ -80,6 +80,7 @@ data class GameLibraryUiState(
     val networkSaveRevision: Long = 0,
     /** Names in each system's catalog, for the name database page. */
     val nameCatalogs: Map<String, Int> = emptyMap(),
+    val nameCatalogsReady: Boolean = false,
 )
 
 /** Folder operations belong to the library, not to whichever settings or browse route
@@ -164,7 +165,8 @@ class GameLibraryViewModel @Inject constructor(
                 activeScanFolderId = progress.activeScanFolderId, enriching = progress.enriching,
                 error = if (forceFeedback || progress.scanning || state.scanning) progress.error else state.error,
                 message = if (forceFeedback || progress.scanning || state.scanning) progress.message else state.message,
-                nameCatalogs = if (progress.nameCatalogs.isNotEmpty()) progress.nameCatalogs else state.nameCatalogs)
+                nameCatalogs = if (progress.nameCatalogsReady) progress.nameCatalogs else state.nameCatalogs,
+                nameCatalogsReady = state.nameCatalogsReady || progress.nameCatalogsReady)
         }
     }
 
@@ -276,7 +278,7 @@ class GameLibraryViewModel @Inject constructor(
                         ?: throw java.io.FileNotFoundException("DAT file is unavailable")
                 }
                 val catalogSizes = library.datCatalogSizes()
-                updateScan { it.copy(nameCatalogs = catalogSizes) }
+                updateScan { it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) }
                 catalogsCurrent = true
                 scanFoldersWithNames(systemId)
                 updateScan { it.copy(message = context.getString(R.string.game_catalog_imported, count)) }
@@ -474,8 +476,13 @@ class GameLibraryViewModel @Inject constructor(
     fun refreshNameCatalogs() {
         viewModelScope.launch {
             try {
+                // A scan owns its catalog result; do not overwrite it with an earlier read.
+                val before = work.progress.value
                 val catalogSizes = library.datCatalogSizes()
-                mutable.update { it.copy(nameCatalogs = catalogSizes) }
+                work.progress.update {
+                    if (it === before) it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) else it
+                }
+                applyScanProgress()
             }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) { showError(error, R.string.game_error_library) }
@@ -487,7 +494,7 @@ class GameLibraryViewModel @Inject constructor(
      * [systemId] or for all systems in the library, then rescans the folders they change so games
      * get their exact names (and with them Libretro box art and better matches elsewhere).
      */
-    fun loadNameDatabases(systemId: String? = null) {
+    fun loadNameDatabases(systemId: String? = null, onlyMissing: Boolean = false) {
         if (scan?.isCompleted == false) return
         scan = work.scope.launch {
             resetMetadataFailures()
@@ -496,11 +503,11 @@ class GameLibraryViewModel @Inject constructor(
                 scanProcessed = 0, scanDiscovered = 0, message = null) }
             var catalogsCurrent = false
             try {
-                val result = metadata.loadNameDatabases(systemId?.let(::listOf)) { done, total ->
+                val result = metadata.loadNameDatabases(systemId?.let(::listOf), onlyMissing = onlyMissing, respectRemoved = false) { done, total ->
                     updateScan { it.copy(scanProcessed = done, scanDiscovered = total) }
                 }
                 val catalogSizes = library.datCatalogSizes()
-                updateScan { it.copy(nameCatalogs = catalogSizes) }
+                updateScan { it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) }
                 catalogsCurrent = true
                 if (result.systems == 0) {
                     updateScan { it.copy(message = context.getString(R.string.game_name_databases_none)) }
@@ -533,6 +540,39 @@ class GameLibraryViewModel @Inject constructor(
         }
     }
 
+    /** Enrich indexed games only: no ROM header reads, NAS listings or name downloads. */
+    fun refreshAllMetadata() {
+        if (scan?.isCompleted == false) return
+        scan = work.scope.launch {
+            resetMetadataFailures()
+            updateScan { it.copy(busy = true, scanning = true, error = null, message = null,
+                scanPhase = GameLibraryScanPhase.METADATA, scanProcessed = 0, scanDiscovered = 0) }
+            try {
+                for (folder in library.folders()) {
+                    if (folder.id !in mutable.value.removingFolders &&
+                        library.folders().any { it.id == folder.id }) scanAndEnrich(folder, scanFiles = false)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { showScanError(error, R.string.game_error_search) }
+            finally { updateScan { it.copy(busy = false, scanning = false,
+                activeScanFolderId = null, enriching = false) } }
+        }
+    }
+
+    fun removeNameDatabases(systemId: String?) {
+        if (scan?.isCompleted == false) return
+        scan = work.scope.launch {
+            updateScan { it.copy(busy = true, scanning = true, error = null, message = null,
+                scanPhase = GameLibraryScanPhase.NAME_DATABASES, scanProcessed = 0, scanDiscovered = 0) }
+            try {
+                metadata.removeNameDatabases(systemId)
+                updateScan { it.copy(message = context.getString(R.string.game_name_databases_removed)) }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (error: Exception) { showScanError(error, R.string.game_error_library) }
+            finally { finishNameDatabaseWork(refreshCatalogs = true) }
+        }
+    }
+
     private fun nameDatabaseErrorFallback(loadingError: Int): Int = when (mutable.value.scanPhase) {
         GameLibraryScanPhase.NAME_DATABASES -> loadingError
         GameLibraryScanPhase.FILES, GameLibraryScanPhase.MATCHING_NAMES -> R.string.game_error_scan
@@ -546,7 +586,7 @@ class GameLibraryViewModel @Inject constructor(
                 // or fails. Publish those counts without replacing the operation's actual error.
                 try {
                     val catalogSizes = library.datCatalogSizes()
-                    updateScan { it.copy(nameCatalogs = catalogSizes) }
+                    updateScan { it.copy(nameCatalogs = catalogSizes, nameCatalogsReady = true) }
                 } catch (_: Exception) { /* Keep the last counts if the database cannot be read. */ }
             }
         } finally {
@@ -632,7 +672,7 @@ class GameLibraryViewModel @Inject constructor(
                 }
             }
             val sizes = library.datCatalogSizes()
-            updateScan { it.copy(nameCatalogs = sizes) }
+            updateScan { it.copy(nameCatalogs = sizes, nameCatalogsReady = true) }
         }
         if (folder.id in mutable.value.removingFolders || library.folders().none { it.id == folder.id }) return
         updateScan { it.copy(enriching = true, scanPhase = GameLibraryScanPhase.METADATA,
