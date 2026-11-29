@@ -340,6 +340,8 @@ internal class MpvPlaybackEngine(
     private var deinterlaceGpu = false
     private var deinterlaceGpuRejected = false
     private var pendingCpuDeinterlaceRestore = false
+    private var pendingRawDeinterlaceRestore = false
+    private var rawDeinterlaceAttempted = false
     /** Live field-rate input (50/59.94 fps reported): the deinterlacer runs single-rate. */
     private var deinterlaceSingleRate = false
     /** Method actually in the chain, after reduced-effects mapping. */
@@ -1153,6 +1155,7 @@ internal class MpvPlaybackEngine(
         deinterlaceModeKey = requestedMode
         deinterlaceFilterKey = filter
         if (!gpuQualityMode) return
+        if (enabled && promoteRawDeinterlace(effectiveFilter)) return
         deinterlaceUpdateJob = imageScope.launch {
             val weights = if (enabled && effectiveFilter in setOf("nnedi", "nnedi2x")) {
                 try {
@@ -1173,6 +1176,43 @@ internal class MpvPlaybackEngine(
                 deinterlaceFilterKey = previousFilterKey
             }
         }
+    }
+
+    /** Upgrade an already open RGB importer only by a full decoder reopen.
+     * The old Surface and filters must be retired before selecting raw planes. */
+    private fun canPromoteRawDeinterlace(key: String): Boolean =
+        fileReady && attached && !released && !rawDeinterlaceAttempted && !zeroCopyRetried &&
+            acceleration.vulkan && acceleration.residentInterop && !acceleration.residentPlanes &&
+            acceleration.decoder == "mediacodec" && imageOptions.frameTransport == "resident" &&
+            imageOptions.svpMode == "off" && key in setOf("auto", "bwdif", "bwdif2x") &&
+            MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current &&
+            MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current &&
+            activeCpuImageFilters.isEmpty() && desiredImageFilters(
+                effectiveMpvImageOptions(imageOptions, reducedVideoEffects(context), svpAllowed(context), mpvCheapDefaults(context)),
+                sdrImageProcessing).isEmpty()
+
+    private fun promoteRawDeinterlace(key: String): Boolean {
+        if (!canPromoteRawDeinterlace(key)) return false
+        rawDeinterlaceAttempted = true
+        val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
+        fallbackTrackSelection = captureOutputRestartState()
+        onOutputTransition()
+        if (!clearNativeVideoFilters()) return true
+        if (!trySetProperty("vo", "null") ||
+            !trySetProperty("gpu-hwdec-interop", "mediacodec-planes-vulkan") ||
+            !trySetProperty("hwdec", MPV_ZERO_COPY_HWDEC) ||
+            !trySetProperty("vo", configuredVo)) {
+            failFilterRetirement()
+            return true
+        }
+        acceleration = acceleration.copy(residentPlanes = true)
+        deinterlaceGpuRejected = false
+        pendingRawDeinterlaceRestore = true
+        imageApplyStale = true
+        lastImageTransfer = null
+        lastImageGeometry = null
+        reopenStream(position)
+        return true
     }
 
     private fun applyDeinterlace(enabled: Boolean, effectiveFilter: String, automatic: Boolean, weights: String?, preferGpu: Boolean = true): Boolean {
@@ -2953,9 +2993,12 @@ internal class MpvPlaybackEngine(
                     }
                     fileReady = true
                     deferredSeek.takePendingPosition()?.let(::seekTo)
-                    if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore) {
+                    if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore || pendingRawDeinterlaceRestore ||
+                        (deinterlaceModeKey != "off" && canPromoteRawDeinterlace(deinterlaceFilterKey))) {
                         pendingCpuDeinterlaceRestore = false
+                        pendingRawDeinterlaceRestore = false
                         setDeinterlace(deinterlaceModeKey != "off", deinterlaceFilterKey, deinterlaceModeKey == "auto")
+                        if (!fileReady) return@repeat
                     }
                     vulkanOutputReported = false
                     ended = false
@@ -3187,7 +3230,8 @@ internal class MpvPlaybackEngine(
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
-        val retireGpuDeinterlace = deinterlaceGpu && acceleration.residentPlanes
+        val retireGpuDeinterlace = (deinterlaceGpu || pendingRawDeinterlaceRestore) && acceleration.residentPlanes
+        pendingRawDeinterlaceRestore = false
         if (retireGpuDeinterlace) {
             if (!clearNativeVideoFilters()) return
             deinterlaceGpuRejected = true
