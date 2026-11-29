@@ -149,6 +149,12 @@ class MpvFrameTransportPolicyTest {
     @Test fun dynamicHdrFallbackNeverNegotiatesOrdinaryMediaCodecCopyBack() {
         val dovi = mc.withFrameTransport(resident, true, true, planesSupported = true,
             dovi = true, doviSupported = true)
+        assertEquals("mediacodec", dovi.hwdec)
+        assertEquals("mediacodec", dovi.hwdecForProcessing(true, false, cpuFrames = false))
+        assertEquals("vulkan-copy", dovi.hwdecForProcessing(true, false, cpuFrames = true))
+        val hdrplus = mc.withFrameTransport(resident, true, true, planesSupported = true,
+            hdr10Plus = true, hdr10PlusSupported = true)
+        assertEquals("mediacodec", hdrplus.hwdec)
         val native = dovi.dynamicHdrFallback(vulkanDecode = true, cpuFrames = false)
         assertFalse(native.residentInterop)
         assertTrue(native.preserveDynamicMetadata)
