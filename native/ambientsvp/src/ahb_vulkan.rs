@@ -89,6 +89,11 @@ fn explicit_p010_requires_matching_storage_matrix_and_range(){
     assert!(!valid_source_format(0,0x36,p,m,n));
     assert!(!valid_source_format(0,0x22,p,m,n));
     assert!(valid_source_format(0,0x22,vk::Format::UNDEFINED,m,n));
+    assert!(valid_source_format(8,0x23,vk::Format::G8_B8R8_2PLANE_420_UNORM,m,n));
+    assert!(valid_source_format(8,0x23,vk::Format::G8_B8_R8_3PLANE_420_UNORM,m,n));
+    assert!(!valid_source_format(8,0x22,vk::Format::UNDEFINED,m,n));
+    assert!(valid_source_format(10,0x36,p,m,n));
+    assert!(!valid_source_format(10,0x22,p,m,n));
 }
 
 fn memory_type(core:&Core,bits:u32,local:bool)->Option<u32>{
@@ -126,6 +131,7 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
     let mut conversion=vk::PhysicalDeviceSamplerYcbcrConversionFeatures::default();
     let mut features=vk::PhysicalDeviceFeatures2::default().push_next(&mut conversion);
     unsafe{instance.get_physical_device_features2(physical,&mut features)};
+    let extended=features.features.shader_storage_image_extended_formats!=0;
     if conversion.sampler_ycbcr_conversion==0{return Err("YCbCr conversion unavailable".into());}
     let mut semaphore=vk::ExternalSemaphoreProperties::default();
     unsafe{instance.get_physical_device_external_semaphore_properties(physical,
@@ -149,7 +155,6 @@ unsafe fn make_importer(instance:vk::Instance,physical:vk::PhysicalDevice,device
         .optimal_tiling_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE|vk::FormatFeatureFlags::SAMPLED_IMAGE);
     let storage=|format| unsafe{instance.get_physical_device_format_properties(physical,format)}
         .optimal_tiling_features.contains(vk::FormatFeatureFlags::STORAGE_IMAGE|vk::FormatFeatureFlags::SAMPLED_IMAGE);
-    let extended=features.features.shader_storage_image_extended_formats!=0;
     let raw8_supported=extended&&storage(vk::Format::R8_UNORM)&&storage(vk::Format::R8G8_UNORM);
     let raw10_supported=extended&&storage(vk::Format::R16_UNORM)&&storage(vk::Format::R16G16_UNORM);
     let d=unsafe{ash::Device::load(instance.fp_v1_0(),device)};
