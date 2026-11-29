@@ -8,6 +8,7 @@ from core_acceleration_audit import AUDITED, audit_acceleration, compiler_comman
 from core_link_evidence import target_commands
 from core_hotpath_patches import prepare_hotpaths, replace_once, patched_sources, SUPPORTED as HOTPATH_CORES
 from core_hotpath_remaining import prepare_remaining
+from core_vulkan_frame_contract import prepare_vulkan_frame_contract
 import subprocess
 import struct
 import sys
@@ -579,6 +580,7 @@ struct AmbientVulkanFrameSource {
 
 
 def prepare_cmake(root, core, profile):
+    prepare_vulkan_frame_contract(root, core)
     if core == "citra2018":
         prepare_citra_cmake(root)
     if core == "ppsspp":
