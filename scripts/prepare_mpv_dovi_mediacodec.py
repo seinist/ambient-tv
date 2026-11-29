@@ -16,6 +16,68 @@ shutil.copyfile(root / "native/ambientmpv/ambient_mpv_dovi_mc.h",
                 lavc / "ambient_mpv_dovi_mc.h")
 shutil.copyfile(root / "native/ambientmpv/ambient_mpv_hdr10plus_mc.h",
                 lavc / "ambient_mpv_hdr10plus_mc.h")
+# The endpoint syntax is specified in US10701399B2 Annex A 2.4.2.
+# Only normalized, contiguous interpolation curves are admitted. Convert
+# them to the existing polynomial ABI instead of inventing a shader mode.
+shutil.copyfile(root / "native/ambientmpv/ambient_dovi_linear.h",
+                lavc / "ambient_dovi_linear.h")
+rpudec = lavc / "dovi_rpudec.c"
+d = rpudec.read_text()
+if "Ambient endpoint inverse mapping" not in d:
+    def stage(old, new):
+        global d
+        if d.count(old) != 1:
+            raise SystemExit("Dolby linear mapping anchor mismatch: " + old[:80])
+        d = d.replace(old, new, 1)
+    stage('#include "dovi_rpu.h"',
+          '#include "dovi_rpu.h"\\n#include "ambient_dovi_linear.h" // Ambient endpoint inverse mapping')
+    stage("            AVDOVIReshapingCurve *curve = &mapping->curves[c];\\n            for (int i = 0; i < curve->num_pivots - 1; i++) {",
+          """            AVDOVIReshapingCurve *curve = &mapping->curves[c];
+            uint64_t endpoints[AV_DOVI_MAX_PIECES + 1] = {0};
+            bool linear_curve = false;
+            for (int i = 0; i < curve->num_pivots - 1; i++) {""")
+    stage("""                        if (linear_interp_flag) {
+                            /* lack of documentation/samples */
+                            avpriv_request_sample(s->logctx, "Dolby Vision "
+                                                  "linear interpolation");
+                            ff_dovi_ctx_unref(s);
+                            return AVERROR_PATCHWELCOME;
+                        }""",
+          """                        if (linear_interp_flag) {
+                            // The published syntax delta-codes successive endpoints.
+                            // Mixed endpoint/polynomial curves have no unambiguous
+                            // shared endpoint contract here. Reject them.
+                            if (hdr->vdr_rpu_normalized_idc != 1 ||
+                                (i && !linear_curve) ||
+                                hdr->coef_data_type != RPU_COEFF_FIXED)
+                                return AVERROR_PATCHWELCOME;
+                            linear_curve = true;
+                            const uint64_t unit = UINT64_C(1) << hdr->coef_log2_denom;
+                            int n = i == curve->num_pivots - 2 ? 2 : 1;
+                            for (int j = 0; j < n; j++) {
+                                int k = i + j;
+                                uint64_t delta = get_ue_coef(gb, hdr);
+                                uint64_t prev = k ? endpoints[k-1] : 0;
+                                if (get_bits_left(gb) < 0 || delta >= unit || prev >= unit - delta)
+                                    return AVERROR_INVALIDDATA;
+                                endpoints[k] = prev + delta;
+                            }
+                            if (i == curve->num_pivots - 2) {
+                                uint32_t max_code = (1u << hdr->bl_bit_depth) - 1;
+                                for (int k = 0; k <= i; k++)
+                                    if (!ambient_dovi_linear_coeff(curve->pivots[k], curve->pivots[k+1],
+                                        max_code, endpoints[k], endpoints[k+1],
+                                        hdr->coef_log2_denom, curve->poly_coef[k]))
+                                        return AVERROR_INVALIDDATA;
+                            }
+                            break;
+                        }""")
+    stage("                    for (int k = 0; k <= curve->poly_order[i]; k++)",
+          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\\n                    for (int k = 0; k <= curve->poly_order[i]; k++)")
+    stage("                    int mmr_order_minus1 = get_bits(gb, 2);",
+          "                    if (linear_curve) return AVERROR_PATCHWELCOME;\\n                    int mmr_order_minus1 = get_bits(gb, 2);")
+    rpudec.write_text(d)
+
 p = lavc / "mediacodecdec.c"
 s = p.read_text()
 if "Ambient raw Dolby bridge" in s:
