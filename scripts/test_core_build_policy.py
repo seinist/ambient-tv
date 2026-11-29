@@ -609,6 +609,10 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertIn("frontend->begin_frame_context();", patched)
             self.assertIn("image->get_create_info()", patched)
             self.assertIn("image->get_view().get_create_info()", patched)
+            self.assertIn("view.levels == 1 && view.layers == 1", patched)
+            for channel in "rgba":
+                self.assertIn(f"identity(info.swizzle.{channel}, VK_COMPONENT_SWIZZLE_{channel.upper()})", patched)
+                self.assertIn(f"identity(view.swizzle.{channel}, VK_COMPONENT_SWIZZLE_{channel.upper()})", patched)
             self.assertIn("info.usage, info.levels, info.layers, info.samples", patched)
             self.assertIn("static_cast<Vulkan::Image*>(token)->add_reference()", patched)
             self.assertIn("static_cast<Vulkan::Image*>(token)->release_reference()", patched)
