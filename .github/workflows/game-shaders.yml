@@ -47,7 +47,7 @@ jobs:
           [[ "$RELEASE_TAG" =~ ^shader-packs-[a-zA-Z0-9._-]{1,70}$ ]] || exit 1
           # Automatic runs are idempotent; never replace an immutable published asset.
           if [[ "$EVENT_NAME" == push ]] && existing="$(gh release view "$RELEASE_TAG" --json isDraft,isPrerelease,assets)"; then
-            if jq -e '(.isDraft == false) and (.isPrerelease == false) and ([.assets[] | select(.name == "shader-pack.zip" and .size > 0)] | length == 1)' <<< "$existing" >/dev/null; then
+            if jq -e '(.isDraft == false) and (.isPrerelease == false) and ([.assets[] | select(.name == "shader-pack.zip" and .size > 0)] | length == 1) and ([.assets[] | select(.name == "shader-pack-v2.zip" and .size > 0)] | length == 1)' <<< "$existing" >/dev/null; then
               echo "Shader pack already published for this commit."
               exit 0
             fi

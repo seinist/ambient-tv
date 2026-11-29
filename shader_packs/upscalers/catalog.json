@@ -47,6 +47,24 @@
       "inputLinear": true,
       "resolveLinear": false,
       "upstreamBlob": "a399d02d8b8579d5346470c962830dcfde16be49"
+    },
+    {
+      "id": "cleanedge",
+      "title": "CleanEdge",
+      "category": "scaling",
+      "license": "MIT",
+      "sourceUrl": "https://github.com/libretro/slang-shaders/blob/02bf134555c4595bd6b69be89feaff923da83754/edge-smoothing/cleanEdge/shaders/cleanEdge-scale.slang",
+      "sourceFormat": "retroarch-glsl",
+      "scale": 1,
+      "inputLinear": false,
+      "resolveLinear": false,
+      "upstreamBlob": "ee435e862e1c145cdd6db6a759a8a5fc8e0a5831",
+      "dependencies": [
+        {
+          "path": "include/cleanEdge.inc",
+          "blob": "af1cce6c8c0d1a571d1ad02b5a41792853f762c4"
+        }
+      ]
     }
   ]
 }
