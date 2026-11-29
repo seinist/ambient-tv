@@ -7,6 +7,7 @@ on:
       - 'native/ambientmpv/**'
       - 'scripts/prepare_mpv_dovi_mediacodec.py'
       - 'scripts/tests/stage_dovi_endpoint_fixture.py'
+      - 'scripts/tests/stage_woven_hevc_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
       - 'scripts/prepare_mpv_fel_libplacebo.py'
       - 'scripts/prepare_ahb_field_reference.py'
@@ -34,6 +35,7 @@ on:
       - 'native/ambientmpv/**'
       - 'scripts/prepare_mpv_dovi_mediacodec.py'
       - 'scripts/tests/stage_dovi_endpoint_fixture.py'
+      - 'scripts/tests/stage_woven_hevc_fixture.py'
       - 'scripts/prepare_mpv_ffmpeg.sh'
       - 'scripts/mpv_patch_hash.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
@@ -249,6 +251,20 @@ jobs:
             native/ambientmpv/tests/test_dovi_mc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
             "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_dovi_mc"
           "$tmp/test_dovi_mc"
+          cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -I "$tmp/ffmpeg" \
+            native/ambientmpv/tests/test_woven_avc_hevc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
+            "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_woven_avc_hevc"
+          for parity in T B; do
+            if [[ "$parity" == T ]]; then filter=interleave_top; order=tff; pic=3; else filter=interleave_bottom; order=bff; pic=4; fi
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
+              -c:v libx264 -threads 1 -flags +ilme+ildct -x264-params "$order=1:pic-struct=1:slices=1" -f h264 "$tmp/$parity.h264"
+            "$tmp/test_woven_avc_hevc" h264 "$tmp/$parity.h264" "$parity"
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
+              -c:v libx265 -threads 1 -x265-params "pools=none:frame-threads=1:log-level=error:pic-struct=$pic:hrd=1:vbv-maxrate=1000:vbv-bufsize=1000" -f hevc "$tmp/$parity-progressive.hevc"
+            "$tmp/test_woven_avc_hevc" hevc "$tmp/$parity-progressive.hevc" N
+            python3 scripts/tests/stage_woven_hevc_fixture.py "$tmp/$parity-progressive.hevc" "$tmp/$parity.hevc" "$pic"
+            "$tmp/test_woven_avc_hevc" hevc "$tmp/$parity.hevc" "$parity"
+          done
       - name: Cross-check shared libplacebo quality bridge against pinned headers
         if: ${{ !cancelled() }}
         run: |
