@@ -115,7 +115,8 @@ internal fun initialMpvAccelerationPlan(
                         !videoImagePreferences(context).mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
-                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current)
+                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current,
+                    hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS)
         }
 }
 
@@ -614,7 +615,11 @@ internal class MpvPlaybackEngine(
             setOption("gpu-context", "androidvk")
             setOption("vulkan-device", VideoAccelerationRuntime.capabilities.value.device.device)
             if ((acceleration.svpResident || acceleration.residentInterop) && acceleration.decoder == "mediacodec") {
-                setOption("gpu-hwdec-interop", if (acceleration.residentPlanes) "mediacodec-planes-vulkan" else "mediacodec-svp-vulkan")
+                setOption("gpu-hwdec-interop", when {
+                    acceleration.residentHdr10Plus -> "mediacodec-hdr10plus-vulkan"
+                    acceleration.residentPlanes -> "mediacodec-planes-vulkan"
+                    else -> "mediacodec-svp-vulkan"
+                })
             }
             setOption("hwdec", acceleration.hwdec)
             // Passthrough: the swapchain carries the source's PQ/BT.2020 instead of tone-mapping to SDR.
@@ -3065,7 +3070,7 @@ internal class MpvPlaybackEngine(
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
             rememberZeroCopyFailure()
             accelerationFallback = "MediaCodec zero-copy → copy-back: decoder negotiation"
-            acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false)
+            acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false)
             return false
         }
         if (current?.trim() != "mediacodec" || !desiredPlayWhenReady || videoTracks().isEmpty()) {
@@ -3109,7 +3114,7 @@ internal class MpvPlaybackEngine(
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
         val wasResidentInterop = acceleration.residentInterop
-        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false)
+        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
