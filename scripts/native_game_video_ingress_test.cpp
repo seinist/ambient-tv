@@ -67,6 +67,14 @@ struct VulkanBackend {
         ++deferredWrites;
         return true;
     }
+    bool nativeAllocationEligible = false, sparePreparationDeferred = false;
+    bool deferSparePreparation(bool compatible) const { return compatible && nativeAllocationEligible && !fatal; }
+    void setSparePreparationDeferred(bool deferred) { sparePreparationDeferred = deferred; }
+    bool takeDeferredSparePreparation(bool compatible) {
+        if (!sparePreparationDeferred || deferSparePreparation(compatible)) return false;
+        sparePreparationDeferred = false;
+        return dual && !spareImported && !fatal;
+    }
     bool wantsSpareFrame() const { return dual; }
     void setSpareFrameImported(bool imported) { spareImported = imported && sparePrepared; }
     unsigned submissionSlotIndex() const { return dual && spareImported ? coreIndex : 0; }
@@ -548,6 +556,25 @@ void hiddenBridgeIngressContracts() {
     std::puts("PASS hidden native bridge wait deferral, secondary/rewind gates and fd ownership");
 }
 
+void deferredSpareAllocationContracts() {
+    auto& backend = VulkanBackend::getInstance();
+    backend = {};
+    backend.dual = true;
+    backend.nativeAllocationEligible = true;
+    backend.coreIndex = 1;
+    Video video;
+    LibretroDroid host {&video};
+    host.attachVulkanFrame(256, 240);
+    assert(backend.sparePreparationDeferred && backend.spareEnsures == 0 && !backend.spareImported);
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.spareEnsures == 0 && video.selected == 0);
+    backend.nativeAllocationEligible = false;
+    host.handleVideoRefresh(RETRO_HW_FRAME_BUFFER_VALID, 256, 224, 1024);
+    assert(backend.spareEnsures == 1 && backend.spareImported && video.selected == 1);
+    assert(!backend.sparePreparationDeferred && !backend.fatal);
+    std::puts("PASS optional spare allocation deferred until GLES transport demand");
+}
+
 void optionalSpareImportContracts() {
     for (unsigned bits = 0; bits < 256; ++bits) {
         auto& backend = VulkanBackend::getInstance();
@@ -595,6 +622,7 @@ void optionalSpareImportContracts() {
 
 int main() {
     optionalSpareImportContracts();
+    deferredSpareAllocationContracts();
     hiddenBridgeIngressContracts();
     dualSlotIngressContracts();
     writeFenceHandoffContracts();

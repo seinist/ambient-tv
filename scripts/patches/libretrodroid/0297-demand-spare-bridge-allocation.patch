@@ -1,0 +1,38 @@
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -480,3 +480,4 @@
+     }
+     backend.setSpareFrameImported(false);
++    backend.setSparePreparationDeferred(false);
+     if (!backend.ensureFrameBuffer(width, height)) {
+@@ -490,3 +491,10 @@
+                                    backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
+-        if (backend.wantsSpareFrame()) backend.setSpareFrameImported(prepareSpareVulkanFrame());
++        if (backend.wantsSpareFrame()) {
++            const bool defer = backend.deferSparePreparation(nativePictureCompatible() &&
++                !secondaryOutput.hasWindow() && !rewinding.load());
++            backend.setSparePreparationDeferred(defer);
++            if (!defer)
++                backend.setSpareFrameImported(prepareSpareVulkanFrame());
++        }
+         return;
+@@ -504,3 +512,9 @@
+                                        backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
+-            if (backend.wantsSpareFrame()) backend.setSpareFrameImported(prepareSpareVulkanFrame());
++            if (backend.wantsSpareFrame()) {
++                const bool defer = backend.deferSparePreparation(nativePictureCompatible() &&
++                    !secondaryOutput.hasWindow() && !rewinding.load());
++                backend.setSparePreparationDeferred(defer);
++                if (!defer) backend.setSpareFrameImported(prepareSpareVulkanFrame());
++            }
+             return;
+@@ -1683,4 +1697,8 @@
+             // Both the native-fence path and the CPU fallback must protect the
+             // allocation Vulkan is about to write, not merely any selected EGL
+             // texture. Fail before exporting/importing a mismatched read fence.
++            if (backend.takeDeferredSparePreparation(nativePictureCompatible() &&
++                    !secondaryOutput.hasWindow() && !rewinding.load()))
++                backend.setSpareFrameImported(prepareSpareVulkanFrame());
++            if (backend.hasFatalError()) return;
+             const auto slotIndex = backend.submissionSlotIndex();
