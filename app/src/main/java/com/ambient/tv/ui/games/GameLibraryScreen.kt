@@ -62,6 +62,7 @@ import com.ambient.tv.ui.common.TvLazyColumn
 import com.ambient.tv.ui.common.TvLazyVerticalGrid
 import com.ambient.tv.ui.common.TvTextField
 import com.ambient.tv.ui.common.browseFocusTarget
+import com.ambient.tv.ui.common.cancelBrowseRefreshRecoveryOnInput
 import com.ambient.tv.ui.common.activateOnTvKey
 import com.ambient.tv.ui.common.bringFocusedContextIntoView
 import com.ambient.tv.ui.common.PageFocusLevel
@@ -147,17 +148,30 @@ fun GameLibraryScreen(
     val gridState = rememberLazyGridState()
     val rowsState = rememberLazyListState()
     val itemRequests = remember { mutableMapOf<String, FocusRequester>() }
-    var focusedId by rememberSaveable { mutableStateOf<String?>(null) }
     var searchText by rememberSaveable { mutableStateOf("") }
 
     // The route is an initial entry point, not the currently selected chip. Navigation
     // Compose saves this selection with the back stack entry while the player is open.
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
+    var sectionFocus by rememberSaveable { mutableStateOf(hashMapOf<String, String>()) }
+    val focusedId = sectionFocus[selectedSection]
+    fun rememberFocus(id: String?) {
+        if (id == null || sectionFocus[selectedSection] == id) return
+        sectionFocus = HashMap(sectionFocus).apply { put(selectedSection, id) }
+    }
+    fun selectSection(key: String) {
+        if (key == selectedSection) return
+        selectedSection = key
+        model.section(key)
+    }
+    if (!managing) com.ambient.tv.ui.common.InPlaceSectionHost(
+        com.ambient.tv.ui.common.GameSectionSelection, selectedSection, ::selectSection,
+    )
     LaunchedEffect(initialSection, managing) {
         if (managing) model.openManager() else model.section(selectedSection)
     }
     LaunchedEffect(searchText, managing) { if (!managing) model.query(searchText) }
-    if (!embeddedManager) ReportSidebarContentReady(state.ready)
+    if (!embeddedManager) ReportSidebarContentReady(state.ready && state.section == selectedSection)
 
     fun handleBack() {
         when {
@@ -183,15 +197,21 @@ fun GameLibraryScreen(
     } else BackHandler { handleBack() }
     val sourcesById = remember(state.sources) { state.sources.associateBy { it.id } }
     // The repository returns just this section/search in final order, off the UI thread.
-    val games = state.games
+    val games = state.games.takeIf { state.section == selectedSection && state.ready }.orEmpty()
     // Like the other libraries: entering from the sidebar or changing section, view or sort lands
     // on the remembered or first game, not on the header chips.
     if (!managing) com.ambient.tv.ui.common.BrowseFocusContentIdentity(
         listOf(state.section, state.view, state.sortKey, state.sortDescending), restoreInitialTarget = true,
     )
-    val initialGame = games.firstOrNull { it.fileId == focusedId } ?: games.firstOrNull()
+    val returned = if (!managing) com.ambient.tv.ui.common.rememberNavigationPlaybackReturn() else null
+    val returnedGame = returned?.let { event -> games.firstOrNull { it.fileId == event.itemId } }
+    val initialGame = returnedGame ?: games.firstOrNull { it.fileId == focusedId } ?: games.firstOrNull()
     if (!managing && initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
         initialGame.fileId, row = initialGame.systemId.takeIf { state.view == "rows" },
+    )
+    val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
+        returned?.revision,
+        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(it.systemId.takeIf { state.view == "rows" }, it.fileId, true) },
     )
     val sections = remember(state.folders, state.systems) {
         listOf("all", "favorites", "recent") +
@@ -220,7 +240,7 @@ fun GameLibraryScreen(
         }
     }
     Column(
-        if (embeddedManager) modifier.fillMaxSize() else modifier.fillMaxSize().padding(
+        if (embeddedManager) modifier.fillMaxSize() else modifier.fillMaxSize().then(playbackReturn.modifier).padding(
             start = screenGutter(), end = screenGutter(), top = pageHeaderTop(screenGutter()), bottom = screenGutter()),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -233,11 +253,7 @@ fun GameLibraryScreen(
                 stringResource(R.string.games_settings_library_heading), firstInContent = true)
         }
         if (!managing) {
-            GameLibrarySections(sections, state.section, controls) {
-                selectedSection = it
-                model.section(it)
-                focusedId = null
-            }
+            GameLibrarySections(sections, selectedSection, controls) { selectSection(it) }
             if (state.scanning) {
                 Row(Modifier.fillMaxWidth().pageFocusStage(controls.focusChain,
                     PageFocusLevel.CONTEXT, controls.scanFocus),
@@ -278,10 +294,10 @@ fun GameLibraryScreen(
                 GameLibraryGames(
                     games = games, view = state.view, section = state.section, sortKey = state.sortKey,
                     gridColumns = state.gridColumns, listRows = state.listRows, controls = controls,
-                    focusedId = focusedId, onFocused = { focusedId = it }, itemRequests = itemRequests,
+                    focusedId = focusedId, onFocused = ::rememberFocus, itemRequests = itemRequests,
                     listState = listState, gridState = gridState, rowsState = rowsState,
-                    onSelect = { focusedId = it.fileId; onSelect(it) },
-                    onOpenDetails = { focusedId = it.fileId; onOpenDetails(it) }, onFavorite = model::favorite,
+                    onSelect = { rememberFocus(it.fileId); onSelect(it) },
+                    onOpenDetails = { rememberFocus(it.fileId); onOpenDetails(it) }, onFavorite = model::favorite,
                 )
             }
         } else {
@@ -439,6 +455,12 @@ internal fun GameLibraryGames(
         onDispose { alphabetJumpJob?.cancel() }
     }
     val gameIds = remember(games) { games.map { it.fileId } }
+    val refreshRows: List<Pair<Any?, List<Any>>> = remember(games, view) {
+        if (view == "rows") games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
+            .map { (key, entries) -> key to entries.map { it.fileId } }
+        else listOf(null to gameIds)
+    }
+    com.ambient.tv.ui.common.BrowseFocusRefreshRecovery(refreshRows)
     val alphabet = remember(games, section, view, sortKey) {
         if (section == "recent" || view == "rows" || sortKey != "name") emptyList()
         else games.map { gameIndexLetter(it.title) }.distinct()
@@ -481,7 +503,7 @@ internal fun GameLibraryGames(
                     }
                 }
             },
-            modifier = Modifier.fillMaxSize().pageContentUp(controls.focusChain).focusGroup(),
+            modifier = Modifier.fillMaxSize().cancelBrowseRefreshRecoveryOnInput().pageContentUp(controls.focusChain).focusGroup(),
         ) {
             if (view == "list") {
                 RegisterBrowseFocusList(listState, gameIds)

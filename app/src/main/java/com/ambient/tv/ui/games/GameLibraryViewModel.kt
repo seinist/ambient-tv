@@ -240,7 +240,7 @@ class GameLibraryViewModel @Inject constructor(
 
     fun section(value: String) {
         metadata.startCoverRecovery()
-        mutable.update { it.copy(section = value) }
+        mutable.update { if (it.section == value) it else it.copy(section = value, ready = false, games = emptyList()) }
         selection.update { (it ?: GameLibraryQuery(search = mutable.value.query)).copy(section = value, limit = null) }
     }
     fun query(value: String) {
