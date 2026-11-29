@@ -1516,8 +1516,10 @@ void filteredPresetSwitchRetainsSwapchain() {
     assert(backend.ensureNativeSdrSwapchain());
     assert(driver.swapchainCreates == 2);
     assert(backend.presentFrame(256, 224, 4.0F/3.0F, true));
-    assert(driver.colorClears == 1);
-    std::puts("PASS filtered preset switches retain WSI and skip duplicate clear; raw restores clear");
+    assert(driver.colorClears == 0); // 4:3 image covers the 640x480 target
+    assert(backend.presentFrame(256, 224, 1.0F, true));
+    assert(driver.colorClears == 1); // only letterbox bars need clearing
+    std::puts("PASS filtered preset switches retain WSI; raw clears only letterboxed output");
 }
 
 void reusableSubmitStorage() {
