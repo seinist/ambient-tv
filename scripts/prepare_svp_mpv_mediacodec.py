@@ -105,6 +105,22 @@ insert("video/out/gpu/hwdec.c",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
        "    &ra_hwdec_mediacodec_planes_vulkan,",
        "    &ra_hwdec_mediacodec_hdr10plus_vulkan,")
+insert("video/out/gpu/hwdec.c",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_hdr10plus_vulkan;",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_dovi_vulkan;\n#endif\n"
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_hdr10plus_vulkan;",
+       "extern const struct ra_hwdec_driver ra_hwdec_mediacodec_dovi_vulkan;")
+insert("video/out/gpu/hwdec.c",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    &ra_hwdec_mediacodec_hdr10plus_vulkan,",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    &ra_hwdec_mediacodec_dovi_vulkan,\n#endif\n"
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "    &ra_hwdec_mediacodec_hdr10plus_vulkan,",
+       "    &ra_hwdec_mediacodec_dovi_vulkan,")
 p = source / "video/out/hwdec/hwdec_vulkan.c"
 suffix = '\n#if HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n#include "svp_mpv_mediacodec.h"\n#endif\n'
 # An explicit exported marker is compiled only with the actual driver.
@@ -114,6 +130,9 @@ if marker not in p.read_text():
 planes_marker = '\n#if HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n__attribute__((visibility("default"))) const int ambient_mpv_planes_resident = 1;\n#endif\n'
 if planes_marker not in p.read_text():
     p.write_text(p.read_text() + planes_marker)
+dovi_marker = '\n#if HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n__attribute__((visibility("default"))) const int ambient_mpv_dovi_resident = 1;\n#endif\n'
+if dovi_marker not in p.read_text():
+    p.write_text(p.read_text() + dovi_marker)
 if suffix not in p.read_text():
     p.write_text(p.read_text() + suffix)
 insert("video/decode/vd_lavc.c", "#include <float.h>",
