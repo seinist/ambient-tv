@@ -136,6 +136,16 @@ static inline int ambient_mc_dovi_au(const AVPacket *pkt,struct ambient_rpu_au *
     if(!au->has_vcl && status==AMBIENT_RPU_NONE)return 0;
     return pictures==1 && status==AMBIENT_RPU_FOUND?1:AVERROR_INVALIDDATA;
 }
+static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
+{
+    if(!parser || !parser->mapping || !parser->color)return false;
+    const AVDOVIRpuDataHeader *h=&parser->header;
+    const bool mel=parser->cfg.dv_profile==7,full=parser->cfg.dv_profile==5;
+    return h->disable_residual_flag && h->bl_bit_depth==10 &&
+        !!h->bl_video_full_range_flag==full && !h->ext_mapping_idc_0_4 &&
+        !h->ext_mapping_idc_5_7 && (mel || !h->el_spatial_resampling_filter_flag) &&
+        parser->mapping->nlq_method_idc==AV_DOVI_NLQ_NONE;
+}
 #endif
 static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
@@ -174,14 +184,7 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
         ? ff_dovi_rpu_parse(&b->parser,rpu,written,AV_EF_CRCCHECK|AV_EF_EXPLODE)
         : AVERROR_INVALIDDATA;
     av_free(rpu);
-    if (rc<0 || !b->parser.mapping || !b->parser.color) return AVERROR_INVALIDDATA;
-    const AVDOVIRpuDataHeader *h=&b->parser.header;
-    const bool full=b->parser.cfg.dv_profile==5;
-    if (!h->disable_residual_flag || h->bl_bit_depth!=10 ||
-        !!h->bl_video_full_range_flag!=full || h->ext_mapping_idc_0_4 ||
-        h->ext_mapping_idc_5_7 || (!mel && h->el_spatial_resampling_filter_flag) ||
-        b->parser.mapping->nlq_method_idc!=AV_DOVI_NLQ_NONE)
-        return AVERROR_INVALIDDATA;
+    if (rc<0 || !ambient_mc_dovi_rpu_supported(&b->parser)) return AVERROR_INVALIDDATA;
     AVDOVIMetadata *metadata=NULL;
     int size=ff_dovi_get_metadata(&b->parser,&metadata);
     if (size<=0) return size<0?size:AVERROR_INVALIDDATA;
