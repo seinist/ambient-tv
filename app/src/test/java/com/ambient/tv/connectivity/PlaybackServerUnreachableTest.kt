@@ -23,6 +23,10 @@ class PlaybackServerUnreachableTest {
             assertFalse(PlaybackServerUnreachable.isGatewayStatus(code))
         for (code in listOf(502, 503, 504))
             assertTrue(PlaybackServerUnreachable.isGatewayStatus(code))
+        for (code in listOf(2000, 2003, 2004, 2005, 2006, 2007, 2008))
+            assertFalse(PlaybackServerUnreachable.isNetworkErrorCode(code))
+        for (code in listOf(1003, 2001, 2002))
+            assertTrue(PlaybackServerUnreachable.isNetworkErrorCode(code))
     }
 
     @Test
