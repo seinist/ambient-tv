@@ -22,6 +22,7 @@
 #include <libavutil/mathematics.h>
 #include "misc/jni.h"
 #include "ambientsvp_android_vulkan.h"
+#include "svp_mpv_hdr_metadata.h"
 
 #define MC_SLOTS 4
 struct svp_mc_job {
@@ -261,44 +262,14 @@ static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
     return true;
 }
 
-/* Only a provable single-window HDR10+ payload may enter the ordinary
+/* Only a validated HDR10+ payload may enter the native
  * renderer metadata path. No guessing missing metadata or applying an
  * RGB conversion before libplacebo consumes the original codewords. */
-static bool svp_mc_hdr_q(AVRational q,double limit)
+static bool svp_mc_hdr10plus_valid(const AVFrameSideData *side,int width,int height)
 {
-    return q.den>0 && q.num>=0 && (double)q.num/q.den<=limit;
-}
-static bool svp_mc_hdr10plus_valid(const AVFrameSideData *side)
-{
-    if (!side || !side->data || side->size!=sizeof(AVDynamicHDRPlus)) return false;
-    const AVDynamicHDRPlus *m=(const AVDynamicHDRPlus *)side->data;
-    if (m->itu_t_t35_country_code!=0xb5 || m->application_version>1 ||
-        m->num_windows!=1 || m->targeted_system_display_actual_peak_luminance_flag ||
-        m->mastering_display_actual_peak_luminance_flag ||
-        !svp_mc_hdr_q(m->targeted_system_display_maximum_luminance,10000.0)) return false;
-    const AVHDRPlusColorTransformParams *p=&m->params[0];
-    if (p->num_distribution_maxrgb_percentiles>15 || p->num_bezier_curve_anchors>15 ||
-        p->tone_mapping_flag>1 || p->color_saturation_mapping_flag ||
-        !svp_mc_hdr_q(p->average_maxrgb,1.0) || !svp_mc_hdr_q(p->fraction_bright_pixels,1.0)) return false;
-    for (unsigned i=0;i<3;i++) if (!svp_mc_hdr_q(p->maxscl[i],1.0)) return false;
-    unsigned previous=0;
-    for (unsigned i=0;i<p->num_distribution_maxrgb_percentiles;i++) {
-        unsigned percent=p->distribution_maxrgb[i].percentage;
-        if (percent>100 || (i && percent<=previous) ||
-            !svp_mc_hdr_q(p->distribution_maxrgb[i].percentile,1.0)) return false;
-        previous=percent;
-    }
-    if (p->tone_mapping_flag) {
-        if (!m->targeted_system_display_maximum_luminance.num ||
-            !svp_mc_hdr_q(p->knee_point_x,1.0) || !svp_mc_hdr_q(p->knee_point_y,1.0)) return false;
-        double previous_anchor=0;
-        for (unsigned i=0;i<p->num_bezier_curve_anchors;i++) {
-            AVRational q=p->bezier_curve_anchors[i];
-            if (!svp_mc_hdr_q(q,1.0) || (double)q.num/q.den<previous_anchor) return false;
-            previous_anchor=(double)q.num/q.den;
-        }
-    }
-    return true;
+    struct ambient_hdrplus metadata;
+    return side && side->data && side->size==sizeof(AVDynamicHDRPlus) &&
+        svp_hdrplus_from_av((const AVDynamicHDRPlus *)side->data,width,height,&metadata);
 }
 
 /* Called from vd_lavc BEFORE wrapping the decoded frame as mp_image.
@@ -333,7 +304,7 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
             !avctx->priv_data || av_opt_get_int(avctx->priv_data,"ambient_raw_dovi",0,&raw)<0 || raw!=1 ||
             src->color_range!=AVCOL_RANGE_MPEG) return -1;
     }
-    if (s->require_hdr10plus && (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || !svp_mc_hdr10plus_valid(hdrplus))) return -1;
+    if (s->require_hdr10plus && (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || !svp_mc_hdr10plus_valid(hdrplus,src->width,src->height))) return -1;
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
         desc->log2_chroma_w!=1 || desc->log2_chroma_h!=1 ||
