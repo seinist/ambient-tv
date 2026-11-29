@@ -20,6 +20,14 @@ class GameCorePerformanceTest {
         assertEquals(30.0, s.wsiAcceptedPerSecond!!, 0.01)
         assertEquals(2L, s.wsiRejected!!)
         assertEquals(3L, s.wsiAcquireUnavailable!!)
+        assertEquals(6.25, s.wsiFailurePercent!!, 0.0001)
+        assertEquals(100.0, s.emulationSpeedPercent, 0.001)
+    }
+    @Test fun rendererFailureRateDoesNotCountUnavailableImagesAsDrops() {
+        assertNull(wsiSubmissionFailurePercent(0, 0))
+        assertNull(wsiSubmissionFailurePercent(2, 3))
+        assertEquals(0.0, wsiSubmissionFailurePercent(30, 0)!!, 0.001)
+        assertEquals(10.0, wsiSubmissionFailurePercent(10, 1)!!, 0.001)
     }
     @Test fun rejectsResetAndChangedTarget() {
         val p = GameCoreCounter(1000, 10, 10000000, 60.0)

@@ -133,10 +133,12 @@ private data class HardwareSample(val appCpu: Double?, val totalRam: Long, val a
 @Composable
 internal fun BoxScope.PerformanceOsd(
     gaming: Boolean = false,
-    // Dedicated playback engines (e.g. Moonlight) own their sampled telemetry.
-    // The slot is only composed while the shared overlay is enabled and resumed.
+    // Optional telemetry supplied by a dedicated playback engine; no engine dependency here.
     externalContent: (@Composable (level: Int) -> Unit)? = null,
     externalTopLeftOccupied: Boolean = false,
+    mediaPlayback: Boolean = true,
+    draw: Boolean = true,
+    avoidBottom: Boolean = false,
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
@@ -147,7 +149,7 @@ internal fun BoxScope.PerformanceOsd(
     val graphMetric = prefs.performanceGraphMetric
     val graphEnabled = prefs.performanceGraphCpu
     val level = prefs.performanceOsdLevel
-    val handle = if (!gaming && externalContent == null) {
+    val handle = if (mediaPlayback && !gaming && externalContent == null) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()
         if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
     } else null
@@ -191,11 +193,12 @@ internal fun BoxScope.PerformanceOsd(
         }
         }
     }
+    if (!draw) return
     val current = sample ?: return
     val cpu = current.appCpu?.let { String.format(Locale.getDefault(), "%.0f %%", it) } ?: "–"
     val pss = current.pssKb?.let { String.format(Locale.getDefault(), "%.0f MiB", it / 1024.0) } ?: "–"
     val occupied = externalTopLeftOccupied || (!gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true))
-    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied)
+    val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom)
     val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
     Column(Modifier.align(alignment).padding(24.dp).widthIn(max = 300.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {

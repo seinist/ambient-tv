@@ -50,6 +50,20 @@ internal data class DeviceCounters(val systemCpu: Double?, val cores: List<CoreM
 private fun readText(path: String): String? = runCatching { File(path).readText() }.getOrNull()
 private fun positiveLong(path: String): Long? = readText(path)?.trim()?.toLongOrNull()?.takeIf { it > 0 }
 
+internal fun parseKgslBusy(text: String?): Double? {
+    val fields = text?.trim()?.split(Regex("\\s+")) ?: return null
+    val busy = fields.getOrNull(0)?.toLongOrNull() ?: return null
+    val total = fields.getOrNull(1)?.toLongOrNull() ?: return null
+    return if (total > 0 && busy in 0L..total) 100.0 * busy / total else null
+}
+
+// NVIDIA nvgpu sysfs load is per mille, not percent. Never apply this conversion to another GPU driver.
+internal fun parseTegraLoad(text: String?): Double? =
+    text?.trim()?.toIntOrNull()?.takeIf { it in 0..1000 }?.div(10.0)
+
+internal fun gpuDevfreqName(name: String): Boolean =
+    name.matches(Regex("(?i)(gpu|gpu[.]0|[0-9a-f]+[.](gpu|gk20a|gm20b|gp10b|gv11b|ga10b)|kgsl-3d[0-9]+|mali[0-9]*)"))
+
 /** All reads are optional, local, and called on an IO dispatcher only while diagnostics are visible. */
 internal class HardwarePerformanceCounters {
     private var previousCpu = emptyMap<String, CpuTicks>()
@@ -64,6 +78,21 @@ internal class HardwarePerformanceCounters {
     private val maximumClocks by lazy { cpuIds.associateWith {
         positiveLong("/sys/devices/system/cpu/cpu$it/cpufreq/cpuinfo_max_freq")
     } }
+
+    private val isTegra by lazy {
+        android.os.Build.MANUFACTURER.equals("NVIDIA", true) ||
+            android.os.Build.HARDWARE.contains("tegra", true)
+    }
+    private val gpuDevfreq by lazy {
+        runCatching { File("/sys/class/devfreq").list().orEmpty().filter(::gpuDevfreqName).sorted()
+            .map { "/sys/class/devfreq/$it" } }.getOrDefault(emptyList())
+    }
+    private val tegraLoads by lazy {
+        if (!isTegra) emptyList() else (listOf("/sys/devices/platform/gpu.0/load",
+            "/sys/devices/gpu.0/load", "/sys/devices/57000000.gpu/load",
+            "/sys/devices/platform/host1x/57000000.gpu/load") +
+            gpuDevfreq.map { "$it/device/load" }).distinct()
+    }
 
     fun sample(nowMs: Long, detailed: Boolean): DeviceCounters {
         val cpu = readText("/proc/stat")?.let(::parseCpuTicks).orEmpty()
@@ -96,13 +125,10 @@ internal class HardwarePerformanceCounters {
             previousThreadTime = null
             emptyList()
         }
-        // Qualcomm KGSL reports busy/total in matching units; unsupported vendors simply omit.
-        val busy = readText("/sys/class/kgsl/kgsl-3d0/gpubusy")?.trim()?.split(Regex("\\s+"))
-        val numerator = busy?.getOrNull(0)?.toLongOrNull()
-        val denominator = busy?.getOrNull(1)?.toLongOrNull()
-        val gpu = if (numerator != null && denominator != null && denominator > 0 && numerator in 0L..denominator)
-            100.0 * numerator / denominator else null
-        val gpuKhz = if (detailed) positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")?.div(1000L) else null
+        val gpu = parseKgslBusy(readText("/sys/class/kgsl/kgsl-3d0/gpubusy"))
+            ?: tegraLoads.firstNotNullOfOrNull { parseTegraLoad(readText(it)) }
+        val gpuKhz = if (detailed) (positiveLong("/sys/class/kgsl/kgsl-3d0/gpuclk")
+            ?: gpuDevfreq.firstNotNullOfOrNull { positiveLong("$it/cur_freq") })?.div(1000L) else null
         return DeviceCounters(utilization["cpu"], cores, threads, gpu, gpuKhz)
     }
 }

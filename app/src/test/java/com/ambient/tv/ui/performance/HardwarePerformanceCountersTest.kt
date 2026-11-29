@@ -3,6 +3,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class HardwarePerformanceCountersTest {
+    @Test fun gpuProvidersUseExplicitUnitsAndRejectInvalidData() {
+        assertEquals(25.0, parseKgslBusy("100 400")!!, 0.001)
+        assertEquals(0.0, parseKgslBusy("0 400")!!, 0.001)
+        assertNull(parseKgslBusy("400 100"))
+        assertNull(parseKgslBusy("1 0"))
+        assertEquals(25.0, parseTegraLoad("250")!!, 0.001)
+        assertEquals(0.0, parseTegraLoad("0")!!, 0.001)
+        assertNull(parseTegraLoad("1001"))
+        assertTrue(gpuDevfreqName("57000000.gpu"))
+        assertTrue(gpuDevfreqName("17000000.gp10b"))
+        assertTrue(gpuDevfreqName("mali0"))
+        assertFalse(gpuDevfreqName("memory"))
+    }
     @Test fun procStatExcludesGuestAndIncludesIoWaitAsIdle() {
         val result = parseCpuTicks("cpu 10 20 30 40 5 6 7 8 99 99\ncpu0 1 2 3 4\nnotcpu 1 2 3 4")
         assertEquals(CpuTicks(126, 45), result["cpu"])

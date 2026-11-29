@@ -1749,9 +1749,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 loadBlockedReason = availability::loadBlockedReason,
             )
 
+            val avoidTouchArea = handheld && touchControls &&
+                !(touchStyle.hideOnGamepadInput && hidingGamepadId != null)
+            com.ambient.tv.ui.performance.PerformanceOsd(
+                mediaPlayback = false, gaming = true, draw = !menuOpen && panel == null && !stateDialogOpen,
+                avoidBottom = avoidTouchArea,
+            )
             com.ambient.tv.ui.performance.GameCorePerformanceOverlay(
                 running = running && !activeRewinding && !fastForward && coreReady,
-                sessionKey = retroView,
+                sessionKey = retroView, avoidBottom = avoidTouchArea,
             )
             GamePlayerMenuOverlay(menuOpen = menuOpen, panelOpen = panel != null) {
                 ReferencePlayerOverlayBackground()

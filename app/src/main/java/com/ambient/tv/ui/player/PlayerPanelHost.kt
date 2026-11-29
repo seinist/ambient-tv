@@ -177,6 +177,7 @@ internal fun PersistentPlayerOverlays(
                 playerOsdIdentityMatches(model.sourceIdentity, expectedSourceIdentity)
             }
             if (!hideSourceInfo) {
+                com.ambient.tv.ui.performance.PerformanceOsd(draw = navigation.panel == UnifiedPlayerPanel.NONE)
                 activeModel?.Content(chrome.visible.value, navigation.panel)
                 if (activeModel != null || expectedSourceIdentity == null) {
                     chrome.panelModel.value?.let { PlayerPanelContent(it, navigation) }

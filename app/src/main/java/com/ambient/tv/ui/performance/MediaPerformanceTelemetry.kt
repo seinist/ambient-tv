@@ -98,8 +98,10 @@ internal fun MediaPerformanceLines(reading: MediaPerformanceReading?, level: Int
 }
 
 /** Keep top-left playback diagnostics clear; game diagnostics use the opposite horizontal edge. */
-internal fun hardwareOverlayPosition(preferred: Int, topLeftOccupied: Boolean): Int =
-    if (preferred == 0 && topLeftOccupied) 1 else preferred.coerceIn(0, 3)
+internal fun hardwareOverlayPosition(preferred: Int, topLeftOccupied: Boolean, avoidBottom: Boolean = false): Int {
+    val corner = preferred.coerceIn(0, 3).let { if (avoidBottom && it >= 2) it - 2 else it }
+    return if (corner == 0 && topLeftOccupied) 1 else corner
+}
 
 internal fun gameDiagnosticsPosition(hardwareEnabled: Boolean, hardwarePosition: Int): Int =
     if (hardwareEnabled && hardwarePosition == 0) 1 else 0

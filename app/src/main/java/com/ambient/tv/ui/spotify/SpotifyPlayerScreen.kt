@@ -236,6 +236,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 onSeekForward = { seekBy(viewModel.seekJumpMs) },
             )
         }
+        com.ambient.tv.ui.performance.PerformanceOsd(mediaPlayback = false, draw = panel == UnifiedPlayerPanel.NONE)
         PlayerOverlayVisibility(visible = controlsVisible) {
             ReferencePlayerOverlayBackground()
             ReferencePlayerClock(
