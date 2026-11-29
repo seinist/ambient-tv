@@ -448,8 +448,9 @@ private fun PlayerContent(
     }
 
 
-    Media3VideoTrackGuard(exoPlayer) {
-        viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
+    Media3VideoTrackGuard(exoPlayer, expectVideo = libraryVideoExpected(state.mediaType, state.videoCodec)) {
+        if (viewModel.acceptsPlaybackEvents("media3"))
+            viewModel.requestVideoFallback(exoPlayer.currentPosition, videoDecoderErrorMessage)
     }
     DisposableEffect(exoPlayer) {
         val displayHdr = HdrSupport.isDisplayHdrCapable(context)
@@ -460,7 +461,7 @@ private fun PlayerContent(
         if (!displayHdr && sourceHdr != null && state.playbackMode != PlaybackMode.TRANSCODE) {
             com.ambient.tv.notifications.AppNotifications.post(com.ambient.tv.notifications.AppNotice(
                 "playback:hdr-on-sdr", R.string.notice_hdr_on_sdr, subject = sourceHdr.label,
-                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK,
+                kind = com.ambient.tv.notifications.NoticeKind.PLAYBACK, interruptPlayback = false,
             ))
         }
         Timber.d(
