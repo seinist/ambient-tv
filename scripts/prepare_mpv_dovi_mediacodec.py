@@ -14,6 +14,8 @@ shutil.copyfile(root / "native/vlc-aar/experimental/dovi_rpu_au.h",
                 lavc / "ambient_mpv_dovi_au.h")
 shutil.copyfile(root / "native/ambientmpv/ambient_mpv_dovi_mc.h",
                 lavc / "ambient_mpv_dovi_mc.h")
+for name in ("ambient_dovi_tpb_wire.h", "ambient_dovi_tpb_reference.h"):
+    shutil.copyfile(root / "native/ambientmpv" / name, lavc / name)
 shutil.copyfile(root / "native/ambientmpv/ambient_mpv_hdr10plus_mc.h",
                 lavc / "ambient_mpv_hdr10plus_mc.h")
 # The endpoint syntax is specified in US10701399B2 Annex A 2.4.2.
@@ -248,7 +250,7 @@ def replace(old, new):
 replace('#include "mediacodecdec_common.h"',
         '#include "mediacodecdec_common.h"\n#include "ambient_mpv_dovi_mc.h" // Ambient raw Dolby bridge\n#include "ambient_mc_woven_contract.h"\n#include "ambient_mc_woven_cbs.h"')
 replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
-    int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el, ambient_raw_split;
+    int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el, ambient_raw_split, ambient_tpb_experimental;
     char *ambient_field_reference;
     int ambient_woven_fields;
     unsigned woven_width, woven_height, woven_field_pts;
@@ -302,7 +304,8 @@ replace("    if (s->use_ndk_codec < 0)", """    if (s->ambient_raw_el && (avctx-
 # The actual selected codec, not the requested codec name, must match a
 # reviewed firmware/geometry tuple before any coded field metadata is used.
 replace("    sdk_int = ff_Build_SDK_INT(avctx);",
-        """    if (s->ambient_woven_fields) {
+        """    s->dovi_bridge.tpb_experimental = s->ambient_tpb_experimental && s->ambient_raw_dovi;
+    if (s->ambient_woven_fields) {
         char fingerprint[256];
         const struct ambient_woven_device *qualification=NULL;
         if ((avctx->codec_id != AV_CODEC_ID_MPEG2VIDEO && avctx->codec_id != AV_CODEC_ID_H264 &&\n             avctx->codec_id != AV_CODEC_ID_HEVC) ||
@@ -467,6 +470,8 @@ replace('static const AVOption ff_mediacodec_vdec_options[] = {',
       OFFSET(ambient_woven_fields), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_field_reference", "Isolated woven-field audit reference (not a device capability)",
       OFFSET(ambient_field_reference), AV_OPT_TYPE_STRING, {.str = NULL}, 0, 0, VD },
+    { "ambient_tpb_experimental", "Experimental common-envelope Type-3 binary16 reconstruction",
+      OFFSET(ambient_tpb_experimental), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_raw_dovi", "Experimental HEVC/AV1 decoder with exact RPU side data",
       OFFSET(ambient_raw_dovi), AV_OPT_TYPE_BOOL, {.i64 = 0}, 0, 1, VD },
     { "ambient_raw_hdrplus", "Experimental HEVC HDR10+ raw decoder with exact SEI side data",

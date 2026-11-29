@@ -53,6 +53,13 @@ int main(int argc,char **argv)
     assert(!ambient_woven_queue_take(&pairq,60,&top));
     assert(!ambient_woven_queue_put(&pairq,60,false));
     assert(ambient_woven_queue_take(&pairq,40,&top)&&top);
+    struct ambient_woven_picture info={0};
+    assert(ambient_woven_pair_submit(&pair,&pairq,&a,3)==0);
+    assert(ambient_woven_queue_take_info(&pairq,40,&info) && info.phase==1 && info.pair_pts==40 && info.top_first);
+    assert(!ambient_woven_queue_take_info(&pairq,40,&info));
+    assert(ambient_woven_pair_submit(&pair,&pairq,&b,3)==1);
+    assert(ambient_woven_queue_take_info(&pairq,60,&info) && info.phase==2 && info.pair_pts==40 && info.top_first);
+    assert(!ambient_woven_queue_take_info(&pairq,60,&info));
     a.codec=b.codec=AMBIENT_WOVEN_HEVC;a.top=false;b.top=true;a.timing=12;b.timing=9;
     assert(ambient_woven_pair_submit(&pair,&pairq,&a,2)==0);
     b.timing=11;assert(ambient_woven_pair_submit(&pair,&pairq,&b,2)<0);

@@ -13,6 +13,7 @@
 #include "libavutil/mem.h"
 #include "ambient_mpv_dovi_au.h"
 #include "ambient_mpv_hdr10plus_mc.h"
+#include "ambient_dovi_tpb_wire.h"
 
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
 #include "dovi_rpu.h"
@@ -32,7 +33,7 @@ struct ambient_mc_dovi_entry {
     unsigned width,height; // exact AV1 spatial candidate geometry, zero for single-layer
 };
 struct ambient_mc_dovi {
-    bool active,hdrplus,failed,split_track;
+    bool active,hdrplus,failed,split_track,tpb_experimental;
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     DOVIContext parser;
 #endif
@@ -71,7 +72,7 @@ static inline void ambient_mc_dovi_close(struct ambient_mc_dovi *b)
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     if (b->active && !b->hdrplus) ff_dovi_ctx_unref(&b->parser);
 #endif
-    b->active=false;b->hdrplus=false;b->split_track=false;
+    b->active=false;b->hdrplus=false;b->split_track=false;b->tpb_experimental=false;
 #if CONFIG_AV1_DECODER
     if(b->av1)for(unsigned i=0;i<3;i++)ff_dovi_ctx_unref(&b->av1_spatial[i]);
     ff_cbs_close(&b->av1);
@@ -664,6 +665,20 @@ static inline int ambient_mc_dovi_packet(struct ambient_mc_dovi *b,AVCodecContex
     AVDOVIMetadata *metadata=NULL;
     int size=ambient_mc_dovi_get_metadata_pair(&b->parser,&metadata,companion);
     if (size<=0) return size<0?size:AVERROR_INVALIDDATA;
+    if(companion && b->tpb_experimental && b->parser.header.disable_residual_flag){
+        uint8_t *raw=av_malloc(pair.companion_size);
+        struct ambient_tpb_wire *wire=av_mallocz(sizeof(*wire));
+        size_t written=0;
+        if(raw && wire && ambient_rpu_unescape(pkt->data+pair.companion_start,pair.companion_size,raw,pair.companion_size,&written) &&
+           ambient_tpb_wire_decode(raw,written,b->parser.header.rpu_format,
+                b->parser.mapping->num_x_partitions,b->parser.mapping->num_y_partitions,wire)){
+            uint8_t *expanded=av_realloc(metadata,(size_t)size+sizeof(*wire));
+            if(!expanded){av_free(raw);av_free(wire);av_free(metadata);return AVERROR(ENOMEM);}
+            metadata=(AVDOVIMetadata*)expanded;
+            memcpy(expanded+size,wire,sizeof(*wire));size+=sizeof(*wire);
+        }
+        av_free(raw);av_free(wire);
+    }
     AVBufferRef *ref=av_buffer_create((uint8_t *)metadata,size,NULL,NULL,0);
     if (!ref) { av_free(metadata); return AVERROR(ENOMEM); }
     rc=av_packet_make_writable(pkt);

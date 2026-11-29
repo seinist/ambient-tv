@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: LGPL-2.1-or-later */
-#include "../ambient_dovi_tpb_reference.h"
+#include "../ambient_dovi_tpb_wire.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -103,5 +103,24 @@ int main(void)
     assert(common.offset==512&&common.vdr_in_max==1.0&&common.bits_used==42);
     memset(&prefix,0,sizeof(prefix));put(&prefix,10,512);put(&prefix,32,0x7f800000);
     assert(!ambient_nlq_common_parse(prefix.data,sizeof(prefix.data),prefix.pos,10,true,0,&common));
+    // Common-header candidate envelope, independently authored synthetic
+    // payload with no preferred L0 override. Nonzero alignment is invalid.
+    struct writer src={0},env={0};
+    fixture(&src,3,false);
+    // The test fixture ends in 46 bits of optional L0 fields after its flag.
+    const size_t l0_bits=16+5+12+12;
+    size_t body=src.pos-l0_bits-1;
+    put(&env,8,25);put(&env,6,3);put(&env,11,0);
+    for(size_t i=0;i<body;i++)put(&env,1,(src.data[i/8]>>(7-i%8))&1);
+    put(&env,1,0);
+    while(env.pos%8)put(&env,1,0);
+    uint32_t crc=ambient_tpb_crc32(env.data+1,env.pos/8-1);
+    put(&env,32,crc);put(&env,8,0x80);
+    struct ambient_tpb_wire wire;
+    assert(ambient_tpb_wire_decode(env.data,env.pos/8,0,1,1,&wire));
+    assert(wire.channel[0].count==8 && wire.channel[0].coef[7]==1.0f);
+    assert(!ambient_tpb_wire_decode(env.data,env.pos/8,1,1,1,&wire));
+    assert(!ambient_tpb_wire_decode(env.data,env.pos/8,0,2,1,&wire));
+    env.data[4]^=1;assert(!ambient_tpb_wire_decode(env.data,env.pos/8,0,1,1,&wire));
     free(p);puts("Type-3 payload and mu-law reference tests passed");return 0;
 }

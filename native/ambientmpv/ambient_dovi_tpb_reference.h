@@ -46,8 +46,8 @@ static inline unsigned ambient_tpb_ue(struct ambient_tpb_reader *r)
     if(!r->ok)return 0;
     return (1u<<n)-1+ambient_tpb_bits(r,n);
 }
-static inline bool ambient_tpb_parse(const uint8_t *data,size_t bytes,size_t bit_count,
-                                    unsigned nx,unsigned ny,struct ambient_tpb_payload *out)
+static inline bool ambient_tpb_parse_bits(const uint8_t *data,size_t bytes,size_t bit_count,
+                                    unsigned nx,unsigned ny,struct ambient_tpb_payload *out,bool aligned)
 {
     if(!out)return false;
     out->valid=false;
@@ -93,8 +93,16 @@ static inline bool ambient_tpb_parse(const uint8_t *data,size_t bytes,size_t bit
         out->min_pq=ambient_tpb_bits(&r,12);out->max_pq=ambient_tpb_bits(&r,12);
         if(out->min_pq>out->max_pq)return false;
     }
+    if(aligned && r.ok && r.length-r.pos<=7){
+        if(ambient_tpb_bits(&r,(unsigned)(r.length-r.pos))!=0)r.ok=false;
+    }
     out->valid=r.ok && r.pos==r.length;
     return out->valid;
+}
+static inline bool ambient_tpb_parse(const uint8_t *data,size_t bytes,size_t bit_count,
+                                    unsigned nx,unsigned ny,struct ambient_tpb_payload *out)
+{
+    return ambient_tpb_parse_bits(data,bytes,bit_count,nx,ny,out,false);
 }
 /* Table 9 publishes sign/exponent/mantissa widths only. Keep the
  * unresolved exponent bias and zero/max exponent semantics explicit.
