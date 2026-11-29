@@ -432,10 +432,45 @@ jobs:
             test "$(cat "$dir/.svp-mpv")" = "$expected"
           done
 
+  dovi-tpb-integrated-gpu:
+    name: MPV Type-3 integrated Vulkan reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install host Vulkan dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends meson ninja-build python3-jinja2 libvulkan-dev vulkan-validationlayers mesa-vulkan-drivers libshaderc-dev
+      - name: Build exact MPV libplacebo pin with Type-3 reshape
+        run: |
+          set -euo pipefail
+          pin="$(sed -n 's/^MPV_DEP_LIBPLACEBO_COMMIT=//p' gradle/external-versions.properties)"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+          git init .ci/mpv-placebo
+          git -C .ci/mpv-placebo fetch --depth 1 https://github.com/haasn/libplacebo.git "$pin"
+          git -C .ci/mpv-placebo checkout --detach FETCH_HEAD
+          test "$(git -C .ci/mpv-placebo rev-parse HEAD)" = "$pin"
+          git -C .ci/mpv-placebo submodule update --init --depth 1 3rdparty/Vulkan-Headers
+          python3 scripts/prepare_mpv_fel_libplacebo.py .ci/mpv-placebo
+          meson setup .ci/mpv-pl-build .ci/mpv-placebo -Dvulkan=enabled -Dshaderc=enabled -Dglslang=disabled -Dopengl=disabled -Ddovi=enabled -Dlibdovi=disabled -Ddemos=false -Dtests=false -Dlcms=disabled -Dunwind=disabled
+          meson compile -C .ci/mpv-pl-build -j2
+      - name: Validate actual integrated reshape against independent corpus
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I .ci/mpv-placebo/src/include -I .ci/mpv-pl-build/src/include \
+            -I .ci/mpv-placebo/3rdparty/Vulkan-Headers/include \
+            native/ambientmpv/tests/test_dovi_tpb_integrated_gpu.c -L .ci/mpv-pl-build/src \
+            -Wl,-rpath,"$PWD/.ci/mpv-pl-build/src" -lplacebo -lm -o .ci/test-tpb-integrated
+          VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation .ci/test-tpb-integrated 2>&1 | tee .ci/tpb-validation.log
+          if grep -Ei 'Validation Error|VUID-[^[:space:]]+|UNASSIGNED-[^[:space:]]+.*[Ee]rror' .ci/tpb-validation.log; then exit 1; fi
+
   native-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [native-portable, native-gpu, native-adapters, linked-mpv-android, hdr10plus-external-reference]
+    needs: [native-portable, native-gpu, native-adapters, linked-mpv-android, hdr10plus-external-reference, dovi-tpb-integrated-gpu]
     if: ${{ always() }}
     steps:
       - name: Require every native validation group to succeed
@@ -445,10 +480,11 @@ jobs:
           ADAPTERS_RESULT: ${{ needs.native-adapters.result }}
           LINKED_RESULT: ${{ needs.linked-mpv-android.result }}
           REFERENCE_RESULT: ${{ needs.hdr10plus-external-reference.result }}
+          TPB_RESULT: ${{ needs.dovi-tpb-integrated-gpu.result }}
           REQUIRE_LINK: ${{ github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'Portable: %s\nGPU: %s\nAdapters: %s\nLinked: %s\nHDR reference: %s\n' "$PORTABLE_RESULT" "$GPU_RESULT" "$ADAPTERS_RESULT" "$LINKED_RESULT" "$REFERENCE_RESULT"
-          [[ "$PORTABLE_RESULT" == success && "$GPU_RESULT" == success && "$ADAPTERS_RESULT" == success && "$REFERENCE_RESULT" == success ]]
+          [[ "$PORTABLE_RESULT" == success && "$GPU_RESULT" == success && "$ADAPTERS_RESULT" == success && "$REFERENCE_RESULT" == success && "$TPB_RESULT" == success ]]
           if [[ "$REQUIRE_LINK" == true ]]; then [[ "$LINKED_RESULT" == success ]]; else [[ "$LINKED_RESULT" == success || "$LINKED_RESULT" == skipped ]]; fi
 
   hdr10plus-external-reference:
