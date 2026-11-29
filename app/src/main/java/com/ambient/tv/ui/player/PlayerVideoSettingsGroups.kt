@@ -127,7 +127,9 @@ internal fun PlayerVideoSettingsGroups(
     val hasSdrToHdrControl = com.ambient.tv.ui.display.sdrToHdrPlaybackControlVisible(hdrFacts)
     // Only areas with something to choose: HDR hints alone do not keep "Output" in the list.
     val hasOutputControls = rememberAvailableDisplayModes(context).size > 1 ||
-        (handle is MpvPlaybackController && handle.supportsGpuFilters) || hasOutputExtras || hasSdrToHdrControl ||
+        (handle is MpvPlaybackController && handle.supportsGpuFilters) ||
+        (handle is VlcPlaybackController && (com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT || com.ambient.tv.BuildConfig.VLC_SVP)) ||
+        handle is Media3PlaybackHandle || hasOutputExtras || hasSdrToHdrControl ||
         com.ambient.tv.ui.display.LocalUiHdrState.current?.conversionExperiment?.available == true
     val settingsLevel = com.ambient.tv.ui.common.rememberSettingsLevel()
     // Simple shows picture format and speed only: no scalers, no SVP.
@@ -409,7 +411,7 @@ private fun MpvVideoGroups(
         if (section == "svp" && controller.supportsGpuFilters) SparsamOverrideNotice(forSvp = true)
         if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(controller.supportsGpuFilters, LocalPerformanceProfile.current.allowSvpInterpolation),
-            controller::svpState, onOpenSvpAdvanced)
+            controller::svpState, options.frameTransport, onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {
@@ -573,7 +575,7 @@ private fun VlcVideoGroups(
         val changeSvp: (String, com.ambient.tv.data.local.SvpOptions) -> Unit = { mode, svp -> change(options.copy(svpMode = mode, svp = svp)) }
         if (section == "svp") SvpMainPage(options.svpMode, options.svp, changeSvp,
             svpUiUnavailable(com.ambient.tv.BuildConfig.VLC_SVP, LocalPerformanceProfile.current.allowSvpInterpolation),
-            controller::svpState, onOpenSvpAdvanced)
+            controller::svpState, options.frameTransport, onOpenSvpAdvanced)
         else SvpAdvancedPage(options.svpMode, options.svp, changeSvp)
     }
     if (section == "color" && visibility.picture) {
@@ -581,6 +583,10 @@ private fun VlcVideoGroups(
         ImageLevel(R.string.image_contrast, options.contrast) { change(options.copy(contrast = it)) }
         ImageLevel(R.string.image_saturation, options.saturation) { change(options.copy(saturation = it)) }
         ImageLevel(R.string.image_gamma, options.gamma) { change(options.copy(gamma = it)) }
+    }
+    if (section == "output" && (com.ambient.tv.BuildConfig.VLC_AHB_EXPERIMENT || com.ambient.tv.BuildConfig.VLC_SVP)) {
+        SettingsHint(playbackProfileScopeSummary())
+        MpvFrameTransportChoice(options.frameTransport, vlc = true) { change(options.copy(frameTransport = it)) }
     }
     if (section == "filters" && controller.imageProcessingFallback) ImageHint(stringResource(R.string.image_vlc_fallback))
 }
@@ -611,6 +617,9 @@ private fun Media3VideoGroups(player: ExoPlayer, section: String) {
     val preferences = remember(context) { videoImagePreferences(context) }
     // No master switch, as in MPV: every control is offered and a chosen setting runs.
     val options = processing.options.shown()
+    if (section == "output") {
+        ImageHint(stringResource(if (processing.gpuPipelineInitialized) R.string.frame_transport_media3_gpu else R.string.frame_transport_media3_auto))
+    }
     val visibility = playerPanelVideoVisibility(
         engine = "media3",
         gpuFilters = false,
