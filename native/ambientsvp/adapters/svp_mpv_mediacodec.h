@@ -166,12 +166,18 @@ int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
         if(split!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_split",desired,0)<0)return -1;
     }else if(s && s->split_track)return -1;
     uint8_t *path=NULL;
-    if(s){free(s->field_reference);s->field_reference=NULL;}
+    if(s && s->field_reference){free(s->field_reference);s->field_reference=NULL;av_buffer_unref(&s->frames);}
     if(avctx->priv_data && av_opt_get(avctx->priv_data,"ambient_field_reference",0,&path)>=0){
         if(path && *path){
-            if(!s || !s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement){
+            if(!s){
+                // The normal decoder fallback must not retain an audit-only option.
+                int rc=av_opt_set(avctx->priv_data,"ambient_field_reference",NULL,0);
+                av_free(path);return rc<0?-1:0;
+            }
+            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement){
                 av_free(path);return -1;
             }
+            av_buffer_unref(&s->frames);
             FILE *f=fopen((const char*)path,"rb");
             s->field_reference=svp_field_reference_read(f);
             if(f)fclose(f);
@@ -626,8 +632,9 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
     if(s->require_dovi && (s->split_track || (dovi &&
         !av_dovi_get_header((const AVDOVIMetadata *)dovi->data)->disable_residual_flag)))role=3;
     if (!s->transport_reported) {
-        av_log(avctx, AV_LOG_INFO, "Ambient AHB GPU import submitted: %s %ux%u (no CPU pixel copy)\n",
-            s->raw_planes ? (high ? "p010" : "nv12") : (high ? "rgba16f" : "rgba8"), s->width, s->height);
+        av_log(avctx, AV_LOG_INFO, "Ambient AHB GPU import submitted: %s %ux%u (%s)\n",
+            s->raw_planes ? (high ? "p010" : "nv12") : (high ? "rgba16f" : "rgba8"), s->width, s->height,
+            field ? "audit GPU readback" : "no CPU pixel copy");
         s->transport_reported=true;
     }
     av_frame_unref(src);
