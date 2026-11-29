@@ -92,12 +92,13 @@ class MpvFrameTransportPolicyTest {
 
     @Test fun hdr10plusNeedsRawPlaneCapabilityAndExplicitPreference() {
         assertFalse(mc.withFrameTransport(resident, true, true, hdr10Plus = true).residentInterop)
-        val plan = mc.withFrameTransport(resident, true, true, planesSupported = true, hdr10Plus = true)
+        assertFalse(mc.withFrameTransport(resident, true, true, planesSupported = true, hdr10Plus = true).residentInterop)
+        val plan = mc.withFrameTransport(resident, true, true, planesSupported = true, hdr10Plus = true, hdr10PlusSupported = true)
         assertTrue(plan.residentInterop)
         assertTrue(plan.residentPlanes)
         assertTrue(plan.residentHdr10Plus)
         assertFalse(mc.withFrameTransport(resident.copy(frameTransport = "auto"), true, true,
-            planesSupported = true, hdr10Plus = true).residentHdr10Plus)
+            planesSupported = true, hdr10Plus = true, hdr10PlusSupported = true).residentHdr10Plus)
         assertFalse(mc.withFrameTransport(resident, true, true, planesSupported = true).residentInterop)
     }
 
