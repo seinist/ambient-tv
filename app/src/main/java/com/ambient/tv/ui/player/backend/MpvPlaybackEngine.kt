@@ -98,6 +98,9 @@ internal fun initialMpvAccelerationPlan(
     val reduced = reducedVideoEffects(context)
     val svp = svpAllowed(context)
     val effective = effectiveMpvImageOptions(initialImageOptions, reduced, svp, mpvCheapDefaults(context))
+    val ahbAudit = context.packageName.endsWith(".renderaudit") &&
+        java.io.File(context.cacheDir, "ahb-field-reference.txt").isFile && sourceHdr == null &&
+        !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired
     return planMpvAcceleration(videoOutputMode, decoderMode, VideoAccelerationRuntime.current(context),
         // Auto uses the GPU for explicit image processing, but never starts opaque zero-copy
         // when a configured LUMA/CHROMA shader will need readable hardware-decoded frames.
@@ -121,8 +124,9 @@ internal fun initialMpvAccelerationPlan(
                     hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
                     dovi = sourceHdr == HdrStandard.DOLBY_VISION,
                     doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
-                    preferDeinterlacePlanes = false,
+                    preferDeinterlacePlanes = ahbAudit,
                     nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode)
+                .let { it.copy(ahbFieldAudit = ahbAudit && it.residentInterop && it.residentPlanes && !it.residentDynamicHdr) }
         }
 }
 
@@ -665,6 +669,8 @@ internal class MpvPlaybackEngine(
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
         val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
         listOf(decoderOptions, when {
+            acceleration.ahbFieldAudit -> "dolbyvision=0,ambient_field_reference=" +
+                java.io.File(context.cacheDir, "ahb-field-reference.txt").absolutePath
             acceleration.residentDovi -> "dolbyvision=0,ambient_raw_dovi=1"
             acceleration.residentHdr10Plus -> "dolbyvision=0,ambient_raw_hdrplus=1"
             else -> ""
@@ -1197,7 +1203,7 @@ internal class MpvPlaybackEngine(
         }
         // Live TS reports interlaced channels at the field rate and decodes one picture per
         // field. Doubling those again (2x methods, mpv's send_field built-in) produced 100 fps.
-        val singleRate = enabled && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
+        val singleRate = enabled && !acceleration.ahbFieldAudit && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
         val graph = if (enabled) mpvDeinterlaceGraph(effectiveFilter, automatic, weights, singleRate) else null
         val previousGpu = deinterlaceGpu
         val previousEnabled = deinterlaceRequested
@@ -3279,9 +3285,10 @@ internal class MpvPlaybackEngine(
         Timber.w("%s MPV zero-copy %s (%s); reopening on safe decoder", HDR_AUDIT_TAG,
             if (remember) "failed" else "not used", reason)
         val wasResidentDynamicHdr = acceleration.residentDynamicHdr
+        val wasFieldAudit = acceleration.ahbFieldAudit
         val preserveDynamicHdr = wasResidentDynamicHdr || reason == "dynamic_hdr_discovered"
         // Profile-specific incompatibility must not lock every MediaCodec source.
-        if (remember && !preserveDynamicHdr) rememberZeroCopyFailure()
+        if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
@@ -3301,7 +3308,7 @@ internal class MpvPlaybackEngine(
                 deinterlaceRequested || imageOptions.frameTransport == "copy" ||
                     reason in setOf("dynamic_hdr_filter_copyback", "gpu_filter_copyback"))
         } else acceleration.copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
-            residentHdr10Plus = false, residentDovi = false)
+            residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
@@ -3311,7 +3318,7 @@ internal class MpvPlaybackEngine(
             else "MediaCodec zero-copy → copy-back: $reason"
         if (!trySetProperty("vo", "null") ||
             (wasResidentInterop && !trySetProperty("gpu-hwdec-interop", "auto")) ||
-            (wasResidentDynamicHdr && !restoreOrdinaryDecoderOptions()) ||
+            ((wasResidentDynamicHdr || wasFieldAudit) && !restoreOrdinaryDecoderOptions()) ||
             !trySetProperty("hwdec", acceleration.hwdec) ||
             !trySetProperty("vo", configuredVo)) {
             failFilterRetirement()
