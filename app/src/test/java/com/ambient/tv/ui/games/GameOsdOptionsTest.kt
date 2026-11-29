@@ -125,6 +125,19 @@ class GameOsdOptionsTest {
         assertNull(actions.copy(netplay = true).latestLoadableManual)
     }
 
+    @Test fun unrecoveredStateAllowsResetAndLoadButNotTimelineMutations() {
+        val actions = ready().copy(recoveryRequired = true)
+        assertTrue(actions.reset)
+        assertTrue(actions.canLoad(manual))
+        assertFalse(actions.save)
+        assertFalse(actions.rewind)
+        assertFalse(actions.fastForward)
+        assertFalse(actions.cheats)
+        assertFalse(actions.netplaySetup)
+        assertFalse(actions.discs)
+        assertFalse(actions.coreOptions)
+    }
+
     @Test fun loadRestrictionExplainsWhyStateCannotBeRestored() {
         assertNull(ready().loadBlockedReason(manual))
         assertEquals(com.ambient.tv.R.string.game_message_load_other_core,
