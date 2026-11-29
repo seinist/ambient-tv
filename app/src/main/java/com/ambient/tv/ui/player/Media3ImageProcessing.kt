@@ -170,7 +170,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     val hasConfiguredEffects: Boolean
         get() = media3EffectPlan(options, upscaling = true).isNotEmpty()
 
-    /** Set after the effect chain drops too many output buffers; the warning leaves playback running. */
+    /** Set after the effect chain drops too many output buffers; playback pauses for the dialog. */
     var renderOverloaded by mutableStateOf(false)
         private set
     var overloadDropPercent: Double? = null
@@ -200,17 +200,19 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
     fun continueDespiteOverload() {
         overloadContinueSignature = renderCheckSignature
         renderOverloaded = false
+        playerRef.get()?.play()
     }
 
     /** One lighter step, kept like a manual change; the changed chain gets a fresh sample. */
     fun reduceAfterOverload() {
         renderOverloaded = false
+        playerRef.get()?.play()
         media3ImageOptionsAfterOverload(options)?.let(::updateOptions)
     }
 
     /**
      * Same guard as MPV and VLC: after a short warm-up, more than 10% dropped output buffers
-     * over the sample window (6 s, or the configured frame-drop test) raise an advisory warning.
+     * over the sample window (6 s, or the configured frame-drop test) pause playback.
      */
     private fun checkRender() {
         // A collected player ends the loop (release() is the normal way out).
@@ -250,6 +252,7 @@ internal class Media3ImageProcessing private constructor(context: Context, playe
         com.ambient.tv.diagnostics.DiagnosticLog.warn("playback",
             "Media3 render overload: $droppedInSample dropped / $renderedInSample rendered in ${sampleSeconds.toInt()} s with $signature")
         overloadDropPercent = frameDropPercent(droppedInSample, (droppedInSample + renderedInSample).toDouble())
+        player.pause()
         renderOverloaded = true
     }
 
