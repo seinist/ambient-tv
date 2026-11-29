@@ -51,6 +51,7 @@
     <string name="game_folder_remove_hint">Game entries and saved artwork for this folder will be removed. Games in other assigned folders keep their data. Original files are kept.</string>
     <string name="game_folder_removing">Removing folder…</string>
     <string name="game_error_update">The change could not be applied. Please try again.</string>
+    <string name="game_error_scan_running">The library is being scanned. Try again once the scan has finished.</string>
     <string name="game_error_library">The game library could not be loaded. Please try again.</string>
     <string name="game_error_search">Game information could not be loaded. Please try again.</string>
     <string name="game_error_import">The game name catalog could not be imported. Check the selected file.</string>
