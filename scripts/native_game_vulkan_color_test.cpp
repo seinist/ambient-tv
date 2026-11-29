@@ -226,7 +226,7 @@ static std::vector<float> pixels(const void* data, VkFormat format, unsigned cou
 static void run(Device& d, const std::string& name, VkFormat backing, VkFormat view,
                 VkFormat target, const std::vector<uint8_t>& input, bool padded = false,
                 VkComponentMapping mapping = {}, bool subresource = false, bool oldBlit = false,
-                uint32_t width = 4, bool allowPaddedBridge = false, bool preferDirectBridge = true) {
+                uint32_t width = 4, bool allowPaddedBridge = false, bool preferDirectBridge = true, bool nativeExact = false) {
     const uint32_t height = 1;
     const uint32_t targetWidth = padded ? 8 : width;
     const uint32_t targetHeight = padded ? 3 : height;
@@ -281,13 +281,32 @@ static void run(Device& d, const std::string& name, VkFormat backing, VkFormat v
         blit.dstOffsets[1] = blit.srcOffsets[1];
         vkCmdBlitImage(d.commands, source.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, destination.image,
                        VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &blit, VK_FILTER_NEAREST);
+    } else if (nativeExact) {
+        VkImageBlit region {};
+        region.srcSubresource = upload.imageSubresource;
+        region.srcOffsets[1] = { int32_t(width), int32_t(height), 1 };
+        region.dstSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+        region.dstOffsets[1] = region.srcOffsets[1];
+        const VkExtent2D extent {targetWidth, targetHeight};
+        const auto exact = [&](VkFormat format, const VkImageBlit& candidate) {
+            return d.color.recordNativeExact(d.commands, source.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                descriptor, destination.image, format, extent, candidate);
+        };
+        auto invalid = region;
+        invalid.dstOffsets[1].x += 1;
+        require(!exact(target, invalid), "scaled output must not use native bit-copy");
+        invalid = region;
+        invalid.dstOffsets[0].x = -1;
+        require(!exact(target, invalid), "negative viewport must not use native bit-copy");
+        require(!exact(VK_FORMAT_UNDEFINED, region), "mismatched format must not use native bit-copy");
+        require(exact(target, region), "exact native core copy rejected");
     } else {
         const auto recorded = d.color.record(d.commands, source.image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                                             descriptor, destination.image);
         require(recorded.image == normalized.image && recorded.format == normalized.format,
                 "prepared and recorded source must agree");
     }
-    if (oldBlit || !normalized.sharedBridge) {
+    if (oldBlit || nativeExact || !normalized.sharedBridge) {
         d.barrier(destination.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
     }
     VkBufferImageCopy download {};
@@ -634,6 +653,12 @@ int main() {
         }
         // GLES consumes the visible dimensions, even when the shared allocation
         // is larger. Native callers keep the default exact-size requirement.
+        run(d, "native exact sRGB backing, UNORM view", VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM,
+            VK_FORMAT_R8G8B8A8_UNORM, rgba, false, explicitIdentity, true, false, 4, true, true, true);
+        run(d, "native exact BGRA swizzle", VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_B8G8R8A8_UNORM,
+            VK_FORMAT_R8G8B8A8_UNORM, rgba, false,
+            {VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G, VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_A},
+            false, false, 4, true, true, true);
         run(d, "padded direct RGBA8", VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM,
             VK_FORMAT_R8G8B8A8_UNORM, rgba, true, explicitIdentity, true, false, 4, true);
         run(d, "padded direct FP16", VK_FORMAT_R16G16B16A16_SFLOAT, VK_FORMAT_R16G16B16A16_SFLOAT,
