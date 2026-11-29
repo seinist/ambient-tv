@@ -11,6 +11,8 @@ import com.ambient.tv.ui.performance.LocalPerformanceDrawerOpen
 import com.ambient.tv.ui.player.FrameDropHistoryPoint
 import com.ambient.tv.ui.player.PlaybackFrameDropHistory
 import com.ambient.tv.ui.player.videoImagePreferences
+import com.ambient.tv.ui.player.LocalStatisticsEngineMetricFilter
+import com.ambient.tv.ui.player.LocalStatisticsEngineIssuesOnly
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -104,35 +106,40 @@ internal fun MoonlightPerformanceLines(
     line: @Composable (String, String) -> Unit,
 ) {
     sample ?: return
+    val visible = LocalStatisticsEngineMetricFilter.current
+    val metricLine: @Composable (String, Int, String) -> Unit = { id, label, value ->
+        if (visible(id)) line(stringResource(label), value)
+    }
     fun number(value: Double) = String.format(Locale.getDefault(), "%.1f", value)
     fun fps(value: Double) = number(value) + " FPS"
     fun ms(value: Double) = number(value) + " ms"
     val video = sample.video
     val audio = sample.audio
-    sample.callbackFps?.let { line(stringResource(R.string.moonlight_perf_callback_fps), fps(it)) }
-    line(stringResource(R.string.moonlight_perf_released_fps), fps(sample.releasedFps))
-    sample.rttMs?.let { line(stringResource(R.string.moonlight_perf_rtt), "$it ms") }
+    sample.callbackFps?.let { metricLine("callback", R.string.moonlight_perf_callback_fps, fps(it)) }
+    metricLine("released", R.string.moonlight_perf_released_fps, fps(sample.releasedFps))
+    sample.rttMs?.let { metricLine("rtt", R.string.moonlight_perf_rtt, "$it ms") }
     if (level < 1) return
-    line(stringResource(R.string.moonlight_perf_target_fps), fps(sample.nominalFps))
-    line(stringResource(R.string.moonlight_perf_received_fps), fps(sample.receivedFps))
-    sample.networkFrameGapPercent?.let { line(stringResource(R.string.moonlight_perf_network_gap), number(it) + " %") }
-    line(stringResource(R.string.moonlight_perf_input_rejected), sample.rejectedInput.toString())
-    line(stringResource(R.string.moonlight_perf_output_discarded), sample.discardedOutput.toString())
-    sample.outputDiscardPercent?.let { line(stringResource(R.string.moonlight_perf_output_discard_share), number(it) + " %") }
-    sample.rttVarianceMs?.let { line(stringResource(R.string.moonlight_perf_rtt_variance), "$it ms") }
-    sample.audioUnderruns?.let { line(stringResource(R.string.moonlight_perf_underruns), it.toString()) }
+    metricLine("target", R.string.moonlight_perf_target_fps, fps(sample.nominalFps))
+    metricLine("received", R.string.moonlight_perf_received_fps, fps(sample.receivedFps))
+    sample.networkFrameGapPercent?.let { metricLine("networkGap", R.string.moonlight_perf_network_gap, number(it) + " %") }
+    metricLine("inputRejected", R.string.moonlight_perf_input_rejected, sample.rejectedInput.toString())
+    metricLine("discarded", R.string.moonlight_perf_output_discarded, sample.discardedOutput.toString())
+    sample.outputDiscardPercent?.let { metricLine("discardRatio", R.string.moonlight_perf_output_discard_share, number(it) + " %") }
+    sample.rttVarianceMs?.let { metricLine("rttVariance", R.string.moonlight_perf_rtt_variance, "$it ms") }
+    sample.audioUnderruns?.let { metricLine("underruns", R.string.moonlight_perf_underruns, it.toString()) }
+    sample.cadenceDeficitPercent?.let { metricLine("cadenceDeficit", R.string.moonlight_perf_callback_deficit, number(it) + " %") }
     if (level < 2) return
-    if (video.decoder.isNotBlank()) line(stringResource(R.string.moonlight_perf_decoder), video.decoder.take(48))
-    if (video.compressedInputPath != "unknown") line(stringResource(R.string.moonlight_perf_input_path),
+    if (video.decoder.isNotBlank()) metricLine("decoder", R.string.moonlight_perf_decoder, video.decoder.take(48))
+    if (video.compressedInputPath != "unknown") metricLine("inputPath", R.string.moonlight_perf_input_path,
         if (video.compressedInputPath == "linear_block") "LinearBlock" else "MediaCodec")
-    video.assemblyP95Ms?.let { line(stringResource(R.string.moonlight_perf_assembly), "$it ms") }
-    video.releaseP95Ms?.let { line(stringResource(R.string.moonlight_perf_release), "$it ms") }
-    video.presentationP95Ms?.let { line(stringResource(R.string.moonlight_perf_presentation), "$it ms") }
-    sample.inputDispatchP95Ms?.let { line(stringResource(R.string.moonlight_perf_dispatch), "$it ms") }
-    line(stringResource(R.string.moonlight_perf_video_queue), sample.pendingVideo.toString())
-    line(stringResource(R.string.moonlight_perf_input_queue), sample.pendingInputs.toString())
+    video.assemblyP95Ms?.let { metricLine("assembly", R.string.moonlight_perf_assembly, "$it ms") }
+    video.releaseP95Ms?.let { metricLine("release", R.string.moonlight_perf_release, "$it ms") }
+    video.presentationP95Ms?.let { metricLine("presentation", R.string.moonlight_perf_presentation, "$it ms") }
+    sample.inputDispatchP95Ms?.let { metricLine("dispatch", R.string.moonlight_perf_dispatch, "$it ms") }
+    metricLine("videoQueue", R.string.moonlight_perf_video_queue, sample.pendingVideo.toString())
+    metricLine("inputQueue", R.string.moonlight_perf_input_queue, sample.pendingInputs.toString())
     audio.estimatedQueuedMs?.takeIf { it.isFinite() && it >= 0.0 }?.let {
-        line(stringResource(R.string.moonlight_perf_audio_queue), ms(it))
+        metricLine("audioQueue", R.string.moonlight_perf_audio_queue, ms(it))
     }
 }
 
@@ -146,7 +153,9 @@ internal fun BoxScope.MoonlightPerformanceOverlay(
 ) {
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
-    if (!performanceOsdVisible(prefs) || !LocalPerformanceOsdAllowed.current) return
+    if (!LocalPerformanceOsdAllowed.current) return
+    // The host decides whether the hardware or streaming card is active. The source
+    // already publishes interval metrics; subscribing here does not add native polling.
     // Keep the stream history through brief OSD/panel interactions, without a second JNI sampler.
     val reading = rememberMoonlightPerformance(source, owner)
     // The handheld's temporary settings hint occupies the top-right corner.
@@ -165,7 +174,15 @@ internal fun BoxScope.MoonlightPerformanceOverlay(
                     val value = observation.value(metric)
                     FrameDropHistoryPoint(observation.realtimeMs, value, metric.estimated && value != null)
                 }
-                if (points.any { it.percent != null }) PlaybackFrameDropHistory(
+                val issuesOnly = LocalStatisticsEngineIssuesOnly.current
+                val latest = points.lastOrNull()?.percent
+                val threshold = when (metric) {
+                    MoonlightGraphMetric.NETWORK_GAP, MoonlightGraphMetric.OUTPUT_DISCARD -> 1.0
+                    MoonlightGraphMetric.CALLBACK_DEFICIT -> 5.0
+                    MoonlightGraphMetric.RTT -> 80.0
+                    MoonlightGraphMetric.RELEASE_LATENCY, MoonlightGraphMetric.INPUT_DISPATCH -> 20.0
+                }
+                if (points.any { it.percent != null } && (!issuesOnly || (latest ?: 0.0) >= threshold)) PlaybackFrameDropHistory(
                     points, Locale.getDefault(), options.first { it.first == key }.second,
                     milliseconds = metric.milliseconds)
             }

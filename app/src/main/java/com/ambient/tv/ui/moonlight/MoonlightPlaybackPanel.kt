@@ -120,14 +120,14 @@ internal fun BoxScope.MoonlightPlaybackPanel(
                         onClick = { onPage(MoonlightPlaybackPage.TEXT) },
                     )
                     RightPanelChoice(
-                        text = stringResource(R.string.moonlight_player_info),
-                        selected = false,
-                        onClick = { onPage(MoonlightPlaybackPage.INFO) },
-                    )
-                    RightPanelChoice(
                         text = stringResource(R.string.player_osd_info),
                         selected = false,
                         onClick = { onPage(MoonlightPlaybackPage.OSD) },
+                    )
+                    RightPanelChoice(
+                        text = stringResource(R.string.moonlight_player_info),
+                        selected = false,
+                        onClick = { onPage(MoonlightPlaybackPage.INFO) },
                     )
                     RightPanelChoice(
                         text = stringResource(R.string.moonlight_quit_remote),
