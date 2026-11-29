@@ -1620,8 +1620,8 @@ void retainedCoreLeaseContracts() {
         VulkanBackend backend;
         setup(backend); window(backend);
         if (shader) backend.setNativeShaderPresetPath("shader-a");
+        assert(backend.coreSync.open(dual ? 2 : 1));
         if (dual) {
-            assert(backend.coreSync.open(2));
             auto& spare = backend.spareFrameSlot;
             spare.pool = object<VkCommandPool>(301);
             spare.command = object<VkCommandBuffer>(302);
