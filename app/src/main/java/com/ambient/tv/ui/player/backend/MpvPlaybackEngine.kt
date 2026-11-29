@@ -1875,6 +1875,12 @@ internal class MpvPlaybackEngine(
             cpuFrames = cpuFrames || svpCpu || (acceleration.svpResident && copyBack))
         val current = getPropertyString("hwdec")
         if (current == desired) return true
+        if ((acceleration.residentDovi || acceleration.residentHdr10Plus) && desired != MPV_ZERO_COPY_HWDEC) {
+            // The stripping contract belongs to the custom native device. A CPU filter
+            // change must not leave the experimental decoder options on the replacement.
+            failZeroCopy("dynamic_hdr_filter_copyback", remember = false)
+            return false
+        }
         if (deferHdrTransition("decoder") { refreshImageSource();updateImageOptions(imageOptions) }) return false
         // Zero-copy only from the start of a file: copy→opaque MediaCodec on a running vo=gpu
         // left a black video plane. Keep copy-back until the next open.
@@ -3100,8 +3106,16 @@ internal class MpvPlaybackEngine(
      */
     private fun checkZeroCopy(): Boolean {
         // Copy-back chosen at runtime for a filter/shader is not a zero-copy failure.
-        if (zeroCopyFrameCheckSinceNs == ZERO_COPY_CONFIRMED || getPropertyString("hwdec") != MPV_ZERO_COPY_HWDEC) return false
+        val dynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
+        if (getPropertyString("hwdec") != MPV_ZERO_COPY_HWDEC) return false
         val current = getPropertyString("hwdec-current")
+        // Unlike the RGB route, a dynamic HDR import can fail on a later scene.
+        // Keep checking after the first presented frame and retire the options on fallback.
+        if (dynamicHdr && current?.trim() in setOf("mediacodec-copy", "no", "software")) {
+            failZeroCopy("dynamic_hdr_decoder_negotiation")
+            return true
+        }
+        if (zeroCopyFrameCheckSinceNs == ZERO_COPY_CONFIRMED) return false
         if (mpvZeroCopyInteropFailed(acceleration, current)) {
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
             rememberZeroCopyFailure()
@@ -3141,6 +3155,14 @@ internal class MpvPlaybackEngine(
         else videoImagePreferences(context).mpvZeroCopyFailed = true
     }
 
+    private fun restoreOrdinaryDecoderOptions(): Boolean {
+        val options = mpvLavcDecoderOptions(directSurface = false, display = displayHdrStandards)
+        if (trySetProperty("vd-lavc-o", options)) return true
+        Timber.e("MPV could not restore ordinary decoder options; rejecting unsafe reopen")
+        failFilterRetirement()
+        return false
+    }
+
     private fun failZeroCopy(reason: String, remember: Boolean = true) {
         if (deferHdrTransition("decoder-fallback") { failZeroCopy(reason,remember) }) return
         Timber.w("%s MPV zero-copy %s (%s); reopening with mediacodec-copy", HDR_AUDIT_TAG,
@@ -3162,7 +3184,7 @@ internal class MpvPlaybackEngine(
         fallbackTrackSelection = captureOutputRestartState()
         setProperty("vo", "null")
         if (wasResidentInterop) trySetProperty("gpu-hwdec-interop", "auto")
-        if (wasResidentDynamicHdr) trySetProperty("vd-lavc-o", "dolbyvision=0,ambient_raw_dovi=0,ambient_raw_hdrplus=0")
+        if (wasResidentDynamicHdr && !restoreOrdinaryDecoderOptions()) return
         setProperty("hwdec", acceleration.hwdec)
         setProperty("vo", configuredVo)
         fileReady = false
@@ -3197,6 +3219,7 @@ internal class MpvPlaybackEngine(
         val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
         val previousOutput = if (acceleration.vulkan) "Vulkan" else "MediaCodec Surface"
+        val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
         acceleration = fallbackMpvAcceleration(acceleration, reason)
         accelerationFallback = "$previousOutput → OpenGL / ${acceleration.decoder}: $reason"
         Timber.w("MPV output fallback: %s", reason)
@@ -3211,6 +3234,7 @@ internal class MpvPlaybackEngine(
         setProperty("gpu-api", "opengl")
         setProperty("gpu-context", "android")
         trySetProperty("gpu-hwdec-interop", "auto")
+        if (wasResidentDynamicHdr && !restoreOrdinaryDecoderOptions()) return true
         setProperty("hwdec", acceleration.hwdec)
         setProperty("vo", configuredVo)
         if (deinterlaceRequested) {
