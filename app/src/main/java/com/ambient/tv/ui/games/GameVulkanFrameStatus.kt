@@ -13,6 +13,11 @@ internal data class GameVulkanFrameStatus(val bits: Int = 0) {
     val fp16Requested: Boolean get() = active && bits and 4 != 0
     val rgba8Fallback: Boolean get() = active && !fp16 && bits and 8 != 0
 
+    // Only accepted bridge submissions are reported; allocation is not evidence.
+    // Includes normalization/bridge writes, not shader passes or display writes.
+    val bridgeCopies: Int? get() = if (!active || bits and 16 == 0) null
+        else if (bits and 32 != 0) 1 else 2
+
     fun badge(requestedVulkan: Boolean): String = when {
         !requestedVulkan -> "OpenGL ES"
         !active -> "Vulkan → GLES · pending"
