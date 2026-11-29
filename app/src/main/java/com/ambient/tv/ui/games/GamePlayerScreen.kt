@@ -350,31 +350,38 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var resolvedPack by remember(session) {
         mutableStateOf(GameShaderPackResolution(session.initialPackSelection, session.initialPackConfig, session.initialPackDigest))
     }
-    val selectedPackPending = selectedPack != null && !resolvedPack.matches(selectedPack)
+    val packRevision by model.shaderPacks.revision.collectAsState()
+    var resolvedPackRevision by remember(session) { mutableStateOf(-1L) }
+    val selectedPackPending = selectedPack != null &&
+        (!resolvedPack.matches(selectedPack) || resolvedPackRevision != packRevision)
     val selectedPackConfig = resolvedPack.configFor(selectedPack)
     val selectedPackDigest = resolvedPack.manifestDigest.takeIf { resolvedPack.matches(selectedPack) }
-    LaunchedEffect(session, selectedPack) {
-        if (resolvedPack.matches(selectedPack)) return@LaunchedEffect
+    LaunchedEffect(session, selectedPack, packRevision) {
+        if (resolvedPack.matches(selectedPack) && resolvedPackRevision == packRevision) return@LaunchedEffect
         // Switching to a built-in filter needs no disk work or intermediate wait.
         if (selectedPack == null) {
             resolvedPack = GameShaderPackResolution(null, null)
+            resolvedPackRevision = packRevision
             return@LaunchedEffect
         }
         val verified = withContext(Dispatchers.IO) { model.shaderPacks.resolve(selectedPack) }
         // Cancellation alone cannot interrupt blocking disk IO. Check the live selection too.
-        if (GameSettings.state.packShader(system, game.saveKey) == selectedPack) {
+        if (GameSettings.state.packShader(system, game.saveKey) == selectedPack &&
+            model.shaderPacks.revision.value == packRevision) {
             resolvedPack = GameShaderPackResolution(selectedPack, verified?.first, verified?.second)
+            resolvedPackRevision = packRevision
         }
     }
     var pendingPackChoice by remember(session) { mutableStateOf<GameShaderPackChoice?>(null) }
-    LaunchedEffect(session, pendingPackChoice) {
+    LaunchedEffect(session, pendingPackChoice, packRevision) {
         val request = pendingPackChoice ?: return@LaunchedEffect
         val verified = withContext(Dispatchers.IO) { model.shaderPacks.resolve(request.selection) }
         // Another picture choice, scope change or settings reload wins over stale IO.
-        if (pendingPackChoice !== request) return@LaunchedEffect
+        if (pendingPackChoice !== request || model.shaderPacks.revision.value != packRevision) return@LaunchedEffect
         pendingPackChoice = null
         if (verified != null && request.stillApplies(GameSettings.state, system, game.saveKey)) {
             resolvedPack = GameShaderPackResolution(request.selection, verified.first, verified.second)
+            resolvedPackRevision = packRevision
             GameSettings.update {
                 it.withPackShader(system, game.saveKey.takeIf { request.forGame }, request.selection)
             }
@@ -443,7 +450,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var installedShaders by remember(model) {
         mutableStateOf<List<com.ambient.tv.games.InstalledGameShaderPreset>>(emptyList())
     }
-    LaunchedEffect(model, panel == GamePanel.PICTURE) {
+    LaunchedEffect(model, panel == GamePanel.PICTURE, packRevision) {
         if (panel == GamePanel.PICTURE) {
             installedShaders = withContext(Dispatchers.IO) { model.shaderPacks.installed() }
         }

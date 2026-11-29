@@ -92,6 +92,9 @@ def main():
                 assert not p["nativeOnly"]
                 assert [(x["scale"], x["linear"], x["floatFramebuffer"]) for x in p["glesPasses"]] == [
                     (scale, linear, floating) for _, scale, linear, floating in original_chains()[original]]
+            for graph in v4["native-scalefx"]["nativeGraphs"].values():
+                assert graph["passes"][-2]["scaleX"] == graph["passes"][-2]["scaleY"] == 3.0
+                assert graph["passes"][-1]["typeX"] == graph["passes"][-1]["typeY"] == "viewport"
             print(f"V4 verified: {len(v4)-len(v3)} additional native presets")
 
 if __name__ == "__main__":

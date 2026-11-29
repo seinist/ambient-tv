@@ -87,6 +87,24 @@ def compile_shader(source, label, work):
                         "-o", str(file) + ".spv", str(file)], check=True,
                        stdout=subprocess.DEVNULL)
 
+def nearest_resolve(transfer):
+    fmt = {"sdr": "", "pq": "#pragma format A2B10G10R10_UNORM_PACK32\n",
+           "hlg": "#pragma format A2B10G10R10_UNORM_PACK32\n",
+           "scrgb": "#pragma format R16G16B16A16_SFLOAT\n"}[transfer]
+    return "#version 450\n" + fmt + """
+layout(std140, set=0, binding=0) uniform UBO { mat4 MVP; } global;
+#pragma stage vertex
+layout(location=0) in vec4 Position;
+layout(location=1) in vec2 TexCoord;
+layout(location=0) out vec2 uv;
+void main() { gl_Position=global.MVP*Position; uv=TexCoord; }
+#pragma stage fragment
+layout(location=0) in vec2 uv;
+layout(location=0) out vec4 FragColor;
+layout(set=0,binding=2) uniform sampler2D Source;
+void main() { FragColor=vec4(texture(Source,uv).rgb,1.0); }
+"""
+
 def graph(root, preset, ident, transfer, entries, work, notices=()):
     preset = inside(root, preset)
     v = preset_values(preset)
@@ -132,11 +150,24 @@ def graph(root, preset, ident, transfer, entries, work, notices=()):
                 last = passes[-1]
                 if last["typeX"] == last["typeY"] == "viewport" and last["scaleX"] == last["scaleY"] == 1:
                     p["typeX"] = p["typeY"] = "viewport"
-            if p["typeX"] != "viewport" or p["typeY"] != "viewport" or p["scaleX"] != 1 or p["scaleY"] != 1:
-                raise ValueError(f"Final extent not viewport: {preset}")
+            # A fixed-resolution final algorithm (e.g. ScaleFX 3x) needs a
+            # distinct nearest viewport resolve; never change its algorithm extent.
         compile_shader(source, f"{ident}-{transfer}-{i}", work)
         entries[f"graph/{ident}-{transfer}-{i}.slang"] = data
         passes.append(p)
+        total += len(data)
+    last = passes[-1]
+    if (last["typeX"], last["typeY"], last["scaleX"], last["scaleY"]) != ("viewport", "viewport", 1, 1):
+        if len(passes) == 16:
+            raise ValueError(f"Fixed-size final pass exceeds pass budget: {preset}")
+        source = nearest_resolve(transfer)
+        data = source.encode("utf-8")
+        i = len(passes)
+        compile_shader(source, f"{ident}-{transfer}-{i}", work)
+        entries[f"graph/{ident}-{transfer}-{i}.slang"] = data
+        passes.append(dict(sha256=sha(data), typeX="viewport", typeY="viewport",
+                           scaleX=1.0, scaleY=1.0, linear=False, wrap="clamp_to_edge",
+                           alias="", floatFramebuffer=False, srgbFramebuffer=False))
         total += len(data)
     for i, alias in enumerate(filter(None, v.pop("textures", "").split(";"))):
         if i >= 4 or not SYMBOL.fullmatch(alias):
