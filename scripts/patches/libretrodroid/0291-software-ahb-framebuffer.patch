@@ -60,7 +60,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 new file mode 100644
 --- /dev/null
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -0,0 +1,284 @@
+@@ -0,0 +1,302 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +#pragma once
 +#include <libretro.h>
@@ -94,7 +94,7 @@ new file mode 100644
 +    }
 +};
 +
-+// A pair of independently owned exact-size sources. A core may abandon a
++// A bounded pool of independently owned exact-size sources. A core may abandon a
 +// requested framebuffer or submit a normal CPU frame instead. The last
 +// published texture is never mapped by the CPU during that retro_run.
 +class SoftwareAhbFrames {
@@ -122,17 +122,32 @@ new file mode 100644
 +                slot.format != format || slot.context != context || slot.display != display) return false;
 +            return publish(frame, slot);
 +        }
-+        // Never retire the previous displayed source just to obtain a writer.
-+        const int index = active_ == 0 ? 1 : 0;
-+        auto& slot = slots_[index];
-+        if (slot.buffer && (slot.context != context || slot.display != display)) {
-+            failed_ = true;
-+            return false; // context generation changed; do not touch foreign GL objects
++        // The displayed source remains intact for duplicate frames/capture.
++        // Prefer a signaled exact-size slot, then a free or reusable slot.
++        // A busy GPU never makes us wait on the emulation thread here.
++        for (const auto& candidate : slots_) {
++            if (candidate.buffer && (candidate.context != context || candidate.display != display)) {
++                failed_ = true;
++                return false;
++            }
 +        }
-+        // The fence was inserted when this slot ceased to be the displayed
-+        // texture, not immediately before the CPU map. Only wait for that
-+        // slot's previous reads, never for newer work on the other slot.
-+        if (!slot.readyForCpu()) return false; // ordinary upload this run
++        int index = -1;
++        for (int pass = 0; pass < 2 && index < 0; ++pass) {
++            for (int i = 0; i < static_cast<int>(slots_.size()); ++i) {
++                if (i == active_) continue;
++                auto& candidate = slots_[i];
++                if (candidate.locked || (pass == 0 && !candidate.matches(frame->width, frame->height, format))) continue;
++                if (!candidate.readyForCpu()) continue;
++                uint64_t retainedBytes = 0;
++                for (int j = 0; j < static_cast<int>(slots_.size()); ++j)
++                    if (i != j) retainedBytes += slots_[j].bytes();
++                if (retainedBytes + uint64_t(frame->width) * frame->height * bpp > maxPoolBytes) continue;
++                index = i;
++                break;
++            }
++        }
++        if (index < 0) return false; // ordinary upload this run
++        auto& slot = slots_[index];
 +        if (!slot.matches(frame->width, frame->height, format)) {
 +            slot.release();
 +            if (!slot.create(display, context, frame->width, frame->height, format, linear)) {
@@ -140,6 +155,11 @@ new file mode 100644
 +                return false;
 +            }
 +        }
++        // Allocator stride can exceed the nominal width. Enforce the budget
++        // against the actual mappings, not just the requested geometry.
++        uint64_t poolBytes = 0;
++        for (const auto& candidate : slots_) poolBytes += candidate.bytes();
++        if (poolBytes > maxPoolBytes) { slot.release(); return false; }
 +        void* address = nullptr;
 +        constexpr uint64_t access = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
 +                                    AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
@@ -198,6 +218,7 @@ new file mode 100644
 +    }
 +private:
 +    static constexpr uint64_t maxBytes = 32ull * 1024 * 1024;
++    static constexpr uint64_t maxPoolBytes = 2 * maxBytes;
 +    struct Slot {
 +        AHardwareBuffer* buffer = nullptr;
 +        EGLDisplay display = EGL_NO_DISPLAY;
@@ -213,6 +234,7 @@ new file mode 100644
 +        bool needsGpuCompletion = false;
 +        GLsync retirement = nullptr;
 +        bool samplingLinear = false;
++        uint64_t bytes() const noexcept { return buffer ? uint64_t(pitch) * height : 0; }
 +        bool matches(unsigned w, unsigned h, int f) const noexcept {
 +            return buffer && texture && width == w && height == h && format == f && !locked;
 +        }
@@ -225,19 +247,14 @@ new file mode 100644
 +        bool readyForCpu() noexcept {
 +            if (!needsGpuCompletion) return true;
 +            if (eglGetCurrentContext() != context || eglGetCurrentDisplay() != display) return false;
-+            if (retirement) {
-+                // Bounded wait: a slow GPU must not stall emulation indefinitely.
-+                // Keep the fence and the allocation alive on timeout/error.
-+                const GLenum result = glClientWaitSync(retirement, GL_SYNC_FLUSH_COMMANDS_BIT, 2'000'000ull);
-+                if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) return false;
-+                glDeleteSync(retirement);
-+                retirement = nullptr;
-+            } else {
-+                // No fence was created (e.g. resource exhaustion): preserve
-+                // the conservative synchronization contract.
-+                glFinish();
-+                if (glGetError() != GL_NO_ERROR) return false;
-+            }
++            // Retry fence creation if it failed earlier. Never globally
++            // synchronize the GLES queue or map an unproven buffer.
++            if (!retirement) fenceReads();
++            if (!retirement) return false;
++            const GLenum result = glClientWaitSync(retirement, 0, 0);
++            if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) return false;
++            glDeleteSync(retirement);
++            retirement = nullptr;
 +            needsGpuCompletion = false;
 +            return true;
 +        }
@@ -330,7 +347,8 @@ new file mode 100644
 +        if (active_ >= 0) slots_[active_].fenceReads();
 +        active_ = -1;
 +    }
-+    std::array<Slot, 2> slots_;
++    // A third slot absorbs GPU overlap without increasing the 64 MiB pool cap.
++    std::array<Slot, 3> slots_;
 +    int active_ = -1, writer_ = -1;
 +    bool selected_ = false, failed_ = false;
 +#else
