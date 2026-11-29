@@ -36,6 +36,8 @@ struct Driver {
              end = VK_SUCCESS, submit = VK_SUCCESS, present = VK_SUCCESS;
     bool pending = false;
     bool slangRecordAccepted = true;
+    VkImage slangInput = VK_NULL_HANDLE;
+    VkImageView slangBorrowed = VK_NULL_HANDLE;
     std::vector<VkCommandBuffer> submittedCommands;
     std::vector<VkSemaphore> submittedWaits, submittedSignals;
     std::vector<VkPipelineStageFlags> submittedStages;
@@ -94,8 +96,10 @@ bool VulkanSlangPipeline::ensure(VkInstance, VkPhysicalDevice, VkDevice, VkQueue
                                  const SlangFrameGeometry*) {
     return true;
 }
-bool VulkanSlangPipeline::record(VkCommandBuffer, uint64_t, VkImage, VkFormat, uint32_t, uint32_t,
-    VkImage, VkFormat, uint32_t, uint32_t, float, float, uint32_t, uint32_t, float, double, VkImageView) {
+bool VulkanSlangPipeline::record(VkCommandBuffer, uint64_t, VkImage input, VkFormat, uint32_t, uint32_t,
+    VkImage, VkFormat, uint32_t, uint32_t, float, float, uint32_t, uint32_t, float, double, VkImageView borrowed) {
+    driver.slangInput = input;
+    driver.slangBorrowed = borrowed;
     return driver.slangRecordAccepted;
 }
 bool VulkanColorCopy::validSubresource(const Source&) { return true; }
@@ -1522,6 +1526,58 @@ void filteredPresetSwitchRetainsSwapchain() {
     std::puts("PASS filtered preset switches retain WSI; raw clears only letterboxed output");
 }
 
+void borrowedCoreSourceContracts() {
+    VulkanBackend backend;
+    setup(backend); window(backend);
+    backend.setNativeShaderPresetPath("shader-a");
+    backend.nativePresentation.setFullscreenActive(true);
+    backend.pendingImage.view = object<VkImageView>(700);
+    backend.pendingImage.range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    backend.pendingImage.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    libretrodroid::AmbientVulkanFrameSource proof;
+    proof.image = backend.pendingImage.image;
+    proof.view = backend.pendingImage.view;
+    proof.backingFormat = backend.pendingImage.format;
+    proof.width = 256; proof.height = 224;
+    proof.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    proof.mipLevels = proof.arrayLayers = 1;
+    auto exact = [&](const libretrodroid::AmbientVulkanFrameSource& p) {
+        return p.exact(backend.pendingImage.image, backend.pendingImage.view,
+            backend.pendingImage.format, backend.pendingImage.viewType,
+            backend.pendingImage.components, backend.pendingImage.range, 256, 224);
+    };
+    assert(exact(proof));
+    auto invalid = proof;
+    invalid.width = 257;
+    assert(!exact(invalid));
+    invalid = proof; invalid.backingFormat = VK_FORMAT_R8G8B8A8_SRGB;
+    assert(!exact(invalid));
+    invalid = proof; invalid.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    assert(!exact(invalid));
+    invalid = proof; invalid.mipLevels = 2;
+    assert(!exact(invalid));
+    invalid = proof; invalid.view = object<VkImageView>(701);
+    assert(!exact(invalid));
+    // Capability only: the mock recorder above observes the actual input.
+    backend.nativeSlang.renderBorrowed = +[](libra_vk_filter_chain_t*, VkCommandBuffer,
+        size_t, libra_image_vk_t, VkImageView, libra_image_vk_t,
+        const libra_viewport_t*, const float*, const frame_vk_opt_t*) -> libra_error_t { return nullptr; };
+    assert(backend.describePendingCoreImage(proof));
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+    assert(driver.slangInput == proof.image && driver.slangBorrowed == proof.view);
+    // Proof is single-use even when set_image is not repeated.
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+    assert(driver.slangInput == backend.frameSlot.bridgeImage.image && !driver.slangBorrowed);
+    // No original source on a contradictory geometry, missing runtime or
+    // unproven foreign-queue ownership.
+    backend.coreFrameSubmitted = false;
+    assert(backend.describePendingCoreImage(proof));
+    backend.nativeSlang.renderBorrowed = nullptr;
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+    assert(!driver.slangBorrowed);
+    std::puts("PASS frame-scoped source proof and borrowed Slang fallback");
+}
+
 void reusableSubmitStorage() {
     for (bool direct : {false, true}) {
         VulkanBackend backend;
@@ -2368,6 +2424,7 @@ int main() {
     nativePresentFenceContracts();
     nativeSlangHistoryContracts();
     filteredPresetSwitchRetainsSwapchain();
+    borrowedCoreSourceContracts();
     reusableSubmitStorage();
     readFenceQueueContracts();
     writeFenceQueueContracts();
