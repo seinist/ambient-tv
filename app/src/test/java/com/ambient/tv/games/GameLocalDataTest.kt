@@ -37,8 +37,8 @@ class GameLocalDataTest {
             val entry = states.save(game, GameStateKind.MANUAL, byteArrayOf(3), null, "stable", now = 1)
             assertEquals(entry, states.list(optimized).single())
             assertEquals(3, states.read(a57, entry)!!.single().toInt())
-            assertTrue(GameStateStore.compatible(entry, entry.coreId, "stable", "legacy"))
-            assertTrue(!GameStateStore.compatible(entry, entry.coreId, "different", "legacy"))
+            assertTrue(GameStateStore.compatible(entry, entry.coreId))
+            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = "different"), entry.coreId))
         } finally {
             storage.statesDirectory(game).deleteRecursively()
             storage.sramFile(game).delete()
@@ -127,7 +127,7 @@ class GameLocalDataTest {
         val reopened = GameStateStore(storage)
         assertEquals(renamed, reopened.latestManual(game))
         assertTrue(reopened.read(game, renamed)!!.contentEquals(byteArrayOf(3, 4, 5)))
-        assertTrue(GameStateStore.compatible(renamed, game.system.core.id, "build", "legacy"))
+        assertTrue(GameStateStore.compatible(renamed, game.system.core.id))
         assertNull(reopened.rename(game, renamed, "  ").label)
     }
 
@@ -170,10 +170,10 @@ class GameLocalDataTest {
             assertEquals(sha, GameStateStore.coreStamp(file))
             assertFalse(old == GameStateStore.legacyCoreStamp(file))
             val entry = GameStateEntry("auto", GameStateKind.AUTO, 1L, "snes9x", sha)
-            assertTrue(GameStateStore.compatible(entry, "snes9x", sha, "unused"))
-            assertFalse(GameStateStore.compatible(entry.copy(coreId = "bsnes"), "snes9x", sha, old))
-            assertFalse(GameStateStore.compatible(entry.copy(coreStamp = "other"), "snes9x", sha, old))
-            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = old), "snes9x", sha, old))
+            assertTrue(GameStateStore.compatible(entry, "snes9x"))
+            assertFalse(GameStateStore.compatible(entry.copy(coreId = "bsnes"), "snes9x"))
+            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = "other"), "snes9x"))
+            assertTrue(GameStateStore.compatible(entry.copy(coreStamp = old), "snes9x"))
         } finally { file.delete() }
     }
 
