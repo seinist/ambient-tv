@@ -12,10 +12,11 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.h b/src/main/cpp/vulkan/vulkanc
 diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulkancolorcopy.cpp
 --- a/src/main/cpp/vulkan/vulkancolorcopy.cpp
 +++ b/src/main/cpp/vulkan/vulkancolorcopy.cpp
-@@ -126,2 +126,2 @@
+@@ -126,3 +126,3 @@
  bool VulkanColorCopy::prepare(const Source& source, VkFormat bridgeFormat,
 -                              uint32_t bridgeWidth, uint32_t bridgeHeight) {
 +                              uint32_t bridgeWidth, uint32_t bridgeHeight, bool allowPaddedBridge, bool preferDirectBridge) {
+     prepared = false;
 @@ -145,4 +145,9 @@
      }
 -    direct = format == VK_FORMAT_R8G8B8A8_UNORM && bridgeFormat == format &&
@@ -31,7 +32,7 @@ diff --git a/src/main/cpp/vulkan/vulkancolorcopy.cpp b/src/main/cpp/vulkan/vulka
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1844,3 +1844,8 @@
+@@ -1844,4 +1844,9 @@
          colorCopy.bindAllocationBudget(normalizationBudget) &&
          colorCopy.prepare(colorSource, fp16Frame ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM,
 -                          frameWidth, frameHeight);
@@ -41,6 +42,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +                          // consume the tightly sized normalized texture.
 +                          nativeSdrWindow == nullptr || nativeSdrDisabled,
 +                          preferDirectBridge.load(std::memory_order_relaxed));
+     if (!copied) {
 @@ -2256,3 +2261,11 @@
      const bool accepted = copied && !hasFatalError();
 +    // Bits describe the last accepted bridge submission, not the requested
@@ -48,7 +50,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    // A native WSI render/blit and shader intermediates are not counted here.
 +    if (accepted) {
 +        const uint32_t previous = frameStatus.load(std::memory_order_relaxed);
-+        frameStatus.store((previous & 15u) | 16u | (normalized.sharedBridge ? 32u : 0u),
++        frameStatus.store((previous & ~(16u | 32u)) | 16u | (normalized.sharedBridge ? 32u : 0u),
 +                          std::memory_order_release);
 +    }
      // Preserve the already-signaled sentinel only on an accepted frame.
