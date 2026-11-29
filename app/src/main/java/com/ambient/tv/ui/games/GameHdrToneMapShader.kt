@@ -30,7 +30,8 @@ internal object GameHdrToneMapShader {
     fun forConfig(
         filter: ShaderConfig, input: GameHdrToneMap, vulkan: Boolean, pixel: Boolean = false, effect: GameShader? = null,
     ): ShaderConfig {
-        if (!vulkan || input == GameHdrToneMap.OFF) return GamePictureEffect.apply(filter, effect, pixel)
+        if (input == GameHdrToneMap.OFF || (!vulkan && input != GameHdrToneMap.SCRGB))
+            return GamePictureEffect.apply(filter, effect, pixel)
         // Convert PQ/HLG to SDR in a prefix, then execute the exact original
         // native CRT/LCD/CUT3/Sharp/Pixel picture shader chain unchanged.
         return ShaderConfig.PrependPass(

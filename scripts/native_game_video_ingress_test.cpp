@@ -192,6 +192,12 @@ struct Video {
         externalPublished = false;
         return true;
     }
+    bool hardware = true, softwareFormatAccepted = true;
+    bool isHWAccelerated() const { return hardware; }
+    bool prepareSoftwareSourceFormat(int format, unsigned w, unsigned h, size_t pitch) {
+        return softwareFormatAccepted && (format != RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ||
+            (w && h && pitch >= size_t(w) * 8));
+    }
     bool presentsExternalFrames() const { return external; }
     int exportExternalReadFence() { ++fenceExports; return fenceFd; }
     bool finishExternalFrameUse(bool allowEmpty = false) {
@@ -703,6 +709,22 @@ int main() {
         assert(backend.submissions == unsigned(mode == 0));
         assert(backend.fatal == (mode != 0));
         assert(backend.verifiedScRgb == (mode == 0));
+    }
+    // Software RGBA16F is distinct from a Vulkan image or an SDR frame.
+    for (bool valid : {false, true}) {
+        auto& backend = VulkanBackend::getInstance();
+        backend = {};
+        Environment::getInstance() = {12, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+        Video video;
+        video.hardware = video.external = false;
+        LibretroDroid host {&video};
+        const uint16_t rgba16f[4] = {0xbc00, 0x4000, 0x3800, 0x3c00};
+        host.handleVideoRefresh(rgba16f, 1, 1, valid ? 8 : 7);
+        assert(video.frameCalls == unsigned(valid));
+        assert(video.transfer == (valid ? 3u : 2u));
+        assert(backend.submissions == 0 && !backend.fatal);
+        host.handleVideoRefresh(nullptr, 1, 1, 8);
+        assert(video.transfer == (valid ? 3u : 2u));
     }
     Environment::getInstance() = {};
     enum class Input { Vulkan, Software, Duplicate, GlesHardware };

@@ -380,7 +380,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     // A remembered Vulkan input mode must not suppress GLES SDR-as-HDR output
     // after switching the same core back to OpenGL ES.
-    val toneMap = if (session.vulkan) settings.hdrToneMap(core) else GameHdrToneMap.OFF
+    val toneMap = if (session.vulkan || !core.hardware) settings.hdrToneMap(core) else GameHdrToneMap.OFF
     val nativeTransfer = GameVulkanTransferMode.forInput(toneMap)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
@@ -512,6 +512,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         vulkanCoreSourceFormat,
         coreHdrHandshake,
     )
+    val hdrInputConfirmed = if (session.vulkan) nativeSourceContract.supports(nativeTransfer)
+        else !core.hardware && toneMap == GameHdrToneMap.SCRGB && coreHdrHandshake.scrgbAccepted
     /** Native WSI format pairs on a separate real Android Surface, NOT active HDR. */
     var vulkanSurfaceFormats by remember { mutableStateOf(GameVulkanSurfaceFormats()) }
     var nativeSdrDiagnostic by remember { mutableStateOf(false) }
@@ -629,7 +631,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             // Before retro_init an HDR-aware Vulkan core may ask for configured PQ output;
             // distinguish capability from the later verified real-surface HDR signal.
             configuredHdrOutputMode = GameVulkanTransferGate.configuredCoreOutputMode(
-                toneMap, displayHdr, session.vulkan,
+                toneMap, displayHdr, session.vulkan, softwareCore = !core.hardware,
             )
             preferHighPrecisionVulkanFrames = GameHdrToneMapShader.prefersFp16Bridge(toneMap, session.vulkan)
         }).apply {
@@ -1261,6 +1263,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             if (event == GLRetroView.GLRetroEvents.FrameRendered &&
                 now - lastStatusPollMs >= statusIntervalMs) {
                 lastStatusPollMs = now
+                val handshake = GameCoreHdrPixelHandshake(runCatching {
+                    LibretroDroid.getCoreHdrPixelFormatStatus()
+                }.getOrDefault(0))
+                if (coreHdrHandshake != handshake) coreHdrHandshake = handshake
                 if (!session.vulkan) {
                     softwareFramebufferStatus = runCatching { LibretroDroid.getSoftwareFramebufferStatus() }.getOrDefault(0)
                 }
@@ -1276,10 +1282,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     LibretroDroid.getVulkanCoreSourceFormat()
                 }.getOrDefault(0))
                 if (vulkanCoreSourceFormat != source) vulkanCoreSourceFormat = source
-                val handshake = GameCoreHdrPixelHandshake(runCatching {
-                    LibretroDroid.getCoreHdrPixelFormatStatus()
-                }.getOrDefault(0))
-                if (coreHdrHandshake != handshake) coreHdrHandshake = handshake
                 if (nativeSdrDiagnostic) {
                     val direct = GameVulkanSdrStatus(runCatching {
                         LibretroDroid.getNativeSdrVulkanStatus()
@@ -1832,8 +1834,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GameVulkanTransferMode.SCRGB_LINEAR -> R.string.game_info_native_hdr_test
                             }))
                         }
-                        if (session.vulkan && vulkanFrameStatus.active && toneMap != GameHdrToneMap.OFF &&
-                            nativeSourceContract.supports(nativeTransfer) &&
+                        if ((session.vulkan && vulkanFrameStatus.active || !core.hardware) &&
+                            toneMap != GameHdrToneMap.OFF && hdrInputConfirmed &&
                             !(nativeSdrFullscreenRequested &&
                                 GameVulkanTransferGate.frameConfirmed(nativeTransfer, nativeSdrStatus))) {
                             MetaBadge(stringResource(R.string.game_badge_hdr_to_sdr))
@@ -2099,9 +2101,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             if (session.vulkan && (nativeSdrDiagnostic || nativeSdrFullscreenRequested) && !nativePictureSupported) {
                                 GamePanelText(stringResource(R.string.game_picture_native_limit))
                             }
-                            if (session.vulkan && toneMap != GameHdrToneMap.OFF) {
+                            if (toneMap != GameHdrToneMap.OFF) {
                                 GamePanelText(stringResource(R.string.game_picture_hdr_filter_note))
-                                if (loaded && !nativeSourceContract.supports(nativeTransfer)) {
+                                if (loaded && !hdrInputConfirmed) {
                                     GamePanelText(stringResource(R.string.game_picture_hdr_unconfirmed))
                                 }
                             }
@@ -2228,10 +2230,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             }))
                             // HDR is offered only where a core is known to output it (or to switch it off again).
                             val hdrOption = GameVulkanHdrSourceEvidence.hdrOption(core.id)
-                            if (session.vulkan && core.hardware && core.supportsVulkan && !netplay.busy && !exiting) {
+                            if ((session.vulkan && core.hardware && core.supportsVulkan || !core.hardware) &&
+                                !netplay.busy && !exiting) {
                                 GamePanelHeading(stringResource(R.string.game_picture_hdr))
                                 if (hdrOption != null) GamePanelText(stringResource(R.string.game_picture_hdr_steps))
-                                GameHdrToneMap.entries.filter { it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG }.forEach { choice ->
+                                GameHdrToneMap.entries.filter {
+                                    if (!core.hardware) it == GameHdrToneMap.OFF || it == GameHdrToneMap.SCRGB
+                                    else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
+                                }.forEach { choice ->
                                     GamePanelChoice(
                                         text = stringResource(choice.titleRes),
                                         subtitle = if (choice == GameHdrToneMap.OFF) null

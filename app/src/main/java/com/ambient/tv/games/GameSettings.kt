@@ -334,15 +334,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withFrameTransportMode(mode: String): GameSettingsState =
         set("transport.direct", mode.takeIf { it == "0" || it == "1" })
 
-    /** Manual PQ/HLG input decoding is meaningful only for a Vulkan hardware core. */
-    fun hdrToneMap(core: GameCore): GameHdrToneMap =
-        if (core.hardware && core.supportsVulkan)
-            GameHdrToneMap.fromKey(values["hdr.${core.id}"]) ?: GameHdrToneMap.OFF
-        else GameHdrToneMap.OFF
+    /** Software cores can explicitly negotiate linear FP16; PQ/HLG remain Vulkan-only. */
+    fun hdrToneMap(core: GameCore): GameHdrToneMap {
+        val mode = GameHdrToneMap.fromKey(values["hdr.${core.id}"]) ?: GameHdrToneMap.OFF
+        return when {
+            core.hardware && core.supportsVulkan -> mode
+            !core.hardware && mode == GameHdrToneMap.SCRGB -> mode
+            else -> GameHdrToneMap.OFF
+        }
+    }
 
     fun withHdrToneMap(core: GameCore, mode: GameHdrToneMap): GameSettingsState =
-        if (!core.hardware || !core.supportsVulkan) this
-        else set("hdr.${core.id}", mode.key.takeIf { mode != GameHdrToneMap.OFF })
+        if ((core.hardware && core.supportsVulkan) ||
+            (!core.hardware && (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB)))
+            set("hdr.${core.id}", mode.key.takeIf { mode != GameHdrToneMap.OFF })
+        else this
 
     /** SDR games as HDR10 on HDR displays (GLES output, all games); off unless switched on. */
     val sdrToHdr: Boolean get() = values["hdr.sdr"] == "1"

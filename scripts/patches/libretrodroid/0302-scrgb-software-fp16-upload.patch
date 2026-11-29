@@ -1,0 +1,168 @@
+diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
+--- a/src/main/cpp/environment.h
++++ b/src/main/cpp/environment.h
+@@ -80,2 +80,5 @@
+     void setConfiguredHdrOutput(unsigned mode);
++    // Set on the owning frontend thread before retro_init.
++    void setSoftwareScRgbAvailable(bool available) { softwareScRgbAvailable = available; }
++    bool canNegotiateScRgb() const;
+     /** Atomic handshake: bit 0 requested HDR10, bit 1 accepted HDR10, bit 2 requested scRGB. */
+@@ -191,1 +194,2 @@
+     std::atomic<unsigned> hdrSourceStatus { 0u };
++    bool softwareScRgbAvailable = false;
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -62,4 +62,10 @@
+ void Environment::setConfiguredHdrOutput(unsigned mode) {
+     configuredHdrOutput = mode <= 2u ? mode : 0u;
+     hdrSourceStatus.store(0u, std::memory_order_release);
+ }
++
++bool Environment::canNegotiateScRgb() const {
++    if (configuredHdrOutput != 2u) return false;
++    return useVulkan ? libretrodroid::VulkanBackend::getInstance().isAvailable()
++                     : !useHWAcceleration && softwareScRgbAvailable;
++}
+@@ -85,2 +91,3 @@
+     configuredHdrOutput = 0u;
++    softwareScRgbAvailable = false;
+     hdrSourceStatus.store(0u, std::memory_order_release);
+@@ -180,2 +187,6 @@
+ bool Environment::environment_handle_set_hw_render(struct retro_hw_render_callback* hw_render_callback) {
++    // A software RGBA16F declaration does not authorize an arbitrary GLES
++    // hardware framebuffer; only the separately checked Vulkan contract does.
++    if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
++            hw_render_callback->context_type != RETRO_HW_CONTEXT_VULKAN) return false;
+     switch (hw_render_callback->context_type) {
+@@ -333,3 +344,5 @@
+         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
+             if (useHWAcceleration || useVulkan) return false;
++            // The mapped AHB ABI currently supports RGB565/XRGB8888 only.
++            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) return false;
+             return libretrodroid::SoftwareFramebufferScope::provide(data);
+@@ -511,7 +524,4 @@
+             if (requested == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) {
+-                // Only an explicitly configured Vulkan hardware context may
+-                // negotiate scRGB. The actual FP16 bridge and image are checked
+-                // again at video_refresh, before any pixels are copied.
+-                const bool accepted = configuredHdrOutput == 2u && useVulkan &&
+-                    libretrodroid::VulkanBackend::getInstance().isAvailable();
++                // Explicit Vulkan image or GLES3 software RGBA16F input.
++                const bool accepted = canNegotiateScRgb();
+                 const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
+@@ -560,3 +570,2 @@
+-            if (configuredHdrOutput == 2u && useVulkan &&
+-                libretrodroid::VulkanBackend::getInstance().isAvailable())
++            if (canNegotiateScRgb())
+                 state.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
+@@ -620,3 +629,3 @@
+                 state.hdr.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
+-                if (useVulkan && libretrodroid::VulkanBackend::getInstance().isAvailable())
++                if (canNegotiateScRgb())
+                     state.hdr.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+--- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
++++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+@@ -115,2 +115,3 @@
+         case RETRO_PIXEL_FORMAT_HDR10_2101010:
++            // Packed PQ is not linear scRGB; retain the existing swizzle.
+             // Little-endian X:R10:G10:B10. GL's REV type starts with B;
+@@ -125,4 +126,14 @@
+             this->glType = GL_UNSIGNED_INT_2_10_10_10_REV;
+             this->bytesPerPixel = 4;
+             this->swapRedAndBlueChannels = true;
+             break;
++
++        case RETRO_PIXEL_FORMAT_SCRGB_RGBA16F:
++            // Four native binary16 channels, RGBA order. No UNORM conversion,
++            // red/blue swap or clipping of negative and super-white values.
++            this->glInternalFormat = GL_RGBA16F;
++            this->glFormat = GL_RGBA;
++            this->glType = GL_HALF_FLOAT;
++            this->bytesPerPixel = 8;
++            this->swapRedAndBlueChannels = false;
++            break;
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -150,2 +150,3 @@
+     void setSourceTransfer(unsigned transfer);
++    bool prepareSoftwareSourceFormat(int format, unsigned width, unsigned height, size_t pitch);
+     void setShaderSensorState(const std::array<float, 9>& state);
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -778,6 +778,6 @@
+-    // scRGB: converting after an RGBA8 readback would irreversibly clip signed
+-    // FP16 channels and highlights. No software/ES2 scRGB contract exists.
+-    if (sourceTransfer == 3u && (!hwAccelerated || openGLESVersion < 3)) {
++    // scRGB: converting after an RGBA8 readback would irreversibly clip signed
++    // FP16 channels and highlights. Both ES3 sources use the GPU preview.
++    if (sourceTransfer == 3u && openGLESVersion < 3) {
+         outWidth = outHeight = 0;
+         return {};
+     }
+@@ -1100,2 +1100,24 @@
++bool Video::prepareSoftwareSourceFormat(int format, unsigned width, unsigned height, size_t pitch) {
++    if (hwAccelerated || externalFrames || !renderer) return false;
++    if (format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && openGLESVersion < 3) return false;
++    if (format != RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
++        format != RETRO_PIXEL_FORMAT_HDR10_2101010 &&
++        format != RETRO_PIXEL_FORMAT_XRGB8888 &&
++        format != RETRO_PIXEL_FORMAT_RGB565 && format != RETRO_PIXEL_FORMAT_0RGB1555) return false;
++    const size_t bpp = format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u :
++        (format == RETRO_PIXEL_FORMAT_XRGB8888 || format == RETRO_PIXEL_FORMAT_HDR10_2101010 ? 4u : 2u);
++    if (softwareMaximumDimension <= 0)
++        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &softwareMaximumDimension);
++    SoftwareFrameLayout layout;
++    if (softwareMaximumDimension <= 0 ||
++        !SoftwareFrameLayout::checked(width, height, pitch, bpp,
++            static_cast<unsigned>(softwareMaximumDimension), layout)) return false;
++    if (framePixelFormat != format) {
++        renderer->setPixelFormat(format);
++        framePixelFormat = format;
++    }
++    return true;
++}
++
+ void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
+     if (data != nullptr && data != RETRO_HW_FRAME_BUFFER_VALID) {
+@@ -1105,3 +1127,4 @@
+-        const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
+-            framePixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 ? 4u : 2u;
++        const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u :
++            (framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
++             framePixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 ? 4u : 2u);
+         if (softwareMaximumDimension <= 0)
+@@ -1125,3 +1148,4 @@
+             const bool captureFromTexture = !hwAccelerated && !externalFrames &&
+-                openGLESVersion >= 3 && framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888;
++                openGLESVersion >= 3 && (framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
++                    framePixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F);
+             constexpr size_t maxCaptureBytes = 128u * 1024u * 1024u;
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -600,2 +600,3 @@
+     openglESVersion = GLESVersion;
++    Environment::getInstance().setSoftwareScRgbAvailable(GLESVersion >= 3);
+     screenRefreshRate = refreshRate;
+@@ -1680,10 +1681,14 @@
+             nextSourceTransfer = acceptedHdr10 && (packedVulkan || packedSoftware) ? 1u : 0u;
++            const bool softwareImage = data != RETRO_HW_FRAME_BUFFER_VALID && !video->isHWAccelerated();
++            if (softwareImage && !video->prepareSoftwareSourceFormat(
++                    environment.getPixelFormat(), width, height, pitch)) return;
+             if ((environment.getHdrSourceStatus() & 12u) == 12u) {
+-                // Never reinterpret signed scRGB as packed PQ or SDR, and
+-                // never pass a software FP16 pointer to an SDR upload path.
+-                if (!vulkanImage || format != VK_FORMAT_R16G16B16A16_SFLOAT) {
++                // Hardware proof and software pointer ABI are independent.
++                const bool linearSoftware = softwareImage &&
++                    environment.getPixelFormat() == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
++                if (!linearSoftware && (!vulkanImage || format != VK_FORMAT_R16G16B16A16_SFLOAT)) {
+                     VulkanBackend::getInstance().rejectBridgeImport();
+                     return;
+                 }
+                 nextSourceTransfer = 3u;
+             }

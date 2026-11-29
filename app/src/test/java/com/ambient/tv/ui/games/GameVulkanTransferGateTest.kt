@@ -38,6 +38,10 @@ class GameVulkanTransferGateTest {
             GameHdrToneMap.SCRGB, allDisplay.copy(hdr10 = false, hlg = false), vulkanCore = true))
         assertEquals(0, GameVulkanTransferGate.configuredCoreOutputMode(
             GameHdrToneMap.SCRGB, allDisplay, vulkanCore = false))
+        assertEquals(2, GameVulkanTransferGate.configuredCoreOutputMode(
+            GameHdrToneMap.SCRGB, allDisplay, vulkanCore = false, softwareCore = true))
+        assertEquals(0, GameVulkanTransferGate.configuredCoreOutputMode(
+            GameHdrToneMap.PQ, allDisplay, vulkanCore = false, softwareCore = true))
         assertEquals(0, GameVulkanTransferGate.configuredCoreOutputMode(
             GameHdrToneMap.OFF, allDisplay, vulkanCore = true))
     }

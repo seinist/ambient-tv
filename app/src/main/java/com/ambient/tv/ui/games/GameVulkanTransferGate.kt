@@ -28,7 +28,7 @@ internal object GameVulkanTransferGate {
     /**
      * Libretro cores can query a configured HDR presenter during retro_init, before
      * the Vulkan device/surface can be probed. This is NOT an active HDR signal
-     * and does not advertise software HDR source pixel-format support.
+     * The native frontend checks the actual GLES version before accepting software FP16.
      * The v1 contract uses 1 for PQ and 2 for linear scRGB, not the native
      * WSI transfer codes. A configured mode is not proof of actual presentation.
      */
@@ -36,10 +36,10 @@ internal object GameVulkanTransferGate {
         input: GameHdrToneMap,
         display: GameHdrDisplayCapabilities,
         vulkanCore: Boolean,
+        softwareCore: Boolean = false,
     ): Int = when {
-        !vulkanCore -> 0
-        input == GameHdrToneMap.PQ && display.hdr10 -> 1
-        input == GameHdrToneMap.SCRGB -> 2 // FP16 source can also be tone-mapped to SDR.
+        input == GameHdrToneMap.SCRGB && (vulkanCore || softwareCore) -> 2
+        vulkanCore && input == GameHdrToneMap.PQ && display.hdr10 -> 1
         else -> 0
     }
 
