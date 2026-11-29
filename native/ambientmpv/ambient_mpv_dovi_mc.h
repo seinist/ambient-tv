@@ -192,6 +192,10 @@ static inline bool ambient_mc_dovi_rpu_supported(const DOVIContext *parser)
 static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecContext *avctx,AVPacket *pkt)
 {
     if(!b->av1 || !pkt || pkt->size<=0 || pkt->size>AMBIENT_FEL_AU_LIMIT)return AVERROR_INVALIDDATA;
+    // Decoder configuration changes need a new ordinary AV1 codec session;
+    // never allow an unexamined CSD update to bypass the Dolby stripping path.
+    if(av_packet_get_side_data(pkt,AV_PKT_DATA_NEW_EXTRADATA,NULL) ||
+       av_packet_get_side_data(pkt,AV_PKT_DATA_DOVI_CONF,NULL))return AVERROR_INVALIDDATA;
     CodedBitstreamFragment frag={0};
     AVPacket edited={0};
     AVBufferRef *metadata=NULL;
