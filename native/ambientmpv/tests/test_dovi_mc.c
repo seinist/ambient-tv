@@ -18,7 +18,7 @@ static int ff_mediacodec_dec_receive(AVCodecContext *avctx,MediaCodecDecContext 
 }
 #include "ambient_mpv_dovi_mc.h"
 
-static AVPacket *fixture(int64_t pts,unsigned peak)
+static AVDOVIMetadata *fixture_metadata(unsigned peak)
 {
     AVDOVIMetadata *m=av_dovi_metadata_alloc(NULL);
     assert(m);
@@ -37,6 +37,11 @@ static AVPacket *fixture(int64_t pts,unsigned peak)
     }
     *av_dovi_get_color(m)=ff_dovi_color_default;
     av_dovi_get_color(m)->source_max_pq=peak;
+    return m;
+}
+static AVPacket *fixture(int64_t pts,unsigned peak)
+{
+    AVDOVIMetadata *m=fixture_metadata(peak);
     DOVIContext enc={0};enc.cfg.dv_profile=8;
     uint8_t *escaped=NULL;int n=0;
     assert(ff_dovi_rpu_generate(&enc,m,FF_DOVI_WRAP_NAL,&escaped,&n)==0);
@@ -160,6 +165,10 @@ static void test_profiles(void)
         .header={.disable_residual_flag=1,.bl_bit_depth=10,.el_spatial_resampling_filter_flag=1}};
     assert(ambient_mc_dovi_rpu_supported(&parser));
     parser.header.disable_residual_flag=0;assert(!ambient_mc_dovi_rpu_supported(&parser));
+    parser.header.el_bit_depth=10;map.nlq_method_idc=AV_DOVI_NLQ_LINEAR_DZ;
+    assert(ambient_mc_dovi_rpu_supported(&parser));
+    parser.header.el_bit_depth=8;assert(!ambient_mc_dovi_rpu_supported(&parser));
+    map.nlq_method_idc=AV_DOVI_NLQ_NONE;
     parser.header.disable_residual_flag=1;
     parser.cfg.dv_profile=5;parser.header.el_spatial_resampling_filter_flag=0;
     assert(!ambient_mc_dovi_rpu_supported(&parser));
@@ -177,8 +186,67 @@ static void test_profiles(void)
     assert(ambient_fel_strip_el(pkt->data,&bytes) && bytes==(size_t)before);
     av_packet_free(&pkt);
 }
+#if CONFIG_AV1_DECODER
+/* 32x32 10-bit keyframe generated with libaom (gray, one picture,
+ * lag-in-frames=0). Sequence header and frame are real AV1 OBUs. */
+static const uint8_t av1_picture[]={0x12,0x00,0x0a,0x0a,0x00,0x00,0x00,0x02,0x27,0xfe,0x6d,0x7c,0xa0,0x20,0x32,0x0b,0x10,0x00,0xc0,0x00,0x00,0x02,0x80,0x00,0x00,0x02,0xce};
+static AVPacket *av1_fixture(int64_t pts,unsigned peak,bool duplicate)
+{
+    AVDOVIMetadata *m=fixture_metadata(peak);
+    DOVIContext enc={0};enc.cfg.dv_profile=10;
+    uint8_t *t35=NULL;int n=0;
+    assert(ff_dovi_rpu_generate(&enc,m,FF_DOVI_WRAP_T35,&t35,&n)==0);
+    uint8_t metadata[2048];size_t pos=0;
+    assert(n>0 && n<2000);
+    metadata[pos++]=0x2a; // metadata OBU, explicit size
+    unsigned size=n+2;
+    do {unsigned x=size&127;size>>=7;metadata[pos++]=x|(size?128:0);}while(size);
+    metadata[pos++]=4; // ITU-T T.35
+    memcpy(metadata+pos,t35,n);pos+=n;metadata[pos++]=0x80;
+    AVPacket *pkt=av_packet_alloc();
+    assert(pkt&&av_new_packet(pkt,sizeof(av1_picture)+pos*(duplicate?2:1))==0);
+    memcpy(pkt->data,av1_picture,14);
+    memcpy(pkt->data+14,metadata,pos);
+    if(duplicate)memcpy(pkt->data+14+pos,metadata,pos);
+    memcpy(pkt->data+14+pos*(duplicate?2:1),av1_picture+14,sizeof(av1_picture)-14);
+    pkt->pts=pts;
+    av_free(t35);av_free(m);ff_dovi_ctx_unref(&enc);
+    return pkt;
+}
+static void test_av1(void)
+{
+    AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
+    ctx->codec_id=AV_CODEC_ID_AV1;ctx->pkt_timebase=(AVRational){1,1000};
+    AVPacketSideData *side=av_packet_side_data_new(&ctx->coded_side_data,
+        &ctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF,sizeof(AVDOVIDecoderConfigurationRecord),0);
+    assert(side);
+    *(AVDOVIDecoderConfigurationRecord *)side->data=(AVDOVIDecoderConfigurationRecord){
+        .dv_profile=10,.dv_bl_signal_compatibility_id=1,.rpu_present_flag=1,.bl_present_flag=1};
+    struct ambient_mc_dovi b={0};assert(ambient_mc_dovi_init(&b,ctx)==0);
+    AVPacket *a=av1_fixture(0,3000,false),*c=av1_fixture(40,3500,false);
+    assert(ambient_mc_dovi_packet(&b,ctx,a)==0);
+    assert(a->size==sizeof(av1_picture)&&!memcmp(a->data,av1_picture,sizeof(av1_picture)));
+    assert(ambient_mc_dovi_packet(&b,ctx,c)==0);
+    assert(take_peak(&b,ctx,40)==3500&&take_peak(&b,ctx,0)==3000);
+    AVPacket *dup=av1_fixture(80,3200,true);
+    assert(ambient_mc_dovi_packet(&b,ctx,dup)<0);
+    ambient_mc_dovi_flush(&b);
+    AVPacket *pending=av1_fixture(120,3200,false);
+    assert(ambient_mc_dovi_packet(&b,ctx,pending)==0);
+    ambient_mc_dovi_flush(&b);
+    AVFrame *f=av_frame_alloc();assert(f);
+    MediaCodecDecContext mock={120};
+    assert(ambient_mc_dovi_receive(&b,ctx,&mock,f,false)<0);
+    assert(!av_frame_get_side_data(f,AV_FRAME_DATA_DOVI_METADATA));
+    ambient_mc_dovi_close(&b);av_frame_free(&f);
+    av_packet_free(&a);av_packet_free(&c);av_packet_free(&dup);av_packet_free(&pending);avcodec_free_context(&ctx);
+}
+#endif
 int main(void)
 {
+#if CONFIG_AV1_DECODER
+    test_av1();
+#endif
     test_profiles();
     test_hdr10plus();
     AVCodecContext *ctx=avcodec_alloc_context3(NULL);assert(ctx);
