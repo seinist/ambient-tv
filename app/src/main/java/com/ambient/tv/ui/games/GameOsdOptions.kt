@@ -33,23 +33,23 @@ internal data class GameOsdAvailability(
     val rewindHistoryFrames: Long = 0L,
     val previewPending: Boolean = false,
 ) {
-    private val interactive get() = loaded && !busy && !previewPending
+    private val interactive get() = loaded && !busy
 
     // Saving does not restore or alter the running timeline; hardcore only prohibits loading.
-    val save get() = interactive && stateAvailable && !recoveryRequired
-    val load get() = interactive && stateAvailable && !hardcore && !netplay
+    val save get() = interactive && !previewPending && stateAvailable && !recoveryRequired
+    val load get() = interactive && !previewPending && stateAvailable && !hardcore && !netplay
     /** Existing files can still be renamed/deleted when the current core cannot load them. */
     val manageStates get() = !busy && !previewPending && states.isNotEmpty()
-    val reset get() = interactive && !netplay
+    val reset get() = interactive && !previewPending && !netplay
     val accelerate get() = loaded && !busy && !netplay && !recoveryRequired
     val fastForward get() = rewind && rewindHistoryFrames > 0L && rewindShownFrames > 0L
     val seekBack get() = rewind && rewindShownFrames < rewindHistoryFrames
     val coreOptions get() = interactive && supportsCoreOptions && !netplay && !recoveryRequired
     val cheats get() = interactive && supportsCheats && !hardcore && !netplay && !recoveryRequired
     /** An existing session must retain its disconnect controls if a capability changes. */
-    val netplaySetup get() = interactive && (netplay ||
+    val netplaySetup get() = interactive && !previewPending && (netplay ||
         (supportsNetplay && stateAvailable && frameExact && !directContent && !hardcore && !recoveryRequired))
-    val discs get() = interactive && discCount > 1 && !netplay && !recoveryRequired
+    val discs get() = interactive && !previewPending && discCount > 1 && !netplay && !recoveryRequired
     val rewind get() = loaded && !busy && rewindAvailable && frameExact && !hardcore && !netplay && !recoveryRequired
 
     fun compatible(entry: GameStateEntry): Boolean = GameStateStore.compatible(entry, coreId)
