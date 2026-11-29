@@ -1,0 +1,165 @@
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -120,2 +120,3 @@
+-    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0);
++    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0,
++                                         bool losslessFp16 = false);
+     // A new EGL generation may recycle the old numeric GL names.
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -773,2 +773,8 @@
+-std::vector<uint8_t> Video::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth) {
++std::vector<uint8_t> Video::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth,
++                                             bool losslessFp16) {
+     constexpr size_t maxCapturePixels = 128u * 1024u * 1024u / 4u;
++    constexpr size_t maxFp16Pixels = 4u * 1024u * 1024u;
++    if (losslessFp16 && (sourceTransfer != 3u || openGLESVersion < 3 || maxWidth != 0)) {
++        outWidth = outHeight = 0;
++        return {};
++    }
+@@ -785,3 +791,3 @@
+         std::lock_guard<std::mutex> lock(frameMutex);
+-        if (!hwAccelerated && !lastFrameData.empty() && lastFrameWidth > 0 && lastFrameHeight > 0) {
++        if (!losslessFp16 && !hwAccelerated && !lastFrameData.empty() && lastFrameWidth > 0 && lastFrameHeight > 0) {
+             outWidth = lastFrameWidth;
+@@ -795,2 +801,3 @@
+     const size_t pixelCount = static_cast<size_t>(outWidth) * static_cast<size_t>(outHeight);
++    if (losslessFp16 && pixelCount > maxFp16Pixels) return {};
+     // Raw capture samples the same imported texture outside the normal draw.
+@@ -810,2 +817,4 @@
+-    const bool retain = pixelCount <= retainedCapturePixels;
++    // Integer target and separate shader must not replace the cached SDR
++    // preview target/program. Allocate only for this explicit export.
++    const bool retain = !losslessFp16 && pixelCount <= retainedCapturePixels;
+     RawCaptureCache temporary;
+@@ -930,4 +939,8 @@
+     const bool resize = resources.width != outWidth || resources.height != outHeight;
+-    if (resize)
+-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, outWidth, outHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
++    if (resize) {
++        if (losslessFp16)
++            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32UI, outWidth, outHeight, 0,
++                         GL_RGBA_INTEGER, GL_UNSIGNED_INT, nullptr);
++        else glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, outWidth, outHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
++    }
+     if (!capture.fbo) glGenFramebuffers(1, &capture.fbo);
+@@ -985,3 +998,24 @@
+     if (!capture.copyProgram) {
+-        capture.copyProgram = createProgram(rawVertex, rawFragment);
++        // Binary16 values are exactly representable in highp binary32. Fetch
++        // individual texels (no interpolation), pack their HALF words into a
++        // mandatory GLES3 integer color target, read only unsigned integers.
++        // Non-finite values cannot promise payload preservation; fail instead
++        // of silently canonicalizing them. No float framebuffer readback ABI.
++        const char* halfVertex =
++            "#version 300 es\n"
++            "in vec4 vPosition; in vec2 vCoordinate; out highp vec2 coords;\n"
++            "void main(){ coords=vCoordinate; gl_Position=vPosition; }\n";
++        const char* halfFragment =
++            "#version 300 es\n"
++            "precision highp float; precision highp int;\n"
++            "uniform highp sampler2D texture; in highp vec2 coords;\n"
++            "layout(location=0) out highp uvec4 words;\n"
++            "uint halfWord(float v){ if(isnan(v)||isinf(v)) return 65536u;"
++            " return packHalf2x16(vec2(v,0.0)) & 65535u; }\n"
++            "void main(){ ivec2 extent=textureSize(texture,0);"
++            " ivec2 p=clamp(ivec2(coords*vec2(extent)),ivec2(0),extent-1);"
++            " vec4 c=texelFetch(texture,p,0);"
++            " words=uvec4(halfWord(c.r),halfWord(c.g),halfWord(c.b),halfWord(c.a)); }\n";
++        capture.copyProgram = createProgram(losslessFp16 ? halfVertex : rawVertex,
++                                            losslessFp16 ? halfFragment : rawFragment);
+         if (!capture.copyProgram) return {};
+@@ -1002,3 +1036,3 @@
+     const GLint transferUniform = glGetUniformLocation(capture.copyProgram, "ambientCaptureTransfer");
+-    if (sourceTransfer == 3u && transferUniform < 0) return {};
++    if (!losslessFp16 && sourceTransfer == 3u && transferUniform < 0) return {};
+     if (transferUniform >= 0) glUniform1i(transferUniform, static_cast<GLint>(sourceTransfer));
+@@ -1045,6 +1079,20 @@
+-    std::vector<uint8_t> pixels(pixelCount * 4);
+-    glReadPixels(0, 0, outWidth, outHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
++    const size_t bytesPerPixel = losslessFp16 ? 8u : 4u;
++    std::vector<uint8_t> pixels(pixelCount * bytesPerPixel);
++    if (losslessFp16) {
++        if (glGetError() != GL_NO_ERROR) return {};
++        std::vector<uint32_t> row(static_cast<size_t>(outWidth) * 4u);
++        for (int y = 0; y < outHeight; ++y) {
++            glReadPixels(0, y, outWidth, 1, GL_RGBA_INTEGER, GL_UNSIGNED_INT, row.data());
++            if (glGetError() != GL_NO_ERROR) return {};
++            auto* dst = pixels.data() + static_cast<size_t>(y) * outWidth * 8u;
++            for (size_t i = 0; i < row.size(); ++i) {
++                if (row[i] > 65535u) return {}; // non-finite sentinel
++                dst[i * 2] = static_cast<uint8_t>(row[i]);
++                dst[i * 2 + 1] = static_cast<uint8_t>(row[i] >> 8u);
++            }
++        }
++    } else glReadPixels(0, 0, outWidth, outHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+     if (glGetError() != GL_NO_ERROR) return {};
+ 
+     if (hwAccelerated && !externalFrames) {
+-        int rowBytes = outWidth * 4;
++        int rowBytes = outWidth * static_cast<int>(bytesPerPixel);
+diff --git a/src/main/cpp/libretrodroid.h b/src/main/cpp/libretrodroid.h
+--- a/src/main/cpp/libretrodroid.h
++++ b/src/main/cpp/libretrodroid.h
+@@ -94,3 +94,4 @@
+-    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0);
++    std::vector<uint8_t> captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth = 0,
++                                         bool losslessFp16 = false);
+ 
+     void onSurfaceCreated();
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -300,2 +300,3 @@
+-std::vector<uint8_t> LibretroDroid::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth) {
++std::vector<uint8_t> LibretroDroid::captureRawFrame(int& outWidth, int& outHeight, unsigned maxWidth,
++                                                     bool losslessFp16) {
+     if (video == nullptr || VulkanBackend::getInstance().hasFatalError()) {
+@@ -320,2 +321,4 @@
+-    return video->captureRawFrame(outWidth, outHeight, maxWidth);
++    if (losslessFp16 && video->presentsExternalFrames() &&
++        !VulkanBackend::getInstance().isFp16Frame()) return {};
++    return video->captureRawFrame(outWidth, outHeight, maxWidth, losslessFp16);
+ }
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -270,4 +270,4 @@
+-static jbyteArray captureRawFrameBytes(JNIEnv* env, unsigned maxWidth) {
++static jbyteArray captureRawFrameBytes(JNIEnv* env, unsigned maxWidth, bool losslessFp16 = false) {
+     int w, h;
+-    auto pixels = LibretroDroid::getInstance().captureRawFrame(w, h, maxWidth);
++    auto pixels = LibretroDroid::getInstance().captureRawFrame(w, h, maxWidth, losslessFp16);
+     if (pixels.empty()) return nullptr;
+@@ -292,2 +292,9 @@
+     return captureRawFrameBytes(env, maxWidth > 0 ? static_cast<unsigned>(maxWidth) : 0u);
+ }
++
++JNIEXPORT jbyteArray JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_captureScRgbFp16(
++    JNIEnv* env, jclass
++) {
++    try { return captureRawFrameBytes(env, 0, true); }
++    catch (...) { return nullptr; }
++}
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -176,3 +176,5 @@
+     public static native byte[] captureRawFrameScaled(int maxWidth);
++    /** Exact finite scRGB HALF samples, little-endian dims + top-down RGBA. */
++    public static native byte[] captureScRgbFp16();
+ 
+     public static native void setCheat(int index, boolean enable, String code);
+diff --git a/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt b/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
+--- a/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
++++ b/src/main/java/com/swordfish/libretrodroid/GLRetroView.kt
+@@ -551,2 +551,7 @@
++    /** No Bitmap conversion: this is an explicit native-resolution HDR export. */
++    fun captureScRgbFp16(): ByteArray? = runOnGLThread {
++        LibretroDroid.captureScRgbFp16()
++    }
++
+     fun captureRawFrame(maxWidth: Int = 0): Bitmap? = runOnGLThread {
+         val data = if (maxWidth > 0) LibretroDroid.captureRawFrameScaled(maxWidth)

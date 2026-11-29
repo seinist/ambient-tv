@@ -432,4 +432,8 @@
     <string name="game_transport_software_shared">Software-Bild: gemeinsamer GPU-Speicher (kein Upload)</string>
     <string name="game_transport_software_upload">Software-Bild: Textur-Upload</string>
     <string name="game_transport_native_source">Native Ausgabe: direkt aus Core-Bild</string>
+    <string name="game_fp16_export">FP16-Quellbild exportieren</string>
+    <string name="game_fp16_export_hint">OpenEXR · lineares scRGB ohne Filter oder Tonemapping</string>
+    <string name="game_fp16_export_done">FP16-Quellbild exportiert.</string>
+    <string name="game_fp16_export_failed">FP16-Export nicht verfügbar oder fehlgeschlagen.</string>
 </resources>

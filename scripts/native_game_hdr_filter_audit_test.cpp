@@ -759,6 +759,12 @@ void auditSoftwareScRgb(Audit& audit) {
             require(glGetError()==GL_NO_ERROR && data==original,"FP16 software upload changed core memory or generated GL error");
             const auto reference=at(48,32);
             int w=0,h=0;
+            const auto half=video.captureRawFrame(w,h,0,true);
+            require(w==SOURCE&&h==SOURCE&&half.size()==SOURCE*SOURCE*8u,"wrong exact FP16 capture extent");
+            for(size_t i=0;i<half.size();i+=8)for(size_t c=0;c<4;++c)
+                require((unsigned(half[i+c*2])|(unsigned(half[i+c*2+1])<<8))==sample[c],
+                    "lossless FP16 capture changed a HALF word");
+            require(video.captureRawFrame(w,h,17,true).empty(),"lossless capture must not downscale");
             const auto raw=video.captureRawFrame(w,h,17);
             require(w==17&&h==17&&raw.size()==17u*17u*4u,"FP16 software capture dimensions");
             for(size_t i=0;i<raw.size();i+=4)for(size_t c=0;c<3;++c)

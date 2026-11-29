@@ -63,6 +63,8 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -670,6 +672,34 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             })
             owner.registry.addObserver(view)
             owner.move(Lifecycle.State.CREATED)
+        }
+    }
+
+    // Snapshot the exact source before the system file picker pauses emulation.
+    var pendingFp16Export by remember(session) { mutableStateOf<ByteArray?>(null) }
+    var fp16ExportBusy by remember(session) { mutableStateOf(false) }
+    val fp16ExportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val snapshot = pendingFp16Export
+        pendingFp16Export = null
+        if (uri == null || snapshot == null) {
+            fp16ExportBusy = false
+        } else scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).use {
+                        GameFp16ExrExport.write(snapshot, it)
+                    }
+                }
+                message = context.getString(R.string.game_fp16_export_done)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                message = context.getString(R.string.game_fp16_export_failed)
+            } finally {
+                fp16ExportBusy = false
+            }
         }
     }
 
@@ -2620,6 +2650,36 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelInfo(stringResource(R.string.game_info_bios, status.bios.file, stringResource(status.state.titleRes())))
                             }
                             GamePanelInfo(stringResource(R.string.game_info_core_source))
+                            if (toneMap == GameHdrToneMap.SCRGB) GamePanelChoice(
+                                text = stringResource(R.string.game_fp16_export),
+                                subtitle = stringResource(R.string.game_fp16_export_hint),
+                                selected = false,
+                                enabled = loaded && hdrInputConfirmed && !fp16ExportBusy && !destroyed && !exiting && !netplay.busy,
+                                onClick = {
+                                    if (!fp16ExportBusy) scope.launch {
+                                        fp16ExportBusy = true
+                                        try {
+                                            val bytes = withContext(Dispatchers.Default) { retroView.captureScRgbFp16() }
+                                            checkNotNull(bytes)
+                                            GameFp16ExrExport.validate(bytes)
+                                            if (destroyed || exiting) {
+                                                fp16ExportBusy = false
+                                            } else {
+                                                pendingFp16Export = bytes
+                                                fp16ExportLauncher.launch("ambient-game-scrgb.exr")
+                                            }
+                                        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                            pendingFp16Export = null
+                                            fp16ExportBusy = false
+                                            throw cancelled
+                                        } catch (_: Exception) {
+                                            pendingFp16Export = null
+                                            fp16ExportBusy = false
+                                            message = context.getString(R.string.game_fp16_export_failed)
+                                        }
+                                    }
+                                },
+                            )
                             // Renderer and HDR details are opt-in, like the video "Stats for nerds".
                             if (core.hardware && core.supportsVulkan) GamePanelChoice(
                                 text = stringResource(R.string.game_info_diagnostics),

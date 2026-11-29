@@ -432,4 +432,8 @@
     <string name="game_transport_software_shared">Software frame: shared GPU buffer (no upload)</string>
     <string name="game_transport_software_upload">Software frame: texture upload</string>
     <string name="game_transport_native_source">Native output: direct core image</string>
+    <string name="game_fp16_export">Export FP16 source frame</string>
+    <string name="game_fp16_export_hint">OpenEXR · linear scRGB without filters or tone mapping</string>
+    <string name="game_fp16_export_done">FP16 source frame exported.</string>
+    <string name="game_fp16_export_failed">FP16 export unavailable or failed.</string>
 </resources>
