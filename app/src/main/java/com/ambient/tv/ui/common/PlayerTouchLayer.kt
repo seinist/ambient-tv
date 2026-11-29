@@ -141,8 +141,8 @@ fun PlayerTouchLayer(
                 }
                 viewport = next
             }
-            .pointerInput(pinchEnabled, pinchZoom?.key, viewport, snapEnabled) {
-                if (!pinchEnabled) return@pointerInput
+            .pointerInput(pinchEnabled, pinchAvailable, pinchZoom?.enabled, pinchZoom?.key, viewport, snapEnabled) {
+                if (!pinchAvailable || currentPinch?.enabled != true) return@pointerInput
                 try {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -152,14 +152,14 @@ fun PlayerTouchLayer(
                     var cumulativePan = Offset.Zero
                     var pastSlop = false
                     val downConfig = currentPinch
-                    val dragging = downConfig?.let { it.presentation.canPan(size.width, size.height, it.sourceAspectRatio()) } == true
+                    val dragging = pinchEnabled && downConfig?.let { it.presentation.canPan(size.width, size.height, it.sourceAspectRatio()) } == true
                     do {
                         // Cancel the tap detector as soon as a second finger joins, even if
                         // neither finger moves. Otherwise releasing a pinch can pause or seek.
                         val event = awaitPointerEvent(PointerEventPass.Initial)
                         val two = event.changes.count { it.pressed } >= 2
-                        if (two || dragging) {
-                            if (two) multiTouch = true
+                        if (two) multiTouch = true
+                        if (pinchEnabled && (two || dragging)) {
                             if (gesture == null) {
                                 val config = currentPinch
                                 val edges = playerZoomEdges(size.width, size.height, config?.sourceAspectRatio?.invoke())

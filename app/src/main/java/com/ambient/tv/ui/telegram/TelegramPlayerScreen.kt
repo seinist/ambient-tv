@@ -906,7 +906,7 @@ private fun TelegramPlaybackContent(
                     onAspectChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
                         presentation.copy(aspectRatio = videoAspectRatio(next), panX = 0f, panY = 0f)) },
                     onZoomChanged = { next -> BackgroundPlaybackSession.setVideoPresentation(
-                        presentation.copy(zoom = next, panX = 0f, panY = 0f)) },
+                        BackgroundPlaybackSession.videoPresentation.value.copy(zoom = next, panX = 0f, panY = 0f)) },
                     onSpeedChanged = trackControls.onSpeedChanged,
                     audioOptions = trackControls.audio,
                     selectedAudio = trackControls.selectedAudio,

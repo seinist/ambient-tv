@@ -172,11 +172,11 @@ internal fun MpvPlayerContent(
 
     }
     val initialVideoPresentation = remember(controller) { BackgroundPlaybackSession.videoPresentation.value }
-    var aspectKey by remember(playbackKey) { mutableStateOf(initialVideoPresentation.aspectKey()) }
-    var zoomFactor by remember(playbackKey) { mutableStateOf(initialVideoPresentation.zoom) }
-    var panX by remember(playbackKey) { mutableStateOf(initialVideoPresentation.panX) }
-    var panY by remember(playbackKey) { mutableStateOf(initialVideoPresentation.panY) }
-    var resizeKey by remember(playbackKey) { mutableStateOf(initialVideoPresentation.resizeKey()) }
+    var aspectKey by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.aspectKey()) }
+    var zoomFactor by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.zoom) }
+    var panX by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.panX) }
+    var panY by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.panY) }
+    var resizeKey by remember(controller, playbackKey) { mutableStateOf(initialVideoPresentation.resizeKey()) }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(controller)
     DisposableEffect(controller) {
         viewModel.restoreReloadedAudio(controller.audioSession)

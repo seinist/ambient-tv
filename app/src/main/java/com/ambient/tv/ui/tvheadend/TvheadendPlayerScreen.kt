@@ -146,6 +146,8 @@ import com.ambient.tv.ui.player.RuntimeCodecSupport
 import com.ambient.tv.ui.player.HdrSupport
 import com.ambient.tv.ui.player.PlayerResizeMode
 import com.ambient.tv.ui.player.PlayerAspectPreset
+import com.ambient.tv.ui.player.playerResizeMode
+import com.ambient.tv.ui.player.playerAspectPreset
 import com.ambient.tv.ui.player.TvPlayerSeekBar
 import com.ambient.tv.ui.player.seekToPlaybackPosition
 import com.ambient.tv.ui.player.SleepTimerConfig
