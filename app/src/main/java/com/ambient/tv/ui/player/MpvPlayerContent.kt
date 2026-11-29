@@ -95,7 +95,7 @@ internal fun MpvPlayerContent(
     if (controller == null) {
         val message = stringResource(R.string.player_mpv_init_failed)
         LaunchedEffect(Unit) {
-            if (viewModel.acceptsPlaybackEvents("mpv")) viewModel.reportPlaybackError(message)
+            if (viewModel.acceptsPlaybackEvents("mpv", state.forceMpvSoftware)) viewModel.reportPlaybackError(message)
         }
         return
     }
@@ -251,8 +251,8 @@ internal fun MpvPlayerContent(
             }
         }
     }
-    LaunchedEffect(controller.errorMessage) {
-        if (!BackgroundPlaybackSession.owns(controller) || !viewModel.acceptsPlaybackEvents("mpv")) return@LaunchedEffect
+    LaunchedEffect(controller, controller.errorMessage) {
+        if (!BackgroundPlaybackSession.owns(controller) || !viewModel.acceptsPlaybackEvents("mpv", state.forceMpvSoftware)) return@LaunchedEffect
         controller.errorMessage?.let { message ->
             if (message.startsWith("MPV audio:")) viewModel.requestAudioFallback(snapshot.positionMs, message)
             else viewModel.reportPlaybackError(message)
