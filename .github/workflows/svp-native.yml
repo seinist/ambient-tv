@@ -92,6 +92,9 @@ jobs:
           cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
             native/ambientmpv/tests/test_woven_linear.c -o /tmp/test_woven_linear
           /tmp/test_woven_linear
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+            native/ambientmpv/tests/test_dovi_tpb_reference.c -lm -o /tmp/test_dovi_tpb_reference
+          /tmp/test_dovi_tpb_reference
           if command -v ffmpeg >/dev/null; then
             ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_top -t 1 -c:v mpeg2video -flags +ilme+ildct -top 1 -f mpeg2video /tmp/woven-tff.m2v
             ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_bottom -t 1 -c:v mpeg2video -flags +ilme+ildct -top 0 -f mpeg2video /tmp/woven-bff.m2v
