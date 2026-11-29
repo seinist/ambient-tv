@@ -183,7 +183,7 @@ class GameLibraryViewModel @Inject constructor(
                 query?.let { LibraryRequest(
                     ReadRequest(library.revisionSnapshot(),
                         it.copy(sort = library.sortKey(), descending = library.sortDescending()), library.titleStyle(), refresh),
-                    library.viewStyle(), library.gridColumns(), library.listRows(),
+                    library.viewStyle(it.section), library.gridColumns(it.section), library.listRows(),
                 ) }
             }.filterNotNull().distinctUntilChanged().conflate().collect { request ->
                 try { reload(request) }
@@ -248,8 +248,8 @@ class GameLibraryViewModel @Inject constructor(
         selection.update { it?.copy(search = value) }
     }
     fun wireGuardConfigured(): Boolean = preferences.wireGuardProfile() != null
-    fun view(value: String) = library.setViewStyle(value)
-    fun gridColumns(value: Int) = library.setGridColumns(value)
+    fun view(value: String) = library.setViewStyle(value, mutable.value.section)
+    fun gridColumns(value: Int) = library.setGridColumns(value, mutable.value.section)
     fun listRows(value: Int) = library.setListRows(value)
     fun titleStyle(value: String) = library.setTitleStyle(value)
     fun sort(value: String) = library.setSortKey(value)

@@ -49,6 +49,10 @@ import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.library.LibraryGame
 import com.ambient.tv.games.library.coverModel
+import com.ambient.tv.games.library.backdropModel
+import com.ambient.tv.games.library.GameCoverFormats
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.isSpecified
 import com.ambient.tv.games.library.coverAspectRatio
 import com.ambient.tv.games.library.GameLibraryFolder
 import com.ambient.tv.ui.common.AlphabetBar
@@ -91,6 +95,7 @@ import com.ambient.tv.ui.mobile.LocalHandheldUi
 import com.ambient.tv.ui.sound.LocalUiSoundPlayer
 import com.ambient.tv.ui.sound.rememberUiSoundAction
 import com.ambient.tv.ui.mobile.deviceDensityGridCells
+import com.ambient.tv.ui.mobile.deviceGridCells
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -223,12 +228,12 @@ fun GameLibraryScreen(
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
     val initialGame = returnedGame ?: fallbackGame
     if (!managing && initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
-        initialGame.fileId, row = initialGame.systemId.takeIf { state.view == "rows" },
+        initialGame.fileId, row = if (gameCinematicView(state.view)) "cinematic" else initialGame.systemId.takeIf { gameRowsView(state.view) },
     )
     if (!managing) com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady || (returned != null && !returnReady))
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
         event?.revision,
-        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(it.systemId.takeIf { state.view == "rows" }, it.fileId, true) },
+        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(if (gameCinematicView(state.view)) "cinematic" else it.systemId.takeIf { gameRowsView(state.view) }, it.fileId, true) },
     )
     val sections = remember(state.folders, state.systems) {
         listOf("all", "favorites", "recent") +
@@ -474,14 +479,20 @@ internal fun GameLibraryGames(
         onDispose { alphabetJumpJob?.cancel() }
     }
     val gameIds = remember(games) { games.map { it.fileId } }
+    val landscape = gameLandscapeView(view)
+    val wall = gameWallView(view)
+    val cinematic = gameCinematicView(view)
+    val rows = gameRowsView(view)
+    val list = gameListView(view)
     val refreshRows: List<Pair<Any?, List<Any>>> = remember(games, view) {
-        if (view == "rows") games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
+        if (cinematic) listOf("cinematic" to gameIds)
+        else if (rows) games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
             .map { (key, entries) -> key to entries.map { it.fileId } }
         else listOf(null to gameIds)
     }
     com.ambient.tv.ui.common.BrowseFocusRefreshRecovery(refreshRows)
     val alphabet = remember(games, section, view, sortKey) {
-        if (section == "recent" || view == "rows" || sortKey != "name") emptyList()
+        if (section == "recent" || rows || cinematic || sortKey != "name") emptyList()
         else games.map { gameIndexLetter(it.title) }.distinct()
     }
         val firstFocus = remember(section, view) { FocusRequester() }
@@ -490,7 +501,7 @@ internal fun GameLibraryGames(
         // The usual shape of this result set sets the slot; a rare tall or wide cover is fitted
         // into it instead of making every other cover shrink (median, not the narrowest).
         val gridSlotRatio = remember(section, view) {
-            games.map { it.coverAspectRatio }.sorted().let { it[it.size / 2] }.coerceIn(.6f, 1.8f)
+            if (landscape) GAME_LANDSCAPE_RATIO else gameLibraryCoverPreviewRatio(games, section).coerceIn(.55f, 1.8f)
         }
         val rowArtworkHeight = (148f * 8f / gridColumns.coerceAtLeast(1)).coerceIn(96f, 216f).dp
         GameLibraryAlphabetLayout(
@@ -498,7 +509,7 @@ internal fun GameLibraryGames(
             selectedLetter = games.firstOrNull { it.fileId == focusedId }
                 ?.let { gameIndexLetter(it.title) },
             visibleLetter = {
-                val index = if (view == "list") listState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
+                val index = if (list) listState.firstVisibleItemIndex else gridState.firstVisibleItemIndex
                 games.getOrNull(index)?.let { gameIndexLetter(it.title) }
             },
             firstContentFocus = firstFocus,
@@ -511,7 +522,7 @@ internal fun GameLibraryGames(
                 if (index >= 0) {
                     alphabetJumpJob?.cancel()
                     alphabetJumpJob = scope.launch {
-                        if (view == "list") listState.scrollToItem(index)
+                        if (list) listState.scrollToItem(index)
                         else gridState.scrollToItem(index)
                         // Touch scrubbing owns the viewport; a delayed item focus would pull it
                         // back to an earlier letter while the finger is already moving on.
@@ -524,13 +535,13 @@ internal fun GameLibraryGames(
             },
             modifier = Modifier.fillMaxSize().cancelBrowseRefreshRecoveryOnInput().pageContentUp(controls.focusChain).focusGroup(),
         ) {
-            if (view == "list") {
+            if (list) {
                 RegisterBrowseFocusList(listState, gameIds)
                 TvLazyColumn(modifier = Modifier.weight(1f).fillMaxHeight(),
                     state = listState, focusActionsOnRight = false, allowUpExit = true,
                     verticalArrangement = Arrangement.spacedBy((9f * 7 / listRows).coerceIn(6f, 16f).dp)) {
                     items(games, key = { it.fileId }) { game ->
-                        GameListEntry(game,
+                        GameListEntry(game, landscape = landscape, detailed = view.endsWith("_info"),
                             onPlay = { onSelect(game) }, onInfo = { onOpenDetails(game) },
                             onFavorite = { onFavorite(game) },
                             density = (7f / listRows.coerceIn(4, 10)).coerceIn(.72f, 1.75f),
@@ -542,11 +553,12 @@ internal fun GameLibraryGames(
                         )
                     }
                 }
-            } else if (view == "rows") {
+            } else if (rows || cinematic) {
                 // As on Home, each console has a horizontal row with its own lazy
                 // viewport. Entirely cached data means the NAS never wakes for layout.
-                val grouped = remember(games) {
-                    games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
+                val grouped = remember(games, cinematic) {
+                    if (cinematic) listOf("cinematic" to games)
+                    else games.groupBy(rowKey).toList().sortedBy { rowTitle(it.first).lowercase(Locale.ROOT) }
                 }
                 RegisterBrowseFocusRows(rowsState, remember(grouped) {
                     grouped.map { (system, entries) -> system to entries.map { it.fileId } }
@@ -570,10 +582,14 @@ internal fun GameLibraryGames(
                 ) {
                     items(grouped, key = { it.first }) { (system, entries) ->
                         Column {
-                            ContentSectionHeader(rowTitle(system), sectionKey = system)
-                            GameLibraryCoverRow(entries, rowArtworkHeight, system, rowFocus = rowFocus) { game, tileModifier, slotRatio ->
+                            if (cinematic) {
+                                val selected = entries.firstOrNull { it.fileId == focusedId } ?: entries.firstOrNull()
+                                if (selected != null) GameCinematicPreview(selected)
+                            } else ContentSectionHeader(rowTitle(system), sectionKey = system)
+                            GameLibraryCoverRow(entries, rowArtworkHeight, system, rowFocus = rowFocus, landscape = landscape) { game, tileModifier, slotRatio ->
                                 GameTile(game,
                                     artworkSlotAspectRatio = slotRatio,
+                                    landscape = landscape,
                                     rowKey = system,
                                     showSystem = false,
                                     onPlay = { onSelect(game) },
@@ -592,16 +608,22 @@ internal fun GameLibraryGames(
             } else {
                 RegisterBrowseFocusGrid(gridState, gameIds)
                 TvLazyVerticalGrid(
-                    columns = deviceDensityGridCells(gridColumns, 150.dp, 8),
+                    columns = when {
+                        wall && landscape -> deviceGridCells((gridColumns + 2).coerceIn(6, 14), 144.dp)
+                        wall -> deviceGridCells((gridColumns + 4).coerceIn(8, 16), 96.dp)
+                        landscape -> deviceDensityGridCells((gridColumns / 2).coerceIn(2, 6), 260.dp, 4)
+                        else -> deviceDensityGridCells(gridColumns, 144.dp, 8)
+                    },
                     modifier = Modifier.weight(1f).fillMaxHeight().focusGroup(),
                     state = gridState,
                     contentPadding = PaddingValues(bottom = 40.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (wall) 4.dp else 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(if (wall) 4.dp else 12.dp),
                 ) {
                     items(games, key = { it.fileId }) { game ->
                         GameTile(game,
                             artworkSlotAspectRatio = gridSlotRatio,
+                            landscape = landscape, artworkOnly = wall,
                             showSystem = showSystem,
                             onPlay = { onSelect(game) }, onInfo = { onOpenDetails(game) },
                             onFocus = { onFocused(game.fileId) },
@@ -962,6 +984,7 @@ internal fun GameLibraryCoverRow(
     rowKey: String,
     modifier: Modifier = Modifier,
     rowFocus: RowColumnFocus? = null,
+    landscape: Boolean = false,
     itemContent: @Composable (LibraryGame, Modifier, Float) -> Unit,
 ) {
     val rowState = rememberLazyListState()
@@ -979,7 +1002,7 @@ internal fun GameLibraryCoverRow(
             contentPadding = PaddingValues(horizontal = GameRowHorizontalPadding, vertical = 5.dp),
         ) {
             items(games, key = { it.fileId }) { game ->
-                val stageWidth = (artworkHeight * game.coverAspectRatio)
+                val stageWidth = (artworkHeight * if (landscape) GAME_LANDSCAPE_RATIO else game.coverAspectRatio)
                     .coerceIn(84.dp, 360.dp).coerceAtMost(maxArtworkWidth)
                 itemContent(game, Modifier.width(stageWidth + GameTileContentPadding * 2), stageWidth / artworkHeight)
             }
@@ -999,6 +1022,8 @@ internal fun GameTile(
     game: LibraryGame,
     modifier: Modifier = Modifier,
     artworkSlotAspectRatio: Float = game.coverAspectRatio,
+    landscape: Boolean = false,
+    artworkOnly: Boolean = false,
     rowKey: String? = null,
     showSystem: Boolean = true,
     onPlay: () -> Unit,
@@ -1040,13 +1065,12 @@ internal fun GameTile(
                 // visible cover frame itself follows its native shape, including the fallback.
                 BoxWithConstraints(Modifier.fillMaxWidth().aspectRatio(artworkSlotAspectRatio)
                     .testTag("game-cover-slot:${game.fileId}"), contentAlignment = Alignment.BottomCenter) {
-                    val size = gameCoverFrameSize(maxWidth, maxHeight, game.coverAspectRatio)
+                    val size = gameCoverFrameSize(maxWidth, maxHeight, if (landscape) GAME_LANDSCAPE_RATIO else game.coverAspectRatio)
                     Box(
                         Modifier.size(size.width, size.height).clip(artworkShape)
                             .testTag("game-cover:${game.fileId}"),
                     ) {
-                        GameCoverArtwork(game.coverModel, game.title, game.systemId,
-                            modifier = Modifier.fillMaxSize(), focused = focused, fileId = game.fileId)
+                        GameBrowseArtwork(game, landscape, Modifier.fillMaxSize(), focused)
                         // Status only, like Radio Browser's station cards: the list's heart, the
                         // detail page and Info/long press change it, never a button on the card.
                         if (game.favorite) com.ambient.tv.ui.common.ArtworkCornerIconBadge(
@@ -1057,10 +1081,8 @@ internal fun GameTile(
                         )
                     }
                 }
-                Text(game.title, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    style = MaterialTheme.typography.titleSmall, textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().testTag("game-title:${game.fileId}"))
-                if (showSystem) Text(GameSystems.byId(game.systemId)?.shortName ?: game.systemId,
+                if (!artworkOnly) GameCenteredCardTitle(game.title, Modifier.testTag("game-title:${game.fileId}"))
+                if (showSystem && !artworkOnly) Text(GameSystems.byId(game.systemId)?.shortName ?: game.systemId,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
@@ -1074,6 +1096,8 @@ internal fun GameListEntry(
     game: LibraryGame,
     modifier: Modifier = Modifier,
     density: Float = 1f,
+    landscape: Boolean = false,
+    detailed: Boolean = false,
     onPlay: () -> Unit,
     onInfo: () -> Unit,
     onFavorite: () -> Unit,
@@ -1110,13 +1134,13 @@ internal fun GameListEntry(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 // Artwork on the left like the other libraries' lists; one height, the cover's own width.
-                val coverHeight = 46.dp * density
-                Box(Modifier.size(coverHeight * 1.5f, coverHeight).testTag("game-list-cover:${game.fileId}"),
+                val coverHeight = (if (detailed) 76.dp else 46.dp) * density
+                Box(Modifier.size(coverHeight * (if (landscape) GAME_LANDSCAPE_RATIO else 1.8f), coverHeight).testTag("game-list-cover:${game.fileId}"),
                     contentAlignment = Alignment.Center) {
-                    val ratio = game.coverAspectRatio.coerceIn(.55f, 1.5f)
-                    GameCoverArtwork(game.coverModel, game.title, game.systemId,
-                        modifier = Modifier.size(coverHeight * ratio, coverHeight).clip(RoundedCornerShape(4.dp)),
-                        focused = focused, fileId = game.fileId)
+                    val ratio = if (landscape) GAME_LANDSCAPE_RATIO else game.coverAspectRatio
+                    val frame = gameCoverFrameSize(width = coverHeight * (if (landscape) GAME_LANDSCAPE_RATIO else 1.8f), height = coverHeight, aspectRatio = ratio)
+                    GameBrowseArtwork(game, landscape,
+                        Modifier.size(frame.width, frame.height).clip(RoundedCornerShape(4.dp)), focused)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     com.ambient.tv.ui.common.MarqueeTitle(game.title, focused = focused,
@@ -1125,6 +1149,9 @@ internal fun GameListEntry(
                         game.metadataYear?.toString()).joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (detailed) Text(listOfNotNull(game.metadataRegion, game.filename).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -1138,4 +1165,54 @@ private fun GameFavoriteButton(game: LibraryGame, onFavorite: () -> Unit, modifi
     TvActionButton("", onClick = onFavorite, selected = game.favorite,
         icon = if (game.favorite) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
         modifier = modifier.semantics { contentDescription = label }.testTag("game-favorite:${game.fileId}"))
+}
+
+
+internal const val GAME_LANDSCAPE_RATIO = 16f / 9f
+internal fun gameLandscapeView(view: String) = com.ambient.tv.games.library.GameLibraryViewModes.landscape(view)
+internal fun gameListView(view: String) = view in setOf("list", "landscape_list", "cover_info", "landscape_info")
+internal fun gameRowsView(view: String) = view in setOf("rows", "landscape_rows")
+internal fun gameWallView(view: String) = view.endsWith("_wall")
+internal fun gameCinematicView(view: String) = view.endsWith("_cinematic")
+internal fun gameLibraryCoverPreviewRatio(games: List<LibraryGame>, section: String): Float {
+    val ratios = games.map { it.coverAspectRatio }.sorted()
+    return ratios.getOrNull(ratios.size / 2) ?: GameCoverFormats.aspectRatio(section, "")
+}
+
+@Composable
+internal fun GameCenteredCardTitle(title: String, modifier: Modifier = Modifier) {
+    val style = MaterialTheme.typography.titleSmall
+    val lineHeight = if (style.lineHeight.isSpecified) style.lineHeight else style.fontSize * 1.25f
+    val reserved = with(LocalDensity.current) { (lineHeight * 2f).toDp() }
+    Box(modifier.fillMaxWidth().heightIn(min = reserved), contentAlignment = Alignment.Center) {
+        Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = style,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    }
+}
+
+@Composable
+private fun GameBrowseArtwork(game: LibraryGame, landscape: Boolean, modifier: Modifier, focused: Boolean) {
+    if (landscape) {
+        // Missing background art never stretches the cover or replaces the stored cover.
+        GameCoverArtwork(game.backdropModel ?: game.coverModel, game.title, game.systemId,
+            modifier = modifier, focused = focused, fileId = game.fileId, landscapeDemand = true,
+            contentScale = if (game.backdropModel != null) androidx.compose.ui.layout.ContentScale.Crop
+                else androidx.compose.ui.layout.ContentScale.Fit)
+    } else GameCoverArtwork(game.coverModel, game.title, game.systemId,
+        modifier = modifier, focused = focused, fileId = game.fileId)
+}
+
+@Composable
+private fun GameCinematicPreview(game: LibraryGame) {
+    Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+        GameBrowseArtwork(game, true, Modifier.weight(1f).heightIn(max = 220.dp)
+            .aspectRatio(GAME_LANDSCAPE_RATIO).clip(com.ambient.tv.ui.common.BrowseCardArtworkShape), false)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(game.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(listOfNotNull(GameSystems.byId(game.systemId)?.name ?: game.systemId,
+                game.metadataYear?.toString(), game.metadataRegion).joinToString(" · "),
+                style = MaterialTheme.typography.bodyMedium)
+        }
+    }
 }

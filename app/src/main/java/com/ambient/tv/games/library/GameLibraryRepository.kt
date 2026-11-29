@@ -440,10 +440,10 @@ class GameLibraryRepository @Inject constructor(
         return GameSystems.sortIdsByName(systems)
     }
 
-    fun gridColumns(): Int = prefs.getInt("game_library_grid_columns", 8).coerceIn(4, 12)
+    fun gridColumns(section: String = "all"): Int = prefs.getInt(GameLibraryViewModes.densityKey(viewStyle(section)), 8).coerceIn(4, 12)
     fun listRows(): Int = prefs.getInt("game_library_list_rows", 7).coerceIn(4, 10)
-    fun setGridColumns(value: Int) {
-        prefs.edit().putInt("game_library_grid_columns", value.coerceIn(4, 12)).apply()
+    fun setGridColumns(value: Int, section: String = "all") {
+        prefs.edit().putInt(GameLibraryViewModes.densityKey(viewStyle(section)), value.coerceIn(4, 12)).apply()
         changed(catalog = false)
     }
     fun setListRows(value: Int) {
@@ -458,10 +458,15 @@ class GameLibraryRepository @Inject constructor(
         changed(catalog = false)
     }
 
-    fun viewStyle(): String = prefs.getString("game_library_view_style", "grid").orEmpty()
-    fun setViewStyle(style: String) {
-        require(style in setOf("grid", "list", "rows"))
-        prefs.edit().putString("game_library_view_style", style).apply()
+    fun viewStyle(section: String = "all"): String {
+        val fallback = prefs.getString(GameLibraryViewModes.VIEW_KEY, "grid")
+            ?.takeIf { it in GameLibraryViewModes.values } ?: "grid"
+        return GameLibraryViewModes.scopedKey(section)?.let { prefs.getString(it, null) }
+            ?.takeIf { it in GameLibraryViewModes.values } ?: fallback
+    }
+    fun setViewStyle(style: String, section: String = "all") {
+        require(style in GameLibraryViewModes.values)
+        prefs.edit().putString(GameLibraryViewModes.scopedKey(section) ?: GameLibraryViewModes.VIEW_KEY, style).apply()
         changed(catalog = false)
     }
 
@@ -918,6 +923,42 @@ class GameLibraryRepository @Inject constructor(
         true
     }
 
+    /**
+     * Earlier Libretro matching promoted screenshots/title screens into the cover field.
+     * Repair only proven, unlocked aliases, preserving the cached image and manual choices.
+     * No ROM access, decoder or network request is needed.
+     */
+    internal fun repairLegacyGameCover(fileId: String) = synchronized(queryLock) {
+        ensureQueryIndex()
+        val writable = db.writableDatabase
+        val old = GameMetadataStorage.read(writable, fileId) ?: return@synchronized
+        if ("cover" in old.lockedFields || artworkPinned(fileId, GameArtworkKind.COVER)) return@synchronized
+        val cover = old.coverUrl ?: return@synchronized
+        if ((old.artworkProviders["cover"] ?: old.provider) != GameMetadataProviderIds.LIBRETRO) return@synchronized
+        val kind = when {
+            cover.contains("/Named_Snaps/") && cover == old.backdropUrl -> GameArtworkKind.BACKDROP
+            cover.contains("/Named_Titles/") && cover == old.titleScreenUrl -> GameArtworkKind.TITLE
+            else -> return@synchronized
+        }
+        val realCover = cover.replace(if (kind == GameArtworkKind.BACKDROP) "/Named_Snaps/" else "/Named_Titles/", "/Named_Boxarts/")
+        val oldPath = artworkPath(fileId, GameArtworkKind.COVER)
+        val destination = artworkPath(fileId, kind)
+        writable.beginTransaction()
+        try {
+            GameMetadataStorage.write(writable, fileId, old.copy(coverUrl = realCover))
+            if (oldPath != null) {
+                if (destination == null) writable.execSQL(
+                    "UPDATE game_artwork SET kind=? WHERE file_id=? AND kind='cover' AND pinned=0",
+                    arrayOf(kind.key, fileId))
+                else writable.delete("game_artwork", "file_id=? AND kind='cover' AND pinned=0", arrayOf(fileId))
+            }
+            refreshQueryFiles(listOf(fileId), ensureQueryIndex())
+            writable.setTransactionSuccessful()
+        } finally { writable.endTransaction() }
+        if (destination != null && oldPath != null && destination != oldPath) artworkFiles.removePath(oldPath)
+        metadataChanged()
+    }
+
     fun artworkPath(fileId: String, kind: GameArtworkKind): String? = synchronized(queryLock) {
         ensureQueryIndex()
         db.readableDatabase.rawQuery("SELECT path FROM game_artwork WHERE file_id=? AND kind=?",
@@ -1260,11 +1301,12 @@ class GameLibraryRepository @Inject constructor(
         val clause = where?.let { " WHERE " + it.replace(Regex("\\b(file_id|folder_id)\\b"), "g.$1") }.orEmpty()
         db.readableDatabase.rawQuery("""SELECT g.folder_id,g.file_id,g.source_id,g.path,g.filename,g.system_id,
             g.internal_title,g.file_size,g.modified,g.favorite,g.last_played,g.manual_title,g.verified_title,
-            g.probe_version,g.dat_version,g.archive_crc,g.dat_checked,m.title,m.year,c.path,b.path,
+            g.probe_version,g.dat_version,g.archive_crc,g.dat_checked,m.title,m.year,c.path,COALESCE(b.path,t.path),
             c.image_width,c.image_height,m.region,m.platform,g.dat_crc
             FROM game_entries g LEFT JOIN game_metadata m ON m.file_id=g.file_id
             LEFT JOIN game_artwork c ON c.file_id=g.file_id AND c.kind='cover'
             LEFT JOIN game_artwork b ON b.file_id=g.file_id AND b.kind='backdrop'
+            LEFT JOIN game_artwork t ON t.file_id=g.file_id AND t.kind='title'
             $clause ORDER BY g.file_id,g.rowid""", args).use { cursor ->
             var selected: LibraryGame? = null
             var depth = -1

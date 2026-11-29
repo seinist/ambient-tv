@@ -2506,4 +2506,10 @@
     <string name="games_core_source_citra_jit">Citra ARM64 JIT</string>
     <string name="games_core_source_yabause_jit">Yabause ARM64 JIT</string>
     <string name="games_core_source_jit_hint">Experimentelle ARM64-Version mit dynamischer Codeübersetzung. Ist keine signierte Version verfügbar, wird der optimierte Core verwendet.</string>
+    <string name="game_view_cover">Cover</string>
+    <string name="game_view_cover_list">Cover-Liste</string>
+    <string name="game_view_cover_info">Cover-Info-Liste</string>
+    <string name="game_view_cover_cinematic">Cinematic Cover</string>
+    <string name="game_view_cover_rows">Cover-Reihen</string>
+    <string name="game_view_landscape_rows">Landscape-Reihen</string>
 </resources>

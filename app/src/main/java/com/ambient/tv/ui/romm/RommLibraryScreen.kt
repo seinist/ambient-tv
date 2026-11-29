@@ -113,12 +113,12 @@ fun RommLibraryScreen(
     val returnedGame = returned?.takeIf { returnReady }?.let { games.getOrNull(gamePositions[it.itemId] ?: -1) ?: fallbackGame }
     val initialGame = returnedGame ?: fallbackGame
     if (initialGame != null) com.ambient.tv.ui.common.BrowseFocusInitialTarget(
-        initialGame.fileId, row = rommRowKey(initialGame).takeIf { library.view == "rows" },
+        initialGame.fileId, row = if (com.ambient.tv.ui.games.gameCinematicView(library.view)) "cinematic" else rommRowKey(initialGame).takeIf { com.ambient.tv.ui.games.gameRowsView(library.view) },
     )
     com.ambient.tv.ui.common.BrowseFocusHoldEntry(!sectionReady || (returned != null && !returnReady))
     val playbackReturn = com.ambient.tv.ui.common.rememberBrowsePlaybackReturn(
         event?.revision,
-        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(rommRowKey(it).takeIf { library.view == "rows" }, it.fileId, true) },
+        returnedGame?.let { com.ambient.tv.ui.common.BrowseFocusKey(if (com.ambient.tv.ui.games.gameCinematicView(library.view)) "cinematic" else rommRowKey(it).takeIf { com.ambient.tv.ui.games.gameRowsView(library.view) }, it.fileId, true) },
     )
     val sections = remember(state.platforms) { listOf("all", "favorites", "recent") + state.platforms.map { it.section } }
     val platformsBySection = remember(state.platforms) { state.platforms.associateBy { it.section } }
