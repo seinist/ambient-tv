@@ -32,11 +32,11 @@ class MpvFrameTransportPolicyTest {
 
     @Test fun rgbEffectsKeepResidentButYuvAndCpuFiltersDoNot() {
         for (o in listOf(resident.copy(scaler = "anime4k"), resident.copy(deblock = "medium"),
-            resident.copy(sharpening = "adaptive"))) {
+            resident.copy(sharpening = "adaptive"), resident.copy(denoise = "medium"))) {
             assertTrue(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
         }
         for (o in listOf(resident.copy(scaler = "nnedi3_nns32"), resident.copy(scaler = "fsr"),
-            resident.copy(chromaScaler = "krig"), resident.copy(denoise = "medium"),
+            resident.copy(chromaScaler = "krig"),
             resident.copy(svpMode = "balanced"))) {
             assertFalse(o.toString(), mc.withFrameTransport(o, true, false).residentInterop)
         }
@@ -45,6 +45,27 @@ class MpvFrameTransportPolicyTest {
         assertTrue(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("nnedi3_nns32"), false, false))
         assertFalse(mpvProcessingNeedsCopyBackReopen(plan, "mediacodec", listOf("deblock_medium"), false, false))
         assertTrue(mpvZeroCopyInteropFailed(plan, "mediacodec-copy"))
+    }
+
+    @Test fun generalPreferenceOverridesSvpWithoutMutatingSavedOptions() {
+        val saved = resident.copy(svpMode = "balanced")
+        val effective = effectiveMpvImageOptions(saved, false, true)
+        assertTrue(effective.svp.hardwareResident)
+        assertFalse(saved.svp.hardwareResident)
+        assertFalse(effectiveMpvImageOptions(saved.copy(frameTransport = "copy", svp = SvpOptions(hardwareResident = true)), false, true).svp.hardwareResident)
+        val vlc = com.ambient.tv.data.local.VlcImageOptions(svpMode = "balanced", frameTransport = "resident")
+        assertTrue(effectiveVlcImageOptions(vlc, false, true).svp.hardwareResident)
+        assertFalse(effectiveVlcImageOptions(vlc.copy(frameTransport = "copy", svp = SvpOptions(hardwareResident = true)), false, true).svp.hardwareResident)
+    }
+
+    @Test fun gpuDenoiseHasCpuFallbackAndDoesNotRunOnHdr() {
+        val o = resident.copy(denoise = "medium")
+        assertTrue("denoise_medium" in mpvImageShaderKeys(o, true))
+        assertFalse("denoise_medium" in mpvImageShaderKeys(o, false, hdr = true))
+        assertTrue("plex-denoise" in mpvCpuImageFilters(o, true))
+        assertFalse("plex-denoise" in mpvCpuImageFilters(o, true, hardwareDenoise = true))
+        assertTrue(mpvStartupRequiresCopyBack(o.copy(frameTransport = "auto")))
+        assertFalse(mpvStartupRequiresCopyBack(o))
     }
 
     @Test fun staticHdrIsExplicitlyAllowedButDynamicHdrStaysOnEstablishedRoute() {
