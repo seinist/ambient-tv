@@ -511,10 +511,13 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         out->chroma_location=AVCHROMA_LOC_UNSPECIFIED;
     }
     out->crop_left=out->crop_top=out->crop_right=out->crop_bottom=0;
+    int role=s->enhancement?2:1;
+    if(s->require_dovi && dovi &&
+        !av_dovi_get_header((const AVDOVIMetadata *)dovi->data)->disable_residual_flag)role=3;
     av_frame_unref(src);
     av_frame_move_ref(src,out);
     av_frame_free(&out);
-    return 1;
+    return role;
 fail:
     if (frame) s->discard(frame);
     if (view) s->destroy_view(s->vkdev->act_dev,view,NULL);
