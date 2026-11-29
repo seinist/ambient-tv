@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "source": "https://github.com/DolbyLaboratories/dolby-vision-contents",
+  "revision": "957c53ac160e11ae581aa1f4fe811a8ad6cf27df",
+  "samples": [
+    {
+      "id": "p5-1080p",
+      "profile": "5",
+      "resolution": "1920x1080",
+      "path": "SolLevante_Netflix/BL_RPU_dvhe-05_1920x1080@24fps_0_6313.mp4",
+      "sha256": "87fe0115f3002a621d2380a9f91852ef91a15854a446efe26de8744f77ef5346",
+      "bytes": 141871521
+    },
+    {
+      "id": "p84-1080p",
+      "profile": "8.4",
+      "resolution": "1920x1080",
+      "path": "SolLevante_Netflix/BL_RPU_dvhe-08-84_1920x1080@24fps_0_6313.mp4",
+      "sha256": "d81d4c17958946796f30ca28a57776cee187a421649058767c8496cbc1e469bf",
+      "bytes": 143530356
+    },
+    {
+      "id": "p81-1080p",
+      "profile": "8.1",
+      "resolution": "1920x1080",
+      "path": "SolLevante_Netflix/BL_RPU_dvhe-08-mapDynamic1000-81_1920x1080@24fps_0_6313.mp4",
+      "sha256": "5f9e9b1a6892853f95cad06a0c104bd0d857580ea0ea52bca2ef2034c1e11334",
+      "bytes": 139976302
+    },
+    {
+      "id": "p5-2160p",
+      "profile": "5",
+      "resolution": "3840x2160",
+      "path": "SolLevante_Netflix/BL_RPU_dvhe-05_3840x2160@24fps_0_6313.mp4",
+      "sha256": "dacfd04518accd6367530b650dfeea429227df2be171bd99b4bdad36d31bbf9f",
+      "bytes": 289758635
+    },
+    {
+      "id": "p84-2160p",
+      "profile": "8.4",
+      "resolution": "3840x2160",
+      "path": "SolLevante_Netflix/BL_RPU_dvhe-08-84_3840x2160@24fps_0_6313.mp4",
+      "sha256": "deb56e60e4ceff4f78d1c0be1719359446f71082ff55a075c97dacdef693149a",
+      "bytes": 290650387
+    },
+    {
+      "id": "p81-2160p",
+      "profile": "8.1",
+      "resolution": "3840x2160",
+      "path": "SolLevante_Netflix/BL_RPU_dvhe-08-mapDynamic1000-81_3840x2160@24fps_0_6313.mp4",
+      "sha256": "d054a818de665bc3737a4c5b1662262929ed777b102ea3539afb050fcb4d2cae",
+      "bytes": 285352109
+    }
+  ]
+}

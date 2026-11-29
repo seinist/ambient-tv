@@ -1,0 +1,83 @@
+name: Dolby manufacturer reference inventory
+on:
+  pull_request:
+    paths:
+      - 'scripts/audit_dovi_reference.py'
+      - 'scripts/audit_dolby_manufacturer.py'
+      - 'scripts/dolby_manufacturer_manifest.json'
+      - '.github/workflows/dolby-manufacturer-reference.yml'
+  workflow_dispatch:
+    inputs:
+      require_type3:
+        description: Require actual adjacent Type-3 data (discovery, not conformance)
+        type: boolean
+        default: false
+      include_4k:
+        description: Also audit all original UHD samples
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency:
+  group: dolby-manufacturer-reference-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  original-samples:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        sample: [p5-1080p, p81-1080p, p84-1080p, p5-2160p, p81-2160p, p84-2160p]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check manufacturer source and independent metadata
+        if: endsWith(matrix.sample, '1080p') || inputs.include_4k == true
+        env:
+          SAMPLE: ${{ matrix.sample }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          mkdir -p reference-results
+          python3 scripts/audit_dolby_manufacturer.py "$SAMPLE" --report "reference-results/$SAMPLE.json"
+      - uses: actions/upload-artifact@v5
+        if: always() && (endsWith(matrix.sample, '1080p') || inputs.include_4k == true)
+        with:
+          name: dolby-inventory-${{ matrix.sample }}
+          path: reference-results/*.json
+          if-no-files-found: warn
+          retention-days: 7
+  discovery:
+    runs-on: ubuntu-24.04
+    needs: original-samples
+    if: always()
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: dolby-inventory-*
+          merge-multiple: true
+          path: reference-results
+      - name: Report actual Type-3 discovery without claiming qualification
+        env:
+          REQUIRE_TYPE3: ${{ inputs.require_type3 }}
+          INCLUDE_4K: ${{ inputs.include_4k }}
+          SAMPLE_RESULT: ${{ needs.original-samples.result }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          reports = [json.loads(p.read_text()) for p in Path("reference-results").glob("*.json")]
+          expected = 6 if os.environ.get("INCLUDE_4K") == "true" else 3
+          assert os.environ["SAMPLE_RESULT"] == "success" and len(reports) == expected
+          assert all(r["source_kind"] == "manufacturer_published_original" and not r["type3_qualification"] for r in reports)
+          candidates=sum(r["paired_type3_candidates"] for r in reports)
+          for r in reports:
+              print(r["sample"], r["inventory"]["rpu_types"], r["type3_status"])
+          print("Actual paired Type-3 candidates:", candidates)
+          print("Manufacturer reference color output: unavailable; conformance not established.")
+          if os.environ.get("REQUIRE_TYPE3") == "true" and not candidates:
+              raise SystemExit("No authentic Type-3 candidates in these official originals")
+          PY

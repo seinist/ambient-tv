@@ -105,23 +105,25 @@ def inventory(data, raw_by_digest=None):
             "invalid_rpus":invalid, "type3_pairs":pairs,
             "type3_status":"candidate_found_not_qualified" if counts[3] else "not_observed"}
 
-def inspect(source, expected_sha=None, raw_by_digest=None):
-    if not 0 < source.stat().st_size <= LIMIT:
+def inspect(source, expected_sha=None, raw_by_digest=None, *, limit=LIMIT):
+    if not 0 < limit <= 384 * 1024 * 1024:
+        raise ValueError("Invalid inspection limit")
+    if not 0 < source.stat().st_size <= limit:
         raise ValueError("Input must be a bounded clear test sample")
-    original = source.read_bytes()
-    sha = digest(original)
+    with source.open("rb") as f:
+        sha = hashlib.file_digest(f, "sha256").hexdigest()
     if expected_sha and sha != expected_sha.lower():
         raise ValueError("Source SHA-256 mismatch")
     if source.suffix.lower() in {".hevc", ".h265", ".265"}:
-        data = original
+        data = source.read_bytes()
     else:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)/"video.hevc"
             subprocess.run(["ffmpeg","-v","error","-nostdin","-i",str(source),
                             "-map","0:v:0","-c:v","copy","-an","-sn","-dn",
-                            "-bsf:v","hevc_mp4toannexb","-f","hevc","-fs",str(LIMIT),str(out)],
-                           check=True,timeout=90)
-            if not 0 < out.stat().st_size < LIMIT:
+                            "-bsf:v","hevc_mp4toannexb","-f","hevc","-fs",str(limit),str(out)],
+                           check=True,timeout=180)
+            if not 0 < out.stat().st_size < limit:
                 raise ValueError("Incomplete or oversized elementary stream")
             data = out.read_bytes()
     return {"source_sha256":sha, "elementary_sha256":digest(data), **inventory(data, raw_by_digest)}
