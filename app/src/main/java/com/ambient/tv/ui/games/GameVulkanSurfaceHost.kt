@@ -11,8 +11,12 @@ import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ambient.tv.ui.player.backend.SURFACE_DETACH_WAIT_MS
 import com.swordfish.libretrodroid.GLRetroView
 import com.swordfish.libretrodroid.LibretroDroid
+import timber.log.Timber
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * A separate real Android Vulkan WSI Surface, initially only 1x1 in the UI.
@@ -42,6 +46,8 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var probeSerial = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     @Volatile private var disposed = false
+    // Written on the GL thread: a native swapchain currently owns probeSurface's window.
+    @Volatile private var nativeAttached = false
     @Volatile private var nativeSdrDiagnostic = false
     @Volatile private var nativeIntegerScaling = false
     @Volatile private var nativeIntegerScalingAuto = false
@@ -98,7 +104,16 @@ internal class GameVulkanSurfaceHost(
                 activeSurface = null
                 surfaceRevision++
                 generation++
-                detachNativeSdrSurface()
+                // Android may destroy the window as soon as this callback returns. The
+                // Vulkan swapchain must be retired on the GL thread before that, as the
+                // MPV surface path also waits. Bounded: a busy GL thread only delays.
+                val attachedWhenDestroyed = nativeAttached && !disposed
+                val detach = detachNativeSdrSurface()
+                if (attachedWhenDestroyed && detach != null &&
+                    !detach.await(SURFACE_DETACH_WAIT_MS, TimeUnit.MILLISECONDS)) {
+                    Timber.w("Native Vulkan WSI still attached %d ms after surfaceDestroyed",
+                        SURFACE_DETACH_WAIT_MS)
+                }
                 onFormats(GameVulkanSurfaceFormats())
                 onNativeStatus(GameVulkanSdrStatus())
                 // A view resize itself can destroy/recreate Surface. Only an
@@ -274,16 +289,20 @@ internal class GameVulkanSurfaceHost(
         probeSurface.layoutParams = LayoutParams(1, 1, Gravity.BOTTOM or Gravity.END)
     }
 
-    private fun detachNativeSdrSurface() {
-        if (!canProbe) return
-        runCatching { retro.queueEvent {
+    /** Queues the GL-thread retirement; the latch opens once it has run, null if not queued. */
+    private fun detachNativeSdrSurface(): CountDownLatch? {
+        if (!canProbe) return null
+        val done = CountDownLatch(1)
+        return runCatching { retro.queueEvent {
             try {
                 LibretroDroid.setNativeVulkanFullscreenActive(false)
                 LibretroDroid.setNativeSdrVulkanSurface(null)
             } finally {
                 surfaceWork.detached()
+                nativeAttached = false
+                done.countDown()
             }
-        } }
+        } }.map { done }.getOrNull()
     }
 
     private fun setNativeFullscreenGate(enabled: Boolean) {
@@ -323,9 +342,8 @@ internal class GameVulkanSurfaceHost(
                         caps.minimumNits ?: 0f,
                         eotfs,
                     )
-                    LibretroDroid.probeVulkanSurfaceFormats(surface).also {
-                        surfaceWork.rememberFormats(revision, caps, it)
-                    }
+                    surfaceWork.rememberFormats(revision, caps,
+                        LibretroDroid.probeVulkanSurfaceFormats(surface))
                 }.getOrDefault(0)
                 if (nativeSdrDiagnostic && current()) {
                     runCatching {
@@ -346,6 +364,7 @@ internal class GameVulkanSurfaceHost(
                             // accepted attachment. A later probe can retry it.
                             if (LibretroDroid.getNativeSdrVulkanStatus() and 1 != 0) {
                                 surfaceWork.attached(revision)
+                                nativeAttached = true
                             }
                         }
                     }
