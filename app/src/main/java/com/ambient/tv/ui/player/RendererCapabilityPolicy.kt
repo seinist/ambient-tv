@@ -3,9 +3,10 @@ package com.ambient.tv.ui.player
 private val supportedRendererKeys = setOf("auto", "media3", "vlc", "mpv")
 
 /** The same restrictions govern playback routing and explicit choices in the player panel. */
-internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvailable: Boolean, val nativeDolbyVisionAllowed: Boolean = false) {
+internal data class RendererAvailability(val dolbyVision: Boolean, val mpvAvailable: Boolean, val nativeDolbyVisionAllowed: Boolean = false, val compatibleDvBase: Boolean = false) {
     val disabledKeys: Set<String> = buildSet {
-        if (dolbyVision && !nativeDolbyVisionAllowed) addAll(setOf("vlc", "mpv"))
+        if (dolbyVision && !nativeDolbyVisionAllowed) add("mpv")
+        if (dolbyVision && (!nativeDolbyVisionAllowed || !compatibleDvBase)) add("vlc")
         if (!mpvAvailable) add("mpv")
     }
 
@@ -32,8 +33,10 @@ object RendererCapabilityPolicy {
     ): String {
         val normalized = requested?.takeIf(supportedRendererKeys::contains) ?: "auto"
         val dolbyVision = isDolbyVision(videoCodec, dynamicRange, videoProfile, detectedDolbyVision, videoTranscoded)
-        return if (dolbyVision && !nativeDolbyVisionAllowed(videoCodec, dynamicRange, videoProfile, detectedDolbyVision, videoTranscoded) &&
-            normalized in setOf("vlc", "mpv")) "media3" else normalized
+        val nativeAllowed = nativeDolbyVisionAllowed(videoCodec, dynamicRange, videoProfile, detectedDolbyVision, videoTranscoded)
+        val availability = RendererAvailability(dolbyVision, true, nativeAllowed,
+            dolbyVision10CompatibleBase(videoCodec, dynamicRange, videoProfile) != null)
+        return if (availability.canSelect(normalized)) normalized else "media3"
     }
 
     /** AV1 Dolby Vision needs the native software/GPU path when the platform DV decoder
