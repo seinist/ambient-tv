@@ -24,6 +24,12 @@ internal fun PlayerVideoOutputControls(backend: String) {
     val caps by VideoAccelerationRuntime.capabilities.collectAsState()
     LaunchedEffect(Unit) { VideoAccelerationRuntime.refresh(context) }
     val mpv = backend == "mpv"
+    val ready = metadata.resumeState as? PlayerUiState.Ready
+    val softwareDvAv1 = mpv && ready?.let {
+        (it.forceMpvSoftware || !it.hardwareVideoDecoder) && RendererCapabilityPolicy.nativeDolbyVisionAllowed(
+            it.videoCodec, it.videoDynamicRange, it.videoProfile, it.runtimeHdrStandard == HdrStandard.DOLBY_VISION,
+            it.playbackMode == com.ambient.tv.domain.playback.PlaybackMode.TRANSCODE)
+    } == true
     // Same inputs as the player's own decision (MpvPlaybackView): same playback only, title key,
     // configured title/resolution options with global SVP, Dolby Vision from the track list.
     val activeMpv = if (mpv) (BackgroundPlaybackSession.activeHandle() as? com.ambient.tv.ui.player.backend.MpvPlaybackController)
@@ -53,15 +59,19 @@ internal fun PlayerVideoOutputControls(backend: String) {
     // With "Direkt" chosen the passthrough must stay selectable again.
     val hdrGpuProbe = hdrGpuFor("vulkan", explicit = false)
     val hdrGpuAvailable = hdrGpuProbe.gpu
-    val nativeHdr = playerVideoOutputNativeHdr(backend, metadata.handheldHdrStandard, metadata.hdrBaseLayer,
+    val nativeHdr = !softwareDvAv1 && playerVideoOutputNativeHdr(backend, metadata.handheldHdrStandard, metadata.hdrBaseLayer,
         mpvSource, display, hdrGpu.gpu)
-    val output = if (mpv) settings.mpvOutput else settings.vlcOutput
+    val output = if (softwareDvAv1) {
+        if (activeMpv?.supportsGpuFilters == true && settings.mpvOutput == "gpu") "gpu"
+        else if (settings.mpvOutput != "gpu" && caps.mpvVulkanOutput) "vulkan" else "gpu"
+    } else if (mpv) settings.mpvOutput else settings.vlcOutput
     // Unlike native passthrough, the opt-in VLC route renders supported
     // HDR sources into a characterized PQ or HLG swapchain.
     val vlcHdrTargetAvailable = !mpv && metadata.hasVideo != false &&
         com.ambient.tv.ui.player.backend.vlcHdrPlusDisplayTarget(context, metadata.handheldHdrStandard) != null
     val disabledOutputs = disabledPlayerVideoOutputs(backend, caps, nativeHdr && !hdrGpuAvailable,
-        hdrGpuAvailable && !hdrGpuProbe.openGl, vlcHdrTargetAvailable = vlcHdrTargetAvailable)
+        hdrGpuAvailable && !hdrGpuProbe.openGl, vlcHdrTargetAvailable = vlcHdrTargetAvailable) +
+        if (softwareDvAv1) setOf("direct") else emptySet()
     val outputs = buildList {
         add("auto" to stringResource(R.string.player_automatic))
         if (mpv) {
@@ -84,12 +94,13 @@ internal fun PlayerVideoOutputControls(backend: String) {
         },
     )
     if (mpv) {
-        val hardware = RuntimeCodecSupport.hasHardwareVideoDecoder
-        val disabledDecoders = disabledPlayerVideoDecoders(output, caps, nativeHdr)
+        val hardware = if (softwareDvAv1) false else ready?.hardwareVideoDecoder ?: RuntimeCodecSupport.hasHardwareVideoDecoder
+        val disabledDecoders = disabledPlayerVideoDecoders(output, caps, nativeHdr) +
+            if (softwareDvAv1) setOf("auto", "mediacodec", "vulkan") else emptySet()
         val decoders = mpvDecoderChoices(hardware)
             .filter { it != "vulkan" || it !in disabledDecoders }
             .map { it to mpvDecoderLabel(it) }
-        val decoder = effectiveMpvDecoder(settings.mpvDecoder, hardware)
+        val decoder = (if (softwareDvAv1) "software" else effectiveMpvDecoder(settings.mpvDecoder, hardware))
             .takeIf { selected -> decoders.any { it.first == selected } } ?: "auto"
         PlayerDropUpSelector(
             label = stringResource(R.string.vulkan_decoder),
@@ -97,7 +108,7 @@ internal fun PlayerVideoOutputControls(backend: String) {
             options = decoders, selectedKey = decoder,
             disabledKeys = disabledDecoders,
             onSelected = { next ->
-                if (next !in disabledPlayerVideoDecoders(output, caps, nativeHdr)) {
+                if (next !in disabledDecoders && !softwareDvAv1) {
                     BackgroundPlaybackSession.setVideoSettings(metadata, settings.copy(mpvDecoder = next))
                 }
             },
@@ -129,7 +140,7 @@ internal fun PlayerVideoOutputControls(backend: String) {
         ImageHint(stringResource(R.string.player_output_hdr_direct))
     // "Als HDR markiert" once mpv and Android tagged the output PQ; the TV's mode only if Android reports it.
     if (passthroughRunning) ImageHint(stringResource(mpvHdrPassthroughStatusRes(passthroughConfirmed, activeMpv.hdrDisplaySwitched)))
-    hdrGpu.reason?.takeUnless { passthroughRunning }?.let { ImageHint(stringResource(mpvHdrGpuReasonRes(it))) }
+    hdrGpu.reason?.takeUnless { passthroughRunning || softwareDvAv1 }?.let { ImageHint(stringResource(mpvHdrGpuReasonRes(it))) }
 
 }
 
