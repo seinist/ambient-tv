@@ -14,9 +14,6 @@ out.mkdir(exist_ok=True)
 shared = adapter.parents[1] / "vlc-aar/experimental"
 for path in (shared / name for name in ("hdr10plus_payload.h", "hdr10plus_spatial.h", "hdr10plus_spatial_geometry.h")):
     shutil.copyfile(path, out / path.name)
-# The shared metadata header is also included directly by the renderer adapter.
-for name in ("hdr10plus_payload.h", "hdr10plus_spatial_geometry.h"):
-    shutil.copyfile(shared / name, source / "video/out" / name)
 def patch(path, edits, marker):
     p = source / path
     s = p.read_text()
