@@ -155,6 +155,12 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     const int *svp = mpv ? dlsym(mpv, "ambient_mpv_svp_resident") : NULL;
     if (!svp) svp = dlsym(RTLD_DEFAULT, "ambient_mpv_svp_resident");
     if (svp && *svp == 1) strncat(features, "mpv-svp-resident,", sizeof(features) - strlen(features) - 1);
+    const int *planes = mpv ? dlsym(mpv, "ambient_mpv_planes_resident") : NULL;
+    if (!planes) planes = dlsym(RTLD_DEFAULT, "ambient_mpv_planes_resident");
+    void *svp_lib = dlopen("libambientsvp.so", RTLD_NOW | RTLD_LOCAL);
+    if (planes && *planes == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes"))
+        strncat(features, "mpv-planes-resident,", sizeof(features) - strlen(features) - 1);
+    if (svp_lib) dlclose(svp_lib);
     if (mpv) dlclose(mpv);
     return new_utf(env, features);
 }
