@@ -72,12 +72,9 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +#include "coreperformancecounters.h"
  
  #include <EGL/egl.h>
-@@ -793,5 +794,22 @@
- JNIEXPORT jint JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getVulkanFrameStatus(
-     JNIEnv*, jclass
- ) {
-     return static_cast<jint>(VulkanBackend::getInstance().getFrameStatus());
- }
+@@ -65,6 +66,24 @@
+ extern "C" {
+ 
 +
 +JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setCorePerformanceEnabled(
 +    JNIEnv*, jclass, jboolean enabled
@@ -95,12 +92,23 @@ diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.c
 +    if (result) env->SetLongArrayRegion(result, 0, 2, values);
 +    return result;
 +}
++
+ JNIEXPORT jint JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_availableDisks(
+     JNIEnv* env,
+     jclass obj
+ ) {
 diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 --- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
 +++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
-@@ -133,2 +133,5 @@
-     /** Actual Vulkan-to-GLES transport (0 until frame allocation). */
-     public static native int getVulkanFrameStatus();
+@@ -22,7 +22,11 @@
+ public class LibretroDroid {
+ 
 +    public static native void setCorePerformanceEnabled(boolean enabled);
 +    /** Cumulative completed core runs and work time in nanoseconds (not display presents). */
 +    public static native long[] getCorePerformanceCounters();
++
+     static {
+         System.loadLibrary("libretrodroid");
+     }
+ 
+     public static final int MOTION_SOURCE_DPAD = 0;
