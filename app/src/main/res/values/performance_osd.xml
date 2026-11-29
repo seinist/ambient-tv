@@ -64,4 +64,7 @@
     <string name="game_frame_pacing_late">Late pacing checks: %1$.1f %%</string>
     <string name="game_frame_pacing_elapsed">Elapsed pacing deadlines: %1$d</string>
     <string name="game_frame_pacing_history">Late pacing checks</string>
+    <string name="performance_game_bridge_copies">Vulkan bridge: %1$d copies</string>
+    <string name="performance_game_software_shared">Software: shared GPU buffer</string>
+    <string name="performance_game_software_upload">Software: texture upload</string>
 </resources>
