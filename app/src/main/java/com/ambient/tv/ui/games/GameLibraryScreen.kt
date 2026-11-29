@@ -154,7 +154,7 @@ fun GameLibraryScreen(
     // Compose saves this selection with the back stack entry while the player is open.
     var selectedSection by rememberSaveable(initialSection) { mutableStateOf(initialSection) }
     LaunchedEffect(initialSection, managing) {
-        if (managing) model.openManager() else model.section(selectedSection)
+        if (managing) { model.openManager(); model.refreshNameCatalogs() } else model.section(selectedSection)
     }
     LaunchedEffect(searchText, managing) { if (!managing) model.query(searchText) }
     if (!embeddedManager) ReportSidebarContentReady(state.ready)
@@ -309,7 +309,8 @@ fun GameLibraryScreen(
                         }
                     }
                 } else if (choosingNameDatabase) {
-                    GameNameDatabasePage(state, onLoad = model::loadNameDatabases, onCancel = model::cancelScan)
+                    GameNameDatabasePage(state, onLoad = model::loadNameDatabases,
+                        onRemove = model::removeNameDatabases, onCancel = model::cancelScan)
                 } else {
                     GameFolderManager(
                         state = state, choosingSystem = choosingSystem,
@@ -580,25 +581,71 @@ internal fun GameLibraryGames(
  * or of single systems, library systems first. Each row says how many names its catalog holds.
  */
 @Composable
-private fun GameNameDatabasePage(state: GameLibraryUiState, onLoad: (String?) -> Unit, onCancel: () -> Unit) {
-    val available = remember { GameSystems.alphabetical.filter { GameNameDatabases.files(it.id).isNotEmpty() } }
-    val (inLibrary, others) = remember(state.systems) { available.partition { it.id in state.systems } }
+private fun GameNameDatabasePage(
+    state: GameLibraryUiState, onLoad: (String?, Boolean) -> Unit,
+    onRemove: (String?) -> Unit, onCancel: () -> Unit,
+) {
+    val available = remember(state.nameCatalogs) {
+        GameSystems.alphabetical.filter { GameNameDatabases.files(it.id).isNotEmpty() || it.id in state.nameCatalogs }
+    }
+    val (inLibrary, others) = remember(available, state.systems) { available.partition { it.id in state.systems } }
     val resources = androidx.compose.ui.platform.LocalContext.current.resources
     val numbers = remember { java.text.NumberFormat.getIntegerInstance() }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var confirmRemove by remember { mutableStateOf(false) }
+    var removeAll by remember { mutableStateOf(false) }
     fun status(systemId: String): String {
+        if (!state.nameCatalogsReady) return resources.getString(R.string.player_loading)
         val count = state.nameCatalogs[systemId] ?: 0
         return if (count > 0) resources.getString(R.string.game_name_databases_count, numbers.format(count))
             else resources.getString(R.string.game_name_databases_missing)
     }
-    com.ambient.tv.ui.settings.SettingsSubheader(stringResource(R.string.game_name_databases_load), firstInContent = true)
+    val ready = state.nameCatalogsReady && !state.scanning
+    val selectedSystem = selected?.let(GameSystems::byId)
+    if (selectedSystem != null && !confirmRemove) {
+        AppDialog(
+            onDismiss = { selected = null },
+            title = selectedSystem.name,
+            footer = {
+                TvActionButton(stringResource(R.string.files_cancel), onClick = { selected = null })
+                if (GameNameDatabases.files(selectedSystem.id).isNotEmpty()) {
+                    TvActionButton(stringResource(R.string.game_name_databases_update), enabled = ready,
+                        onClick = { selected = null; onLoad(selectedSystem.id, false) })
+                }
+                TvActionButton(stringResource(R.string.game_library_remove), enabled = ready,
+                    onClick = { confirmRemove = true })
+            },
+        ) { Text(status(selectedSystem.id)) }
+    }
+    if (confirmRemove || removeAll) {
+        AppDialog(
+            onDismiss = { confirmRemove = false; removeAll = false; selected = null },
+            title = stringResource(R.string.game_name_databases_remove_title),
+            hint = stringResource(R.string.game_name_databases_remove_hint),
+            footer = {
+                TvActionButton(stringResource(R.string.files_cancel), onClick = {
+                    confirmRemove = false; removeAll = false; selected = null
+                })
+                TvActionButton(stringResource(R.string.game_library_remove), enabled = ready, onClick = {
+                    onRemove(if (removeAll) null else selectedSystem?.id)
+                    confirmRemove = false; removeAll = false; selected = null
+                })
+            },
+        ) {
+            Text(if (removeAll) stringResource(R.string.game_name_databases_remove_all) else selectedSystem?.name.orEmpty())
+        }
+    }
+    com.ambient.tv.ui.settings.SettingsSubheader(stringResource(R.string.game_name_databases_manage), firstInContent = true)
     TvLazyColumn(modifier = Modifier.fillMaxSize(), allowUpExit = true,
         verticalArrangement = Arrangement.spacedBy(7.dp)) {
-        item { com.ambient.tv.ui.common.SettingsHint(stringResource(R.string.game_name_databases_page_hint)) }
-        state.error?.let { error -> item {
+        item(key = "catalog-summary") {
+            com.ambient.tv.ui.common.SettingsHint(gameNameCatalogSummary(state))
+        }
+        state.error?.let { error -> item(key = "catalog-error") {
             Text(error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
         } }
-        state.message?.let { message -> item { com.ambient.tv.ui.common.SettingsHint(message) } }
-        if (state.scanning) item {
+        state.message?.let { message -> item(key = "catalog-message") { com.ambient.tv.ui.common.SettingsHint(message) } }
+        if (state.scanning) item(key = "catalog-progress") {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(gameLibraryProgressMessage(androidx.compose.ui.platform.LocalContext.current, state),
@@ -607,25 +654,43 @@ private fun GameNameDatabasePage(state: GameLibraryUiState, onLoad: (String?) ->
                     icon = Icons.Filled.Close)
             }
         }
-        if (inLibrary.isNotEmpty()) {
-            item {
-                com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_name_databases_library),
-                    onClick = { onLoad(null) }, enabled = !state.scanning, icon = Icons.Filled.CloudDownload)
+        if (inLibrary.any { GameNameDatabases.files(it.id).isNotEmpty() }) {
+            item(key = "catalog-missing") {
+                com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_name_databases_load_missing),
+                    onClick = { onLoad(null, true) }, enabled = ready && inLibrary.any {
+                        GameNameDatabases.files(it.id).isNotEmpty() && (state.nameCatalogs[it.id] ?: 0) == 0
+                    }, icon = Icons.Filled.CloudDownload)
             }
-            items(inLibrary, key = { it.id }) { system ->
-                com.ambient.tv.ui.common.SettingsNavigationRow(title = system.name, summary = status(system.id),
-                    onClick = { onLoad(system.id) }, enabled = !state.scanning, icon = gameSystemVector(system.id))
+            item(key = "catalog-update") {
+                com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_name_databases_update_all),
+                    onClick = { onLoad(null, false) }, enabled = ready)
             }
         }
+        if (state.nameCatalogs.isNotEmpty()) item(key = "catalog-remove-all") {
+            com.ambient.tv.ui.common.SettingsNavigationRow(title = stringResource(R.string.game_name_databases_remove_all),
+                onClick = { removeAll = true }, enabled = ready)
+        }
+        items(inLibrary, key = { it.id }) { system ->
+            com.ambient.tv.ui.common.SettingsNavigationRow(title = system.name, summary = status(system.id),
+                onClick = { if ((state.nameCatalogs[system.id] ?: 0) > 0) selected = system.id else onLoad(system.id, false) },
+                enabled = ready, icon = gameSystemVector(system.id))
+        }
         if (others.isNotEmpty()) {
-            item { com.ambient.tv.ui.settings.SettingsSubheader(stringResource(R.string.game_name_databases_more)) }
+            item(key = "catalog-more") { com.ambient.tv.ui.settings.SettingsSubheader(stringResource(R.string.game_name_databases_more)) }
             items(others, key = { it.id }) { system ->
                 com.ambient.tv.ui.common.SettingsNavigationRow(title = system.name, summary = status(system.id),
-                    onClick = { onLoad(system.id) }, enabled = !state.scanning, icon = gameSystemVector(system.id))
+                    onClick = { if ((state.nameCatalogs[system.id] ?: 0) > 0) selected = system.id else onLoad(system.id, false) },
+                    enabled = ready, icon = gameSystemVector(system.id))
             }
         }
     }
 }
+
+@Composable
+private fun gameNameCatalogSummary(state: GameLibraryUiState): String =
+    if (!state.nameCatalogsReady) stringResource(R.string.player_loading)
+    else stringResource(R.string.game_name_databases_summary,
+        state.nameCatalogs.size, java.text.NumberFormat.getIntegerInstance().format(state.nameCatalogs.values.sum()))
 
 @Composable
 private fun GameFolderManager(
@@ -812,8 +877,8 @@ private fun GameFolderManager(
                     item { com.ambient.tv.ui.settings.SettingsSubheader(
                         stringResource(R.string.game_library_recognition_heading)) }
                     item { com.ambient.tv.ui.common.SettingsNavigationRow(
-                        title = stringResource(R.string.game_name_databases_load),
-                        summary = stringResource(R.string.game_name_databases_hint),
+                        title = stringResource(R.string.game_name_databases_manage),
+                        summary = gameNameCatalogSummary(state),
                         onClick = onLoadNameDatabases, enabled = !state.scanning, icon = Icons.Filled.CloudDownload) }
                     item { com.ambient.tv.ui.common.SettingsNavigationRow(
                         title = stringResource(R.string.game_library_import_dat),
