@@ -15,6 +15,7 @@
 #include <dlfcn.h>
 #include <android/log.h>
 #include <sys/system_properties.h>
+#include "ambient_mc_woven_contract.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -180,6 +181,14 @@ Java_com_ambient_tv_ui_player_backend_MpvNativeBridge_nativeFeatures(JNIEnv *env
     if (dovi && *dovi == 1 && svp_lib && dlsym(svp_lib, "ambient_svp_ahb_submit_planes") &&
         decoder_option("av1_mediacodec", "ambient_raw_dovi"))
         strncat(features, "mpv-dovi-av1-resident,", sizeof(features) - strlen(features) - 1);
+    const int *woven = mpv ? dlsym(mpv, "ambient_mpv_woven_resident") : NULL;
+    if (!woven) woven = dlsym(RTLD_DEFAULT, "ambient_mpv_woven_resident");
+    char fingerprint[256];
+    if (woven && *woven == 1 && planes && *planes == 1 && svp_lib &&
+        dlsym(svp_lib,"ambient_svp_ahb_submit_planes") &&
+        decoder_option("mpeg2_mediacodec","ambient_woven_fields") &&
+        ambient_woven_fingerprint(fingerprint) && ambient_woven_firmware(fingerprint))
+        strncat(features,"mpv-woven-resident,",sizeof(features)-strlen(features)-1);
     void *avfilter = dlopen("libavfilter.so", RTLD_NOW | RTLD_LOCAL);
     if (avfilter) {
         const void *(*get_filter)(const char *) = dlsym(avfilter, "avfilter_get_by_name");
