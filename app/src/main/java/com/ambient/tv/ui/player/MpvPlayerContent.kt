@@ -368,6 +368,7 @@ internal fun MpvPlayerContent(
         PublishPlayerOsd(PlayerOsdModel(
             state = state,
             hasVideo = !audioOnlyContent,
+            canSeek = controller.canSeekNow() || viewModel.canResumeSeekViaSource(),
             positionMs = seek.positionMs,
             durationMs = timelineDurationMs,
             clockEndPadding = 48.dp,

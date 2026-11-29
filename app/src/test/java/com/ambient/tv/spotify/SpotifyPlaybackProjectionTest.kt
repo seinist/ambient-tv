@@ -66,4 +66,16 @@ class SpotifyPlaybackProjectionTest {
         assertEquals(engine, result)
         assertFalse(result.playing)
     }
+    @Test fun onlyConfirmedEmptyQueueDisablesNextWithoutRepeat() {
+        val engine = SpotifyPlaybackState(connected = true, current = SpotifyTrack(id = "track", name = "Current"))
+        assertTrue(engine.canSkipNext)
+        val empty = projectSpotifyPlaybackState(engine, SpotifyWebPlaybackOverlay(queue = emptyList()))
+        assertTrue(empty.queueKnown)
+        assertFalse(empty.canSkipNext)
+        assertTrue(empty.canSkipPrevious)
+        assertTrue(empty.copy(repeatMode = 1).canSkipNext)
+        assertTrue(empty.copy(queue = listOf(SpotifyTrack(id = "next", name = "Next"))).canSkipNext)
+        assertFalse(empty.copy(connected = false).canSkipPrevious)
+        assertFalse(empty.copy(connected = false).canSkipNext)
+    }
 }

@@ -44,7 +44,7 @@ private val OsdButton.section: OsdButtonSection get() = when (this) {
     OsdButton.LYRICS, OsdButton.TOOLS -> OsdButtonSection.TOOLS
     OsdButton.DETAILS, OsdButton.STATS, OsdButton.FPS, OsdButton.PERFORMANCE -> OsdButtonSection.INFORMATION
     OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_STATES, OsdButton.GAME_RESET,
-    OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_REWIND -> OsdButtonSection.PLAYBACK
+    OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_REWIND, OsdButton.GAME_ACCELERATE -> OsdButtonSection.PLAYBACK
     OsdButton.GAME_PICTURE -> OsdButtonSection.PICTURE_SOUND
     OsdButton.GAME_CORE, OsdButton.GAME_CONTROLS, OsdButton.GAME_ACHIEVEMENTS,
     OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC -> OsdButtonSection.GAMES

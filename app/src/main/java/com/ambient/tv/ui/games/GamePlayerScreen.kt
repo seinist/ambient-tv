@@ -528,14 +528,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var fastForward by remember { mutableStateOf(false) }
     var rewinding by remember { mutableStateOf(false) }
     var companionRewinding by remember { mutableStateOf(false) }
-    var menuRewinding by remember { mutableStateOf(false) }
     var rewindHistory by remember { mutableStateOf(GameRewindHistory()) }
     var rewindFps by remember { mutableStateOf(60.0) }
     /** Paused timeline seek: requested and natively shown distance before live (0 = live). */
     var rewindSeekTargetMs by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
     var rewindSeekShownFrames by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
-    var rewindSeekVersion by remember { mutableIntStateOf(0) }
-    val rewindSeekRequests = remember { kotlinx.coroutines.channels.Channel<Long>(kotlinx.coroutines.channels.Channel.CONFLATED) }
+    var rewindSeekPending by remember { mutableStateOf(false) }
+    var rewindSeekInFlight by remember { mutableStateOf(false) }
+    val previewPending = rewindSeekPending || rewindSeekInFlight
+    var rewindSeekRequestId by remember { androidx.compose.runtime.mutableLongStateOf(0L) }
+    val rewindSeekRequests = remember { kotlinx.coroutines.channels.Channel<Pair<Long, Long>>(kotlinx.coroutines.channels.Channel.CONFLATED) }
     var stateDialogOpen by remember { mutableStateOf(false) }
     val stateSelection = remember(session) { GameStateStripSelection() }
     var resetConfirmOpen by remember { mutableStateOf(false) }
@@ -585,6 +587,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         achievements = achievements.state != GameAchievementState.Off, discCount = discCount,
         states = saveStates, coreId = core.id,
         rewindAvailable = rewindPermitted && rewindHistory.available,
+        rewindShownFrames = rewindSeekShownFrames,
+        rewindHistoryFrames = rewindHistory.historyFrames,
+        previewPending = previewPending,
     )
     val latestAvailability by rememberUpdatedState(availability)
 
@@ -796,8 +801,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         }
     }
     val resume: () -> Unit = resume@ {
-        if (stateBusy || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
-        menuRewinding = false
+        if (stateBusy || rewindSeekPending || rewindSeekInFlight || stateRecoveryRequired || netplay.synchronizing || destroyed || exiting || !activityResumed) return@resume
         gamePanels.dismissForResume()
         menuOpen = false
         osd.hideImmediately()
@@ -808,7 +812,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             retroView.pauseEmulation()
             rewinding = false
             companionRewinding = false
-            menuRewinding = false
             GameInputRouting.update(session, GameInputMode.MENU)
             menuOpen = true
             message = null
@@ -838,7 +841,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     /** Loads [entry]; the moment before is kept as "Before loading" so the step can be undone. */
     val loadState: (GameStateEntry) -> Unit = loadState@ { entry ->
-        if (stateBusy || destroyed || exiting) return@loadState
+        if (stateBusy || rewindSeekPending || destroyed || exiting) return@loadState
         if (!latestAvailability.canLoad(entry)) {
             message = context.getString(
                 when {
@@ -900,7 +903,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
 
     val saveManualState: () -> Unit = {
-        if (!stateBusy && !stateRecoveryRequired && !destroyed && !exiting && activityResumed && latestAvailability.save) {
+        if (!stateBusy && !rewindSeekPending && !rewindSeekInFlight && !stateRecoveryRequired && !destroyed && !exiting && activityResumed && latestAvailability.save) {
             osd.interact()
             stateBusy = true
             GameInputRouting.update(session, GameInputMode.BLOCKED)
@@ -922,7 +925,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
     /** Starts the game over; the moment before is kept as the undo state, like a load. */
     val resetGame: () -> Unit = resetGame@ {
-        if (stateBusy || destroyed || exiting || !latestAvailability.reset) return@resetGame
+        if (stateBusy || rewindSeekPending || rewindSeekInFlight || destroyed || exiting || !latestAvailability.reset) return@resetGame
         stateBusy = true
         GameInputRouting.update(session, GameInputMode.BLOCKED)
         val preview = snapshot
@@ -1014,25 +1017,24 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     }
     val running = coreReady && activityResumed && !menuOpen && panel == null &&
         !exiting && !destroyed && !stateBusy && !stateRecoveryRequired && !netplay.synchronizing && !displayHold
-    val rewindPreview = menuOpen && panel == null && !statesOpen && menuRewinding &&
-        availability.rewind && activityResumed && !displayHold
-    val activeRewinding = rewindPermitted && (rewindPreview ||
-        (running && rewindHistory.available && (rewinding || companionRewinding)))
-    val emulating = running || rewindPreview
-    LaunchedEffect(emulating, activeRewinding, fastForward, netplay.synchronizing) {
-        // Set rewind before releasing the frame gate; an OSD hold must never advance one frame.
+    val activeRewinding = rewindPermitted && running && rewindHistory.available && (rewinding || companionRewinding)
+    val emulating = running
+    LaunchedEffect(emulating, activeRewinding, fastForward, availability.accelerate, netplay.synchronizing) {
+        // Set rewind before releasing the frame gate; held controller rewind never advances play.
         if (!emulating) retroView.pauseEmulation()
         retroView.isRewinding = activeRewinding
-        retroView.frameSpeed = if (fastForward && !activeRewinding) 2 else 1
+        retroView.frameSpeed = if (fastForward && availability.accelerate && !activeRewinding) 2 else 1
         retroView.suppressAutoResume = !emulating
         if (emulating) retroView.resumeEmulation()
+    }
+    LaunchedEffect(availability.accelerate) {
+        if (!availability.accelerate) fastForward = false
     }
     LaunchedEffect(running, menuOpen, panel, statesOpen, availability.rewind) {
         if (!running || !availability.rewind) {
             rewinding = false
             companionRewinding = false
         }
-        if (!menuOpen || panel != null || statesOpen || !availability.rewind) menuRewinding = false
     }
     // Reconfigure only on real capability/settings changes, never on OSD/panel navigation.
     // Leaving netplay starts a fresh history rather than exposing pre-netplay checkpoints.
@@ -1070,48 +1072,68 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Paused timeline seek like a timeshift: native shows the chosen stored state without
     // consuming history; continuing play keeps that point and drops the newer history.
     // Requests are conflated, so fast scrubbing renders only the latest target.
+    val rewindPreviewValid by rememberUpdatedState(menuOpen && rewindPermitted && rewindHistory.available &&
+        activityResumed && !destroyed && !exiting)
     val rewindSeekAllowed by rememberUpdatedState(
-        menuOpen && panel == null && !statesOpen && !menuRewinding && !stateBusy && !running &&
+        menuOpen && panel == null && !statesOpen && !stateBusy && !running &&
             availability.rewind && !destroyed && !exiting,
+    )
+    val historyMs = (rewindHistory.historyFrames.coerceAtLeast(0L) * 1000.0 / rewindFps)
+        .roundToInt().toLong()
+    val requestRewindSeek: (Long) -> Unit = { delta ->
+        if (rewindSeekAllowed && historyMs > 0L) {
+            val target = gameRewindSeekTarget(rewindSeekTargetMs, delta, historyMs)
+            if (target != rewindSeekTargetMs) {
+                rewindSeekTargetMs = target
+                rewindSeekRequestId++
+                val id = rewindSeekRequestId
+                rewindSeekPending = rewindSeekRequests.trySend(id to gameRewindSeekFrames(target, rewindFps)).isSuccess
+            }
+        }
+    }
+    val latestPreviewToneMap by rememberUpdatedState(toneMap)
+    val latestPreviewFloat by rememberUpdatedState(
+        nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer)
     )
     LaunchedEffect(retroView, loaded, destroyed) {
         if (!loaded || destroyed) return@LaunchedEffect
-        for (target in rewindSeekRequests) {
-            if (!rewindSeekAllowed) continue
-            val shown = withContext(Dispatchers.Default) {
-                runCatching { retroView.previewRewind(target) }.getOrDefault(-1L)
-            }
-            if (shown >= 0L) {
-                rewindSeekShownFrames = shown
-                rewindSeekVersion++
+        for ((id, target) in rewindSeekRequests) {
+            if (id != rewindSeekRequestId) continue
+            rewindSeekInFlight = true
+            try {
+                if (rewindSeekAllowed) {
+                    val shown = withContext(Dispatchers.Default) {
+                        runCatching { retroView.previewRewind(target) }.getOrDefault(-1L)
+                    }
+                    if (shown >= 0L && rewindPreviewValid) {
+                        rewindSeekShownFrames = shown
+                        if (id == rewindSeekRequestId) {
+                            val image = try {
+                                retroView.preview(latestPreviewToneMap, latestPreviewFloat)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) { null }
+                            if (id == rewindSeekRequestId && rewindPreviewValid) snapshot = image
+                        }
+                    } else if (id == rewindSeekRequestId) {
+                        rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
+                    }
+                } else if (id == rewindSeekRequestId) {
+                    rewindSeekTargetMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
+                }
+            } finally {
+                rewindSeekInFlight = false
+                if (id == rewindSeekRequestId) rewindSeekPending = false
             }
         }
     }
-    // Leaving the menu or holding Rewind continues from the shown point (native commits it).
-    LaunchedEffect(menuOpen, menuRewinding) {
-        if (!menuOpen || menuRewinding) {
+    // Continuing commits the preview and discards newer history in the native core.
+    LaunchedEffect(menuOpen, rewindPermitted, rewindHistory.available) {
+        if (!menuOpen || !rewindPermitted || !rewindHistory.available) {
+            rewindSeekRequestId++
+            rewindSeekPending = false
             rewindSeekTargetMs = 0L
             rewindSeekShownFrames = 0L
-        }
-    }
-    // Saves made from the menu preview the picture that is actually shown.
-    LaunchedEffect(rewindSeekVersion) {
-        if (rewindSeekVersion == 0 || !menuOpen || !loaded || destroyed || exiting) return@LaunchedEffect
-        kotlinx.coroutines.delay(300)
-        snapshot = retroView.preview(toneMap,
-            nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer))
-    }
-    val setMenuRewind: (Boolean) -> Unit = { held ->
-        if (held && latestAvailability.rewind && menuOpen && panel == null && !statesOpen) {
-            // Capture at the new position when the hold finishes, not on every rewind frame.
-            menuRewinding = true
-        } else if (menuRewinding) {
-            menuRewinding = false
-            retroView.pauseEmulation()
-            if (menuOpen && loaded && !destroyed && !exiting) scope.launch {
-                snapshot = retroView.preview(toneMap,
-                    nativeTransfer != GameVulkanTransferMode.SDR && nativeSourceContract.supports(nativeTransfer))
-            }
         }
     }
     LaunchedEffect(nativePictureSupported, nativeSlangPending, nativeSdrFullscreenRequested, vulkanSurfaceHost) {
@@ -1352,7 +1374,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             },
             onMenu = { latestOpenMenu() },
             onRewind = { held -> rewinding = held && latestAvailability.rewind },
-            onFastForward = { if (latestAvailability.fastForward) fastForward = !fastForward },
+            onFastForward = { if (latestAvailability.accelerate) fastForward = !fastForward },
         )
     }
     var coreInputDescriptions by remember(retroView) { mutableStateOf<Map<String, String>>(emptyMap()) }
@@ -1772,21 +1794,16 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         subtitle = message ?: stringResource(if (running) R.string.game_running else R.string.game_paused),
                         showPaused = !running,
                     )
-                    if (availability.rewind && rewindHistory.available) {
+                    if (availability.rewind && historyMs > 0L) {
                         // The rewind history as a timeline: oldest stored moment on the left, now
                         // on the right. Seeking shows that moment; Continue plays on from there.
-                        val historyMs = (rewindHistory.seconds * 1000f).roundToInt().toLong().coerceAtLeast(1L)
                         val shownMs = (rewindSeekShownFrames * 1000.0 / rewindFps).roundToInt().toLong()
                             .coerceIn(0L, historyMs)
                         com.ambient.tv.ui.player.TvPlayerSeekBar(
                             positionMs = historyMs - shownMs,
                             durationMs = historyMs,
-                            interactive = !stateBusy && !menuRewinding,
-                            onSeekBy = { delta ->
-                                val target = gameRewindSeekTarget(rewindSeekTargetMs, delta, historyMs)
-                                rewindSeekTargetMs = target
-                                rewindSeekRequests.trySend(gameRewindSeekFrames(target, rewindFps))
-                            },
+                            interactive = !stateBusy,
+                            onSeekBy = requestRewindSeek,
                             onInteraction = osd::interact,
                             onTogglePlayback = resume,
                             onPlay = resume,
@@ -1871,8 +1888,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                         leftContent = {
                             GamePlayerTransportControls(
                                 availability = availability,
-                                canResume = !stateBusy && !stateRecoveryRequired && !netplay.synchronizing,
-                                fastForward = fastForward, rewinding = menuRewinding, statesOpen = statesOpen,
+                                canResume = !stateBusy && !previewPending && !stateRecoveryRequired && !netplay.synchronizing,
+                                fastForward = fastForward, statesOpen = statesOpen,
                                 onResume = resume, onExit = exit, onSave = saveManualState,
                                 onLoad = {
                                     latestAvailability.latestLoadableManual?.let(loadState)
@@ -1887,8 +1904,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         resetConfirmOpen = true
                                     }
                                 },
-                                onFastForward = { if (latestAvailability.fastForward) fastForward = !fastForward },
-                                onRewind = setMenuRewind,
+                                onFastForward = { if (latestAvailability.fastForward) requestRewindSeek(1000L) },
+                                onRewind = { if (latestAvailability.seekBack) requestRewindSeek(-1000L) },
+                                onAccelerate = { if (latestAvailability.accelerate) fastForward = !fastForward },
                                 resumeModifier = Modifier.focusRequester(playRequester),
                                 statesModifier = Modifier.focusRequester(statesRequester),
                             )
@@ -1898,10 +1916,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             PlayerIconButton(Icons.Filled.Wallpaper, stringResource(R.string.game_panel_picture), {
                                 gamePanels.open(GamePanel.PICTURE)
                             }, selected = panel == GamePanel.PICTURE, osd = OsdButton.GAME_PICTURE)
-                            if (availability.coreOptions) PlayerIconButton(Icons.Filled.Tune, stringResource(R.string.game_panel_core), {
+                            if (availability.coreOptions || (previewPending && availability.copy(previewPending = false).coreOptions)) PlayerIconButton(Icons.Filled.Tune, stringResource(R.string.game_panel_core), {
                                 optionsVersion++
                                 gamePanels.open(GamePanel.CORE)
-                            }, selected = panel == GamePanel.CORE, osd = OsdButton.GAME_CORE)
+                            }, selected = panel == GamePanel.CORE, enabled = availability.coreOptions, osd = OsdButton.GAME_CORE)
                             PlayerIconButton(Icons.Filled.SportsEsports, stringResource(R.string.game_panel_controls), {
                                 gamePanels.open(GamePanel.CONTROLS)
                             }, selected = panel == GamePanel.CONTROLS, osd = OsdButton.GAME_CONTROLS)
@@ -1909,15 +1927,15 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 Icons.Filled.EmojiEvents, stringResource(R.string.game_panel_achievements), {
                                     gamePanels.open(GamePanel.ACHIEVEMENTS)
                                 }, selected = panel == GamePanel.ACHIEVEMENTS, osd = OsdButton.GAME_ACHIEVEMENTS)
-                            if (availability.cheats) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
+                            if (availability.cheats || (previewPending && availability.copy(previewPending = false).cheats)) PlayerIconButton(Icons.Filled.Code, stringResource(R.string.game_panel_cheats), {
                                 gamePanels.open(GamePanel.CHEATS)
-                            }, selected = panel == GamePanel.CHEATS, osd = OsdButton.GAME_CHEATS)
-                            if (availability.netplaySetup) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
+                            }, selected = panel == GamePanel.CHEATS, enabled = availability.cheats, osd = OsdButton.GAME_CHEATS)
+                            if (availability.netplaySetup || (previewPending && availability.copy(previewPending = false).netplaySetup)) PlayerIconButton(Icons.Filled.Groups, stringResource(R.string.game_panel_netplay), {
                                 gamePanels.open(GamePanel.NETPLAY)
-                            }, selected = panel == GamePanel.NETPLAY, osd = OsdButton.GAME_NETPLAY)
-                            if (availability.discs) PlayerIconButton(Icons.Filled.Album, stringResource(R.string.game_panel_disc), {
+                            }, selected = panel == GamePanel.NETPLAY, enabled = availability.netplaySetup, osd = OsdButton.GAME_NETPLAY)
+                            if (discCount > 1) PlayerIconButton(Icons.Filled.Album, stringResource(R.string.game_panel_disc), {
                                 gamePanels.open(GamePanel.DISC)
-                            }, selected = panel == GamePanel.DISC, osd = OsdButton.GAME_DISC)
+                            }, selected = panel == GamePanel.DISC, enabled = availability.discs, osd = OsdButton.GAME_DISC)
                             PlayerIconButton(Icons.Filled.Info, stringResource(R.string.game_panel_info), {
                                 gamePanels.open(GamePanel.INFO)
                             }, selected = panel == GamePanel.INFO, osd = OsdButton.GAME_INFO)

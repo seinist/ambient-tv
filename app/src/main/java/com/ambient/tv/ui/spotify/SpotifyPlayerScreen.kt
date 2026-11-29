@@ -285,7 +285,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                 PlayerControlBar(
                     player = com.ambient.tv.ui.player.OsdPlayer.SPOTIFY,
                     leftContent = {
-                        PlayerIconButton(Icons.Default.SkipPrevious, stringResource(R.string.spotify_previous), viewModel::previous, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
+                        PlayerIconButton(Icons.Default.SkipPrevious, stringResource(R.string.spotify_previous), viewModel::previous, enabled = state.canSkipPrevious, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
                         PlayerIconButton(
                             if (state.playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                             stringResource(if (state.playing) R.string.spotify_pause else R.string.player_play),
@@ -294,7 +294,7 @@ private fun SpotifyPlayerContent(onBack: () -> Unit, viewModel: SpotifyPlayerVie
                             primary = true,
                         )
                         PlayerIconButton(Icons.Default.Stop, stringResource(R.string.player_stop), { viewModel.stop(); onBack() }, osd = com.ambient.tv.ui.player.OsdButton.STOP)
-                        PlayerIconButton(Icons.Default.SkipNext, stringResource(R.string.spotify_next), viewModel::next, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
+                        PlayerIconButton(Icons.Default.SkipNext, stringResource(R.string.spotify_next), viewModel::next, enabled = state.canSkipNext, osd = com.ambient.tv.ui.player.OsdButton.NEXT)
                     },
                     rightContent = {
                         PlayerExitButton(onBack)

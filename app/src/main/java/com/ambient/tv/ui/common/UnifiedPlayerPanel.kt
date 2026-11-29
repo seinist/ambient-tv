@@ -817,7 +817,7 @@ fun PlayerIconButton(
     primary: Boolean = false,
     selected: Boolean = false,
     loading: Boolean = false,
-    /** False: stays visible and focusable, but dimmed and without action. */
+    /** False: stays visible, dimmed and without action. */
     enabled: Boolean = true,
     /** Action-bar button the viewer can hide for the current player. */
     osd: com.ambient.tv.ui.player.OsdButton? = null,
@@ -826,7 +826,7 @@ fun PlayerIconButton(
     /** Momentary game/tool action; releasing, cancellation or leaving the screen ends it. */
     onHold: ((Boolean) -> Unit)? = null,
     /** Strictly disabled actions are skipped by focus and have no click target. */
-    focusWhenDisabled: Boolean = true,
+    focusWhenDisabled: Boolean = false,
     /** Optional alternate action for a long press; normal buttons retain immediate OK handling. */
     onLongClick: (() -> Unit)? = null,
 ) {
@@ -855,9 +855,20 @@ fun PlayerIconButton(
     val controlKey = if (primary) "play-pause" else label
     val controlRequester = remember { FocusRequester() }
     val controlOwner = remember { Any() }
-    androidx.compose.runtime.DisposableEffect(controlFocus, controlKey) {
-        controlFocus?.register(controlKey, controlRequester, controlOwner)
-        onDispose { controlFocus?.unregister(controlKey, controlOwner) }
+    val focusableAction = enabled || focusWhenDisabled
+    androidx.compose.runtime.DisposableEffect(controlFocus, controlKey, focusableAction) {
+        if (focusableAction) controlFocus?.register(controlKey, controlRequester, controlOwner)
+        onDispose { if (focusableAction) controlFocus?.unregister(controlKey, controlOwner) }
+    }
+    LaunchedEffect(focusableAction, barInteractive) {
+        if (!focusableAction && barInteractive && controlFocus != null && controlFocus.lastKey == controlKey) {
+            // Focus loss at a timeline boundary must not leave the remote on an unusable action.
+            withFrameNanos { }
+            if (!controlFocus.hasFocus) {
+                val fallback = controlFocus.playbackFallback() ?: playPauseFocus
+                if (fallback != null) runCatching { fallback.requestFocus() }
+            }
+        }
     }
     val click: () -> Unit = { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, onClick) ?: onClick() } }
     val longClick = onLongClick?.let { action -> { if (enabled && barInteractive) { navigation?.fromOrigin(originKey, root = true, action) ?: action() } } }
