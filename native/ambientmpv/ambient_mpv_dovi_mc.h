@@ -5,6 +5,7 @@
  */
 #ifndef AMBIENT_MPV_DOVI_MC_H
 #define AMBIENT_MPV_DOVI_MC_H
+#include <limits.h>
 #include "config_components.h"
 #include "libavutil/dovi_meta.h"
 #include "libavutil/mathematics.h"
@@ -27,6 +28,7 @@ struct ambient_mc_dovi_entry {
     int64_t pts;
     AVBufferRef *metadata;
     bool no_metadata; // explicitly validated split-track picture
+    unsigned width,height; // exact AV1 spatial candidate geometry, zero for single-layer
 };
 struct ambient_mc_dovi {
     bool active,hdrplus,failed,split_track;
@@ -36,6 +38,7 @@ struct ambient_mc_dovi {
     struct ambient_mc_dovi_entry pending[AMBIENT_MC_DOVI_CAPACITY];
 #if CONFIG_AV1_DECODER
     CodedBitstreamContext *av1;
+    DOVIContext av1_spatial[3]; // independent RPU compression/reference state
     bool av1_needs_csd;
     AVPacket av1_ready[AMBIENT_MC_AV1_BATCH];
     unsigned av1_ready_next,av1_ready_count;
@@ -52,7 +55,10 @@ static inline void ambient_mc_dovi_flush(struct ambient_mc_dovi *b)
 #if CONFIG_AV1_DECODER
     for(unsigned i=0;i<AMBIENT_MC_AV1_BATCH;i++)av_packet_unref(&b->av1_ready[i]);
     b->av1_ready_next=b->av1_ready_count=0;
-    if(b->av1){ff_cbs_flush(b->av1);b->av1_needs_csd=true;}
+    if(b->av1){
+        ff_cbs_flush(b->av1);b->av1_needs_csd=true;
+        for(unsigned i=0;i<3;i++)ff_dovi_ctx_flush(&b->av1_spatial[i]);
+    }
 #endif
 #if CONFIG_HEVC_DECODER || CONFIG_AV1_DECODER
     if (b->active && !b->hdrplus) ff_dovi_ctx_flush(&b->parser);
@@ -66,6 +72,7 @@ static inline void ambient_mc_dovi_close(struct ambient_mc_dovi *b)
 #endif
     b->active=false;b->hdrplus=false;b->split_track=false;
 #if CONFIG_AV1_DECODER
+    if(b->av1)for(unsigned i=0;i<3;i++)ff_dovi_ctx_unref(&b->av1_spatial[i]);
     ff_cbs_close(&b->av1);
 #endif
 }
@@ -172,6 +179,11 @@ static inline int ambient_mc_dovi_init(struct ambient_mc_dovi *b, AVCodecContext
     b->hdrplus=false;
     b->parser.logctx=avctx;
     b->parser.cfg=*cfg;
+#if CONFIG_AV1_DECODER
+    if(b->av1)for(unsigned i=0;i<3;i++){
+        b->av1_spatial[i].logctx=avctx;b->av1_spatial[i].cfg=*cfg;
+    }
+#endif
     b->active=true;
     return 0;
 #else
@@ -297,7 +309,8 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     if(ambient_mc_packet_configuration_changed(pkt))return AVERROR_INVALIDDATA;
     CodedBitstreamFragment frag={0};
     AVPacket edited={0};
-    AVBufferRef *metadata=NULL,*prefix=NULL;
+    AVBufferRef *metadata[4]={0},*prefix=NULL;
+    unsigned widths[4]={0},heights[4]={0};
     int rc=b->av1_needs_csd?ambient_mc_dovi_av1_csd(b,avctx):0;
     if(rc<0)goto done;
     rc=ff_cbs_read_packet(b->av1,&frag,pkt);
@@ -307,26 +320,36 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
     if(frag.nb_units<=0 || frag.nb_units>4096){rc=AVERROR_INVALIDDATA;goto done;}
     rc=av_new_packet(&edited,pkt->size);
     if(rc<0)goto done;
-    unsigned displayed=0;size_t out=0;
-    unsigned rpu_temporal=0;
+    unsigned displayed=0,display_mask=0;size_t out=0;
+    unsigned rpu_temporal=0,rpu_spatial=0;
     bool stripped=false;
     for(int i=0;i<frag.nb_units;i++){
         CodedBitstreamUnit *u=&frag.units[i];
         const AV1RawOBU *obu=u->content;
-        // A single MediaCodec output surface cannot identify spatial layers.
-        // Temporal layers are allowed only with an explicitly matching RPU.
-        if(obu && obu->header.spatial_id){rc=AVERROR_INVALIDDATA;goto done;}
+        // Spatial layers with distinct coded dimensions can be selected
+        // using actual decoder output geometry; same-size layers cannot.
+        unsigned spatial=obu?obu->header.spatial_id:0;
+        if(spatial>=4){rc=AVERROR_INVALIDDATA;goto done;}
         if(prefix && (u->type==AV1_OBU_TEMPORAL_DELIMITER ||
             u->type==AV1_OBU_SEQUENCE_HEADER)){rc=AVERROR_INVALIDDATA;goto done;}
         if(u->type==AV1_OBU_FRAME || u->type==AV1_OBU_FRAME_HEADER){
             if(!obu){rc=AVERROR_INVALIDDATA;goto done;}
             const AV1RawFrameHeader *h=u->type==AV1_OBU_FRAME?&obu->obu.frame.header:&obu->obu.frame_header;
             if(h->show_frame || h->show_existing_frame){
-                if(++displayed!=1 || !prefix ||
+                if((display_mask&(1u<<spatial)) || !prefix || rpu_spatial!=spatial ||
                     rpu_temporal!=obu->header.temporal_id){rc=AVERROR_INVALIDDATA;goto done;}
-                metadata=prefix;prefix=NULL;
+                widths[spatial]=(unsigned)h->frame_width_minus_1+1;
+                heights[spatial]=(unsigned)h->frame_height_minus_1+1;
+                if((spatial || displayed) &&
+                    (h->render_width_minus_1!=h->frame_width_minus_1 ||
+                     h->render_height_minus_1!=h->frame_height_minus_1)){
+                    rc=AVERROR_INVALIDDATA;goto done;
+                }
+                metadata[spatial]=prefix;prefix=NULL;
+                display_mask|=1u<<spatial;displayed++;
             }else{
-                if(displayed || (prefix && rpu_temporal!=obu->header.temporal_id)){
+                if((display_mask&(1u<<spatial)) || (prefix &&
+                    (rpu_spatial!=spatial || rpu_temporal!=obu->header.temporal_id))){
                     rc=AVERROR_INVALIDDATA;goto done;
                 }
                 // Parsing the RPU updates prediction/compression state.
@@ -344,15 +367,16 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
                 int parsed=ff_itut_t35_parse_buffer(&info,t->payload,t->payload_size,FF_ITUT_T35_FLAG_COUNTRY_CODE);
                 if(parsed<0){rc=parsed;goto done;}
                 if(parsed>0 && info.provider_code==ITU_T_T35_PROVIDER_CODE_DOLBY){
-                    if(prefix || displayed ||
-                        ff_dovi_rpu_parse(&b->parser,info.payload,info.payload_size,AV_EF_CRCCHECK|AV_EF_EXPLODE)<0 ||
-                        !ambient_mc_dovi_rpu_supported(&b->parser)){rc=AVERROR_INVALIDDATA;goto done;}
+                    DOVIContext *parser=spatial?&b->av1_spatial[spatial-1]:&b->parser;
+                    if(prefix || (display_mask&(1u<<spatial)) ||
+                        ff_dovi_rpu_parse(parser,info.payload,info.payload_size,AV_EF_CRCCHECK|AV_EF_EXPLODE)<0 ||
+                        !ambient_mc_dovi_rpu_supported(parser)){rc=AVERROR_INVALIDDATA;goto done;}
                     AVDOVIMetadata *dv=NULL;
-                    int bytes=ff_dovi_get_metadata(&b->parser,&dv);
+                    int bytes=ff_dovi_get_metadata(parser,&dv);
                     if(bytes<=0){rc=bytes<0?bytes:AVERROR_INVALIDDATA;goto done;}
                     prefix=av_buffer_create((uint8_t *)dv,bytes,NULL,NULL,0);
                     if(!prefix){av_free(dv);rc=AVERROR(ENOMEM);goto done;}
-                    rpu_temporal=obu->header.temporal_id;stripped=true;
+                    rpu_temporal=obu->header.temporal_id;rpu_spatial=spatial;stripped=true;
                     continue; // omit the complete Dolby OBU, retain unrelated metadata
                 }
             }
@@ -372,26 +396,42 @@ static inline int ambient_mc_dovi_av1_packet(struct ambient_mc_dovi *b,AVCodecCo
         }
         rc=0;goto done;
     }
-    if(displayed!=1 || !metadata || pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
+    if(pkt->pts==AV_NOPTS_VALUE || pkt->pts<0 ||
         !avctx->pkt_timebase.num || !avctx->pkt_timebase.den ||
         av_rescale_q(av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q),AV_TIME_BASE_Q,avctx->pkt_timebase)!=pkt->pts){
         rc=AVERROR_INVALIDDATA;goto done;
     }
-    unsigned slot=AMBIENT_MC_DOVI_CAPACITY;
+    // More than one spatial output candidate is permitted only when
+    // every layer's coded dimensions uniquely identify it. There must be
+    // exactly one MediaCodec output per temporal unit, as in ordinary SVC.
+    const bool geometry=display_mask!=1;
+    if(geometry)for(unsigned i=0;i<4;i++)if(metadata[i]){
+        if(!widths[i] || !heights[i]){rc=AVERROR_INVALIDDATA;goto done;}
+        for(unsigned j=i+1;j<4;j++)if(metadata[j] &&
+            widths[i]==widths[j] && heights[i]==heights[j]){
+            rc=AVERROR_INVALIDDATA;goto done;
+        }
+    }
+    unsigned slots[4],available=0;
     for(unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++){
         if(b->pending[i].metadata && b->pending[i].pts==pkt->pts){rc=AVERROR_INVALIDDATA;goto done;}
-        if(!b->pending[i].metadata && slot==AMBIENT_MC_DOVI_CAPACITY)slot=i;
+        if(!b->pending[i].metadata && available<displayed)slots[available++]=i;
     }
-    if(slot==AMBIENT_MC_DOVI_CAPACITY){rc=AVERROR(ENOBUFS);goto done;}
+    if(available<displayed){rc=AVERROR(ENOBUFS);goto done;}
     av_shrink_packet(&edited,out);
     rc=av_packet_copy_props(&edited,pkt);
     if(rc<0)goto done;
     av_packet_unref(pkt);av_packet_move_ref(pkt,&edited);
-    b->pending[slot]=(struct ambient_mc_dovi_entry){pkt->pts,metadata};metadata=NULL;
+    unsigned n=0;
+    for(unsigned i=0;i<4;i++)if(metadata[i]){
+        b->pending[slots[n++]]=(struct ambient_mc_dovi_entry){.pts=pkt->pts,.metadata=metadata[i],
+            .width=geometry?widths[i]:0,.height=geometry?heights[i]:0};
+        metadata[i]=NULL;
+    }
     rc=0;
 done:
     av_buffer_unref(&prefix);
-    av_buffer_unref(&metadata);
+    for(unsigned i=0;i<4;i++)av_buffer_unref(&metadata[i]);
     av_packet_unref(&edited);
     ff_cbs_fragment_free(&frag);
     return rc;
@@ -561,18 +601,34 @@ static inline int ambient_mc_dovi_receive(struct ambient_mc_dovi *b,AVCodecConte
     if(b->failed)return AVERROR_INVALIDDATA;
     int rc=ff_mediacodec_dec_receive(avctx,ctx,frame,wait);
     if (rc<0 || !b->active) return rc;
+    struct ambient_mc_dovi_entry *match=NULL;
     for (unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++) {
         struct ambient_mc_dovi_entry *e=&b->pending[i];
         if ((!e->metadata && !e->no_metadata) || e->pts!=frame->pts) continue;
+        if(e->width && (frame->width<=0 || frame->height<=0 ||
+            e->width!=(unsigned)frame->width || e->height!=(unsigned)frame->height))continue;
+        if(match){match=NULL;goto failed;}
+        match=e;
+    }
+    if(match){
         enum AVFrameSideDataType type=b->hdrplus?AV_FRAME_DATA_DYNAMIC_HDR_PLUS:AV_FRAME_DATA_DOVI_METADATA;
         if (av_frame_get_side_data(frame,type) ||
             (b->hdrplus && av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_METADATA)) ||
             av_frame_get_side_data(frame,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
-            (e->metadata && !av_frame_new_side_data_from_buf(frame,type,e->metadata)))
-            break;
-        *e=(struct ambient_mc_dovi_entry){0};
+            (match->metadata && !av_frame_new_side_data_from_buf(frame,type,match->metadata)))
+            goto failed;
+        match->metadata=NULL;
+        // The hardware chose one spatial output. Retire the other
+        // candidates atomically; a second output at this PTS fails closed.
+        for(unsigned i=0;i<AMBIENT_MC_DOVI_CAPACITY;i++){
+            struct ambient_mc_dovi_entry *e=&b->pending[i];
+            if(e==match || ((e->metadata || e->no_metadata) && e->pts==frame->pts)){
+                av_buffer_unref(&e->metadata);*e=(struct ambient_mc_dovi_entry){0};
+            }
+        }
         return rc;
     }
+failed:
     b->failed=true;
     av_frame_unref(frame);
     return AVERROR_INVALIDDATA;
