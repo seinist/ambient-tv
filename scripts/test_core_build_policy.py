@@ -163,7 +163,13 @@ class CoreBuildPolicyTest(unittest.TestCase):
             rdp = root.parent / "mupen64plus-video-paraLLEl/rdp.cpp"
             rdp.parent.mkdir()
             rdp_source = ("extern retro_environment_t environ_cb;\n" +
-                          "vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n" * 2)
+                          "vulkan->set_image(vulkan->handle, &retro_images[index], 0, nullptr, VK_QUEUE_FAMILY_IGNORED);\n" * 2) + ("static uint64_t pending_timeline_value, timeline_value;\n"
+                "\t//frontend->wait_for_timeline(pending_timeline_value);\n\t//pending_timeline_value = timeline_value;\n"
+                "\ttimeline_value = 0;\n\tpending_timeline_value = 0;\n"
+                "\ttimeline_value = frontend->signal_timeline();\n\n"
+                "frontend->wait_for_timeline(frontend->signal_timeline());\n"
+                "auto image = frontend->scanout(opts);\n"
+                "frontend->begin_frame_context();\n")
             for profile in ("baseline", "optimized", "optimized-a57", "thinlto"):
                 recipe.write_text(original)
                 amd64.write_text(coroutine)
@@ -585,12 +591,22 @@ class CoreBuildPolicyTest(unittest.TestCase):
             path = root / relative
             path.parent.mkdir()
             (root / "libretro").mkdir()
-            source = "extern retro_environment_t environ_cb;\n" + (callback + "\n") * 2
+            source = "extern retro_environment_t environ_cb;\n" + (callback + "\n") * 2 + ("static uint64_t pending_timeline_value, timeline_value;\n"
+                "\t//frontend->wait_for_timeline(pending_timeline_value);\n\t//pending_timeline_value = timeline_value;\n"
+                "\ttimeline_value = 0;\n\tpending_timeline_value = 0;\n"
+                "\ttimeline_value = frontend->signal_timeline();\n\n"
+                "frontend->wait_for_timeline(frontend->signal_timeline());\n"
+                "auto image = frontend->scanout(opts);\n"
+                "frontend->begin_frame_context();\n")
             path.write_text(source)
             prepare_vulkan_frame_contract(root / "libretro", core)
             patched = path.read_text()
             self.assertEqual(patched.count("AmbientVulkanFrameSource proof"), 2)
             self.assertEqual(patched.count("environ_cb(0x24155u, &lease)"), 2)
+            self.assertNotIn("timeline_value", patched)
+            self.assertIn("frontend->wait_for_timeline(frontend->signal_timeline());", patched)
+            self.assertIn("auto image = frontend->scanout(opts);", patched)
+            self.assertIn("frontend->begin_frame_context();", patched)
             self.assertIn("image->get_create_info()", patched)
             self.assertIn("image->get_view().get_create_info()", patched)
             self.assertIn("info.usage, info.levels, info.layers, info.samples", patched)
