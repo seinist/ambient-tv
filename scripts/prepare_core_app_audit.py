@@ -36,7 +36,7 @@ def prepare(root):
     source=env.read_text()
     source=once(source,'bool Environment::callback_environment(unsigned cmd, void *data) {',
                 'bool Environment::callback_environment(unsigned cmd, void *data) {'+
-                guarded('    if(core_app_audit::set_keyboard(cmd,data))return true;'))
+                guarded('    if(::libretrodroid::core_app_audit::set_keyboard(cmd,data))return true;'))
     source='#include "core_app_replay.h"\n'+source
     env.write_text(source)
     audio=root/"audio.cpp"
