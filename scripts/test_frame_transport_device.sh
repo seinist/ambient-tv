@@ -73,6 +73,43 @@ run_case() {
     fi
     echo "PASS $name"
 }
+# Isolated qualification matrix. Do not silently skip an unavailable codec:
+# absence of a fixture or any failed check means no qualification candidate.
+if [[ "${TEST_AHB_FIELD_QUALIFICATION_ONLY:-0}" == 1 ]]; then
+    root="$(cd "$(dirname "$0")/.." && pwd)"
+    codec="${AHB_QUAL_CODEC:?Set AHB_QUAL_CODEC to mpeg2video, h264 or hevc}"
+    case "$codec" in mpeg2video|h264|hevc) ;; *) echo "Unsupported qualification codec" >&2; exit 2;; esac
+    cleanup_fields() {
+        adb_ shell am force-stop "$package" >/dev/null 2>&1 || true
+        adb_ shell run-as "$package" rm -f cache/ahb-field-reference.txt >/dev/null 2>&1 || true
+        restore_log_level
+    }
+    trap cleanup_fields EXIT
+    for parity in T B; do
+        fixture="$fixtures/$codec-$parity.mp4"
+        manifest="$results/$codec-$parity.reference.txt"
+        python3 "$root/scripts/prepare_ahb_field_reference.py" "$fixture" "$manifest"
+        read -r tag width height count < "$manifest"
+        [[ "$tag" == ambient-ahb-fields-v1 && "$count" -ge 375 ]]
+        # Reject progressive/mixed-field fixtures mislabeled by file name.
+        awk -v p="$parity" 'NR>1 && $2!=p {exit 1}' "$manifest"
+        actual_codec="$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of default=nw=1:nk=1 "$fixture")"
+        [[ "$actual_codec" == "$codec" ]]
+        for rate in 25 50; do
+            name="$codec-$parity-$rate"
+            filter=bwdif
+            [[ "$rate" != 50 ]] || filter=bwdif2x
+            adb_ shell am force-stop "$package"
+            adb_ shell run-as "$package" mkdir -p cache
+            adb_ shell -T "run-as $package sh -c 'cat > cache/ahb-field-reference.txt'" < "$manifest"
+            run_case "$name" "$fixture" SDR mediacodec resident mediacodec bilinear off nv12 "$width" "$height" "$filter" "$rate" "Ambient AHB woven field verified"
+        done
+        sha256sum "$fixture" > "$results/$codec-$parity.fixture.sha256"
+    done
+    python3 "$root/scripts/verify_ahb_field_qualification.py" "$results" "$codec"
+    echo "Frame-coded reference matrix collected; manual lifecycle/field-pair review still required."
+    exit 0
+fi
 # Fixtures: 2160p progressive motion clip, audio, at least 30 seconds; exact
 # transfer/metadata verified independently. Strict resident tests intentionally
 # fail on unsupported devices rather than reporting fallback as success.
