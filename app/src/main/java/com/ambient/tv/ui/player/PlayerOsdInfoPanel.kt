@@ -148,7 +148,9 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                 StatisticsCardPositionControl(preferences, StatisticsCardKind.DROPS)
                 StatisticsCardDetailControl(preferences, StatisticsCardKind.DROPS)
                 StatisticsIntervalControl(preferences, StatisticsCardKind.DROPS, fallback = 1000L)
-                if (session.showFrameDropHistory) com.ambient.tv.ui.performance.PerformanceHistoryControls(preferences, card = StatisticsCardKind.DROPS)
+                StatisticsGraphControls(preferences, StatisticsCardKind.DROPS,
+                    listOf("drops" to stringResource(R.string.player_frame_drop_overlay)), setOf("drops"),
+                    fallback = if (session.showFrameDropHistory) 1 else 0)
             }
             OsdInfoEntry.PERFORMANCE -> {
                 com.ambient.tv.ui.performance.PerformanceOsdPanelEntry(onOpenPerformance)

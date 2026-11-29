@@ -30,6 +30,10 @@ import com.ambient.tv.ui.player.StatisticsCardKind
 import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
 import com.ambient.tv.ui.player.statisticsCardSelection
 import com.ambient.tv.ui.player.StatisticsCardTitle
+import com.ambient.tv.ui.player.StatisticsPagedColumn
+import com.ambient.tv.ui.player.StatisticsGraphControls
+import com.ambient.tv.ui.player.statisticsGameGraphOptions
+import com.ambient.tv.ui.player.selectedStatisticsGraphs
 import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -96,7 +100,8 @@ internal fun GameCorePerformanceControls() {
         options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
         selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
         onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value; prefs.setStatisticsCardEnabled("game", value != 0) } })
-    if (prefs.gameFrameDiagnosticsMode in 1..2) PerformanceHistoryControls(prefs, card = StatisticsCardKind.GAME)
+    if (prefs.gameFrameDiagnosticsMode != 0) StatisticsGraphControls(prefs, StatisticsCardKind.GAME,
+        statisticsGameGraphOptions(StatisticsCardKind.GAME), setOf("deficit"), fallback = when(prefs.gameFrameDiagnosticsMode) { 1 -> 4; 2 -> 3; else -> 0 })
     if (prefs.gameFrameDiagnosticsMode != 0) com.ambient.tv.ui.player.StatisticsIntervalControl(prefs, StatisticsCardKind.GAME)
 }
 
@@ -198,9 +203,20 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     }
     if (!running && !drawerOpen) return
     val current = sample ?: return
-    val showGraph = mode == 2 || (mode == 1 && autoVisible)
+    val legacyGraphMode = when(mode) { 1 -> 4; 2 -> 3; else -> 0 }
+    val coreGraphMode = prefs.statisticsGraphMode("game", legacyGraphMode)
+    val pacingGraphMode = prefs.statisticsGraphMode("pacing", legacyGraphMode)
+    val coreAvailable = listOf("deficit") + if (intervals.any { it.percent != null }) listOf("interval") else emptyList()
+    val pacingAvailable = listOfNotNull("late".takeIf { pacingPoints.any { it.percent != null } }, "wsi".takeIf { wsiPoints.any { it.percent != null } })
+    val coreGraphs = selectedStatisticsGraphs(coreGraphMode, coreAvailable,
+        coreAvailable.filter { prefs.statisticsGraphSelected("game", it, it == "deficit") }.toSet(),
+        coreAvailable.toSet(), if (autoVisible) setOf("deficit", "interval") else emptySet())
+    val pacingGraphs = selectedStatisticsGraphs(pacingGraphMode, pacingAvailable,
+        pacingAvailable.filter { prefs.statisticsGraphSelected("pacing", it, it == "late") }.toSet(),
+        pacingAvailable.toSet(), if (autoVisible) pacingAvailable.filter { key -> (if (key == "late") pacingPoints else wsiPoints).any { (it.percent ?: 0.0) > 0.0 } }.toSet() else emptySet())
+    val showGraph = coreGraphs.isNotEmpty()
     val showCore = gameRequested && (performance || mode == 3 || showGraph)
-    val pacingActive = pacingRequested && (performance || showGraph || prefs.statisticsCardEnabled("pacing", false))
+    val pacingActive = pacingRequested && (performance || pacingGraphs.isNotEmpty() || prefs.statisticsCardEnabled("pacing", false))
     val locale = Locale.getDefault()
     val configuration = LocalConfiguration.current
     val windowSize = LocalWindowInfo.current.containerSize
@@ -211,10 +227,10 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     if (showCore) {
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.GAME, prefs.statisticsCardPosition("game"), avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen)
     val cardWidth = minOf(280.dp, placement.maxWidth)
-    Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
+    StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
         .widthIn(max = cardWidth)
         .then(if (showGraph) Modifier.width(cardWidth) else Modifier)
-        .statisticsCardSurface(prefs.performanceOsdOpacity)) {
+        .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined), placement.maxHeight, placement.position != null) {
         StatisticsCardTitle(StatisticsCardKind.GAME)
         if (!running) Text(stringResource(R.string.statistics_last_sample), color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
         if (selection.shows("fps")) Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
@@ -231,26 +247,14 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
 
         }
         if (showGraph) {
-            val graphs = gameDiagnosticGraphs(
-                windowHeightDp,
-                pacingIssue = pacingPoints.any { (it.percent ?: 0.0) > 0.0 },
-                wsiIssue = wsiPoints.any { (it.percent ?: 0.0) > 0.0 },
-                intervalAvailable = selection.shows("interval") && intervals.any { it.percent != null },
-            )
-            val graphHeight = if (windowHeightDp < 540) 48.dp else 76.dp
-            for (graph in graphs.filter { it == GameDiagnosticGraph.CORE || it == GameDiagnosticGraph.INTERVAL }) {
-                key(graph) {
-                    when (graph) {
-                        GameDiagnosticGraph.CORE -> PlaybackFrameDropHistory(points, locale,
-                            stringResource(R.string.game_frame_deficit_history, prefs.statisticsGraphWindow("game")), graphHeight = graphHeight, card = StatisticsCardKind.GAME)
-                        GameDiagnosticGraph.PACING -> PlaybackFrameDropHistory(pacingPoints, locale,
-                            stringResource(R.string.game_frame_pacing_history), graphHeight = graphHeight, card = StatisticsCardKind.PACING)
-                        GameDiagnosticGraph.WSI -> PlaybackFrameDropHistory(wsiPoints, locale,
-                            stringResource(R.string.game_frame_wsi_failure_history), graphHeight = graphHeight, card = StatisticsCardKind.PACING)
-                        GameDiagnosticGraph.INTERVAL -> PlaybackFrameDropHistory(intervals, locale,
-                            stringResource(R.string.game_frame_interval_history), milliseconds = true,
-                            targetMs = 1000.0 / current.target, graphHeight = graphHeight, card = StatisticsCardKind.GAME)
-                    }
+            val graphHeight = minOf(if (windowHeightDp < 540) 48.dp else 104.dp, prefs.statisticsGraphHeight("game").dp)
+            for (graph in coreGraphs) key(graph) {
+                Box(Modifier.width(cardWidth)) {
+                    if (graph == "deficit") PlaybackFrameDropHistory(points, locale,
+                        stringResource(R.string.game_frame_deficit_history, prefs.statisticsGraphWindow("game")),
+                        graphHeight = graphHeight, card = StatisticsCardKind.GAME)
+                    else PlaybackFrameDropHistory(intervals, locale, stringResource(R.string.game_frame_interval_history),
+                        milliseconds = true, targetMs = 1000.0 / current.target, graphHeight = graphHeight, card = StatisticsCardKind.GAME)
                 }
             }
         }
@@ -261,8 +265,8 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             (transportSelection.shows("transport") && (transport.directNativeSource || transport.softwarePath in 1..2)) ||
             (transportSelection.shows("gles") && current.glesDrawsPerSecond != null))) {
         val placement = rememberStatisticsCardPlacement(StatisticsCardKind.TRANSPORT, prefs.statisticsCardPosition("transport"), avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen)
-        Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
-            .widthIn(max = 280.dp).statisticsCardSurface(prefs.performanceOsdOpacity)) {
+        StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
+            .widthIn(max = 280.dp).statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined), placement.maxHeight, placement.position != null) {
             StatisticsCardTitle(StatisticsCardKind.TRANSPORT)
             if (!running) Text(stringResource(R.string.statistics_last_sample), color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
         if (transportSelection.shows("transport") || transportSelection.shows("bridge")) {
@@ -286,13 +290,13 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             (pacingSelection.shows("acquire") && current.wsiAcquireUnavailable != null) ||
             (pacingSelection.shows("late") && current.pacingLatePercent != null) ||
             (pacingSelection.shows("deadlines") && current.pacingElapsedDeadlines != null && (current.pacingChecks ?: 0) > 0) ||
-            (showGraph && (pacingPoints.any { (it.percent ?: 0.0) > 0.0 } || wsiPoints.any { (it.percent ?: 0.0) > 0.0 })))) {
-        val pacingGraph = showGraph && (pacingPoints.any { (it.percent ?: 0.0) > 0.0 } || wsiPoints.any { (it.percent ?: 0.0) > 0.0 })
+            pacingGraphs.isNotEmpty())) {
+        val pacingGraph = pacingGraphs.isNotEmpty()
         val placement = rememberStatisticsCardPlacement(StatisticsCardKind.PACING, prefs.statisticsCardPosition("pacing"), avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen)
         val width = minOf(280.dp, placement.maxWidth)
-        Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
+        StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier())
             .widthIn(max = width).then(if (pacingGraph) Modifier.width(width) else Modifier)
-            .statisticsCardSurface(prefs.performanceOsdOpacity)) {
+            .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined), placement.maxHeight, placement.position != null) {
             StatisticsCardTitle(StatisticsCardKind.PACING)
             if (!running) Text(stringResource(R.string.statistics_last_sample), color = Color.White.copy(alpha = 0.65f), fontSize = 10.sp)
             if (pacingSelection.shows("accepted")) current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
@@ -303,11 +307,14 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 Text(stringResource(R.string.game_frame_pacing_elapsed, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
             if (pacingGraph) {
-                val graphHeight = if (windowHeightDp < 540) 48.dp else 76.dp
-                if (pacingPoints.any { (it.percent ?: 0.0) > 0.0 })
-                    PlaybackFrameDropHistory(pacingPoints, locale, stringResource(R.string.game_frame_pacing_history), graphHeight = graphHeight)
-                if (wsiPoints.any { (it.percent ?: 0.0) > 0.0 })
-                    PlaybackFrameDropHistory(wsiPoints, locale, stringResource(R.string.game_frame_wsi_failure_history), graphHeight = graphHeight)
+                val graphHeight = minOf(if (windowHeightDp < 540) 48.dp else 104.dp, prefs.statisticsGraphHeight("pacing").dp)
+                for (graph in pacingGraphs) key(graph) {
+                    Box(Modifier.width(width)) {
+                        PlaybackFrameDropHistory(if (graph == "late") pacingPoints else wsiPoints, locale,
+                            stringResource(if (graph == "late") R.string.game_frame_pacing_history else R.string.game_frame_wsi_failure_history),
+                            graphHeight = graphHeight, card = StatisticsCardKind.PACING)
+                    }
+                }
             }
         }
     }

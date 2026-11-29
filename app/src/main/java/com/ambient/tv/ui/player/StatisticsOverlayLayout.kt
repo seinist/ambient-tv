@@ -49,6 +49,8 @@ internal enum class StatisticsCardKind(val key: String, val defaultAnchor: Int, 
     MOONLIGHT("moonlight", 0, R.string.statistics_moonlight),
 }
 
+internal val LocalStatisticsGraphCard = compositionLocalOf { StatisticsCardKind.HARDWARE }
+
 internal data class StatisticsCardRequest(val anchor: Int, val size: IntSize, val priority: Int = 9, val offsetPx: Int = 0, val keepSide: Boolean = false)
 
 internal fun statisticsSafeArea(window: IntSize, margin: Int, drawerWidth: Int, avoidBottom: Boolean): IntRect {

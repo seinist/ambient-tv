@@ -145,9 +145,10 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.DROPS)
-    val showHistory = prefs.statisticsGraphMode("drops", if (session?.showFrameDropHistory == true) 1 else 0) != 0
+    val graphMode = prefs.statisticsGraphMode("drops", if (session?.showFrameDropHistory == true) 1 else 0)
+    val graphRequested = graphMode != 0
     val visibility = remember { MutableTransitionState(false) }
-    visibility.targetState = (selection.hasMetrics || showHistory) && (visible || session?.showFrameDropOverlay == true) &&
+    visibility.targetState = (selection.hasMetrics || graphRequested) && (visible || session?.showFrameDropOverlay == true) &&
         playback.metadata?.hasVideo == true && session?.audioOnly != true &&
         (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
     if (!visibility.currentState && !visibility.targetState) return
@@ -187,6 +188,8 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         val deviation = (if (smoothed?.estimated == true) "≈" else "") + formatFrameFpsDeviation(smoothed?.deviationFps, locale)
         stringResource(R.string.player_frame_drop_fps_deviation, deviation, formatFrameTargetFps(targetFps, locale))
     }
+    val showHistory = graphRequested && (graphMode != 4 || (smoothed?.deficitPercent ?: 0.0) >= 5.0 || (smoothed?.counterDropPercent ?: 0.0) >= 1.0)
+    if (!selection.hasMetrics && !showHistory) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.DROPS, prefs.statisticsCardPosition("drops"))
     val graphWidth = minOf(320.dp, placement.maxWidth)
     val sourceDensity = LocalDensity.current.density
@@ -245,20 +248,21 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
 
 /** Fixed, labelled percentage scale; gaps and clipped peaks stay visible as such. */
 @Composable
-internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 76.dp, card: StatisticsCardKind = StatisticsCardKind.HARDWARE) {
+internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 104.dp, card: StatisticsCardKind? = null) {
     val latest = points.lastOrNull()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
-    val windowMs = prefs.statisticsGraphWindow(card.key) * 1000L
+    val graphCard = card ?: LocalStatisticsGraphCard.current
+    val windowMs = prefs.statisticsGraphWindow(graphCard.key) * 1000L
     val profile = com.ambient.tv.ui.performance.LocalPerformanceProfile.current
-    val smoothScroll = prefs.statisticsGraphSmooth(card.key) && !profile.reducedEffects && !profile.reducedPlayback
+    val smoothScroll = prefs.statisticsGraphSmooth(graphCard.key) && !profile.reducedEffects && !profile.reducedPlayback
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
     val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
     val ceiling = if (milliseconds) {
         val minimum = (targetMs ?: 16.67) * 2
-        val peakForScale = if (prefs.statisticsGraphAutoScale(card.key)) peak else maxOf(peak, 100.0)
+        val peakForScale = if (prefs.statisticsGraphAutoScale(graphCard.key)) peak else maxOf(peak, 100.0)
         (kotlin.math.ceil(maxOf(peakForScale, minimum) / 10.0) * 10.0).coerceAtLeast(10.0)
-    } else performanceGraphCeiling(peak, utilization, prefs.statisticsGraphAutoScale(card.key))
+    } else performanceGraphCeiling(peak, utilization, prefs.statisticsGraphAutoScale(graphCard.key))
     val graphNow = remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
@@ -279,7 +283,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val axisWidth = 42.dp
-    val plotHeight = minOf(graphHeight, prefs.statisticsGraphHeight(card.key).dp)
+    val plotHeight = minOf(graphHeight, prefs.statisticsGraphHeight(graphCard.key).dp)
     val seconds = (windowMs / 1_000).toInt()
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(heading ?: stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),

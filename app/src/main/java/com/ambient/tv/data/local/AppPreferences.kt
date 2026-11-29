@@ -1418,7 +1418,7 @@ class AppPreferences @Inject constructor(
                         "graphHeight" -> number in setOf(48, 76, 104)
                         "interval" -> number in setOf(500, 1000, 2000, 5000)
                         "window" -> number in setOf(15, 30, 60, 120)
-                        else -> false
+                        else -> option.matches(Regex("graph_[a-z0-9_:]{1,48}")) && number in 0..1
                     }
             }.sorted().distinctBy { it.substringBefore('=') }.toSet()
             prefs.edit { putStringSet("statistics_card_options", valid) }
@@ -1434,6 +1434,8 @@ class AppPreferences @Inject constructor(
     var statisticsCardsCombined: Boolean
         get() = statisticsCardOption("hardware", "joined", 0) != 0
         set(value) { setStatisticsCardOption("hardware", "joined", if (value) 1 else 0) }
+    fun statisticsGraphSelected(card: String, metric: String, fallback: Boolean): Boolean =
+        statisticsCardOption(card, "graph_$metric", if (fallback) 1 else 0) != 0
     fun statisticsGraphMode(card: String, fallback: Int): Int = statisticsCardOption(card, "graphMode", fallback)
     fun statisticsGraphHeight(card: String): Int = statisticsCardOption(card, "graphHeight", 76)
     fun statisticsCardInterval(card: String, fallback: Long = performanceOsdInterval): Long =

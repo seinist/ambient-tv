@@ -203,8 +203,7 @@ internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: Statis
     if (enabled) {
         StatisticsCardPositionControl(prefs, kind, inSettings)
         StatisticsCardDetailControl(prefs, kind, inSettings)
-        if (kind == StatisticsCardKind.PACING)
-            com.ambient.tv.ui.performance.PerformanceHistoryControls(prefs, inSettings, card = kind)
+        if (kind == StatisticsCardKind.PACING) StatisticsGraphControls(prefs, kind, statisticsGameGraphOptions(kind), setOf("late"), inSettings, if (prefs.gameFrameDiagnosticsMode == 2) 3 else if (prefs.gameFrameDiagnosticsMode == 1) 4 else 0)
     }
 }
 
@@ -287,4 +286,47 @@ internal fun StatisticsGraphModeControl(prefs: AppPreferences, kind: StatisticsC
         modes.map { it.toString() to stringResource(labels[it]) }) {
         it.toIntOrNull()?.let { mode -> prefs.setStatisticsCardOption(kind.key, "graphMode", mode) }
     }
+}
+
+internal fun selectedStatisticsGraphs(mode: Int, available: List<String>, selected: Set<String>,
+    automatic: Set<String>, issues: Set<String>): List<String> = when (mode) {
+    0 -> emptyList()
+    1 -> available.filter { it in selected }.take(1)
+    2 -> available.filter { it in selected }
+    3 -> available.filter { it in automatic }
+    4 -> available.filter { it in issues }
+    else -> emptyList()
+}
+
+@Composable
+internal fun StatisticsGraphControls(prefs: AppPreferences, kind: StatisticsCardKind, options: List<Pair<String, String>>,
+    defaults: Set<String>, inSettings: Boolean = false, fallback: Int = 0) {
+    if (options.isEmpty()) return
+    StatisticsGraphModeControl(prefs, kind, inSettings, fallback,
+        modes = if (options.size == 1) listOf(0, 1, 4) else listOf(0, 1, 2, 3, 4))
+    val mode = prefs.statisticsGraphMode(kind.key, fallback)
+    val selected = options.filter { prefs.statisticsGraphSelected(kind.key, it.first, it.first in defaults) }.map { it.first }.toSet()
+    if (mode == 1 && options.size > 1) {
+        StatisticsOptionSelect(inSettings, stringResource(R.string.performance_graph_metric),
+            options.firstOrNull { it.first in selected }?.first ?: options.first().first, options) { value ->
+            options.forEach { (key, _) -> prefs.setStatisticsCardOption(kind.key, "graph_$key", if (key == value) 1 else 0) }
+        }
+    } else if (mode == 2) {
+        for ((key, title) in options) {
+            val checked = key in selected
+            val toggle = { prefs.setStatisticsCardOption(kind.key, "graph_$key", if (checked) 0 else 1) }
+            if (inSettings) TvSettingRow(title = title, body = "", checked = checked, onCheckedChange = { toggle() })
+            else PlayerPanelEntry(Icons.Filled.Tune, title, stringResource(if (checked) R.string.player_on else R.string.player_off), toggle)
+        }
+    }
+    if (mode != 0) com.ambient.tv.ui.performance.PerformanceHistoryControls(prefs, inSettings, kind)
+}
+
+@Composable
+internal fun statisticsGameGraphOptions(kind: StatisticsCardKind): List<Pair<String, String>> = when (kind) {
+    StatisticsCardKind.GAME -> listOf("deficit" to stringResource(R.string.statistics_frame_deficit),
+        "interval" to stringResource(R.string.game_frame_interval_history))
+    StatisticsCardKind.PACING -> listOf("late" to stringResource(R.string.game_frame_pacing_history),
+        "wsi" to stringResource(R.string.game_frame_wsi_failure_history))
+    else -> emptyList()
 }
