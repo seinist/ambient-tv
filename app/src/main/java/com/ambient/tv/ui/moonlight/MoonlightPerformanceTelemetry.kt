@@ -1,6 +1,14 @@
 package com.ambient.tv.ui.moonlight
 
 import android.os.SystemClock
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.ui.platform.LocalContext
+import com.ambient.tv.ui.performance.PerformanceOsd
+import com.ambient.tv.ui.performance.PerformanceLine
+import com.ambient.tv.ui.performance.LocalPerformanceOsdAllowed
+import com.ambient.tv.ui.player.FrameDropHistoryPoint
+import com.ambient.tv.ui.player.PlaybackFrameDropHistory
+import com.ambient.tv.ui.player.videoImagePreferences
 import androidx.compose.runtime.*
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.Lifecycle
@@ -115,4 +123,40 @@ internal fun MoonlightPerformanceLines(
     audio.estimatedQueuedMs?.takeIf { it.isFinite() && it >= 0.0 }?.let {
         line(stringResource(R.string.moonlight_perf_audio_queue), ms(it))
     }
+}
+
+/** Hardware sampling, settings and graph drawing belong to the shared overlay. */
+@Composable
+internal fun BoxScope.MoonlightPerformanceOverlay(
+    source: StateFlow<MoonlightStreamStatus>,
+    owner: Any,
+    draw: Boolean,
+    avoidTopRight: Boolean,
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    if (!prefs.performanceOsdEnabled || !LocalPerformanceOsdAllowed.current) return
+    // Keep the stream history through brief OSD/panel interactions, without a second JNI sampler.
+    val reading = rememberMoonlightPerformance(source, owner)
+    // The handheld's temporary settings hint occupies the top-right corner.
+    if (!draw || (avoidTopRight && prefs.performanceOsdPosition == 1)) return
+    val options = moonlightPerformanceGraphOptions()
+    PerformanceOsd(
+        mediaPlayback = false,
+        externalContent = { level ->
+            MoonlightPerformanceLines(reading.sample, level) { label, value -> PerformanceLine(label, value) }
+        },
+        externalGraphMetrics = MoonlightGraphMetric.entries.map { it.key }.toSet(),
+        externalGraphContent = { key ->
+            val metric = MoonlightGraphMetric.entries.firstOrNull { it.key == key }
+            if (metric != null) {
+                val points = reading.history.map { observation ->
+                    FrameDropHistoryPoint(observation.realtimeMs, observation.value(metric), metric.estimated)
+                }
+                if (points.any { it.percent != null }) PlaybackFrameDropHistory(
+                    points, Locale.getDefault(), options.first { it.first == key }.second,
+                    milliseconds = metric.milliseconds)
+            }
+        },
+    )
 }

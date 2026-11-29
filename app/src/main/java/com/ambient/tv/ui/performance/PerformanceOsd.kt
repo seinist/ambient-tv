@@ -57,14 +57,14 @@ internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { nul
 internal val LocalPerformanceOsdAllowed = compositionLocalOf { true }
 
 @Composable
-internal fun PerformanceOsdButton() {
+internal fun PerformanceOsdButton(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
     val nav = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
     val open = LocalPerformancePanelOpen.current ?: nav?.let { { it.open(com.ambient.tv.ui.common.UnifiedPlayerPanel.PERFORMANCE) } }
     PlayerIconButton(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
         { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled },
-        selected = prefs.performanceOsdEnabled, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE,
+        modifier = modifier, selected = prefs.performanceOsdEnabled, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE,
         onLongClick = open)
 }
 

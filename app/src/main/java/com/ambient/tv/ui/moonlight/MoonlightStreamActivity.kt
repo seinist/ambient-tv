@@ -35,6 +35,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ambient.tv.ui.performance.LocalPerformancePanelOpen
+import com.ambient.tv.ui.performance.PerformanceOsdButton
+import com.ambient.tv.ui.player.LocalOsdPlayer
+import com.ambient.tv.ui.player.OsdPlayer
+import com.ambient.tv.ui.player.OsdButton
+import com.ambient.tv.ui.player.osdButtonVisible
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -555,6 +562,8 @@ private fun MoonlightStreamContent(
     val retryFocus = remember { FocusRequester() }
     val textFocus = remember { FocusRequester() }
     val infoFocus = remember { FocusRequester() }
+    val performanceFocus = remember { FocusRequester() }
+    val performanceButtonVisible = osdButtonVisible(OsdButton.PERFORMANCE, OsdPlayer.MOONLIGHT)
     val settingsFocus = remember { FocusRequester() }
     val disconnectFocus = remember { FocusRequester() }
     LaunchedEffect(controlsShown, status.phase, panel, startFailed) {
@@ -565,6 +574,7 @@ private fun MoonlightStreamContent(
                 val target = when {
                     controlsShown && panelOrigin == MoonlightPlaybackPage.TEXT -> textFocus
                     controlsShown && panelOrigin == MoonlightPlaybackPage.INFO -> infoFocus
+                    controlsShown && panelOrigin == MoonlightPlaybackPage.PERFORMANCE && performanceButtonVisible -> performanceFocus
                     controlsShown && panelOrigin != MoonlightPlaybackPage.NONE -> settingsFocus
                     controlsShown && status.phase == MoonlightStreamPhase.STREAMING -> resumeFocus
                     startFailed || status.phase in setOf(MoonlightStreamPhase.FAILED, MoonlightStreamPhase.ENDED) -> retryFocus
@@ -579,8 +589,9 @@ private fun MoonlightStreamContent(
         if (controlsShown) disconnect() else showControls()
     }
     val backPanel = {
-        panel = if (panel == MoonlightPlaybackPage.ROOT) MoonlightPlaybackPage.NONE
-            else MoonlightPlaybackPage.ROOT
+        panel = if (panel == MoonlightPlaybackPage.ROOT ||
+            (panel == MoonlightPlaybackPage.PERFORMANCE && panelOrigin == MoonlightPlaybackPage.PERFORMANCE))
+            MoonlightPlaybackPage.NONE else MoonlightPlaybackPage.ROOT
     }
     val inputEnabled by rememberUpdatedState(!controlsShown && panel == MoonlightPlaybackPage.NONE &&
         status.phase == MoonlightStreamPhase.STREAMING && !startFailed)
@@ -614,6 +625,11 @@ private fun MoonlightStreamContent(
             },
             update = {},
         )
+        if (displayReady && !startFailed && status.phase == MoonlightStreamPhase.STREAMING) {
+            MoonlightPerformanceOverlay(engine.status, owner,
+                draw = !controlsShown && panel == MoonlightPlaybackPage.NONE,
+                avoidTopRight = showMobileHint && !com.ambient.tv.ui.mobile.isTelevision(LocalContext.current))
+        }
         if (showMobileHint && !controlsShown && status.phase == MoonlightStreamPhase.STREAMING &&
             !com.ambient.tv.ui.mobile.isTelevision(LocalContext.current)) {
             TvActionButton(stringResource(R.string.moonlight_player_options), showControls,
@@ -672,6 +688,17 @@ private fun MoonlightStreamContent(
                                     panelOrigin = MoonlightPlaybackPage.TEXT
                                     panel = MoonlightPlaybackPage.TEXT
                                 }, modifier = Modifier.focusRequester(textFocus))
+                        }
+                        if (status.phase == MoonlightStreamPhase.STREAMING) {
+                            CompositionLocalProvider(
+                                LocalOsdPlayer provides OsdPlayer.MOONLIGHT,
+                                LocalPerformancePanelOpen provides {
+                                    panelOrigin = MoonlightPlaybackPage.PERFORMANCE
+                                    panel = MoonlightPlaybackPage.PERFORMANCE
+                                },
+                            ) {
+                                PerformanceOsdButton(Modifier.focusRequester(performanceFocus))
+                            }
                         }
                         PlayerIconButton(Icons.Filled.Info, stringResource(R.string.moonlight_player_info_short),
                             {
