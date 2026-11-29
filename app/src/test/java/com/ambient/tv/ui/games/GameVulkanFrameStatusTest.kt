@@ -33,6 +33,15 @@ class GameVulkanFrameStatusTest {
         assertEquals("OpenGL ES", fp16.badge(requestedVulkan = false))
     }
 
+    @Test fun bridgeCopyCountRequiresAnAcceptedSubmission() {
+        assertEquals(null, GameVulkanFrameStatus(1).bridgeCopies)
+        assertEquals(null, GameVulkanFrameStatus(16 or 32).bridgeCopies)
+        assertEquals(null, GameVulkanFrameStatus(1 or 32).bridgeCopies)
+        assertEquals(2, GameVulkanFrameStatus(1 or 16).bridgeCopies)
+        assertEquals(1, GameVulkanFrameStatus(1 or 16 or 32).bridgeCopies)
+        assertEquals(1, GameVulkanFrameStatus(1 or 2 or 4 or 16 or 32).bridgeCopies)
+    }
+
     @Test fun unknownFutureBitsCannotTurnOnAFeatureWithoutItsBaseBit() {
         val unknown = GameVulkanFrameStatus(2 or 4 or 8 or 0x100)
         assertFalse(unknown.active)
