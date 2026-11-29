@@ -1704,6 +1704,13 @@ void retainedCoreLeaseContracts() {
             assert(driver.bufferFrees == beforeFree + (dual ? 2u : 1u));
             assert(backend.coreSync.mask() == mask);
             assert(backend.retainedBridge.slotIndex == 0 && refs == 1);
+            // Transport precision survives retirement; a missing AHB must
+            // not be mistaken for an RGBA8 allocation by scRGB WSI.
+            assert(!backend.isFp16Frame());
+            backend.retainedBridge.fp16 = true;
+            assert(backend.isFp16Frame());
+            backend.retainedBridge.fp16 = false;
+            assert(!backend.isFp16Frame());
             for (unsigned n = 0; n < 6; ++n) {
                 backend.beginNativeStep();
                 attest();

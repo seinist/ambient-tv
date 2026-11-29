@@ -1,7 +1,19 @@
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -206,11 +206,20 @@
+@@ -86,7 +86,10 @@
+     // This is only the precision of Vulkan -> GLES transport, NOT HDR display output.
+     void setPreferFp16Frame(bool enable);
+     void disableFp16Frame();
+-    bool isFp16Frame() const { return frameSlot.bridgeImage.fp16; }
++    bool isFp16Frame() const {
++        // A retained bridge-free source still has its verified precision.
++        return primaryBridgeDeferred() ? retainedBridge.fp16 : frameSlot.bridgeImage.fp16;
++    }
+     // Actual frame transport, read atomically from the UI: Vulkan, FP16, requested, fallback.
+     uint32_t getFrameStatus() const { return frameStatus.load(std::memory_order_acquire); }
+     void setPreferDirectBridge(bool enabled) noexcept {
+@@ -206,11 +209,20 @@
      // A fresh EGL context must not sample or overwrite an AHB still referenced
      // by the preceding GL generation. Retire the Vulkan import only after its
      // own work completes; the old EGL lease independently owns its AHB reference.
