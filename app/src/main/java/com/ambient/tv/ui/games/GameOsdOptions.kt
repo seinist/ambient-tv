@@ -91,5 +91,6 @@ internal data class GameOsdAvailability(
     /** Keep Games settings independent of whichever video's action bar was composed last. */
     fun buttons(): List<OsdButton> = OsdPlayer.GAMES.buttons.filter { it == OsdButton.GAME_REWIND || it == OsdButton.GAME_FAST_FORWARD || it == OsdButton.GAME_ACCELERATE || it == OsdButton.GAME_RESET ||
             ((stateAvailable || states.isNotEmpty()) && it == OsdButton.GAME_STATES) ||
+            (discCount > 1 && it == OsdButton.GAME_DISC) ||
             (stateAvailable && (it == OsdButton.GAME_SAVE || it == OsdButton.GAME_LOAD)) || available(it) }
 }
