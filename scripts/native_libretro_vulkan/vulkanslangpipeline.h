@@ -24,6 +24,7 @@ public:
     bool requested() const { return !presetPath.empty(); }
     bool ready() const { return chain != nullptr; }
     bool failed() const { return errorForThisPreset; }
+    bool supportsBorrowedSource() const { return renderBorrowed != nullptr; }
 
     // Called only after a real Vulkan VkDevice and presentation queue exist, outside recording.
     bool ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
@@ -33,7 +34,7 @@ public:
                 VkImage input, VkFormat inputFormat, uint32_t sourceWidth, uint32_t sourceHeight,
                 VkImage target, VkFormat targetFormat, uint32_t targetWidth, uint32_t targetHeight,
                 float viewportX, float viewportY, uint32_t viewportWidth, uint32_t viewportHeight,
-                float sourceAspect, double coreFps);
+                float sourceAspect, double coreFps, VkImageView borrowed = VK_NULL_HANDLE);
     void releaseGpu();   // Must be called after the queue/device is idle (also on resize/shutdown).
 
 private:
@@ -57,6 +58,11 @@ private:
     PFN_libra_preset_free freePreset = nullptr;
     PFN_libra_vk_filter_chain_create createChain = nullptr;
     PFN_libra_vk_filter_chain_frame render = nullptr;
+    // Optional private extension; no ABI changes to the pinned upstream API.
+    using RenderBorrowed = libra_error_t (*)(libra_vk_filter_chain_t*, VkCommandBuffer,
+        size_t, libra_image_vk_t, VkImageView, libra_image_vk_t,
+        const libra_viewport_t*, const float*, const frame_vk_opt_t*);
+    RenderBorrowed renderBorrowed = nullptr;
     PFN_libra_vk_filter_chain_free freeChain = nullptr;
     PFN_libra_error_free freeError = nullptr;
     PFN_libra_error_write writeError = nullptr;
