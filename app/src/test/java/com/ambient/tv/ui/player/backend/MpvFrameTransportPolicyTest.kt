@@ -141,6 +141,16 @@ class MpvFrameTransportPolicyTest {
         assertNull(mpvVulkanDeinterlaceGraph("auto", true, false, true, raw, "resident", true))
         assertFalse(mpvVulkanDeinterlaceDecoderEligible(raw.copy(residentDovi = true), "mediacodec"))
         assertFalse(mpvVulkanDeinterlaceDecoderEligible(raw.copy(residentHdr10Plus = true), "mediacodec"))
+        val audit = raw.copy(ahbFieldAudit = true)
+        assertTrue(mpvVulkanDeinterlaceDecoderEligible(audit, "mediacodec"))
+        assertFalse(mpvVulkanDeinterlaceDecoderEligible(audit, "mediacodec-copy"))
+        assertFalse(mpvVulkanDeinterlaceDecoderEligible(audit.copy(residentPlanes = false), "mediacodec"))
+        assertFalse(mpvVulkanDeinterlaceDecoderEligible(audit.copy(residentInterop = false), "mediacodec"))
+        assertFalse(mpvVulkanDeinterlaceDecoderEligible(audit.copy(residentDovi = true), "mediacodec"))
+        assertFalse(mpvVulkanDeinterlaceDecoderEligible(audit.copy(forceCopyBack = true), "mediacodec"))
+        assertEquals("bwdif_vulkan=mode=send_field:parity=auto:deint=all",
+            mpvVulkanDeinterlaceGraph("bwdif2x", false, false, true, audit, "resident", false))
+        assertNull(mpvVulkanDeinterlaceGraph("bwdif2x", false, false, true, audit, "resident", true))
         assertTrue(mc.withFrameTransport(resident, true, false, preferDeinterlacePlanes = true).residentInterop)
         assertFalse(mc.withFrameTransport(resident, true, false, preferDeinterlacePlanes = true).residentPlanes)
     }
