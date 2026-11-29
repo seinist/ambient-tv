@@ -655,9 +655,10 @@ class CoreBuildPolicyTest(unittest.TestCase):
         from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
         from core_hotpath_patches import patched_sources
         fixtures = {
-            "core/rend/vulkan/texture.h": "\tvoid Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name = \"\");\n",
+            "core/rend/vulkan/vk_context_lr.h": "\tstd::vector<std::unique_ptr<FramebufferAttachment>> colorAttachments;\n",
+            "core/rend/vulkan/texture.h": "class FramebufferAttachment\n{\npublic:\n\tvoid Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name = \"\");\n",
             "core/rend/vulkan/texture.cpp": "void FramebufferAttachment::Init(u32 width, u32 height, vk::Format format, const vk::ImageUsageFlags& usage, const std::string& name)\n\n\tif (usage & vk::ImageUsageFlagBits::eTransferSrc)\n\n\tvk::ImageCreateInfo imageCreateInfo(vk::ImageCreateFlags(), vk::ImageType::e2D, format, vk::Extent3D(extent, 1), 1, 1, vk::SampleCountFlagBits::e1,\n\t\t\tvk::ImageTiling::eOptimal, usage,\n\n\t\tvk::ImageViewCreateInfo imageViewCreateInfo(vk::ImageViewCreateFlags(), image.get(), vk::ImageViewType::e2D,\n\t\t\t\tformat, vk::ComponentMapping(),\tvk::ImageSubresourceRange(depth ? vk::ImageAspectFlagBits::eDepth : vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1));\n\nvoid TextureCache::Cleanup()\n",
-            "core/rend/vulkan/vk_context_lr.cpp": "#include <set>\n\n\n\tretro_image.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;\n\n\tretro_image.create_info.format = VK_FORMAT_R8G8B8A8_UNORM;\n\n\tretro_image.create_info.subresourceRange.levelCount = 1;\n\n\tretro_render_if->set_image(retro_render_if->handle, &retro_image, 0, nullptr, vk::QueueFamilyIgnored);\n\n\t\t\t\tvk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,\n\t\t\t\t\"COLOR ATTACHMENT \" + std::to_string(currentImage));\n",
+            "core/rend/vulkan/vk_context_lr.cpp": "\tif (colorAttachments[currentImage])\n\t{\n\t\tvk::Extent2D caExtent = colorAttachments[currentImage]->getExtent();\n\tframebuffers.clear();\n\tcolorAttachments.clear();\n#include <set>\n\n\n\tretro_image.image_layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;\n\n\tretro_image.create_info.format = VK_FORMAT_R8G8B8A8_UNORM;\n\n\tretro_image.create_info.subresourceRange.levelCount = 1;\n\n\tretro_render_if->set_image(retro_render_if->handle, &retro_image, 0, nullptr, vk::QueueFamilyIgnored);\n\n\t\t\t\tvk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,\n\t\t\t\t\"COLOR ATTACHMENT \" + std::to_string(currentImage));\n",
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -671,6 +672,9 @@ class CoreBuildPolicyTest(unittest.TestCase):
             self.assertIn("AmbientVulkanFrameSource proof", presentation)
             self.assertLess(presentation.index("->set_image("), presentation.index("AmbientVulkanFrameSource proof"))
             self.assertIn("eMutableFormat", presentation)
+            self.assertIn("0x24155u", presentation)
+            self.assertIn("std::swap(colorAttachments[currentImage], ambientAlternateAttachment)", presentation)
+            self.assertIn("ambientAlternateFramebuffer.reset()", presentation)
             self.assertIn("readback &&", (root / "core/rend/vulkan/texture.cpp").read_text())
             self.assertTrue(CORE_SOURCES["flycast"] <= patched_sources("flycast", "arm64-v8a", "baseline"))
             # A changed upstream anchor must fail before modifying any source.

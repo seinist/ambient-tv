@@ -116,7 +116,8 @@ def prepare_flycast(root):
     header = root / "core/rend/vulkan/texture.h"
     implementation = root / "core/rend/vulkan/texture.cpp"
     presentation = root / "core/rend/vulkan/vk_context_lr.cpp"
-    h, c, p = (f.read_text() for f in (header, implementation, presentation))
+    context_header = root / "core/rend/vulkan/vk_context_lr.h"
+    h, c, p, d = (f.read_text() for f in (header, implementation, presentation, context_header))
     # Transfer-source usage is mandatory for exported libretro images.
     # It does not imply a CPU staging buffer; that is an independent request.
     h = replace(h,
@@ -141,7 +142,7 @@ def prepare_flycast(root):
     require(body, ("vk::ImageTiling::eOptimal, usage,", "vk::ImageViewType::e2D,",
         "vk::ImageSubresourceRange(depth ? vk::ImageAspectFlagBits::eDepth : vk::ImageAspectFlagBits::eColor, 0, 1, 0, 1)"), "Flycast attachment")
     c = c[:start] + body + c[end:]
-    p = replace(p, '#include <set>\n', '#include <set>\nextern retro_environment_t environ_cb;\n' + DESCRIPTOR,
+    p = replace(p, '#include <set>\n', '#include <set>\n#include <stdexcept>\nextern retro_environment_t environ_cb;\n' + DESCRIPTOR + C_LEASE_DESCRIPTOR,
         "Flycast frame descriptor")
     p = replace(p,
         'vk::ImageUsageFlagBits::eColorAttachment | vk::ImageUsageFlagBits::eSampled,\n\t\t\t\t"COLOR ATTACHMENT " + std::to_string(currentImage));',
@@ -161,9 +162,44 @@ def prepare_flycast(root):
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT,
             1u, 1u, VK_SAMPLE_COUNT_1_BIT
         };
-        (void)environ_cb(0x24154u, &proof);
+        if (environ_cb(0x24154u, &proof)) {
+            AmbientVulkanFrameLease lease {
+                1u, static_cast<uint32_t>(sizeof(AmbientVulkanFrameLease)),
+                proof.image, proof.view, colorAttachments[GetCurrentImageIndex()].get(),
+                +[](void* token) { ++static_cast<FramebufferAttachment*>(token)->ambientPins; },
+                +[](void* token) { --static_cast<FramebufferAttachment*>(token)->ambientPins; }
+            };
+            (void)environ_cb(0x24155u, &lease);
+        }
     }""", "Flycast per-frame source proof")
-    for f, source in ((header,h),(implementation,c),(presentation,p)):
+    h = replace(h, "class FramebufferAttachment\n{\npublic:\n",
+        "class FramebufferAttachment\n{\npublic:\n\tunsigned ambientPins = 0;\n",
+        "Flycast stable image token")
+    d = replace(d, "\tstd::vector<std::unique_ptr<FramebufferAttachment>> colorAttachments;",
+        """\tstd::vector<std::unique_ptr<FramebufferAttachment>> colorAttachments;
+    // At most one extra presentation attachment, allocated only if the
+    // frontend retained the current sync-index image.
+    std::unique_ptr<FramebufferAttachment> ambientAlternateAttachment;
+    vk::UniqueFramebuffer ambientAlternateFramebuffer;""", "Flycast alternate scanout")
+    p = replace(p, """\tif (colorAttachments[currentImage])
+\t{
+\t\tvk::Extent2D caExtent = colorAttachments[currentImage]->getExtent();""",
+        """    if (colorAttachments[currentImage] && colorAttachments[currentImage]->ambientPins) {
+        if (ambientAlternateAttachment && ambientAlternateAttachment->ambientPins)
+            throw std::runtime_error("Both presentation attachments retained");
+        // Preserve the pinned VkImage/View and its framebuffer. Only an
+        // unpinned attachment may be selected, resized or put in flight.
+        std::swap(colorAttachments[currentImage], ambientAlternateAttachment);
+        std::swap(framebuffers[currentImage], ambientAlternateFramebuffer);
+    }
+\tif (colorAttachments[currentImage])
+\t{
+\t\tvk::Extent2D caExtent = colorAttachments[currentImage]->getExtent();""",
+        "Flycast unpinned attachment selection")
+    p = replace(p, "\tframebuffers.clear();\n\tcolorAttachments.clear();",
+        "\tframebuffers.clear();\n    ambientAlternateFramebuffer.reset();\n\tcolorAttachments.clear();\n    ambientAlternateAttachment.reset();",
+        "Flycast retire extra attachment before allocator")
+    for f, source in ((header,h),(implementation,c),(presentation,p),(context_header,d)):
         f.write_text(source)
 
 
@@ -282,7 +318,7 @@ CORE_SOURCES = {
     "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
     "mednafen_psx_hw": {"rhi/rhi_lib_vulkan.c"},
     "swanstation": {"src/common/vulkan/texture.h", "src/common/vulkan/texture.cpp", "src/core/gpu_hw_vulkan.cpp", "src/core/gpu_hw_vulkan.h"},
-    "flycast": {"core/rend/vulkan/texture.h", "core/rend/vulkan/texture.cpp", "core/rend/vulkan/vk_context_lr.cpp"},
+    "flycast": {"core/rend/vulkan/texture.h", "core/rend/vulkan/texture.cpp", "core/rend/vulkan/vk_context_lr.cpp", "core/rend/vulkan/vk_context_lr.h"},
 }
 
 def prepare_vulkan_frame_contract(root, core):
