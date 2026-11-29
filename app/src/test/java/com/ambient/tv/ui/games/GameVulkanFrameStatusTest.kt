@@ -42,6 +42,13 @@ class GameVulkanFrameStatusTest {
         assertEquals(1, GameVulkanFrameStatus(1 or 2 or 4 or 16 or 32).bridgeCopies)
     }
 
+    @Test fun nativeSourceCopyRequiresAcceptedBridgeSubmission() {
+        assertFalse(GameVulkanFrameStatus(64).directNativeSource)
+        assertFalse(GameVulkanFrameStatus(1 or 64).directNativeSource)
+        assertFalse(GameVulkanFrameStatus(1 or 16).directNativeSource)
+        assertTrue(GameVulkanFrameStatus(1 or 16 or 64).directNativeSource)
+    }
+
     @Test fun unknownFutureBitsCannotTurnOnAFeatureWithoutItsBaseBit() {
         val unknown = GameVulkanFrameStatus(2 or 4 or 8 or 0x100)
         assertFalse(unknown.active)
