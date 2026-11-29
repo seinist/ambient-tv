@@ -143,6 +143,29 @@ if suffix not in p.read_text():
 insert("video/decode/vd_lavc.c", "#include <float.h>",
        '#include "config.h" // SVP decoder guard\n#include <libavutil/version.h>\n#include <float.h>',
        "SVP decoder guard")
+# Explicit EL role, never infer from timestamps or decoder order.
+insert("demux/stheader.h", "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)",
+       "    bool dv_el_present;     // BL and EL interleaved in this stream (Profile 7)\n"
+       "    bool ambient_dovi_el; // independent Dolby enhancement decoder",
+       "bool ambient_dovi_el;")
+insert("filters/f_enhancement_pair.c",
+       "    p->el_dec = mp_decoder_wrapper_create(f, el_sh);",
+       "    el_sh->codec->ambient_dovi_el = true;\n"
+       "    p->el_dec = mp_decoder_wrapper_create(f, el_sh);",
+       "el_sh->codec->ambient_dovi_el = true;")
+insert("video/decode/vd_lavc.c",
+       "static AVBufferRef *hwdec_create_dev(struct mp_filter *vd,",
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *,bool);\n"
+       "#endif\nstatic AVBufferRef *hwdec_create_dev(struct mp_filter *vd,",
+       "AVBufferRef *mp_svp_mediacodec_decoder_device(")
+insert("video/decode/vd_lavc.c",
+       "        if (hw_ctx && hw_ctx->av_device_ref)\n            return av_buffer_ref(hw_ctx->av_device_ref);",
+       "        if (hw_ctx && hw_ctx->av_device_ref) {\n"
+       "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
+       "            return mp_svp_mediacodec_decoder_device(hw_ctx->av_device_ref,ctx->codec->ambient_dovi_el);\n"
+       "#else\n            return av_buffer_ref(hw_ctx->av_device_ref);\n#endif\n        }",
+       "mp_svp_mediacodec_decoder_device(hw_ctx->av_device_ref")
 insert("video/decode/vd_lavc.c",
        "static void init_avctx(struct mp_filter *vd);",
        "#if HAVE_VULKAN && HAVE_ANDROID_MEDIA_NDK && LIBAVUTIL_VERSION_MAJOR == 61\n"
