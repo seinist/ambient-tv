@@ -312,8 +312,9 @@ interop and performance testing remain required; no physical success claimed.
 Select Decoder input → LinearBlock (experimental) in the shared stream quality
 settings (Android 11+). The default remains standard input. A compatible codec
 is tried with the callback-only block model; configuration failure retries with
-standard input. Runtime codec failure ends the stream: reconnect with Standard
-if necessary. The diagnostic compressed_input_path distinguishes linear_block
+standard input. Runtime codec failure requests the existing conservative reconnect
+with LinearBlock disabled for that retry; the stored profile is unchanged. An
+in-session non-direct decoder recovery likewise returns to standard input. The diagnostic compressed_input_path distinguishes linear_block
 from codec_input_buffer. RTP/FEC data still needs a synchronous copy into the
 mapped block; the codec compatibility signal is not proof of end-to-end zero-copy.
 Compare both paths on the same codec, host, resolution and bitrate, including
@@ -326,3 +327,23 @@ text in both directions, explicit send/receive, no automatic Android clipboard
 write, revocation on focus loss/stop, and no delivery after reconnect. Record
 host and client versions and pass/fail without retaining clipboard contents.
 An unsupported host is not a successful clipboard test.
+
+### Combined distribution dependency audit (open)
+
+The full-distribution verification now archives the resolved release runtime graph,
+resolved artifacts and SHA-256 values, available upstream Maven POM files, native
+APK library hashes and packaged license/notice candidates. Missing POMs are listed
+explicitly; they are not classified as permissive. This is the Moonlight-enabled
+verification configuration (Monogram disabled); it does not certify other feature
+combinations. The independent upstream pins and source package remain required.
+
+Review every resolved artifact and native/static dependency against its exact
+source, license version, exceptions, build flags and corresponding source.
+In particular: SmartTube and its MediaService/SharedModules, libretro frontend,
+core packages, libretro submodules, mpv/FFmpeg and linked codec libraries, VLC,
+SVP and optional native modules, shader/preset/texture assets, Cronet and other
+Maven artifacts, bundled artwork and fonts. A component's presence in a lockfile
+or a merged META-INF notice is not proof of compatibility. GPL-3.0 obligations
+for the combined Moonlight APK require a complete compatible distribution and
+corresponding source; do not treat the repository CC0 file as that grant.
+No legal clearance, full distribution success or physical acceptance is claimed.

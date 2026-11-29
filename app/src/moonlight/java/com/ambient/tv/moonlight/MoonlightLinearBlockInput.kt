@@ -21,7 +21,7 @@ internal class MoonlightLinearBlockInput(
     codecName: String,
     pacing: String,
     fps: Int,
-    private val onFormat: () -> Unit,
+    private val onFormat: (MediaFormat) -> Unit,
     private val onReleased: (Long) -> Unit,
     private val onFailure: () -> Unit,
 ) {
@@ -32,17 +32,25 @@ internal class MoonlightLinearBlockInput(
     private val closing = AtomicBoolean(false)
     private val active = AtomicBoolean(false)
     private val failed = AtomicBoolean(false)
+    private val notified = AtomicBoolean(false)
+    private val latestFormat = java.util.concurrent.atomic.AtomicReference<MediaFormat?>(null)
     private val pacer = MoonlightFramePacer(pacing, fps)
 
     private fun fail() {
-        if (!closing.get() && failed.compareAndSet(false, true) && active.get()) onFailure()
+        failed.set(true)
+        notifyFailure()
+    }
+
+    private fun notifyFailure() {
+        if (!closing.get() && failed.get() && active.get() && notified.compareAndSet(false, true)) onFailure()
     }
 
     fun configure(format: MediaFormat, surface: Surface) {
         // Probe allocation/mapping as well as advertised codec compatibility.
         val probe = MediaCodec.LinearBlock.obtain(4096, names)
         try {
-            check(probe.map().capacity() >= 4096)
+            val mapped = probe.map()
+            check(!mapped.isReadOnly && mapped.capacity() >= 4096)
         } finally { probe.recycle() }
         decoder.setCallback(object : MediaCodec.Callback() {
             override fun onInputBufferAvailable(codec: MediaCodec, index: Int) {
@@ -62,7 +70,8 @@ internal class MoonlightLinearBlockInput(
             override fun onOutputFormatChanged(codec: MediaCodec, format: MediaFormat) {
                 if (!closing.get()) {
                     pacer.reset()
-                    onFormat()
+                    latestFormat.set(format)
+                    if (active.get()) onFormat(format)
                 }
             }
             override fun onError(codec: MediaCodec, e: MediaCodec.CodecException) { fail() }
@@ -72,7 +81,9 @@ internal class MoonlightLinearBlockInput(
 
     fun startOutput() {
         active.set(true)
-        if (failed.get()) onFailure()
+        // Serialize the initial cached format with subsequent format callbacks.
+        if (!handler.post { if (!closing.get()) latestFormat.get()?.let(onFormat) }) fail()
+        notifyFailure()
     }
 
     fun queue(length: Int, timestamp: Long, flags: Int, timeoutUs: Long,

@@ -22,6 +22,7 @@ class MoonlightMediaCodecRenderer(
     private var outputThread: Thread? = null
     private var outputRunning: AtomicBoolean? = null
     private var blockInput: MoonlightLinearBlockInput? = null
+    private var disableLinearBlock = false
     @Volatile private var playing = false
     @Volatile private var closing = false
     private val failed = AtomicBoolean(false)
@@ -47,10 +48,10 @@ class MoonlightMediaCodecRenderer(
                                    val inputPath: String = "codec_input_buffer")
     private val outputColor = java.util.concurrent.atomic.AtomicReference(OutputColor())
 
-    private fun captureOutputColor(decoder: MediaCodec) {
+    private fun captureOutputColor(decoder: MediaCodec, callbackFormat: MediaFormat? = null) {
         val prior = outputColor.get()
         if (prior.pending || codec !== decoder) return
-        val format = runCatching { decoder.outputFormat }.getOrNull() ?: return
+        val format = callbackFormat ?: runCatching { decoder.outputFormat }.getOrNull() ?: return
         fun integer(key: String) = runCatching { format.getInteger(key) }.getOrNull()
         // A concurrent HDR callback invalidates this exact generation before publishing.
         outputColor.compareAndSet(prior, prior.copy(
@@ -136,10 +137,10 @@ class MoonlightMediaCodecRenderer(
                     val blockCompatible = if (android.os.Build.VERSION.SDK_INT >= 30)
                         runCatching { MediaCodec.LinearBlock.isCodecCopyFreeCompatible(arrayOf(info.name)) }.getOrNull()
                         else null
-                    if (attempt == 0 && requested.experimentalLinearBlock &&
+                    if (attempt == 0 && requested.experimentalLinearBlock && !disableLinearBlock &&
                         android.os.Build.VERSION.SDK_INT >= 30 && blockCompatible == true) {
                         experimental = MoonlightLinearBlockInput(decoder, info.name, requested.pacing, decodedFps,
-                            onFormat = { captureOutputColor(decoder) },
+                            onFormat = { format -> captureOutputColor(decoder, format) },
                             onReleased = { pts ->
                                 rendered.incrementAndGet()
                                 val elapsed = (System.nanoTime() / 1000L - pts).coerceIn(0L, 10_000_000L)
@@ -484,6 +485,7 @@ class MoonlightMediaCodecRenderer(
     internal fun requestRecovery(): Boolean = synchronized(inputLock) {
         if (closing || failed.get() || !playing || recoveryAttempts >= 1) return@synchronized false
         recoveryAttempts++
+        if (blockInput != null) disableLinearBlock = true
         if (directSubmit) reportFailure("Moonlight direct-submit decoder stalled") else forceRecovery = true
         true
     }

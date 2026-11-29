@@ -153,9 +153,11 @@ class MoonlightStreamEngine @Inject constructor(
                     }.getOrDefault(0)
                 }
                 if (!isOwned(session)) return@launch
-                val video = MoonlightMediaCodecRenderer(surface, valid, rendererCaps) { text, rejected ->
+                val decoderProfile = if (safeDecoder) valid.copy(experimentalLinearBlock = false) else valid
+                val video = MoonlightMediaCodecRenderer(surface, decoderProfile, rendererCaps) { text, rejected ->
                     val remaining = videoFormat and rejected.inv()
-                    val conservativeRetry = MoonlightHardwareVideo.hasAdvancedCapabilities(rendererCaps)
+                    val conservativeRetry = MoonlightHardwareVideo.hasAdvancedCapabilities(rendererCaps) ||
+                        decoderProfile.experimentalLinearBlock
                     fail(session, text, retryable = conservativeRetry || rejected == 0 || remaining != 0,
                         rejectedVideoFormat = if (!conservativeRetry && remaining != 0) rejected else 0,
                         safeDecoderRetry = conservativeRetry)
