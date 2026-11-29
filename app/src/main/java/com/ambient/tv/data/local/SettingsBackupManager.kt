@@ -641,6 +641,8 @@ class SettingsBackupManager @Inject constructor(
                     gameFrameDiagnosticsMode = preferences.gameFrameDiagnosticsMode,
                     performanceOsdPosition = preferences.performanceOsdPosition,
                     statisticsCardPositions = preferences.statisticsCardPositions,
+                    statisticsCardLevels = preferences.statisticsCardLevels,
+                    statisticsCardMetrics = preferences.statisticsCardMetrics,
                     performanceOsdOpacity = preferences.performanceOsdOpacity,
                     performanceGraphWindowSeconds = preferences.performanceGraphWindowSeconds,
                     performanceGraphSmooth = preferences.performanceGraphSmooth,
@@ -1199,6 +1201,8 @@ class SettingsBackupManager @Inject constructor(
             settings.gameFrameDiagnosticsMode?.let { preferences.gameFrameDiagnosticsMode = it }
             settings.performanceOsdPosition?.let { preferences.performanceOsdPosition = it }
             settings.statisticsCardPositions?.let { preferences.statisticsCardPositions = it }
+            settings.statisticsCardLevels?.let { preferences.statisticsCardLevels = it }
+            settings.statisticsCardMetrics?.let { preferences.statisticsCardMetrics = it }
             settings.performanceOsdOpacity?.let { preferences.performanceOsdOpacity = it }
             settings.performanceGraphWindowSeconds?.let { preferences.performanceGraphWindowSeconds = it }
             settings.performanceGraphSmooth?.let { preferences.performanceGraphSmooth = it }

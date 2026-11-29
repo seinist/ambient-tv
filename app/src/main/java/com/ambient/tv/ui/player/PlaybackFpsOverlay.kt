@@ -64,9 +64,20 @@ fun BoxScope.PlaybackFpsOverlay(
         androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_cadence_double),
         androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_cadence_pulldown),
     )
-    val text = formatPlaybackFpsOverlay(fps, hz, video, display.resolution, cadence, sourceFps, svpStatus) ?: return
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.FPS)
+    val text = if (selection.level == 3) formatPlaybackFpsOverlay(fps, hz, video, display.resolution, cadence, sourceFps, svpStatus)
+        else listOfNotNull(
+            listOfNotNull(video?.takeIf { selection.shows("video") }?.let { "Video $it" },
+                formatNerdFpsChange(sourceFps.takeIf { selection.shows("source") }, fps.takeIf { selection.shows("output") }))
+                .joinToString(" · ").takeIf { it.isNotBlank() },
+            listOfNotNull(display.resolution?.takeIf { selection.shows("display") }?.let { "Display $it" },
+                formatNerdHz(hz).takeIf { selection.shows("refresh") }, cadence.takeIf { selection.shows("cadence") && svpStatus == null })
+                .joinToString(" · ").takeIf { it.isNotBlank() },
+            svpStatus?.takeIf { selection.shows("svp") }?.let { "SVP $it" },
+        ).joinToString("\n").takeIf { it.isNotBlank() }
+    text ?: return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.FPS, prefs.statisticsCardPosition("fps"))
     Text(
         text = text,

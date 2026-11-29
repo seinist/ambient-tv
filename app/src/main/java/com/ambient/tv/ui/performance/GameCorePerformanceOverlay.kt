@@ -28,6 +28,7 @@ import com.ambient.tv.ui.player.videoImagePreferences
 import com.ambient.tv.ui.player.statisticsCardSurface
 import com.ambient.tv.ui.player.StatisticsCardKind
 import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
+import com.ambient.tv.ui.player.statisticsCardSelection
 import com.swordfish.libretrodroid.LibretroDroid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -104,6 +105,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     val prefs = remember(context) { videoImagePreferences(context) }
     val mode = prefs.gameFrameDiagnosticsMode
     val performance = performanceOsdVisible(prefs)
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.GAME)
     if ((mode == 0 && !performance) || !LocalPerformanceOsdAllowed.current) return
     val transport by GameFrameTransportTelemetry.snapshot.collectAsState()
     var sample by remember(sessionKey) { mutableStateOf<GameCoreSample?>(null) }
@@ -113,7 +115,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     var wsiPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var pacingPoints by remember(sessionKey) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     var autoVisible by remember(sessionKey) { mutableStateOf(false) }
-    val collectDetailedTiming by rememberUpdatedState(performance && prefs.performanceOsdLevel >= 1)
+    val collectDetailedTiming by rememberUpdatedState(selection.shows("low") || selection.shows("p99"))
     val interval by rememberUpdatedState(if (mode == 1) minOf(1000L, prefs.performanceOsdInterval) else prefs.performanceOsdInterval)
     LaunchedEffect(sessionKey, running) {
         sample = null
@@ -200,35 +202,35 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
         .widthIn(max = cardWidth)
         .then(if (showGraph) Modifier.width(cardWidth) else Modifier)
         .statisticsCardSurface(prefs.performanceOsdOpacity)) {
-        Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-        if (performance) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
-        if (performance) {
-            transport.vulkanBridgeCopies?.let {
+        if (selection.shows("fps")) Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        if (selection.shows("speed")) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        if (selection.shows("transport") || selection.shows("bridge")) {
+            if (selection.shows("bridge")) transport.vulkanBridgeCopies?.let {
                 Text(stringResource(R.string.performance_game_bridge_copies, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
-            if (transport.directNativeSource) {
+            if (selection.shows("transport") && transport.directNativeSource) {
                 Text(stringResource(R.string.performance_game_native_source), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
-            when (transport.softwarePath) {
+            if (selection.shows("transport")) when (transport.softwarePath) {
                 1 -> Text(stringResource(R.string.performance_game_software_shared), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
                 2 -> Text(stringResource(R.string.performance_game_software_upload), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
         }
-        if (performance) current.workMs?.let {
+        if (selection.shows("work")) current.workMs?.let {
             Text(stringResource(R.string.game_frame_core_work, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
         }
-        if (performance && prefs.performanceOsdLevel >= 1) {
-            timing?.onePercentLowFps?.let { Text(stringResource(R.string.game_frame_one_percent_low, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            if (prefs.performanceOsdLevel == 2) timing?.let {
+        if (selection.collectionLevel >= 1) {
+            if (selection.shows("low")) timing?.onePercentLowFps?.let { Text(stringResource(R.string.game_frame_one_percent_low, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (selection.shows("p99")) timing?.let {
                 Text(stringResource(R.string.game_frame_p99_max, it.p99Ms, it.maxMs), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
-            current.intervalMs?.let { Text(stringResource(R.string.game_frame_core_interval, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            current.pacingLatePercent?.let { Text(stringResource(R.string.game_frame_pacing_late, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
-            current.pacingElapsedDeadlines?.takeIf { current.pacingChecks != null && current.pacingChecks > 0 }?.let {
+            if (selection.shows("interval")) current.intervalMs?.let { Text(stringResource(R.string.game_frame_core_interval, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (selection.shows("gles")) current.glesDrawsPerSecond?.let { Text(stringResource(R.string.game_frame_gles_draws, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (selection.shows("accepted")) current.wsiAcceptedPerSecond?.let { Text(stringResource(R.string.game_frame_wsi_accepted, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (selection.shows("rejected")) current.wsiRejected?.let { Text(stringResource(R.string.game_frame_wsi_rejected, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (selection.shows("acquire")) current.wsiAcquireUnavailable?.let { Text(stringResource(R.string.game_frame_wsi_acquire, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (selection.shows("late")) current.pacingLatePercent?.let { Text(stringResource(R.string.game_frame_pacing_late, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace) }
+            if (selection.shows("deadlines")) current.pacingElapsedDeadlines?.takeIf { current.pacingChecks != null && current.pacingChecks > 0 }?.let {
                 Text(stringResource(R.string.game_frame_pacing_elapsed, it), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
             }
         }
@@ -237,7 +239,7 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 windowHeightDp,
                 pacingIssue = pacingPoints.any { (it.percent ?: 0.0) > 0.0 },
                 wsiIssue = wsiPoints.any { (it.percent ?: 0.0) > 0.0 },
-                intervalAvailable = prefs.performanceOsdLevel >= 1 && intervals.any { it.percent != null },
+                intervalAvailable = selection.shows("interval") && intervals.any { it.percent != null },
             )
             val graphHeight = if (windowHeightDp < 540) 48.dp else 76.dp
             for (graph in graphs) {
@@ -256,6 +258,6 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
                 }
             }
         }
-        else if (mode == 3) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+        else if (selection.shows("deficit")) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
     }
 }

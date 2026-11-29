@@ -1342,6 +1342,48 @@ class AppPreferences @Inject constructor(
         statisticsCardPositions = statisticsCardPositions.filterNot { it.substringBefore('=') == card }.toSet() +
             "$card=${anchor.coerceIn(-1, 5)}"
     }
+    var statisticsCardLevels: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_levels", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in 0..4 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_levels", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardLevel(card: String): Int =
+        statisticsCardLevels.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in 0..4 } ?: when (card) {
+            "fps", "nerds" -> 3
+            "drops" -> 0
+            else -> if (performanceOsdLevel == 2) 3 else performanceOsdLevel
+        }
+    fun setStatisticsCardLevel(card: String, level: Int) {
+        statisticsCardLevels = statisticsCardLevels.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${level.coerceIn(0, 4)}"
+        // Older clients and dedicated engine integrations still understand three collection levels.
+        if (card == "hardware") performanceOsdLevel = level.coerceIn(0, 2)
+    }
+    var statisticsCardMetrics: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_metrics", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware") &&
+                    entry.contains('=') && entry.substringAfter('=').matches(Regex("[A-Za-z0-9_]{0,40}"))
+            }.toSet()
+            prefs.edit { putStringSet("statistics_card_metrics", valid) }
+            performanceOsdRevision.intValue++
+        }
+    /** Empty set is explicit; absent card means the normal preset initializes Custom. */
+    fun statisticsCardMetricIds(card: String): Set<String>? {
+        val entries = statisticsCardMetrics.filter { it.substringBefore('=') == card }
+        return if (entries.isEmpty()) null else entries.map { it.substringAfter('=') }.filter { it.isNotEmpty() }.toSet()
+    }
+    fun setStatisticsCardMetricIds(card: String, ids: Set<String>) {
+        statisticsCardMetrics = statisticsCardMetrics.filterNot { it.substringBefore('=') == card }.toSet() +
+            ids.map { "$card=$it" } + "$card="
+    }
     var performanceOsdOpacity: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
         set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }

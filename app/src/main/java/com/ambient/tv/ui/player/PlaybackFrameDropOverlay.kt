@@ -153,12 +153,14 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
         onDispose { frameSource.overlayVisible = false; frameSource.overlayBottomPx = 0; frameSource.overlayBounds = null }
     }
     var targetFps by remember(handle) { mutableStateOf<Double?>(null) }
+    var lastReading by remember(handle) { mutableStateOf<FrameDropReading?>(null) }
     var smoothed by remember(handle) { mutableStateOf<FrameDropSample?>(null) }
     var historyPoints by remember(handle) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
     LaunchedEffect(handle, frameSource) {
         val history = FrameDropHistory(FRAME_DROP_HISTORY_MAX_WINDOW_MS)
         while (isActive) {
             val current = frameSource.read(handle)
+            lastReading = current
             smoothed = smoothFrameDrop(smoothed, history.record(current))
             historyPoints = history.points
             targetFps = current.targetFps
@@ -181,6 +183,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val showHistory = session?.showFrameDropHistory == true
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.DROPS)
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.DROPS, prefs.statisticsCardPosition("drops"))
     val graphWidth = minOf(320.dp, placement.maxWidth)
     val sourceDensity = LocalDensity.current.density
@@ -203,7 +206,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                     .graphicsLayer { alpha = if (placement.position == null) 0f else 1f }
                     .statisticsCardSurface(prefs.performanceOsdOpacity),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                if (selection.shows("summary")) Row(verticalAlignment = Alignment.CenterVertically) {
                     Canvas(Modifier.size(width = 96.dp, height = 4.dp)) {
                         val radius = CornerRadius(size.height / 2)
                         drawRoundRect(Color.White.copy(alpha = 0.14f), cornerRadius = radius)
@@ -222,6 +225,13 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
                         modifier = Modifier.padding(start = 6.dp),
                     )
                 }
+                if (selection.shows("output")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.performance_media_output_fps), formatFrameOutputFps(smoothed?.actualFps, locale))
+                if (selection.shows("target")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.performance_media_target_fps), formatFrameTargetFps(targetFps, locale))
+                if (selection.shows("deficit")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_frame_deficit), formatFramePercent(smoothed?.deficitPercent, locale))
+                if (selection.shows("counter")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_counter_drops), formatFramePercent(smoothed?.counterDropPercent, locale))
+                if (selection.shows("droppedRate")) com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.statistics_dropped_rate), formatFrameOutputFps(smoothed?.droppedFps, locale))
+                if (selection.shows("dropped")) lastReading?.dropped?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_dropped_frames), it.toString()) }
+                if (selection.shows("rendered")) lastReading?.rendered?.let { com.ambient.tv.ui.performance.PerformanceLine(stringResource(R.string.player_nerd_rendered_frames), it.toString()) }
                 if (showHistory) PlaybackFrameDropHistory(historyPoints, locale)
             }
         }

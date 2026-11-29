@@ -27,6 +27,8 @@ import com.ambient.tv.ui.player.StatisticsOverlayLayout
 import com.ambient.tv.ui.player.StatisticsCardKind
 import com.ambient.tv.ui.player.rememberStatisticsCardPlacement
 import com.ambient.tv.ui.player.statisticsPositionOptions
+import com.ambient.tv.ui.player.statisticsCardSelection
+import com.ambient.tv.ui.player.StatisticsCardDetailControl
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
@@ -176,11 +178,7 @@ internal fun PerformanceOsdControls(
                 if (!visible) onShowNow()
             })
     }
-    val levels = listOf(R.string.performance_osd_compact, R.string.performance_osd_normal, R.string.performance_osd_detailed)
-    PerformanceSelect(inSettings, stringResource(R.string.performance_osd_mode), prefs.performanceOsdLevel.toString(),
-        levels.mapIndexed { i, label -> i.toString() to stringResource(label) }) {
-        it.toIntOrNull()?.let { level -> prefs.performanceOsdLevel = level }
-    }
+    StatisticsCardDetailControl(prefs, StatisticsCardKind.HARDWARE, inSettings)
     PerformanceSelect(inSettings, stringResource(R.string.performance_osd_position), prefs.performanceOsdPosition.toString(),
         statisticsPositionOptions()) { it.toIntOrNull()?.let { pos -> prefs.performanceOsdPosition = pos } }
     val opacities = ((0..100 step 10).toList() + prefs.performanceOsdOpacity).distinct().sorted()
@@ -297,7 +295,8 @@ internal fun BoxScope.PerformanceOsd(
         if (graphEnabled) value = withContext(Dispatchers.IO) { performanceGraphCapabilities() }
     }
     val graphMetric = if (isExternalMetric) requestedMetric else performanceGraphSelection(requestedMetric, supported)
-    val level = prefs.performanceOsdLevel
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.HARDWARE)
+    val level = selection.collectionLevel
     val handle = if (mediaPlayback && !gaming && externalContent == null) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()
         if (playback.active && !playback.replacingSource) BackgroundPlaybackSession.activeHandle() else null
@@ -358,19 +357,19 @@ internal fun BoxScope.PerformanceOsd(
         avoidBottom = avoidBottom, drawerOpenOverride = drawerOpen, externalTopLeftOccupied = externalTopLeftOccupied)
     Column(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(placement.modifier()).widthIn(max = 300.dp)
         .heightIn(max = heightBudget.dp).clipToBounds().statisticsCardSurface(prefs.performanceOsdOpacity), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
-        PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
+        if (selection.shows("appCpu")) PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
+        if (selection.shows("appRam")) PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
         if (externalContent != null) externalContent(level)
         else MediaPerformanceLines(media, level,
             showFps = hasVideo && session?.showFpsOverlay != true && session?.performanceHint != true,
-            hasVideo = hasVideo)
+            hasVideo = hasVideo, visible = selection::shows)
         if (level >= 1) {
-            current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
-            current.counters.gpuBusy?.let { PerformanceLine("GPU", percent(it)) }
-            if (current.totalRam > 0) PerformanceLine(stringResource(R.string.performance_osd_system_ram),
+            if (selection.shows("systemCpu")) current.counters.systemCpu?.let { PerformanceLine(stringResource(R.string.performance_osd_system_cpu), percent(it)) }
+            if (selection.shows("gpu")) current.counters.gpuBusy?.let { PerformanceLine("GPU", percent(it)) }
+            if (selection.shows("ram") && current.totalRam > 0) PerformanceLine(stringResource(R.string.performance_osd_system_ram),
                 String.format(Locale.getDefault(), "%.1f / %.1f GiB",
                     (current.totalRam - current.availableRam).coerceAtLeast(0) / 1073741824.0, current.totalRam / 1073741824.0))
-            current.thermal?.let { status ->
+            if (selection.shows("thermal")) current.thermal?.let { status ->
                 PerformanceLine(stringResource(R.string.performance_osd_thermal),
                     stringResource(when (status) {
                         0 -> R.string.performance_osd_thermal_normal
@@ -388,17 +387,20 @@ internal fun BoxScope.PerformanceOsd(
             }
         }
         if (level == 2) {
-            current.counters.gpuKhz?.let { PerformanceLine(stringResource(R.string.performance_osd_gpu_clock), frequency(it)) }
+            if (selection.shows("gpuClock")) current.counters.gpuKhz?.let { PerformanceLine(stringResource(R.string.performance_osd_gpu_clock), frequency(it)) }
             val rows = performanceDetailRows(heightBudget, graphEnabled)
-            current.counters.cores.take(minOf(16, rows)).forEach { core ->
-                val details = listOfNotNull(core.busy?.let(::percent), core.khz?.let(::frequency),
-                    core.maximumKhz?.let { " / " + frequency(it) }).joinToString("  ")
+            val visibleCores = if (selection.shows("coreUsage") || selection.shows("coreClock") || selection.shows("coreMax"))
+                current.counters.cores.take(minOf(if (selection.level == 3 || selection.level == 4) Int.MAX_VALUE else 16, rows)) else emptyList()
+            visibleCores.forEach { core ->
+                val details = listOfNotNull(core.busy?.takeIf { selection.shows("coreUsage") }?.let(::percent),
+                    core.khz?.takeIf { selection.shows("coreClock") }?.let(::frequency),
+                    core.maximumKhz?.takeIf { selection.shows("coreMax") }?.let { " / " + frequency(it) }).joinToString("  ")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     PerformanceLine("CPU ${core.id}", details)
-                    core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
+                    if (selection.shows("coreUsage")) core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
                 }
             }
-            val threads = current.counters.threads.take((rows - current.counters.cores.size.coerceAtMost(minOf(16, rows)) - 1).coerceAtLeast(0))
+            val threads = if (selection.shows("threads")) current.counters.threads.take((rows - visibleCores.size - 1).coerceAtLeast(0)) else emptyList()
             if (threads.isNotEmpty()) {
                 Text(stringResource(R.string.performance_osd_threads), color = Color.White, fontSize = 11.sp)
                 threads.forEach { PerformanceLine(it.name.take(28), percent(it.busy)) }
