@@ -88,6 +88,16 @@ class StatisticsOverlayLayoutTest {
         assertTrue(statisticsChildPages(emptyList(), 110, 3).isEmpty())
     }
 
+    @Test fun graphModesPreserveStableSelectionAndIssueFiltering() {
+        val available = listOf("cpu", "gpu", "ram")
+        val selected = setOf("gpu", "ram")
+        assertEquals(emptyList<String>(), selectedStatisticsGraphs(0, available, selected, emptySet(), emptySet()))
+        assertEquals(listOf("gpu"), selectedStatisticsGraphs(1, available, selected, emptySet(), emptySet()))
+        assertEquals(listOf("gpu", "ram"), selectedStatisticsGraphs(2, available, selected, emptySet(), emptySet()))
+        assertEquals(listOf("cpu"), selectedStatisticsGraphs(3, available, selected, setOf("cpu"), emptySet()))
+        assertEquals(listOf("ram"), selectedStatisticsGraphs(4, available, selected, emptySet(), setOf("ram")))
+    }
+
     @Test fun drawerThatConsumesWindowNeverPlacesCardsBehindIt() {
         val area = statisticsSafeArea(IntSize(320,600), 8, 320, false)
         assertTrue(placeStatisticsCardPages(area, 6, mapOf(StatisticsCardKind.HARDWARE to request()), false).isEmpty())

@@ -283,7 +283,9 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val axisWidth = 42.dp
-    val plotHeight = minOf(graphHeight, prefs.statisticsGraphHeight(graphCard.key).dp)
+    BoxWithConstraints {
+    val plotHeight = minOf(graphHeight, prefs.statisticsGraphHeight(graphCard.key).dp, (maxHeight - 52.dp).coerceAtLeast(12.dp))
+    Column {
     val seconds = (windowMs / 1_000).toInt()
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(heading ?: stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),
@@ -356,6 +358,8 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
         Text(stringResource(R.string.player_frame_drop_history_age, seconds), color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
         Text(stringResource(R.string.player_frame_drop_history_age, seconds / 2), color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
         Text(stringResource(R.string.player_frame_drop_history_now), color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
+    }
+    }
     }
 }
 

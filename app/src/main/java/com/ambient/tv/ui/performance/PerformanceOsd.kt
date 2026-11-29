@@ -197,29 +197,21 @@ internal fun PerformanceOsdControls(
         intervals.map { it.toString() to stringResource(R.string.performance_osd_interval_value, it / 1000.0) }) {
         it.toLongOrNull()?.let { interval -> prefs.performanceOsdInterval = interval }
     }
-    PerformanceToggle(inSettings, stringResource(R.string.performance_graph_history), prefs.performanceGraphCpu, on, off) {
-        prefs.performanceGraphCpu = !prefs.performanceGraphCpu
+    val capabilities by produceState<List<String>?>(initialValue = null) {
+        value = withContext(Dispatchers.IO) { performanceGraphCapabilities() }
     }
-    if (prefs.performanceGraphCpu) {
-        val options by produceState<List<String>?>(initialValue = null) {
-            value = withContext(Dispatchers.IO) { performanceGraphCapabilities() }
-        }
-        // Do not open a selector whose options will change while the user is navigating it.
-        options?.let { available ->
-            val choices = (available.map { it to performanceMetricLabel(it) } + extraGraphMetrics).distinctBy { it.first }
-            val selected = performanceGraphSelection(prefs.performanceGraphMetric, choices.map { it.first })
-            PerformanceSelect(inSettings, stringResource(R.string.performance_graph_metric), selected, choices) {
-                prefs.performanceGraphMetric = it
-            }
-        }
-        PerformanceHistoryControls(prefs, inSettings)
+    capabilities?.let { available ->
+        val hardwareChoices = available.map { it to performanceMetricLabel(it) }
+        com.ambient.tv.ui.player.StatisticsGraphControls(prefs, StatisticsCardKind.HARDWARE, hardwareChoices,
+            setOf(performanceGraphSelection(prefs.performanceGraphMetric, available)), inSettings,
+            fallback = if (prefs.performanceGraphCpu) 1 else 0)
     }
     if (extraGraphMetrics.any { it.first.startsWith("stream:") }) {
         com.ambient.tv.ui.player.StatisticsAuxiliaryCardControls(prefs, StatisticsCardKind.MOONLIGHT, inSettings)
-        StatisticsGraphModeControl(prefs, StatisticsCardKind.MOONLIGHT, inSettings, fallback = if (prefs.performanceGraphCpu) 1 else 0)
-        if (prefs.statisticsGraphMode("moonlight", if (prefs.performanceGraphCpu) 1 else 0) != 0) {
-            PerformanceHistoryControls(prefs, inSettings, StatisticsCardKind.MOONLIGHT)
-        }
+        val streamChoices = extraGraphMetrics.filter { it.first.startsWith("stream:") }
+        com.ambient.tv.ui.player.StatisticsGraphControls(prefs, StatisticsCardKind.MOONLIGHT, streamChoices,
+            setOf(prefs.performanceGraphMetric.takeIf { key -> streamChoices.any { it.first == key } } ?: streamChoices.first().first),
+            inSettings, fallback = if (prefs.performanceGraphCpu) 1 else 0)
     }
 }
 
@@ -294,7 +286,7 @@ internal fun BoxScope.PerformanceOsd(
     val coreVisible = prefs.statisticsCardEnabled("cores", hardwareVisible && selection.level in 2..3) && coreSelection.hasMetrics
     val threadVisible = prefs.statisticsCardEnabled("threads", hardwareVisible && selection.level == 3) && threadSelection.hasMetrics
     if ((!hardwareVisible && !coreVisible && !threadVisible && !streamingVisible) || !LocalPerformanceOsdAllowed.current || !draw) return
-    if (!coreVisible && !threadVisible && !selection.hasMetrics && !prefs.performanceGraphCpu && externalContent == null) return
+    if (!coreVisible && !threadVisible && !selection.hasMetrics && prefs.statisticsGraphMode("hardware", if (prefs.performanceGraphCpu) 1 else 0) == 0 && externalContent == null) return
     val navigation = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
         ?: com.ambient.tv.ui.player.LocalPlayerChromeState.current?.panels
     val panel = navigation?.panel
@@ -315,12 +307,19 @@ internal fun BoxScope.PerformanceOsd(
     val lifecycleState by lifecycle.currentStateFlow.collectAsState()
     if (!lifecycleState.isAtLeast(Lifecycle.State.RESUMED)) return
     val requestedMetric = prefs.performanceGraphMetric
-    val isExternalMetric = !streaming && externalGraphContent != null && requestedMetric in externalGraphMetrics
-    val graphEnabled = hardwareVisible && prefs.performanceGraphCpu
+    val hardwareGraphMode = prefs.statisticsGraphMode("hardware", if (prefs.performanceGraphCpu) 1 else 0)
+    val graphEnabled = hardwareVisible && hardwareGraphMode != 0
     val supported by produceState(initialValue = basePerformanceGraphMetrics(), key1 = graphEnabled) {
         if (graphEnabled) value = withContext(Dispatchers.IO) { performanceGraphCapabilities() }
     }
-    val graphMetric = if (isExternalMetric) requestedMetric else performanceGraphSelection(requestedMetric, supported)
+    val graphDefault = performanceGraphSelection(requestedMetric, supported)
+    val selectedHardwareGraphs = supported.filter { prefs.statisticsGraphSelected("hardware", it, it == graphDefault) }.toSet()
+    val collectGraphs = if (!graphEnabled) emptyList() else when (hardwareGraphMode) {
+        1 -> supported.filter { it in selectedHardwareGraphs }.take(1)
+        2 -> supported.filter { it in selectedHardwareGraphs }
+        3 -> supported.filter { it in setOf("app_cpu", "system_cpu", "gpu", "ram") }
+        else -> supported.filter { !it.startsWith("core:") }
+    }
     val level = selection.collectionLevel
     val handle = if (mediaPlayback && !gaming && externalContent == null) {
         val playback by BackgroundPlaybackSession.snapshot.collectAsState()
@@ -335,11 +334,11 @@ internal fun BoxScope.PerformanceOsd(
     val interval = prefs.statisticsCardInterval("hardware")
     val media = rememberMediaPerformance(handle.takeIf { hardwareVisible && selection.hasMetrics }, level, hasVideo, interval)
     var sample by remember { mutableStateOf<HardwareSample?>(null) }
-    var history by remember(graphMetric) { mutableStateOf<List<FrameDropHistoryPoint>>(emptyList()) }
-    LaunchedEffect(interval, level, context, lifecycle, graphMetric, graphEnabled, isExternalMetric, coreVisible, threadVisible, threadSelection.level) {
+    var history by remember(collectGraphs) { mutableStateOf<Map<String, List<FrameDropHistoryPoint>>>(emptyMap()) }
+    LaunchedEffect(interval, level, context, lifecycle, collectGraphs, coreVisible, threadVisible, threadSelection.level) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
         sample = null
-        history = emptyList()
+        history = emptyMap()
         val app = context.applicationContext
         val am = app.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val power = app.getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -354,7 +353,7 @@ internal fun BoxScope.PerformanceOsd(
                 val reading = PerformanceCpuReading(now, Process.getElapsedCpuTime())
                 val cpu = processCpuPercent(previous, reading, cores)
                 previous = reading
-                val collectMemory = level >= 1 || (graphEnabled && graphMetric in setOf("ram", "app_ram"))
+                val collectMemory = level >= 1 || collectGraphs.any { it in setOf("ram", "app_ram") }
                 val memory = if (collectMemory) ActivityManager.MemoryInfo().also { am.getMemoryInfo(it) } else null
                 if (lastPss == Long.MIN_VALUE || now - lastPss >= 5000) {
                     pss = runCatching { Debug.MemoryInfo().also { Debug.getMemoryInfo(it) }.totalPss.toLong() }.getOrNull()
@@ -363,16 +362,17 @@ internal fun BoxScope.PerformanceOsd(
                 HardwareSample(cpu, memory?.totalMem ?: 0L, memory?.availMem ?: 0L, pss,
                     if (level >= 1 && android.os.Build.VERSION.SDK_INT >= 29) power.currentThermalStatus else null,
                     counters.sample(now, level == 2 || coreVisible || threadVisible,
-                        coresRequested = coreVisible, threadsRequested = threadVisible,
+                        coresRequested = coreVisible || collectGraphs.any { it.startsWith("core:") }, threadsRequested = threadVisible,
                         allThreads = threadSelection.level in 3..4,
-                        cpuRequested = level >= 1 || (graphEnabled && (graphMetric == "system_cpu" || graphMetric.startsWith("core:"))),
-                        gpuRequested = level >= 1 || (graphEnabled && graphMetric == "gpu"),
-                        graphCore = graphMetric.takeIf { graphEnabled && it.startsWith("core:") }?.substringAfter(':')?.toIntOrNull()))
+                        cpuRequested = level >= 1 || collectGraphs.any { it == "system_cpu" || it.startsWith("core:") },
+                        gpuRequested = level >= 1 || "gpu" in collectGraphs))
             }
             sample = result
             val now = SystemClock.elapsedRealtime()
-            if (graphEnabled && !isExternalMetric) history = (history + FrameDropHistoryPoint(now, result.graphValue(graphMetric), false))
-                .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+            if (collectGraphs.isNotEmpty()) history = collectGraphs.associateWith { metric ->
+                (history[metric].orEmpty() + FrameDropHistoryPoint(now, result.graphValue(metric), false))
+                    .filter { it.realtimeMs >= now - FRAME_DROP_HISTORY_MAX_WINDOW_MS }.takeLast(241)
+            }
             delay(interval)
         }
         }
@@ -386,18 +386,20 @@ internal fun BoxScope.PerformanceOsd(
         val streamSelection = statisticsCardSelection(prefs, StatisticsCardKind.MOONLIGHT)
         val streamMode = prefs.statisticsGraphMode("moonlight", if (prefs.performanceGraphCpu) 1 else 0)
         val streamKeys = externalGraphMetrics.sorted()
-        val selectedKeys = when (streamMode) {
-            0 -> emptyList()
-            1 -> listOf(requestedMetric.takeIf { it in streamKeys } ?: streamKeys.first())
-            else -> streamKeys
-        }
+        val streamDefault = requestedMetric.takeIf { it in streamKeys } ?: streamKeys.first()
+        val selectedKeys = com.ambient.tv.ui.player.selectedStatisticsGraphs(streamMode, streamKeys,
+            streamKeys.filter { prefs.statisticsGraphSelected("moonlight", it, it == streamDefault) }.toSet(),
+            streamKeys.filter { it in setOf("stream:rtt", "stream:network_gap", "stream:callback_deficit") }.toSet(),
+            streamKeys.toSet())
         StatisticsPagedColumn(Modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft).then(streamPlacement.modifier())
             .widthIn(max = 300.dp).statisticsCardSurface(prefs.performanceOsdOpacity, streamPlacement.combined),
             streamPlacement.maxHeight, streamPlacement.position != null) {
             StatisticsCardTitle(StatisticsCardKind.MOONLIGHT)
             if (streamSelection.hasMetrics) externalContent?.invoke(streamSelection.collectionLevel)
-            selectedKeys.forEach { graph ->
-                Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
+            CompositionLocalProvider(com.ambient.tv.ui.player.LocalStatisticsGraphCard provides StatisticsCardKind.MOONLIGHT) {
+                selectedKeys.forEach { graph -> key(graph) {
+                    Box(Modifier.width(minOf(240.dp, streamPlacement.maxWidth))) { externalGraphContent?.invoke(graph) }
+                } }
             }
         }
     }
@@ -428,12 +430,14 @@ internal fun BoxScope.PerformanceOsd(
                     }))
             }
         }
-        if (graphEnabled && isExternalMetric) {
-            Box(Modifier.width(240.dp)) { externalGraphContent?.invoke(graphMetric) }
-        } else if (graphEnabled && history.any { it.percent != null }) {
-            Box(Modifier.width(240.dp)) {
-                PlaybackFrameDropHistory(history, Locale.getDefault(), performanceMetricLabel(graphMetric), utilization = true,
-                    graphHeight = if (heightBudget < 300) 48.dp else 76.dp, card = StatisticsCardKind.HARDWARE)
+        for (metric in collectGraphs) key(metric) {
+            val points = history[metric].orEmpty()
+            if (points.any { it.percent != null } &&
+                (hardwareGraphMode != 4 || (points.lastOrNull()?.percent ?: 0.0) >= 90.0)) {
+                Box(Modifier.width(minOf(240.dp, placement.maxWidth))) {
+                    PlaybackFrameDropHistory(points, Locale.getDefault(), performanceMetricLabel(metric), utilization = true,
+                        graphHeight = if (heightBudget < 300) 48.dp else 104.dp, card = StatisticsCardKind.HARDWARE)
+                }
             }
         }
         if (level == 2) {
