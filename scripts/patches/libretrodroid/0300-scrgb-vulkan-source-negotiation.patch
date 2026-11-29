@@ -1,7 +1,10 @@
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
-@@ -51,6 +51,6 @@
+@@ -48,12 +48,12 @@
+     serializationQuirks.store(0u, std::memory_order_release);
+     inputDescriptors.replace(nullptr);
+ }
  
  void Environment::setConfiguredHdrOutput(unsigned mode) {
 -    configuredHdrOutput = mode == 1u ? 1u : 0u;
@@ -9,7 +12,13 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
      hdrSourceStatus.store(0u, std::memory_order_release);
  }
  
-@@ -506,14 +506,25 @@
+ void Environment::setHdrDisplayInfo(float peak, float average, float minimum, unsigned eotfs) {
+     // Caller uses the same GL/emulation thread as core environment callbacks.
+     // Reject nonsensical Android values; unknown capability stays zero.
+@@ -503,20 +503,31 @@
+             if (requested == RETRO_PIXEL_FORMAT_HDR10_2101010) {
+                 const bool accepted = configuredHdrOutput == 1u && useVulkan &&
+                     libretrodroid::VulkanBackend::getInstance().isAvailable();
                  // A refused request leaves the previously accepted pixel format
                  // intact. Preserve its transfer contract until an accepted change.
 -                hdrSourceStatus.fetch_or(accepted ? 3u : 1u, std::memory_order_acq_rel);
@@ -38,7 +47,13 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
              // An SDR fallback revokes HDR acceptance but preserves the fact
              // that the core requested HDR; useful for diagnostics after a
              // rejected SET_PIXEL_FORMAT. A new session resets all flags.
-@@ -545,8 +556,11 @@
+             // The GLES software upload and screenshot path currently only understand
+             // these three SDR formats. New libretro cores may ask for XRGB2101010
+             // (3), HDR10/PQ (4) or scRGB FP16 (5): do not silently treat 32/64-bit
+@@ -542,14 +553,17 @@
+             retro_hdr_metadata state {};
+             state.version = 1;
+             state.size = sizeof(state);
              // Only advertise the packed 10-bit input format that the software
              // upload/capture and Vulkan hardware path truly support.
              if (configuredHdrOutput == 1u && useVulkan &&
@@ -50,7 +65,13 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
              // The software/GLES path cannot accept HDR10/scRGB pixel formats.
              // Report native PQ only after the *real* swapchain actually
              // presented 10-bit PQ frames, never based on a requested setting.
-@@ -565,3 +578,12 @@
+             const uint32_t status = libretrodroid::VulkanBackend::getInstance().getNativeSdrStatus();
+             // The libretro v1 spec permits returning the configured output
+             // contract before video initialization; only later do the status
+@@ -564,9 +578,18 @@
+                 state.max_nits = hdrDisplayPeakNits;
+                 state.min_nits = hdrDisplayMinNits;
+                 state.passthrough = true; // source already encoded; no extra PQ transform
                  // max_cll/max_fall remain zero: core content metadata unknown.
              }
 +            if (configuredHdrOutput == 2u || ((status & 135u) == 135u && (status & 8u) == 0u)) {
@@ -63,7 +84,13 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +                state.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
 +            }
              std::memcpy(query, &state, sizeof(state));
-@@ -593,3 +615,14 @@
+             return true;
+         }
+ 
+@@ -593,9 +616,20 @@
+                 state.hdr.paper_white_nits = 203.0f;
+                 state.hdr.max_nits = hdrDisplayPeakNits;
+                 state.hdr.min_nits = hdrDisplayMinNits;
                  state.hdr.passthrough = true;
              }
 +            if (configuredHdrOutput == 2u || ((status & 135u) == 135u && (status & 8u) == 0u)) {
@@ -78,6 +105,9 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +                    state.hdr.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
 +            }
              // A v1 output_mode has no HLG enum; do not falsely call HLG PQ.
+             // The platform EOTF mask can truthfully report HLG capability.
+             // Content-authored maxCLL/FALL and mastering primaries stay unknown.
+             std::memcpy(query, &state, sizeof(state));
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h

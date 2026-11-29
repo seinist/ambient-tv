@@ -1,7 +1,10 @@
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1841,11 +1841,65 @@
+@@ -1838,17 +1838,71 @@
+     releaseRetainedBridge();
+     shutdownReady = true;
+     return true;
  }
  
 -bool VulkanBackend::materializeRetainedBridge() {
@@ -71,14 +74,26 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    const auto& source = retainedBridge.source;
      const auto image = retainedBridge.lease.image;
      const VkFormat format = bridge.fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
-@@ -1908,5 +1962,5 @@
+     if (!bridge.image || bridge.image != retainedBridge.bridgeImage ||
+         !slot.command || !slot.fence || !image ||
+         !slot.colorCopy.initialize(instance, gpu, device, vk.getInstanceProcAddr) ||
+@@ -1905,11 +1959,11 @@
+     if (!checkFrameResult(result, "submit lazy bridge")) return false;
+     slot.inFlight = true;
+     if (!waitForSlotFrame(slot)) return false;
      releaseRetainedBridge();
      const auto previous = frameStatus.load(std::memory_order_relaxed);
 -    frameStatus.store((previous & ~(128u | 32u)) |
 +    frameStatus.store((previous & ~(256u | 128u | 32u)) |
          (materialized.sharedBridge ? 32u : 0u), std::memory_order_release);
      return true;
-@@ -1923,5 +1977,7 @@
+ }
+ 
+ bool VulkanBackend::presentFrame(unsigned width, unsigned height, float resolvedAspect,
+@@ -1920,11 +1974,13 @@
+     const VkCommandBuffer commandBuffer = slot.command;
+     const VkFence frameFence = slot.fence;
+     const auto& bridge = slot.bridgeImage;
      const VkImage frameImage = bridge.image;
      const unsigned frameWidth = bridge.width, frameHeight = bridge.height;
 -    const bool fp16Frame = bridge.fp16;
@@ -87,21 +102,33 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    const bool fp16Frame = bridgeFree ? retainedBridge.fp16 : bridge.fp16;
      auto& colorCopy = slot.colorCopy;
      auto& colorCopyRejected = slot.colorCopyRejected;
-@@ -1935,5 +1991,5 @@
+     if (writeFd) *writeFd = NoBridgeWriteFence;
+     // A confirmed frame from this exact WSI generation can remain visible
+     // while a later accepted presentation is pending. First frame and every
+@@ -1932,11 +1988,11 @@
+     // A recycled VkSwapchainKHR handle is not proof of the old generation.
+     const bool nativeWasConfirmed = nativePresentation.hasConfirmedGeneration() &&
+         !nativeWsiDepth.shouldGrow();
      const VkSwapchainKHR confirmedSwapchain = nativeSdrSwapchain;
      nativePresentation.invalidateFrame();
 -    if (hasFatalError() || shutdownReady || !isStarted() || frameImage == VK_NULL_HANDLE ||
 +    if (hasFatalError() || shutdownReady || !isStarted() || (!bridgeFree && frameImage == VK_NULL_HANDLE) ||
          pendingImage.image == VK_NULL_HANDLE) return false;
  
-@@ -1975,5 +2031,5 @@
+     if (!commandBuffer || !frameFence || (wantsSpareFrame() && pendingImageIndex != coreSync.index()))
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "invalid normal-frame slot or source index");
+     if (!waitForSlotFrame(slot) || !waitForNativeSlangFrame()) return false;
+@@ -1972,18 +2028,18 @@
+         pendingImage.layout != VK_IMAGE_LAYOUT_UNDEFINED &&
+         pendingImage.layout != VK_IMAGE_LAYOUT_PREINITIALIZED;
+     const bool copied = sourceRangeValid &&
          colorCopy.initialize(instance, gpu, device, vk.getInstanceProcAddr) &&
          colorCopy.bindAllocationBudget(normalizationBudget) &&
 -        colorCopy.prepare(colorSource, fp16Frame ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM,
 +        (bridgeFree || colorCopy.prepare(colorSource, fp16Frame ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM,
                            frameWidth, frameHeight,
                            // Raw WSI blits and GLES track the active source rectangle.
-@@ -1981,6 +2037,6 @@
+                           // Slang needs a tightly sized input image for its sampling.
                            nativeSdrWindow == nullptr || nativeSdrDisabled || !nativeSlang.requested() ||
                                (borrowCoreSource && nativeSlang.supportsBorrowedSource()),
 -                          preferDirectBridge.load(std::memory_order_relaxed));
@@ -110,7 +137,13 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    if (!copied) {
          if (!colorCopyRejected) {
              LOGE("Vulkan frame rejected: %s (view format=%d components=%d,%d,%d,%d extent=%ux%u)",
-@@ -1999,6 +2055,9 @@
+                  sourceRangeValid ? colorCopy.error() :
+                      (!sourceOwnershipReady ? "missing foreign image ownership wait" : "invalid view subresource or layout"),
+                  pendingImage.format, pendingImage.components.r, pendingImage.components.g,
+@@ -1996,12 +2052,15 @@
+         // Still retire the core's command buffers/semaphores and return ownership.
+         // The caller keeps the previous bridge frame's dimensions and HDR metadata.
+     } else {
          colorCopyRejected = false;
      }
 -    const auto normalized = copied ? colorCopy.preparedImage(frameImage) : VulkanColorCopy::Image {};
@@ -122,14 +155,26 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    const bool exportWrite = copied && !bridgeFree && writeFd && prepareBridgeWriteFence();
      if (hasFatalError()) return false;
  
-@@ -2035,5 +2094,5 @@
+     uint32_t sdrIndex = 0;
+     bool useDirect = false;
+     NativeViewport viewport {};
+@@ -2032,11 +2091,11 @@
+         // its view format, and sRGB image blits would silently linearize it.
+         const bool supported = nativeOutputTransfer == 0u
+             ? (normalized.format == VK_FORMAT_R8G8B8A8_UNORM ||
                 normalized.format == VK_FORMAT_B8G8R8A8_UNORM)
              : nativeOutputTransfer == 3u
 -            ? (exactCoreSource && slot.bridgeImage.fp16 &&
 +            ? (exactCoreSource && fp16Frame &&
                 normalized.format == VK_FORMAT_R16G16B16A16_SFLOAT)
              : (normalized.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
-@@ -2116,9 +2175,9 @@
+                (normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 && !nativeSlang.requested()) ||
+                (nativeOutputTransfer != 0u && borrowCoreSource && nativeSlang.requested() &&
+                 normalized.format == VK_FORMAT_R16G16B16A16_SFLOAT));
+@@ -2113,15 +2172,15 @@
+     acquire[1].image = frameImage;
+     acquire[1].subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+ 
      // Only a verified, immutable source with a prepared bridge. Raw
      // WSI may also scale the verified source directly; Slang needs its ABI.
 -    const bool lazyBridge = allowLazyBridge && useDirect &&
@@ -144,14 +189,22 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        sourceLease.matches(pendingImage.image, pendingImage.view)));
      if (sourceRangeValid) {
          vk.cmdPipelineBarrier(commandBuffer,
-@@ -2459,5 +2518,5 @@
+                               VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                               0, 0, nullptr, 0, nullptr, copied && !lazyBridge ? 2u : 1u, acquire);
+     }
+@@ -2456,19 +2515,22 @@
+         // The core still owns this frame at the callback boundary. Pin the
+         // new source before dropping the previous reference, even if they
+         // refer to the same image. Never release an in-flight borrowed view.
          if (lazyBridge) sourceLease.retain(sourceLease.token);
          releaseRetainedBridge();
 -        if (lazyBridge) retainedBridge = {sourceLease, colorSource, slotIndex, frameImage};
 +        if (lazyBridge) retainedBridge = {sourceLease, colorSource, slotIndex, frameImage, fp16Frame};
          if (lazyBridge && (shaderFailed || !nativePresentation.hasPresentedFrame())) {
              if (!materializeRetainedBridge()) {
-@@ -2467,5 +2526,8 @@
+                 if (exportedFd >= 0) close(exportedFd);
+                 return false;
+             }
          }
          const uint32_t previous = frameStatus.load(std::memory_order_relaxed);
 -        frameStatus.store((previous & ~(16u | 32u | 64u | 128u)) | 16u | (normalized.sharedBridge ? 32u : 0u) |
@@ -161,6 +214,9 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +                          (primaryBridgeDeferred() ? 256u : 0u) |
                            (retainedBridge.lease.token ? 128u : 0u) |
                            (directNativeSource && nativePresentation.hasPresentedFrame() ? 64u : 0u),
+                           std::memory_order_release);
+     }
+     // Preserve the already-signaled sentinel only on an accepted frame.
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h

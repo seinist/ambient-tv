@@ -168,13 +168,19 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
-@@ -344,5 +344,4 @@
+@@ -662,11 +662,10 @@
+             return true;
+         }
+ 
          case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
              if (useHWAcceleration || useVulkan) return false;
 -            // The mapped AHB ABI currently supports RGB565/XRGB8888 only.
 -            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) return false;
 +            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && !canNegotiateScRgb()) return false;
              return libretrodroid::SoftwareFramebufferScope::provide(data);
+ 
+         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+             return inputDescriptors.replace(static_cast<const retro_input_descriptor*>(data));
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 --- a/src/main/cpp/libretrodroid.cpp
 +++ b/src/main/cpp/libretrodroid.cpp

@@ -1,7 +1,10 @@
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1843,15 +1843,27 @@
+@@ -1840,37 +1840,50 @@
+     return true;
+ }
+ 
  bool VulkanBackend::canReleasePrimaryBridge() const {
 -    return !hasFatalError() && !shutdownReady && !wantsSpareFrame() &&
 -        !spareFramePrepared && !frameSlot.inFlight && nativeSlangUse.idle() &&
@@ -36,19 +39,28 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    // CoreSync's mask and index are intentionally unchanged: the single
 +    // frontend submission slot can service either negotiated core index.
      if (!bridge.retire(false, device != VK_NULL_HANDLE,
-@@ -1870,4 +1882,5 @@
+             vk.destroyImage != nullptr, vk.freeMemory != nullptr,
+             [&](VkImage image) { vk.destroyImage(device, image, nullptr); },
+             [&](VkDeviceMemory memory) { vk.freeMemory(device, memory, nullptr); },
+             [](AHardwareBuffer* buffer) { AHardwareBuffer_release(buffer); }))
+         return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "retire hidden primary bridge");
      retainedBridge.bridgeImage = VK_NULL_HANDLE;
 -    deferredBridgeReads &= ~1u; // submission fence was already completed
 +    deferredBridgeReads = 0; // both submission fences were completed
 +    sparePreparationDeferred = wantsSpareFrame();
      frameSlot.colorCopy.release();
      frameStatus.fetch_or(256u, std::memory_order_release);
-@@ -1877,4 +1890,4 @@
+     return true;
+ }
+ 
  bool VulkanBackend::canPresentWithoutPrimary(unsigned width, unsigned height, bool compatible) {
      return primaryBridgeDeferred() && compatible && !hasFatalError() && !shutdownReady &&
 -        !wantsSpareFrame() && !spareFramePrepared &&
 +        !spareFramePrepared && !spareFrameImported &&
          preferDirectBridge.load(std::memory_order_relaxed) &&
+         nativePresentation.isFullscreenActive() && nativePresentation.hasConfirmedGeneration() &&
+         nativeSdrSwapchain != VK_NULL_HANDLE && !nativeSdrDisabled && !nativeWsiDepth.shouldGrow() &&
+         (nativeOutputTransfer == 0u ||
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h

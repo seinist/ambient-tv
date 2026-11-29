@@ -13,7 +13,10 @@ diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
-@@ -62,4 +62,10 @@
+@@ -49,10 +49,16 @@
+     inputDescriptors.replace(nullptr);
+ }
+ 
  void Environment::setConfiguredHdrOutput(unsigned mode) {
      configuredHdrOutput = mode <= 2u ? mode : 0u;
      hdrSourceStatus.store(0u, std::memory_order_release);
@@ -24,24 +27,36 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +    return useVulkan ? libretrodroid::VulkanBackend::getInstance().isAvailable()
 +                     : !useHWAcceleration && softwareScRgbAvailable;
 +}
-@@ -85,2 +91,3 @@
+ 
+ void Environment::setHdrDisplayInfo(float peak, float average, float minimum, unsigned eotfs) {
+     // Caller uses the same GL/emulation thread as core environment callbacks.
+@@ -88,8 +94,9 @@
+     hdrDisplayAverageNits = 0.0f;
+     hdrDisplayMinNits = 0.0f;
+     hdrDisplayEotfs = 0u;
      configuredHdrOutput = 0u;
 +    softwareScRgbAvailable = false;
      hdrSourceStatus.store(0u, std::memory_order_release);
-@@ -180,2 +187,6 @@
+ 
+     // Do not leak the previous core's negotiated format into the next game.
+     pixelFormat = RETRO_PIXEL_FORMAT_0RGB1555;
+@@ -353,8 +360,12 @@
+     return true;
+ }
+ 
  bool Environment::environment_handle_set_hw_render(struct retro_hw_render_callback* hw_render_callback) {
 +    // A software RGBA16F declaration does not authorize an arbitrary GLES
 +    // hardware framebuffer; only the separately checked Vulkan contract does.
 +    if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
 +            hw_render_callback->context_type != RETRO_HW_CONTEXT_VULKAN) return false;
      switch (hw_render_callback->context_type) {
-@@ -333,3 +344,5 @@
-         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
-             if (useHWAcceleration || useVulkan) return false;
-+            // The mapped AHB ABI currently supports RGB565/XRGB8888 only.
-+            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) return false;
-             return libretrodroid::SoftwareFramebufferScope::provide(data);
-@@ -511,7 +524,4 @@
+         case RETRO_HW_CONTEXT_OPENGLES2:
+         case RETRO_HW_CONTEXT_OPENGLES3:
+         case RETRO_HW_CONTEXT_OPENGLES_VERSION:
+@@ -512,13 +523,10 @@
+                 pixelFormat = requested;
+                 return true;
+             }
              if (requested == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) {
 -                // Only an explicitly configured Vulkan hardware context may
 -                // negotiate scRGB. The actual FP16 bridge and image are checked
@@ -51,18 +66,45 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 +                // Explicit Vulkan image or GLES3 software RGBA16F input.
 +                const bool accepted = canNegotiateScRgb();
                  const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
-@@ -561,5 +571,4 @@
+                 hdrSourceStatus.store(accepted ? ((previous & 5u) | 12u) : (previous | 4u),
+                     std::memory_order_release);
+                 if (!accepted) return false;
+@@ -557,11 +565,10 @@
+             // upload/capture and Vulkan hardware path truly support.
+             if (configuredHdrOutput == 1u && useVulkan &&
+                 libretrodroid::VulkanBackend::getInstance().isAvailable())
                  state.source_formats = RETRO_HDR_SOURCE_FORMAT_HDR10_2101010;
 -            if (configuredHdrOutput == 2u && useVulkan &&
 -                libretrodroid::VulkanBackend::getInstance().isAvailable())
 +            if (canNegotiateScRgb())
                  state.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
              // The software/GLES path cannot accept HDR10/scRGB pixel formats.
-@@ -620,3 +629,3 @@
+             // Report native PQ only after the *real* swapchain actually
+             // presented 10-bit PQ frames, never based on a requested setting.
+             const uint32_t status = libretrodroid::VulkanBackend::getInstance().getNativeSdrStatus();
+@@ -625,9 +632,9 @@
+                 state.hdr.paper_white_nits = 203.0f;
+                 state.hdr.max_nits = hdrDisplayPeakNits;
+                 state.hdr.min_nits = hdrDisplayMinNits;
                  state.hdr.passthrough = (status & 135u) == 135u && (status & 8u) == 0u;
 -                if (useVulkan && libretrodroid::VulkanBackend::getInstance().isAvailable())
 +                if (canNegotiateScRgb())
                      state.hdr.source_formats = RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F;
+             }
+             // A v1 output_mode has no HLG enum; do not falsely call HLG PQ.
+             // The platform EOTF mask can truthfully report HLG capability.
+@@ -655,9 +662,11 @@
+             return true;
+         }
+ 
+         case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
+             if (useHWAcceleration || useVulkan) return false;
++            // The mapped AHB ABI currently supports RGB565/XRGB8888 only.
++            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) return false;
+             return libretrodroid::SoftwareFramebufferScope::provide(data);
+ 
+         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+             return inputDescriptors.replace(static_cast<const retro_input_descriptor*>(data));
 diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
 --- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
 +++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
