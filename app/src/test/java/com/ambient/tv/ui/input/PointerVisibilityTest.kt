@@ -135,13 +135,11 @@ class PointerVisibilityTest {
         val lastActivity = SystemClock.uptimeMillis()
         advance(1_000)
         PointerVisibility.configure(5)
-        // Other main-looper work in the shared Robolectric process can move the clock a few
-        // milliseconds past the requested idle time; the deadline follows the last activity.
-        val remaining = lastActivity + 5_000 - SystemClock.uptimeMillis()
-        assertTrue("deadline already elapsed: $remaining ms", remaining > 1)
-        advance(remaining - 1)
+        // The shared Robolectric main looper can move the clock a few milliseconds past each
+        // requested idle time, so the boundary is checked on the scheduled deadline itself.
         assertFalse(PointerVisibility.hideNativePointer)
-        advance(1)
+        assertEquals(lastActivity + 5_000, PointerVisibility.expiryDeadlineForTests)
+        advance(lastActivity + 5_000 - SystemClock.uptimeMillis())
         assertTrue(PointerVisibility.hideNativePointer)
 
         motion(MotionEvent.ACTION_HOVER_MOVE, x = 140f)

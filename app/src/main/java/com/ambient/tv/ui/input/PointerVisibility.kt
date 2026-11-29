@@ -78,6 +78,9 @@ internal object PointerVisibility {
         companionVisible = false
     }
 
+    @androidx.annotation.VisibleForTesting
+    internal val expiryDeadlineForTests: Long? get() = scheduledDeadline
+
     fun stop(owner: Any) {
         if (!foregroundOwners.remove(owner) || foregroundOwners.isNotEmpty()) return
         idle.onFocusLost()
