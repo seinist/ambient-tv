@@ -196,7 +196,7 @@ fun UnifiedBackendPlayerPanel(
                 )
             },
         ) {
-            com.ambient.tv.ui.performance.PerformanceOsdControls()
+            com.ambient.tv.ui.performance.PerformanceOsdPanelEntry { onPanelChange(UnifiedPlayerPanel.PERFORMANCE) }
             if (showVideo && hasVideo) {
                 PlayerPanelEntry(
                     icon = Icons.Filled.Movie,
@@ -318,6 +318,11 @@ fun UnifiedBackendPlayerPanel(
                 )
             }
             // The scope selector lives in the fixed footer, not at the end of the list.
+        }
+        UnifiedPlayerPanel.PERFORMANCE -> UnifiedPlayerSidePanel(
+            title = stringResource(R.string.performance_osd_title), modifier = modifier, onBack = back,
+        ) {
+            com.ambient.tv.ui.performance.PerformanceOsdControls()
         }
         UnifiedPlayerPanel.SEEK -> UnifiedPlayerSidePanel(
             title = stringResource(R.string.settings_seek_page_title),

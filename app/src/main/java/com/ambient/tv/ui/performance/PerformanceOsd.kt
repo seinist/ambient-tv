@@ -44,13 +44,26 @@ internal fun processCpuPercent(previous: PerformanceCpuReading?, current: Perfor
     return (100.0 * cpu / elapsed / cores).coerceIn(0.0, 100.0)
 }
 
+internal val LocalPerformancePanelOpen = compositionLocalOf<(() -> Unit)?> { null }
+
 @Composable
 internal fun PerformanceOsdButton() {
     val context = LocalContext.current
     val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    val nav = com.ambient.tv.ui.common.LocalPlayerPanelNavigation.current
+    val open = LocalPerformancePanelOpen.current ?: nav?.let { { it.open(com.ambient.tv.ui.common.UnifiedPlayerPanel.PERFORMANCE) } }
     PlayerIconButton(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
         { prefs.performanceOsdEnabled = !prefs.performanceOsdEnabled },
-        selected = prefs.performanceOsdEnabled, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE)
+        selected = prefs.performanceOsdEnabled, osd = com.ambient.tv.ui.player.OsdButton.PERFORMANCE,
+        onLongClick = open)
+}
+
+@Composable
+internal fun PerformanceOsdPanelEntry(onOpen: () -> Unit) {
+    val context = LocalContext.current
+    val prefs = remember(context) { com.ambient.tv.ui.player.videoImagePreferences(context) }
+    PlayerPanelEntry(Icons.Filled.Speed, stringResource(R.string.performance_osd_title),
+        stringResource(if (prefs.performanceOsdEnabled) R.string.player_on else R.string.player_off), onOpen)
 }
 
 @Composable
