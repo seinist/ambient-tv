@@ -46,4 +46,10 @@ apply_series "$BUILD/deps/mpv" mpv
 
 # Keep libplacebo's public metadata struct, FFmpeg conversion helper and
 # GPU shader in lockstep. Both normal and Vulkan MPV builds use this stage.
+# Generated FEL edits have their own source anchors. Restore only our
+# three known files from the pin before restaging an older patch version.
+if grep -q 'ambient_nlq_clamp' "$BUILD/deps/libplacebo/src/include/libplacebo/colorspace.h"; then
+    git -C "$BUILD/deps/libplacebo" checkout HEAD -- \
+        src/include/libplacebo/colorspace.h src/include/libplacebo/utils/libav_internal.h src/shaders/colorspace.c
+fi
 python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" "$BUILD/deps/libplacebo"
