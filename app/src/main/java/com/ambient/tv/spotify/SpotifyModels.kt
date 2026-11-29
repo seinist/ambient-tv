@@ -74,7 +74,14 @@ data class SpotifyPlaybackState(
     val deviceName: String = com.ambient.tv.branding.AppBrand.name,
     val error: String? = null,
     val supportsVolume: Boolean? = null,
-)
+    /** True only when the full upcoming queue was obtained for this playback context. */
+    val queueKnown: Boolean = false,
+) {
+    val canSkipNext: Boolean get() = connected && current != null &&
+        (!queueKnown || queue.isNotEmpty() || repeatMode != 0)
+    // The native receiver does not publish previous-track history; it may restart the current track.
+    val canSkipPrevious: Boolean get() = connected && current != null
+}
 
 
 @kotlinx.serialization.Serializable
