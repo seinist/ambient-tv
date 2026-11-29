@@ -11,6 +11,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -180,8 +183,16 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
     if (!performance && mode != 3 && !showGraph) return
     val locale = Locale.getDefault()
     val position = gameDiagnosticsPosition(performance, hardwareOverlayPosition(prefs.performanceOsdPosition, false, avoidBottom))
-    Column(Modifier.align(if (position == 0) Alignment.TopStart else Alignment.TopEnd).padding(24.dp)
-        .then(if (showGraph) Modifier.width(280.dp) else Modifier)
+    val configuration = LocalConfiguration.current
+    val windowSize = LocalWindowInfo.current.containerSize
+    val windowWidthDp = with(LocalDensity.current) { windowSize.width.toDp().value.toInt() }
+        .takeIf { it > 0 } ?: configuration.screenWidthDp
+    val windowHeightDp = with(LocalDensity.current) { windowSize.height.toDp().value.toInt() }
+        .takeIf { it > 0 } ?: configuration.screenHeightDp
+    val sizing = diagnosticOverlaySizing(windowWidthDp, performance, 280)
+    Column(Modifier.align(if (position == 0) Alignment.TopStart else Alignment.TopEnd).padding(sizing.marginDp.dp)
+        .widthIn(max = sizing.widthDp.dp)
+        .then(if (showGraph) Modifier.width(sizing.widthDp.dp) else Modifier)
         .background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f), RoundedCornerShape(6.dp)).padding(8.dp)) {
         Text(stringResource(R.string.game_frame_core_fps, current.fps, current.target), color = Color.White, fontSize = 11.sp)
         if (performance) Text(stringResource(R.string.game_frame_emulation_speed, current.emulationSpeedPercent), color = Color.White, fontSize = 11.sp)
@@ -213,18 +224,27 @@ internal fun BoxScope.GameCorePerformanceOverlay(running: Boolean, sessionKey: A
             }
         }
         if (showGraph) {
-            PlaybackFrameDropHistory(points, locale,
-                stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds))
-            if (pacingPoints.any { (it.percent ?: 0.0) > 0.0 }) {
-                PlaybackFrameDropHistory(pacingPoints, locale, stringResource(R.string.game_frame_pacing_history))
-            }
-            if (wsiPoints.any { (it.percent ?: 0.0) > 0.0 }) {
-                PlaybackFrameDropHistory(wsiPoints, locale, stringResource(R.string.game_frame_wsi_failure_history))
-            }
-            if (prefs.performanceOsdLevel >= 1 && intervals.any { it.percent != null }) {
-                PlaybackFrameDropHistory(intervals, locale,
-                    stringResource(R.string.game_frame_interval_history), milliseconds = true,
-                    targetMs = 1000.0 / current.target)
+            val graphs = gameDiagnosticGraphs(
+                windowHeightDp,
+                pacingIssue = pacingPoints.any { (it.percent ?: 0.0) > 0.0 },
+                wsiIssue = wsiPoints.any { (it.percent ?: 0.0) > 0.0 },
+                intervalAvailable = prefs.performanceOsdLevel >= 1 && intervals.any { it.percent != null },
+            )
+            val graphHeight = if (windowHeightDp < 540) 48.dp else 76.dp
+            for (graph in graphs) {
+                key(graph) {
+                    when (graph) {
+                        GameDiagnosticGraph.CORE -> PlaybackFrameDropHistory(points, locale,
+                            stringResource(R.string.game_frame_deficit_history, prefs.performanceGraphWindowSeconds), graphHeight = graphHeight)
+                        GameDiagnosticGraph.PACING -> PlaybackFrameDropHistory(pacingPoints, locale,
+                            stringResource(R.string.game_frame_pacing_history), graphHeight = graphHeight)
+                        GameDiagnosticGraph.WSI -> PlaybackFrameDropHistory(wsiPoints, locale,
+                            stringResource(R.string.game_frame_wsi_failure_history), graphHeight = graphHeight)
+                        GameDiagnosticGraph.INTERVAL -> PlaybackFrameDropHistory(intervals, locale,
+                            stringResource(R.string.game_frame_interval_history), milliseconds = true,
+                            targetMs = 1000.0 / current.target, graphHeight = graphHeight)
+                    }
+                }
             }
         }
         else if (mode == 3) Text(stringResource(R.string.game_frame_deficit, current.deficit), color = Color.White, fontSize = 11.sp)

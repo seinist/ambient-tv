@@ -21,6 +21,9 @@ import androidx.compose.ui.text.font.FontFamily
 import com.ambient.tv.ui.player.BackgroundPlaybackSession
 import com.ambient.tv.ui.player.playbackProfileAudio
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -206,7 +209,10 @@ internal fun BoxScope.PerformanceOsd(
     val occupied = externalTopLeftOccupied || (!gaming && (session?.performanceHint == true || session?.showFpsOverlay == true || session?.showFrameDropOverlay == true))
     val position = hardwareOverlayPosition(prefs.performanceOsdPosition, occupied, avoidBottom)
     val alignment = listOf(Alignment.TopStart, Alignment.TopEnd, Alignment.BottomStart, Alignment.BottomEnd)[position]
-    Column(Modifier.align(alignment).padding(24.dp).widthIn(max = 300.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
+    val windowDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value.toInt() }
+        .takeIf { it > 0 } ?: LocalConfiguration.current.screenWidthDp
+    val sizing = diagnosticOverlaySizing(windowDp, gaming, 300)
+    Column(Modifier.align(alignment).padding(sizing.marginDp.dp).widthIn(max = sizing.widthDp.dp).background(Color.Black.copy(alpha = prefs.performanceOsdOpacity / 100f),
         RoundedCornerShape(6.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
         PerformanceLine(stringResource(R.string.performance_osd_app_cpu), cpu)
         PerformanceLine(stringResource(R.string.performance_osd_app_ram), pss)
@@ -239,8 +245,10 @@ internal fun BoxScope.PerformanceOsd(
             current.counters.cores.take(16).forEach { core ->
                 val details = listOfNotNull(core.busy?.let(::percent), core.khz?.let(::frequency),
                     core.maximumKhz?.let { " / " + frequency(it) }).joinToString("  ")
-                PerformanceLine("CPU ${core.id}", details)
-                core.busy?.let { PerformanceLoadBar(it) }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Box(Modifier.weight(1f)) { PerformanceLine("CPU ${core.id}", details) }
+                    core.busy?.let { PerformanceLoadBar(it, modifier = Modifier.width(36.dp)) }
+                }
             }
             if (current.counters.threads.isNotEmpty()) {
                 Text(stringResource(R.string.performance_osd_threads), color = Color.White, fontSize = 11.sp)
@@ -281,8 +289,8 @@ internal fun PerformanceLine(label: String, value: String) {
 }
 
 @Composable
-private fun PerformanceLoadBar(value: Double) {
-    Canvas(Modifier.width(100.dp).height(3.dp)) {
+private fun PerformanceLoadBar(value: Double, modifier: Modifier = Modifier.width(100.dp)) {
+    Canvas(modifier.height(3.dp)) {
         drawRect(Color.White.copy(alpha = 0.18f))
         drawRect(if (value >= 90) Color(0xFFEF5350) else if (value >= 60) Color(0xFFFFB74D) else Color(0xFF81C995),
             size = Size(size.width * (value / 100).coerceIn(0.0, 1.0).toFloat(), size.height))

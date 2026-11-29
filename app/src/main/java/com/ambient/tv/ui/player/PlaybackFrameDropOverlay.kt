@@ -185,7 +185,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
 
 /** Fixed, labelled percentage scale; gaps and clipped peaks stay visible as such. */
 @Composable
-internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null) {
+internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 76.dp) {
     val latest = points.lastOrNull()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
@@ -217,7 +217,7 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
     val axisWidth = 42.dp
-    val plotHeight = 76.dp
+    val plotHeight = graphHeight
     val seconds = (windowMs / 1_000).toInt()
     Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 3.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(heading ?: stringResource(R.string.player_frame_drop_history_title, seconds), color = Color.White.copy(alpha = 0.85f),

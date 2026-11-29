@@ -104,4 +104,29 @@ internal fun hardwareOverlayPosition(preferred: Int, topLeftOccupied: Boolean, a
 }
 
 internal fun gameDiagnosticsPosition(hardwareEnabled: Boolean, hardwarePosition: Int): Int =
-    if (hardwareEnabled && hardwarePosition == 0) 1 else 0
+    if (hardwareEnabled && hardwarePosition in listOf(0, 2)) 1 else 0
+
+/** Both game overlays share the available width rather than overlap on handhelds. */
+internal data class DiagnosticOverlaySizing(val widthDp: Int, val marginDp: Int)
+internal fun diagnosticOverlaySizing(windowWidthDp: Int, paired: Boolean, preferredWidthDp: Int): DiagnosticOverlaySizing {
+    val width = windowWidthDp.coerceAtLeast(1)
+    val margin = if (width >= 680) 24 else 8
+    val available = (width / (if (paired) 2 else 1) - 2 * margin).coerceAtLeast(1)
+    return DiagnosticOverlaySizing(minOf(preferredWidthDp, available), margin)
+}
+
+/** The most actionable graph gets the first slot on shorter displays. */
+internal enum class GameDiagnosticGraph { CORE, PACING, WSI, INTERVAL }
+internal fun gameDiagnosticGraphs(heightDp: Int, pacingIssue: Boolean, wsiIssue: Boolean, intervalAvailable: Boolean): List<GameDiagnosticGraph> {
+    val budget = when {
+        heightDp < 540 -> 1
+        heightDp < 800 -> 2
+        else -> 4
+    }
+    return buildList {
+        if (wsiIssue) add(GameDiagnosticGraph.WSI)
+        if (pacingIssue) add(GameDiagnosticGraph.PACING)
+        add(GameDiagnosticGraph.CORE)
+        if (intervalAvailable) add(GameDiagnosticGraph.INTERVAL)
+    }.take(budget)
+}
