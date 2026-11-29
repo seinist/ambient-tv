@@ -20,6 +20,8 @@ internal fun gameMetadataQuery(
 ): GameMetadataQuery {
     val explicit = searchText?.trim()?.takeIf(String::isNotEmpty)
     val matched = existing?.takeIf { provider == null || it.provider == provider }
+        ?.takeUnless { preferInternal && !it.matchLocked && game.verifiedTitle.isNullOrBlank() &&
+            (it.provider == GameMetadataProviderIds.LIBRETRO || it.providerGameId.isBlank()) }
         // Old automatic Libretro guesses can contain scene numbering in both title and image ID.
         // Never discard an explicit match or an actual remote provider ID.
         ?.takeUnless { it.provider == GameMetadataProviderIds.LIBRETRO && !it.matchLocked &&
@@ -31,7 +33,7 @@ internal fun gameMetadataQuery(
         ?: matched?.canonicalTitle?.takeIf(String::isNotBlank)
         ?: verified
         ?: game.metadataTitle?.takeIf(String::isNotBlank)
-            ?.takeUnless { stripGameReleaseNumber(game.systemId, it) != it }
+            ?.takeUnless { preferInternal && matched == null || stripGameReleaseNumber(game.systemId, it) != it }
     val filename = gameCatalogFilename(game.systemId, game.filename)
     val fallback = game.internalTitle?.takeIf { preferInternal && it.isNotBlank() } ?: filename
     return GameMetadataQuery(

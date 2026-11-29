@@ -1485,14 +1485,16 @@ class GameLibraryRepository @Inject constructor(
             // Cartridge files with a compatible extension are safe to publish from listings.
             fun earlySystem(entry: FileEntry): com.ambient.tv.games.GameSystem? {
                 val ext = GameSystems.extension(entry.name)
-                val target = assigned ?: manualSystems[entry.path]?.let(GameSystems::byId) ?: return null
-                if (GameSystems.acceptsFile(target, "playlist.m3u") || ext == "iso") return null
+                val target = assigned ?: manualSystems[entry.path]?.let(GameSystems::byId)
+                if (ext == "iso") return null
                 if (ext in GameSystems.archiveExtensions) {
                     val inner = entry.name.substringBeforeLast('.')
-                    return target.takeIf { GameSystems.acceptsFile(it, inner) }
+                    return target?.takeIf { !GameSystems.acceptsFile(it, "playlist.m3u") &&
+                        GameSystems.acceptsFile(it, inner) }
                 }
-                return GameSystems.forAssignedFile(entry.name, target.id,
+                val detected = GameSystems.forAssignedFile(entry.name, target?.id ?: "auto",
                     GameSystems.forSourceFile(entry.name, entry.path))
+                return detected?.takeUnless { GameSystems.acceptsFile(it, "playlist.m3u") }
             }
 
             // Bounded channel avoids 200k open file handles, 200k suspended coroutines, and
@@ -1632,6 +1634,7 @@ class GameLibraryRepository @Inject constructor(
                                         val deferred = if (cachedProbe)
                                             last.probeVersion == deferredProbeVersion(system.id)
                                         else preferFilename && ext !in GameSystems.archiveExtensions &&
+                                            !(unchanged && (last?.internalTitle != null || last?.archiveCrc != null)) &&
                                             hasDescriptiveGameFilename(system.id, entry.name)
                                         val internal = if (cachedProbe) last.internalTitle
                                             else archive?.internalTitle ?: if (deferred || ext in GameSystems.archiveExtensions)
@@ -1849,7 +1852,7 @@ class GameLibraryRepository @Inject constructor(
     internal suspend fun probeDeferredMetadata(game: LibraryGame): Boolean = scanLock.withLock {
         withContext(Dispatchers.IO) {
             val ticket = metadataTicket(game.fileId) ?: return@withContext false
-            val current = game(game.fileId) ?: return@withContext false
+            val current = this@GameLibraryRepository.game(game.fileId) ?: return@withContext false
             if (current.sourceId != game.sourceId || current.path != game.path ||
                 current.systemId != game.systemId || current.size != game.size ||
                 current.modified != game.modified || current.verifiedTitle != null) return@withContext false
@@ -1872,10 +1875,17 @@ class GameLibraryRepository @Inject constructor(
                     else access.gameScanSession(source).use { session ->
                         session.open(current.path).use { media ->
                             if (media.size != current.size) throw IOException("ROM size changed")
+                            // The parser intentionally converts invalid headers to null. Keep
+                            // actual transport failures separate so they do not complete the probe.
+                            var readFailure: IOException? = null
                             val title = if (titleRead) GameRomTitles.extract(current.systemId, current.filename) { offset, count ->
+                                if (Thread.currentThread().isInterrupted) throw InterruptedException()
                                 if (offset < 0L || count <= 0 || count > 64 * 1024 || offset > media.size - count) null
-                                else ByteArray(count).takeIf { media.read(offset, it, count) == count }
+                                else try { ByteArray(count).takeIf { media.read(offset, it, count) == count } }
+                                catch (error: IOException) { readFailure = error; throw error }
                             } else null
+                            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+                            readFailure?.let { throw it }
                             val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media::read)
                                 else GameRomChecksums.Result(null)
                             title to crc

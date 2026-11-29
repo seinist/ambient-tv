@@ -278,25 +278,25 @@ class GameMetadataRepository @Inject constructor(
         ensureStoredArtwork(current, metadata, kind, force = false)
     }
 
-    suspend fun refresh(game: LibraryGame, force: Boolean = false, allowRomFallback: Boolean = force): Boolean {
-        if (refreshOnce(game, force)) return true
-        if (!allowRomFallback || !settings.options().enabled) return false
-        val current = library.game(game.fileId) ?: return false
+    suspend fun refresh(game: LibraryGame, force: Boolean = false, allowRomFallback: Boolean = force): Boolean = withContext(Dispatchers.IO) {
+        if (refreshOnce(game, force)) return@withContext true
+        if (!allowRomFallback || !settings.options().enabled) return@withContext false
+        val current = library.game(game.fileId) ?: return@withContext false
         if (current.systemId != game.systemId || current.sourceId != game.sourceId || current.path != game.path ||
-            current.size != game.size || current.modified != game.modified) return false
-        if (library.metadata(current.fileId)?.matchLocked == true || current.verifiedTitle != null) return false
+            current.size != game.size || current.modified != game.modified) return@withContext false
+        if (library.metadata(current.fileId)?.matchLocked == true || current.verifiedTitle != null) return@withContext false
         // A unique local catalog name already resolves the title, even without artwork.
         if (localCatalogMatches(current, library.metadata(current.fileId)).map(::gameMetadataCatalogBase)
-                .distinct().size == 1) return false
+                .distinct().size == 1) return@withContext false
         val probed = library.probeDeferredMetadata(current)
-        val resolved = library.game(game.fileId) ?: return false
+        val resolved = library.game(game.fileId) ?: return@withContext false
         if (resolved.systemId != current.systemId || resolved.sourceId != current.sourceId ||
-            resolved.path != current.path || resolved.size != current.size || resolved.modified != current.modified) return false
+            resolved.path != current.path || resolved.size != current.size || resolved.modified != current.modified) return@withContext false
         val alternateTitle = resolved.internalTitle?.takeIf {
             gameMetadataLookupTitle(resolved.systemId, it, false) != gameFilenameLookupTitle(resolved.systemId, resolved.filename)
         }
-        if (!probed && alternateTitle == null) return false
-        return refreshOnce(resolved, force, preferInternal = true)
+        if (!probed && alternateTitle == null) return@withContext false
+        refreshOnce(resolved, force, preferInternal = true)
     }
 
     private suspend fun refreshOnce(game: LibraryGame, force: Boolean, preferInternal: Boolean = false): Boolean = withGame(game) { current ->
