@@ -37,6 +37,9 @@ apply_series() {
 if grep -q "Ambient raw Dolby bridge" "$BUILD/deps/ffmpeg/libavcodec/mediacodecdec.c"; then
     git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/mediacodecdec.c
 fi
+if grep -q "Ambient endpoint inverse mapping" "$BUILD/deps/ffmpeg/libavcodec/dovi_rpudec.c"; then
+    git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/dovi_rpudec.c
+fi
 apply_series "$BUILD/deps/ffmpeg" ffmpeg
 python3 "$ROOT/scripts/prepare_mpv_dovi_mediacodec.py" "$BUILD/deps/ffmpeg"
 apply_series "$BUILD/deps/mpv" mpv
