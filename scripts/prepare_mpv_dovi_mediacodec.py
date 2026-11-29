@@ -88,13 +88,14 @@ s = s.replace("ff_mediacodec_dec_receive(avctx, s->ctx, frame, false)",
 s = s.replace("ff_mediacodec_dec_receive(avctx, s->ctx, frame, true)",
               "ambient_mc_dovi_receive(&s->dovi_bridge, avctx, s->ctx, frame, true)")
 replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
-        """        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);
+        """        bool ambient_prepared=ambient_mc_dovi_take_av1_batch(&s->dovi_bridge,&s->buffered_pkt);
+        ret = ambient_prepared?0:ff_decode_get_packet(avctx, &s->buffered_pkt);
         if (ret >= 0 && s->ambient_raw_el && ambient_mc_packet_configuration_changed(&s->buffered_pkt)) {
             s->dovi_bridge.failed = true;
             av_packet_unref(&s->buffered_pkt);
             return AVERROR_INVALIDDATA;
         }
-        if (ret >= 0 && (s->ambient_raw_dovi || s->ambient_raw_hdrplus || s->ambient_raw_split)) {
+        if (ret >= 0 && !ambient_prepared && (s->ambient_raw_dovi || s->ambient_raw_hdrplus || s->ambient_raw_split)) {
             ret = (s->ambient_raw_dovi || s->ambient_raw_split) ? ambient_mc_dovi_packet(&s->dovi_bridge, avctx, &s->buffered_pkt) :
                 ambient_mc_hdr10plus_packet(&s->dovi_bridge, avctx, &s->buffered_pkt);
             if (ret < 0) {
