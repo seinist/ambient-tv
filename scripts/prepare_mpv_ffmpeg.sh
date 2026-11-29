@@ -35,4 +35,5 @@ apply_series() {
 }
 
 apply_series "$BUILD/deps/ffmpeg" ffmpeg
+python3 "$ROOT/scripts/prepare_mpv_dovi_mediacodec.py" "$BUILD/deps/ffmpeg"
 apply_series "$BUILD/deps/mpv" mpv
