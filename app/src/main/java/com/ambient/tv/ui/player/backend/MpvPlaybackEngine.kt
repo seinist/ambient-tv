@@ -2960,7 +2960,9 @@ internal class MpvPlaybackEngine(
                     }
                     // Only a video output/decoder failure is a zero-copy failure; network, demux
                     // and load errors would lock zero-copy for a problem it did not cause.
-                    if ((acceleration.zeroCopy || acceleration.residentInterop) && !zeroCopyRetried && mpvZeroCopyFailureError(error, loadedWithVideo)) {
+                    if ((acceleration.zeroCopy || acceleration.residentInterop) && !zeroCopyRetried &&
+                        (mpvZeroCopyFailureError(error, loadedWithVideo) ||
+                            acceleration.residentDynamicHdr && error == MPV_ERROR_NOTHING_TO_PLAY)) {
                         failZeroCopy("playback_error_$error")
                         return@repeat
                     }
@@ -3266,14 +3268,20 @@ internal class MpvPlaybackEngine(
     }
 
     private fun fallbackAcceleration(reason: String, reload: Boolean = true): Boolean {
+        if (acceleration.residentDynamicHdr && !zeroCopyRetried && reload && !released && !filterRetirementFailed) {
+            failZeroCopy(reason, remember = false)
+            return true
+        }
         // OpenGL cannot signal HDR on Android: leave the passthrough player to the direct reopen.
-        if (mpvHdrPassthroughBlocksGlFallback(hdrGpuPassthrough, acceleration.gpu, released)) {
+        if (!acceleration.preserveDynamicMetadata && mpvHdrPassthroughBlocksGlFallback(hdrGpuPassthrough, acceleration.gpu, released)) {
             Timber.w("MPV HDR passthrough: %s fallback (%s), reopening on the direct surface",
                 if (acceleration.vulkan) "Vulkan" else "EGL PQ", reason)
             failHdrPassthrough(if (acceleration.vulkan) MpvHdrGpuReason.VULKAN_FALLBACK else MpvHdrGpuReason.OPENGL_FALLBACK)
             return true
         }
         val directDecoderFallback = acceleration.output == "direct" && reason in setOf("mediacodec_unavailable", "hdr_to_sdr")
+        // An OpenGL SDR fallback must not silently replace native HDR presentation.
+        if (acceleration.preserveDynamicMetadata && hdrGpuPassthrough) return false
         if ((!acceleration.vulkan && !directDecoderFallback) || accelerationRetried || released || filterRetirementFailed) return false
         if (deferHdrTransition("renderer-fallback") { fallbackAcceleration(reason,reload) }) return true
         val savedDeinterlaceFilter = if (deinterlaceGpu) mpvDeinterlaceGraph(appliedDeinterlaceKey, deinterlaceAutomatic,
