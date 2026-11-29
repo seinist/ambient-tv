@@ -474,6 +474,8 @@ android {
         sourceSets.getByName("coreAudit").apply {
             java.directories.add("src/debug/java")
             kotlin.directories.add("src/debug/java")
+            // Debug-only activities reference their own preview drawables.
+            res.directories.add("src/debug/res")
             manifest.srcFile("src/debug/AndroidManifest.xml")
         }
     }
