@@ -111,6 +111,8 @@ replace("    AVPacket buffered_pkt;", """    AVPacket buffered_pkt;
     int ambient_raw_dovi, ambient_raw_hdrplus, ambient_raw_el, ambient_raw_split;
     char *ambient_field_reference;
     int ambient_woven_fields;
+    unsigned woven_width, woven_height;
+    bool woven_certified;
     struct ambient_woven_queue woven;
     struct ambient_mc_dovi dovi_bridge;""")
 replace("    ff_mediacodec_dec_close(avctx, s->ctx);",
@@ -166,6 +168,9 @@ replace("    sdk_int = ff_Build_SDK_INT(avctx);",
             ret = AVERROR_INVALIDDATA;
             goto done;
         }
+        s->woven_certified = true;
+        s->woven_width = avctx->width;
+        s->woven_height = avctx->height;
     }
     sdk_int = ff_Build_SDK_INT(avctx);""")
 replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *frame)",
@@ -173,11 +178,10 @@ replace("static int mediacodec_receive_frame(AVCodecContext *avctx, AVFrame *fra
                               AVFrame *frame, bool wait)
 {
     int rc = ambient_mc_dovi_receive(&s->dovi_bridge,avctx,s->ctx,frame,wait);
-    if (rc < 0 || !s->ambient_woven_fields) return rc;
-    char fingerprint[256];
+    if (rc < 0 || !s->woven_certified) return rc;
     bool top;
-    if (!ambient_woven_fingerprint(fingerprint) ||
-        !ambient_woven_match(fingerprint,s->ctx->codec_name,frame->width,frame->height) ||
+    if (frame->width <= 0 || frame->height <= 0 ||
+        (unsigned)frame->width != s->woven_width || (unsigned)frame->height != s->woven_height ||
         frame->format != AV_PIX_FMT_MEDIACODEC ||
         !ambient_woven_queue_take(&s->woven,frame->pts,&top)) {
         s->dovi_bridge.failed = true;
@@ -211,12 +215,14 @@ s = s.replace("ff_mediacodec_dec_receive(avctx, s->ctx, frame, true)",
 replace("        ret = ff_decode_get_packet(avctx, &s->buffered_pkt);",
         """        bool ambient_prepared=ambient_mc_dovi_take_av1_batch(&s->dovi_bridge,&s->buffered_pkt);
         ret = ambient_prepared?0:ff_decode_get_packet(avctx, &s->buffered_pkt);
-        if (ret >= 0 && s->ambient_woven_fields) {
+        if (ret >= 0 && s->woven_certified) {
             AVPacket *pkt = &s->buffered_pkt;
             bool top;
             if (ambient_mc_packet_configuration_changed(pkt) ||
                 !ambient_woven_mpeg2_picture(pkt->data,pkt->size,&top) ||
                 pkt->pts < 0 || avctx->pkt_timebase.num <= 0 || avctx->pkt_timebase.den <= 0 ||
+                av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q) < 0 ||
+                av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q) > INT64_MAX/1000 ||
                 av_rescale_q(av_rescale_q(pkt->pts,avctx->pkt_timebase,AV_TIME_BASE_Q),
                     AV_TIME_BASE_Q,avctx->pkt_timebase)!=pkt->pts ||
                 !ambient_woven_queue_put(&s->woven,pkt->pts,top)) {
