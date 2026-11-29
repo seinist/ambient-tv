@@ -41,7 +41,8 @@ class MoonlightMediaCodecRenderer(
     @Volatile private var activeHdr = false
     private data class OutputColor(val generation: Long = 0, val hdr: Boolean = false,
                                    val pending: Boolean = true, val standard: Int? = null, val transfer: Int? = null,
-                                   val range: Int? = null, val hdrStaticBytes: Int? = null)
+                                   val range: Int? = null, val hdrStaticBytes: Int? = null,
+                                   val linearBlockCopyFreeCompatible: Boolean? = null)
     private val outputColor = java.util.concurrent.atomic.AtomicReference(OutputColor())
 
     private fun captureOutputColor(decoder: MediaCodec) {
@@ -131,7 +132,14 @@ class MoonlightMediaCodecRenderer(
                     decoder.start()
                     codecStarted = true
                     decoderName = info.name
-                    outputColor.set(OutputColor(outputColor.get().generation + 1, activeHdr, pending = false))
+                    // This is a codec capability probe, not the active input path. Even a
+                    // copy-free LinearBlock still needs compressed RTP/FEC data transferred
+                    // into that block. Do not equate the result with end-to-end zero-copy.
+                    val blockCompatible = if (android.os.Build.VERSION.SDK_INT >= 30)
+                        runCatching { MediaCodec.LinearBlock.isCodecCopyFreeCompatible(arrayOf(info.name)) }.getOrNull()
+                        else null
+                    outputColor.set(OutputColor(outputColor.get().generation + 1, activeHdr, pending = false,
+                        linearBlockCopyFreeCompatible = blockCompatible))
                     presentationSample = PresentationSample()
                     val handlerThread = presentationThread ?: android.os.HandlerThread("moonlight-frame-presented").also {
                         it.start()
@@ -247,6 +255,9 @@ class MoonlightMediaCodecRenderer(
     ): Int = submitUnit(data, length, type, frameNumber, frameType, frameHostProcessingLatency, receiveTimeUs, enqueueTimeUs)
 
     private var fallbackPicture = ByteArray(0)
+    private val nativeDirectPictures = AtomicLong()
+    private val nativeArrayFallbackPictures = AtomicLong()
+    private val legacyArrayPictures = AtomicLong()
 
     override fun supportsDirectPicture(): Boolean = true
 
@@ -254,10 +265,14 @@ class MoonlightMediaCodecRenderer(
     // array only on that compatibility path, inside the synchronous native callback.
     private fun copyPicture(buffer: java.nio.ByteBuffer, length: Int): Boolean {
         if (buffer.isReadOnly) return false
-        if (buffer.isDirect && MoonBridge.copyActivePictureData(buffer, length)) return true
+        if (buffer.isDirect && MoonBridge.copyActivePictureData(buffer, length)) {
+            nativeDirectPictures.incrementAndGet()
+            return true
+        }
         if (fallbackPicture.size < length) fallbackPicture = ByteArray(length)
         if (!MoonBridge.copyActivePictureArray(fallbackPicture, length)) return false
         buffer.put(fallbackPicture, 0, length)
+        nativeArrayFallbackPictures.incrementAndGet()
         return true
     }
 
@@ -322,7 +337,7 @@ class MoonlightMediaCodecRenderer(
         val flags = if (idr) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
         if (queueInput(length, timestamp, flags) { buffer ->
                 if (data == null) copyPicture(buffer, length)
-                else { buffer.put(data, 0, length); true }
+                else { buffer.put(data, 0, length); legacyArrayPictures.incrementAndGet(); true }
             }) MoonBridge.DR_OK
         else { dropped.incrementAndGet(); MoonBridge.DR_NEED_IDR }
     }
@@ -427,6 +442,11 @@ class MoonlightMediaCodecRenderer(
         color.range.takeUnless { transition }, color.hdrStaticBytes.takeUnless { transition },
         signal, negotiatedHdr10, transition, color.generation,
         assemblyLatency.snapshot(), releaseLatency.snapshot(), presentationLatency.snapshot(),
+        linearBlockCopyFreeCompatible = color.linearBlockCopyFreeCompatible.takeUnless { transition },
+        compressedInputPath = "codec_input_buffer",
+        nativeDirectPictures = nativeDirectPictures.get(),
+        nativeArrayFallbackPictures = nativeArrayFallbackPictures.get(),
+        legacyArrayPictures = legacyArrayPictures.get(),
         )
     }
 

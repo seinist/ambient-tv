@@ -27,6 +27,7 @@ internal fun moonlightDiagnosticReport(metrics: MoonlightStreamMetrics, displayH
         appendLine("session_generation=$generation measurement_id=${metrics.measurementId} sample_ns=${metrics.sampledAtNanos} decoder_generation=${video.decoderGeneration} audio_generation=${audio.audioGeneration}")
         appendLine("display_mode=$displayMode display_hdr10_capable=$displayHdr10")
         appendLine("decoder=${video.decoder} mime=${video.mime} size=${video.width}x${video.height} fps=${video.fps}")
+        appendLine("compressed_input_path=${video.compressedInputPath} linear_block_copy_free_compatible=${video.linearBlockCopyFreeCompatible} native_direct_pictures=${video.nativeDirectPictures} native_array_fallback_pictures=${video.nativeArrayFallbackPictures} legacy_array_pictures=${video.legacyArrayPictures}")
         appendLine("hdr_signaled=${video.hdrSignaled} hdr_negotiated=${video.hdrNegotiated} hdr_configured=${video.hdr} hdr_pending=${video.hdrTransitionPending} decoder_hdr_evidence=${video.hdrOutputEvidence} color_standard=${video.outputColorStandard} color_transfer=${video.outputColorTransfer} color_range=${video.outputColorRange} hdr_static_bytes=${video.outputHdrStaticBytes}")
         appendLine("received=${video.received} missing=${video.missing} released=${video.rendered} dropped=${video.dropped} presented=${video.presented}")
         appendLine("output_fps=${metrics.outputFps} presented_fps=${metrics.presentedFps} assembly_p95_ms=${video.assemblyP95Ms} release_p95_ms=${video.releaseP95Ms} presentation_p95_ms=${video.presentationP95Ms}")

@@ -41,6 +41,12 @@ data class MoonlightVideoMetrics(
     val assemblyHistogram: List<Long> = emptyList(),
     val releaseHistogram: List<Long> = emptyList(),
     val presentationHistogram: List<Long> = emptyList(),
+    /** null means unavailable or not queried; compatibility is not actual zero-copy. */
+    val linearBlockCopyFreeCompatible: Boolean? = null,
+    val compressedInputPath: String = "unknown",
+    val nativeDirectPictures: Long = 0L,
+    val nativeArrayFallbackPictures: Long = 0L,
+    val legacyArrayPictures: Long = 0L,
 ) {
     // Android COLOR_STANDARD_BT2020=6, COLOR_TRANSFER_ST2084=6.
     // Decoder metadata is evidence only, not a physical HDMI/panel measurement.

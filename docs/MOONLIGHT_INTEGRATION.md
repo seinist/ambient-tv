@@ -260,3 +260,22 @@ and color-meter/HDMI observations alongside each report.
 ### Audit hardening
 
 Diagnostic snapshots v2 carry a random per-stream measurement identifier and independent audio/decoder generations. Interval P95 is computed from bucket-count differences (upper bucket bounds); current cumulative telemetry is retained for troubleshooting. A changed renderer generation or HDR transition invalidates a comparison. Input queue age distinguishes oldest and latest coalesced state; operation duration includes the local dispatch/native call, not host processing or input-to-photon. Required HDR waits for the real host signal and fails if it cannot establish HDR; unknown vendor metadata is not proof of HDR. The normal manually dispatched release workflow has a Moonlight opt-in, disabled by default while device acceptance is pending. When enabled it requires a source archive and compares all packaged Moonlight notices with the prepared source notice hashes before release draft creation.
+
+### Copy-free decoder capability measurement after the main integration
+
+The diagnostic snapshot distinguishes the active compressed input path from Android's
+API-30+ `MediaCodec.LinearBlock.isCodecCopyFreeCompatible` capability of the selected
+hardware decoder. A positive result is not proof of end-to-end zero-copy: the current
+RTP/FEC fragments still have to be written to a codec-owned input buffer. Direct JNI
+picture copies, array fallback pictures and legacy array pictures are counted separately.
+The device comparison tool reports their interval counts; older v2 reports remain valid.
+Do not enable a block-model decoder without testing its callback lifecycle, buffer
+ownership, HDR transitions and recovery on real hardware. Android's block-model API
+requires asynchronous callbacks rather than the current synchronous dequeue path.
+
+Stock Sunshine does not currently implement a negotiated bidirectional clipboard;
+its text-only proposal was closed as not planned (Sunshine #5384). Foundation Sunshine
+has a separate control extension (0x5508), not part of stock GameStream. Supporting it
+requires a reviewed, capability-gated native protocol implementation; do not send
+clipboard data to unnegotiated peers or synchronize clipboard contents automatically.
+The existing explicit client-to-host text injection remains available.

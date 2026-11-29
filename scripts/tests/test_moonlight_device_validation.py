@@ -29,6 +29,21 @@ class DeviceValidationTest(unittest.TestCase):
         self.assertTrue(report["decoder_and_display_capability_evidence"])
         self.assertEqual(report["profile"]["display_mode"], "1920x1080 60 Hz")
 
+    def test_compressed_input_observations_do_not_claim_zero_copy(self):
+        before, after = sample(10**9, 60), sample(61 * 10**9, 3660)
+        self.assertIsNone(validation.compare(before, after)["compressed_input"]["picture_copy_counts"])
+        for snapshot, count in ((before, 60), (after, 3660)):
+            snapshot.update(compressed_input_path="codec_input_buffer", linear_block_copy_free_compatible="true",
+                            native_direct_pictures=str(count), native_array_fallback_pictures="0",
+                            legacy_array_pictures="0")
+        result = validation.compare(before, after)["compressed_input"]
+        self.assertTrue(result["linear_block_copy_free_compatible"])
+        self.assertEqual(result["picture_copy_counts"]["native_direct_pictures"], 3600)
+        self.assertEqual(result["end_to_end_zero_copy"], "not established")
+        after["native_direct_pictures"] = "1"
+        with self.assertRaisesRegex(ValueError, "counter reset"):
+            validation.compare(before, after)
+
     def test_unknown_color_metadata_is_not_a_pass_or_a_mismatch(self):
         before, after = sample(10**9, 60), sample(61 * 10**9, 3660)
         after["decoder_hdr_evidence"] = "unknown"

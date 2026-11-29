@@ -93,6 +93,19 @@ def compare(before, after, expected_hdr=None, minimum_seconds=60):
         deltas[field] = delta
     if not deltas["received"]:
         raise ValueError("No received video frames during measurement")
+    # Optional fields preserve compatibility with older v2 diagnostic snapshots.
+    copy_fields = ("native_direct_pictures", "native_array_fallback_pictures", "legacy_array_pictures")
+    input_path = before.get("compressed_input_path")
+    block_capability = before.get("linear_block_copy_free_compatible")
+    copy_deltas = None
+    if any(field in snapshot for snapshot in (before, after) for field in copy_fields):
+        if not all(field in snapshot for snapshot in (before, after) for field in copy_fields):
+            raise ValueError("Incomplete compressed input counters")
+        if input_path != after.get("compressed_input_path") or block_capability != after.get("linear_block_copy_free_compatible"):
+            raise ValueError("Compressed input path or capability changed during measurement")
+        copy_deltas = {field: integer(after, field) - integer(before, field) for field in copy_fields}
+        if any(value < 0 for value in copy_deltas.values()):
+            raise ValueError("Compressed input counter reset")
     evidence = None
     if expected_hdr:
         def color_evidence(snapshot):
@@ -118,6 +131,12 @@ def compare(before, after, expected_hdr=None, minimum_seconds=60):
         "elapsed_seconds": elapsed,
         "profile": {field: after[field] for field in ("decoder", "mime", "size", "fps", "display_mode")},
         "counter_deltas": deltas,
+        "compressed_input": {
+            "path": input_path if input_path not in (None, "unknown") else None,
+            "linear_block_copy_free_compatible": {"true": True, "false": False}.get(block_capability),
+            "picture_copy_counts": copy_deltas,
+            "end_to_end_zero_copy": "not established",
+        },
         "released_fps": deltas["released"] / elapsed,
         # No callbacks means no verified presentation measurement, not zero FPS.
         "presented_fps": deltas["presented"] / elapsed if integer(after, "presented") else None,
