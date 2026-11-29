@@ -137,8 +137,16 @@ fun youtubeDisplayLimit(
     val rates = if (canSwitchRate || automatic) {
         (allowed.filter { it.width == reference.width && it.height == reference.height } + reference)
     } else listOf(reference)
-    val highFps = rates.any { it.refreshRate >= 49.5f }
-    return YouTubeDisplayLimit(youtubeAutoMaxHeight(minOf(reference.width, reference.height)), if (highFps) 60 else 30)
+    val highestRefresh = rates.maxOf { it.refreshRate }
+    // Preserve the established 30-fps floor for fixed 24-Hz playback; 50-Hz-only
+    // displays must no longer select a 60-fps stream just because they are "high FPS".
+    val maxFps = when {
+        highestRefresh >= 59.9f -> 60
+        highestRefresh >= 49.5f -> 50
+        highestRefresh >= 47.9f -> 48
+        else -> 30
+    }
+    return YouTubeDisplayLimit(youtubeAutoMaxHeight(minOf(reference.width, reference.height)), maxFps)
 }
 
 /**
@@ -341,7 +349,9 @@ private fun youtubePreferredCandidates(formats: List<YouTubeAdaptiveFormat>, tar
         "hdr" -> bySize.filter { youtubeHdrKind(it.mimeType) != null }
         else -> bySize
     }.ifEmpty { bySize }
-    return byRange.filter { youtubeVideoFamily(it.mimeType) == target.family }.ifEmpty { byRange }
+    val bestRate = byRange.maxOf { effectiveFps(it.frameRate) }
+    val byCadence = byRange.filter { !fpsLess(effectiveFps(it.frameRate), bestRate) }
+    return byCadence.filter { youtubeVideoFamily(it.mimeType) == target.family }.ifEmpty { byCadence }
 }
 
 /**

@@ -2296,6 +2296,7 @@ private fun YouTubeControls(
         qualityOptions = panelConfig.qualityOptions,
         selectedQuality = panelConfig.selectedQuality,
         onQualitySelected = panelConfig.onQualitySelected,
+        youtubeQualityProfile = LocalPlaybackMetadata.current?.isTrailer != true,
         rendererKey = rendererKey,
         onRendererSelected = onRenderer,
         infoLines = panelConfig.infoLines,

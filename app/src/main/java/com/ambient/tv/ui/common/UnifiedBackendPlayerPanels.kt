@@ -104,6 +104,7 @@ fun UnifiedBackendPlayerPanel(
     qualityOptions: List<Pair<String, String>> = emptyList(),
     selectedQuality: String = "auto",
     onQualitySelected: ((String) -> Unit)? = null,
+    youtubeQualityProfile: Boolean = false,
     rendererKey: String? = null,
     onRendererSelected: ((String, Boolean) -> Unit)? = null,
     showRenderer: Boolean = true,
@@ -169,6 +170,7 @@ fun UnifiedBackendPlayerPanel(
         navigation?.back(panel) ?: onPanelChange(when (panel) {
             UnifiedPlayerPanel.SETTINGS -> UnifiedPlayerPanel.NONE
             UnifiedPlayerPanel.OSD_BUTTONS -> UnifiedPlayerPanel.OSD_INFO
+            UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY -> UnifiedPlayerPanel.YOUTUBE_QUALITY
             else -> UnifiedPlayerPanel.SETTINGS
         })
     }
@@ -212,7 +214,14 @@ fun UnifiedBackendPlayerPanel(
                     onClick = { onPanelChange(UnifiedPlayerPanel.RENDERER) },
                 )
             }
-            if (hasVideo && qualityOptions.size > 1 && onQualitySelected != null) {
+            if (hasVideo && youtubeQualityProfile) {
+                PlayerPanelEntry(
+                    icon = Icons.Filled.HighQuality,
+                    title = stringResource(R.string.player_quality),
+                    value = qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: qualityOptions.firstOrNull()?.second.orEmpty(),
+                    onClick = { onPanelChange(UnifiedPlayerPanel.YOUTUBE_QUALITY) },
+                )
+            } else if (hasVideo && qualityOptions.size > 1 && onQualitySelected != null) {
                 PlayerDropUpSelector(
                     icon = Icons.Filled.HighQuality,
                     label = stringResource(R.string.player_quality),
@@ -360,6 +369,37 @@ fun UnifiedBackendPlayerPanel(
             onBack = back,
         ) {
             com.ambient.tv.ui.player.PlaybackProfileControls(onRendererSelected)
+        }
+        UnifiedPlayerPanel.YOUTUBE_QUALITY -> UnifiedPlayerSidePanel(
+            title = stringResource(R.string.player_quality),
+            modifier = modifier,
+            onBack = back,
+        ) {
+            if (youtubeQualityProfile) {
+                if (qualityOptions.isNotEmpty() && onQualitySelected != null) {
+                    PlayerDropUpSelector(
+                        icon = Icons.Filled.HighQuality,
+                        label = stringResource(R.string.youtube_current_quality),
+                        value = qualityOptions.firstOrNull { it.first == selectedQuality }?.second ?: qualityOptions.first().second,
+                        options = qualityOptions,
+                        selectedKey = selectedQuality,
+                        onSelected = onQualitySelected,
+                    )
+                }
+                PlayerPanelEntry(
+                    icon = Icons.Filled.HighQuality,
+                    title = stringResource(R.string.youtube_desired_quality),
+                    value = stringResource(R.string.youtube_quality_future_videos),
+                    onClick = { onPanelChange(UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY) },
+                )
+            }
+        }
+        UnifiedPlayerPanel.YOUTUBE_DESIRED_QUALITY -> UnifiedPlayerSidePanel(
+            title = stringResource(R.string.youtube_desired_quality),
+            modifier = modifier,
+            onBack = back,
+        ) {
+            if (youtubeQualityProfile) com.ambient.tv.ui.youtube.YouTubeDesiredQualityControls(preferences)
         }
         UnifiedPlayerPanel.RENDERER,
         UnifiedPlayerPanel.VIDEO,

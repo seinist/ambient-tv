@@ -2513,4 +2513,16 @@
     <string name="game_view_cover_cinematic">Cinematic covers</string>
     <string name="game_view_cover_rows">Cover rows</string>
     <string name="game_view_landscape_rows">Landscape rows</string>
+    <string name="youtube_current_quality">Current video</string>
+    <string name="youtube_desired_quality">Preferred quality</string>
+    <string name="youtube_quality_future_videos">For future videos</string>
+    <string name="youtube_quality_resolution">Resolution</string>
+    <string name="youtube_quality_frame_rate">Frame rate</string>
+    <string name="youtube_quality_codec">Video codec</string>
+    <string name="youtube_quality_dynamic_range">Dynamic range</string>
+    <string name="youtube_quality_priority">Priority</string>
+    <string name="youtube_quality_prefer_hdr">Prefer HDR</string>
+    <string name="youtube_quality_prefer_sdr">Prefer SDR</string>
+    <string name="youtube_quality_priority_resolution">Higher resolution</string>
+    <string name="youtube_quality_priority_fps">Higher frame rate</string>
 </resources>
