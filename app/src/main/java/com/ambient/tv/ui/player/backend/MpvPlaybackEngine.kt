@@ -3363,7 +3363,8 @@ internal class MpvPlaybackEngine(
         fallbackTrackSelection = captureOutputRestartState()
         val previousOutput = if (acceleration.vulkan) "Vulkan" else "MediaCodec Surface"
         val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
-        acceleration = fallbackMpvAcceleration(acceleration, reason)
+        val wasFieldAudit = acceleration.ahbFieldAudit
+        acceleration = fallbackMpvAcceleration(acceleration, reason).copy(ahbFieldAudit = false)
         accelerationFallback = "$previousOutput → OpenGL / ${acceleration.decoder}: $reason"
         Timber.w("MPV output fallback: %s", reason)
         loadedShaderKeys = emptyList()
@@ -3377,7 +3378,7 @@ internal class MpvPlaybackEngine(
             !trySetProperty("gpu-api", "opengl") ||
             !trySetProperty("gpu-context", "android") ||
             !trySetProperty("gpu-hwdec-interop", "auto") ||
-            (wasResidentDynamicHdr && !restoreOrdinaryDecoderOptions()) ||
+            ((wasResidentDynamicHdr || wasFieldAudit) && !restoreOrdinaryDecoderOptions()) ||
             !trySetProperty("hwdec", acceleration.hwdec) ||
             !trySetProperty("vo", configuredVo)) {
             failFilterRetirement()
