@@ -28,6 +28,7 @@ internal data class MpvShaderAsset(
     val casBlend: String? = null,
     /** Custom strength for an original MPV RGB GPU deblock shader (medium source pinned). */
     val deblockStrength: String? = null,
+    val denoiseStrength: String? = null,
     /** Film grain only: hook OUTPUT (after tone mapping, RGB) instead of source LUMA. */
     val outputHook: Boolean = false,
 )
@@ -129,6 +130,11 @@ internal val MPV_IMAGE_SHADERS = mapOf(
     "matrix_709_to_601" to MpvShaderAsset(R.raw.quality_matrix_709_to_601_71e99fba, "quality_matrix_709_to_601_71e99fba.glsl", false),
     // One pinned MAIN (source-size RGB) shader with cache-distinct strength variants.
     // MAIN runs before scaling, and needs no extra YUV readback on a GPU VO.
+    "denoise_light" to MpvShaderAsset(R.raw.quality_denoise_gpu, "quality_denoise_gpu.glsl", false,
+        cacheFileName = "quality_denoise_gpu_light.glsl", denoiseStrength = "0.25"),
+    "denoise_medium" to MpvShaderAsset(R.raw.quality_denoise_gpu, "quality_denoise_gpu.glsl", false),
+    "denoise_strong" to MpvShaderAsset(R.raw.quality_denoise_gpu, "quality_denoise_gpu.glsl", false,
+        cacheFileName = "quality_denoise_gpu_strong.glsl", denoiseStrength = "0.85"),
     "deblock_light" to MpvShaderAsset(R.raw.quality_deblock_gpu, "quality_deblock_gpu.glsl", false,
         cacheFileName = "quality_deblock_gpu_light.glsl", deblockStrength = "0.25"),
     "deblock_medium" to MpvShaderAsset(R.raw.quality_deblock_gpu, "quality_deblock_gpu.glsl", false),
@@ -255,6 +261,9 @@ internal fun mpvShaderSourceFor(
         shader.fileName.startsWith("quality_anime4k_") -> anime4kGlesSource(source)
         shader.fileName.startsWith("quality_fsrcnnx") -> fsrcnnxGlesSource(source)
         shader.outputHook -> mpvOutputGrainSource(source)
+        shader.denoiseStrength != null -> source.replace(
+            "#define DENOISE_STRENGTH 0.50", "#define DENOISE_STRENGTH ${shader.denoiseStrength}",
+        )
         shader.deblockStrength != null -> source.replace(
             "#define DEBLOCK_STRENGTH 0.50", "#define DEBLOCK_STRENGTH ${shader.deblockStrength}",
         )
