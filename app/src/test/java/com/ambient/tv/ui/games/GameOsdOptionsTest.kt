@@ -124,6 +124,20 @@ class GameOsdOptionsTest {
         assertNull(actions.copy(netplay = true).latestLoadableManual)
     }
 
+    @Test fun loadRestrictionExplainsWhyStateCannotBeRestored() {
+        assertNull(ready().loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_message_load_other_core,
+            ready().loadBlockedReason(manual.copy(coreStamp = "different")))
+        assertEquals(com.ambient.tv.R.string.game_message_hardcore_blocked,
+            ready().copy(hardcore = true).loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_message_netplay_blocked,
+            ready().copy(netplay = true).loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_state_load_unsupported,
+            ready().copy(stateAvailable = false).loadBlockedReason(manual))
+        assertEquals(com.ambient.tv.R.string.game_state_working,
+            ready().copy(busy = true).loadBlockedReason(manual))
+    }
+
     @Test fun rewindAndNetplayRespectTheirSpecificContracts() {
         for (actions in listOf(ready().copy(rewindAvailable = false), ready().copy(netplay = true), ready().copy(busy = true))) {
             assertFalse(actions.rewind)
