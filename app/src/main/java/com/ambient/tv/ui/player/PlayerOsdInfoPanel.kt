@@ -123,6 +123,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                 if (session.showFpsOverlay) {
                     StatisticsCardPositionControl(preferences, StatisticsCardKind.FPS)
                     StatisticsCardDetailControl(preferences, StatisticsCardKind.FPS)
+                    StatisticsAdditionalGraphControls(preferences, StatisticsCardKind.FPS)
                 }
             }
             OsdInfoEntry.FRAME_DROPS -> audioSession?.let { session ->
@@ -167,6 +168,7 @@ internal fun PlayerOsdInfoPanelControls(audioSession: AudioSession?, hasVideo: B
                 if (session.performanceHint) {
                     StatisticsCardPositionControl(preferences, StatisticsCardKind.NERDS)
                     StatisticsCardDetailControl(preferences, StatisticsCardKind.NERDS)
+                    StatisticsAdditionalGraphControls(preferences, StatisticsCardKind.NERDS)
                 }
             }
         }

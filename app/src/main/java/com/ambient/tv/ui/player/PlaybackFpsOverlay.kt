@@ -77,16 +77,23 @@ fun BoxScope.PlaybackFpsOverlay(
                 .joinToString(" · ").takeIf { it.isNotBlank() },
             svpStatus?.takeIf { selection.shows("svp") }?.let { "SVP $it" },
         ).joinToString("\n").takeIf { it.isNotBlank() }
-    text ?: return
+    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.FPS, BackgroundPlaybackSession.activeHandle(),
+        listOf(
+            StatisticsGraphValue("output", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.statistics_graph_reported_fps), unit = "FPS", value = fps, estimated = true),
+            StatisticsGraphValue("source", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.performance_media_source_fps), unit = "FPS", value = sourceFps),
+            StatisticsGraphValue("refresh", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.player_nerd_display_refresh), unit = "Hz", value = hz),
+            StatisticsGraphValue("svp", title = androidx.compose.ui.res.stringResource(com.ambient.tv.R.string.statistics_graph_svp_fps), unit = "FPS", value = fps.takeIf { svpStatus != null && sourceFps != null && it != sourceFps }, estimated = true),
+        ))
+    if (text == null && series.isEmpty()) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.FPS, prefs.statisticsCardPosition("fps"))
-    androidx.compose.foundation.layout.Column(
+    StatisticsPagedColumn(maxHeight = placement.maxHeight, visible = placement.position != null,
         modifier = modifier.align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
             .zIndex(NERD_STATS_OVERLAY_Z_INDEX).then(placement.modifier())
             .focusProperties { canFocus = false }.focusable(false).clearAndSetSemantics { }
             .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined),
     ) {
     StatisticsCardTitle(StatisticsCardKind.FPS)
-    Text(
+    if (text != null) Text(
         text = text,
         color = Color.White.copy(alpha = 0.92f),
         fontSize = 11.sp,
@@ -95,6 +102,7 @@ fun BoxScope.PlaybackFpsOverlay(
         fontFamily = FontFamily.Monospace,
 
     )
+    StatisticsAdditionalGraphs(series, StatisticsCardKind.FPS, placement)
     }
 }
 

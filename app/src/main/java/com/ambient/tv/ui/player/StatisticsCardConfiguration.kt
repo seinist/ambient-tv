@@ -221,6 +221,7 @@ internal fun StatisticsAuxiliaryCardControls(prefs: AppPreferences, kind: Statis
     if (enabled) {
         StatisticsCardPositionControl(prefs, kind, inSettings)
         StatisticsCardDetailControl(prefs, kind, inSettings)
+        StatisticsAdditionalGraphControls(prefs, kind, inSettings)
         if (kind == StatisticsCardKind.PACING) StatisticsGraphControls(prefs, kind, statisticsGameGraphOptions(kind), setOf("late"), inSettings, if (prefs.gameFrameDiagnosticsMode == 2) 3 else if (prefs.gameFrameDiagnosticsMode == 1) 4 else 0)
     }
 }

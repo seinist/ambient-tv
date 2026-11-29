@@ -46,10 +46,11 @@ data class NerdStatsOverlayRow(
     val value: String,
     val warn: Boolean = false,
     val metricId: String = "",
+    val graphValue: Double? = null,
 )
 
-internal fun statsNerdRow(id: String, label: String, value: String, warn: Boolean = false) =
-    NerdStatsOverlayRow(label, value, warn, id)
+internal fun statsNerdRow(id: String, label: String, value: String, warn: Boolean = false, graphValue: Double? = null) =
+    NerdStatsOverlayRow(label, value, warn, id, graphValue)
 
 /** Compact sectioned model shared across Media3 / MPV / VLC overlay presentation. */
 data class NerdStatsOverlayModel(
@@ -211,7 +212,7 @@ internal fun buildMedia3NerdOverlayModel(
             add(statsNerdRow("videoDecoder", labels.videoDecoder, it))
         }
         formatNerdBitrate(videoBitrateBitsPerSecond)?.let {
-            add(statsNerdRow("videoBitrate", labels.videoBitrate, it))
+            add(statsNerdRow("videoBitrate", labels.videoBitrate, it, graphValue = (videoBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         stats.surfaceSize?.let {
             add(statsNerdRow("surface", labels.surface, it))
@@ -235,7 +236,7 @@ internal fun buildMedia3NerdOverlayModel(
             add(statsNerdRow("audioDecoder", labels.audioDecoder, it))
         }
         formatNerdBitrate(audioBitrateBitsPerSecond)?.let {
-            add(statsNerdRow("audioBitrate", labels.audioBitrate, it))
+            add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         audioOutputModeLabel(labels, audioOutputMode)?.let {
             add(statsNerdRow("audioOutput", labels.audioOutput, it))
@@ -252,10 +253,10 @@ internal fun buildMedia3NerdOverlayModel(
         add(statsNerdRow("backend", labels.backend, rendererTransitionValue("Media3",
             confirmed = videoSummary != null || audioSummary != null, labels.switching)))
         formatNerdDurationMs(stats.bufferDurationMs)?.let {
-            add(statsNerdRow("bufferHealth", labels.bufferHealth, it))
+            add(statsNerdRow("bufferHealth", labels.bufferHealth, it, graphValue = (stats.bufferDurationMs)?.toDouble()?.div(1000.0)))
         }
         formatNerdBitrate(stats.bandwidthEstimateBitsPerSecond)?.let {
-            add(statsNerdRow("networkThroughput", labels.networkThroughput, it))
+            add(statsNerdRow("networkThroughput", labels.networkThroughput, it, graphValue = (stats.bandwidthEstimateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         playbackCadenceLabel(cadenceFps, displayRefreshHz, labels.doubleRate, labels.pulldown)?.let {
             add(statsNerdRow("cadence", labels.cadence, it))
@@ -291,7 +292,7 @@ internal fun buildMpvNerdOverlayModel(
             add(statsNerdRow("hardwareDecode", labels.hardwareDecode, it))
         }
         formatNerdBitrate(snapshot.videoBitrateBitsPerSecond)?.let {
-            add(statsNerdRow("videoBitrate", labels.videoBitrate, it))
+            add(statsNerdRow("videoBitrate", labels.videoBitrate, it, graphValue = (snapshot.videoBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         formatNerdFpsChange(snapshot.containerFps, snapshot.fps.takeIf { it > 0.0 })?.let {
             add(statsNerdRow("fps", labels.fps, it))
@@ -309,7 +310,7 @@ internal fun buildMpvNerdOverlayModel(
             add(statsNerdRow("audio", labels.audio, it.uppercase()))
         }
         formatNerdBitrate(snapshot.audioBitrateBitsPerSecond)?.let {
-            add(statsNerdRow("audioBitrate", labels.audioBitrate, it))
+            add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (snapshot.audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         snapshot.audioOutputFormat?.takeIf { it.isNotBlank() }?.let {
             add(statsNerdRow("ao", labels.ao, it))
@@ -322,7 +323,7 @@ internal fun buildMpvNerdOverlayModel(
         }
         formatNerdSeconds(snapshot.avSyncSeconds)?.let { sync ->
             val warn = snapshot.avSyncSeconds?.let { kotlin.math.abs(it) > 0.125 } == true
-            add(statsNerdRow("avSync", labels.avSync, sync, warn = warn))
+            add(statsNerdRow("avSync", labels.avSync, sync, warn = warn, graphValue = snapshot.avSyncSeconds?.let { kotlin.math.abs(it) * 1000.0 }))
         }
     }
     val system = buildList {
@@ -334,10 +335,10 @@ internal fun buildMpvNerdOverlayModel(
         snapshot.accelerationFallback?.let { add(statsNerdRow("fallback", "Fallback", it, warn = true)) }
         snapshot.shieldSoftwareStatus?.let { add(statsNerdRow("decoderStatus", "Decoder", it, warn = true)) }
         formatNerdSeconds(snapshot.cacheDurationSeconds)?.let {
-            add(statsNerdRow("bufferHealth", labels.bufferHealth, it))
+            add(statsNerdRow("bufferHealth", labels.bufferHealth, it, graphValue = (snapshot.cacheDurationSeconds)?.toDouble()?.div(1.0)))
         }
         formatNerdByteRate(snapshot.cacheSpeedBytesPerSecond)?.let {
-            add(statsNerdRow("cacheSpeed", labels.cacheSpeed, it))
+            add(statsNerdRow("cacheSpeed", labels.cacheSpeed, it, graphValue = (snapshot.cacheSpeedBytesPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         playbackCadenceLabel(playbackOverlayFps(snapshot.fps, snapshot.containerFps).takeIf { snapshot.svpStatus == null }, displayRefreshHz, labels.doubleRate, labels.pulldown)?.let {
             add(statsNerdRow("cadence", labels.cadence, it))
@@ -369,7 +370,7 @@ internal fun buildVlcNerdOverlayModel(
                 add(statsNerdRow("video", labels.video, it))
             }
             formatNerdBitrate(stats?.videoBitrateBitsPerSecond)?.let {
-                add(statsNerdRow("videoBitrate", labels.videoBitrate, it))
+                add(statsNerdRow("videoBitrate", labels.videoBitrate, it, graphValue = (stats?.videoBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
             }
             formatNerdFps(stats?.videoFps)?.let {
                 add(statsNerdRow("fps", labels.fps, it))
@@ -388,7 +389,7 @@ internal fun buildVlcNerdOverlayModel(
             add(statsNerdRow("audio", labels.audio, it.uppercase()))
         }
         formatNerdBitrate(stats?.audioBitrateBitsPerSecond)?.let {
-            add(statsNerdRow("audioBitrate", labels.audioBitrate, it))
+            add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (stats?.audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         audioOutputModeLabel(labels, audioOutputMode)?.let {
             add(statsNerdRow("audioOutput", labels.audioOutput, it))
@@ -412,7 +413,7 @@ internal fun buildVlcNerdOverlayModel(
             add(statsNerdRow("cadence", labels.cadence, it))
         }
         formatNerdBytes(stats?.readBytes)?.let {
-            add(statsNerdRow("inputRead", labels.inputRead, it))
+            add(statsNerdRow("inputRead", labels.inputRead, it, graphValue = (stats?.readBytes)?.toDouble()?.div(1_000_000.0)))
         }
         formatNerdHz(displayRefreshHz)?.let {
             add(statsNerdRow("displayRefresh", labels.displayRefresh, it))
@@ -542,7 +543,26 @@ fun BoxScope.PlaybackNerdStatsOverlay(
         audioConversion?.let { statsNerdRow("audioConversion", stringResource(R.string.audio_conversion_location), it) },
     ) + settingRows.second)
     val systemRows = visible(model.system)
-    if (videoRows.isEmpty() && audioRows.isEmpty() && systemRows.isEmpty()) return
+    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.NERDS, BackgroundPlaybackSession.activeHandle(),
+        (model.video + model.audio + model.system).mapNotNull { row ->
+            val unit = when (row.metricId) {
+                "videoBitrate", "audioBitrate", "networkThroughput" -> "Mbit/s"
+                "cacheSpeed" -> "MB/s"
+                "inputRead" -> "MB"
+                "bufferHealth" -> "s"
+                "avSync" -> "ms"
+                else -> return@mapNotNull null
+            }
+            val title = when (row.metricId) {
+                "avSync" -> stringResource(R.string.statistics_graph_av_offset)
+                "inputRead" -> stringResource(R.string.statistics_graph_input_total)
+                else -> row.label
+            }
+            StatisticsGraphValue(row.metricId, title = title, unit = unit, value = row.graphValue,
+                issue = row.warn || (row.metricId == "bufferHealth" && row.graphValue?.let { it < 0.5 } == true),
+                estimated = row.metricId == "networkThroughput")
+        })
+    if (videoRows.isEmpty() && audioRows.isEmpty() && systemRows.isEmpty() && series.isEmpty()) return
     val placement = rememberStatisticsCardPlacement(StatisticsCardKind.NERDS, prefs.statisticsCardPosition("nerds"))
     val allRows = videoRows.map { R.string.player_nerd_section_video to it } +
         audioRows.map { R.string.player_nerd_section_audio to it } +
@@ -563,6 +583,7 @@ fun BoxScope.PlaybackNerdStatsOverlay(
         allRows.forEach { (section, row) ->
             NerdOverlaySection(stringResource(section), listOf(row))
         }
+        StatisticsAdditionalGraphs(series, StatisticsCardKind.NERDS, placement)
     }
 }
 

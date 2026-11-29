@@ -78,4 +78,11 @@
     <string name="statistics_stream_videoqueue">Video queue</string>
     <string name="statistics_stream_inputqueue">Input queue</string>
     <string name="statistics_stream_audioqueue">Audio queue</string>
+    <string name="statistics_graph_reported_fps">Reported output FPS</string>
+    <string name="statistics_graph_svp_fps">Reported interpolation FPS</string>
+    <string name="statistics_graph_input_total">Input read total</string>
+    <string name="statistics_graph_av_offset">Absolute A/V offset</string>
+    <string name="statistics_graph_bridge_frame">Bridge copies per frame</string>
+    <string name="statistics_graph_thread_usage">Individual thread load</string>
+    <string name="statistics_graph_thread_count">Observed active threads</string>
 </resources>

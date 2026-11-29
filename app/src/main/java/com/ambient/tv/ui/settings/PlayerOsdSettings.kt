@@ -42,6 +42,7 @@ internal fun PlayerOsdSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = a
             else {
                 com.ambient.tv.ui.player.StatisticsCardPositionControl(viewModel.preferences, kind, inSettings = true)
                 com.ambient.tv.ui.player.StatisticsCardDetailControl(viewModel.preferences, kind, inSettings = true)
+                com.ambient.tv.ui.player.StatisticsAdditionalGraphControls(viewModel.preferences, kind, inSettings = true)
                 when (kind) {
                     com.ambient.tv.ui.player.StatisticsCardKind.DROPS -> {
                         com.ambient.tv.ui.player.StatisticsIntervalControl(viewModel.preferences, kind, inSettings = true, fallback = 1000L)

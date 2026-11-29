@@ -259,7 +259,7 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
 
 /** Fixed, labelled percentage scale; gaps and clipped peaks stay visible as such. */
 @Composable
-internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 104.dp, card: StatisticsCardKind? = null) {
+internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, locale: Locale, heading: String? = null, utilization: Boolean = false, milliseconds: Boolean = false, targetMs: Double? = null, graphHeight: Dp = 104.dp, card: StatisticsCardKind? = null, numericUnit: String? = null) {
     val latest = points.lastOrNull()
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
@@ -269,7 +269,11 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     val smoothScroll = prefs.statisticsGraphSmooth(graphCard.key) && !profile.reducedEffects && !profile.reducedPlayback
     val cutoff = (latest?.realtimeMs ?: 0L) - windowMs
     val peak = points.asSequence().filter { it.realtimeMs >= cutoff }.mapNotNull { it.percent }.maxOrNull() ?: 0.0
-    val ceiling = if (milliseconds) {
+    val ceiling = if (numericUnit != null) {
+        val maximum = maxOf(1.0, peak)
+        val step = if (prefs.statisticsGraphAutoScale(graphCard.key)) Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(maximum))) / 2.0 else Math.pow(10.0, kotlin.math.floor(kotlin.math.log10(maximum)))
+        (kotlin.math.ceil(maximum / step) * step).coerceAtLeast(1.0)
+    } else if (milliseconds) {
         val minimum = (targetMs ?: 16.67) * 2
         val peakForScale = if (prefs.statisticsGraphAutoScale(graphCard.key)) peak else maxOf(peak, 100.0)
         (kotlin.math.ceil(maxOf(peakForScale, minimum) / 10.0) * 10.0).coerceAtLeast(10.0)
@@ -285,11 +289,12 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
     }
     val density = LocalDensity.current
     val dashed = remember(density) { with(density) { PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())) } }
-    val colors = remember(points, utilization, milliseconds, targetMs) {
-        points.map { point -> point.percent?.let { if (milliseconds) frameDropBarColor(((it - (targetMs ?: it)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0)) else if (utilization) Color(0xFF81C995) else frameDropBarColor(it) } }
+    val colors = remember(points, utilization, milliseconds, targetMs, numericUnit) {
+        points.map { point -> point.percent?.let { if (numericUnit != null) Color(0xFF81C995) else if (milliseconds) frameDropBarColor(((it - (targetMs ?: it)) / (targetMs ?: 1.0) * 100).coerceAtLeast(0.0)) else if (utilization) Color(0xFF81C995) else frameDropBarColor(it) } }
     }
     val estimated = latest?.estimated == true
-    val value = if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
+    val value = if (numericUnit != null) latest?.percent?.let { (if (estimated) "≈" else "") + String.format(locale, "%.2f %s", it, numericUnit) } ?: "—"
+        else if (milliseconds) latest?.percent?.let { String.format(locale, "%.1f ms", it) } ?: "—"
         else (if (estimated && latest.percent != null) "≈" else "") + formatFramePercent(latest?.percent, locale)
     val axisColor = Color.White.copy(alpha = 0.6f)
     val axisFormat = remember(locale) { NumberFormat.getIntegerInstance(locale) }
@@ -312,11 +317,11 @@ internal fun PlaybackFrameDropHistory(points: List<FrameDropHistoryPoint>, local
         fontSize = 10.sp, lineHeight = 12.sp, modifier = Modifier.padding(bottom = 2.dp))
     Row(Modifier.fillMaxWidth()) {
         Column(Modifier.width(axisWidth).height(plotHeight), verticalArrangement = Arrangement.SpaceBetween) {
-            Text(if (milliseconds) "${axisFormat.format(ceiling)} ms" else stringResource(R.string.player_frame_drop_history_ceiling, ceiling.toInt()),
+            Text(if (numericUnit != null) "${axisFormat.format(ceiling)} $numericUnit" else if (milliseconds) "${axisFormat.format(ceiling)} ms" else stringResource(R.string.player_frame_drop_history_ceiling, ceiling.toInt()),
                 color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
-            Text("${axisFormat.format(ceiling / 2)} ${if (milliseconds) "ms" else "%"}",
+            Text("${axisFormat.format(ceiling / 2)} ${numericUnit ?: if (milliseconds) "ms" else "%"}",
                 color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
-            Text("${axisFormat.format(0)} ${if (milliseconds) "ms" else "%"}",
+            Text("${axisFormat.format(0)} ${numericUnit ?: if (milliseconds) "ms" else "%"}",
                 color = axisColor, fontSize = 10.sp, lineHeight = 12.sp)
         }
         Canvas(Modifier.weight(1f).height(plotHeight)) {
