@@ -46,7 +46,11 @@ data class GameShaderPackPreset(
     val nativePasses: List<GameShaderNativePass> = emptyList(),
     val nativeGraphs: Map<String, GameShaderNativeGraph> = emptyMap(),
     val nativeOnly: Boolean = false,
+    val glesPasses: List<GameShaderGlesPass> = emptyList(),
 )
+
+@Serializable
+data class GameShaderGlesPass(val sha256: String, val scale: Int, val linear: Boolean, val floatFramebuffer: Boolean)
 
 @Serializable
 data class GameShaderNativePass(val sha256: String, val scale: Int, val linear: Boolean)
@@ -98,7 +102,8 @@ internal object GameShaderPackArchive {
                     Regex("shaders/[a-z0-9][a-z0-9_-]{0,39}\\.frag").matches(name) ||
                     Regex("slang/[a-z0-9][a-z0-9_-]{0,39}-[01]\\.slang").matches(name) ||
                     Regex("graph/[a-z0-9][a-z0-9_-]{0,39}-(sdr|pq|hlg|scrgb)-(1[0-5]|[0-9])\\.slang").matches(name) ||
-                    Regex("graph/[a-z0-9][a-z0-9_-]{0,39}-(sdr|pq|hlg|scrgb)-lut[0-3]\\.png").matches(name)
+                    Regex("graph/[a-z0-9][a-z0-9_-]{0,39}-(sdr|pq|hlg|scrgb)-lut[0-3]\\.png").matches(name) ||
+                    Regex("gles/[a-z0-9][a-z0-9_-]{0,39}-[0-6]\\.glsl").matches(name)
                 if (!allowed || entries.containsKey(name)) throw IOException("Unsafe or duplicate shader file")
                 val maxSize = when {
                     name == "manifest.json" -> MAX_ADVANCED_MANIFEST_BYTES
@@ -147,6 +152,13 @@ internal object GameShaderPackArchive {
                 if (digest(native) != pass.sha256 || !validNativeSource(native)) throw IOException("Invalid Slang source")
                 uncompressed += native.size
             }
+            preset.glesPasses.forEachIndexed { index, pass ->
+                val path = glesFile(preset.id, index)
+                if (!needed.add(path)) throw IOException("Duplicate GLES pass")
+                val data = entries[path] ?: throw IOException("Missing signed GLES pass")
+                if (!validGlesSource(data, pass.sha256)) throw IOException("Invalid GLES pass")
+                uncompressed += data.size
+            }
             for ((transfer, graph) in preset.nativeGraphs) {
                 val graphEntries = graphEntries(preset.id, transfer, graph)
                 var graphBytes = 0
@@ -170,6 +182,27 @@ internal object GameShaderPackArchive {
      * reviewed RetroArch program, normalized input and an optional 2x/3x resolve.
      * No arbitrary chain, includes, textures, or filesystem references. */
     fun nativeFile(id: String, index: Int) = "slang/$id-$index.slang"
+    fun glesFile(id: String, index: Int) = "gles/$id-$index.glsl"
+
+    fun validGlesSource(bytes: ByteArray, expected: String): Boolean {
+        if (bytes.size !in 1..MAX_SHADER_BYTES || digest(bytes) != expected) return false
+        val source = bytes.decodeToString()
+        return source.contains("VERTEX") && source.contains("FRAGMENT") &&
+            source.contains("void main") && source.contains("VertexCoord") && source.contains("TexCoord") &&
+            !Regex("(?m)^\\s*#\\s*(include|extension|version)\\b").containsMatchIn(source)
+    }
+
+    private fun validGlesPasses(version: Int, preset: GameShaderPackPreset): Boolean {
+        val passes = preset.glesPasses
+        if (passes.isEmpty()) return true
+        // Exact bounded legacy chains, including ScaleFX metric targets and normalized source.
+        return version == 4 && !preset.nativeOnly && preset.sourceFormat == "fragment" &&
+            preset.category == "scaling" && passes.size in 2..7 &&
+            passes.all { hashPattern.matches(it.sha256) && it.scale in 1..3 } &&
+            passes.first().scale == 1 && !passes.first().floatFramebuffer &&
+            passes.last().scale == 1 && !passes.last().floatFramebuffer &&
+            passes.count { it.floatFramebuffer } <= 2
+    }
 
     fun graphEntries(id: String, transfer: String, graph: GameShaderNativeGraph): List<Pair<String, String>> =
         graph.passes.mapIndexed { i, p -> GameShaderGraphPolicy.sourceFile(id, transfer, i) to p.sha256 } +
@@ -209,7 +242,7 @@ internal object GameShaderPackArchive {
         else passes[0].scale == preset.scale && preset.scale in 2..3 && passes[1].scale == 1
     }
 
-    fun validFormat(version: Int, preset: GameShaderPackPreset): Boolean = validNativePasses(version, preset) && validGraphs(version, preset) && when (preset.sourceFormat) {
+    fun validFormat(version: Int, preset: GameShaderPackPreset): Boolean = validNativePasses(version, preset) && validGraphs(version, preset) && validGlesPasses(version, preset) && when (preset.sourceFormat) {
         "fragment" -> preset.scale == 1 && !preset.inputLinear && !preset.resolveLinear
         "retroarch-glsl" -> version in 2..4 && preset.category == "scaling" &&
             preset.scale in 1..3 && (preset.scale > 1 || !preset.resolveLinear)
@@ -344,6 +377,20 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
         val bytes = runCatching { sourceFile.readBytes() }.getOrNull() ?: return null
         if (bytes.size > 16 * 1024 || GameShaderPackArchive.digest(bytes) != preset.sha256) return null
         if (!GameShaderPackArchive.validSource(preset, bytes)) return null
+        if (preset.glesPasses.isNotEmpty()) return runCatching {
+            ShaderConfig.Custom(preset.glesPasses.mapIndexed { i, pass ->
+                val file = File(folder, GameShaderPackArchive.glesFile(preset.id, i).substringAfterLast('/'))
+                check(file.isFile && file.length() in 1..16384)
+                val data = file.readBytes()
+                check(GameShaderPackArchive.validGlesSource(data, pass.sha256))
+                val source = data.decodeToString()
+                ShaderConfig.Custom.ShaderPass(
+                    vertex = "#version 100\n#define VERTEX\n$source",
+                    fragment = "#version 100\n#define FRAGMENT\n$source",
+                    linear = pass.linear, scale = pass.scale.toFloat(), floatFramebuffer = pass.floatFramebuffer,
+                )
+            })
+        }.getOrNull()
         if (preset.sourceFormat == "fragment") return ShaderConfig.Custom(listOf(
             ShaderConfig.Custom.ShaderPass(vertex = VERTEX, fragment = bytes.decodeToString(), linear = false),
         ))
@@ -494,6 +541,11 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
                 source.readBytes().let { bytes -> GameShaderPackArchive.digest(bytes) != pass.sha256 ||
                     !GameShaderPackArchive.validNativeSource(bytes) }
         } }) return@runCatching null
+        for (preset in manifest.presets) for ((i, pass) in preset.glesPasses.withIndex()) {
+            val file = File(folder, GameShaderPackArchive.glesFile(preset.id, i).substringAfterLast('/'))
+            if (!file.isFile || file.length() !in 1..16384 ||
+                !GameShaderPackArchive.validGlesSource(file.readBytes(), pass.sha256)) return@runCatching null
+        }
         for (preset in manifest.presets) for ((transfer, graph) in preset.nativeGraphs) {
             var graphBytes = 0L
             for ((name, hash) in GameShaderPackArchive.graphEntries(preset.id, transfer, graph)) {

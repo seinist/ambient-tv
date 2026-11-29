@@ -33,6 +33,10 @@ def inspect(path, public, tmp, version):
                 name = "slang/" + preset["id"] + "-" + str(i) + ".slang"
                 expected.add(name)
                 assert hashlib.sha256(archive.read(name)).hexdigest() == stage["sha256"]
+            for i, stage in enumerate(preset.get("glesPasses", [])):
+                name = f"gles/{preset['id']}-{i}.glsl"
+                expected.add(name)
+                assert hashlib.sha256(archive.read(name)).hexdigest() == stage["sha256"]
             for transfer, graph in preset.get("nativeGraphs", {}).items():
                 for i, stage in enumerate(graph["passes"]):
                     name = f"graph/{preset['id']}-{transfer}-{i}.slang"
@@ -79,6 +83,15 @@ def main():
                 assert v4[ident]["nativeGraphs"]["sdr"]["passes"]
             for ident in ("native-scalefx", "native-sabr", "native-xbrz-freescale"):
                 assert set(v4[ident]["nativeGraphs"]) == {"sdr", "pq", "hlg", "scrgb"}
+            from import_game_upscalers import presets as original_chains
+            names = {"scalefx": "SCALEFX", "sabr": "SABR", "xbr-lv2": "XBR_LV2",
+                     "xbrz-freescale": "XBRZ_FREESCALE", "xsal-2x": "XSAL_2X",
+                     "super-2xsai": "SUPER_2XSAI", "super-eagle": "SUPER_EAGLE", "scalehq-2x": "SCALEHQ2X"}
+            for ident, original in names.items():
+                p = v4["native-" + ident]
+                assert not p["nativeOnly"]
+                assert [(x["scale"], x["linear"], x["floatFramebuffer"]) for x in p["glesPasses"]] == [
+                    (scale, linear, floating) for _, scale, linear, floating in original_chains()[original]]
             print(f"V4 verified: {len(v4)-len(v3)} additional native presets")
 
 if __name__ == "__main__":

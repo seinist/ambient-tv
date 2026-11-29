@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import zipfile
 from pathlib import Path
+from import_game_upscalers import adapted_sources, presets as legacy_gles_presets
 
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "app/src/main/assets/games/slang"
@@ -202,6 +203,13 @@ def build(v3, upstream, output, key):
             ids.add(ident)
         # Reuse the exact #568 vetted SDR/PQ/HLG/scRGB native sources. Do not copy
         # modified HDR algorithms from another checkout or reinterpret SDR as HDR.
+        legacy = legacy_gles_presets()
+        gles_sources = adapted_sources()
+        gles_keys = {
+            "scalefx": "SCALEFX", "sabr": "SABR", "xbr-lv2": "XBR_LV2",
+            "xbrz-freescale": "XBRZ_FREESCALE", "xsal-2x": "XSAL_2X",
+            "super-2xsai": "SUPER_2XSAI", "super-eagle": "SUPER_EAGLE", "scalehq-2x": "SCALEHQ2X",
+        }
         for item in catalog["bundledNative"]:
             ident = "native-" + item["id"]
             assert ID.fullmatch(ident) and ident not in ids
@@ -211,11 +219,22 @@ def build(v3, upstream, output, key):
             for transfer in ("pq", "hlg", "scrgb"):
                 graphs[transfer] = graph(ASSETS, ASSETS / (item["hdr"]+"-"+transfer+".slangp"),
                                          ident, transfer, entries, work, notices)
+            gles_passes = []
+            for i, (name, scale, linear, floating) in enumerate(legacy[gles_keys[item["id"]]]):
+                source = gles_sources[name]
+                data = source.encode("utf-8")
+                assert 0 < len(data) <= 16 * 1024
+                vert, frag = work / f"{ident}-{i}.vert", work / f"{ident}-{i}.frag"
+                vert.write_text("#version 100\n#define VERTEX\n" + source, encoding="utf-8")
+                frag.write_text("#version 100\n#define FRAGMENT\n" + source, encoding="utf-8")
+                subprocess.run(["glslangValidator", "-l", str(vert), str(frag)], check=True)
+                entries[f"gles/{ident}-{i}.glsl"] = data
+                gles_passes.append(dict(sha256=sha(data), scale=int(scale), linear=linear, floatFramebuffer=floating))
             entries[f"shaders/{ident}.frag"] = FALLBACK
             manifest["presets"].append(dict(id=ident, title=item["title"], category="scaling",
                 sha256=sha(FALLBACK), license=item["license"],
                 sourceUrl="https://github.com/seinist/ambient-tv/tree/main/app/src/main/assets/games/slang",
-                nativeOnly=True, nativeGraphs=graphs))
+                nativeOnly=False, nativeGraphs=graphs, glesPasses=gles_passes))
             ids.add(ident)
     raw = json.dumps(manifest, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
     assert len(manifest["presets"]) <= 64 and len(entries) + 2 <= 1024
