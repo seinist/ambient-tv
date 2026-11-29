@@ -116,7 +116,9 @@ internal fun initialMpvAccelerationPlan(
                     nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                     staticHdrAllowed = svpStaticHdrResident(sourceHdr),
                     planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current,
-                    hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS)
+                    hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
+                    dovi = sourceHdr == HdrStandard.DOLBY_VISION,
+                    doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current)
         }
 }
 
@@ -616,6 +618,7 @@ internal class MpvPlaybackEngine(
             setOption("vulkan-device", VideoAccelerationRuntime.capabilities.value.device.device)
             if ((acceleration.svpResident || acceleration.residentInterop) && acceleration.decoder == "mediacodec") {
                 setOption("gpu-hwdec-interop", when {
+                    acceleration.residentDovi -> "mediacodec-dovi-vulkan"
                     acceleration.residentHdr10Plus -> "mediacodec-hdr10plus-vulkan"
                     acceleration.residentPlanes -> "mediacodec-planes-vulkan"
                     else -> "mediacodec-svp-vulkan"
@@ -640,8 +643,9 @@ internal class MpvPlaybackEngine(
         }
         // Only a direct display surface may engage native Dolby Vision, decided per display like
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
-        mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
-            .takeIf { it.isNotEmpty() }?.let { setOption("vd-lavc-o", it) }
+        val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
+        listOf(decoderOptions, if (acceleration.residentDovi) "dolbyvision=0,ambient_raw_dovi=1" else "")
+            .filter { it.isNotBlank() }.joinToString(",").takeIf { it.isNotEmpty() }?.let { setOption("vd-lavc-o", it) }
         if (gpuQualityMode && needsHdrToSdr(declaredHdr)) {
             // Describe the actual SDR output; never send PQ/BT.2020 code values to it.
             setOption("target-prim", "bt.709")
@@ -3070,7 +3074,7 @@ internal class MpvPlaybackEngine(
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
             rememberZeroCopyFailure()
             accelerationFallback = "MediaCodec zero-copy → copy-back: decoder negotiation"
-            acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false)
+            acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false)
             return false
         }
         if (current?.trim() != "mediacodec" || !desiredPlayWhenReady || videoTracks().isEmpty()) {
@@ -3114,7 +3118,8 @@ internal class MpvPlaybackEngine(
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
         val wasResidentInterop = acceleration.residentInterop
-        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false)
+        val wasResidentDovi = acceleration.residentDovi
+        acceleration = acceleration.copy(zeroCopy = false, residentInterop = false, residentPlanes = false, residentHdr10Plus = false, residentDovi = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
@@ -3125,6 +3130,7 @@ internal class MpvPlaybackEngine(
         fallbackTrackSelection = captureOutputRestartState()
         setProperty("vo", "null")
         if (wasResidentInterop) trySetProperty("gpu-hwdec-interop", "auto")
+        if (wasResidentDovi) trySetProperty("vd-lavc-o", "dolbyvision=0,ambient_raw_dovi=0")
         setProperty("hwdec", acceleration.hwdec)
         setProperty("vo", configuredVo)
         fileReady = false
