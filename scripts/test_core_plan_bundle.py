@@ -204,3 +204,115 @@ class CorePlanBundleTest(unittest.TestCase):
         self.assertLess(shard.index("actions/checkout"), shard.index("actions/download-artifact"))
         self.assertLess(shard.index('--verify-plan "$PLAN_ARTIFACT" --shard "$SHARD"'),
                         shard.index('echo "matrix=$matrix"'))
+
+    def test_strict_json_and_snapshot_budgets(self):
+        from unittest.mock import patch
+        import core_matrix_shards as shards
+
+        for filename, malformed in (
+            ("matrix.json", b'{"include":[],"include":[]}'),
+            ("reuse.json", b'[{"entry":{"core":"a","core":"b"}}]'),
+            ("reuse.json", b'[{"x":NaN}]'),
+            ("repair-index.json", b'{"x":1e999}'),
+            ("repair-index.json", b'{"x":-Infinity}'),
+            ("repair-index.json", b'{"x":"\xff"}'),
+            ("matrix.json", b'[' * 2000 + b']' * 2000),
+        ):
+            with self.subTest(filename=filename, malformed=malformed[:50]), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                self.make_plan(directory, 1)
+                (directory / filename).write_bytes(malformed)
+                with self.assertRaises(ValueError):
+                    plan_artifact_name(directory, "baseline", "1")
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            self.make_plan(directory, 1)
+            name = plan_artifact_name(directory, "baseline", "1")
+            total = sum(path.stat().st_size for path in directory.iterdir())
+            with patch.object(shards, "MAX_PLAN_TOTAL_BYTES", total):
+                verify_plan_bundle(directory, name)
+            with patch.object(shards, "MAX_PLAN_TOTAL_BYTES", total - 1):
+                with self.assertRaisesRegex(ValueError, "total byte limit"):
+                    verify_plan_bundle(directory, name)
+            path = directory / "matrix.json"
+            size = path.stat().st_size
+            self.assertEqual(shards.read_plan_file(path, size), path.read_bytes())
+            with self.assertRaisesRegex(ValueError, "byte limit"):
+                shards.read_plan_file(path, size - 1)
+
+    def test_directory_and_member_replacement_during_verification(self):
+        import os
+        from unittest.mock import patch
+        import core_matrix_shards as shards
+
+        for mutation in ("replace-member", "rewrite-member", "add-member", "replace-root"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp) / "plan"
+                self.make_plan(directory, MAX_JOBS + 1)
+                artifact = plan_artifact_name(directory, "baseline", "1")
+                original = shards.read_plan_file
+                changed = False
+
+                def read(*args, **kwargs):
+                    nonlocal changed
+                    data = original(*args, **kwargs)
+                    if args[0] == "shard-1.json" and not changed:
+                        changed = True
+                        if mutation == "replace-root":
+                            directory.rename(Path(temp) / "retired")
+                            directory.mkdir()
+                        elif mutation == "replace-member":
+                            path = directory / "matrix.json"
+                            backup = directory / "replacement"
+                            backup.write_bytes(path.read_bytes())
+                            os.replace(backup, path)
+                        elif mutation == "rewrite-member":
+                            path = directory / "reuse.json"
+                            path.write_bytes(b"{}")
+                        else:
+                            (directory / "extra").write_text("extra")
+                    return data
+
+                with patch.object(shards, "read_plan_file", side_effect=read):
+                    with self.assertRaisesRegex(ValueError, "changed"):
+                        verify_plan_bundle(directory, artifact, 0)
+                self.assertTrue(changed)
+
+    def test_root_symlink_and_special_plan_members_rejected(self):
+        import os
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            directory = root / "plan"
+            self.make_plan(directory, 1)
+            artifact = plan_artifact_name(directory, "baseline", "1")
+            alias = root / "alias"
+            alias.symlink_to(directory, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                verify_plan_bundle(alias, artifact)
+            before = {path.name: path.read_bytes() for path in directory.iterdir()}
+            with self.assertRaises(ValueError):
+                write_shards({"include": []}, alias)
+            self.assertEqual({path.name: path.read_bytes() for path in directory.iterdir()}, before)
+            for name in ("reuse.json", "shard-0.json"):
+                path = directory / name
+                original = path.read_bytes()
+                path.unlink()
+                os.mkfifo(path)
+                with self.assertRaises(ValueError):
+                    verify_plan_bundle(directory, artifact)
+                path.unlink()
+                path.write_bytes(original)
+
+    def test_matrix_cli_rejects_duplicate_keys_before_output_mutation(self):
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            jobs, _ = self.make_plan(directory, 1)
+            old_shard = (directory / "shard-0.json").read_bytes()
+            path = directory / "matrix.json"
+            path.write_bytes(b'{"include":[],"include":[{"artifact":"bad"}]}')
+            result = subprocess.run([sys.executable, str(SCRIPT), "--output", temp,
+                                     "--matrix-file", str(path)], capture_output=True,
+                                    text=True, timeout=15)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertEqual(result.stdout, "")
+            self.assertEqual((directory / "shard-0.json").read_bytes(), old_shard)
