@@ -213,5 +213,37 @@ class PgoTrainingTest(unittest.TestCase):
                 self.assertEqual(list(private.glob(".profdata-*")), [])
 
 
+    def test_merge_rejects_unusable_output_before_show_or_publication(self):
+        for mode in ("oversize", "empty", "symlink", "changed-by-show"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                profile = root / "training-1.profraw"
+                profile.write_bytes(b"raw")
+                report, receipt = self.report(root, [profile])
+                out = root / "trained"
+                calls = []
+                def llvm(args, check):
+                    calls.append(args[1])
+                    if args[1] == "merge":
+                        data = Path(args[args.index("-o") + 1])
+                        if mode == "oversize":
+                            with data.open("wb") as stream:
+                                stream.truncate(1025)
+                        elif mode == "empty":
+                            data.touch()
+                        elif mode == "symlink":
+                            data.symlink_to(profile)
+                        else:
+                            data.write_bytes(b"merged")
+                    else:
+                        Path(args[-1]).write_bytes(b"changed")
+                with patch("core_pgo.MAX_TOTAL_BYTES", 1024), patch("core_pgo.subprocess.run", side_effect=llvm):
+                    with self.assertRaises((ValueError, OSError)):
+                        merge("llvm-profdata", out, report, [profile], receipt)
+                self.assertEqual(calls, ["merge", "show"] if mode == "changed-by-show" else ["merge"])
+                self.assertFalse(out.exists())
+                self.assertEqual(list(root.glob(".pgo-*")), [])
+
+
 if __name__ == "__main__":
     unittest.main()

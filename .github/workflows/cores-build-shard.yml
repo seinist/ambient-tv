@@ -195,7 +195,10 @@ jobs:
             source_recipe=$(python3 scripts/core_pgo.py recipe --root "$PWD" --core "$CORE" --abi "$ABI" --ndk "$NDK_VERSION")
           fi
           if [[ "$PROFILE" == pgo-use ]]; then
-            pgo_private=$(mktemp -d "$PWD/.pgo-verified.XXXXXXXX")
+            # Fresh private directory with a stable suffix keeps compiler flags
+            # and cache keys deterministic for an identical trained profile.
+            pgo_private="$PWD/.pgo-verified"
+            mkdir -m 700 -- "$pgo_private"
             pgo_data="$pgo_private/ambient.profdata"
             python3 scripts/core_pgo.py verify --directory pgo-input --core "$CORE" --abi "$ABI" --commit "$CORE_COMMIT" --ndk "$NDK_VERSION" --sha256 "$PGO_SHA256" --source-recipe "$source_recipe" --require-training-receipt --stage "$pgo_data"
             CFLAGS_EXTRA="${CFLAGS_EXTRA//ambient.profdata/$pgo_data}"
