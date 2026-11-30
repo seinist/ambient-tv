@@ -229,9 +229,14 @@ def prepare_3d(source):
     # Fill the real GLES shader UBO with the same std140 config as Vulkan.
     start = "    ShaderConfig.uScreenSize[0] = ScreenW;"
     end = "    glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);"
-    if source.count(start) != 1 or source.count(end) != 1:
+    if source.count(start) != 1:
         raise ValueError("DS shader config contract changed")
-    i,j = source.index(start),source.index(end)
+    i = source.index(start)
+    # The UBO is also bound during initialization; only the binding
+    # after this frame's configuration belongs to the replacement.
+    j = source.find(end, i)
+    if j < 0 or source.count(end, i) != 1:
+        raise ValueError("DS shader config upload contract changed")
     shared = """#ifdef HAVE_OPENGLES
     const auto config = ambient::melonds::shaderConfig(GPU3D, ScreenW, ScreenH);
     static_assert(sizeof(config)==sizeof(ShaderConfig), "DS 3D std140 ABI");
