@@ -105,6 +105,7 @@ internal fun GameTouchControls(
             val input = remember { GameTouchInput(layout, style,
                 singleDirectionDpad = presentation.dpadActions.isNotEmpty()) }
             var state by remember { mutableStateOf(input.state) }
+            val projection = remember { GameTouchProjection(input.state, presentation, independentN64) }
             val currentOnButton by rememberUpdatedState(onButton)
             val currentOnStick by rememberUpdatedState(onStick)
             val currentOnDpad by rememberUpdatedState(onDpadDirections)
@@ -115,12 +116,13 @@ internal fun GameTouchControls(
                 val nextRaw = input.state
                 if (previousRaw == nextRaw) return@publish
                 state = nextRaw
-                val previous = gameTouchOutputState(previousRaw, presentation, independentN64)
-                val next = gameTouchOutputState(nextRaw, presentation, independentN64)
+                val previous = projection.output
                 val wholeFrame = currentOnFrame
+                val previousFrame = if (wholeFrame != null) projection.frame else null
+                projection.update(nextRaw)
+                val next = projection.output
                 if (wholeFrame != null) {
-                    val previousFrame = gameTouchFrame(previousRaw, previous, presentation)
-                    val nextFrame = gameTouchFrame(nextRaw, next, presentation)
+                    val nextFrame = projection.frame
                     if (previousFrame != nextFrame) wholeFrame(nextFrame)
                 } else {
                     if (previous.buttons != next.buttons) {
@@ -244,19 +246,21 @@ private fun Modifier.gameTouchInput(
             while (true) {
                 val event = awaitPointerEvent()
                 val before = input.state
-                event.changes.forEach { change ->
-                    val position = origin + change.position / density
-                    if (!change.previousPressed && change.pressed && !change.isConsumed && acceptingInput() &&
-                        input.press(change.id.value, position)) {
-                        contacts.add(change.id)
-                    }
-                    if (change.id in contacts) {
-                        if (change.pressed) input.move(change.id.value, position)
-                        else {
-                            input.release(change.id.value)
-                            contacts.remove(change.id)
+                input.batch {
+                    event.changes.forEach { change ->
+                        val position = origin + change.position / density
+                        if (!change.previousPressed && change.pressed && !change.isConsumed && acceptingInput() &&
+                            input.press(change.id.value, position)) {
+                            contacts.add(change.id)
                         }
-                        change.consume()
+                        if (change.id in contacts) {
+                            if (change.pressed) input.move(change.id.value, position)
+                            else {
+                                input.release(change.id.value)
+                                contacts.remove(change.id)
+                            }
+                            change.consume()
+                        }
                     }
                 }
                 if (input.state !== before) onStateChanged()
@@ -264,7 +268,7 @@ private fun Modifier.gameTouchInput(
         }
     } finally {
         val before = input.state
-        contacts.forEach { input.release(it.value) }
+        input.batch { contacts.forEach { input.release(it.value) } }
         if (input.state !== before) onStateChanged()
     }
 }

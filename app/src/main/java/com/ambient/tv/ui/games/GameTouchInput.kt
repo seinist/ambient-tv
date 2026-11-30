@@ -71,6 +71,26 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
     private val faces = layout.faceButtonsBounds
     private val faceButtons = layout.faces.fold(0) { mask, button -> mask or button.mask }
     private var buttonMask = 0
+    private var batchDepth = 0
+    private var stateDirty = false
+
+    /** Multiple contact changes from one pointer event publish only their final aggregate. */
+    fun batch(change: () -> Unit) {
+        batchDepth++
+        try {
+            change()
+        } finally {
+            batchDepth--
+            if (batchDepth == 0 && stateDirty) {
+                stateDirty = false
+                updateState()
+            }
+        }
+    }
+
+    private fun requestStateUpdate() {
+        if (batchDepth != 0) stateDirty = true else updateState()
+    }
 
     var state: GameTouchInputState = GameTouchInputState()
         private set
@@ -95,7 +115,7 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         }
         val contact = Contact(target, position)
         contacts[id] = contact
-        if (refresh(contact) || contact.holdsStick) updateState()
+        if (refresh(contact) || contact.holdsStick) requestStateUpdate()
         return true
     }
 
@@ -103,22 +123,21 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
         val contact = contacts[id] ?: return false
         if (contact.target != Target.IGNORED_STICK && contact.position != position) {
             contact.position = position
-            if (refresh(contact)) updateState()
+            if (refresh(contact)) requestStateUpdate()
         }
         return true
     }
 
     fun release(id: Long): Boolean {
         val contact = contacts.remove(id) ?: return false
-        if (contact.buttons != 0 || contact.holdsStick) updateState()
+        if (contact.buttons != 0 || contact.holdsStick) requestStateUpdate()
         return true
     }
 
     /** Cancel, orientation changes and removal of the overlay always leave a neutral pad. */
     fun clear() {
         contacts.clear()
-        buttonMask = 0
-        state = GameTouchInputState()
+        requestStateUpdate()
     }
 
     /** Re-evaluate only the moving contact, without allocating digital button sets. */
