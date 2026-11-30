@@ -10,38 +10,44 @@ namespace ambient::melonds::vk {
 class DsInputTexture {
 public:
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkFormat format,
-                        VkExtent2D extent,unsigned bytes) noexcept {
-        if(image_.image()||!bytes||(bytes&(bytes-1))||bytes>8)return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=image_.initialize(physical,device,format,extent,1,
+                        VkExtent2D extent,unsigned bytes,unsigned layers=1) noexcept {
+        if(image_.image()||!bytes||(bytes&(bytes-1))||bytes>8||!layers||layers>16)return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=image_.initialize(physical,device,format,extent,layers,
             VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
-        if(r==VK_SUCCESS)bytes_=bytes;
+        if(r==VK_SUCCESS){bytes_=bytes;layers_=layers;}
         return r;
     }
-    bool ready() const noexcept{return prepared_&&!failed_;}
+    bool ready() const noexcept{return layers_&&preparedMask_==((1u<<layers_)-1u)&&!failed_;}
     VkImageView view() const noexcept{return ready()?image_.view():VK_NULL_HANDLE;}
     VkDeviceSize allocationBytes() const noexcept{return image_.allocationBytes();}
     VkResult uploadRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned first,unsigned last,
                         const void* data) noexcept {
+        return uploadLayerRows(cmd,upload,0,first,last,data);
+    }
+    VkResult uploadLayerRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
+                             unsigned first,unsigned last,const void* data) noexcept {
         const auto extent=image_.extent();
-        if(!cmd||failed_||!image_.image()||first>=last||last>extent.height||!data||
-           (!prepared_&&(first!=0||last!=extent.height)))return VK_ERROR_INITIALIZATION_FAILED;
+        if(!cmd||failed_||!image_.image()||layer>=layers_||first>=last||last>extent.height||!data)
+            return VK_ERROR_INITIALIZATION_FAILED;
+        const bool prepared=(preparedMask_&(1u<<layer))!=0;
+        if(!prepared&&(first!=0||last!=extent.height))return VK_ERROR_INITIALIZATION_FAILED;
         VkDeviceSize offset=0;
         auto r=upload.appendAligned(data,VkDeviceSize(extent.width)*(last-first)*bytes_,
             bytes_>4?bytes_:4,offset);
         if(r!=VK_SUCCESS)return r;
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout=prepared_?VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.oldLayout=prepared?VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:VK_IMAGE_LAYOUT_UNDEFINED;
         barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.srcAccessMask=prepared_?VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_TRANSFER_WRITE_BIT:0;
+        barrier.srcAccessMask=prepared?VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_TRANSFER_WRITE_BIT:0;
         barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
-        barrier.image=image_.image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
-        vkCmdPipelineBarrier(cmd,prepared_?VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT:
+        barrier.image=image_.image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,layer,1};
+        vkCmdPipelineBarrier(cmd,prepared?VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT:
             VkPipelineStageFlags(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT),VK_PIPELINE_STAGE_TRANSFER_BIT,
             0,0,nullptr,0,nullptr,1,&barrier);
         VkBufferImageCopy copy{};
-        copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+        copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
         copy.imageOffset={0,int32_t(first),0};copy.imageExtent={extent.width,last-first,1};
         vkCmdCopyBufferToImage(cmd,upload.buffer(),image_.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
         barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
@@ -49,15 +55,15 @@ public:
         barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
             0,0,nullptr,0,nullptr,1,&barrier);
-        prepared_=true;
+        preparedMask_|=1u<<layer;
         return VK_SUCCESS;
     }
     void invalidateRecording() noexcept{failed_=true;}
-    void reset() noexcept{image_.reset();bytes_=0;prepared_=failed_=false;}
+    void reset() noexcept{image_.reset();bytes_=layers_=preparedMask_=0;failed_=false;}
 private:
     RasterImage image_;
-    unsigned bytes_=0;
-    bool prepared_=false,failed_=false;
+    unsigned bytes_=0,layers_=0,preparedMask_=0;
+    bool failed_=false;
 };
 
 // Coherent BG/OBJ VRAM, original DS palette colors and mosaic lookup.
