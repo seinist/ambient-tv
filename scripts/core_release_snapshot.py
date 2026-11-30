@@ -88,7 +88,7 @@ def check_release_file_identity(path, observed):
 
 
 def unlink_verified_release_file(path, observed, parent_identity):
-    """Delete only the observed staged file, relative to its observed directory."""
+    """Recheck the observed staged file before descriptor-relative cleanup."""
     release_directory_identity(path.parent, parent_identity)
     try:
         parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
@@ -173,6 +173,30 @@ def file_record(path, expected_size=None, observe=None):
         return {"sha256": digest_release_stream(stream, size, path.name), "size": size}
 
 
+def validate_single_zip_directory(stream, size, name):
+    """Bound ZIP central-directory parsing before constructing ZipFile."""
+    # The release format is a seekable single-member non-ZIP64 archive.
+    # An EOCD comment is at most 65535 bytes; inspect only that bounded tail.
+    tail_size = min(size, 22 + 65535)
+    stream.seek(size - tail_size)
+    tail = stream.read(tail_size)
+    end = tail.rfind(b"PK\x05\x06")
+    require(len(tail) == tail_size and end >= 0 and len(tail) - end >= 22,
+            f"Invalid release ZIP contents: {name}")
+    _, disk, directory_disk, disk_entries, entries, length, offset, comment = struct.unpack_from(
+        "<4s4H2IH", tail, end)
+    require(disk == directory_disk == 0 and disk_entries == entries == 1
+            and len(tail) - end == 22 + comment
+            and 46 <= length <= 46 + 3 * 65535
+            and offset + length == size - tail_size + end,
+            f"Invalid release ZIP contents: {name}")
+    stream.seek(offset)
+    header = stream.read(46)
+    require(len(header) == 46 and header[:4] == b"PK\x01\x02"
+            and length == 46 + sum(struct.unpack_from("<3H", header, 28)),
+            f"Invalid release ZIP contents: {name}")
+
+
 def installable_binary_digest(path, core, signed_size, expected_sha256=None, observe=None):
     """Check the same single local ZIP entry that Android's ZipInputStream will read."""
     require(valid_size(signed_size) and signed_size <= MAX_CORE_ZIP_BYTES,
@@ -183,6 +207,7 @@ def installable_binary_digest(path, core, signed_size, expected_sha256=None, obs
             if expected_sha256 is not None:
                 require(digest_release_stream(stream, size, path.name) == expected_sha256,
                         f"Staged core ZIP hash/size mismatch: {path.name}")
+            validate_single_zip_directory(stream, size, path.name)
             with zipfile.ZipFile(stream) as archive:
                 require(archive.namelist() == [member], f"Invalid release ZIP contents: {path.name}")
                 info = archive.getinfo(member)
