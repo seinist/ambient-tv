@@ -19,13 +19,19 @@ struct Source {
 struct NormalizerFixture {
     struct Shader {
         unsigned releases = 0, presets = 0;
+        bool active = false;
+        bool ready() const { return active; }
         std::string path;
-        void releaseGpu() { ++releases; }
+        void releaseGpu() { ++releases; active=false; }
         void setPresetPath(const std::string& value) { path=value; ++presets; }
     } softwareNormalizer, nativeSlang;
     struct Canonical {
         unsigned closes = 0;
-        bool close(bool retired) { assert(retired); ++closes; return true; }
+        bool allocated = false;
+        int storage = 0;
+        bool image() const { return allocated; }
+        int format() const { return storage; }
+        bool close(bool retired) { assert(retired); ++closes; allocated=false; return true; }
     } softwareCanonical;
     std::string softwareNormalizerPath = "/assets/software-pixel.slangp";
     unsigned softwareCanonicalWidth = 256, softwareCanonicalHeight = 384;
@@ -36,6 +42,14 @@ struct NormalizerFixture {
     void invalidateNativeFrame() { ++invalidations; }
     bool set(const std::string& path) {
 #include "software_normalizer_under_test.h"
+    }
+    bool cleanup() {
+#include "software_preset_cleanup_under_test.h"
+        return true;
+    }
+    bool resize(unsigned width, unsigned height, int canonicalFormat) {
+#include "software_canonical_resize_under_test.h"
+        return true;
     }
 };
 struct Fixture {
@@ -148,5 +162,31 @@ int main() {
             assert(f.softwareNormalizerPath == (changed ? path : "/assets/software-pixel.slangp"));
         }
     }
-    std::puts("PASS 201 production software publication, WSI recovery and normalizer states");
+    for (unsigned bits = 0; bits < 4; ++bits) {
+        NormalizerFixture f;
+        f.softwareCanonical.allocated = bits & 1u;
+        f.softwareNormalizer.active = bits & 2u;
+        assert(f.cleanup());
+        assert(f.softwareNormalizer.releases == unsigned(bits != 0));
+        assert(f.softwareCanonical.closes == unsigned(bits != 0));
+        assert(!f.softwareCanonical.allocated && !f.softwareNormalizer.active);
+        assert(f.softwareCanonicalWidth == (bits ? 0u : 256u));
+        assert(f.softwareCanonicalHeight == (bits ? 0u : 384u));
+        assert(f.cleanup());
+        assert(f.softwareCanonical.closes == unsigned(bits != 0));
+    }
+    for (unsigned bits = 0; bits < 16; ++bits) {
+        NormalizerFixture f;
+        f.softwareCanonical.allocated = bits & 1u;
+        f.softwareNormalizer.active = true;
+        const bool changed = (bits & 1u) && (bits & 14u);
+        assert(f.resize(bits & 2u ? 128u : 256u, bits & 4u ? 192u : 384u, bits & 8u ? 1 : 0));
+        assert(f.nativeSlang.releases == unsigned(changed));
+        assert(f.softwareNormalizer.releases == unsigned(changed));
+        assert(f.softwareCanonical.closes == unsigned(changed));
+        assert(f.nativeSlangFrame == (changed ? 0u : 77u));
+        assert(f.softwareCanonicalWidth == (changed ? 0u : 256u));
+        assert(f.softwareCanonicalHeight == (changed ? 0u : 384u));
+    }
+    std::puts("PASS 221 production software publication, WSI recovery and normalizer states");
 }
