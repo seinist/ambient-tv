@@ -194,7 +194,9 @@ class CoreUpdateTest(unittest.TestCase):
         for name, jni, required, helper in (
                 ("mupen64plus_next_gles3", "libretro", {"libretro/jni/Android.mk", "libretro-common/libco/amd64.c", "mupen64plus-video-paraLLEl/rdp.cpp"}, "prepare_ndk"),
                 ("snes9x2010", ".", {"jni/Android.mk", "build/Makefile.common"}, "prepare_ndk"),
-                ("swanstation", ".", {"CMakeLists.txt"}, "prepare_cmake")):
+                ("swanstation", ".", {"CMakeLists.txt"}, "prepare_cmake"),
+                ("melondsds", ".", {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"}, "prepare_cmake"),
+                ("noods", "src/libretro", {"src/libretro/libretro.cpp"}, "prepare_ndk")):
             core = {"core": name, "jni": jni, "repo": "https://github.com/a/b", "commit": "a"*40}
             with mock.patch.object(updater, "get_bytes", return_value=b"source") as fetch, mock.patch(
                     "core_hotpath_patches.prepare_hotpaths") as hotpaths, mock.patch(
