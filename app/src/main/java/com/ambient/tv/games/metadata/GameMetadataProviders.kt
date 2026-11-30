@@ -13,7 +13,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
@@ -284,16 +287,29 @@ class GameMetadataProviders @Inject constructor(
 
     private suspend fun getJson(provider: String, url: HttpUrl, missingIsEmpty: Boolean = false): JsonObject? =
         apiSlots.withPermit { withProviderSlot(provider) {
+            val requestContext = currentCoroutineContext()
             request(provider, url) { response ->
                 if (response.code == 404 && missingIsEmpty) return@request null
                 val gamesDbRejected = provider == GameMetadataProviderIds.THEGAMESDB && response.code == 403
                 if (!gamesDbRejected) checkStatus(provider, response)
+                if ((!gamesDbRejected && response.code != 200) || response.header("Content-Range") != null)
+                    throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
                 val body = response.body
-                if (body.contentLength() > MAX_JSON_BYTES) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+                val declared = body.contentLength()
+                if (declared < -1 || declared > MAX_JSON_BYTES)
+                    throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+                requestContext.ensureActive()
                 val source = body.source()
                 if (source.request(MAX_JSON_BYTES + 1)) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-                val payload = runCatching { json.parseToJsonElement(source.readUtf8()) as? JsonObject }.getOrNull()
-                    ?: throw GameMetadataProviderException(if (gamesDbRejected) GameMetadataFailure.CREDENTIALS else GameMetadataFailure.INVALID_RESPONSE)
+                requestContext.ensureActive()
+                val bytes = source.readByteArray()
+                validateGameProviderJsonLength(declared, bytes.size.toLong(), MAX_JSON_BYTES)
+                val text = decodeGameProviderJson(bytes) { requestContext.ensureActive() }
+                val payload = text?.let {
+                    try { json.parseToJsonElement(it) as? JsonObject }
+                    catch (_: IllegalArgumentException) { null }
+                } ?: throw GameMetadataProviderException(if (gamesDbRejected) GameMetadataFailure.CREDENTIALS else GameMetadataFailure.INVALID_RESPONSE)
+                requestContext.ensureActive()
                 if (provider == GameMetadataProviderIds.SCREENSCRAPER) checkScreenScraperQuota(payload)
                 if (provider == GameMetadataProviderIds.THEGAMESDB) checkGamesDbQuota(payload, gamesDbRejected)
                 checkStatus(provider, response)
@@ -395,7 +411,7 @@ class GameMetadataProviders @Inject constructor(
             continuation.invokeOnCancellation { active.get()?.cancel() }
             fun failure(error: Throwable) {
                 if (!continuation.isActive) return
-                continuation.resumeWithException(if (error is GameMetadataProviderException) error
+                continuation.resumeWithException(if (error is GameMetadataProviderException || error is CancellationException) error
                     else GameMetadataProviderException(GameMetadataFailure.NETWORK))
             }
             fun enqueue(target: HttpUrl, redirects: Int) {
@@ -405,27 +421,35 @@ class GameMetadataProviders @Inject constructor(
                 }
                 val request = try { Request.Builder().url(authenticatedUrl(provider, target)).header("User-Agent", "Ambient-TV").build() }
                     catch (error: Exception) { failure(error); return }
-                val call = http.newCall(request)
-                active.set(call)
-                if (!continuation.isActive) { call.cancel(); return }
-                call.enqueue(object : Callback {
-                    override fun onFailure(call: Call, e: IOException) = failure(e)
-                    override fun onResponse(call: Call, response: Response) {
-                        response.use {
-                            if (!continuation.isActive) return
-                            if (response.code in setOf(301, 302, 303, 307, 308)) {
-                                val next = response.header("Location")?.let { target.resolve(it) }
-                                if (next == null) failure(GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE))
-                                else enqueue(next, redirects + 1)
+                try {
+                    val call = http.newCall(request)
+                    active.set(call)
+                    if (!continuation.isActive) { call.cancel(); return }
+                    call.enqueue(object : Callback {
+                        override fun onFailure(call: Call, e: IOException) = failure(e)
+                        override fun onResponse(call: Call, response: Response) {
+                            val step: GameProviderResponseStep<T, HttpUrl> = try {
+                                consumeClosedGameProviderResponse(response, {
+                                    if (!continuation.isActive) throw CancellationException()
+                                }) { current ->
+                                    if (current.code in setOf(301, 302, 303, 307, 308)) {
+                                        val next = current.header("Location")?.let { target.resolve(it) }
+                                            ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+                                        GameProviderResponseStep.Redirect(next)
+                                    } else GameProviderResponseStep.Value(consume(current))
+                                }
+                            } catch (error: Exception) {
+                                failure(error)
                                 return
                             }
-                            try {
-                                val result = consume(response)
-                                if (continuation.isActive) continuation.resume(result)
-                            } catch (error: Exception) { failure(error) }
+                            if (!continuation.isActive) return
+                            when (step) {
+                                is GameProviderResponseStep.Redirect -> enqueue(step.target, redirects + 1)
+                                is GameProviderResponseStep.Value -> continuation.resume(step.value)
+                            }
                         }
-                    }
-                })
+                    })
+                } catch (error: Exception) { failure(error) }
             }
             enqueue(url, 0)
         }
