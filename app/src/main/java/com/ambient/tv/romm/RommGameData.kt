@@ -526,7 +526,7 @@ class RommGameData @Inject constructor(
                 val mirror = readCore(ref.serverKey, game.saveKey) ?: RommCoreMirror(ref.romId, coreId)
                 val files = mirror.files + unpacked.paths
                 // Files only this device has, or has newer, still have to go up.
-                val localOnly = (files - unpacked.paths).any { File(root, it).isFile }
+                val localOnly = RommCoreData.present(root, files - unpacked.paths).isNotEmpty()
                 val local = if (unpacked.keptNewer || localOnly) "" else RommCoreData.digest(root, files)
                 writeCore(ref.serverKey, game.saveKey, mirror.copy(files = files,
                     entry = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, local)))
@@ -545,7 +545,7 @@ class RommGameData @Inject constructor(
                 if (session?.saveKey == saveKey) {
                     mirror = mirror.copy(files = mirror.files + RommCoreData.changed(session.files, RommCoreData.scan(root)))
                 }
-                val present = mirror.files.filterTo(linkedSetOf()) { File(root, it).isFile }
+                val present = RommCoreData.present(root, mirror.files)
                 mirror = mirror.copy(files = present)
                 writeCore(serverKey, saveKey, mirror)
                 if (present.isEmpty()) return@withContext null
