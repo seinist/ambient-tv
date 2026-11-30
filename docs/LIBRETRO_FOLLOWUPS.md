@@ -161,6 +161,33 @@ resampler was 1.41x/1.43x faster in the median than the independently
 bounds-corrected floor/ceil reference. Not an Android/ARM/gameplay benchmark.
 Full core builds and physical frontend buffer/latency tests remain required.
 
+### Existing-core follow-up: FCEUmm and Nestopia (NES)
+
+FCEUmm's existing direct software presentation now validates the complete
+framebuffer contract (actual geometry, negotiated format, write access,
+alignment, minimum and bounded stride). Negotiation state is reset at content
+load/unload. All three profiles can also render uncropped NTSC output directly
+to a frontend buffer: the actual width is 602 pixels, not the internally
+aligned 604-pixel heap stride. Cropped NTSC uses the unchanged full-frame
+heap route. The existing NTSC algorithm and burst phase remain unchanged.
+
+Local isolated C99 ASan/UBSan tests passed 96 presentation cases across both
+pixel depths, normal/NTSC, cropped/uncropped and twelve loan/fallback modes,
+plus lifecycle and atomic patch-drift checks. The test uses an NTSC blit stub
+to verify output routing and stride, not the full upstream NTSC algorithm.
+All six anchors were checked against the pinned source; the existing hotpath
+and frame recipes apply together.
+
+Nestopia's Zapper crosshair is now clipped to the actual output geometry in
+all three profiles, including the last pixel of a row and frame. Invalid
+coordinates are rejected before NTSC scaling. The local C++11 ASan/UBSan
+test passed every 256x240 input position in normal and NTSC geometry
+(122,880 cases), plus invalid extremes and the isolated compatibility
+patch selection. NSF display persistence and render-state transitions
+still need separate proof before direct Nestopia framebuffer loans can
+be enabled; no such loan is claimed. Full Android and device validation
+remain required for both cores.
+
 ### Distinct rendering guarantees
 
 - **Frontend Vulkan:** the independent #583 presenter can process software/GLES
