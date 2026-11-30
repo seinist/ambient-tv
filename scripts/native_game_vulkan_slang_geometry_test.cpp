@@ -65,6 +65,16 @@ int main() {
         graph.parse(file.string());
         SlangFrameGeometry g {320, 240, 1920, 1080, 240, 0, 1440, 1080};
         assert(graph.requested() && graph.allows(g, 8192));
+        assert(graph.allows(g, 8192, 1) && graph.allows(g, 8192, 2));
+        assert(!graph.allows(g, 8192, 3));
+        assert(libretrodroid::SlangGraphBudget::historyBytes(g, 0) == 0);
+        const auto bytes = libretrodroid::SlangGraphBudget::historyBytes(g, 2);
+        assert(bytes == 5ull * ((uint64_t(320)*8*240 + 65535)/65536)*65536);
+        auto historyHeavy = g;
+        historyHeavy.sourceWidth = historyHeavy.sourceHeight = 2048;
+        assert(!graph.allows(historyHeavy,8192,2));
+        libretrodroid::SlangGraphBudget bundled;
+        assert(bundled.allows(g,8192,2) && !bundled.allows(historyHeavy,8192,2));
         g.sourceWidth = g.sourceHeight = 2048;
         assert(!graph.allows(g, 8192));
         // A viewport-sized FP16 pass (FSR EASU) fits at 1080p and 4K.
