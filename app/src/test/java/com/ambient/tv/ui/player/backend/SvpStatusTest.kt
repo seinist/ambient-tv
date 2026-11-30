@@ -60,4 +60,12 @@ class SvpStatusTest {
         assertEquals("SVP", svpBadgeLabel(SvpState("balanced", sourceFps = 0.0, targetFps = 60.0)))
         assertEquals("SVP", svpBadgeLabel(SvpState("balanced", sourceFps = 24.0, targetFps = Double.NaN)))
     }
+
+    @Test fun compactHandheldBadgeShowsTargetRateOnly() {
+        assertEquals("SVP 60", svpBadgeLabel(state(), compact = true))
+        assertEquals("SVP 59.94", svpBadgeLabel(SvpState("balanced", sourceFps = 23.976, targetFps = 59.94), compact = true))
+        assertEquals("SVP", svpBadgeLabel(SvpState("balanced", sourceFps = 24.0, targetFps = Double.NaN), compact = true))
+        assertNull(svpBadgeLabel(state(runtime = SvpInactiveReason.TIMING), compact = true))
+        assertNull(svpBadgeLabel(null, compact = true))
+    }
 }
