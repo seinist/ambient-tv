@@ -85,4 +85,47 @@ class GameCoreResolverTest {
         }
     }
 
+
+    @Test fun restoredExactMarkerNeedsValidEmulatorAndConcretePublicSource() {
+        for (core in listOf(null, "removed-core", system.core.id)) {
+            for (source in listOf(null, "unknown", "auto", "experiment-o3", GameCoreSource.OPTIMIZED.key)) {
+                val values = buildMap {
+                    put("syscoreexact.snes", "1")
+                    put("gamecoreexact.game", "1")
+                    core?.let { put("syscore.snes", it); put("gamecore.game", it) }
+                    source?.let { put("syscoresource.snes", it); put("gamecoresource.game", it) }
+                }
+                val state = GameSettingsState(values)
+                val expected = core == system.core.id && source == GameCoreSource.OPTIMIZED.key
+                assertEquals(expected, state.exactSystemCoreSource(system))
+                assertEquals(expected, state.exactGameCoreSource(system, "game"))
+            }
+        }
+    }
+
+    @Test fun orphanedAutoMarkerDoesNotDiscardInheritedCoreOrSelectWrongProfile() {
+        val alternate = system.core("snes9x2010")!!
+        val inherited = GameSettingsState()
+            .withSystemCoreSelection(system, alternate, GameCoreSource.OPTIMIZED)
+        for (source in listOf(null, "unknown", GameCoreSource.OPTIMIZED.key)) {
+            val state = GameSettingsState(inherited.values + buildMap {
+                put("gamecoreauto.game", "1")
+                source?.let { put("gamecoresource.game", it) }
+            })
+            assertEquals(alternate, state.gameCore(system, "game"))
+            assertEquals(listOf(alternate), state.automaticCoreCandidates(system, "game", "sfc"))
+        }
+        val explicit = inherited.withGameCoreSelection(system, "game", null, GameCoreSource.AUTO)
+        assertEquals(system.core, explicit.gameCore(system, "game"))
+        assertFalse(explicit.exactGameCoreSource(system, "game"))
+    }
+
+    @Test fun repeatedScopedSelectionKeepsOriginalSettingsInstance() {
+        val state = GameSettingsState(mapOf("unrelated" to "preserved"))
+            .withSystemCoreSelection(system, system.core, GameCoreSource.OPTIMIZED)
+            .withGameCoreSelection(system, "game", system.core, GameCoreSource.AMBIENT)
+        assertSame(state, state.withSystemCoreSelection(system, system.core, GameCoreSource.OPTIMIZED))
+        assertSame(state, state.withGameCoreSelection(system, "game", system.core, GameCoreSource.AMBIENT))
+        assertEquals("preserved", state.values["unrelated"])
+    }
 }
