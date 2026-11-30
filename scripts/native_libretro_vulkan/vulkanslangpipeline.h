@@ -29,6 +29,8 @@ public:
     bool supportsTransfer(uint32_t transfer) const noexcept { return transfer == selectedTransfer; }
     bool ready() const { return chain != nullptr; }
     bool failed() const { return errorForThisPreset; }
+    // True only for the most recent ensure() geometry/budget rejection.
+    bool retryableGeometryRejection() const noexcept { return geometryRejected; }
     bool supportsBorrowedSource() const { return renderBorrowed != nullptr; }
     // A mapped software view is sampled-only and can swizzle channels. A
     // compiled history-copy chain cannot consume it directly.
@@ -70,6 +72,7 @@ private:
     void* dynamicLibrary = nullptr;
     libra_vk_filter_chain_t chain = nullptr;
     bool errorForThisPreset = false;
+    bool geometryRejected = false;
     uint32_t maxImageDimension = 0;
     uint32_t activeTransfer = 0;
     uint32_t historyCount = 0;

@@ -66,6 +66,29 @@ struct Fixture {
     bool recover() {
 #include "software_wsi_recovery_under_test.h"
     }
+    struct Shader {
+        bool admitted = false, retryable = false;
+        unsigned calls = 0;
+        bool ensure(int, int, int, int, int, const int*, unsigned) {
+            ++calls;
+            return admitted;
+        }
+        bool retryableGeometryRejection() const { return retryable; }
+    } nativeSlang;
+    VkExtent2D nativeSdrExtent {16,16};
+    int instance = 0, gpu = 0, device = 0, queue = 0, geometry = 0;
+    unsigned transfer = 0, disableCalls = 0;
+    struct Dispatch { int getInstanceProcAddr = 0; } vk;
+    bool fatalOnDisable = false;
+    void disableNativeSdrSwapchain(const char*) {
+        ++disableCalls;
+        nativeSdrDisabled = true;
+        if (fatalOnDisable) fatal = true;
+    }
+    int admitShader() {
+#include "software_shader_admission_under_test.h"
+        return -1;
+    }
     unsigned invalidations = 0, waits = 0, errors = 0;
     int slot = 0;
     Source input;
@@ -188,5 +211,28 @@ int main() {
         assert(f.softwareCanonicalWidth == (changed ? 0u : 256u));
         assert(f.softwareCanonicalHeight == (changed ? 0u : 384u));
     }
-    std::puts("PASS 221 production software publication, WSI recovery and normalizer states");
+    for (unsigned bits = 0; bits < 64; ++bits) {
+        Fixture f;
+        f.nativeSlang.admitted = bits & 1u;
+        f.nativeSlang.retryable = bits & 2u;
+        f.nativeSdrExtent.width = bits & 4u ? 1920u : 16u;
+        f.nativeSdrExtent.height = bits & 8u ? 1080u : 16u;
+        f.fatal = bits & 16u;
+        f.fatalOnDisable = bits & 32u;
+        const bool admitted = bits & 1u;
+        const bool retry = !admitted && (bits & 2u) && !(bits & 12u);
+        const bool disable = !admitted && !retry;
+        const bool fatal = (bits & 16u) || (disable && (bits & 32u));
+        assert(f.admitShader() == (admitted ? -1 : !fatal));
+        assert(f.nativeSlang.calls == 1 && f.disableCalls == unsigned(disable));
+        assert(f.nativeSdrDisabled == disable);
+        assert(f.fatal == fatal);
+    }
+    Fixture probe;
+    probe.nativeSlang.retryable = true;
+    for (unsigned frame = 0; frame < 120; ++frame) assert(probe.admitShader() == 1);
+    assert(!probe.nativeSdrDisabled && probe.disableCalls == 0);
+    probe.nativeSlang.admitted = true;
+    assert(probe.admitShader() == -1 && probe.nativeSlang.calls == 121);
+    std::puts("PASS 285 production software publication, WSI recovery and normalizer states plus 120 retryable probe frames");
 }

@@ -2,6 +2,7 @@
 #pragma once
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <type_traits>
 #include <unordered_set>
 
@@ -30,6 +31,36 @@ size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Ret
         }),slots.end());
     }
     return count;
+}
+
+// Match upstream GetTexture's key exactly. In particular direct color
+// ignores palette; compressed textures ignore color-zero transparency.
+constexpr uint64_t textureCacheKey(uint32_t param,uint32_t palette) noexcept {
+    uint64_t key=param&~0xc00f0000u;
+    const unsigned format=(param>>26)&7u;
+    if(format!=7){
+        key|=uint64_t(palette)<<32;
+        if(format==5)key&=~(uint64_t(1)<<29);
+    }
+    return key;
+}
+
+// Under severe pressure retain every array referenced by the upcoming
+// scene. Other arrays can be regenerated from emulated VRAM on demand.
+// Do not erase individual layers of a protected array: that would add
+// churn without reclaiming its device allocation.
+template<class Cache,class Arrays,class Free,class Required,class Retire>
+size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
+                                 Required&& required,Retire&& retire) {
+    using Handle=std::decay_t<decltype(arrays[0][0][0])>;
+    std::unordered_set<Handle> protectedArrays;
+    for(const auto& item:cache)
+        if(required(item.first))protectedArrays.insert(item.second.Texture.TextureID);
+    for(auto it=cache.begin();it!=cache.end();){
+        if(!protectedArrays.count(it->second.Texture.TextureID))it=cache.erase(it);
+        else ++it;
+    }
+    return pruneUnusedTextureArrays(cache,arrays,free,retire);
 }
 
 } // namespace ambient::melonds

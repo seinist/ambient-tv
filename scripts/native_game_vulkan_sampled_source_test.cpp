@@ -6,6 +6,7 @@
 namespace {
 struct Fixture {
     bool errorForThisPreset = false;
+    bool geometryRejected = true;
     bool sampledOnlyQueried = false, sampledOnlySupported = false;
     int* chain = nullptr;
     bool renderBorrowed = true;
@@ -59,6 +60,7 @@ int main() {
         f.release();
         assert(!f.chain && !f.sampledOnlyQueried && !f.sampledOnlySupported);
         assert(f.rejectedReflection.history == 0 && f.rejectedReflection.feedback == 0);
+        assert(!f.geometryRejected);
         assert(f.frees == unsigned(bool(bits & 1u)));
         assert(!f.supports());
         f.chain = &handle;

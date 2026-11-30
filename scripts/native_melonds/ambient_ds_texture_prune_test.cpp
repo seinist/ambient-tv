@@ -52,5 +52,46 @@ int main(){
     assert((arrays[7][7]==std::vector<uint32_t>{2,4}));
     assert((retired==std::vector<uint32_t>{1,3,5}));
     assert(free[7][7].size()==2&&free[7][7][0].TextureID==2&&free[7][7][1].TextureID==4);
-    std::printf("PASS %u texture array reclamation configurations plus mixed dimension controls\n",count);
+    // Every possible subset of required textures in four 3-layer
+    // arrays. Protect the whole array whenever any layer is required.
+    unsigned pressureCases=0;
+    for(unsigned pattern=0;pattern<4096;++pattern){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<uint32_t> a[8][8];
+        std::vector<Slot> f[8][8];
+        std::vector<uint32_t> retired;
+        for(unsigned handle=1;handle<=4;++handle){
+            a[0][0].push_back(handle);
+            for(unsigned layer=0;layer<3;++layer)
+                c.emplace((handle-1)*3+layer,Entry{{handle,layer}});
+            f[0][0].push_back({handle,3});
+        }
+        const auto n=pruneUnneededTextureArrays(c,a,f,[&](uint64_t key){
+            return (pattern&(1u<<key))!=0;
+        },[&](uint32_t handle){retired.push_back(handle);});
+        unsigned keep=0;
+        for(unsigned handle=1;handle<=4;++handle){
+            const bool live=(pattern&(7u<<((handle-1)*3)))!=0;
+            for(unsigned layer=0;layer<3;++layer)
+                assert(c.count((handle-1)*3+layer)==unsigned(live));
+            assert(std::count(retired.begin(),retired.end(),handle)==unsigned(!live));
+            keep+=live;
+        }
+        assert(n==4-keep&&a[0][0].size()==keep&&f[0][0].size()==keep&&c.size()==keep*3);
+        ++pressureCases;
+    }
+    unsigned keyCases=0;
+    for(unsigned fmt=0;fmt<8;++fmt)for(unsigned bits=0;bits<256;++bits)
+      for(unsigned pal=0;pal<32;++pal){
+        const uint32_t param=(fmt<<26)|((bits&15u)<<16)|((bits&16u)<<25)|
+            ((bits&32u)<<25)|((bits&64u)<<23)|((bits&128u)<<13)|0xabcd;
+        uint64_t reference=param&~0xC00F0000u;
+        if(fmt!=7){
+            reference|=uint64_t(pal)<<32;
+            if(fmt==5)reference&=~(uint64_t(1)<<29);
+        }
+        assert(textureCacheKey(param,pal)==reference);
+        ++keyCases;
+    }
+    std::printf("PASS %u array reclamation, %u protected scene configurations, %u key cases\n",count,pressureCases,keyCases);
 }

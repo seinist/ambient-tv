@@ -171,6 +171,9 @@ public:
     bool pressured() const noexcept {
         return allocated_>=budget_-budget_/4||activeCount_>=arrays_.size()*3/4;
     }
+    bool criticallyPressured() const noexcept {
+        return allocated_>=budget_-budget_/8||activeCount_>=arrays_.size()*7/8;
+    }
     uint32_t preferredLayers(uint32_t width,uint32_t height,uint32_t ordinal,uint32_t upstream) const noexcept {
         return preferredTextureLayers(width,height,ordinal,upstream,
             allocated_<=budget_?budget_-allocated_:0);
