@@ -491,7 +491,8 @@ internal class GameVulkanSurfaceHost(
                             true
                         }
                     }.getOrDefault(false)
-                    if (presentationEvidence.finishAttempt(key, evidenceKey(), current(), accepted)) {
+                    val latest = current()
+                    if (presentationEvidence.finishAttempt(key, evidenceKey(), latest, accepted)) {
                         // JNI may have changed native ownership even when a newer
                         // Surface or probe superseded this operation during the call.
                         // Retire before the next queued GL operation can attach.
