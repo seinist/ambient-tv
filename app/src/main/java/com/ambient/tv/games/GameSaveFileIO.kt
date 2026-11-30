@@ -131,6 +131,15 @@ internal class GameSaveFileIO(root: File) {
         }
     }
 
+    /** Missing and unreadable are not interchangeable for remote synchronization. */
+    fun statStrict(file: File): BasicFileAttributes? {
+        checkActive()
+        val result = optionalAttributes(target(file))
+        checkActive()
+        if (result != null && !result.isRegularFile) throw IOException("Unsafe save file")
+        return result
+    }
+
     /** Compare a previously captured version without allocating another full payload. */
     fun matches(file: File, expected: BasicFileAttributes?, bytes: ByteArray,
                 check: () -> Unit): Boolean {
@@ -138,7 +147,11 @@ internal class GameSaveFileIO(root: File) {
         check()
         val path = target(file)
         val before = optionalAttributes(path)
-        if (expected == null) return before == null
+        if (expected == null) {
+            checkActive()
+            check()
+            return before == null
+        }
         if (before == null || !sameFirmwareFileSnapshot(expected, before) || before.size() != bytes.size.toLong())
             return false
         FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
@@ -233,9 +246,11 @@ internal class GameSaveFileIO(root: File) {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("Save file I/O interrupted").apply { initCause(error) }
         } finally {
-            // Do not unlink a same-named entry in a replaced parent directory.
-            val current = optionalAttributes(path.parent)
-            if (!published && current?.isDirectory == true && sameIdentity(parent, current)) Files.deleteIfExists(stage)
+            // Do not inspect or unlink a reused stage pathname after publication.
+            if (!published) {
+                val current = optionalAttributes(path.parent)
+                if (current?.isDirectory == true && sameIdentity(parent, current)) Files.deleteIfExists(stage)
+            }
         }
     }
 
