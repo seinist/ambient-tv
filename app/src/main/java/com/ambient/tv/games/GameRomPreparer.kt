@@ -8,6 +8,7 @@ import com.ambient.tv.data.files.FileKeys
 import com.ambient.tv.data.files.FilePaths
 import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.FileStore
+import com.ambient.tv.data.files.SeekableMedia
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -68,11 +69,12 @@ class GameRomPreparer @Inject constructor(
         val entry = access.stat(source, path)
         val key = sha1(fileId)
         // Find the system from the original source; even a multi-GB Wii ISO needs only its header.
-        val isoHeader = if (GameSystems.extension(entry.name) in setOf("iso", "wad")) runCatching {
+        val isoHeader = if (GameSystems.requiresHeaderProbe(entry.name)) {
+            val launchContext = currentCoroutineContext()
             access.open(source, path).use { media ->
-                ByteArray(0x20).takeIf { media.read(0L, it, it.size) == it.size }
+                readGameLaunchHeader(media, entry.name) { launchContext.ensureActive() }
             }
-        }.getOrNull() else null
+        } else null
         val detectedSystem = GameSystems.forSourceFile(entry.name, entry.path, isoHeader)
         val ext = GameSystems.extension(entry.name)
         // Use the same compatibility filter as the library. An explicit assignment never
@@ -579,6 +581,26 @@ class GameRomPreparer @Inject constructor(
     }
 }
 
+
+/**
+ * Do not bypass an authoritative disc/WAD signature due to a short or failed network read.
+ * A genuine unrecognized signature may still use the existing explicit/folder assignment.
+ */
+internal fun readGameLaunchHeader(media: SeekableMedia, name: String, checkActive: () -> Unit = {}): ByteArray {
+    val expected = minOf(media.size, 32L).toInt()
+    val minimum = if (GameSystems.extension(name) == "iso") 32 else 4
+    if (expected < minimum) throw IOException("Game classification header is truncated")
+    val header = GameSystems.readClassificationHeader { offset, buffer, count ->
+        checkActive()
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        val remaining = expected.toLong() - offset
+        if (remaining <= 0L) -1 else media.read(offset, buffer, minOf(count.toLong(), remaining).toInt())
+    }
+    checkActive()
+    if (header == null || header.size != expected)
+        throw IOException("Cannot read complete game classification header")
+    return header
+}
 
 /** Keep engine trees separate from unrelated ROM collections and executable content. */
 internal fun engineContentRoot(systemId: String, parentName: String): String? {
