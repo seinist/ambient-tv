@@ -85,7 +85,7 @@ class GameVulkanHdrSourceContractTest {
     }
 
     @Test fun softwareNegotiationAllowsOnlyExplicitLinearFp16Contract() {
-        for (bits in listOf(0, 1, 3, 4, 5, 7, 8)) {
+        for (bits in listOf(0, 1, 4, 5, 8, 15)) {
             val source = GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(GameCoreHdrPixelHandshake(bits))
             assertNull(source.transfer)
             assertFalse(source.supports(GameVulkanTransferMode.SCRGB_LINEAR))
@@ -97,6 +97,18 @@ class GameVulkanHdrSourceContractTest {
         assertFalse(source.supports(GameVulkanTransferMode.PQ_BT2020))
         assertFalse(source.supports(GameVulkanTransferMode.HLG_BT2020))
         assertNull(source.masteringMaxNits)
+    }
+
+    @Test fun softwarePackedPqRequiresAcceptedDistinctHandshake() {
+        for (bits in listOf(3, 7)) {
+            val source = GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(GameCoreHdrPixelHandshake(bits))
+            assertEquals(GameVulkanTransferMode.PQ_BT2020, source.transfer)
+            assertEquals(9, source.primariesH273)
+            assertEquals(16, source.transferH273)
+            assertFalse(source.supports(GameVulkanTransferMode.HLG_BT2020))
+            assertFalse(source.supports(GameVulkanTransferMode.SCRGB_LINEAR))
+            assertNull(source.masteringMaxNits)
+        }
     }
 
     @Test fun noSpeculativeHlgOrMasteringMetadata() {
