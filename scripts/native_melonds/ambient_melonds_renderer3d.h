@@ -104,6 +104,8 @@ private:
         // Invalidated arrays can otherwise occupy the bounded Vulkan
         // budget for an entire session. Prune at a scene boundary only,
         // after Texcache.Update has removed its stale layer entries.
+        int capture[16]{};
+        GPU.GetCaptureInfo_Texture(capture);
         const bool critical=textures_.criticallyPressured();
         if(textures_.pressured()&&(changed||textures_.allocatedBytes()!=lastPruneBytes_||
                                   (critical&&!GPU3D.RenderFrameIdentical))){
@@ -111,11 +113,12 @@ private:
             if(critical){
                 std::array<uint64_t,DsFrameGeometry::maxPolygons> required{};
                 size_t count=0;
-                if(!DsFrameGeometry::requiredTextures(GPU3D,required,count))
+                if(!DsFrameGeometry::requiredTextures(GPU3D,capture,required,count))
                     return VK_ERROR_INITIALIZATION_FAILED;
                 retired=texcache_.PruneUnneededArrays([&](uint64_t key){
                     return std::binary_search(required.begin(),required.begin()+count,key);
                 });
+                texcache_.RecycleColdLayers(required.data(),count);
             }else retired=texcache_.PruneUnusedArrays();
             if(retired){
                 const auto result=rollover_(rolloverContext_);
@@ -124,8 +127,6 @@ private:
             }
             lastPruneBytes_=textures_.allocatedBytes();
         }
-        int capture[16]{};
-        GPU.GetCaptureInfo_Texture(capture);
         // All final geometry and clear-bitmap uploads must fit after the
         // decoder finishes. No scene descriptors or render pass exist yet.
         constexpr VkDeviceSize geometryBytes=VkDeviceSize(DsFrameGeometry::maxVertices)*dsVertexWords*4+

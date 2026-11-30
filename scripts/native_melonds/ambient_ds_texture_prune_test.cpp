@@ -93,5 +93,35 @@ int main(){
         assert(textureCacheKey(param,pal)==reference);
         ++keyCases;
     }
-    std::printf("PASS %u array reclamation, %u protected scene configurations, %u key cases\n",count,pressureCases,keyCases);
+    // Mixed dimensions, varying demand, free capacity and required
+    // keys already resident in the cache. Evict exactly the shortfall.
+    unsigned layerCases=0;
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y)
+      for(unsigned resident=0;resident<=4;++resident)
+      for(unsigned cold=0;cold<=4;++cold)
+      for(unsigned available=0;available<=4;++available)
+      for(unsigned missing=0;missing<=4;++missing){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<Slot> f[8][8];
+        std::vector<uint64_t> required;
+        const uint64_t base=(uint64_t(x)<<20)|(uint64_t(y)<<23)|(7u<<26);
+        for(unsigned i=0;i<resident;++i){
+            c.emplace(base+i,Entry{{1,i}});
+            required.push_back(base+i);
+        }
+        for(unsigned i=0;i<cold;++i)c.emplace(base+16+i,Entry{{1,16+i}});
+        for(unsigned i=0;i<available;++i)f[x][y].push_back({1,32+i});
+        for(unsigned i=0;i<missing;++i)required.push_back(base+64+i);
+        const auto other=base^(1u<<20);
+        c.emplace(other+128,Entry{{2,0}});
+        const unsigned expected=std::min(cold,missing>available?missing-available:0u);
+        assert(recycleColdTextureLayers(c,f,required.data(),required.size())==expected);
+        assert(c.size()==resident+cold+1-expected&&f[x][y].size()==available+expected);
+        for(unsigned i=0;i<resident;++i)assert(c.count(base+i));
+        assert(c.count(other+128));
+        for(unsigned i=available;i<f[x][y].size();++i)
+            assert(f[x][y][i].TextureID==1&&!c.count(base+f[x][y][i].Layer));
+        ++layerCases;
+      }
+    std::printf("PASS %u array reclamation, %u protected scene configurations, %u key cases, %u layer recycling cases\n",count,pressureCases,keyCases,layerCases);
 }

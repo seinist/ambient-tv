@@ -794,6 +794,9 @@ def prepare_texcache(source):
         "    size_t PruneUnneededArrays(Required&& required)\n    {\n"
         "        return ambient::melonds::pruneUnneededTextureArrays(Cache, TexArrays, FreeTextures, required,\n"
         "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); });\n"
+        "    }\n\n"
+        "    size_t RecycleColdLayers(const uint64_t* keys, size_t count)\n    {\n"
+        "        return ambient::melonds::recycleColdTextureLayers(Cache, FreeTextures, keys, count);\n"
         "    }\n\n    void Reset()\n    {",
         "texture cache unused array retirement")
     source = replace(source, "            u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);",
