@@ -173,6 +173,20 @@ class CandidateTests(unittest.TestCase):
                             descriptor.write_text(json.dumps(invalid))
                             with self.assertRaises(ValueError):
                                 verify_candidate(output, abi, vulkan, core, root)
+                    # The verified object must contain exactly the generated
+                    # schema, including the non-publication and ELF claims.
+                    for key in manifest:
+                        with self.subTest(abi=abi, vulkan=vulkan, missing=key):
+                            incomplete = dict(manifest)
+                            del incomplete[key]
+                            descriptor.write_text(json.dumps(incomplete))
+                            with self.assertRaises(ValueError):
+                                verify_candidate(output, abi, vulkan, core, root)
+                    for key in ("published", "release_profile", "extra_metadata"):
+                        with self.subTest(abi=abi, vulkan=vulkan, extra=key):
+                            descriptor.write_text(json.dumps(dict(manifest, **{key: True})))
+                            with self.assertRaises(ValueError):
+                                verify_candidate(output, abi, vulkan, core, root)
                     descriptor.write_text(json.dumps(manifest))
                     changed_core = copy.deepcopy(core)
                     changed_core["args"] = "-DTEST=2"
