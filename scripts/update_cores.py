@@ -265,13 +265,19 @@ def main() -> int:
     engine_candidate = None
     melonds = next((c for c in selected if c["core"] == "melondsds"), None)
     if melonds is not None:
-        old_wrapper = latest["melondsds"]
-        wrapper, engine_update, engine_status, engine_candidate = resolve_melonds_pair(melonds, old_wrapper)
-        latest["melondsds"] = wrapper
-        if wrapper != old_wrapper:
+        if "melondsds" in errors or "melondsds" in withheld:
+            # Do not silently advance the engine against a stale wrapper
+            # when the actual requested wrapper update was unavailable or
+            # failed its production source preflight.
+            engine_update = melonds["melonds_engine"]["commit"]
+            engine_status = "ERROR" if "melondsds" in errors else "BLOCKED"
+        else:
+            old_wrapper = latest["melondsds"]
+            wrapper, engine_update, engine_status, engine_candidate = resolve_melonds_pair(melonds, old_wrapper)
+            latest["melondsds"] = wrapper
             if engine_status == "ERROR":
                 errors["melondsds"] = "engine ref unavailable"
-            else:
+            elif wrapper != old_wrapper:
                 withheld["melondsds"] = old_wrapper
     changed = [c["core"] for c in selected if c["commit"] != latest[c["core"]]]
     engine_changed = melonds is not None and engine_update != melonds["melonds_engine"]["commit"]
