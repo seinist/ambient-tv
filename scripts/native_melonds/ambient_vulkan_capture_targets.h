@@ -100,8 +100,8 @@ public:
         const VkDescriptorImageInfo b{repeat_,plan.highresB?
             (plan.scratchB?scratch_.image().view():large_.image().view()):auxB,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        if(!descriptors.writeUniform(program,set,9,{uploads.buffer(),uniformOffset,sizeof(config)})||
-           !descriptors.writeImages(program,set,19,&a,1)||!descriptors.writeImages(program,set,20,&b,1))
+        if(!descriptors.writeBatch(program,set,{{9,{uploads.buffer(),uniformOffset,sizeof(config)}},
+            {19,{},&a,1},{20,{},&b,1}}))
             return fail(VK_ERROR_INITIALIZATION_FAILED);
         auto& dst=plan.size?large_:small_;
         if(!dst.begin(cmd,plan.destinationLayer))return fail(VK_ERROR_INITIALIZATION_FAILED);

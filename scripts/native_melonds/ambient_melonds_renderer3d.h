@@ -197,8 +197,8 @@ private:
             if(r!=VK_SUCCESS)return r;
             const VkDescriptorImageInfo color{samplers_[3],bitmapColor_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             const VkDescriptorImageInfo depth{samplers_[3],bitmapDepth_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            if(!descriptors.writeImages(program,bitmapSet,1,&color,1)||
-               !descriptors.writeImages(program,bitmapSet,2,&depth,1))return VK_ERROR_INITIALIZATION_FAILED;
+            if(!descriptors.writeBatch(program,bitmapSet,{{1,{},&color,1},{2,{},&depth,1}}))
+                return descriptors.deviceLost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
         }
         VkResult descriptorStatus=VK_SUCCESS;
         // Descriptor sets are immutable. Reuse by texture + wrap state
@@ -218,9 +218,10 @@ private:
                 const VkDescriptorImageInfo texture{samplers_[repeat],view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
                 auto c128=capture128_,c256=capture256_;
                 c128.sampler=c256.sampler=samplers_[repeat];
-                if(!descriptors.writeUniform(program,set,0,uniform)||!descriptors.writeImages(program,set,1,&texture,1)||
-                   !descriptors.writeImages(program,set,2,&c128,1)||!descriptors.writeImages(program,set,3,&c256,1)){
-                    descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;
+                if(!descriptors.writeBatch(program,set,{{0,uniform},{1,{},&texture,1},
+                    {2,{},&c128,1},{3,{},&c256,1}})){
+                    descriptorStatus=descriptors.deviceLost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+                    return VK_NULL_HANDLE;
                 }
                 return set;
             });

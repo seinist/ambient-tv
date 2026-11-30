@@ -86,9 +86,7 @@ public:
             const auto& program=i?fog_:edge_;
             const auto r=arena.allocate(program,sets[i]);
             if(r!=VK_SUCCESS)return r;
-            if(!arena.writeUniform(program,sets[i],0,uniform)||
-               !arena.writeImages(program,sets[i],1,images,1)||
-               !arena.writeImages(program,sets[i],2,images+1,1))
+            if(!arena.writeBatch(program,sets[i],{{0,uniform},{1,{},images,1},{2,{},images+1,1}}))
                 return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
         }
         if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;

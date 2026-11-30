@@ -3,6 +3,7 @@
 #include "ambient_vulkan_raster.h"
 #include "ambient_ds_descriptor_budget.h"
 #include "ambient_queue_retirement.h"
+#include <initializer_list>
 
 namespace ambient::melonds::vk {
 
@@ -77,45 +78,55 @@ public:
     bool pressured() const noexcept {return budget_.pressured();}
     bool hasCapacity(DescriptorCounts request) const noexcept{return !deviceLost()&&pool_&&budget_.fits(request);}
     DescriptorCounts used() const noexcept{return budget_.used();}
+    struct Binding {
+        uint32_t binding;
+        VkDescriptorBufferInfo buffer{};
+        const VkDescriptorImageInfo* images=nullptr;
+        uint32_t count=0;
+    };
+    // Validate the entire batch before a single synchronous driver update.
+    // Once recorded, the caller must never modify these immutable sets.
+    bool writeBatch(const RasterProgram& program,VkDescriptorSet set,
+                    std::initializer_list<Binding> bindings) const noexcept {
+        if(deviceLost()||!pool_||!set||!bindings.size()||bindings.size()>16)return false;
+        VkWriteDescriptorSet writes[16]{};
+        uint32_t n=0;
+        for(const auto& binding:bindings){
+            const auto* spec=find(program,binding.binding);
+            if(!spec)return false;
+            for(uint32_t i=0;i<n;++i)if(writes[i].dstBinding==binding.binding)return false;
+            auto& write=writes[n++];
+            write.sType=VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+            write.dstSet=set;write.dstBinding=binding.binding;
+            write.descriptorType=spec->descriptorType;
+            if(spec->descriptorType==VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER){
+                if(spec->descriptorCount!=1||binding.images||binding.count||
+                   !binding.buffer.buffer||!binding.buffer.range)return false;
+                write.descriptorCount=1;write.pBufferInfo=&binding.buffer;
+            }else if(spec->descriptorType==VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER){
+                if(binding.buffer.buffer||binding.buffer.range||!binding.images||
+                   !binding.count||binding.count!=spec->descriptorCount)return false;
+                for(uint32_t i=0;i<binding.count;++i){
+                    const auto& image=binding.images[i];
+                    if(!image.imageView||!image.sampler||
+                       (image.imageLayout!=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL&&
+                        image.imageLayout!=VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL&&
+                        image.imageLayout!=VK_IMAGE_LAYOUT_GENERAL))return false;
+                }
+                write.descriptorCount=binding.count;write.pImageInfo=binding.images;
+            }else return false;
+        }
+        if(deviceLost())return false;
+        vkUpdateDescriptorSets(device_,n,writes,0,nullptr);
+        return !deviceLost();
+    }
     bool writeUniform(const RasterProgram& program, VkDescriptorSet set, uint32_t binding,
                       const VkDescriptorBufferInfo& buffer) const noexcept {
-        const auto* spec = find(program, binding);
-        if (deviceLost() || !pool_ || !set || !spec || spec->descriptorType != VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
-            spec->descriptorCount != 1 || !buffer.buffer || !buffer.range)
-            return false;
-        VkWriteDescriptorSet write{};
-        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        write.dstSet = set;
-        write.dstBinding = binding;
-        write.descriptorCount = 1;
-        write.descriptorType = spec->descriptorType;
-        write.pBufferInfo = &buffer;
-        if(deviceLost())return false;
-        vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
-        return !deviceLost();
+        return writeBatch(program,set,{{binding,buffer}});
     }
     bool writeImages(const RasterProgram& program, VkDescriptorSet set, uint32_t binding,
                      const VkDescriptorImageInfo* images, uint32_t count) const noexcept {
-        const auto* spec = find(program, binding);
-        if (deviceLost() || !pool_ || !set || !spec || spec->descriptorType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER ||
-            !images || count != spec->descriptorCount) return false;
-        for (uint32_t i = 0; i < count; ++i) {
-            const auto& image = images[i];
-            if (!image.imageView || !image.sampler ||
-                (image.imageLayout != VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL &&
-                 image.imageLayout != VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL &&
-                 image.imageLayout != VK_IMAGE_LAYOUT_GENERAL)) return false;
-        }
-        VkWriteDescriptorSet write{};
-        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-        write.dstSet = set;
-        write.dstBinding = binding;
-        write.descriptorCount = count;
-        write.descriptorType = spec->descriptorType;
-        write.pImageInfo = images;
-        if(deviceLost())return false;
-        vkUpdateDescriptorSets(device_, 1, &write, 0, nullptr);
-        return !deviceLost();
+        return writeBatch(program,set,{{binding,{},images,count}});
     }
     // Fence must identify the submission which last used this arena.
     // Refuse to recycle descriptors until that submission has retired.

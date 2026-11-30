@@ -71,7 +71,14 @@ VkResult vkAllocateDescriptorSets(VkDevice,const VkDescriptorSetAllocateInfo* in
     const auto r=d.call();if(r==VK_SUCCESS)++d.sets;return r;
 }
 void vkUpdateDescriptorSets(VkDevice,unsigned count,const VkWriteDescriptorSet* write,unsigned,void*){
-    assert(count==1&&write->dstSet==9&&d.sets);(void)d.call();
+    assert(count>=1&&count<=2&&d.sets);
+    for(unsigned i=0;i<count;++i){
+        const auto& w=write[i];assert(w.dstSet==9);
+        if(w.dstBinding==0)assert(w.pBufferInfo&&w.pBufferInfo->buffer==6&&w.descriptorCount==1&&!w.pImageInfo);
+        else {assert(w.dstBinding==1&&w.pImageInfo&&w.descriptorCount==2&&!w.pBufferInfo);
+            assert(w.pImageInfo[0].imageView==2&&w.pImageInfo[1].imageView==3);}
+    }
+    (void)d.call();
 }
 VkResult vkGetFenceStatus(VkDevice,VkFence fence){assert(fence==2);return d.call();}
 VkResult vkResetDescriptorPool(VkDevice,VkDescriptorPool pool,unsigned){
@@ -158,6 +165,28 @@ int main(){
         }
         arena.reset();assert(d.pools==d.poolDestroyed&&!d.sets);++descriptors;
       }
+    unsigned batchCases=0;
+    for(bool reverse:{false,true})for(unsigned fault=0;fault<9;++fault){
+        VulkanQueueHealth health;d={};d.health=&health;
+        DescriptorArena arena;RasterProgram program;VkDescriptorSet set{};
+        assert(arena.initialize(1,2,2,4,&health)==VK_SUCCESS&&arena.allocate(program,set)==VK_SUCCESS);
+        VkDescriptorImageInfo images[]{{1,2,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},{1,3,VK_IMAGE_LAYOUT_GENERAL}};
+        DescriptorArena::Binding u{0,{6,0,16}},i{1,{},images,2};
+        if(fault==1)u.buffer.range=0;
+        if(fault==2)i.binding=0;
+        if(fault==3)i.count=1;
+        if(fault==4)images[1].imageLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+        if(fault==5)i.binding=99;
+        if(fault==6)health.observe(VK_ERROR_DEVICE_LOST);
+        if(fault==7)d.lossAt=3;
+        if(fault==8)images[1].sampler=0;
+        const auto calls=d.calls;
+        const bool ok=reverse?arena.writeBatch(program,set,{i,u}):arena.writeBatch(program,set,{u,i});
+        assert(ok==(fault==0));
+        assert(d.calls==calls+unsigned(fault==0||fault==7));
+        arena.reset();assert(d.pools==d.poolDestroyed);++batchCases;
+    }
+    std::printf("PASS %u atomic descriptor batch validation cases\n",batchCases);
     // Adaptive OOM retry, repeated upload, pending clears and staging
     // rollover: loss at every operation forbids all subsequent driver work.
     for(bool adaptive:{false,true})for(bool pressure:{false,true})

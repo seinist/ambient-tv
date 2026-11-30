@@ -57,9 +57,8 @@ public:
             auto r=upload.appendAligned(&config,sizeof(config),alignment_,offset);
             if(r==VK_SUCCESS)r=arena.allocate(program_,set);
             if(r!=VK_SUCCESS)return r;
-            if(!arena.writeUniform(program_,set,10,{upload.buffer(),offset,sizeof(config)})||
-               !arena.writeImages(program_,set,22,&main,1)||!arena.writeImages(program_,set,23,&sub,1)||
-               !arena.writeImages(program_,set,24,&aux,1))return fail();
+            if(!arena.writeBatch(program_,set,{{10,{upload.buffer(),offset,sizeof(config)}},
+                {22,{},&main,1},{23,{},&sub,1},{24,{},&aux,1}}))return fail();
         }
         if(!target_.beginDisplay(cmd))return fail();
         const auto extent=target_.image().extent();
