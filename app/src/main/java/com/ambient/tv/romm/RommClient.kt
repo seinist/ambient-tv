@@ -256,7 +256,9 @@ class RommClient @Inject constructor(
         suspend fun listing(url: HttpUrl): JsonElement {
             val bytes = assetBytes(account, url.toString(), 8L * 1024 * 1024)
             context.ensureActive()
-            return strict.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
+            val text = bytes.decodeToString(throwOnInvalidSequence = true)
+            validateRommSaveJson(text) { context.ensureActive() }
+            return strict.parseToJsonElement(text)
         }
         RommSaveAssetListing.collect(romId) { offset ->
             val url = api(account.baseUrl, kind).newBuilder()
@@ -282,7 +284,8 @@ class RommClient @Inject constructor(
             }
             if (records.size > RommSaveAssetListing.MAX_RECORDS)
                 throw IOException("Save asset listing exceeds limit")
-            val total = (root as? JsonObject)?.get("total")?.let {
+            val total = (root as? JsonObject)?.get("total")
+                ?.takeUnless { it == kotlinx.serialization.json.JsonNull }?.let {
                 val value = it as? kotlinx.serialization.json.JsonPrimitive
                 if (value == null || value.isString) throw IOException("Invalid save asset listing total")
                 value.contentOrNull?.toLongOrNull() ?: throw IOException("Invalid save asset listing total")
