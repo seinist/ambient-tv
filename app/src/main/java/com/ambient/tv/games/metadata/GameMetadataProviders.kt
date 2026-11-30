@@ -70,7 +70,11 @@ class GameMetadataProviders @Inject constructor(
     private val minimumIntervals = ConcurrentHashMap<String, Long>()
     private val nextRequests = ConcurrentHashMap<String, Long>()
     private val lookupMutex = Mutex()
-    private val lookups = mutableMapOf<String, Map<String, String>>()
+    private data class LookupLabels(val entries: Map<String, String>, val modified: Long)
+    private val lookups = mutableMapOf<String, LookupLabels>()
+    private val labelCache by lazy {
+        GameProviderLabelCache(File(context.cacheDir, "game_metadata_providers"), MAX_JSON_BYTES.toInt(), LOOKUP_MAX_AGE)
+    }
 
     fun availableProviders(): List<String> = buildList {
         add(GameMetadataProviderIds.LIBRETRO)
@@ -251,38 +255,49 @@ class GameMetadataProviders @Inject constructor(
     }
 
     private suspend fun lookup(endpoint: String, key: String): Map<String, String> = lookupMutex.withLock {
-        lookups[key]?.let { return@withLock it }
+        val now = System.currentTimeMillis()
+        lookups[key]?.takeIf { gameProviderLabelsFresh(it.modified, now, LOOKUP_MAX_AGE) }
+            ?.let { return@withLock it.entries }
+        lookups.remove(key)
+        val idPattern = Regex("[0-9]{1,12}")
         val cached = withContext(Dispatchers.IO) {
-            val file = File(context.cacheDir, "game_metadata_providers/tgdb_" + key + ".json")
-            if (!file.isFile || file.length() > MAX_JSON_BYTES || System.currentTimeMillis() - file.lastModified() > LOOKUP_MAX_AGE) null
-            else runCatching { json.parseToJsonElement(file.readText()).jsonObject.takeIf { labels ->
-                labels.isNotEmpty() && labels.size <= 100_000 && labels.all { (id, name) ->
-                    id.matches(Regex("[0-9]{1,12}")) && name is JsonPrimitive && name.isString && name.content.length in 1..256
-                }
-            } }.getOrNull()
+            val requestContext = currentCoroutineContext()
+            val snapshot = labelCache.read(key, now) { requestContext.ensureActive() } ?: return@withContext null
+            val text = decodeGameProviderJson(snapshot.bytes) { requestContext.ensureActive() } ?: return@withContext null
+            val labels = try { json.parseToJsonElement(text) as? JsonObject }
+                catch (_: IllegalArgumentException) { null }
+            requestContext.ensureActive()
+            if (labels == null || labels.isEmpty() || labels.size > 100_000 || !labels.all { (id, name) ->
+                    requestContext.ensureActive()
+                    idPattern.matches(id) && name is JsonPrimitive && name.isString && name.content.length in 1..256
+                }) null
+            else labels to snapshot.modified
         }
-        val payload = cached ?: getJson(GameMetadataProviderIds.THEGAMESDB,
+        val payload = cached?.first ?: getJson(GameMetadataProviderIds.THEGAMESDB,
             HttpUrl.Builder().scheme("https").host("api.thegamesdb.net").addPathSegments("v1/" + endpoint).build())
             ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
-        val entries = if (cached != null) cached.mapValues { it.value.jsonPrimitive.content } else
-            payload.obj("data").objects(key).mapNotNull { item ->
-                val id = item.text("id"); val name = item.text("name")
-                if (id.matches(Regex("[0-9]{1,12}")) && name.isNotBlank()) id to name.take(256) else null
-            }.take(100_000).toMap()
+        val requestContext = currentCoroutineContext()
+        val entries = if (cached != null) cached.first.mapValues {
+            requestContext.ensureActive()
+            it.value.jsonPrimitive.content
+        } else payload.obj("data").objects(key).asSequence().mapNotNull { item ->
+            requestContext.ensureActive()
+            val id = item.text("id"); val name = item.text("name")
+            if (idPattern.matches(id) && name.isNotBlank()) id to name.take(256) else null
+        }.take(100_000).toMap()
         if (entries.isEmpty()) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+        val modified = cached?.second ?: System.currentTimeMillis()
         if (cached == null) withContext(Dispatchers.IO) {
-            // These are public catalogue labels only; never persist a raw API response or pagination URLs.
-            val directory = File(context.cacheDir, "game_metadata_providers").apply { mkdirs() }
-            val target = File(directory, "tgdb_" + key + ".json")
-            val temporary = File(directory, target.name + ".part")
-            runCatching {
-                val encoded = JsonObject(entries.mapValues { JsonPrimitive(it.value) }).toString()
-                if (encoded.toByteArray().size <= MAX_JSON_BYTES) {
-                    temporary.writeText(encoded); if (!temporary.renameTo(target)) temporary.delete()
-                }
-            }.onFailure { temporary.delete() }
+            // Public catalogue labels only; never persist a raw API response or pagination URLs.
+            val ioContext = currentCoroutineContext()
+            val encoded = JsonObject(entries.mapValues {
+                ioContext.ensureActive()
+                JsonPrimitive(it.value)
+            }).toString().toByteArray(Charsets.UTF_8)
+            labelCache.write(key, encoded) { ioContext.ensureActive() }
         }
-        entries.also { lookups[key] = it }
+        requestContext.ensureActive()
+        entries.also { lookups[key] = LookupLabels(it, modified) }
     }
 
     private suspend fun getJson(provider: String, url: HttpUrl, missingIsEmpty: Boolean = false): JsonObject? =
