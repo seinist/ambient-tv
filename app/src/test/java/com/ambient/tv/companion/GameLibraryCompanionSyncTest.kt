@@ -1,6 +1,12 @@
 package com.ambient.tv.companion
 
 import com.ambient.tv.data.files.FileSource
+import com.ambient.tv.data.local.ServerBackup
+import com.ambient.tv.data.local.JellyfinServerBackup
+import com.ambient.tv.data.local.EmbyServerBackup
+import com.ambient.tv.domain.model.ServerProfile
+import com.ambient.tv.domain.model.JellyfinServerProfile
+import com.ambient.tv.domain.model.EmbyServerProfile
 import com.ambient.tv.data.local.PortableSettingsExtras
 import com.ambient.tv.data.local.SettingsBackup
 import com.ambient.tv.data.local.SettingsBackupExtras
@@ -252,5 +258,33 @@ class GameLibraryCompanionSyncTest {
         assertTrue(newId != gameSource.id)
         assertFalse(newId in merged.smbPasswords)
         assertFalse(newId in merged.sshKeys)
+    }
+
+    @Test fun ambiguousMediaAccountsCannotExportSessionsOrReplaceReceiverAccounts() {
+        val plex = ServerBackup(ServerProfile("p", "Plex", "plex.home"), "plex-token")
+        val jellyfin = JellyfinServerBackup(JellyfinServerProfile("j", "Jellyfin", "jf.home"),
+            "jf-token", "jf-password")
+        val emby = EmbyServerBackup(EmbyServerProfile("e", "Emby", "emby.home"),
+            "emby-token", "emby-password")
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+            servers = listOf(plex), jellyfinServers = listOf(jellyfin), embyServers = listOf(emby))
+        val sender = target.copy(exportedAtEpochMs = 2,
+            servers = listOf(plex.copy(token = "bad"), plex.copy(profile = plex.profile.copy(host = "other.home"))),
+            jellyfinServers = listOf(jellyfin.copy(password = "bad"), jellyfin.copy(profile = jellyfin.profile.copy(id = "alias-j"))),
+            embyServers = listOf(emby.copy(password = "bad"), emby.copy(profile = emby.profile.copy(id = "alias-e"))))
+        val prepared = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.prepare(sender, credentials = true, mode = "settings"))
+        assertTrue(prepared.servers.isEmpty())
+        assertTrue(prepared.jellyfinServers.isEmpty())
+        assertTrue(prepared.embyServers.isEmpty())
+        for (mode in listOf("accounts", "settings")) {
+            for (overwrite in listOf(false, true)) {
+                val merged = json.decodeFromString<SettingsBackup>(
+                    CompanionBackupPolicy.merge(sender, target, mode, overwrite, true))
+                assertEquals(target.servers, merged.servers)
+                assertEquals(target.jellyfinServers, merged.jellyfinServers)
+                assertEquals(target.embyServers, merged.embyServers)
+            }
+        }
     }
 }
