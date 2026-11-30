@@ -197,8 +197,7 @@ class GameRomPreparer @Inject constructor(
             val single = if (saved != null) saved else if (archiveCached) null else {
                 if (!deleteGameCacheTree(folder) || !folder.mkdirs())
                     throw IOException("Cannot recreate game cache")
-                val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-                val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES, free)
+                val budget = cacheWriteBudget(folder, minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES), 1L)
                 if (budget <= 0) throw IOException("Insufficient cache space for ROM extraction")
                 val staged = runInterruptible {
                     access.open(source, path).use { media ->
@@ -228,13 +227,9 @@ class GameRomPreparer @Inject constructor(
             if (entry.size > CACHE_LIMIT_BYTES) {
                 throw IOException("ROM exceeds the 4 GiB cache limit; direct access is required")
             }
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes
-            val copyBudget = minOf(CACHE_LIMIT_BYTES, free - CACHE_RESERVE_BYTES)
-            if (copyBudget <= 0 || entry.size > copyBudget) {
-                throw IOException("Insufficient free space for a local game copy")
-            }
-            val mainBudget = if (ext in setOf("cue", "gdi", "m3u"))
-                minOf(copyBudget, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else copyBudget
+            val maximum = if (descriptor)
+                minOf(CACHE_LIMIT_BYTES, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else CACHE_LIMIT_BYTES
+            val mainBudget = cacheWriteBudget(folder, maximum, entry.size.coerceAtLeast(1L))
             copy(source, path, entry.size, main, onProgress, mainBudget)
             if (descriptor) {
                 val sourceEntries = copyDiscCompanions(source, path, entry, main, folder, doomPlaylist)
@@ -288,16 +283,14 @@ class GameRomPreparer @Inject constructor(
         if (!valid) {
             if (!deleteGameCacheTree(folder) || !content.mkdirs())
                 throw IOException("Cannot recreate engine cache")
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            if (total <= 0 || total > free) throw IOException("Insufficient cache space for engine data")
+            if (total <= 0) throw IOException("Invalid engine data size")
+            cacheWriteBudget(folder, CACHE_LIMIT_BYTES, total)
             var copied = 0L
             val outputPaths = GameArchivePaths(content)
             for ((name, asset) in assets) {
                 currentCoroutineContext().ensureActive()
                 val target = outputPaths.file(name)
-                val budget = minOf(CACHE_LIMIT_BYTES - copied,
-                    StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES)
-                if (budget < 0 || asset.size > budget) throw IOException("Engine content exceeds cache budget")
+                val budget = cacheWriteBudget(folder, CACHE_LIMIT_BYTES - copied, asset.size)
                 copy(source, asset.path, asset.size, target, { fraction ->
                     onProgress(fraction?.let { ((copied + it * asset.size) / total).coerceIn(0f, 1f) })
                 }, minOf(budget, asset.size), exactSize = true)
@@ -341,7 +334,8 @@ class GameRomPreparer @Inject constructor(
         require(GameSystems.extension(main.name) in setOf("cue", "gdi", "m3u"))
         val traversal = GameDiscCompanionTraversal()
         val staged = mutableListOf(Triple(path, entry, main))
-        var used = gameCacheTreeBytes(folder)
+        val scanContext = currentCoroutineContext()
+        var used = gameCacheTreeBytes(folder) { scanContext.ensureActive() }
         suspend fun walk(relative: String, depth: Int) {
             currentCoroutineContext().ensureActive()
             if (!traversal.begin(relative, depth)) return
@@ -354,12 +348,11 @@ class GameRomPreparer @Inject constructor(
                     child.size > GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES)
                     throw IOException("Disc descriptor is too large: $relative")
                 target.parentFile?.mkdirs()
-                val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-                val budget = minOf(CACHE_LIMIT_BYTES - used, free).let {
+                val maximum = (CACHE_LIMIT_BYTES - used).let {
                     if (GameSystems.extension(relative) in setOf("cue", "gdi", "m3u"))
                         minOf(it, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else it
                 }
-                if (budget <= 0 || child.size > budget) throw IOException("Insufficient cache for disc companion $relative")
+                val budget = cacheWriteBudget(folder, maximum, child.size.coerceAtLeast(1L))
                 copy(source, childPath, child.size, target, {}, budget)
                 used += target.length()
                 staged += Triple(childPath, child, target)
@@ -404,10 +397,11 @@ class GameRomPreparer @Inject constructor(
             // A failed refresh must never leave the old completion marker next to new files.
             if (done.exists() && !done.delete()) throw IOException("Cannot invalidate extracted game")
             if (!deleteGameCacheTree(content)) throw IOException("Cannot clear extracted game")
-            val used = gameCacheTreeBytes(folder)
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES - used, free)
-            if (budget <= 0) throw IOException("Insufficient cache space for extracted game")
+            val checkActive = {
+                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("Game extraction interrupted")
+            }
+            val used = gameCacheTreeBytes(folder, checkActive)
+            val budget = cacheWriteBudget(folder, minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES - used), 1L, checkActive)
             try {
                 GameArchives.extract(archive, content, budget).also { extracted ->
                     writeGameCacheManifest(done, content, extractionStamp, extracted,
@@ -452,9 +446,7 @@ class GameRomPreparer @Inject constructor(
             if (!deleteGameCacheTree(folder) || !folder.mkdirs())
                 throw IOException("Cannot recreate RomM game cache")
             if (expectedBytes > CACHE_LIMIT_BYTES) throw IOException("Game exceeds the 4 GiB cache limit")
-            val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
-            val budget = minOf(CACHE_LIMIT_BYTES, free - CACHE_RESERVE_BYTES)
-            if (budget <= 0 || expectedBytes > budget) throw IOException("Insufficient free space for the game")
+            val budget = cacheWriteBudget(folder, CACHE_LIMIT_BYTES, expectedBytes.coerceAtLeast(1L))
             val partial = java.nio.file.Files.createTempFile(folder.toPath(), ".romm-download-", ".partial").toFile()
             var published = false
             try {
@@ -483,14 +475,45 @@ class GameRomPreparer @Inject constructor(
         playable
     }
 
-    /** Bytes the copied games take up. */
-    suspend fun cacheBytes(): Long = cacheMutex.withLock { gameCacheTreeBytes(cache) }
+    /** Bytes the copied games take up; filesystem scans must not block the UI dispatcher. */
+    suspend fun cacheBytes(): Long = withContext(Dispatchers.IO) {
+        cacheMutex.withLock {
+            val scanContext = currentCoroutineContext()
+            gameCacheTreeBytes(cache) { scanContext.ensureActive() }
+        }
+    }
 
-    /** Removes all copied games; saves and states stay. */
-    suspend fun clearCache() = cacheMutex.withLock { clearGameCacheTree(cache, cacheReservations.protectedKeys()) }
+    /** Removes unreserved copies; saves, states and active content stay. */
+    suspend fun clearCache() = withContext(Dispatchers.IO) {
+        cacheMutex.withLock {
+            val clearContext = currentCoroutineContext()
+            clearGameCacheTree(cache, cacheReservations.protectedKeys()) { clearContext.ensureActive() }
+        }
+    }
 
-    /** Keeps the cache below [CACHE_LIMIT_BYTES], oldest games first. */
-    private fun trim(keep: File) = trimGameCacheTree(cache, keep, CACHE_LIMIT_BYTES, cacheReservations.protectedKeys())
+    /** Keeps the cache below [CACHE_LIMIT_BYTES], oldest games first when possible. */
+    private suspend fun trim(keep: File) {
+        val trimContext = currentCoroutineContext()
+        trimGameCacheTree(cache, keep, CACHE_LIMIT_BYTES, cacheReservations.protectedKeys()) { trimContext.ensureActive() }
+    }
+
+    private suspend fun cacheWriteBudget(keep: File, maximum: Long, required: Long): Long {
+        val copyContext = currentCoroutineContext()
+        return cacheWriteBudget(keep, maximum, required) { copyContext.ensureActive() }
+    }
+
+    /** Called under cacheMutex, including the blocking archive extraction worker. */
+    private fun cacheWriteBudget(keep: File, maximum: Long, required: Long, checkActive: () -> Unit): Long {
+        checkActive()
+        if (maximum < 0L || required < 0L || required > maximum)
+            throw IOException("Game exceeds cache write budget")
+        val available = reclaimGameCacheSpace(cache, keep, required, cacheReservations.protectedKeys(),
+            freeBytes = { StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES },
+            checkActive = checkActive)
+        val budget = minOf(maximum, available)
+        if (budget < required) throw IOException("Insufficient free space for the game")
+        return budget
+    }
 
     companion object {
         const val CACHE_LIMIT_BYTES = 4L * 1024 * 1024 * 1024
