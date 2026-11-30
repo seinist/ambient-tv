@@ -41,6 +41,32 @@ class GameGdiDescriptorTest {
         } finally { Thread.interrupted() }
     }
 
+    @Test fun strictTrackNamesRejectMalformedQuotesAndControls() {
+        for (index in 1..100) {
+            val name = "track$index.bin"
+            val unicode = "track $index ä 漢 😀.bin"
+            assertEquals(listOf(name), parseGdiTrackNames("1\n1 0 4 2352 $name 0"))
+            assertEquals(listOf(unicode), parseGdiTrackNames("1\n1 0 4 2352 \"$unicode\" 0"))
+            for (bad in listOf("\"$name", "$name\"", "\"$name\"extra", "track\"$index.bin")) {
+                assertThrows(IOException::class.java) {
+                    parseGdiTrackNames("1\n1 0 4 2352 $bad 0")
+                }
+            }
+        }
+        for (code in (0..31).toList() + 127) {
+            val bad = "\"a" + code.toChar() + "b.bin\""
+            assertThrows(IOException::class.java) {
+                parseGdiTrackNames("1\n1 0 4 2352 $bad 0")
+            }
+        }
+        for (bad in listOf("\"", "\"\"", "\" \"", "\"a\"b\"", "\"\"a\"\"")) {
+            assertThrows(IOException::class.java) {
+                parseGdiTrackNames("1\n1 0 4 2352 $bad 0")
+            }
+        }
+        assertEquals(listOf("foo.bin"), legacyGdiTrackNames("1\n1 0 4 2352 \"foo.bin 0"))
+    }
+
     @Test fun directGdiRequiresTheCompleteDeclaredTrackTable() {
         val bytes = "2\r\n1 0 4 2352 track01.bin 0\r\n2 45000 4 2352 \"track 02.bin\" 0\r\n".toByteArray()
         for (chunk in 1..bytes.size) {
