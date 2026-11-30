@@ -109,6 +109,10 @@ public:
         uint64_t offset=0;
         return recording_&&uploadPlacement(used_,capacity_,bytes,alignment,reserve,offset);
     }
+    bool canFitFresh(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
+        uint64_t offset=0;
+        return buffer_&&uploadPlacement(0,capacity_,bytes,alignment,reserve,offset);
+    }
     // Owner must retire submitted work before destroying this object.
     void reset() noexcept {
         if(device_) {
@@ -202,8 +206,10 @@ public:
         }
         const auto bytes=VkDeviceSize(width)*height*4;
         if(!arena_->canAppend(bytes,4,reserve_)){
-            // Do not repeatedly submit for an impossible allocation.
-            if(!rollover_){failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;}
+            // An impossible request must not submit any speculative work.
+            if(!rollover_||!arena_->canFitFresh(bytes,4,reserve_)){
+                failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;
+            }
             const auto retired=rollover_(context_);
             if(retired!=VK_SUCCESS){failed(retired);return;}
             if(!arena_->canAppend(bytes,4,reserve_)){failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;}
@@ -244,7 +250,8 @@ public:
     void reset() noexcept {
         endFrame();
         for(size_t i=0;i<used_;++i)arrays_[i].reset();
-        used_=0;allocated_=0;failure_=VK_SUCCESS;
+        used_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
+        physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
     }
 private:
     struct Entry {

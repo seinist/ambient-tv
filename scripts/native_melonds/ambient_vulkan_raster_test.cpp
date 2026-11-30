@@ -1120,7 +1120,46 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     for(unsigned i=0;i<256;++i)require(words[i]==(0x1f000000u|(i/64+1u)),"rollover texture pixel");
     vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
     frame.reset();pool.reset();
-    std::puts("PASS texture upload rollover and all four persistent array layers");
+
+    // Reset must permit reinitializing the same pool. An upload which
+    // cannot fit even an empty slot must not call the rollover callback.
+    check(frame.initialize(physical,device,family,{1024,8,8,16}),"reinitialize rollover slot");
+    check(frame.begin(),"begin impossible rollover request");
+    require(pool.initialize(physical,device),"reinitialize rollover texture pool");
+    context.count=0;context.command=frame.command();
+    require(!pool.beginFrame(frame.command(),frame.uploads(),rollover,nullptr,900),
+            "rollover accepted missing callback context");
+    require(pool.beginFrame(frame.command(),frame.uploads(),rollover,&context,900),
+            "bind impossible rollover fixture");
+    const auto impossible=pool.generate(8,8,1);
+    require(impossible!=0,"impossible rollover texture");
+    pool.upload(impossible,8,8,0,pixels.data());
+    require(pool.status()==VK_ERROR_OUT_OF_HOST_MEMORY&&context.count==0&&
+            frame.uploads().used()==0&&!frame.submissionAccepted(),
+            "impossible upload submitted speculative work");
+    pool.endFrame();check(frame.discard(),"discard impossible upload");
+    pool.reset();
+
+    // A failed retirement is propagated without recording more uploads.
+    check(frame.begin(),"begin failed rollover fixture");
+    require(pool.initialize(physical,device),"reinitialize failed rollover pool");
+    auto reject=[](void* opaque) noexcept ->VkResult {
+        ++static_cast<Context*>(opaque)->count;
+        return VK_ERROR_OUT_OF_HOST_MEMORY;
+    };
+    require(pool.beginFrame(frame.command(),frame.uploads(),reject,&context,256),
+            "bind failed rollover fixture");
+    const auto failure=pool.generate(8,8,4);
+    require(failure!=0,"failed rollover texture");
+    for(unsigned layer=0;layer<3;++layer)pool.upload(failure,8,8,layer,pixels.data());
+    check(pool.status(),"pre-failure uploads");
+    pool.upload(failure,8,8,3,pixels.data());
+    require(pool.status()==VK_ERROR_OUT_OF_HOST_MEMORY&&context.count==1&&
+            frame.uploads().used()==768&&!frame.submissionAccepted(),
+            "failed rollover wrote or submitted an extra upload");
+    pool.endFrame();check(frame.discard(),"discard failed rollover");
+    frame.reset();pool.reset();
+    std::puts("PASS texture upload rollover, four persistent array layers and failure controls");
 }
 
 // Instantiate the ring against the exact upstream libretro v5 types.

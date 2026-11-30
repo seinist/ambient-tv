@@ -111,6 +111,7 @@ private:
         // padding for each of the remaining staging allocations.
         const VkDeviceSize reserve=geometryBytes+8*uniformAlignment_+256;
         if(!upload.canAppend(1,4,reserve)){
+            if(!upload.canFitFresh(1,4,reserve))return VK_ERROR_OUT_OF_HOST_MEMORY;
             const auto retired=rollover_(rolloverContext_);
             if(retired!=VK_SUCCESS)return retired;
             if(!upload.canAppend(1,4,reserve))return VK_ERROR_OUT_OF_HOST_MEMORY;
