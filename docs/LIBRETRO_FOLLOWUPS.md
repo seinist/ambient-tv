@@ -253,6 +253,30 @@ runs, 2,000 iterations per run) showed 1.51–1.58x at 32 KiB,
 owning stream plus readback; these are stream-only timings, not
 emulator or Android rewind benchmarks.
 
+Optimized/A57 avoid unnecessary auxiliary frontend input queries by
+checking the actual connected paddle/Zapper devices, then sampling only
+their configured physical input sources. Shared sources are sampled
+once and unused snapshot values are cleared; ordinary gamepad gameplay
+omits all eleven auxiliary queries per frame. The two pad layouts and
+turbo precedence are preserved using direct bit mapping instead of
+the ten-entry scan on every controller strobe. All profiles reject
+out-of-range gamepad callback ports. GCC and Clang C++98 ASan/UBSan
+each passed 262,144 exhaustive mapping comparisons and 24,000
+auxiliary configuration transitions (frontend callback stub).
+Production helper FNV-1a 038a643c/e68638c8 and fixture 91e7ea77
+match the local test. No physical input latency claim.
+
+All profiles also reject truncated nested state chunk headers before
+reading them, and validate child payload length using subtraction
+rather than a potentially wrapping 32-bit header-plus-length sum.
+GCC and Clang C++98 ASan/UBSan each passed 65,692 isolated loader
+cases including the unsigned 32-bit limits (stream/chunk-vector
+stubs; production helper FNV-1a 3e9c693e and fixture f6490f97).
+The three affected source files participate in the pinned core
+build; 31 Default and 45 full-profile anchors apply uniquely to
+the pinned sources and synthetic replacement fixtures. Full
+emulator, Android and device regression tests remain outstanding.
+
 
 ### Distinct rendering guarantees
 
