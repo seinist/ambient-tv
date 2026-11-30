@@ -148,6 +148,21 @@ def prepare_native_wrapper(root):
 NATIVE_ENGINE_PATCHES = [
     [
         "src/GPU.h",
+        "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;",
+        "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;\n    bool TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept;\n    void InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;"
+    ],
+    [
+        "src/GPU.h",
+        "    virtual void PostSavestate() {}",
+        "    virtual bool PrepareRendererRelease(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual void PostSavestate() {}"
+    ],
+    [
+        "src/GPU.cpp",
+        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n\n    bool good = false;",
+        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n    InstallAmbientRenderer(std::move(renderer));\n}\n\nbool GPU::TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept\n{\n    if (!renderer) return false;\n    SyncAllVRAMCaptures();\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    InstallAmbientRenderer(std::move(renderer));\n    return true;\n}\n\nvoid GPU::InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    bool good = false;"
+    ],
+    [
+        "src/GPU.h",
         "    virtual void PostSavestate() {}",
         "    virtual void PostSavestate() {}\n    // Preserve existing renderer hooks; native renderers can distinguish save and load.\n    virtual void PostSavestate(bool saving) { (void)saving; PostSavestate(); }"
     ],
