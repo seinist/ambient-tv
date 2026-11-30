@@ -159,12 +159,8 @@ def depfile_prerequisites(content, file):
     return words
 
 
-def source_dependencies(args, cwd):
-    """Read the compiler-generated Make depfile for this exact linked object.
-    Include only the primary rule, not -MP's empty phony rules.
-    """
-    source = compile_source(args)
-    found = {(cwd / source).resolve()} if source else set()
+def dependency_file(args, cwd):
+    """Return the depfile written by this invocation, if known."""
     # -MF alone does not generate a depfile. Never credit an old .d from
     # a previous compilation that used different includes or flags.
     generates_depfile = False
@@ -186,18 +182,26 @@ def source_dependencies(args, cwd):
                 generates_depfile = True
                 dep = parts[2]
     if not generates_depfile:
-        return found
+        return None
     if dep is None:
         output = output_file(args, cwd)
         if output is not None:
             # Clang's implicit depfile is output.replace_suffix(".d").
             # Do not prefer an unrelated output.o.d left in the directory.
             dep = str(output.with_suffix(".d"))
-    if dep is not None:
-        file = cwd / dep
-        if file.is_file():
-            found.update((cwd / value).resolve()
-                         for value in depfile_prerequisites(file.read_text(errors="strict"), file))
+    return (cwd / dep).resolve() if dep is not None else None
+
+
+def source_dependencies(args, cwd):
+    """Read the compiler-generated Make depfile for this exact linked object.
+    Include only the primary rule, not -MP's empty phony rules.
+    """
+    source = compile_source(args)
+    found = {(cwd / source).resolve()} if source else set()
+    file = dependency_file(args, cwd)
+    if file is not None and file.is_file():
+        found.update((cwd / value).resolve()
+                     for value in depfile_prerequisites(file.read_text(errors="strict"), file))
     return found
 
 
@@ -246,18 +250,29 @@ def target_commands(log, cwd, root, library, required_sources=()):
     library = Path(library).resolve()
     objects, archives, links = {}, {}, {}
     object_dirs = {}
+    depfile_writers = {}
     snapshots = {}
     for driver, args, directory in build_commands(log, cwd, root, strict=True, archive_events=True):
         if driver == "archive-reset":
             for path in args:
                 archives.pop((directory / path).resolve(), None)
         elif DRIVER.fullmatch(driver):
+            depfile = dependency_file(args, directory)
+            if depfile is not None:
+                # The filesystem contains the last writer's dependencies,
+                # not the dependency file at the time of the selected link.
+                depfile_writers[depfile] = args
             output = output_file(args, directory)
             if output is None:
                 continue
             if compile_source(args):
                 objects[output] = args
                 object_dirs[output] = directory
+            elif "-c" in args:
+                # An unsupported/ambiguous source can overwrite an old object
+                # without establishing auditable compiler evidence.
+                objects.pop(output, None)
+                object_dirs.pop(output, None)
             elif "-shared" in args:
                 links[output] = (args, directory)
                 if output.name == library.name:
@@ -310,6 +325,9 @@ def target_commands(log, cwd, root, library, required_sources=()):
     for obj in visited & objects.keys():
         if final_objects.get(obj) is not objects[obj]:
             raise ValueError(f"Linked object was recompiled after selected link: {obj}")
+        depfile = dependency_file(objects[obj], object_dirs[obj])
+        if depfile is not None and depfile_writers.get(depfile) is not objects[obj]:
+            raise ValueError(f"Linked object's dependency file was overwritten: {depfile}")
         dependencies.update(source_dependencies(objects[obj], object_dirs[obj]))
     linked_sources = {str(dep.relative_to(root)) for dep in dependencies
                       if dep.is_relative_to(root)}
