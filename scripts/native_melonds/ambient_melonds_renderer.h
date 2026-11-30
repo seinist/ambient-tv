@@ -174,7 +174,13 @@ public:
         if(!active()||line>=192)return;
         const DisplayRegisters next{GPU.GPU2D_A.DispCnt,GPU.GPU2D_B.DispCnt,GPU.CaptureCnt,
                                     GPU.MasterBrightnessA,GPU.MasterBrightnessB};
-        const auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
+        const auto inputs=displayLineInputs(next,line,GPU.CaptureEnable,GPU.GPU3D.GetRenderXPos());
+        const int nextAux=resolveAuxCapture(inputs);
+        auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
+        if(auxCapture_!=nextAux){
+            boundary.render=true;
+            boundary.capture|=GPU.CaptureEnable;
+        }
         main().setPartialRender(boundary.render);sub().setPartialRender(boundary.render);
         main().DrawScanline(line);sub().DrawScanline(line);
         if(!checkChildren())return;
@@ -187,15 +193,18 @@ public:
             auto r=flushCaptureThrough(int(line));
             if(r!=VK_SUCCESS){fail(r);return;}
         }
-        registers_=next;displayConfig_.uScreenSwap[line]=GPU.ScreenSwap;
-        const auto inputs=displayLineInputs(next,line,GPU.CaptureEnable,GPU.GPU3D.GetRenderXPos());
+        registers_=next;auxCapture_=nextAux;displayConfig_.uScreenSwap[line]=GPU.ScreenSwap;
         if(inputs.captureA)captureConfig_.uSrcAOffset[line]=inputs.captureX;
-        if(inputs.vram){
+        if(inputs.vram&&auxCapture_<0){
             auxUsage_|=1;auxDirty_|=1;
             auto* dst=auxWords_[0].data()+inputs.wordOffset;
-            if(GPU.VRAMMap_LCDC&(1u<<inputs.bank))
+            if(GPU.VRAMMap_LCDC&(1u<<inputs.bank)){
+                // Partial and 128px captures are not a valid large GPU
+                // source. Synchronize before taking the raw row snapshot.
+                GPU.SyncVRAM_LCDC((inputs.bank<<17)|inputs.wordOffset*2,false);
+                if(status_!=VK_SUCCESS)return;
                 std::memcpy(dst,GPU.VRAM[inputs.bank]+inputs.wordOffset*2,512);
-            else std::memset(dst,0,512);
+            }else std::memset(dst,0,512);
         }
         if(inputs.fifo){
             auxUsage_|=2;auxDirty_|=2;
@@ -205,7 +214,7 @@ public:
         if(cpuBackedCaptures_.contains(registers_.capture)&&GPU.CaptureEnable){
             // CPU writes retired the high-resolution mapping. Keep later
             // capture rows visible to CPU reads without resurrecting it.
-            auto r=main().flushThrough(lastDrawn_);
+            auto r=flushDisplayThrough(lastDrawn_);
             if(r==VK_SUCCESS)r=flushCaptureThrough(lastDrawn_);
             if(r!=VK_SUCCESS){fail(r);return;}
         }
@@ -221,6 +230,7 @@ public:
         main().VBlank();sub().VBlank();
         if(!checkChildren())return;
         auto r=recordDisplay(lastLine_,192,GPU.ScreensEnabled);
+        if(r==VK_SUCCESS)lastLine_=192;
         if(r==VK_SUCCESS&&GPU.CaptureEnable)r=flushCaptureThrough(192);
         if(r!=VK_SUCCESS){fail(r);return;}
         lastLine_=192;lastCapture_=192;
@@ -281,7 +291,7 @@ public:
         // of the frame's compositor and capture ordering intact.
         if(pendingCaptureLines(bank,start,len)){
             const int end=std::min(lastDrawn_,int(CaptureCoverage::height(len)));
-            auto result=main().flushThrough(end);
+            auto result=flushDisplayThrough(end);
             if(result==VK_SUCCESS)result=flushCaptureThrough(end);
             if(result!=VK_SUCCESS){fail(result);return;}
         }
@@ -353,12 +363,23 @@ private:
         if(r==VK_SUCCESS)r=frame_->begin();
         if(r!=VK_SUCCESS)fail(r);
     }
+    int resolveAuxCapture(const DisplayLineInputs& inputs) noexcept {
+        if(!inputs.vram||!(GPU.VRAMMap_LCDC&(1u<<inputs.bank)))return -1;
+        const int owner=GPU.GetCaptureBlock_LCDC((inputs.bank<<17)|inputs.wordOffset*2);
+        if(owner<0||unsigned(owner)/4!=inputs.bank)return -1;
+        return coverage_.hasLargeRow(inputs.bank,unsigned(owner)%4,inputs.wordOffset)?owner:-1;
+    }
+    VkResult flushDisplayThrough(int end) {
+        if(end<=lastLine_)return VK_SUCCESS;
+        auto r=main().flushThrough(end);
+        if(r==VK_SUCCESS)r=sub().flushThrough(end);
+        if(r==VK_SUCCESS)r=recordDisplay(lastLine_,end,GPU.ScreensEnabled);
+        if(r==VK_SUCCESS)lastLine_=end;
+        return r;
+    }
     VkResult updateAux() {
-        auxCapture_=-1;
-        if(auxUsage_&1){
-            const auto bank=(registers_.a>>18)&3u;
-            if(GPU.VRAMMap_LCDC&(1u<<bank))auxCapture_=GPU.GetCaptureBlock_LCDC(bank<<17);
-        }
+        // Source selection belongs to the latched scanline chunk, not
+        // the bank mapping at the later time when it is rendered.
         auto r=VK_SUCCESS;
         if((auxDirty_&1)&&auxCapture_==-1){
             r=aux_.update(frame_->command(),frame_->uploads(),0,auxWords_[0].data(),256);

@@ -155,6 +155,16 @@ public:
         if(bank>=4||start>=4||!height(size)||entries_[bank][start].size!=size)return nullptr;
         return &entries_[bank][start].rows;
     }
+    // A VRAM display/source-B scanline is 256 pixels wide. A
+    // 128px capture, even if it owns this block, has a different
+    // GPU image layout and must be synchronized through raw VRAM.
+    bool hasLargeRow(unsigned bank,unsigned start,unsigned wordOffset) const noexcept {
+        if(bank>=4||start>=4||wordOffset>=65536||wordOffset%256)return false;
+        const auto& e=entries_[bank][start];
+        if(!e.size||e.size>=4)return false;
+        const unsigned logical=(wordOffset/256+256-start*64)%256;
+        return logical<height(e.size)&&e.rows.test(logical);
+    }
     bool pending(unsigned bank,unsigned start,unsigned size) const noexcept {
         return rows(bank,start,size)&&entries_[bank][start].dirty;
     }

@@ -88,6 +88,12 @@ int main(){
         assert(!coverage.record(bank,start,size,height-1,height+1));
         assert(coverage.allocate(bank,start,size,true));
         assert(coverage.rows(bank,start,size)->count()==3);
+        for(unsigned row=0;row<256;++row){
+            const unsigned logical=(row+256-start*64)%256;
+            const bool valid=size&&(logical==1||logical==2||logical==height-2);
+            assert(coverage.hasLargeRow(bank,start,row*256)==valid);
+        }
+        assert(!coverage.hasLargeRow(bank,start,65536)&&!coverage.hasLargeRow(bank,start,1));
         assert(coverage.pending(bank,start,size));
         coverage.synchronized(bank,start,size);
         assert(!coverage.pending(bank,start,size));

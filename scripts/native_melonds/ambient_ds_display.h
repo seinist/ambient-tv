@@ -19,7 +19,10 @@ struct DisplayRegisters {
 };
 struct DisplayBoundary { bool render=false,capture=false; };
 constexpr DisplayBoundary displayBoundary(DisplayRegisters old,DisplayRegisters next,bool captureEnabled) noexcept {
-    const bool cap=captureEnabled&&((old.capture^next.capture)&0x7fffffffu);
+    // Display mode selects the source-B VRAM offset; display bank
+    // changes select its physical bank even with unchanged CaptureCnt.
+    const bool cap=captureEnabled&&(((old.capture^next.capture)&0x7fffffffu)||
+        (((old.a^next.a)&0xf0000u)&&((next.capture>>29)&3u)&&!(next.capture&(1u<<25))));
     return {cap||bool((old.a^next.a)&0xf0000u)||bool((old.b^next.b)&0x10000u)||
             old.brightA!=next.brightA||old.brightB!=next.brightB,cap};
 }

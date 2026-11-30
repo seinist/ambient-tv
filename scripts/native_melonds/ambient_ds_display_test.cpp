@@ -6,6 +6,12 @@ int main(){
     DisplayRegisters old{},next{};
     assert(!displayBoundary(old,next,true).render);
     next.a=1u<<18;assert(displayBoundary(old,next,false).render);
+    next.capture=old.capture=1u<<29;
+    assert(displayBoundary(old,next,true).capture);
+    assert(!displayBoundary(old,next,false).capture);
+    next.capture=old.capture=(1u<<29)|(1u<<25);
+    assert(!displayBoundary(old,next,true).capture); // FIFO is not bank dependent
+    old={};
     next=old;next.b=1u<<17;assert(!displayBoundary(old,next,true).render);
     next.b=1u<<16;assert(displayBoundary(old,next,true).render);
     next=old;next.capture=1u<<31;assert(!displayBoundary(old,next,true).render);
