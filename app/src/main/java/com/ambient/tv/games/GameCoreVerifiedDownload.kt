@@ -14,9 +14,7 @@ internal fun copyVerifiedCoreArchive(
     checkActive: () -> Unit = {},
 ) {
     checkActive()
-    if (expectedSize <= 0 || expectedSha.length != 64 ||
-        expectedSha.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' })
-        throw GameCoreSignatureException("Invalid signed core ZIP size or SHA-256")
+    validateSignedCoreArchiveIdentity(expectedSha, expectedSize)
     val digest = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(minOf(256L * 1024, expectedSize).toInt())
     var count = 0L
@@ -51,4 +49,11 @@ internal fun copyVerifiedCoreArchive(
     if (!actual.equals(expectedSha, ignoreCase = true))
         throw GameCoreSignatureException("Core ZIP checksum does not match signed manifest")
     checkActive()
+}
+
+/** Shared preflight for HTTP and direct stream callers. */
+internal fun validateSignedCoreArchiveIdentity(expectedSha: String, expectedSize: Long) {
+    if (expectedSize <= 0 || expectedSha.length != 64 ||
+        expectedSha.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' })
+        throw GameCoreSignatureException("Invalid signed core ZIP size or SHA-256")
 }
