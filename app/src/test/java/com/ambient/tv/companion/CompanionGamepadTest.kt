@@ -156,6 +156,60 @@ class CompanionGamepadTest {
         }
     }
 
+    @Test fun pointerOnlyAimAndMotionExpireWithoutHeartbeat() {
+        val input = pad()
+        val pointers = mutableListOf<CompanionPointerState?>()
+        val motions = mutableListOf<CompanionMotionState?>()
+        try {
+            CompanionGamepadSession.attach(input, "snes", "snes9x", "Game", true,
+                onPointer = { _, pointer -> pointers += pointer },
+                onMotion = { _, motion -> motions += motion }, onMenu = {})
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val aim = CompanionPointerState(kind = "gun",
+                contacts = listOf(CompanionPointerContact(0, .4f, .5f, pressed = false)))
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(pointer = aim)))
+            assertEquals(aim, pointers.last())
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_501L, TimeUnit.MILLISECONDS)
+            assertNull(pointers.last())
+            val sensor = CompanionMotionState(mask = 1, az = 1f)
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(motion = sensor)))
+            assertEquals(sensor, motions.last())
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_501L, TimeUnit.MILLISECONDS)
+            assertNull(motions.last())
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
+    @Test fun synchronousPointerContextSwitchDropsRemainingMotionAndWatchdog() {
+        val input = pad()
+        val pointers = mutableListOf<CompanionPointerState?>()
+        val motions = mutableListOf<CompanionMotionState?>()
+        try {
+            CompanionGamepadSession.attach(input, "snes", "snes9x", "Game", true,
+                onPointer = { _, pointer ->
+                    pointers += pointer
+                    if (pointer != null) CompanionGamepadSession.setReady(input, false)
+                },
+                onMotion = { _, motion -> motions += motion }, onMenu = {})
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val info = requireNotNull(CompanionGamepadSession.info("phone"))
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(
+                pointer = CompanionPointerState(kind = "mouse", dx = .2f),
+                motion = CompanionMotionState(mask = 1, az = 1f),
+                sessionId = info.sessionId, contextRevision = info.contextRevision)))
+            assertNull(pointers.last())
+            assertTrue(motions.all { it == null })
+            val count = pointers.size
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(1_501L, TimeUnit.MILLISECONDS)
+            assertEquals(count, pointers.size)
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
     @Test fun partialPressureHasADeadmanAndCannotReplayAcrossPause() {
         val input = pad()
         try {
