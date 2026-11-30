@@ -203,6 +203,30 @@ HOST_ONLY_CASES = (
 )
 
 
+# Dedicated production-intrinsic tests run separately from the mixed shards.
+NATIVE_ARM64_AUX_CASES = (
+    "test_o2em_real_neon_blend",
+    "test_o2em_real_neon_audio",
+    "test_opera_real_neon_scanline",
+)
+
+
+def required_native_test_result(suite):
+    result = unittest.TestResult()
+    suite.run(result)
+    if result.testsRun != 1:
+        raise AssertionError(f"Expected exactly one native test, got {result.testsRun}")
+    if result.skipped:
+        raise AssertionError(f"Native test skipped: {result.skipped}")
+    if result.expectedFailures:
+        raise AssertionError(f"Native test expected failure: {result.expectedFailures}")
+    if not result.wasSuccessful():
+        details = [failure for _, failure in result.errors + result.failures]
+        details.extend(f"Unexpected success: {test.id()}" for test in result.unexpectedSuccesses)
+        raise AssertionError("\n".join(details))
+    return result
+
+
 def suite_test_ids(suite):
     for test in suite:
         if isinstance(test, unittest.TestSuite):
@@ -270,6 +294,45 @@ class NativeArm64ShardTest(unittest.TestCase):
         self.assertEqual(native_registry_coverage(("a", "a"), (), ("a",))["duplicate_native"], 1)
         self.assertEqual(native_registry_coverage(("a",), ("b", "b"), ("a", "b"))["duplicate_host_only"], 1)
         self.assertEqual(native_registry_coverage(("a",), (), ("a", "a"))["duplicate_discovered"], 1)
+
+    def test_auxiliary_registry_covers_all_dedicated_methods(self):
+        methods = set(unittest.TestLoader().getTestCaseNames(NativeArm64Hotpaths))
+        self.assertEqual(len(NATIVE_ARM64_AUX_CASES), len(set(NATIVE_ARM64_AUX_CASES)))
+        self.assertEqual(methods, set(NATIVE_ARM64_AUX_CASES) | {
+            "test_existing_core_arm64_differentials",
+            "test_auxiliary_core_arm64_differentials",
+        })
+
+    def test_required_native_result_rejects_nonexecuted_or_unsuccessful_cases(self):
+        class Probe(unittest.TestCase):
+            def passing(self):
+                pass
+
+            @unittest.skip("not executed")
+            def skipped(self):
+                pass
+
+            @unittest.expectedFailure
+            def expected_failure(self):
+                self.fail("not qualified")
+
+            @unittest.expectedFailure
+            def unexpected_success(self):
+                pass
+
+            def failing(self):
+                self.fail("regression")
+
+            def error(self):
+                raise RuntimeError("runtime failure")
+
+        self.assertEqual(required_native_test_result(unittest.TestSuite([Probe("passing")])).testsRun, 1)
+        for method in ("skipped", "expected_failure", "unexpected_success", "failing", "error"):
+            with self.subTest(method=method), self.assertRaises(AssertionError):
+                required_native_test_result(unittest.TestSuite([Probe(method)]))
+        for suite in (unittest.TestSuite(), unittest.TestSuite([Probe("passing"), Probe("passing")])):
+            with self.assertRaisesRegex(AssertionError, "exactly one"):
+                required_native_test_result(suite)
 
     def test_partition_covers_every_selector_exactly_once(self):
         for size in (1, 4, 17, 73):
@@ -359,13 +422,12 @@ int main(void) {
         count = int(os.environ.get("AMBIENT_ARM64_SHARD_COUNT", "1"))
         for name in native_test_shard(cases, index, count):
             with self.subTest(case=name):
-                suite = unittest.defaultTestLoader.loadTestsFromName(name)
-                result = unittest.TestResult()
-                suite.run(result)
-                self.assertEqual(result.testsRun, 1, name)
-                self.assertFalse(result.skipped, f"Native NEON test skipped: {result.skipped}")
-                self.assertTrue(result.wasSuccessful(), "\n".join(
-                    failure for _, failure in result.errors + result.failures))
+                required_native_test_result(unittest.defaultTestLoader.loadTestsFromName(name))
+
+    def test_auxiliary_core_arm64_differentials(self):
+        for name in NATIVE_ARM64_AUX_CASES:
+            with self.subTest(case=name):
+                required_native_test_result(unittest.TestSuite([type(self)(name)]))
 
 
     def test_opera_real_neon_scanline(self):
