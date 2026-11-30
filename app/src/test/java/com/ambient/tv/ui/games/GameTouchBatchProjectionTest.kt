@@ -1,13 +1,14 @@
 package com.ambient.tv.ui.games
 
 import androidx.compose.ui.geometry.Offset
+import com.ambient.tv.games.GameTouchMode
 import com.ambient.tv.ui.gamepad.retro.RetroPadButton
 import org.junit.Assert.*
 import org.junit.Test
 
 class GameTouchBatchProjectionTest {
     @Test fun eventAndCancellationPublishOnlyTheFinalCombinedContactState() {
-        val layout = gameTouchLayout(GameTouchMode.DPAD, 400f, 300f, false)
+        val layout = gameTouchLayout(GameTouchMode.DPAD, 360f, gameTouchDeckHeight(GameTouchMode.DPAD, 360f), portrait = true)
         val input = GameTouchInput(layout)
         val a = requireNotNull(layout.buttons[RetroPadButton.A]).center
         val b = requireNotNull(layout.buttons[RetroPadButton.B]).center
@@ -40,7 +41,7 @@ class GameTouchBatchProjectionTest {
     }
 
     @Test fun nestedBatchExceptionStillPublishesFinalContactState() {
-        val layout = gameTouchLayout(GameTouchMode.DPAD, 400f, 300f, false)
+        val layout = gameTouchLayout(GameTouchMode.DPAD, 360f, gameTouchDeckHeight(GameTouchMode.DPAD, 360f), portrait = true)
         val input = GameTouchInput(layout)
         val a = requireNotNull(layout.buttons[RetroPadButton.A]).center
         try {
@@ -57,6 +58,38 @@ class GameTouchBatchProjectionTest {
         assertTrue(RetroPadButton.A in input.state.buttons)
         input.clear()
         assertTrue(input.state.buttons.isEmpty())
+    }
+
+    @Test fun heldFlagsAndEquivalentKeypadTravelReuseFramesWithoutLosingN64Hints() {
+        val generic = GameTouchProjection(GameTouchInputState(), GameTouchPresentation.Generic, false)
+        val neutral = generic.frame
+        generic.update(GameTouchInputState(leftStickHeld = true))
+        assertTrue(generic.output.leftStickHeld)
+        assertSame(neutral, generic.frame)
+        for (independent in listOf(false, true)) {
+            val presentation = gameTouchPresentation("n64")
+            val analog = GameTouchInputState(rightStick = Offset(-1f, 0f))
+            val projection = GameTouchProjection(analog, presentation, independent)
+            val previous = projection.frame
+            val digital = analog.copy(buttons = setOf(RetroPadButton.L3))
+            projection.update(digital)
+            assertEquals(previous.rightX, projection.frame.rightX, 0f)
+            assertEquals(0x10, projection.frame.digitalDirections)
+            assertNotSame(previous, projection.frame)
+            projection.update(analog)
+            assertEquals(0, projection.frame.digitalDirections)
+        }
+        for (system in listOf("jaguar", "colecovision")) {
+            val presentation = gameTouchPresentation(system)
+            val raw = GameTouchInputState(leftStick = Offset(-.75f, 0f))
+            val projection = GameTouchProjection(raw, presentation, false)
+            val previous = projection.frame
+            val next = raw.copy(leftStick = Offset(-.9f, .05f), leftStickHeld = true)
+            projection.update(next)
+            assertEquals(gameTouchFrame(next, gameTouchOutputState(next, presentation, false), presentation),
+                projection.frame)
+            assertSame(previous, projection.frame)
+        }
     }
 
     @Test fun projectionCacheMatchesStatelessContractAndReusesFrames() {

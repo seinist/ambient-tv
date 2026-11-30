@@ -75,7 +75,7 @@ internal class GameTouchInput(private val layout: GameTouchLayout,
     private var stateDirty = false
 
     /** Multiple contact changes from one pointer event publish only their final aggregate. */
-    fun batch(change: () -> Unit) {
+    inline fun batch(change: () -> Unit) {
         batchDepth++
         try {
             change()
