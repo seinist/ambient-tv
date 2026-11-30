@@ -194,4 +194,68 @@ class GameDiscGroupingTest {
         assertEquals(listOf("quake/id1/pak0.pak", "other.chd"),
             GameDiscGrouping.visiblePaths(original, emptyMap(), engines).toList())
     }
+    @Test fun crossSystemPlaylistsCannotHideUnrelatedGamesOrNestedDescriptors() {
+        val paths = setOf("game.m3u", "nested.m3u", "psx.chd", "saturn.chd")
+        val refs = mapOf("game.m3u" to setOf("nested.m3u", "psx.chd"),
+            "nested.m3u" to setOf("saturn.chd"))
+        val systems = mapOf("game.m3u" to "psx", "nested.m3u" to "saturn",
+            "psx.chd" to "psx", "saturn.chd" to "saturn")
+        assertEquals(paths - "saturn.chd", GameDiscGrouping.visiblePaths(paths, refs, systems = systems))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, mapOf("game.m3u" to setOf("psx.chd", "saturn.chd")),
+            systems = systems))
+    }
+
+    @Test fun explicitAssignmentsSurviveDiscAndEngineGrouping() {
+        val paths = setOf("game.cue", "track.bin", "other.bin", "id1/pak0.pak", "id1/pak1.pak")
+        val refs = mapOf("game.cue" to setOf("track.bin", "other.bin"))
+        val engines = mapOf("id1/pak0.pak" to "quake", "id1/pak1.pak" to "quake")
+        val systems = mapOf("game.cue" to "psx", "track.bin" to "genesis", "other.bin" to "psx") + engines
+        assertEquals(setOf("game.cue", "id1/pak0.pak"), GameDiscGrouping.visiblePaths(paths, refs, engines,
+            systems = systems))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, refs, engines, systems = systems,
+            protectedPaths = setOf("track.bin", "id1/pak1.pak")))
+        assertEquals(paths - "track.bin", GameDiscGrouping.visiblePaths(paths, refs, engines, systems = systems,
+            protectedPaths = setOf("other.bin", "id1/pak1.pak")))
+    }
+
+    @Test fun groupingChecksCooperativeCancellationAtEveryTraversalBoundary() {
+        val paths = setOf("game.m3u", "nested.m3u", "disc.cue", "track.bin", "other.chd")
+        val refs = mapOf("game.m3u" to setOf("nested.m3u", "other.chd"),
+            "nested.m3u" to setOf("disc.cue"), "disc.cue" to setOf("track.bin"))
+        var checkpoints = 0
+        assertEquals(setOf("game.m3u"), GameDiscGrouping.visiblePaths(paths, refs, checkActive = { checkpoints++ }))
+        assertTrue(checkpoints > paths.size)
+        for (cancelAt in 1..checkpoints) {
+            var count = 0
+            org.junit.Assert.assertThrows(java.util.concurrent.CancellationException::class.java) {
+                GameDiscGrouping.visiblePaths(paths, refs, checkActive = {
+                    if (++count == cancelAt) throw java.util.concurrent.CancellationException()
+                })
+            }
+            assertEquals(cancelAt, count)
+        }
+    }
+
+    @Test fun conflictingScanIdentitiesNeverSilentlyReplaceEarlierObservations() {
+        data class Row(val id: String, val path: String, val size: Long)
+        val snapshot = GameScanIdentity<Row>(Row::id, Row::path)
+        val first = Row("1", "game.cue", 10)
+        val second = Row("2", "track.bin", 20)
+        snapshot.add(first)
+        snapshot.add(first.copy())
+        snapshot.add(second)
+        for (bad in listOf(first.copy(size = 11), first.copy(path = "other.cue"),
+            first.copy(id = "3"), second.copy(id = first.id))) {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { snapshot.add(bad) }
+            assertEquals(listOf(first, second), snapshot.values())
+        }
+        val descriptors = mutableMapOf<String, Set<String>>()
+        recordGameScanDescriptor(descriptors, "game.cue", emptySet())
+        recordGameScanDescriptor(descriptors, "game.cue", emptySet())
+        org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+            recordGameScanDescriptor(descriptors, "game.cue", setOf("track.bin"))
+        }
+        assertEquals(mapOf("game.cue" to emptySet<String>()), descriptors)
+    }
+
 }
