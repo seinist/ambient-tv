@@ -9,7 +9,7 @@ diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/so
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -35,3 +35,7 @@
+@@ -35,4 +35,8 @@
  #include "vulkancoresyncindices.h"
  #include "ambientcoreframe.h"
  #include "nativepresentation.h"
@@ -505,7 +505,7 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -140,2 +140,2 @@
+@@ -140,3 +140,3 @@
                                    int format, unsigned transfer);
 -    void finishSoftwareFramebuffer(bool publishFrame) noexcept;
 +    void finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible) noexcept;
