@@ -7,6 +7,10 @@
 #include <string_view>
 #include <cmath>
 #include <cstdint>
+#include <limits>
+#include <map>
+#include <set>
+#include <vector>
 
 namespace libretrodroid {
 
@@ -97,6 +101,114 @@ class SlangGraphBudget {
         out = n;
         return true;
     }
+    // Only the typed writer's ASCII assignment grammar is admitted.
+    // librashader also accepts whitespace, references, comments and quoted
+    // values; those must not hide a second meaning from the budget parser.
+    static bool canonicalAssignment(std::string_view key, std::string_view value) noexcept {
+        const auto letter = [](char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+        };
+        const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+        if (key.empty() || !letter(key.front()) || value.empty()) return false;
+        for (char c : key) if (!letter(c) && !digit(c)) return false;
+        for (char c : value)
+            if (!letter(c) && !digit(c) && c != '.' && c != ';' && c != '+' && c != '-') return false;
+        return true;
+    }
+    static bool indexedAlias(std::string_view key, std::string_view prefix) noexcept {
+        if (key.size() <= prefix.size() || key.substr(0,prefix.size()) != prefix) return false;
+        const auto suffix = key.substr(prefix.size());
+        for (char c : suffix) if (c < '0' || c > '9') return false;
+        return true;
+    }
+    using Bindings = std::map<std::string,std::string>;
+    static bool safeSymbol(std::string_view name) {
+        if (name.size() > 80 || !canonicalAssignment(name,"x")) return false;
+        std::string lower(name);
+        for (char& c : lower) if (c >= 'A' && c <= 'Z') c += 'a'-'A';
+        if (lower == "shaders" || lower == "textures" || lower == "parameters" ||
+                lower == "feedback_pass") return false;
+        for (const std::string_view prefix : {"shader","scale","scale_type","scale_x","scale_y",
+                "scale_type_x","scale_type_y","alias","filter_linear","wrap_mode",
+                "float_framebuffer","srgb_framebuffer","mipmap","mipmap_input",
+                "repeat_mode","texture_wrap_mode","frame_count_mod"})
+            if (indexedAlias(lower,prefix)) return false;
+        return true;
+    }
+    static bool parameterNumber(std::string_view value) noexcept {
+        if (value.empty() || value.size() > 32) return false;
+        size_t i = 0;
+        const auto sign = [&] { if (i < value.size() && (value[i]=='+' || value[i]=='-')) ++i; };
+        const auto digits = [&] {
+            const size_t start = i;
+            while (i < value.size() && value[i]>='0' && value[i]<='9') ++i;
+            return i != start;
+        };
+        sign();
+        bool found = digits();
+        if (i < value.size() && value[i]=='.') { ++i; found = digits() || found; }
+        if (!found) return false;
+        if (i < value.size() && (value[i]=='e' || value[i]=='E')) {
+            ++i; sign();
+            if (!digits()) return false;
+        }
+        return i == value.size();
+    }
+    // The pinned parser resolves named parameters/textures before many pass
+    // directives, and interprets otherwise unknown file values as implicit
+    // LUTs. Admit only the typed writer's bounded declared bindings.
+    static bool validateBindings(Bindings& bindings, unsigned count) {
+        const auto take = [&](const std::string& key, std::string& value) {
+            const auto it = bindings.find(key);
+            if (it == bindings.end()) return false;
+            value = std::move(it->second);
+            bindings.erase(it);
+            return true;
+        };
+        const auto boolean = [](std::string_view v) { return v=="true" || v=="false"; };
+        const auto wrap = [](std::string_view v) {
+            return v=="clamp_to_edge" || v=="clamp_to_border" || v=="repeat" || v=="mirrored_repeat";
+        };
+        std::string value;
+        std::set<std::string> names;
+        const auto claim = [&](std::string_view symbol) {
+            if (!safeSymbol(symbol)) return false;
+            std::string lower(symbol);
+            for (char& c : lower) if (c>='A' && c<='Z') c += 'a'-'A';
+            return names.insert(std::move(lower)).second;
+        };
+        for (unsigned i=0;i<count;++i) {
+            const auto n = std::to_string(i);
+            if (take("filter_linear"+n,value) && !boolean(value)) return false;
+            if (take("wrap_mode"+n,value) && !wrap(value)) return false;
+            if (take("alias"+n,value) && !claim(value)) return false;
+        }
+        const auto list = [&](const char* key, size_t limit, std::vector<std::string>& out) {
+            std::string raw;
+            if (!take(key,raw)) return true;
+            size_t start=0;
+            for (;;) {
+                const auto end = raw.find(';',start);
+                const auto item = std::string_view(raw).substr(start,end==std::string::npos ? end : end-start);
+                if (out.size()>=limit || !claim(item)) return false;
+                out.emplace_back(item);
+                if (end==std::string::npos) return true;
+                start=end+1;
+            }
+        };
+        std::vector<std::string> parameters, textures;
+        if (!list("parameters",32,parameters) || !list("textures",4,textures)) return false;
+        for (const auto& name : parameters)
+            if (!take(name,value) || !parameterNumber(value)) return false;
+        for (size_t i=0;i<textures.size();++i) {
+            const auto& name = textures[i];
+            if (!take(name,value) || value!="lut"+std::to_string(i)+".png" ||
+                !take(name+"_linear",value) || !boolean(value) ||
+                !take(name+"_wrap_mode",value) || !wrap(value) ||
+                !take(name+"_mipmap",value) || value!="false") return false;
+        }
+        return bindings.empty();
+    }
     static bool number(std::string_view s, double& out) {
         if (s.empty() || s.size() > 20) return false;
         // Decimal only. Reject exponent, NaN and locale-dependent input.
@@ -126,12 +238,21 @@ class SlangGraphBudget {
         return a.type != Axis::Type::Missing && a.scale >= 0.125 && a.scale <= 4;
     }
     static uint64_t extent(const Axis& a, uint64_t previous, uint64_t viewport) {
-        const double base = a.type == Axis::Type::Source ? previous :
-            a.type == Axis::Type::Viewport ? viewport : 1;
-        // Conservative ceiling, including floating point rounding.
-        return uint64_t(std::ceil(base * a.scale));
+        if (a.type == Axis::Type::Absolute) return static_cast<uint64_t>(a.scale);
+        const uint64_t base = a.type == Axis::Type::Source ? previous : viewport;
+        return relativeExtentUpper(base,a.scale);
     }
 public:
+    // The pinned runtime multiplies in f32, rounds to the nearest pixel,
+    // then clamps to at least one pixel. Use a one-ULP upper bound on the
+    // parsed float factor to cover decimal conversion differences. Inputs
+    // are already bounded positive sizes (<=8192) and scales (0.125..4).
+    // Monotonicity preserves the upper bound through successive passes.
+    static uint64_t relativeExtentUpper(uint64_t base, double factor) noexcept {
+        const float upper = std::nextafter(static_cast<float>(factor), std::numeric_limits<float>::infinity());
+        const float pixels = static_cast<float>(base) * upper;
+        return std::max<uint64_t>(1, static_cast<uint64_t>(std::round(pixels)));
+    }
     bool requested() const { return external; }
     bool validForAdmission() const noexcept { return !external || valid; }
     void parse(const std::string& path) {
@@ -145,6 +266,7 @@ public:
         in.seekg(0);
         const auto directory = slash == std::string::npos ? std::string() : path.substr(0, slash+1);
         std::string line;
+        Bindings bindings;
         size_t bytes = 0;
         while (std::getline(in, line)) {
             bytes += line.size() + 1;
@@ -153,6 +275,12 @@ public:
             if (eq == std::string::npos) return;
             const std::string_view key(line.data(), eq);
             const std::string_view value(line.data() + eq + 3, line.size() - eq - 3);
+            if (!canonicalAssignment(key,value)) return;
+            // Upstream gives combined scale/type priority over both axes.
+            // Legacy mipmap and wrap aliases are not emitted by our writer.
+            for (const std::string_view alias : {"scale", "scale_type", "mipmap",
+                    "mipmap_input", "repeat_mode", "texture_wrap_mode"})
+                if (indexedAlias(key,alias)) return;
             if (key == "shaders") {
                 unsigned n = 0;
                 if (count || !canonicalIndex(value, unsigned(passes.size()), n) || !n) return;
@@ -160,7 +288,10 @@ public:
                 continue;
             }
             const auto passIndex = [&](std::string_view prefix, unsigned& index) -> int {
-                if (key.substr(0, prefix.size()) != prefix) return 0;
+                // The runtime requires a complete numeric suffix, not a
+                // prefix match. Ordinary parameters and LUT aliases may
+                // legitimately start with shader, scale_x, etc.
+                if (!indexedAlias(key,prefix)) return 0;
                 if (!count || !canonicalIndex(key.substr(prefix.size()), count-1, index)) return -1;
                 return 1;
             };
@@ -203,12 +334,15 @@ public:
                 a.scaleSeen = true;
                 return 1;
             };
+            bool assigned = false;
             for (const int result : {assign("scale_type_x", true, true), assign("scale_type_y", false, true),
                                      assign("scale_x", true, false), assign("scale_y", false, false)}) {
                 if (result < 0) return;
+                assigned |= result > 0;
             }
+            if (!assigned && !bindings.emplace(std::string(key),std::string(value)).second) return;
         }
-        if (!count) return;
+        if (!count || in.bad() || !validateBindings(bindings,count)) return;
         for (unsigned i = 0; i < count; ++i) {
             if (!axisValid(passes[i].x) || !axisValid(passes[i].y) ||
                 !passes[i].sourceSeen || (passes[i].floatTarget && passes[i].srgbTarget)) return;

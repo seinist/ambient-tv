@@ -46,7 +46,7 @@ internal object GameShaderGraphPolicy {
     val transfers = setOf("sdr", "pq", "hlg", "scrgb")
     private val hash = Regex("[0-9a-f]{64}")
     private val identifier = Regex("[A-Za-z_][A-Za-z0-9_]{0,79}")
-    private val reserved = Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer|mipmap_input|frame_count_mod)[0-9]+")
+    private val reserved = Regex("(?i)(shader|scale|scale_type|scale_x|scale_y|scale_type_x|scale_type_y|alias|filter_linear|wrap_mode|float_framebuffer|srgb_framebuffer|mipmap_input|mipmap|repeat_mode|texture_wrap_mode|frame_count_mod)[0-9]+")
     private fun safeSymbol(s: String) = identifier.matches(s) && !reserved.matches(s) &&
         s.lowercase() !in setOf("shaders", "textures", "parameters", "feedback_pass")
     // librashader also registers both <alias>Feedback and

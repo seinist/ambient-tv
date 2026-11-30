@@ -55,10 +55,40 @@ def main():
         start = ring.index("    VkResult discard() noexcept {")
         end = ring.index("    // Call while the frontend Vulkan context", start)
         (work / "ambient_frame_discard_hook.inc").write_text(ring[start:end])
+        start = ring.index("    void reset() noexcept {", end)
+        end = ring.index("private:", start)
+        (work / "ambient_ring_reset_hook.inc").write_text(ring[start:end])
+        start = ring.index("        if(slot&&(slot->image.extent().width")
+        end = ring.index("        if(!slot){", start)
+        (work / "ambient_ring_resize_hook.inc").write_text(ring[start:end])
+        engine = (HERE / "ambient_melonds_renderer.h").read_text()
+        start = engine.index("    VkResult idle() const noexcept {")
+        end = engine.index("    VkResult submit(NativeFrameSlot", start)
+        (work / "ambient_emulator_queue_idle_hook.inc").write_text(engine[start:end])
         executable = work / "frame-discard-test"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
                         str(HERE / "ambient_frame_discard_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+        # Verify the exact frame-retirement and upload-fence admission
+        # methods with deterministic driver outcomes, including timeouts.
+        slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
+        uploads = (HERE / "ambient_vulkan_texture_cache.h").read_text()
+        for source, prefix, suffix, name in (
+            (slot, "    VkResult begin(uint64_t", "    VkCommandBuffer command()", "ambient_frame_begin_hook.inc"),
+            (slot, "    VkResult wait(uint64_t", "    // Discarding must", "ambient_frame_wait_hook.inc"),
+            (slot, "    void reset(VkResult queueRetirement", "private:", "ambient_frame_reset_hook.inc"),
+            (uploads, "    VkResult beginAfterRetirement(", "    VkResult fail(", "ambient_upload_retired_hook.inc"),
+        ):
+            start = source.index(prefix)
+            end = source.index(suffix, start)
+            (work / name).write_text(source[start:end])
+        executable = work / "frame-retirement-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_frame_retirement_test.cpp"), "-o", str(executable)],
                        check=True)
         subprocess.run([str(executable)], check=True)
 

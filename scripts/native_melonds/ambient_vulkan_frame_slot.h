@@ -110,9 +110,21 @@ public:
         state_=r==VK_SUCCESS?State::Idle:State::Failed;
         abandoned_=false;return r;
     }
-    void reset() noexcept {
+    // Queue retirement is proof only for destruction, not for successful
+    // readback. DEVICE_LOST is terminal: Vulkan permits freeing pending
+    // command buffers after a wait reports device loss.
+    void reset(VkResult queueRetirement=VK_NOT_READY) noexcept {
         if(device_){
-            if(state_==State::Submitted)(void)wait();
+            if(state_==State::Submitted&&queueRetirement!=VK_SUCCESS&&
+               queueRetirement!=VK_ERROR_DEVICE_LOST){
+                // Retry transient wait allocation errors before teardown.
+                // Never reinterpret an unsuccessful wait as a successful
+                // frame or expose its readback data.
+                auto r=wait();
+                for(unsigned attempt=0;attempt<2&&
+                    (r==VK_ERROR_OUT_OF_HOST_MEMORY||r==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
+                    r=wait();
+            }
             if(pool_)vkDestroyCommandPool(device_,pool_,nullptr);
         }
         descriptors_.reset();uploads_.reset();

@@ -13,6 +13,55 @@ using Policy = libretrodroid::SlangGeometryPolicy;
 using Budget = Policy::Budget;
 
 int main() {
+    // Mirror the pinned runtime's positive f32 multiply/round/minimum-one
+    // contract independently. Verify both safety and reduced overestimation.
+    {
+        const auto runtimeExtent = [](uint64_t base, double factor) {
+            return std::max<uint64_t>(1, static_cast<uint64_t>(
+                std::round(static_cast<float>(base) * static_cast<float>(factor))));
+        };
+        const auto upperExtent = libretrodroid::SlangGraphBudget::relativeExtentUpper;
+        uint64_t checks = 0, reductions = 0;
+        for (uint64_t base=1;base<=8192;++base) {
+            for (double factor : {0.125,0.2,0.25,0.3,0.3333333333333333,0.49,0.5,0.51,
+                    0.6,0.6666666666666666,0.75,0.9,1.,1.1,1.25,1.3333333333333333,
+                    1.5,1.75,2.,2.5,3.,4.}) {
+                for (double scale : {factor,std::nextafter(factor,0.),std::nextafter(factor,5.)}) {
+                    const auto actual = runtimeExtent(base,scale);
+                    const auto upper = upperExtent(base,scale);
+                    const auto old = static_cast<uint64_t>(std::ceil(base*scale));
+                    assert(actual <= upper && upper <= old);
+                    reductions += upper < old;
+                    ++checks;
+                }
+            }
+            for (uint64_t n : {base/2,base,base*2,base*3}) {
+                const double factor = (n+0.5)/base;
+                if (factor > 4 || factor < 0.125) continue;
+                for (double scale : {factor,std::nextafter(factor,0.),std::nextafter(factor,5.)}) {
+                    assert(runtimeExtent(base,scale) <= upperExtent(base,scale));
+                    assert(upperExtent(base,scale) <= static_cast<uint64_t>(std::ceil(base*scale)));
+                    ++checks;
+                }
+            }
+        }
+        for (uint64_t start=1;start<=8192;++start) {
+            for (double factor : {0.125,0.3333333333333333,0.6,0.9,1.,1.1,1.5,2.,4.}) {
+                uint64_t actual=start,upper=start,old=start;
+                for (unsigned pass=0;pass<16;++pass) {
+                    if (old>8192) break;
+                    actual=runtimeExtent(actual,factor);
+                    upper=upperExtent(upper,factor);
+                    old=static_cast<uint64_t>(std::ceil(old*factor));
+                    assert(actual<=upper && upper<=old);
+                    ++checks;
+                }
+            }
+        }
+        assert(reductions > 0);
+        std::printf("PASS %llu extent comparisons, %llu single-pass reductions\n",
+            static_cast<unsigned long long>(checks),static_cast<unsigned long long>(reductions));
+    }
     {
         libretrodroid::SlangFrameAdmissionCache actual, probe;
         const SlangFrameGeometry full {320,240,16,16,0,2,16,12};
@@ -361,6 +410,83 @@ int main() {
             { std::ofstream out(file); out << malformed; }
             graph.parse(file.string());
             assert(!graph.validForAdmission());
+        }
+        // Ordinary symbols with a reserved *prefix* are legal in typed
+        // manifests, provided the suffix is not a pass index.
+        for (const std::string prefix : {"shader", "scale_type_x", "scale_type_y", "scale_x",
+                "scale_y", "float_framebuffer", "srgb_framebuffer"}) {
+            for (const std::string suffix : {"", "Strength", "_gain", "2Gain", "0_LUT"}) {
+                const auto symbol = prefix + suffix;
+                { std::ofstream out(file); out << canonical << "parameters = " << symbol << "\n"
+                    << symbol << " = 0.5\n"; }
+                graph.parse(file.string());
+                assert(graph.validForAdmission());
+                { std::ofstream out(file); out << canonical << "textures = " << symbol << "\n"
+                    << symbol << " = lut0.png\n" << symbol << "_linear = false\n"
+                    << symbol << "_wrap_mode = clamp_to_edge\n" << symbol << "_mipmap = false\n"; }
+                graph.parse(file.string());
+                assert(graph.validForAdmission());
+            }
+        }
+        // Upstream gives combined scale directives precedence and trims
+        // whitespace before parsing keys. The typed snapshot never emits them.
+        for (const std::string prefix : {"scale", "scale_type", "mipmap",
+                "mipmap_input", "repeat_mode", "texture_wrap_mode"}) {
+            for (const std::string suffix : {"0","00","1","15","999999999999999999999"}) {
+                { std::ofstream out(file); out << canonical << prefix << suffix << " = 4\n"; }
+                graph.parse(file.string());
+                assert(!graph.validForAdmission());
+            }
+        }
+        for (const std::string line : {" scale_x0 = 4", "\tscale_type0 = source",
+                "scale_x0  = 4", "float_framebuffer0 = true # comment",
+                "#reference = other.slangp", "/* = x", "X = \"foo\"", "X = a/b",
+                "X = a//b", "X = ", "X = a b", "X = a\r"}) {
+            { std::ofstream out(file); out << canonical << line << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
+        { std::ofstream out(file); out << canonical << "filter_linear0 = true\nwrap_mode0 = clamp_to_edge\n"
+            "parameters = Strength;scale\nStrength = -1.2E-4\nscale = 0.5\n"
+            "textures = LUT\nLUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n"; }
+        graph.parse(file.string());
+        assert(graph.validForAdmission());
+        // Named parameters can otherwise shadow scale/type directives in
+        // upstream, and unknown path-valued keys become undeclared LUTs.
+        for (const std::string name : {"shaders", "scale_x0", "scale_type_x0",
+                "float_framebuffer0", "mipmap0", "feedback_pass", "shader0"}) {
+            { std::ofstream out(file); out << canonical << "parameters = " << name << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+            { std::ofstream out(file); out << canonical << "textures = " << name << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
+        for (const std::string extra : {"rogue = lut0.png\n", "parameters = X\nX = lut0.png\n",
+                "parameters = X;X\nX = 0.5\n", "parameters = X;x\nX = 0.5\nx = 0.5\n",
+                "parameters = X\n", "parameters = X\nX = 1.0\nX = 2.0\n",
+                "parameters = X\nX = 1e\n", "textures = A;B;C;D;E\n",
+                "textures = LUT\nLUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = true\n",
+                "textures = LUT\nLUT = lut1.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n",
+                "textures = LUT\nLUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\n",
+                "filter_linear0 = true\nfilter_linear0 = false\n",
+                "wrap_mode1 = repeat\n", "alias0 = scale_x0\n"}) {
+            { std::ofstream out(file); out << canonical << extra; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
+        for (unsigned lutCount=1;lutCount<=4;++lutCount) {
+            std::string extra = "textures = LUT0";
+            for (unsigned i=1;i<lutCount;++i) extra += ";LUT"+std::to_string(i);
+            extra += "\n";
+            for (unsigned i=0;i<lutCount;++i) {
+                const auto n=std::to_string(i);
+                extra += "LUT"+n+" = lut"+n+".png\nLUT"+n+"_linear = true\nLUT"+n+
+                    "_wrap_mode = clamp_to_edge\nLUT"+n+"_mipmap = false\n";
+            }
+            { std::ofstream out(file); out << canonical << extra; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission());
         }
         for (unsigned count=1;count<=16;++count) {
             std::string descriptor = "shaders = " + std::to_string(count) + "\n";

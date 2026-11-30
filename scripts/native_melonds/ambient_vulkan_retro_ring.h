@@ -36,13 +36,24 @@ public:
         if(mask_!=mask){
             // Libretro v5 guarantees device idle when the sync-index mask
             // changes. Other extent changes retire only the acquired slot.
-            for(auto& slot:slots_)slot.reset();
+            for(auto& slot:slots_){
+                if(slot)slot->frame.reset(VK_SUCCESS);
+                slot.reset();
+            }
             mask_=mask;
         }
         interface_->wait_sync_index(interface_->handle);
         auto& slot=slots_[index];
-        if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height))
+        if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height)){
+            // Frontend index retirement protects its image reads. A core
+            // submission may nevertheless not have been consumed by the
+            // frontend. Keep the old slot if its own fence wait fails;
+            // the wrapper will abort and perform terminal context cleanup.
+            const auto retirement=slot->frame.wait();
+            if(retirement!=VK_SUCCESS){poisoned_=true;return retirement;}
+            slot->frame.reset(retirement);
             slot.reset();
+        }
         if(!slot){
             auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
             if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
@@ -146,13 +157,20 @@ public:
     // stopped accepting video frames. Do not retain this borrowed interface
     // across a context reset/destroy.
     void reset() noexcept {
+        VkResult retirement=VK_NOT_READY;
         if(interface_){
-            if(active_)(void)discard();
+            if(active_&&!active_->frame.submissionAccepted())(void)discard();
             interface_->lock_queue(interface_->handle);
-            (void)vkQueueWaitIdle(interface_->queue);
+            retirement=vkQueueWaitIdle(interface_->queue);
+            for(unsigned attempt=0;attempt<2&&
+                (retirement==VK_ERROR_OUT_OF_HOST_MEMORY||retirement==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
+                retirement=vkQueueWaitIdle(interface_->queue);
             interface_->unlock_queue(interface_->handle);
         }
-        for(auto& slot:slots_)slot.reset();
+        for(auto& slot:slots_){
+            if(slot)slot->frame.reset(retirement);
+            slot.reset();
+        }
         interface_=nullptr;active_=nullptr;mask_=0;inside_=finished_=poisoned_=false;
     }
 private:

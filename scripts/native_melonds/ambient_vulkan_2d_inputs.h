@@ -138,16 +138,21 @@ public:
     }
     VkResult updatePalettePrefix(VkCommandBuffer cmd,TextureUploadArena& upload,bool sprite,
                                  const uint16_t* words,size_t count,unsigned rows) noexcept {
+        return updatePaletteRows(cmd,upload,sprite,words,count,0,rows);
+    }
+    VkResult updatePaletteRows(VkCommandBuffer cmd,TextureUploadArena& upload,bool sprite,
+                               const uint16_t* words,size_t count,unsigned first,unsigned last) noexcept {
         auto& target=sprite?objPal_:bgPal_;
         const unsigned fullRows=sprite?17:65;
-        if(!device_||failed_||!cmd||!words||!rows||rows>fullRows||
-           (!target.ready()&&rows!=fullRows)||count!=size_t(rows)*256||!paletteScratch_)
+        if(!device_||failed_||!cmd||!words||first>=last||last>fullRows||
+           (!target.ready()&&(first!=0||last!=fullRows))||
+           count!=size_t(last-first)*256||!paletteScratch_)
             return VK_ERROR_INITIALIZATION_FAILED;
         auto* packed=paletteScratch_.get();
         const auto packing=paletteFormat_==VK_FORMAT_R5G5B5A1_UNORM_PACK16?DsPalettePacking::R5G5B5A1:
             paletteFormat_==VK_FORMAT_A1R5G5B5_UNORM_PACK16?DsPalettePacking::A1R5G5B5:DsPalettePacking::RGBA16;
         packDsPalette(words,packed,count,packing);
-        return target.uploadRows(cmd,upload,0,rows,packed);
+        return target.uploadRows(cmd,upload,first,last,packed);
     }
     void invalidateRecording() noexcept {
         failed_=true;
