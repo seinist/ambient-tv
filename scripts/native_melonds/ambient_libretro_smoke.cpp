@@ -197,6 +197,16 @@ void video(const void* data,unsigned width,unsigned height,size_t pitch){
         require(data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&ambient::melonds::smoke::validGeometry(width,height,pitch),
             "valid XRGB8888 software frame required after fallback");
         require(!f.image&&!f.locked,"stale Vulkan image after software fallback");
+        // Software output must not become visible before the old Vulkan
+        // renderer releases its images. Query the actual frontend fences
+        // BEFORE waiting or draining; a wait here would mask an early free.
+        for(unsigned n=0;n<32;++n){
+            auto& pending=f.readbacks[n];
+            if(!pending.fence)continue;
+            require(vkGetFenceStatus(f.context.device,pending.fence)==VK_SUCCESS,
+                "software fallback exposed before outstanding image retirement");
+            retirePixels(n);
+        }
         if(ambient::melonds::smoke::bottomScreenContent(data,width,height,pitch))f.nonuniform=true;
         ++f.softwareFrames;return;
     }
@@ -330,10 +340,15 @@ int main(int argc,char** argv){
     // Reject a deliberately invalid frontend sync index before NDS::RunFrame.
     // The following retro_run must install a software renderer, not publish
     // an unowned image or repeatedly renegotiate Vulkan.
-    const unsigned nativeFrames=f.frames,nativeImages=f.images;
     drainPixels();
-    require(f.maxOutstanding==2&&f.slotWaits>0&&f.consumed==nativeFrames&&f.retired==nativeFrames,
+    require(f.maxOutstanding==2&&f.slotWaits>0&&f.consumed==f.frames&&f.retired==f.frames,
         "sparse frontend slots were not independently exercised");
+    // Inject the failure with two outstanding frontend reads, rather than
+    // accidentally proving safe fallback by draining the queue beforehand.
+    run(2);
+    require(f.consumed-f.retired==2,"fallback requires two outstanding image consumers");
+    for(auto& pending:f.readbacks)pending.evidence=false;
+    const unsigned nativeFrames=f.frames,nativeImages=f.images;
     f.expectSoftware=true;f.injectBadIndex=true;f.nonuniform=false;
     for(unsigned i=0;i<120&&(!f.fallback||!f.nonuniform||f.softwareFrames<8);++i){
         retro_run();
@@ -342,6 +357,8 @@ int main(int argc,char** argv){
     }
     require(f.fallback&&f.softwareFrames>=8&&f.nonuniform,
         "software renderer did not resume real ROM content after invalid sync index");
+    require(f.retired==nativeFrames&&f.consumed==nativeFrames,
+        "software fallback retained old frontend image consumers");
     f.injectBadIndex=false;
     destroyContext();retro_unload_game();retro_deinit();dlclose(lib);
     std::printf("PASS real ROM lifecycle, %u native frames, %u software fallback frames, %u slot-specific waits, state, live resize, mask migration, context recreation and reset\n",
