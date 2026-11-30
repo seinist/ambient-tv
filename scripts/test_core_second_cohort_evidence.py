@@ -182,22 +182,24 @@ int main(void) {
                 self.assertRegex(asm.read_text(), r"\b(?:urshr|ursra)\b")
 
     def test_gearcoleco_palette_and_overscan(self):
-        # Pinned Render16bit loop tail is identical in TMS9918A and F18A.
-        tail=r"""
-        if (overscan_enabled) {
-            bool is_h_overscan=(overscan_h_l>0)&&(x<overscan_h_l||x>=overscan_h_l+overscan_content_h);
-            bool is_v_overscan=(overscan_v>0)&&(y<overscan_v||y>=overscan_v+overscan_content_v);
-            if(is_h_overscan||is_v_overscan) src_color=overscan_color;
-            else src_color=srcFrameBuffer[i++];
-            if(++x==overscan_total_width) {x=0;if(++y==overscan_total_height)y=0;}
-        } else src_color=srcFrameBuffer[i++];
-        *(u16*)(&dstFrameBuffer[j])=pal[src_color];
-    }
-}
-"""
-        signature = "(u16 *srcFrameBuffer,u8 *dstFrameBuffer,const u16 *pal,int size,bool overscan_enabled) {\n"
+        # The registry also contains tile, sprite, loader and frame-loan patches.
+        # Assemble only the Render16bit patches in their production order.
+        loop_anchor = ("    for (int i = 0, j = 0; j < buffer_size; j += 2)\n"
+                       "    {\n        u16 src_color = 0;")
+        include_anchor = '#include "Processor.h"\n'
+        tms_path = "src/TMS9918A.cpp"
+        f18a_path = "src/F18A.cpp"
+        full_loops = [(old, new) for path, old, new in PATCHES["gearcoleco"]
+                      if path == tms_path and old.startswith(loop_anchor)
+                      and old != loop_anchor and "if (overscan_enabled)" in old]
+        self.assertEqual(len(full_loops), 1)
+        baseline_loop, optimized_overscan = full_loops[0]
+        self.assertIn("*(u16*)(&dstFrameBuffer[j]) = pal[src_color];", baseline_loop)
+        signature = ("(u16 *srcFrameBuffer,u8 *dstFrameBuffer,const u16 *pal,"
+                     "int size,bool overscan_enabled) {\n")
         preamble = r"""
 #include <stdint.h>
+#include <stddef.h>
 #include <cassert>
 #include <cstring>
 using u16=uint16_t; using u8=uint8_t;
@@ -205,13 +207,31 @@ using u16=uint16_t; using u8=uint8_t;
         locals_ = ("int x=0,y=0,overscan_h_l=1,overscan_v=1,overscan_content_h=5,"
                    "overscan_content_v=3,overscan_total_width=7,overscan_total_height=5,"
                    "overscan_color=0,buffer_size=size*2;\n")
-        for path,old,new in PATCHES["gearcoleco"]:
+        for path, palette_size in ((tms_path, 16), (f18a_path, 64)):
             with self.subTest(source=path):
-                self.compile_run(preamble+"static void baseline"+signature+locals_+old+tail+
-                                 "static void candidate"+signature+locals_+new+tail+r"""
+                helper = [new for file, old, new in PATCHES["gearcoleco"]
+                          if file == path and old == include_anchor]
+                prefix = [new for file, old, new in PATCHES["gearcoleco"]
+                          if file == path and old == loop_anchor]
+                self.assertEqual(len(helper), 1)
+                self.assertEqual(len(prefix), 1)
+                self.assertTrue(helper[0].startswith(include_anchor))
+                self.assertTrue(prefix[0].endswith(loop_anchor))
+                # Both pinned Render16bit loops have the same baseline tail.
+                candidate = baseline_loop.replace(loop_anchor, prefix[0], 1)
+                if path == tms_path:
+                    self.assertEqual(candidate.count(baseline_loop), 1)
+                    candidate = candidate.replace(baseline_loop, optimized_overscan, 1)
+                # The dedicated palette test also exercises non-tight row pitches.
+                self.compile_run(preamble + helper[0][len(include_anchor):] +
+                                 "static void baseline" + signature + locals_ + baseline_loop + "\n}\n" +
+                                 "static void candidate" + signature + locals_ +
+                                 "const int output_width=0; const size_t output_pitch=0;\n" +
+                                 candidate + "\n}\n" +
+                                 "constexpr int palette_size = " + str(palette_size) + ";\n" + r"""
 int main() {
     u16 src[257], pal[64], a[259], b[259];
-    for(int i=0;i<257;i++)src[i]=(u16)(i%64);
+    for(int i=0;i<257;i++)src[i]=(u16)(i%palette_size);
     for(int i=0;i<64;i++)pal[i]=(u16)(i*1023u);
     for(int size=0;size<=257;size++)
         for(int mode=0;mode<2;mode++) {
@@ -221,7 +241,7 @@ int main() {
             assert(!memcmp(a,b,sizeof a));
         }
 }
-""",cpp=True)
+""", cpp=True)
 
 
 if __name__ == "__main__":
