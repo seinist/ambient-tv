@@ -43,3 +43,30 @@ internal fun artworkStageStamp(staging: File, file: File): ArtworkStageStamp {
     if (!attrs.isRegularFile) throw IOException("Unsafe artwork stage")
     return ArtworkStageStamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
 }
+
+/** Verify the bounded payload, not just timestamps that can be restored after an in-place write. */
+internal fun artworkStageDigest(staging: File, file: File, expected: ArtworkStageStamp, maxBytes: Long): ByteArray {
+    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+    require(maxBytes > 0)
+    if (expected.bytes !in 1..maxBytes || artworkStageStamp(staging, file) != expected)
+        throw IOException("Unsafe or changed artwork stage")
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+    val buffer = ByteArray(32 * 1024)
+    Files.newInputStream(file.toPath(), NOFOLLOW_LINKS).use { input ->
+        var remaining = expected.bytes
+        while (remaining > 0) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            val requested = minOf(remaining, buffer.size.toLong()).toInt()
+            val count = input.read(buffer, 0, requested)
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            if (count !in 1..requested) throw IOException("Artwork stage truncated")
+            digest.update(buffer, 0, count)
+            remaining -= count
+        }
+        if (input.read() != -1) throw IOException("Artwork stage grew")
+    }
+    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+    if (artworkStageStamp(staging, file) != expected) throw IOException("Artwork stage changed during verification")
+    if (Thread.currentThread().isInterrupted) throw InterruptedException()
+    return digest.digest()
+}
