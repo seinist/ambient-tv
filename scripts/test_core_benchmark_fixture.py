@@ -1,0 +1,209 @@
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import shutil
+import subprocess
+import tempfile
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+import core_benchmark_fixture as fixture
+from run_core_benchmark import fixture_identity, run, sha
+
+
+class FixtureTest(unittest.TestCase):
+    def test_inventory_and_exact_budgets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'empty').mkdir()
+            (root/'tracks').mkdir()
+            (root/'tracks'/'Spiel ü 1.bin').write_bytes(b'123')
+            (root/'rom').write_bytes(b'ab')
+            files, dirs = fixture.snapshot_tree(root, max_entries=4, max_depth=2, max_bytes=5)
+            self.assertEqual(list(files), ['rom', 'tracks/Spiel ü 1.bin'])
+            self.assertEqual(files['rom'], hashlib.sha256(b'ab').hexdigest())
+            self.assertEqual(dirs, ['empty', 'tracks'])
+            for budget in (dict(max_entries=3), dict(max_depth=1), dict(max_bytes=4)):
+                with self.subTest(budget=budget), self.assertRaises(ValueError):
+                    fixture.snapshot_tree(root, **budget)
+
+    def test_reject_symlink_special_and_ambiguous_names(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)/'tree'
+            root.mkdir()
+            external = Path(tmp)/'external'
+            external.write_bytes(b'unchanged')
+            for name, create in (('link', lambda p: p.symlink_to(external)),
+                                 ('dangling', lambda p: p.symlink_to(root/'missing')),
+                                 ('fifo', os.mkfifo),
+                                 ('line\nbreak', lambda p: p.touch()),
+                                 ('back\\slash', lambda p: p.touch())):
+                with self.subTest(name=name):
+                    path = root/name
+                    create(path)
+                    with self.assertRaises(ValueError):
+                        fixture.snapshot_tree(root)
+                    path.unlink()
+            alias = Path(tmp)/'alias'
+            alias.symlink_to(root, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                fixture.snapshot_tree(alias)
+            self.assertEqual(external.read_bytes(), b'unchanged')
+
+    def test_file_and_directory_mutation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            path = root/'rom'
+            path.write_bytes(b'old')
+            before = path.lstat()
+            path.write_bytes(b'new!')
+            with self.assertRaises(ValueError):
+                fixture.regular_digest(path, before)
+            original = fixture.regular_digest
+            def change_directory(p, st):
+                result = original(p, st)
+                (root/'unexpected').touch()
+                return result
+            with patch.object(fixture, 'regular_digest', side_effect=change_directory), self.assertRaises(ValueError):
+                fixture.snapshot_tree(root)
+
+    def test_output_must_be_outside_both_trees(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('content', 'bios'):
+                (root/name).mkdir()
+            alias = root/'alias'
+            alias.symlink_to(root/'content', target_is_directory=True)
+            for out in (root/'content', root/'content'/'nested', root/'bios'/'output', alias/'output'):
+                with self.assertRaises(ValueError):
+                    fixture.validate_output_location(out, root/'content', root/'bios')
+            self.assertEqual(fixture.validate_output_location(root/'out', root/'content', root/'bios'), root/'out')
+
+    def test_exact_remote_inventory_using_real_find_and_sha256sum(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root/'dir').mkdir()
+            (root/'rom ü').write_bytes(b'rom')
+            files, dirs = fixture.snapshot_tree(root)
+            def shell(*args, capture):
+                return subprocess.check_output(args, text=True).strip()
+            fixture.verify_remote_tree(shell, str(root), files, dirs)
+            extra = root/'extra'
+            extra.touch()
+            with self.assertRaises(ValueError):
+                fixture.verify_remote_tree(shell, str(root), files, dirs)
+            extra.unlink()
+            (root/'dir').rmdir()
+            with self.assertRaises(ValueError):
+                fixture.verify_remote_tree(shell, str(root), files, dirs)
+            (root/'dir').mkdir()
+            (root/'rom ü').write_bytes(b'bad')
+            with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+                fixture.verify_remote_tree(shell, str(root), files, dirs)
+            (root/'rom ü').unlink()
+            (root/'rom ü').symlink_to(root/'dir')
+            with self.assertRaises(ValueError):
+                fixture.verify_remote_tree(shell, str(root), files, dirs)
+            (root/'rom ü').unlink()
+            fixture.verify_remote_tree(shell, str(root), {}, dirs)
+            for output in ('', 'path', 'path\0path\0', '\0', 'path\0\0'):
+                with self.assertRaises(ValueError):
+                    fixture.remote_paths(output)
+
+
+class RunnerIntegrationTest(unittest.TestCase):
+    def test_runner_full_preflight_capture_and_revalidation(self):
+        # Only ADB and the emulator process are simulated. File transfer, find,
+        # SHA-256, local fixture scan and report publication use real files.
+        real_run = subprocess.run
+        for mode in ('ok', 'extra-file', 'missing-dir', 'wrong-type', 'digest',
+                     'device', 'abi', 'serial', 'local-dir', 'report', 'nested-output'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                args = SimpleNamespace(**{key: root/key for key in ('runner', 'binary', 'report', 'content', 'system', 'input', 'options', 'output', 'runtime')},
+                                       rom='game ü.rom', frames=60, serial=None, training=False)
+                args.content.mkdir()
+                args.system.mkdir()
+                (args.content/'empty').mkdir()
+                (args.content/args.rom).write_bytes(b'rom')
+                for path in (args.runner, args.binary, args.options, args.runtime):
+                    path.write_bytes(b'file')
+                args.input.write_text('0\n'*60)
+                raw_report = json.dumps(dict(binary_sha256=sha(args.binary), profile='baseline', abi='arm64-v8a'), indent=2).replace('\n', '\r\n').encode()+b'\r\n'
+                args.report.write_bytes(raw_report)
+                initial = fixture_identity(args, args.content, args.system, args.content/args.rom)
+                self.assertEqual(initial['fixture_directories'], ['empty'])
+                remote = root/'remote'
+                remote.mkdir()
+                executed = False
+                calls = []
+                def local(path):
+                    return remote/path.removeprefix('/data/local/tmp/')
+                def adb(command, **kwargs):
+                    nonlocal executed
+                    calls.append(command)
+                    items = command[3:] if command[1:2] == ['-s'] else command[1:]
+                    action, *rest = items
+                    def response(stdout=''):
+                        return subprocess.CompletedProcess(command, 0, stdout, '')
+                    if action == 'get-serialno':
+                        return response('other' if executed and mode == 'serial' else 'device')
+                    if action == 'push':
+                        src, dst = Path(rest[0]), local(rest[1])
+                        if src.is_dir():
+                            shutil.copytree(src, dst, dirs_exist_ok=True)
+                            if src == args.content:
+                                if mode == 'extra-file': (dst/'extra').touch()
+                                if mode == 'missing-dir': (dst/'empty').rmdir()
+                                if mode == 'wrong-type':
+                                    (dst/args.rom).unlink()
+                                    (dst/args.rom).mkdir()
+                                if mode == 'digest': (dst/args.rom).write_bytes(b'bad')
+                        else:
+                            shutil.copyfile(src, dst)
+                        return response()
+                    if action == 'pull':
+                        shutil.copyfile(local(rest[0]), rest[1])
+                        return response()
+                    self.assertEqual(action, 'shell')
+                    op, *values = shlex.split(rest[0])
+                    if op == 'getprop':
+                        if values[0] == 'ro.build.fingerprint':
+                            return response('changed' if executed and mode == 'device' else 'fingerprint')
+                        return response('arm64-v8a,x86' if executed and mode == 'abi' else 'arm64-v8a')
+                    if op == 'env':
+                        executed = True
+                        prefix = local(values[-2])
+                        for suffix in ('.csv', '-thermal.csv', '-summary.json'):
+                            Path(str(prefix)+suffix).write_text('capture')
+                        if mode == 'local-dir': (args.content/'new-dir').mkdir()
+                        if mode == 'report': args.report.write_bytes(raw_report.replace(b'\r\n', b'\n'))
+                        return response()
+                    mapped = [str(local(v)) if v.startswith('/data/local/tmp/') else v for v in values]
+                    result = real_run([op, *mapped], check=True, text=True, capture_output=True)
+                    stdout = result.stdout
+                    if op in ('find', 'sha256sum'):
+                        stdout = stdout.replace(str(remote)+'/', '/data/local/tmp/')
+                    return response(stdout)
+                if mode == 'nested-output': args.output = args.content/'output'
+                with patch('run_core_benchmark.subprocess.run', side_effect=adb):
+                    if mode == 'ok':
+                        run(args)
+                        self.assertEqual((args.output/'build.json').read_bytes(), raw_report)
+                        meta = json.loads((args.output/'metadata.json').read_text())
+                        self.assertEqual(meta['fixture_directories'], ['empty'])
+                        self.assertTrue(executed)
+                    else:
+                        with self.assertRaises(ValueError): run(args)
+                        self.assertFalse((args.output/'metadata.json').exists())
+                        if mode in ('extra-file', 'missing-dir', 'wrong-type', 'digest', 'nested-output'):
+                            self.assertFalse(executed)
+                        if mode == 'nested-output': self.assertEqual(calls, [])
+                self.assertEqual(list(remote.iterdir()), [])
+
+
+if __name__ == '__main__':
+    unittest.main()
