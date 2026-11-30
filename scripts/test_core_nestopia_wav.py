@@ -11,7 +11,26 @@ PREAMBLE = r"""#include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 #include <vector>
+struct RFILE {
+   const unsigned char *data;
+   size_t available, offset, step;
+   int64_t reported;
+   int error;
+};
+static int64_t filestream_get_size(RFILE *f){return f->reported;}
+static int64_t filestream_read(RFILE *f,void *dst,size_t n)
+{
+   if(f->offset==f->available)
+      return f->error==1 ? -1 : f->error==2 ? INT64_MAX : 0;
+   size_t count=f->available-f->offset;
+   if(count>n)count=n;
+   if(count>f->step)count=f->step;
+   memcpy(dst,f->data+f->offset,count);
+   f->offset+=count;
+   return count;
+}
 """
 HARNESS = r"""typedef std::vector<unsigned char> Bytes;
 static void u16(Bytes &v, unsigned n){v.push_back(n&255);v.push_back((n>>8)&255);}
@@ -37,6 +56,29 @@ int main(){unsigned cases=0;AmbientNestopiaWav out;
  for(unsigned c=0;c<4;c++){if(c==1)continue;Bytes x=riff();chunk(x,"fmt ",fmt(16,44100,c));chunk(x,"data",Bytes(12,1));finish(x);assert(!parse(x,out));++cases;}
  for(unsigned n=0;n<3;n++){Bytes x=riff();chunk(x,"fmt ",fmt(16,44100,1));if(n==0)chunk(x,"fmt ",fmt(16,44100,1));if(n==1)chunk(x,"data",Bytes(1,1));else if(n==0)chunk(x,"data",Bytes(12,1));finish(x);assert(!parse(x,out));++cases;}
  Bytes extra=v;extra.insert(extra.end(),100,0x77);assert(parse(extra,out)&&out.frames==6);++cases;
+ for(size_t step=1;step<=extra.size();++step){
+   RFILE f={&extra[0],extra.size(),0,step,INT64_MAX,0};size_t len=99;
+   unsigned char *data=ambient_nestopia_read_wav(&f,len);
+   assert(data && len==v.size() && f.offset==v.size() && !memcmp(data,&v[0],len));
+   free(data);++cases;
+ }
+ for(size_t n=0;n<v.size();++n)for(int mode=0;mode<3;++mode){
+   RFILE f={&v[0],n,0,3,static_cast<int64_t>(v.size()),mode};size_t len=99;
+   assert(!ambient_nestopia_read_wav(&f,len)&&!len);++cases;
+ }
+ for(size_t n=0;n<v.size();++n){
+   RFILE f={&v[0],v.size(),0,3,static_cast<int64_t>(n),0};size_t len=99;
+   assert(!ambient_nestopia_read_wav(&f,len)&&!len&&f.offset<=12);++cases;
+ }
+ const uint32_t bad_sizes[]={0,3,32u*1024u*1024u-7u,0xffffffffu};
+ for(unsigned k=0;k<sizeof(bad_sizes)/sizeof(bad_sizes[0]);++k){
+   Bytes x=v;set32(x,4,bad_sizes[k]);RFILE f={&x[0],x.size(),0,2,INT64_MAX,0};size_t len=99;
+   assert(!ambient_nestopia_read_wav(&f,len)&&!len&&f.offset==12);++cases;
+ }
+ for(unsigned i=0;i<2;++i){
+   Bytes x=v;x[i?8:0]='X';RFILE f={&x[0],x.size(),0,4,INT64_MAX,0};size_t len=99;
+   assert(!ambient_nestopia_read_wav(&f,len)&&!len&&f.offset==12);++cases;
+ }
  printf("%u WAV parser checks passed\n",cases);
 }
 """
