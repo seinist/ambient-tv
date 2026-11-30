@@ -205,5 +205,43 @@ class RunnerIntegrationTest(unittest.TestCase):
                 self.assertEqual(list(remote.iterdir()), [])
 
 
+class AppStageIntegrationTest(unittest.TestCase):
+    def test_real_app_staging_block_and_zip_inventory(self):
+        import zipfile
+        scripts = Path(__file__).resolve().parent
+        source = (scripts/'test_core_app_device.sh').read_text()
+        block = source.split(" <<'PY'\n", 1)[1].split('\nPY\n', 1)[0]
+        for mode in ('ok', 'symlink', 'fifo', 'nested-work'):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                content, bios, work = root/'content', root/'bios', root/'work'
+                for folder in (content, bios, work): folder.mkdir()
+                (content/'empty').mkdir()
+                (content/'game ü.rom').write_bytes(b'game')
+                (bios/'empty').mkdir()
+                options, inputs, binary = root/'options', root/'input', root/'binary'
+                for path in (options, inputs, binary): path.write_bytes(b'file')
+                if mode == 'symlink': (content/'bad').symlink_to(binary)
+                if mode == 'fifo': os.mkfifo(bios/'bad')
+                if mode == 'nested-work':
+                    work = content/'nested'
+                    work.mkdir()
+                result = subprocess.run(['python3', '-', *map(str, (content,bios,options,inputs,binary,work))],
+                                        input=block, text=True, capture_output=True, timeout=10,
+                                        env=dict(os.environ, PYTHONPATH=str(scripts)))
+                if mode != 'ok':
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertEqual(list(work.iterdir()), [])
+                    continue
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(fixture.snapshot_tree(content), fixture.snapshot_tree(work/'content'))
+                self.assertEqual(fixture.snapshot_tree(bios), fixture.snapshot_tree(work/'bios'))
+                archive = work/'fixture.zip'
+                with zipfile.ZipFile(archive) as staged:
+                    self.assertEqual(set(staged.namelist()), {'core.so', 'content/', 'content/empty/', 'content/game ü.rom', 'bios/', 'bios/empty/', 'options.txt', 'input.txt'})
+                    self.assertEqual(staged.read('core.so'), binary.read_bytes())
+                    self.assertTrue(staged.getinfo('content/game ü.rom').flag_bits & 0x800)
+
+
 if __name__ == '__main__':
     unittest.main()
