@@ -227,6 +227,16 @@ PATCHES = {
     "libretro/libretro.cpp",
     "static bool NST_CALLBACK gamepad_callback(Api::Base::UserData data, Core::Input::Controllers::Pad& pad, unsigned int port)\n{",
     "static bool NST_CALLBACK gamepad_callback(Api::Base::UserData data, Core::Input::Controllers::Pad& pad, unsigned int port)\n{\n   if (port >= sizeof(pad_state) / sizeof(pad_state[0]))\n      return false;"
+  ],
+  [
+    "source/core/NstState.cpp",
+    "\t\t\tdword Loader::Begin()\n\t\t\t{\n\t\t\t\tif (chunks.Size() && !chunks.Back())\n\t\t\t\t\treturn 0;\n\n\t\t\t\tconst dword chunk = stream.Read32();\n\t\t\t\tconst dword length = stream.Read32();\n\n\t\t\t\tif (chunks.Size())\n\t\t\t\t{\n\t\t\t\t\tif (chunks.Back() >= 4+4+length)\n\t\t\t\t\t\tchunks.Back() -= 4+4+length;\n\t\t\t\t\telse\n\t\t\t\t\t\tthrow RESULT_ERR_CORRUPT_FILE;\n\t\t\t\t}\n\n\t\t\t\tchunks.Append( length );\n\n\t\t\t\treturn chunk;\n\t\t\t}",
+    "\t\t\tdword Loader::Begin()\n\t\t\t{\n\t\t\t   if (chunks.Size())\n\t\t\t   {\n\t\t\t      if (!chunks.Back())\n\t\t\t         return 0;\n\t\t\t      if (chunks.Back() < 8)\n\t\t\t         throw RESULT_ERR_CORRUPT_FILE;\n\t\t\t   }\n\n\t\t\t   const dword chunk = stream.Read32();\n\t\t\t   const dword length = stream.Read32();\n\n\t\t\t   if (chunks.Size())\n\t\t\t   {\n\t\t\t      // Subtract the header first so a malicious 32-bit length cannot wrap.\n\t\t\t      if (length > chunks.Back() - 8)\n\t\t\t         throw RESULT_ERR_CORRUPT_FILE;\n\t\t\t      chunks.Back() -= 8 + length;\n\t\t\t   }\n\n\t\t\t   chunks.Append( length );\n\n\t\t\t   return chunk;\n\t\t\t}"
+  ],
+  [
+    "source/core/NstState.cpp",
+    "\t\t\tdword Loader::Check()\n\t\t\t{\n\t\t\t\treturn chunks.Size() && !chunks.Back() ? 0 : stream.Peek32();\n\t\t\t}",
+    "\t\t\tdword Loader::Check()\n\t\t\t{\n\t\t\t   if (chunks.Size())\n\t\t\t   {\n\t\t\t      if (!chunks.Back())\n\t\t\t         return 0;\n\t\t\t      if (chunks.Back() < 8)\n\t\t\t         throw RESULT_ERR_CORRUPT_FILE;\n\t\t\t   }\n\t\t\t   return stream.Peek32();\n\t\t\t}"
   ]
 ],
   "snes9x": [
@@ -1860,6 +1870,8 @@ def remaining_compatibility_patch(core, relative, old):
                              "bool retro_serialize(void *data, size_t size)\n{\n",
                              "bool retro_unserialize(const void *data, size_t size)\n{\n",
                              "static bool NST_CALLBACK gamepad_callback(Api::Base::UserData data, Core::Input::Controllers::Pad& pad, unsigned int port)\n{"))) or
+            (core == "nestopia" and relative == "source/core/NstState.cpp" and
+             old.startswith(("\t\t\tdword Loader::Begin()", "\t\t\tdword Loader::Check()"))) or
             (core == "nestopia" and relative == "source/core/NstVideoRenderer.cpp" and
              old.startswith("\t\t\t\t\tif (state.update)\n")) or
             (core == "mednafen_psx_hw" and relative == "mednafen/psx/gpu.c" and
