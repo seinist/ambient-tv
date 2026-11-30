@@ -5,23 +5,14 @@ Each run supplies its own build report and thermal CSV. Incomparable or incomple
 runs fail rather than being silently averaged together.
 """
 import argparse
-import csv
-import hashlib
 import json
 import math
 from pathlib import Path
 import statistics
-from analyze_libretro_trace import MAIN_LABELS, PREFIX, percentile
+from analyze_libretro_trace import percentile
+from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, frame_window, validate_thermal
 
 PUBLIC = ("baseline", "optimized", "optimized-a57")
-
-def sha(path):
-    with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
-
-def rows(path):
-    with path.open(newline="") as stream:
-        return list(csv.DictReader(stream))
 
 def compare(manifest, directory):
     required = ("core", "abi", "commit", "ndk", "device_fingerprint", "app_commit",
@@ -34,9 +25,9 @@ def compare(manifest, directory):
     fps = float(manifest["fps"])
     if not math.isfinite(fps) or not 1 <= fps <= 240:
         raise ValueError("Invalid FPS")
-    warmup = int(manifest.get("warmup_frames", 300))
-    count = int(manifest.get("frames", 1800))
-    if warmup < 0 or count < 60:
+    warmup = manifest.get("warmup_frames", 300)
+    count = manifest.get("frames", 1800)
+    if type(warmup) is not int or type(count) is not int or warmup < 0 or count < 60 or warmup + count > MAX_FRAMES:
         raise ValueError("Invalid measurement window")
     profiles = tuple(manifest.get("profiles", PUBLIC))
     if len(set(profiles)) != len(profiles) or not profiles or "baseline" not in profiles:
@@ -44,7 +35,11 @@ def compare(manifest, directory):
     repetitions = {}
     kinds = set()
     binaries = {}
-    schedules = set()
+    schedule = None
+    reports = {}
+    diagnostic_required = manifest.get('diagnostic_runner', False)
+    if type(diagnostic_required) is not bool:
+        raise ValueError('Invalid diagnostic runner mode')
     runner_timing = set()
     for run in manifest["runs"]:
         profile = run["profile"]
@@ -54,8 +49,10 @@ def compare(manifest, directory):
         for key in required:
             if run.get(key) != manifest[key]:
                 raise ValueError(f"Incomparable run: {key}")
-        report_path = directory / run["build_report"]
-        build = json.loads(report_path.read_text())
+        report_bytes, report_sha = snapshot(directory, run["build_report"], MAX_REPORT_BYTES)
+        build = json.loads(report_bytes.decode("utf-8"))
+        if reports.setdefault(profile, report_sha) != report_sha:
+            raise ValueError("Different build reports within a profile")
         for key in ("core", "abi", "commit", "ndk"):
             if build.get(key) != manifest[key]:
                 raise ValueError(f"Build identity mismatch: {key}")
@@ -66,71 +63,33 @@ def compare(manifest, directory):
         previous = binaries.setdefault(profile, run["binary_sha256"])
         if previous != run["binary_sha256"]:
             raise ValueError("Different binaries within a profile")
-        slices = rows(directory / run["slices"])
-        matching = []
-        for row in slices:
-            name = row["name"]
-            if name == "AmbientGame core run":
-                kinds.add("main")
-            elif name == PREFIX + "retro_run":
-                kinds.add("direct")
-            else:
-                continue
-            start, duration = int(row["ts"]), int(row["dur"])
-            if duration >= 0:
-                has_timing = bool(row.get("fps")) or bool(row.get("sample_rate"))
-                rate = float(row["fps"]) if has_timing else fps
-                sample_rate = float(row["sample_rate"]) if has_timing else None
-                if not math.isfinite(rate) or not 1 <= rate <= 240 or (
-                        sample_rate is not None and (not math.isfinite(sample_rate) or not 0 < sample_rate <= 384000)):
-                    raise ValueError("Invalid dynamic A/V timing")
-                matching.append((start, duration, rate, sample_rate))
-        matching.sort()
-        measured = matching[warmup:warmup+count]
-        if len(measured) != count:
-            raise ValueError("Not enough complete frame samples")
-        if any(a[0]+a[1] > b[0] for a, b in zip(measured, measured[1:])):
-            raise ValueError("Overlapping core trace slices")
-        thermals = sorted((int(row["ts"]), int(row["status"])) for row in rows(directory / run["thermal"]))
-        # Demand matching, recent, non-throttled thermal readings throughout.
-        cursor = -1
-        schedules.add(tuple((rate, samples) for _, _, rate, samples in measured))
-        timing_modes={samples is not None for _, _, _, samples in measured}
-        if len(timing_modes)!=1:
-            raise ValueError("Mixed dynamic A/V timing evidence")
-        diagnostic=next(iter(timing_modes))
+        trace_bytes, trace_sha = snapshot(directory, run["slices"])
+        measured, kind, diagnostic = frame_window(trace_bytes, fps, warmup, count, diagnostic_required)
+        del trace_bytes
+        kinds.add(kind)
+        timing = tuple((rate, samples) for _, _, rate, samples in measured)
+        if schedule is None:
+            schedule = timing
+        elif timing != schedule:
+            raise ValueError("Incomparable dynamic A/V timing schedule")
         runner_timing.add(diagnostic)
-        first=measured[0][0]
-        last=measured[-1][0]+measured[-1][1]
-        while cursor+1 < len(thermals) and thermals[cursor+1][0] <= first:
-            cursor += 1
-        if cursor < 0 or thermals[cursor][1] not in (0, 1) or first-thermals[cursor][0]>5_000_000_000:
-            raise ValueError("Missing/stale or throttled thermal evidence")
-        previous=thermals[cursor][0]
-        tail=False
-        for ts,status in thermals[cursor+1:]:
-            if ts>last and not diagnostic:
-                break
-            if status not in (0,1) or ts-previous>5_000_000_000 or ts<previous:
-                raise ValueError("Missing/stale or throttled thermal evidence")
-            previous=ts
-            if ts>=last:
-                tail=True
-                break
-        if last-previous>5_000_000_000 or (diagnostic and not tail):
-            raise ValueError("Missing/stale or throttled thermal evidence")
+        thermal_bytes, thermal_sha = snapshot(directory, run["thermal"])
+        validate_thermal(thermal_bytes, measured[0][0], measured[-1][0]+measured[-1][1], diagnostic)
+        del thermal_bytes
         durations = sorted(d for _, d, _, _ in measured)
-        key = (int(run["round"]), profile)
+        if type(run["round"]) is not int or run["round"] < 0:
+            raise ValueError("Invalid paired round identity")
+        key = (run["round"], profile)
         if key in repetitions:
             raise ValueError("Duplicate profile/round")
         repetitions[key] = {"p50_ms": percentile(durations, 50)/1e6,
                             "p95_ms": percentile(durations, 95)/1e6,
                             "p99_ms": percentile(durations, 99)/1e6,
                             "overruns": sum(d > 1e9/rate for _, d, rate, _ in measured),
-                            "trace_sha256": sha(directory/run["slices"]),
-                            "thermal_sha256": sha(directory/run["thermal"]),
-                            "build_report_sha256": sha(report_path)}
-    if len(schedules) != 1 or len(runner_timing)!=1:
+                            "trace_sha256": trace_sha,
+                            "thermal_sha256": thermal_sha,
+                            "build_report_sha256": report_sha}
+    if schedule is None or len(runner_timing)!=1:
         raise ValueError("Incomparable dynamic A/V timing schedule")
     rounds = sorted({round_id for round_id, _ in repetitions})
     if len(kinds) != 1 or len(rounds) < 3 or set(repetitions) != {(n,p) for n in rounds for p in profiles}:
