@@ -32,33 +32,39 @@ internal fun rethrowDirectGameCancellation(error: Exception) {
         throw InterruptedIOException("Direct game launch interrupted").apply { initCause(error) }
 }
 
+/** Common checked media IO; inline on successful hot paths, inspect wrapped errors only on failure. */
+internal inline fun checkGameMediaActive(checkActive: () -> Unit = {}) {
+    checkActive()
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Game media read interrupted")
+}
+
+internal inline fun <T> gameMediaIo(checkActive: () -> Unit = {}, block: () -> T): T {
+    checkGameMediaActive(checkActive)
+    val result = try { block() } catch (failure: Exception) {
+        rethrowDirectGameCancellation(failure)
+        checkGameMediaActive(checkActive)
+        throw failure
+    }
+    checkGameMediaActive(checkActive)
+    return result
+}
+
 /** Read the complete authoritative signature; never classify a truncated network read. */
 internal fun readGameLaunchHeader(media: SeekableMedia, name: String, checkActive: () -> Unit = {}): ByteArray {
-    fun ensureActive() {
-        checkActive()
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-    }
-    ensureActive()
     val minimum = if (GameSystems.extension(name) == "iso") 32 else 4
-    val size = media.size
-    ensureActive()
+    val size = gameMediaIo(checkActive) { media.size }
     if (size < minimum) throw IOException("Game classification header is truncated")
     val expected = minOf(size, 32L).toInt()
     val header = ByteArray(expected)
     val scratch = ByteArray(expected)
     var offset = 0
     while (offset < expected) {
-        ensureActive()
         val wanted = expected - offset
-        val count = media.read(offset.toLong(), scratch, wanted)
-        ensureActive()
+        val count = gameMediaIo(checkActive) { media.read(offset.toLong(), scratch, wanted) }
         if (count !in 1..wanted) throw IOException("Cannot read complete game classification header")
         scratch.copyInto(header, offset, 0, count)
         offset += count
     }
-    ensureActive()
-    val finalSize = media.size
-    ensureActive()
-    if (finalSize != size) throw IOException("Game classification source size changed")
+    if (gameMediaIo(checkActive) { media.size } != size) throw IOException("Game classification source size changed")
     return header
 }
