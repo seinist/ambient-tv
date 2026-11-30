@@ -210,6 +210,26 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         return entry
     }
 
+    /**
+     * Fresh start is a store-level operation: do not interleave an import, reset or another
+     * save between reading AUTO, preserving UNDO and conditionally retiring AUTO.
+     * A cancelled/failed move may leave both copies, but never deletes the only valid copy.
+     */
+    @Synchronized internal fun prepareFreshStart(
+        game: PreparedGame, coreId: String, checkActive: () -> Unit = {},
+    ) {
+        checkActive()
+        val version = syncVersion(game, "auto") ?: return
+        val current = version.entry
+        if (!compatible(current, coreId)) return
+        val bytes = read(game, current) ?: throw IOException("Cannot preserve automatic checkpoint")
+        checkActive()
+        if (syncVersion(game, "auto") != version) throw IOException("Automatic checkpoint changed")
+        save(game, GameStateKind.UNDO, bytes, null, current.coreStamp, coreId = current.coreId)
+        checkActive()
+        if (!deleteIfUnchanged(game, version)) throw IOException("Automatic checkpoint changed")
+    }
+
     /** Preserve a rejected automatic state before subsequent progress replaces its slot. */
     @Synchronized fun archiveAutomatic(game: PreparedGame, expected: ByteArray): Boolean {
         val current = entry(game, GameStateKind.AUTO) ?: return true
