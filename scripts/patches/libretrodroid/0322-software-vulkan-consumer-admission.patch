@@ -1,0 +1,27 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -160,4 +160,9 @@
+     bool softwareCopyOutputActive() const noexcept {
+         return softwarePresentation && !hasFatalError() && !shutdownReady && nativeSdrWindow && !nativeSdrDisabled && nativeSlang.requested();
+     }
++    // The optional native consumer forces CPU producer-fence completion.
++    // A mere device probe or a GLES-only picture must not incur that wait.
++    bool softwareMappedConsumerActive(bool publishFrame, bool pictureCompatible) const noexcept {
++        return publishFrame && pictureCompatible && softwareCopyOutputActive();
++    }
+ #if defined(__ANDROID__)
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+--- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
++++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+@@ -136,6 +136,8 @@
+-    const bool accepted = backend.softwareOutputActive()
++    const bool consumeNative = backend.softwareMappedConsumerActive(publishFrame, compatible);
++    const bool accepted = consumeNative
+         ? sharedFrames.finish(publishFrame, consume, &context) : sharedFrames.finish(publishFrame);
+     // A duplicate callback does not publish new pixels and must retain the
+     // previous native frame. Real upload failures are invalidated at ingress.
+-    if (!accepted && publishFrame && backend.softwareOutputActive()) backend.invalidateNativeFrame();
++    if (publishFrame && backend.softwareOutputActive() && (!consumeNative || !accepted))
++        backend.invalidateNativeFrame();
+     if (!accepted) return false;

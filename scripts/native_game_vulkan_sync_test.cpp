@@ -2814,6 +2814,26 @@ void softwareCanonicalHistoryContracts() {
     std::puts("PASS canonical history image usage, format, actual allocation budget and retired resizing");
 }
 
+void softwareMappedConsumerAdmission() {
+    // All admission inputs are independent: a Vulkan device created by
+    // probing must not turn a normal GLES producer fence into a CPU wait.
+    for (unsigned bits = 0; bits < 128; ++bits) {
+        VulkanBackend backend;
+        setup(backend);
+        backend.softwarePresentation = (bits & 1u) != 0;
+        if (bits & 2u) window(backend);
+        if (bits & 4u) backend.nativeSlang.setPresetPath("preset");
+        backend.nativeSdrDisabled = (bits & 8u) != 0;
+        backend.shutdownReady = (bits & 16u) != 0;
+        backend.fatalFrameError = (bits & 32u) ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+        const bool compatible = (bits & 64u) != 0;
+        const bool expected = (bits & 7u) == 7u && !(bits & 56u) && compatible;
+        assert(backend.softwareMappedConsumerActive(true, compatible) == expected);
+        assert(!backend.softwareMappedConsumerActive(false, compatible));
+    }
+    std::puts("PASS software mapped consumer only waits for actual compatible WSI output");
+}
+
 void softwareVulkanTransferContracts() {
     using C = libretrodroid::SoftwareVulkanTransferContract;
     constexpr int packed = RETRO_PIXEL_FORMAT_HDR10_2101010;
@@ -3058,6 +3078,7 @@ void traceScopeContracts() {
 
 int main() {
     traceScopeContracts();
+    softwareMappedConsumerAdmission();
     softwareVulkanTransferContracts();
     softwareVulkanImportContracts();
     softwareCanonicalHistoryContracts();
