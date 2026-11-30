@@ -385,15 +385,9 @@ class GameRomPreparer @Inject constructor(
         val content = File(folder, "content")
         val done = File(folder, ".unpacked")
         val extractionStamp = GameArchives.fullExtractionCacheStamp(archive.length())
-        val recorded = runCatching { done.readLines() }.getOrNull()
-        val files = if (content.isDirectory && recorded != null && recorded.firstOrNull() == extractionStamp &&
-            recorded.size > 1 && recorded.drop(1).all { line ->
-                val parts = line.split('\t', limit = 2)
-                parts.size == 2 && safeRelativePath(parts[0]) == parts[0] &&
-                    File(content, parts[0]).let { it.isFile && it.length().toString() == parts[1] }
-            }
-        ) {
-            recorded.drop(1).map { line -> File(content, line.substringBefore('\t')) }
+        val recorded = readGameCacheManifest(done, content, extractionStamp, GameArchives.MAX_EXTRACT_ENTRIES)
+        val files = if (recorded != null) {
+            recorded
         } else {
             // A failed refresh must never leave the old completion marker next to new files.
             if (done.exists() && !done.delete()) throw IOException("Cannot invalidate extracted game")
@@ -404,11 +398,8 @@ class GameRomPreparer @Inject constructor(
             if (budget <= 0) throw IOException("Insufficient cache space for extracted game")
             try {
                 GameArchives.extract(archive, content, budget).also { extracted ->
-                    done.writeText(
-                        (listOf(extractionStamp) +
-                            extracted.map { file -> "${file.relativeTo(content).invariantSeparatorsPath}\t${file.length()}" }
-                        ).joinToString("\n")
-                    )
+                    writeGameCacheManifest(done, content, extractionStamp, extracted,
+                        GameArchives.MAX_EXTRACT_ENTRIES)
                 }
             } catch (failure: Exception) {
                 done.delete()

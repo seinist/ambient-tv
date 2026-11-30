@@ -1,0 +1,77 @@
+package com.ambient.tv.games
+
+import org.junit.Assert.*
+import org.junit.Test
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+
+class GameCacheManifestTest {
+    @Test fun recordsRejectTruncationDuplicatesTraversalAndOversizedMetadata() {
+        val base = Files.createTempDirectory("game-cache-manifest").toFile()
+        try {
+            val root = File(base, "content").apply { mkdir() }
+            val marker = File(base, ".unpacked")
+            val files = List(48) { n -> File(root, "dir${n/8}/track$n.bin").apply {
+                parentFile.mkdirs()
+                writeBytes(ByteArray(n))
+            } }
+            for (n in 1..48) {
+                writeGameCacheManifest(marker, root, "full-v2:1", files.take(n), 48)
+                assertEquals(files.take(n), readGameCacheManifest(marker, root, "full-v2:1", 48))
+                assertNull(readGameCacheManifest(marker, root, "different", 48))
+                assertNull(readGameCacheManifest(marker, root, "full-v2:1", n - 1))
+            }
+            writeGameCacheManifest(marker, root, "full-v2:1", files, 48)
+            val valid = marker.readText()
+            for ((n, file) in files.withIndex()) {
+                file.appendBytes(byteArrayOf(1))
+                assertNull(readGameCacheManifest(marker, root, "full-v2:1", 48))
+                file.writeBytes(ByteArray(n))
+                assertEquals(files, readGameCacheManifest(marker, root, "full-v2:1", 48))
+            }
+            for (line in listOf("../outside\t1", "/absolute\t1", "dir0/track0.bin\t-1",
+                "dir0/track0.bin\t999999999999999999999", "dir0/track0.bin\t0",
+                "DIR0/TRACK0.BIN\t0", ".hidden\t1", "dir0/track1.bin")) {
+                marker.writeText("$valid\n$line")
+                assertNull(readGameCacheManifest(marker, root, "full-v2:1", 64))
+            }
+            marker.writeText("x".repeat(8 * 1024 * 1024 + 1))
+            assertNull(readGameCacheManifest(marker, root, "full-v2:1", 64))
+            assertThrows(IOException::class.java) {
+                writeGameCacheManifest(marker, root, "full-v2:1", listOf(files[0], files[0]), 64)
+            }
+        } finally { base.deleteRecursively() }
+    }
+
+    @Test fun symlinkRecordsAreRejectedWithoutOverwritingTheirTargets() {
+        val base = Files.createTempDirectory("game-cache-link").toFile()
+        try {
+            val root = File(base, "content").apply { mkdir() }
+            val marker = File(base, ".unpacked")
+            val file = File(root, "track.bin").apply { writeText("data") }
+            val outside = File(base, "outside").apply { writeText("test") }
+            val link = File(root, "link.bin")
+            Files.createSymbolicLink(link.toPath(), outside.toPath())
+            marker.writeText("full-v2:1\nlink.bin\t4")
+            assertNull(readGameCacheManifest(marker, root, "full-v2:1", 64))
+            assertThrows(IOException::class.java) {
+                writeGameCacheManifest(marker, root, "full-v2:1", listOf(link), 64)
+            }
+            marker.delete()
+            Files.createSymbolicLink(marker.toPath(), outside.toPath())
+            assertNull(readGameCacheManifest(marker, root, "full-v2:1", 64))
+            writeGameCacheManifest(marker, root, "full-v2:1", listOf(file), 64)
+            assertEquals("test", outside.readText())
+            assertEquals(listOf(file), readGameCacheManifest(marker, root, "full-v2:1", 64))
+            val alias = File(base, "parent-alias")
+            Files.createSymbolicLink(alias.toPath(), base.toPath())
+            val aliasRoot = File(alias, "content")
+            assertEquals(listOf(File(aliasRoot, "track.bin")), readGameCacheManifest(marker, aliasRoot, "full-v2:1", 64))
+            val rootLink = File(base, "linked-root")
+            Files.createSymbolicLink(rootLink.toPath(), root.toPath())
+            assertNull(readGameCacheManifest(marker, rootLink, "full-v2:1", 64))
+            alias.delete()
+        } finally { base.deleteRecursively() }
+    }
+}
