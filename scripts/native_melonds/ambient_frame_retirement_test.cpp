@@ -67,6 +67,7 @@ struct Slot {
     Uploads uploads_;
     Descriptors descriptors_;
 #include "ambient_frame_begin_hook.inc"
+#include "ambient_frame_idle_hook.inc"
 #include "ambient_frame_wait_hook.inc"
 #include "ambient_frame_reset_hook.inc"
 };
@@ -215,6 +216,27 @@ int main(){
         assert(upload.fence_==(ok?0:fence)&&upload.used_==(ok?0u:32u)&&upload.recording_==(ok||recording));
         ++count;
     }
+    // A real v5 idle event retires the current accepted submission,
+    // not the next one. Never turn a lost device into readable proof.
+    for(auto state:{Slot::State::Idle,Slot::State::Recording,Slot::State::Submitted,Slot::State::Failed})
+      for(bool lost:{false,true})for(bool cached:{false,true}){
+        driver={};driver.recoveredResult=VK_ERROR_OUT_OF_HOST_MEMORY;
+        Slot slot;slot.state_=state;slot.deviceLost_=lost;slot.retired_=cached;
+        slot.noteDeviceIdle();
+        const bool proof=cached||(state==Slot::State::Submitted&&!lost);
+        assert(slot.retired_==proof);
+        assert(slot.retirementKnown()==(state!=Slot::State::Submitted||proof));
+        assert(driver.waits==0&&driver.statusQueries==0);
+        if(state==Slot::State::Submitted&&!lost){
+            assert(slot.wait()==VK_SUCCESS&&driver.waits==0);
+            assert(slot.begin()==VK_SUCCESS&&driver.waits==0&&!slot.retired_);
+            // The next accepted submission must not inherit the old proof.
+            slot.state_=Slot::State::Submitted;
+            assert(!slot.retirementKnown()&&slot.wait()==VK_ERROR_OUT_OF_HOST_MEMORY);
+            assert(driver.waits==1&&!slot.retired_);
+        }else if(lost)assert(slot.wait()==VK_ERROR_DEVICE_LOST&&driver.waits==0);
+        ++count;
+      }
     // The proof belongs only to teardown. A lost device must not be
     // exposed as successful frame/readback retirement.
     for(auto state:{Slot::State::Idle,Slot::State::Recording,Slot::State::Submitted,Slot::State::Failed})

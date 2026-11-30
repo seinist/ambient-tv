@@ -139,6 +139,15 @@ public:
         if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
         return r;
     }
+    // Only the frontend's explicit device-idle guarantee (v5 mask change)
+    // can supply this proof without querying a fence. It belongs to the
+    // current submission, never to a future recording. Loss stays terminal.
+    void noteDeviceIdle() noexcept {
+        if(state_==State::Submitted&&!deviceLost_)retired_=true;
+    }
+    bool retirementKnown() const noexcept {
+        return state_!=State::Submitted||retired_;
+    }
     VkResult wait(uint64_t timeout=UINT64_MAX) const noexcept {
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
         if(deviceLost_)return VK_ERROR_DEVICE_LOST;

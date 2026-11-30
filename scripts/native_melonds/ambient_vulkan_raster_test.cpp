@@ -1670,6 +1670,18 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(ring.begin({16,16}),"new index fits after provisional eviction");
     publish();
     ring.reset();
+    // With no accepted core submission and no frontend image leases,
+    // the initialized ring has no work to retire on the graphics queue.
+    const auto emptyLocks=frontend.locks;
+    check(ring.initialize(interface,tight),"empty ring retirement");
+    check(ring.tryReset(),"empty ring reset without queue wait");
+    require(frontend.locks==emptyLocks,"empty ring waited on unrelated queue work");
+    check(ring.initialize(interface,tight),"unsubmitted ring retirement");
+    frontend.mask=1;frontend.index=0;
+    check(ring.begin({16,16}),"record without submitting");
+    check(ring.discard(),"discard unsubmitted ring");
+    check(ring.tryReset(),"unsubmitted ring reset");
+    require(frontend.locks==emptyLocks,"unsubmitted ring waited on graphics queue");
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }

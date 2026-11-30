@@ -233,7 +233,9 @@ def main():
         uploads = (HERE / "ambient_vulkan_texture_cache.h").read_text()
         for source, prefix, suffix, name in (
             (slot, "    VkResult begin(uint64_t", "    VkCommandBuffer command()", "ambient_frame_begin_hook.inc"),
+            (slot, "    void noteDeviceIdle()", "    VkResult wait(uint64_t", "ambient_frame_idle_hook.inc"),
             (slot, "    VkResult wait(uint64_t", "    // Discarding must", "ambient_frame_wait_hook.inc"),
+            (ring, "    VkResult tryReset()", "    void reset() noexcept", "ambient_ring_reset_hook.inc"),
             (slot, "    VkResult tryReset(VkResult queueRetirement", "private:", "ambient_frame_reset_hook.inc"),
             (uploads, "    VkResult beginAfterRetirement(", "    VkResult fail(", "ambient_upload_retired_hook.inc"),
         ):
@@ -247,6 +249,13 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+
+        executable = work / "ring-retirement-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_ring_retirement_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
 
         # Compile production submission gates, not parallel copies of the policy.
         for production, prefix, suffix, name in (

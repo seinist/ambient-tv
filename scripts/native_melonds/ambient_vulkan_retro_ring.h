@@ -50,6 +50,10 @@ public:
             // Retain surviving slots and provisionally migrate obsolete
             // arenas to new indices without allocating or moving GPU data.
             reassignIdleSyncSlots(slots_,mask,index,[](Slot& slot){slot.frame.reset(VK_SUCCESS);});
+            // The same idle guarantee that retired all frontend readers
+            // also retired accepted core submissions in surviving slots.
+            // Retain that proof across migration and subsequent teardown.
+            for(auto& slot:slots_)if(slot)slot->frame.noteDeviceIdle();
             mask_=mask;
         }
         interface_->wait_sync_index(interface_->handle);
@@ -199,9 +203,16 @@ public:
             // from the mask change. Do not query their old fences again
             // if current queue retirement is temporarily unavailable.
             releaseProvisionalSyncSlots(slots_,32,[](Slot& old){old.frame.reset(VK_SUCCESS);});
-            retirement=health_->idle([&]{interface_->lock_queue(interface_->handle);},
-                [&]{interface_->unlock_queue(interface_->handle);},
-                [&]{return vkQueueWaitIdle(interface_->queue);});
+            // Empty/unsubmitted slots, or slots already retired by a
+            // proven mask change or fence, need no additional queue wait.
+            // Never infer frontend reader retirement from a core fence.
+            bool known=true;
+            for(const auto& slot:slots_)
+                if(slot&&(slot->frontendLease||!slot->frame.retirementKnown())){known=false;break;}
+            retirement=deviceLost()?VK_ERROR_DEVICE_LOST:known?VK_SUCCESS:
+                health_->idle([&]{interface_->lock_queue(interface_->handle);},
+                    [&]{interface_->unlock_queue(interface_->handle);},
+                    [&]{return vkQueueWaitIdle(interface_->queue);});
             // A core fence does not retire the frontend's image readers.
             // When no image remains leased, however, independent core
             // fences can prove safe teardown despite a failed queue wait.
@@ -209,8 +220,8 @@ public:
                 for(const auto& slot:slots_)
                     if(slot&&slot->frontendLease){poisoned_=true;return retirement;}
                 for(const auto& slot:slots_){
-                    if(!slot||!slot->frame.submissionAccepted())continue;
-                    const auto proof=noteResult(slot->frame.wait());
+                    if(!slot||slot->frame.retirementKnown())continue;
+                    const auto proof=noteResult(health_->run([&]{return slot->frame.wait();}));
                     if(proof==VK_ERROR_DEVICE_LOST){retirement=proof;break;}
                     if(proof!=VK_SUCCESS){poisoned_=true;return proof;}
                 }
