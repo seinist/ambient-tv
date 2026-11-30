@@ -9,6 +9,7 @@ import android.os.storage.StorageManager
 import android.system.ErrnoException
 import android.system.Os
 import android.system.OsConstants
+import android.util.Log
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.FileSource
 import com.ambient.tv.data.files.SeekableMedia
@@ -20,9 +21,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * One open, read-only libretro content file. No ROM bytes are copied to the app's storage or
- * loaded into a ByteArray. The FD is owned by LibretroDroid after it detaches it; until then this
- * object closes it on cancellation. The optional proxy's onRelease closes the remote connection.
+ * One open, read-only libretro content mount. No full ROM copy is made in storage or RAM.
+ * FDs are owned by LibretroDroid after it detaches them; until then this
+ * object closes them on cancellation. Each proxy's onRelease closes its remote connection.
  */
 class GameDirectContent internal constructor(
     val virtualFiles: List<VirtualFile>,
@@ -154,7 +155,12 @@ class GameDirectAccess @Inject constructor(
                 }
                 override fun onWrite(offset: Long, size: Int, data: ByteArray): Int =
                     throw ErrnoException("Game ROM is read-only", OsConstants.EROFS)
-                override fun onRelease() = ownedRelease.close()
+                override fun onRelease() {
+                    // A failed remote close must not kill the worker shared by other tracks.
+                    try { ownedRelease.close() } catch (error: Exception) {
+                        Log.w("GameDirectAccess", "Remote ROM proxy close failed", error)
+                    }
+                }
             }
             val storage = context.getSystemService(StorageManager::class.java)
                 ?: throw IOException("StorageManager unavailable")
