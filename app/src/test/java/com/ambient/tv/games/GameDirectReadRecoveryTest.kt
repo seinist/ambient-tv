@@ -139,4 +139,27 @@ class GameDirectReadRecoveryTest {
         } finally { Thread.interrupted() }
         check(runCatching { checkGameDirectOpenActive { throw cancellation } }.exceptionOrNull() === cancellation)
     }
+
+    @Test fun cleanupCannotEraseObservedInterruptAndTimeoutRemainsRetryableOtherwise() {
+        val timeout = SocketTimeoutException("timed out")
+        val cleanupError = IOException("close failed")
+        for (throws in listOf(false, true)) {
+            try {
+                Thread.currentThread().interrupt()
+                val result = runCatching {
+                    cleanupGameDirectPreservingInterrupt {
+                        check(Thread.interrupted())
+                        if (throws) throw cleanupError
+                    }
+                }
+                check(result.exceptionOrNull() === if (throws) cleanupError else null)
+                check(Thread.currentThread().isInterrupted)
+                val failure = runCatching { throwGameDirectOpenFailure("open", timeout) }.exceptionOrNull()
+                check(failure is InterruptedIOException && failure !== timeout && failure.cause === timeout)
+            } finally { Thread.interrupted() }
+        }
+        cleanupGameDirectPreservingInterrupt { check(!Thread.currentThread().isInterrupted) }
+        check(runCatching { throwGameDirectOpenFailure("open", timeout) }.exceptionOrNull() === timeout)
+    }
+
 }

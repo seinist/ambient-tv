@@ -41,7 +41,7 @@ internal class GameDirectReadCache(
                 load(media, size, start).also { blocks[key] = it }
             } catch (error: Throwable) {
                 // A failed backend read can precede a reconnect. Never combine surviving
-                // cached blocks of this track with a later retry; leave other tracks intact.
+                // cached blocks of this track with a later retry. Other tracks follow normal LRU eviction.
                 discardOwner(owner, recycle = true)
                 throw error
             }

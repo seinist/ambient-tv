@@ -81,10 +81,12 @@ class GameDirectAccess @Inject constructor(
             active()
             return GameDirectContent(parts.flatMap { it.virtualFiles }, bytes)
         } catch (error: Throwable) {
-            parts.forEach { part -> runCatching { part.close() } }
+            cleanupGameDirectPreservingInterrupt {
+                parts.forEach { part -> runCatching { part.close() } }
+            }
             throw error
         } finally {
-            lifetime?.close()
+            cleanupGameDirectPreservingInterrupt { lifetime?.close() }
         }
     }
 
@@ -107,7 +109,7 @@ class GameDirectAccess @Inject constructor(
             if (length <= 0L) throw IOException("Document has no seekable length")
             return GameDirectContent(VirtualFile(request.virtualPath, opened), length)
         } catch (error: Throwable) {
-            runCatching { descriptor?.close() }
+            cleanupGameDirectPreservingInterrupt { runCatching { descriptor?.close() } }
             throwGameDirectOpenFailure("Original document is not seekable", error)
         }
     }
@@ -161,11 +163,13 @@ class GameDirectAccess @Inject constructor(
             active()
             return GameDirectContent(VirtualFile(request.virtualPath, opened), reader.size)
         } catch (error: Throwable) {
-            runCatching { descriptor?.close() }
-            if (release != null) runCatching { release.close() }
-            else {
-                runCatching { media.close() }
-                runCatching { lease?.close() }
+            cleanupGameDirectPreservingInterrupt {
+                runCatching { descriptor?.close() }
+                if (release != null) runCatching { release.close() }
+                else {
+                    runCatching { media.close() }
+                    runCatching { lease?.close() }
+                }
             }
             throwGameDirectOpenFailure("Cannot open a seekable ROM proxy", error)
         }

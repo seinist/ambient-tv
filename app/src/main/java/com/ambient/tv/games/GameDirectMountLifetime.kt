@@ -3,6 +3,7 @@ package com.ambient.tv.games
 import java.io.Closeable
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.net.SocketTimeoutException
 import java.nio.channels.ClosedByInterruptException
 import java.util.concurrent.CancellationException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -52,10 +53,20 @@ internal fun checkGameDirectOpenActive(checkActive: () -> Unit) {
 /** Preserve cancellation rather than misclassifying it as a non-seekable source. */
 internal fun throwGameDirectOpenFailure(message: String, error: Throwable): Nothing {
     when (error) {
-        is CancellationException, is InterruptedIOException -> throw error
+        is CancellationException -> throw error
+        is SocketTimeoutException -> if (!Thread.currentThread().isInterrupted) throw error
+        is InterruptedIOException -> throw error
         is ClosedByInterruptException -> throw InterruptedIOException().apply { initCause(error) }
         !is Exception -> throw error
     }
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException().apply { initCause(error) }
     throw IOException(message, error)
+}
+
+/** Cleanup may itself consume an interrupt; keep the already observed cancellation visible. */
+internal inline fun cleanupGameDirectPreservingInterrupt(cleanup: () -> Unit) {
+    val interrupted = Thread.currentThread().isInterrupted
+    try { cleanup() } finally {
+        if (interrupted) Thread.currentThread().interrupt()
+    }
 }
