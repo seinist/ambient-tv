@@ -397,6 +397,22 @@ class GameArchiveOptimizationsTest {
         assertEquals("A/game.gba", GameArchives.choose(listOf("Z\\game.gba", "A/game.gba")) { it })
     }
 
+    @Test fun ambiguousArchivePathsCannotProduceMetadataOrFastStages() {
+        val root = Files.createTempDirectory("ambient-archive-index").toFile()
+        try {
+            for ((i, other) in listOf("game/notes.txt", "Game/ROM.GBA", "Game", "Game/rom.gba/child.txt",
+                "Game\\rom.gba", "../outside.txt").withIndex()) {
+                val data = zip("Game/rom.gba" to gba("TEST ROM"), other to byteArrayOf(1))
+                assertNull(GameArchives.probe("game.zip", Bytes(data)))
+                val output = File(root, "out-$i")
+                assertThrows(GameArchiveException::class.java) {
+                    GameArchives.stageSingle("game.zip", Bytes(data), output, 8192) { }
+                }
+                assertTrue(output.walkTopDown().none(File::isFile))
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun archiveOutputRejectsImplicitDirectoryCaseCollisionsAndExistingLinks() {
         val root = Files.createTempDirectory("ambient-archive-output").toFile()
         try {

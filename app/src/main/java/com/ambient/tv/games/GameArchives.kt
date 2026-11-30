@@ -128,8 +128,8 @@ object GameArchives {
         while (total < buffer.size) {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
             val got = input.read(buffer, total, buffer.size - total)
-            if (got < 0) break
-            if (got == 0) throw GameArchiveException("Archive prefix read made no progress")
+            if (got == -1) break
+            if (got !in 1..buffer.size - total) throw GameArchiveException("Invalid or stalled archive prefix read")
             total += got
         }
         return buffer.copyOf(total)
@@ -159,6 +159,8 @@ object GameArchives {
             if (media.size <= GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES &&
                 shaderPackNames(candidates.map { it.name }))
                 return@use Metadata(null, null, shaderPack = true)
+            if (candidates.any { it.isUnixSymlink } ||
+                probeOrNull { validateArchivePaths(candidates) { it.name }; true } != true) return@use null
             val readable = candidates.filter { zip.canReadGameEntry(it) }
             val entry = choose(readable, systemId, originalPath) { it.name } ?: return@use null
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
@@ -178,7 +180,9 @@ object GameArchives {
         "7z" -> SevenZFile.builder().setSeekableByteChannel(MediaChannel(media))
             .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
             val candidates = boundedProbeEntries(seven.entries.asSequence()) ?: return@use null
-            val entry = choose(candidates.filterNot { it.isDirectory || it.isAntiItem }, systemId, originalPath) { it.name } ?: return@use null
+            val regular = candidates.filterNot { it.isDirectory || it.isAntiItem }
+            if (probeOrNull { validateArchivePaths(regular) { it.name }; true } != true) return@use null
+            val entry = choose(regular, systemId, originalPath) { it.name } ?: return@use null
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
                 GameSystems.forSourceFile(entry.name, archiveEntryPath(originalPath, entry.name)))
             // Advancing to later entries of a solid 7z could decompress gigabytes.
@@ -197,8 +201,8 @@ object GameArchives {
                     while (count < buffer.size) {
                         if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
                         val n = seven.read(buffer, count, buffer.size - count)
-                        if (n < 0) break
-                        if (n == 0) throw GameArchiveException("Archive prefix read made no progress")
+                        if (n == -1) break
+                        if (n !in 1..buffer.size - count) throw GameArchiveException("Invalid or stalled archive prefix read")
                         count += n
                     }
                     buffer.copyOf(count)
@@ -219,8 +223,9 @@ object GameArchives {
                 val buffer = ByteArray(128 * 1024)
                 while (read < entry.size) {
                     if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-                    val count = seven.read(buffer, 0, minOf(buffer.size.toLong(), entry.size - read).toInt())
-                    if (count <= 0) throw GameArchiveException("ROM checksum read truncated")
+                    val wanted = minOf(buffer.size.toLong(), entry.size - read).toInt()
+                    val count = seven.read(buffer, 0, wanted)
+                    if (count !in 1..wanted) throw GameArchiveException("ROM checksum read truncated or invalid")
                     checksum.update(buffer, 0, count)
                     read += count
                 }
@@ -491,6 +496,8 @@ object GameArchives {
             "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
                 val files = boundedProbeEntries(zip.entries.asSequence())?.filterNot { it.isDirectory }
                     ?: return@use null
+                if (files.any { it.isUnixSymlink }) throw GameArchiveException("Symbolic link in game archive")
+                validateArchivePaths(files) { it.name }
                 if (files.any { requiresFullExtraction(it.name) }) return@use null
                 val rom = singleLaunchCandidate(files, systemId, originalPath) { it.name }
                     ?.takeIf { eligible(it.name) } ?: return@use null
@@ -502,6 +509,7 @@ object GameArchives {
                 .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
                 val files = boundedProbeEntries(seven.entries.asSequence()) ?: return@use null
                 val regular = files.filterNot { it.isDirectory || it.isAntiItem }
+                validateArchivePaths(regular) { it.name }
                 if (regular.any { requiresFullExtraction(it.name) }) return@use null
                 val rom = singleLaunchCandidate(regular, systemId, originalPath) { it.name }
                     ?.takeIf { eligible(it.name) } ?: return@use null
