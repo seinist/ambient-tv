@@ -107,7 +107,7 @@ public:
                     // Otherwise retain the cheap allocation-free rejection.
                     if(hasProvisionalSyncSlots(slots_,index)){
                         const auto probed=noteResult(health_->run([&]{
-                            return Slot::probeRequired(*interface_,extent,budget_,required);
+                            return Slot::probeRequired(*interface_,extent,budget_,required,health_.get());
                         }));
                         if(probed!=VK_SUCCESS)return probed;
                     }
@@ -315,20 +315,20 @@ private:
             required=upload+output;return VK_SUCCESS;
         }
         static VkResult completeRequirement(const Interface& i,VkExtent2D extent,VkDeviceSize upload,
-                                            VkDeviceSize& required) noexcept {
+                                            VkDeviceSize& required,VulkanQueueHealth* health=nullptr) noexcept {
             required=0;
             VkDeviceSize output=0;
             const auto r=RasterImage::probeAllocation(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
-                outputUsage,output,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT);
+                outputUsage,output,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,health);
             if(r!=VK_SUCCESS)return r;
             return combineRequirement(upload,output,required);
         }
         static VkResult probeRequired(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
-                                      VkDeviceSize& required) noexcept {
+                                      VkDeviceSize& required,VulkanQueueHealth* health=nullptr) noexcept {
             required=0;
             VkDeviceSize upload=0;
-            const auto r=NativeFrameSlot::probeUpload(i.gpu,i.device,budget,upload);
-            return r==VK_SUCCESS?completeRequirement(i,extent,upload,required):r;
+            const auto r=NativeFrameSlot::probeUpload(i.gpu,i.device,budget,upload,health);
+            return r==VK_SUCCESS?completeRequirement(i,extent,upload,required,health):r;
         }
         VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
                             VkDeviceSize remaining,VkDeviceSize* budgetRequired=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
@@ -340,8 +340,8 @@ private:
                 budgetRequired?&uploadRequired:nullptr,health);});
             if(r!=VK_SUCCESS){
                 if(r==VK_ERROR_OUT_OF_DEVICE_MEMORY&&uploadRequired&&budgetRequired){
-                    const auto probed=run([&]{return completeRequirement(i,extent,uploadRequired,*budgetRequired);});
-                    if(probed!=VK_SUCCESS)return probed;
+                    const auto probed=run([&]{return completeRequirement(i,extent,uploadRequired,*budgetRequired,health);});
+                    if(probed!=VK_SUCCESS){*budgetRequired=0;return probed;}
                 }
                 return r;
             }
@@ -349,6 +349,7 @@ private:
             if(upload>remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
             VkDeviceSize outputRequired=0;
             const auto result=resizeOutput(i,extent,remaining-upload,&outputRequired,health);
+            if(result==VK_ERROR_DEVICE_LOST)return result;
             if(outputRequired){
                 VkDeviceSize combined=0;
                 const auto status=combineRequirement(upload,outputRequired,combined);
@@ -368,12 +369,13 @@ private:
             if(frontendLease)return VK_ERROR_INITIALIZATION_FAILED;
             target.reset();image.reset();metadata={};defined=false;
             auto r=run([&]{return image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
-                outputUsage,VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining,budgetRequired);});
+                outputUsage,VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining,budgetRequired,health);});
             if(r==VK_SUCCESS){
                 TargetAttachment a{};a.view=image.view();a.format=VK_FORMAT_R8G8B8A8_UNORM;
                 a.load=VK_ATTACHMENT_LOAD_OP_CLEAR;
-                r=run([&]{return target.initialize(i.device,extent,&a,1);});
+                r=run([&]{return target.initialize(i.device,extent,&a,1,nullptr,health);});
             }
+            if(r==VK_ERROR_DEVICE_LOST&&budgetRequired)*budgetRequired=0;
             if(r==VK_SUCCESS){
                 metadata.image_view=image.view();metadata.image_layout=VK_IMAGE_LAYOUT_GENERAL;
                 metadata.create_info=image.createInfo();

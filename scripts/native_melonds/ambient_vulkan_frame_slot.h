@@ -25,8 +25,8 @@ public:
     NativeFrameSlot& operator=(const NativeFrameSlot&)=delete;
     ~NativeFrameSlot(){reset();}
     static VkResult probeUpload(VkPhysicalDevice physical,VkDevice device,const FrameBudget& budget,
-                                VkDeviceSize& required) noexcept {
-        return TextureUploadArena::probeAllocation(physical,device,budget.uploadBytes,uploadUsage_,required);
+                                VkDeviceSize& required,VulkanQueueHealth* health=nullptr) noexcept {
+        return TextureUploadArena::probeAllocation(physical,device,budget.uploadBytes,uploadUsage_,required,health);
     }
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,uint32_t family,
                         const FrameBudget& budget={},VkDeviceSize allocationLimit=UINT64_MAX,

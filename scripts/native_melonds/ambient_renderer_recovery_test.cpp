@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cassert>
+#include <cstdint>
 #include <cstdio>
 #include <initializer_list>
 #include <memory>

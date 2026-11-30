@@ -24,19 +24,23 @@ public:
     // Requirements-only probe for an explicitly budget-rejected ring slot.
     // No buffer memory is allocated, bound or mapped on this path.
     static VkResult probeAllocation(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
-                                    VkBufferUsageFlags extraUsage,VkDeviceSize& required) noexcept {
+                                    VkBufferUsageFlags extraUsage,VkDeviceSize& required,VulkanQueueHealth* health=nullptr) noexcept {
         required=0;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(!physical||!device||!bytes||bytes>64ull*1024*1024)return VK_ERROR_INITIALIZATION_FAILED;
         const auto ci=bufferInfo(bytes,extraUsage);
         VkBuffer buffer{};
-        auto r=acquireHandle(buffer,[&](auto* out){return vkCreateBuffer(device,&ci,nullptr,out);});
+        auto r=run([&]{return acquireHandle(buffer,[&](auto* out){return vkCreateBuffer(device,&ci,nullptr,out);});});
+        VkMemoryRequirements req{};
+        if(r==VK_SUCCESS)r=run([&]{vkGetBufferMemoryRequirements(device,buffer,&req);return VK_SUCCESS;});
+        if(buffer)vkDestroyBuffer(device,buffer,nullptr);
         if(r!=VK_SUCCESS)return r;
-        VkMemoryRequirements req{};vkGetBufferMemoryRequirements(device,buffer,&req);
-        vkDestroyBuffer(device,buffer,nullptr);
         if(!req.size)return VK_ERROR_INITIALIZATION_FAILED;
         uint32_t type{};
-        if(!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,type))
-            return VK_ERROR_FEATURE_NOT_PRESENT;
+        r=run([&]{return memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,type)?
+            VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;});
+        if(r!=VK_SUCCESS)return r;
         required=req.size;return VK_SUCCESS;
     }
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,

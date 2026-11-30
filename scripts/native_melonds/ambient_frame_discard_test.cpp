@@ -90,7 +90,7 @@ struct Slot {
         image.size=extent;image.bytes=driver.requiredOutput;
         return VK_SUCCESS;
     }
-    static VkResult probeRequired(const Interface&,VkExtent2D,const FrameBudget& budget,VkDeviceSize& required){
+    static VkResult probeRequired(const Interface&,VkExtent2D,const FrameBudget& budget,VkDeviceSize& required,VulkanQueueHealth* =nullptr){
         ++driver.requirementProbes;required=0;
         if(driver.requirementResult!=VK_SUCCESS)return driver.requirementResult;
         if(driver.requiredOutput>UINT64_MAX-budget.uploadBytes)return VK_ERROR_INITIALIZATION_FAILED;
