@@ -97,6 +97,19 @@ internal class GameVulkanPresentationEvidence {
         return !accepted || activeKey != key
     }
 
+    /** A JNI gate exception leaves native visibility/ownership uncertain.
+     * Revoke the current acknowledgement before attempting retirement, so
+     * readers cannot promote or continue to trust the failed operation.
+     * Negative tickets may belong to older generations, but they act on
+     * the actual current native window and must fail closed as well.
+     */
+    fun applyFullscreenGate(current: () -> Key?, apply: () -> Unit, retire: () -> Boolean): Boolean {
+        if (runCatching(apply).isSuccess) return true
+        decision = current()?.let { Decision(it, false) }
+        runCatching(retire)
+        return false
+    }
+
     fun isAccepted(key: Key?): Boolean = key != null &&
         decision?.let { it.key == key && it.accepted } == true
 
