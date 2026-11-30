@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -132,12 +133,12 @@ class PlaybackFrameDropOverlayTest {
 
     @Test fun informationToggleKeepsOneOverlayAfterClosingPanelsAndRetainsAutomaticMode() {
         mount()
-        rule.onNodeWithText(rule.activity.getString(R.string.player_frame_drop_overlay_auto)).assertExists()
+        rule.onNode(hasText(toggleTitle) and hasText(rule.activity.getString(R.string.player_frame_drop_overlay_auto))).assertExists()
         rule.onNodeWithText(overlayText).assertDoesNotExist()
         clickPanelRow(toggleTitle)
         settle()
         rule.runOnIdle { assertTrue(session.showFrameDropOverlay) }
-        rule.onNodeWithText(rule.activity.getString(R.string.player_frame_drop_overlay_always)).assertExists()
+        rule.onNode(hasText(toggleTitle) and hasText(rule.activity.getString(R.string.player_frame_drop_overlay_always))).assertExists()
         rule.onNodeWithText(overlayText).assertExists()
 
         rule.runOnIdle { panel = UnifiedPlayerPanel.NONE }
