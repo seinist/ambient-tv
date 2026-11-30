@@ -1,5 +1,6 @@
 """Run all available profiles in rotated, paired rounds on one Android device."""
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -7,8 +8,8 @@ import re
 import time
 from types import SimpleNamespace
 from run_core_benchmark import run, sha
-from core_benchmark_capture import (MAX_FRAMES, MAX_REPORT_BYTES, snapshot, snapshot_digest,
-                                    frame_window, parse_jit_counters)
+from core_benchmark_capture import (MAX_FRAMES, MAX_REPORT_BYTES, snapshot,
+                                    frame_window, parse_jit_counters, validate_thermal)
 from core_benchmark_fixture import validate_output_location
 from compare_core_profiles import compare, PUBLIC, unique_object, valid_digest
 
@@ -57,6 +58,36 @@ def read_matrix_capture(target, warmup, measured):
     return meta, summary, report_sha
 
 
+def read_verified_window(target, meta, summary, warmup, measured):
+    """Validate transferred trace and thermal evidence and bind per-frame A/V timing."""
+    trace, trace_hash = snapshot(target, "capture.csv")
+    require_capture_digest(meta, "capture.csv", trace_hash)
+    thermal, thermal_hash = snapshot(target, "capture-thermal.csv")
+    require_capture_digest(meta, "capture-thermal.csv", thermal_hash)
+    frames, _, _ = frame_window(trace, summary["fps"], warmup, measured, diagnostic=True)
+    first, last = frames[0][0], frames[-1][0] + frames[-1][1]
+    validate_thermal(thermal, first, last, True)
+    schedule = hashlib.sha256()
+    for _, _, rate, samples in frames:
+        schedule.update((repr((rate, samples)) + "\n").encode("ascii"))
+    return {"trace_sha256": trace_hash, "thermal_sha256": thermal_hash,
+            "timing_sha256": schedule.hexdigest(), "first_ns": first, "last_ns": last}
+
+
+def require_sequential_window(previous_end, window):
+    if previous_end is not None and window["first_ns"] < previous_end:
+        raise ValueError("Overlapping or reversed benchmark capture windows")
+    return window["last_ns"]
+
+
+def require_replay_schedule(windows, expected=None):
+    if not windows:
+        raise ValueError("Missing correctness replay timing schedule")
+    reference = expected if expected is not None else windows[0]
+    if any(value != reference for value in windows):
+        raise ValueError("Incomparable correctness replay A/V timing schedule")
+
+
 def validate_workload(results, warmup=None, measured=None, diagnostic=False):
     """Reject apparent speedups caused by less rendering or missing audio."""
     if not isinstance(results, (list, tuple)) or not results:
@@ -95,7 +126,7 @@ def validate_workload(results, warmup=None, measured=None, diagnostic=False):
         if geometry is None:
             geometry, timing = row_geometry, row_timing
         elif row_geometry != geometry or row_timing != timing:
-            raise ValueError("Incomparable render geometry, hardware or A/V configuration across workload rounds")
+            raise ValueError("Incomparable render geometry, hardware or dynamic A/V configuration across workload rounds")
         counts_by_pair[pair] = (video, fresh, audio)
 
     rounds = {n for n, _ in counts_by_pair}
@@ -140,7 +171,8 @@ def correctness_requested(config):
     for key in ("verify_output", "verify_states", "verify_rewind", "require_video_hash"):
         if key in config and type(config[key]) is not bool:
             raise ValueError(f"Invalid correctness flag: {key}")
-    return config.get("verify_output", True) or config.get("verify_states", False) or config.get("verify_rewind", False)
+    return (config.get("verify_output", True) or config.get("verify_states", False)
+            or config.get("verify_rewind", False) or config.get("require_video_hash", False))
 
 
 def validate_performance(report):
@@ -233,6 +265,9 @@ def matrix_once(args):
     out=validate_output_location(args.output, resolve(config["content"]), resolve(config["system"]))
     out.mkdir(parents=True,exist_ok=False)
     identity=None
+    initial_fixture=None
+    previous_end=None
+    measured_schedule=None
     runs=[]
     results=[]
     ordered=list(expected)
@@ -252,7 +287,7 @@ def matrix_once(args):
                 system=resolve(config["system"]),input=resolve(config["input"]),
                 options=resolve(config["options"]),output=target,
                 runtime=resolve(config["runtime"]) if config.get("runtime") else None,
-                rom=config["rom"],serial=args.serial,frames=warmup+measured,warmup_frames=warmup,training=False,renderer=config.get("renderer","auto")))
+                rom=config["rom"],serial=initial_fixture["device_serial"] if initial_fixture is not None else args.serial,frames=warmup+measured,warmup_frames=warmup,training=False,renderer=config.get("renderer","auto")))
             meta, summary, report_hash = read_matrix_capture(target, warmup, measured)
             build=meta["build"]
             if (build["profile"]!=profile or not summary["video_frames"]
@@ -273,10 +308,15 @@ def matrix_once(args):
                 initial_fixture=fixture
             if common!=identity or fixture!=initial_fixture:
                 raise ValueError("Fixture, device, renderer or build changed between measurements")
+            window = read_verified_window(target, meta, summary, warmup, measured)
+            previous_end = require_sequential_window(previous_end, window)
+            if measured_schedule is None:
+                measured_schedule = window["timing_sha256"]
+            require_replay_schedule([window["timing_sha256"]], measured_schedule)
             runs.append({**common,"round":i+1,"profile":profile,
                          "binary_sha256":build["binary_sha256"],"build_report_sha256":report_hash,
-                         "trace_sha256":require_capture_digest(meta,"capture.csv",snapshot_digest(out,name+"/capture.csv")),
-                         "thermal_sha256":require_capture_digest(meta,"capture-thermal.csv",snapshot_digest(out,name+"/capture-thermal.csv")),
+                         "trace_sha256":window["trace_sha256"],
+                         "thermal_sha256":window["thermal_sha256"],
                          "build_report":name+"/build.json","slices":name+"/capture.csv",
                          "thermal":name+"/capture-thermal.csv"})
             results.append({**summary,"round":i+1,"profile":profile})
@@ -300,6 +340,7 @@ def matrix_once(args):
     result["correctness_verified"]=False
     if verify_correctness:
         def correctness(profile, target, state_input=None, export_state=False, verify_rewind=False, expected_state=None):
+            nonlocal previous_end
             record=profiles[profile]
             if state_input is not None and (expected_state is None or sha(state_input) != expected_state):
                 raise ValueError("Exported interchange state changed before replay")
@@ -321,6 +362,7 @@ def matrix_once(args):
                 meta["device_serial"]!=initial_fixture["device_serial"] or
                 meta["content_sha256"]!=identity["content_sha256"] or
                 meta.get("verify_output") is not True or
+                meta.get("verify_rewind") is not verify_rewind or
                 meta["device_fingerprint"]!=identity["device_fingerprint"] or
                 meta["fixture_files"]!=initial_fixture["files"] or meta["bios_files"]!=initial_fixture["bios"] or
                 meta["fixture_directories"]!=initial_fixture["directories"] or
@@ -340,10 +382,8 @@ def matrix_once(args):
                 expected_files.add("jit-counters.txt")
             if set(meta["capture_sha256"]) != expected_files:
                 raise ValueError("Incorrect correctness capture transfer inventory")
-            trace, trace_hash = snapshot(target, "capture.csv")
-            require_capture_digest(meta, "capture.csv", trace_hash)
-            require_capture_digest(meta, "capture-thermal.csv", snapshot_digest(target, "capture-thermal.csv"))
-            frame_window(trace, summary["fps"], warmup, measured, diagnostic=True)
+            window = read_verified_window(target, meta, summary, warmup, measured)
+            previous_end = require_sequential_window(previous_end, window)
             validate_workload([{**summary,"round":0,"profile":"baseline"}],warmup,measured,diagnostic=True)
             proof_bytes, proof_hash = snapshot(target, "capture-output.json", MAX_REPORT_BYTES)
             require_capture_digest(meta, "capture-output.json", proof_hash)
@@ -351,7 +391,8 @@ def matrix_once(args):
             if (not isinstance(proof, dict) or not proof.keys() <=
                     {"audio_hash", "video_hash", "state_loaded", "rewind_checked", "rewind_history_frames"}):
                 raise ValueError("Invalid native output proof fields")
-            proof.update(trace_sha256=trace_hash, build_report_sha256=report_hash,
+            proof.update(trace_sha256=window["trace_sha256"], thermal_sha256=window["thermal_sha256"],
+                         timing_sha256=window["timing_sha256"], build_report_sha256=report_hash,
                          output_proof_sha256=proof_hash, state_input_sha256=expected_state)
             if export_state:
                 state_bytes, state_hash = snapshot(target, "capture-state.bin")
@@ -372,6 +413,8 @@ def matrix_once(args):
         def compare_replay(records, state_loaded=False):
             proofs={p:record[0] for p,record in records.items()}
             validate_output_proofs(proofs,require_video,state_loaded)
+            require_replay_schedule([proof["timing_sha256"] for proof in proofs.values()],
+                                    None if state_loaded else measured_schedule)
             validate_workload([{**record[1],"round":0,"profile":p} for p,record in records.items()],warmup,measured,diagnostic=True)
             return proofs
         require_video=bool(config.get("require_video_hash",True))
