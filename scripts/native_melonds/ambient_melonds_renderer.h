@@ -102,7 +102,7 @@ public:
             if(Rend2D_B)sub().captureChanged();
             if(Rend3D)scene().captureChanged();
         }
-        coverage_.reset();hadCaptureAtSave_=false;
+        coverage_.reset();submittedCoverage_.reset();hadCaptureAtSave_=false;
     }
     // Stop can happen from inside NDS::RunFrame. The current frame's
     // resources must survive until the wrapper has submitted/retired it.
@@ -148,14 +148,20 @@ public:
         unbindFrame();
         return outputView_!=VK_NULL_HANDLE;
     }
+    // A successful submission is ordered with all earlier submissions
+    // on the same queue. Save only CPU-side coverage/layout metadata.
+    void captureSubmissionAccepted() noexcept {
+        if(captures_.checkpointSubmitted())submittedCoverage_=coverage_;
+    }
     // A discarded command buffer may contain transitions which never
-    // executed. Prevent SyncVRAMCapture during fallback from using that
-    // speculative layout ledger. The failed renderer must be replaced.
+    // executed. Recover only previously submitted rows while the device
+    // is still usable. Never claim that unsubmitted writes survived.
     void abortFrame() noexcept {
         fail(VK_ERROR_INITIALIZATION_FAILED);
+        unbindFrame();
+        recoverSubmittedCaptures();
         captures_.invalidateRecording();
         display_.invalidateRecording();
-        unbindFrame();
     }
     void unbindFrame() noexcept {
         if(Rend3D)scene().unbindFrame();
@@ -265,6 +271,8 @@ public:
     }
     void AllocCapture(uint32_t bank,uint32_t start,uint32_t size,bool preserve) override {
         if(!coverage_.allocate(bank,start,size,preserve)){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
+        // CPU mapping changes also constrain which older GPU rows may be recovered.
+        (void)submittedCoverage_.allocate(bank,start,size,preserve);
         cpuBackedCaptures_.clear(bank,start,size);
         allocatedCaptureKey_=bank|(start<<2)|(size<<4);
         if(Rend2D_A)main().captureChanged();
@@ -274,7 +282,7 @@ public:
     // Replacement by another capture is not a CPU write. The engine
     // has already synchronized the old rows and is retiring its flags.
     void RetireCapture(uint32_t bank,uint32_t start,uint32_t len) noexcept override {
-        coverage_.invalidate(bank,start,len);
+        coverage_.invalidate(bank,start,len);submittedCoverage_.invalidate(bank,start,len);
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();
@@ -293,7 +301,7 @@ public:
             if(r==VK_SUCCESS&&GPU.CaptureEnable)r=flushCaptureThrough(lastDrawn_);
             if(r!=VK_SUCCESS)fail(r);
         }
-        coverage_.invalidate(bank,start,len);
+        coverage_.invalidate(bank,start,len);submittedCoverage_.invalidate(bank,start,len);
         // Also covers writes before DrawScanline(0) has latched CaptureCnt.
         if(GPU.CaptureEnable)cpuBackedCaptures_.mark(bank,start,len);
         if(Rend2D_A)main().captureChanged();
@@ -331,7 +339,10 @@ public:
         if(r==VK_SUCCESS)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
         if(r==VK_SUCCESS)r=captures_.recordVramSync(slot->command(),bank,start,len,
             slot->uploads().buffer(),offset,slot->descriptors(),readback_,0,readbackBytes_,rows);
-        if(r==VK_SUCCESS)r=queue_.submit(*slot);
+        if(r==VK_SUCCESS){
+            r=queue_.submit(*slot);
+            if(slot->submissionAccepted())captureSubmissionAccepted();
+        }
         if(r==VK_SUCCESS)r=slot->wait();
         if(r==VK_SUCCESS&&!readbackCoherent_){
             VkMappedMemoryRange range{};
@@ -342,7 +353,9 @@ public:
             vramSyncBytes(plan),GPU.VRAM[bank],128*1024,[&](unsigned first,unsigned n){
                 for(unsigned i=first;i<first+n;++i)GPU.VRAMDirty[bank][i]=true;
             }))r=VK_ERROR_INITIALIZATION_FAILED;
-        if(r==VK_SUCCESS)coverage_.synchronized(bank,start,len);
+        if(r==VK_SUCCESS){
+            coverage_.synchronized(bank,start,len);submittedCoverage_.synchronized(bank,start,len);
+        }
         if(r==VK_SUCCESS&&!standalone)r=slot->begin();
         if(r!=VK_SUCCESS){
             if(standalone&&slot->command())(void)slot->discard();
@@ -351,6 +364,29 @@ public:
     }
 
 private:
+    // The failed renderer will not run another frame. Preserve the last
+    // accepted writes still owned by the engine before it clears flags.
+    // CPU writes/retired mappings have already invalidated both ledgers.
+    void recoverSubmittedCaptures() noexcept {
+        if(!captures_.hasSubmittedCheckpoint()||queue_.idle()!=VK_SUCCESS||
+           !captures_.restoreSubmitted())return;
+        coverage_=submittedCoverage_;
+        const auto failure=status_;
+        // The usual readback slot may itself have failed. Queue idle is
+        // established before recycling any command/fence resources.
+        syncFrame_.reset();
+        if(syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64})!=VK_SUCCESS)return;
+        status_=VK_SUCCESS;
+        for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank)
+            for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start)
+                for(unsigned size=0;size<4&&status_==VK_SUCCESS;++size){
+                    if(!coverage_.pending(bank,start,size))continue;
+                    const unsigned owner=bank*4+start;
+                    if(GPU.GetCaptureBlock_LCDC(owner<<15)!=int(owner))continue;
+                    SyncVRAMCapture(bank,start,size,false);
+                }
+        status_=failure;
+    }
     bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
         if(!frame_||!frame_->command()||!captureMapped_||
            !coverage_.rows(bank,start,size))return false;
@@ -373,7 +409,7 @@ private:
     }
     void fail(VkResult r) noexcept{if(status_==VK_SUCCESS)status_=r;outputView_=VK_NULL_HANDLE;}
     void clearRegisters() noexcept {
-        registers_={};displayConfig_={};captureConfig_={};coverage_.reset();cpuBackedCaptures_.reset();
+        registers_={};displayConfig_={};captureConfig_={};coverage_.reset();submittedCoverage_.reset();cpuBackedCaptures_.reset();
         captureMapped_=false;allocatedCaptureKey_=64;
         for(auto& words:auxWords_)words.fill(0);
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
@@ -384,6 +420,7 @@ private:
         // VRAM churn by retiring this slot before its staging budget ends.
         if(!frame_||frame_->uploads().used()<16ull*1024*1024)return;
         auto r=queue_.submit(*frame_);
+        if(frame_->submissionAccepted())captureSubmissionAccepted();
         if(r==VK_SUCCESS)r=frame_->wait();
         if(r==VK_SUCCESS)r=frame_->begin();
         if(r!=VK_SUCCESS)fail(r);
@@ -448,7 +485,7 @@ private:
                 SyncVRAMCapture(bank,start,size,false);
                 // Only newly captured rows may be copied on the next
                 // scanline; previous rows can contain intervening CPU writes.
-                coverage_.invalidate(bank,start,size);
+                coverage_.invalidate(bank,start,size);submittedCoverage_.invalidate(bank,start,size);
             }
             return status_;
         }
@@ -514,7 +551,7 @@ private:
     DisplayRegisters registers_{};
     DsDisplayConfig displayConfig_{};
     DsCaptureConfig captureConfig_{};
-    CaptureCoverage coverage_;
+    CaptureCoverage coverage_,submittedCoverage_;
     CpuBackedCaptures cpuBackedCaptures_;
     bool captureMapped_=false;
     unsigned allocatedCaptureKey_=64;

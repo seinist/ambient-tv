@@ -165,6 +165,27 @@ public:
             0,0,nullptr,1,&barrier,0,nullptr);
         return VK_SUCCESS;
     }
+    // Called only after the driver accepted a complete command buffer.
+    // These are tiny layout checkpoints, not a per-frame GPU readback.
+    bool checkpointSubmitted() noexcept {
+        std::array<bool,4> prepared{};
+        if(failed_||!small_.checkpointColorState(prepared[0])||
+           !large_.checkpointColorState(prepared[1])||
+           !scratch_.checkpointColorState(prepared[2])||
+           !sync_.checkpointColorState(prepared[3]))return false;
+        submittedPrepared_=prepared;haveSubmitted_=true;return true;
+    }
+    bool hasSubmittedCheckpoint() const noexcept{return haveSubmitted_;}
+    // Caller must discard the unsubmitted buffer and successfully wait
+    // for the queue before restoring this known layout.
+    bool restoreSubmitted() noexcept {
+        if(!haveSubmitted_)return false;
+        small_.restoreSubmittedColorState(submittedPrepared_[0]);
+        large_.restoreSubmittedColorState(submittedPrepared_[1]);
+        scratch_.restoreSubmittedColorState(submittedPrepared_[2]);
+        sync_.restoreSubmittedColorState(submittedPrepared_[3]);
+        failed_=false;syncWidth_=0;return true;
+    }
     void invalidateRecording() noexcept {
         failed_=true;syncWidth_=0;
         small_.invalidateRecording();large_.invalidateRecording();
@@ -177,6 +198,7 @@ public:
         border_=repeat_=edge_=VK_NULL_HANDLE;
         sync_.reset();scratch_.reset();large_.reset();small_.reset();
         device_=VK_NULL_HANDLE;uniformAlignment_=1;scale_=syncWidth_=0;failed_=false;
+        submittedPrepared_={};haveSubmitted_=false;
     }
 private:
     VkResult fail(VkResult r) noexcept{invalidateRecording();return r;}
@@ -195,6 +217,7 @@ private:
     VkSampler border_=VK_NULL_HANDLE,repeat_=VK_NULL_HANDLE,edge_=VK_NULL_HANDLE;
     SampledColorLayers small_,large_,scratch_,sync_;
     CaptureRaster raster_;
-    bool failed_=false;
+    std::array<bool,4> submittedPrepared_{};
+    bool failed_=false,haveSubmitted_=false;
 };
 } // namespace ambient::melonds::vk
