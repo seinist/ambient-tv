@@ -72,6 +72,10 @@ public:
     Image image_{{7,16}};
     unsigned bytes_=1,layers_=2,preparedMask_=3;
     bool failed_=false;
+    bool ready()const{return preparedMask_==((1u<<layers_)-1u)&&!failed_;}
+    VkResult uploadRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned first,unsigned last,const void* data){
+        return uploadLayerRows(cmd,upload,0,first,last,data);
+    }
 #include "ambient_input_row_batch_hook.inc"
 };
 enum {VK_FORMAT_UNDEFINED=0,VK_FORMAT_R5G5B5A1_UNORM_PACK16=1,VK_FORMAT_A1R5G5B5_UNORM_PACK16=2,
@@ -160,6 +164,59 @@ unsigned testPalette(){
     assert(owner.updatePalettePlan(1,staged,empty,words.data())==VK_SUCCESS&&!sink.copies&&!staged.calls);
     return cases;
 }
+#include "ambient_dirty_vram_rows_hook.inc"
+struct VramOwner {
+    unsigned device_=1,bgHeight_=512,objHeight_=256;
+    bool failed_=false;
+    DsInputTexture bg_,obj_;
+    void invalidateRecording(){failed_=true;}
+#include "ambient_update_vram_batch_hook.inc"
+};
+static unsigned testVram(){
+    unsigned cases=0;
+    for(unsigned height:{128u,256u,512u})
+    for(unsigned pattern=0;pattern<256;++pattern)
+    for(bool sprite:{false,true}){
+        VramOwner owner;
+        owner.bgHeight_=owner.objHeight_=height;
+        auto& image=sprite?owner.obj_:owner.bg_;
+        image.image_.size={1024,height};image.layers_=1;image.preparedMask_=1;
+        std::array<uint64_t,16> dirty{};
+        for(unsigned i=0;i<height/32;++i){
+            const auto v=(pattern==255)?1u:(pattern>>(i%8))&1u;
+            if(v)dirty[i]=uint64_t(1)<<(i*3%64);
+        }
+        std::vector<uint8_t> data(size_t(height)*1024);
+        for(unsigned i=0;i<height;++i)std::fill_n(data.data()+i*1024,1024,uint8_t(i));
+        TextureUploadArena upload;sink={};
+        assert(owner.updateVram(1,upload,sprite,data.data(),data.size(),dirty.data())==VK_SUCCESS);
+        std::bitset<512> seen;
+        for(const auto& region:sink.regions){
+            const auto first=unsigned(region.imageOffset.y),count=region.imageExtent.height;
+            for(unsigned row=first;row<first+count;++row){
+                assert(!seen.test(row));seen.set(row);
+                assert(!std::memcmp(upload.data.data()+region.bufferOffset+(row-first)*1024,data.data()+row*1024,1024));
+            }
+        }
+        for(unsigned row=0;row<height;++row)assert(seen.test(row)==bool(dirty[row/32]));
+        assert(sink.copies==unsigned(seen.any())&&sink.barriers.size()==2u*unsigned(seen.any()));
+        assert(!owner.failed_);
+        if(seen.any()){
+            TextureUploadArena tight;tight.capacity=3;sink={};
+            assert(owner.updateVram(1,tight,sprite,data.data(),data.size(),dirty.data())==VK_ERROR_OUT_OF_HOST_MEMORY);
+            assert(owner.failed_&&sink.barriers.empty()&&!sink.copies&&!tight.calls);
+        }
+        ++cases;
+    }
+    VramOwner owner;owner.bgHeight_=128;owner.bg_.image_.size={1024,128};
+    owner.bg_.layers_=1;owner.bg_.preparedMask_=0;
+    std::vector<uint8_t> initial(128*1024,123);
+    TextureUploadArena upload;sink={};
+    assert(owner.updateVram<uint64_t>(1,upload,false,initial.data(),initial.size(),nullptr)==VK_SUCCESS);
+    assert(sink.copies==1&&sink.regions.size()==1&&sink.regions[0].imageExtent.height==128);
+    assert(owner.bg_.ready());
+    return cases;
+}
 int main(){
     unsigned cases=0;
     for(unsigned width:{1u,7u,16u})for(unsigned bytes:{1u,2u,4u,8u})
@@ -246,6 +303,7 @@ int main(){
         assert(rows==dirty.count());++auxCases;
     }
     std::printf("PASS %u upload batch configurations and %u sparse auxiliary conversion configurations\n",cases,auxCases);
+    std::printf("PASS %u production VRAM row batch configurations\n",testVram());
     const auto paletteCases=testPalette<16>()+testPalette<64>();
     std::printf("PASS %u sparse and initial palette batch configurations\n",paletteCases);
 }
