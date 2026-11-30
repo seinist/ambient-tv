@@ -8,7 +8,7 @@ import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
-from core_source_package import package, digest, checkout_inventory, dependency_sources, scan_dependency_tree, BoundedAssetWriter
+from core_source_package import package, digest, checkout_inventory, dependency_sources, scan_dependency_tree, BoundedAssetWriter, SourceSnapshotTar
 
 class SourcePackageTests(unittest.TestCase):
     def test_patched_source_recipe_and_license_are_bound(self):
@@ -424,3 +424,115 @@ class SourcePackageTests(unittest.TestCase):
         with patch.object(stream, "write", return_value=0):
             with self.assertRaisesRegex(OSError, "Short write"):
                 BoundedAssetWriter(stream, 10).write(b"z")
+
+    def test_archive_excludes_links_through_filtered_or_unarchived_links(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for directory in ("src/dir", "src/.git", "src/cache.o", "build", "cores",
+                              ".github/workflows", "scripts/native_core_candidates"):
+                (root / directory).mkdir(parents=True)
+            for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py",
+                         "src/LICENSE", "src/core.c", "src/ignored.o", "src/.git/hidden.c",
+                         "src/cache.o/hidden.c", "build/generated.h",
+                         "scripts/native_core_candidates/patch.txt"):
+                (root / name).write_text("data")
+            links = {
+                "src/dir/anchor": "..",
+                "src/safe": "core.c",
+                "src/chain": "safe",
+                "src/safe-generated": "../build/generated.h",
+                "src/abs": str(root / "src/core.c"),
+                "src/abs-chain": "abs",
+                "src/filtered": "ignored.o",
+                "src/filtered-dir": ".git/hidden.c",
+                "src/filtered-suffix-dir": "cache.o/hidden.c",
+                "src/filtered-dotdot": ".git/../core.c",
+                "src/cycle": "cycle",
+                "src/bad-parent": "dir/anchor/../outside.txt",
+                "src/safe-parent": "dir/anchor/core.c",
+                "scripts/native_core_candidates/safe": "patch.txt",
+                "scripts/native_core_candidates/escape": "../../src/core.c",
+            }
+            for name, target in links.items():
+                (root / name).symlink_to(target)
+            expected = {"src/dir/anchor", "src/safe", "src/chain", "src/safe-generated",
+                        "src/safe-parent", "scripts/native_core_candidates/safe"}
+            report, output = root / "report.json", root / "source.tar.gz"
+            report.write_text("{}")
+            package(root, output, report)
+            with tarfile.open(output) as archive:
+                archive.extractall(root / "extracted", filter="data")
+                names = set(archive.getnames())
+                for name in links:
+                    arcname = "recipe/" + name if name.startswith("scripts/") else name
+                    with self.subTest(name=name):
+                        if name in expected:
+                            self.assertTrue(archive.getmember(arcname).issym())
+                            self.assertTrue((root / "extracted" / arcname).exists())
+                        else:
+                            self.assertNotIn(arcname, names)
+
+    def test_changed_source_member_aborts_publication(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for directory in ("src", "cores", ".github/workflows", "scripts/native_core_candidates"):
+                (root / directory).mkdir(parents=True)
+            for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py",
+                         "src/LICENSE"):
+                (root / name).write_text("data")
+            source, second = root / "src/first.c", root / "src/second.c"
+            source.write_bytes(b"old")
+            os.link(source, second)
+            report, output = root / "report.json", root / "source.tar.gz"
+            original = '{"linked_source_files": ["src/first.c", "src/second.c"]}'
+            report.write_text(original)
+            addfile = SourceSnapshotTar.addfile
+            def mutate(archive, info, fileobj=None):
+                result = addfile(archive, info, fileobj)
+                if info.name == "src/first.c":
+                    source.write_bytes(b"new")
+                return result
+            with patch.object(SourceSnapshotTar, "addfile", mutate):
+                with self.assertRaisesRegex(ValueError, "Source archive member changed"):
+                    package(root, output, report)
+            self.assertFalse(output.exists())
+            self.assertEqual(report.read_text(), original)
+            self.assertEqual(list(root.glob(".core-source-*")), [])
+            # A stable hardlink remains readable and is emitted only once.
+            package(root, output, report)
+            with tarfile.open(output) as archive:
+                self.assertTrue(archive.getmember("src/second.c").islnk())
+                self.assertEqual(archive.extractfile("src/second.c").read(), b"new")
+
+    def test_hardlink_rejects_changed_previous_member(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, alias = root / "first.c", root / "second.c"
+            source.write_bytes(b"old")
+            os.link(source, alias)
+            with SourceSnapshotTar.open(fileobj=io.BytesIO(), mode="w|", dereference=False) as archive:
+                archive.add(source, arcname="src/first.c")
+                source.write_bytes(b"new")
+                with self.assertRaisesRegex(ValueError, "Source hardlink changed"):
+                    archive.add(alias, arcname="src/second.c")
+
+    def test_snapshot_open_does_not_follow_replaced_source_leaf(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, outside = root / "core.c", root / "outside"
+            source.write_bytes(b"old")
+            outside.write_bytes(b"private")
+            original_open = os.open
+            def replace(path, flags, *args, **kwargs):
+                if os.fspath(path) == os.fspath(source):
+                    source.unlink()
+                    source.symlink_to(outside)
+                return original_open(path, flags, *args, **kwargs)
+            with SourceSnapshotTar.open(fileobj=io.BytesIO(), mode="w|", dereference=False) as archive:
+                with patch("core_source_package.os.open", replace):
+                    with self.assertRaises(OSError):
+                        archive.add(source, arcname="src/core.c")
+            self.assertEqual(outside.read_bytes(), b"private")
+
