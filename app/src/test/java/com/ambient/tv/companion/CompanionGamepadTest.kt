@@ -192,6 +192,31 @@ class CompanionGamepadTest {
         }
     }
 
+    @Test fun digitalStickBacklogOverflowHardReleasesAndNextSampleStartsFresh() {
+        val input = pad()
+        try {
+            CompanionGamepadSession.attach(input, "n64", "mupen64plus_next_gles3", "Game", false) {}
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val press = CompanionGamepadState(rightX = -1f, touchDirections = 0x10)
+            val neutral = CompanionGamepadState()
+            assertTrue(CompanionGamepadSession.input("phone", press))
+            repeat(32) { index ->
+                assertTrue(CompanionGamepadSession.input("phone", if (index % 2 == 0) neutral else press))
+            }
+            assertFalse(CompanionGamepadSession.input("phone", neutral))
+            assertEquals(0, input.analog(0, 1, 0))
+            assertEquals(0, input.buttons(0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(2_000L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+            assertTrue(CompanionGamepadSession.input("phone",
+                CompanionGamepadState(rightX = 1f, touchDirections = 0x20)))
+            assertEquals(32767, input.analog(0, 1, 0))
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
     @Test fun deadmanClearsHeldInputWhenPacketsStopArriving() {
         val input = pad()
         try {
