@@ -346,6 +346,27 @@ int main() {
             graph.parse(file.string());
             assert(!graph.validForAdmission());
         }
+        for (unsigned count=1;count<=16;++count) {
+            std::string descriptor = "shaders = " + std::to_string(count) + "\n";
+            for (unsigned i=0;i<count;++i) {
+                const auto n = std::to_string(i);
+                descriptor += "shader"+n+" = pass"+n+".slang\nscale_type_x"+n+" = viewport\nscale_type_y"+n+
+                    " = viewport\nscale_x"+n+" = 1.0\nscale_y"+n+" = 1.0\n";
+                { std::ofstream out(dir / ("pass"+n+".slang")); out << "#version 450\n"; }
+            }
+            { std::ofstream out(file); out << descriptor; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission());
+            for (unsigned i=0;i<count;++i) {
+                const auto n = std::to_string(i);
+                { std::ofstream out(file); out << descriptor << "float_framebuffer0" << n << " = false\n"; }
+                graph.parse(file.string());
+                assert(!graph.validForAdmission());
+                { std::ofstream out(file); out << descriptor << "srgb_framebuffer" << n << ".0 = true\n"; }
+                graph.parse(file.string());
+                assert(!graph.validForAdmission());
+            }
+        }
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));
