@@ -241,16 +241,26 @@ class RommClient @Inject constructor(
     }
 
     suspend fun states(account: RommAccount, romId: Long): List<RommAsset> =
-        stateSnapshot(account, romId).assets
+        stateAssets(account, romId).assets
 
-    internal suspend fun stateSnapshot(account: RommAccount, romId: Long): RommAssetListing.Snapshot =
+    internal suspend fun stateAssets(account: RommAccount, romId: Long): RommSaveAssetListing.Snapshot =
         assets(account, "states", romId)
 
-    suspend fun saves(account: RommAccount, romId: Long): List<RommAsset> = assets(account, "saves", romId).assets
+    suspend fun saves(account: RommAccount, romId: Long): List<RommAsset> =
+        assets(account, "saves", romId).assets
 
-    private suspend fun assets(account: RommAccount, kind: String, romId: Long): RommAssetListing.Snapshot = io {
-        RommAssetListing.collect(romId) { offset ->
-            val url = api(account.baseUrl, kind).newBuilder().addQueryParameter("rom_id", romId.toString())
+    private suspend fun assets(account: RommAccount, kind: String, romId: Long): RommSaveAssetListing.Snapshot = io {
+        val context = currentCoroutineContext()
+        // Destructive synchronization cannot treat malformed records as missing records.
+        val strict = Json { ignoreUnknownKeys = true }
+        suspend fun listing(url: HttpUrl): JsonElement {
+            val bytes = assetBytes(account, url.toString(), 8L * 1024 * 1024)
+            context.ensureActive()
+            return strict.parseToJsonElement(bytes.decodeToString(throwOnInvalidSequence = true))
+        }
+        RommSaveAssetListing.collect(romId) { offset ->
+            val url = api(account.baseUrl, kind).newBuilder()
+                .addQueryParameter("rom_id", romId.toString())
                 .apply {
                     if (offset > 0) {
                         addQueryParameter("offset", offset.toString())
@@ -258,61 +268,47 @@ class RommClient @Inject constructor(
                     }
                 }.build()
             val root = try {
-                json.parseToJsonElement(assetListingText(account, url))
+                listing(url)
             } catch (error: RommHttpException) {
                 if (offset != 0 || error is RommAuthException || (error.code != 404 && error.code != 405)) throw error
-                // Older RomM versions list them only in the game's details.
-                val detail = json.parseToJsonElement(assetListingText(account, api(account.baseUrl, "roms/$romId")))
-                (detail as? JsonObject)?.get("user_$kind") ?: throw IOException("Missing legacy asset listing")
+                val detail = listing(api(account.baseUrl, "roms/$romId"))
+                (detail as? JsonObject)?.get("user_$kind") as? JsonArray
+                    ?: throw IOException("Missing legacy save asset listing")
             }
             val records = when (root) {
                 is JsonArray -> root
-                is JsonObject -> root["items"] as? JsonArray ?: throw IOException("Missing asset listing")
-                else -> throw IOException("Invalid asset listing")
+                is JsonObject -> root["items"] as? JsonArray ?: throw IOException("Missing save asset listing")
+                else -> throw IOException("Invalid save asset listing")
             }
-            if (records.size > RommAssetListing.MAX_RECORDS - offset) throw IOException("Asset listing exceeds limit")
+            if (records.size > RommSaveAssetListing.MAX_RECORDS)
+                throw IOException("Save asset listing exceeds limit")
             val total = (root as? JsonObject)?.get("total")?.let {
                 val value = it as? kotlinx.serialization.json.JsonPrimitive
-                    ?: throw IOException("Invalid asset listing total")
-                if (value.isString) throw IOException("Invalid asset listing total")
-                value.content.toLongOrNull() ?: throw IOException("Invalid asset listing total")
+                if (value == null || value.isString) throw IOException("Invalid save asset listing total")
+                value.contentOrNull?.toLongOrNull() ?: throw IOException("Invalid save asset listing total")
             }
-            val context = currentCoroutineContext()
-            val decoded = records.map { item ->
+            RommSaveAssetListing.Page(records.map {
                 context.ensureActive()
-                json.decodeFromJsonElement(RommAsset.serializer(), item)
-            }
-            RommAssetListing.Page(decoded, total, root is JsonArray)
+                strict.decodeFromJsonElement(RommAsset.serializer(), it)
+            }, total, unpaged = root is JsonArray)
         }
     }
 
-    private suspend fun assetListingText(account: RommAccount, url: HttpUrl): String =
-        readAssetBody(account, url, 8L * 1024 * 1024, null).decodeToString(throwOnInvalidSequence = true)
-
     /** The bytes of a save, state or screenshot, by the path the server gave for it. */
-    suspend fun assetBytes(account: RommAccount, downloadPath: String, maxBytes: Long,
-                           expectedBytes: Long? = null): ByteArray = io {
-        val url = resolve(account.baseUrl, downloadPath) ?: throw IOException("Invalid asset path")
-        readAssetBody(account, url, maxBytes, expectedBytes)
-    }
-
-    private suspend fun readAssetBody(account: RommAccount, url: HttpUrl, maxBytes: Long,
-                                      expectedBytes: Long?): ByteArray {
+    suspend fun assetBytes(account: RommAccount, downloadPath: String, maxBytes: Long): ByteArray = io {
         val context = currentCoroutineContext()
+        val url = resolve(account.baseUrl, downloadPath) ?: throw IOException("Invalid asset path")
         context.ensureActive()
         val bytes = http.newCall(get(url).withAuth(account.auth)).execute().use { response ->
             check(response, account.auth)
             if (response.code != 200 || response.header("Content-Range") != null)
-                throw IOException("Incomplete asset response")
-            val total = rommTransferLength(response.body.contentLength(), expectedBytes, maxBytes)
+                throw IOException("Partial asset response")
             response.body.byteStream().use { input ->
-                val out = java.io.ByteArrayOutputStream((total ?: 0L).coerceIn(0, 1L shl 20).toInt())
-                copyRommDownload(input, out, total, maxBytes, { context.ensureActive() }, {})
-                out.toByteArray()
+                readRommAssetBytes(input, response.body.contentLength(), maxBytes) { context.ensureActive() }
             }
         }
         context.ensureActive()
-        return bytes
+        bytes
     }
 
     suspend fun uploadState(account: RommAccount, romId: Long, emulator: String, fileName: String,
