@@ -31,6 +31,44 @@ static int64_t filestream_read(RFILE *f,void *dst,size_t n)
    f->offset+=count;
    return count;
 }
+
+static RFILE *next_stream;
+static unsigned opens, closes, samples;
+static bool stream_open;
+static size_t last_frames;
+static unsigned last_bits, last_rate;
+static std::vector<unsigned char> last_pcm;
+enum { RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE, RETRO_LOG_INFO };
+#define PATH_MAX_LENGTH 4096
+static const char samp_dir[]="/system/samples";
+static void (*log_cb)(int,const char*,...)=NULL;
+static void fill_pathname_join(char *out,const char *a,const char *b,size_t size)
+{
+   const int n=snprintf(out,size,"%s/%s",a,b);
+   assert(n>=0 && static_cast<size_t>(n)<size);
+}
+static RFILE *filestream_open(const char *path,unsigned mode,unsigned hint)
+{
+   assert(!stream_open && mode==RETRO_VFS_FILE_ACCESS_READ && hint==RETRO_VFS_FILE_ACCESS_HINT_NONE);
+   assert(!strcmp(path,"/system/samples/test/07.wav"));
+   ++opens;stream_open=next_stream!=NULL;
+   return next_stream;
+}
+static void filestream_close(RFILE *file)
+{
+   assert(stream_open && file==next_stream);
+   stream_open=false;++closes;
+}
+namespace Api { namespace User { struct File {
+   unsigned GetId() const {return 7;}
+   void SetSampleContent(const void *p,size_t frames,bool stereo,unsigned bits,unsigned rate)
+   {
+      assert(!stream_open && !stereo && p && frames && (bits==8 || bits==16));
+      ++samples;last_frames=frames;last_bits=bits;last_rate=rate;
+      const unsigned char *data=static_cast<const unsigned char*>(p);
+      last_pcm.assign(data,data+frames*(bits/8));
+   }
+}; } }
 """
 HARNESS = r"""typedef std::vector<unsigned char> Bytes;
 static void u16(Bytes &v, unsigned n){v.push_back(n&255);v.push_back((n>>8)&255);}
@@ -79,6 +117,50 @@ int main(){unsigned cases=0;AmbientNestopiaWav out;
    Bytes x=v;x[i?8:0]='X';RFILE f={&x[0],x.size(),0,4,INT64_MAX,0};size_t len=99;
    assert(!ambient_nestopia_read_wav(&f,len)&&!len&&f.offset==12);++cases;
  }
+
+ Api::User::File file;
+ for(unsigned bits=8;bits<=16;bits+=8)for(unsigned frames=1;frames<=32;++frames){
+   Bytes full=riff(),pcm(frames*(bits/8),0x92);
+   chunk(full,"fmt ",fmt(bits,22050,1));chunk(full,"data",pcm);finish(full);
+   for(size_t step=1;step<=full.size();++step){
+      RFILE f={&full[0],full.size(),0,step,static_cast<int64_t>(full.size()),0};
+      next_stream=&f;const unsigned o=opens,c=closes,a=samples;
+      load_wav("test",file);
+      assert(opens==o+1 && closes==c+1 && samples==a+1 && !stream_open);
+      assert(last_frames==frames && last_bits==bits && last_rate==22050 && last_pcm==pcm);
+      ++cases;
+   }
+   for(size_t n=0;n<full.size();++n)for(int mode=0;mode<3;++mode){
+      RFILE f={&full[0],n,0,3,static_cast<int64_t>(full.size()),mode};
+      next_stream=&f;const unsigned o=opens,c=closes,a=samples;
+      load_wav("test",file);
+      assert(opens==o+1 && closes==c+1 && samples==a && !stream_open);++cases;
+   }
+ }
+ // A stream can be absent, readable but malformed, or too large.
+ next_stream=NULL;
+ {const unsigned o=opens,c=closes,a=samples;load_wav("test",file);
+  assert(opens==o+1 && closes==c && samples==a && !stream_open);++cases;}
+ for(unsigned k=0;k<4;++k){
+   Bytes bad=v;
+   if(k==0)bad[0]='X';
+   if(k==1)set32(bad,4,0xffffffffu);
+   if(k==2)bad[20]=3; // non-PCM format
+   if(k==3)bad[22]=2; // unsupported stereo input
+   RFILE f={&bad[0],bad.size(),0,4,static_cast<int64_t>(bad.size()),0};
+   next_stream=&f;const unsigned o=opens,c=closes,a=samples;
+   load_wav("test",file);
+   assert(opens==o+1 && closes==c+1 && samples==a && !stream_open);++cases;
+ }
+ // The inclusive allocation limit must accept exactly 32 MiB but no more.
+ {
+   const size_t limit=32u*1024u*1024u;
+   Bytes boundary(limit,0);memcpy(&boundary[0],"RIFF",4);memcpy(&boundary[8],"WAVE",4);
+   set32(boundary,4,limit-8);
+   RFILE f={&boundary[0],boundary.size(),0,65536,static_cast<int64_t>(limit),0};
+   size_t len=0;unsigned char *data=ambient_nestopia_read_wav(&f,len);
+   assert(data && len==limit && f.offset==limit && !memcmp(data,&boundary[0],limit));free(data);++cases;
+ }
  printf("%u WAV parser checks passed\n",cases);
 }
 """
@@ -88,7 +170,7 @@ class NestopiaWavTest(unittest.TestCase):
         path, old, new = next(p for p in PATCHES["nestopia"]
                               if p[1].startswith("static void load_wav("))
         self.assertTrue(remaining_compatibility_patch("nestopia",path,old))
-        helper = new[:new.index("\nstatic void load_wav(")]
+        helper = new  # exercise the production loader as well as its helpers
         cxx=shutil.which("c++")
         self.assertIsNotNone(cxx)
         with tempfile.TemporaryDirectory() as temp:
