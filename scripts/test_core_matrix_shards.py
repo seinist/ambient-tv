@@ -1,0 +1,76 @@
+"""Large-catalog planning and exact-once incremental execution coverage."""
+import copy
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+from core_build_policy import plan
+from core_matrix_shards import MAX_JOBS, MAX_OUTPUT_BYTES, encode, partition, write_shards
+from core_release_incremental import key, select
+
+
+class CoreMatrixShardsTest(unittest.TestCase):
+    def setUp(self):
+        catalog = json.loads((Path(__file__).resolve().parents[1] / "cores/cores.json").read_text())
+        template = next(c for c in catalog["cores"] if c["core"] == "mgba")
+        for index in range(80):
+            core = dict(copy.deepcopy(template), core=f"synthetic_{index}", extended=True)
+            core.pop("abis", None)
+            core.pop("abi_args", None)
+            catalog["cores"].append(core)
+        self.catalog = catalog
+
+    def test_large_public_profiles_and_paired_diagnostics(self):
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with self.subTest(profile=profile):
+                desired = plan(self.catalog, "push", "refs/heads/main", False, profile=profile)
+                expected = sum(len(set(c.get("abis", self.catalog["abis"])) &
+                                   ({"arm64-v8a"} if profile == "optimized-a57" else set(self.catalog["abis"])))
+                               for c in self.catalog["cores"])
+                self.assertEqual(len(desired["include"]), expected)
+                if profile != "optimized-a57":
+                    self.assertGreater(expected, 256)
+                shards = partition(desired)
+                self.assertEqual([j for shard in shards for j in shard], desired["include"])
+                self.assertTrue(all(0 < len(shard) <= MAX_JOBS for shard in shards))
+                self.assertTrue(all(len(encode(shard).encode("utf-16-le")) <= MAX_OUTPUT_BYTES for shard in shards))
+        paired = plan(self.catalog, "workflow_dispatch", "refs/heads/main", False,
+                      comparison="baseline-thinlto")
+        self.assertEqual([j for shard in partition(paired) for j in shard], paired["include"])
+
+    def test_incremental_selection_precedes_sharding(self):
+        desired = plan(self.catalog, "push", "refs/heads/main", False)
+        with patch("core_release_incremental.fingerprint", side_effect=lambda job, *a, **k: job["commit"]):
+            records = {key(j): {"tag": "old", "entry": {"fingerprint": j["commit"]}}
+                       for j in desired["include"]}
+            unchanged = select(desired, records, set(records), "baseline", "test")
+            self.assertFalse(unchanged["publish"])
+            self.assertEqual(partition(unchanged["matrix"]), [])
+            changed = {"include": [dict(j, commit="0"*40) if i == 0 else j
+                                   for i, j in enumerate(desired["include"])]}
+            delta = select(changed, records, set(records), "baseline", "test")
+            self.assertEqual(len(delta["matrix"]["include"]), 1)
+            self.assertEqual(len(delta["reuse"]), len(records) - 1)
+            self.assertEqual(len(partition(delta["matrix"])), 1)
+            full = select(desired, records, set(records), "baseline", "test", force=True)
+            self.assertEqual(len(full["reuse"]), 0)
+            self.assertEqual(len(partition(full["matrix"])), (len(records)+MAX_JOBS-1)//MAX_JOBS)
+            self.assertEqual([j["artifact"] for shard in partition(full["matrix"]) for j in shard],
+                             [j["artifact"] for j in desired["include"]])
+
+    def test_shard_files_and_bounds(self):
+        with tempfile.TemporaryDirectory() as temp:
+            matrix = {"include": [{"artifact": f"core-{i}", "args": "x"*6000} for i in range(130)]}
+            output = Path(temp)
+            descriptor = write_shards(matrix, output)
+            files = [json.loads((output / f"shard-{item['shard']}.json").read_text())["include"]
+                     for item in descriptor["include"]]
+            self.assertEqual([j for shard in files for j in shard], matrix["include"])
+            self.assertTrue(all(len(encode(s).encode("utf-16-le")) <= MAX_OUTPUT_BYTES for s in files))
+            self.assertEqual(write_shards({"include": []}, output), {"include": []})
+            with self.assertRaisesRegex(ValueError, "Duplicate"):
+                partition({"include": [matrix["include"][0]] * 2})
+            with self.assertRaisesRegex(ValueError, "Single core"):
+                partition({"include": [{"artifact": "large", "args": "x"*MAX_OUTPUT_BYTES}]})

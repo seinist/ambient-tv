@@ -29,8 +29,8 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             root = Path(tmp)
             (root / ".github/workflows").mkdir(parents=True)
             (root / "scripts").mkdir()
-            workflow = root / ".github/workflows/cores.yml"
-            original = (source / ".github/workflows/cores.yml").read_text()
+            workflow = root / ".github/workflows/cores-build-shard.yml"
+            original = (source / ".github/workflows/cores-build-shard.yml").read_text()
             workflow.write_text(original)
             for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
                 (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
@@ -209,8 +209,8 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             from core_release_incremental import SHARED
             for name in SHARED:
                 (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
-            workflow = root / ".github/workflows/cores.yml"
-            workflow.write_text((source / ".github/workflows/cores.yml").read_text())
+            workflow = root / ".github/workflows/cores-build-shard.yml"
+            workflow.write_text((source / ".github/workflows/cores-build-shard.yml").read_text())
             before = fingerprint(job, self.ndk, root)
             workflow.write_text(workflow.read_text() + "\\n# release title only\\n")
             self.assertEqual(before, fingerprint(job, self.ndk, root))
@@ -243,7 +243,7 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             root = Path(tmp)
             (root / ".github/workflows").mkdir(parents=True)
             (root / "scripts").mkdir()
-            (root / ".github/workflows/cores.yml").write_bytes((source / ".github/workflows/cores.yml").read_bytes())
+            (root / ".github/workflows/cores-build-shard.yml").write_bytes((source / ".github/workflows/cores-build-shard.yml").read_bytes())
             for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
                 (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
             before = {core: fingerprint(j, self.ndk, root) for core, j in jobs.items()}
@@ -286,8 +286,10 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         from core_release_incremental import SHARED
         paths = ("cores/cores.json", "cores/signing-public.pem",
                  ".github/workflows/cores.yml", ".github/workflows/cores-all.yml",
+                 ".github/workflows/cores-build-shard.yml",
                  *("scripts/" + name for name in (*SHARED, "core_hotpath_patches.py",
-                   "core_hotpath_remaining.py", "core_release_incremental.py", "core_channel_index.py", "core_verified_candidates.py")))
+                   "core_hotpath_remaining.py", "core_release_incremental.py", "core_channel_index.py",
+                   "core_verified_candidates.py", "core_matrix_shards.py")))
         with tempfile.TemporaryDirectory() as tmp:
             current = Path(tmp)
             for path in paths:
@@ -327,6 +329,12 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "signing/publication"):
                 assert_current_recipe(source, current, "baseline", self.ndk)
             workflow.write_text(original)
+            worker = current / ".github/workflows/cores-build-shard.yml"
+            worker_original = worker.read_text()
+            worker.write_text(worker_original.replace("max-parallel: 10", "max-parallel: 20"))
+            with self.assertRaisesRegex(ValueError, "trust/planning"):
+                assert_current_recipe(source, current, "baseline", self.ndk)
+            worker.write_text(worker_original)
             (current / "cores/signing-public.pem").write_text("different key")
             with self.assertRaisesRegex(ValueError, "trust/planning"):
                 assert_current_recipe(source, current, "baseline", self.ndk)

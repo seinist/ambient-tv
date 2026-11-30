@@ -186,7 +186,7 @@ def vulkan_fingerprint(core, root):
 def fingerprint(job, ndk, root=ROOT, legacy=False):
     # Shared toolchain/build/audit changes invalidate affected signed builds.
     # Core-specific source patches and NDK helpers are scoped to their core.
-    workflow = (root / ".github/workflows/cores.yml").read_text()
+    workflow = (root / ".github/workflows/cores-build-shard.yml").read_text()
     start = workflow.index("      - name: Install NDK")
     end = workflow.index("      - uses: actions/upload-artifact", start)
     files = {p: digest((root / "scripts" / p).read_bytes()) for p in SHARED
@@ -251,14 +251,15 @@ def profile_snapshot(root, profile, ndk):
 def assert_current_recipe(root, current, profile, ndk):
     """Permit scheduling-only changes, never stale binaries or changed trust rules."""
     for path in ("cores/signing-public.pem", "scripts/core_release_incremental.py",
-                 "scripts/core_channel_index.py", "scripts/core_verified_candidates.py"):
+                 "scripts/core_channel_index.py", "scripts/core_verified_candidates.py",
+                 "scripts/core_matrix_shards.py", ".github/workflows/cores-build-shard.yml"):
         if (root / path).read_bytes() != (current / path).read_bytes():
             raise ValueError(f"Core release trust/planning rules changed on main: {path}")
     before = (root / ".github/workflows/cores.yml").read_text()
     after = (current / ".github/workflows/cores.yml").read_text()
     # Protect runner/checkout and publication logic outside the per-job fingerprint.
-    for start, end in (("\n  build:\n", "      - name: Install NDK"),
-                       ("      - uses: actions/upload-artifact", "\n  publish:\n")):
+    for start, end in (("\n  build:\n", "\n  publish:\n"),
+                       ("      - uses: actions/upload-artifact", "\n  build:\n")):
         def section(source):
             pos = source.index(start)
             return source[pos:source.index(end, pos)]

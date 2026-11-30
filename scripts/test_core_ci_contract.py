@@ -44,7 +44,7 @@ class CoreCIContract(unittest.TestCase):
                         workflow.index('gh release create "$release_tag"'))
 
     def workflow_block(self, label):
-        content = (WORKFLOWS / "cores.yml").read_text()
+        content = (WORKFLOWS / "cores-build-shard.yml").read_text()
         return textwrap.dedent(content.split(f"# BEGIN {label}\n", 1)[1]
                                .split(f"            # END {label}", 1)[0])
 
@@ -139,13 +139,31 @@ exit 17
     def test_citra_test_artifact_is_executed_only_on_trusted_device(self):
         single = (WORKFLOWS / "cores.yml").read_text()
         device = (WORKFLOWS / "core-device-validation.yml").read_text()
-        self.assertIn("name: citra-arm64-jit-native-tests", single)
-        self.assertIn("path: build/bin/tests", single)
+        worker = (WORKFLOWS / "cores-build-shard.yml").read_text()
+        self.assertIn("name: citra-arm64-jit-native-tests", worker)
+        self.assertIn("path: build/bin/tests", worker)
         self.assertIn("if: github.ref == 'refs/heads/main'", device)
         self.assertIn(".head_sha==$sha", device)
         self.assertIn('check_run "$JIT_RUN" core-jit-candidates.yml', device)
         self.assertIn('gh run download "$JIT_RUN" -n citra-arm64-jit-native-tests', device)
         self.assertIn("./tests --reporter compact", device)
+
+    def test_build_shards_are_artifact_only_and_publication_waits_for_all(self):
+        single = (WORKFLOWS / "cores.yml").read_text()
+        worker = (WORKFLOWS / "cores-build-shard.yml").read_text()
+        self.assertIn("scripts/core_matrix_shards.py --matrix-file release-plan/matrix.json", single)
+        self.assertLess(single.index("core_release_incremental.py plan"), single.index("core_matrix_shards.py --matrix-file"))
+        self.assertIn("uses: ./.github/workflows/cores-build-shard.yml", single)
+        self.assertIn("matrix: ${{ fromJson(needs.plan.outputs.shards) }}", single)
+        self.assertIn("needs: [plan, build]", single)
+        self.assertIn("needs.build.result == 'success'", single)
+        self.assertIn("name: ${{ inputs.plan_artifact }}", worker)
+        self.assertIn("matrix: ${{ fromJson(needs.shard-plan.outputs.matrix) }}", worker)
+        self.assertNotIn("contents: write", worker)
+        self.assertNotIn("CORES_SIGNING_KEY", worker)
+        self.assertNotIn("gh release", worker)
+        for name in ("cores.yml", "cores-all.yml", "core-jit-candidates.yml", "core-catalog-validation.yml"):
+            self.assertIn("- .github/workflows/cores-build-shard.yml", (WORKFLOWS / name).read_text())
 
     def test_release_device_and_pgo_isolation_contract(self):
         single = (WORKFLOWS / "cores.yml").read_text()

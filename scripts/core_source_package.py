@@ -109,7 +109,7 @@ def package(root, destination, report):
             archive.add(source, arcname="src", filter=include)
             if (root/"build").is_dir():
                 archive.add(root/"build", arcname="build", filter=include)
-            for relative in ("cores/cores.json", ".github/workflows/cores.yml",
+            for relative in ("cores/cores.json", ".github/workflows/cores.yml", ".github/workflows/cores-build-shard.yml",
                              "scripts/check_elf_pages.py"):
                 archive.add(root/relative, arcname="recipe/"+relative, filter=include)
             for script in sorted((root/"scripts").glob("core_*.py")):

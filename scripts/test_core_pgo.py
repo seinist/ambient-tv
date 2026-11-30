@@ -35,8 +35,8 @@ class PgoTests(unittest.TestCase):
             for path in (source/"scripts").glob("core_*.py"):
                 shutil.copyfile(path, root/"scripts"/path.name)
             shutil.copyfile(source/"scripts/check_elf_pages.py", root/"scripts/check_elf_pages.py")
-            workflow = root/".github/workflows/cores.yml"
-            shutil.copyfile(source/".github/workflows/cores.yml", workflow)
+            workflow = root/".github/workflows/cores-build-shard.yml"
+            shutil.copyfile(source/".github/workflows/cores-build-shard.yml", workflow)
             def recipe(ndk="30"):
                 return recipe_digest(root, "mgba", "arm64-v8a", ndk)
             original = recipe()

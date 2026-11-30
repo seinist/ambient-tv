@@ -15,10 +15,13 @@ on:
     paths:
       - cores/cores.json
       - .github/workflows/cores.yml
+      - .github/workflows/cores-build-shard.yml
       - .github/workflows/cores-all.yml
       - cores/signing-public.pem
       - scripts/check_elf_pages.py
       - scripts/core_build_policy.py
+      - scripts/core_matrix_shards.py
+      - scripts/test_core_matrix_shards.py
       - scripts/core_vulkan_frame_contract.py
       - scripts/core_release_incremental.py
       - scripts/test_core_release_incremental.py

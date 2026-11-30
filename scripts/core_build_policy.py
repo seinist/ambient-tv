@@ -246,8 +246,9 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         if event != "pull_request":
             raise ValueError("Diagnostic-only matrix requires pull_request")
         matrix = [job for job in matrix if job["profile"] not in {"baseline", "optimized", "optimized-a57"}]
-    if not matrix or len(matrix) > 256:
-        raise ValueError("Build matrix is empty or exceeds the Actions limit")
+    # This is the logical catalog; Actions limits apply only to execution shards.
+    if not matrix:
+        raise ValueError("Build matrix is empty")
     return {"include": matrix}
 
 
