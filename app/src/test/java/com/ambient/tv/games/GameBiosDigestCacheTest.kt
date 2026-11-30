@@ -124,4 +124,42 @@ class GameBiosDigestCacheTest {
             assertEquals(2, reads)
         }
     }
+    @Test fun invalidationDuringHashForcesRetryWithoutRepublishingOldDigest() = withFile { file ->
+        replace(file, "good")
+        val reads = java.util.concurrent.atomic.AtomicInteger()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val executor = java.util.concurrent.Executors.newSingleThreadExecutor()
+        val cache = GameBiosDigestCache {
+            if (reads.incrementAndGet() == 1) {
+                started.countDown()
+                check(release.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                "old"
+            } else "new"
+        }
+        try {
+            val result = executor.submit<String?> { cache.lookup(file) }
+            assertTrue(started.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            cache.invalidate(file)
+            release.countDown()
+            assertEquals("new", result.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(2, reads.get())
+            assertEquals("new", cache.lookup(file))
+            assertEquals(2, reads.get())
+        } finally {
+            release.countDown()
+            executor.shutdownNow()
+        }
+    }
+
+    @Test fun repeatedInvalidationDoesNotPublishAnyDigest() = withFile { file ->
+        replace(file, "good")
+        var reads = 0
+        lateinit var cache: GameBiosDigestCache
+        cache = GameBiosDigestCache { cache.invalidate(it); (++reads).toString() }
+        assertEquals("", cache.lookup(file))
+        assertEquals(2, reads)
+        assertEquals("", cache.lookup(file))
+        assertEquals(4, reads)
+    }
 }
