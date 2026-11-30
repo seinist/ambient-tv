@@ -10,6 +10,7 @@ import stat
 MAX_CAPTURE_BYTES = 256 * 1024**2
 MAX_REPORT_BYTES = 16 * 1024**2
 MAX_FRAMES = 1_000_000
+MAX_THERMAL_SAMPLES = 1_000_000
 DIRECT = 'AmbientTV:Libretro/retro_run'
 MAIN = 'AmbientGame core run'
 
@@ -93,7 +94,14 @@ def frame_window(data, fps, warmup, count, diagnostic=False):
 
 
 def validate_thermal(data, first, last, diagnostic):
-    samples = sorted((int(row['ts']), int(row['status'])) for row in csv_rows(data, ('ts', 'status')))
+    samples = []
+    for row in csv_rows(data, ('ts', 'status')):
+        if len(samples) >= MAX_THERMAL_SAMPLES:
+            raise ValueError('Too many thermal samples')
+        samples.append((int(row['ts']), int(row['status'])))
+    if diagnostic and any(a[0] >= b[0] for a, b in zip(samples, samples[1:])):
+        raise ValueError('Unordered or ambiguous diagnostic thermal evidence')
+    samples.sort()
     if any(ts < 0 or status not in range(7) for ts, status in samples) or any(a[0] == b[0] for a, b in zip(samples, samples[1:])):
         raise ValueError('Invalid or ambiguous thermal evidence')
     cursor = -1
