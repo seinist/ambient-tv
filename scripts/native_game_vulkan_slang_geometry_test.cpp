@@ -534,6 +534,21 @@ int main() {
             graph.parse(file.string());
             assert(graph.validForAdmission() == (n<=32));
         }
+        // Mirror the signed manifest's parameter range without relying
+        // on locale or allowing a huge exponent to overflow the parser.
+        for (const std::string value : {"10000.0","-10000","1e4",".1e5","000010000.0000",
+                "0","-0.0","4.9E-324","1.0E-100","+1.5","1.",".5"}) {
+            { std::ofstream out(file); out << canonical << "parameters = P0\nP0 = " << value << "\n"; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission());
+        }
+        for (const std::string value : {"10000.00000000000001","-10001","1.00001e4",
+                "1e999999999999999999","0e325","1e-325","1e","1e+",".","+","nan","Inf",
+                "1,2","0x10","1 2","1.2.3","1e1e2"}) {
+            { std::ofstream out(file); out << canonical << "parameters = P0\nP0 = " << value << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
         // Real source format reads and relative extent admission at a
         // device-limit boundary (the old repeated ceiling rejected this).
         {
