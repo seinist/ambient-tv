@@ -53,11 +53,23 @@ class SlangGraphBudget {
             format == "R32G32_SFLOAT" || format == "R32G32_UINT") return 8;
         return 16;
     }
+    // The signed archive caps the combined pass/LUT payload at 2 MiB,
+    // independently of the descriptor's own 16 KiB limit.
+    static bool admitResourceSize(std::streamoff size, size_t minimum, size_t& total) noexcept {
+        constexpr size_t maxResource=512u*1024u, maxGraph=2u*1024u*1024u;
+        if (size<0 || static_cast<uint64_t>(size)<minimum ||
+            static_cast<uint64_t>(size)>maxResource || total>maxGraph ||
+            static_cast<uint64_t>(size)>maxGraph-total) return false;
+        total+=static_cast<size_t>(size);
+        return true;
+    }
     // Zero denotes an unavailable or oversized source, not a format estimate.
-    static unsigned shaderBytes(const std::string& path) {
+    static unsigned shaderBytes(const std::string& path, size_t& resourceBytes) {
         std::ifstream in(path, std::ios::binary | std::ios::ate);
-        if (!in || in.tellg() <= 0 || in.tellg() > 512 * 1024) return 0;
-        const auto size = static_cast<size_t>(in.tellg());
+        if (!in) return 0;
+        const auto end = in.tellg();
+        if (!admitResourceSize(end,1,resourceBytes)) return 0;
+        const auto size = static_cast<size_t>(end);
         std::string source(size, '\0');
         in.seekg(0);
         if (!in.read(source.data(), static_cast<std::streamsize>(size))) return 0;
@@ -187,9 +199,9 @@ class SlangGraphBudget {
     // LUTs as BGRA8 without mipmaps; at most four 1024x1024 images fit the
     // reserved 16 MiB nominal texel budget. Full PNG decoding stays in
     // librashader; the Android installer also checks the signed hash.
-    static bool validLutHeader(const std::string& path) {
+    static bool validLutHeader(const std::string& path, size_t& resourceBytes) {
         std::ifstream in(path,std::ios::binary | std::ios::ate);
-        if (!in || in.tellg()<33 || in.tellg()>512*1024) return false;
+        if (!in || !admitResourceSize(in.tellg(),33,resourceBytes)) return false;
         std::array<unsigned char,33> bytes {};
         in.seekg(0);
         if (!in.read(reinterpret_cast<char*>(bytes.data()),bytes.size())) return false;
@@ -238,7 +250,8 @@ class SlangGraphBudget {
         }
         return true;
     }
-    static bool validateBindings(Bindings& bindings, unsigned count, const std::string& directory) {
+    static bool validateBindings(Bindings& bindings, unsigned count, const std::string& directory,
+                                 size_t& resourceBytes) {
         const auto take = [&](const std::string& key, std::string& value) {
             const auto it = bindings.find(key);
             if (it == bindings.end()) return false;
@@ -289,7 +302,7 @@ class SlangGraphBudget {
         for (size_t i=0;i<textures.size();++i) {
             const auto& name = textures[i];
             if (!take(name,value) || value!="lut"+std::to_string(i)+".png" ||
-                !validLutHeader(directory+value) || !take(name+"_linear",value) || !boolean(value) ||
+                !validLutHeader(directory+value,resourceBytes) || !take(name+"_linear",value) || !boolean(value) ||
                 !take(name+"_wrap_mode",value) || !wrap(value) ||
                 !take(name+"_mipmap",value) || value!="false") return false;
         }
@@ -353,7 +366,7 @@ public:
         const auto directory = slash == std::string::npos ? std::string() : path.substr(0, slash+1);
         std::string line;
         Bindings bindings;
-        size_t bytes = 0;
+        size_t bytes = 0, resourceBytes = 0;
         while (std::getline(in, line)) {
             bytes += line.size() + 1;
             if (bytes > 16 * 1024 || line.size() > 4096) return;
@@ -388,7 +401,7 @@ public:
                 auto& pass = passes[index];
                 const auto expected = "pass" + std::to_string(index) + ".slang";
                 if (pass.sourceSeen || value != expected) return;
-                pass.texelBytes = shaderBytes(directory + expected);
+                pass.texelBytes = shaderBytes(directory + expected,resourceBytes);
                 if (!pass.texelBytes) return;
                 pass.sourceSeen = true;
                 continue;
@@ -429,7 +442,7 @@ public:
             }
             if (!assigned && !bindings.emplace(std::string(key),std::string(value)).second) return;
         }
-        if (!count || in.bad() || !validateBindings(bindings,count,directory)) return;
+        if (!count || in.bad() || !validateBindings(bindings,count,directory,resourceBytes)) return;
         for (unsigned i = 0; i < count; ++i) {
             if (!axisValid(passes[i].x) || !axisValid(passes[i].y) ||
                 !passes[i].sourceSeen || (passes[i].floatTarget && passes[i].srgbTarget)) return;
