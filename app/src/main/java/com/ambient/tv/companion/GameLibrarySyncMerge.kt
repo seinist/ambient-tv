@@ -48,4 +48,35 @@ internal object GameLibrarySyncMerge {
         unique.remove("")
         return unique
     }
+
+    /** Keep only rows with a valid ID and a unique ID and endpoint in the original snapshot. */
+    fun <T> unambiguousRows(rows: List<T>, id: (T) -> String, endpoint: (T) -> String): List<T> {
+        val ids = uniqueIds(rows, id)
+        val endpoints = uniqueIds(rows, endpoint)
+        return rows.filter {
+            val value = id(it)
+            value.isNotBlank() && value.length <= 256 && value in ids && endpoint(it) in endpoints
+        }
+    }
+
+    /**
+     * -1: endpoint absent; null: ambiguous/unsafe target; otherwise its unique row index.
+     * Receiver rows are not deleted or rewritten when their identities are ambiguous.
+     */
+    fun <T> uniqueTargetIndex(rows: List<T>, endpoint: String, id: (T) -> String?,
+        identity: (T) -> String?): Int? {
+        var match = -1
+        for (index in rows.indices) {
+            if (identity(rows[index]) != endpoint) continue
+            if (match >= 0) return null
+            match = index
+        }
+        if (match < 0) return -1
+        val targetId = id(rows[match]) ?: return null
+        if (targetId.isBlank() || targetId.length > 256) return null
+        for (index in rows.indices) {
+            if (index != match && id(rows[index]) == targetId) return null
+        }
+        return match
+    }
 }
