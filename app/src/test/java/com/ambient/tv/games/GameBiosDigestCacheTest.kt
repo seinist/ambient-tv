@@ -91,4 +91,37 @@ class GameBiosDigestCacheTest {
         assertNull(cache.lookup(link))
     }
 
+
+    @Test fun interruptedLookupDoesNotReportOrCacheInvalidFirmware() = withFile { file ->
+        replace(file, "good")
+        var calls = 0
+        val cached = GameBiosDigestCache { calls++; it.readText() }
+        assertEquals("good", cached.lookup(file))
+        Thread.currentThread().interrupt()
+        try {
+            assertThrows(java.io.InterruptedIOException::class.java) { cached.lookup(file) }
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally { Thread.interrupted() }
+        assertEquals(1, calls)
+        for (mode in 0..3) {
+            var reads = 0
+            val cache = GameBiosDigestCache {
+                if (reads++ == 0) when (mode) {
+                    0 -> throw java.io.InterruptedIOException()
+                    1 -> throw java.nio.channels.ClosedByInterruptException()
+                    2 -> Thread.currentThread().interrupt()
+                    3 -> {
+                        Thread.currentThread().interrupt()
+                        throw IOException("read interrupted")
+                    }
+                }
+                it.readText()
+            }
+            try {
+                assertThrows(java.io.InterruptedIOException::class.java) { cache.lookup(file) }
+            } finally { Thread.interrupted() }
+            assertEquals("good", cache.lookup(file))
+            assertEquals(2, reads)
+        }
+    }
 }
