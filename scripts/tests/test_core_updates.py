@@ -333,14 +333,22 @@ class CoreUpdateTest(unittest.TestCase):
                     drift.append((path, changes[-1][0]))
             elif name == "freeintv":
                 path = "src/libretro.c"
-                row = "    multi_buffer[y * WORKSPACE_WIDTH + x] = 0;\r\n"
-                fixture = ("static void render_multi_screen(void)\r\n{\r\n"
-                           "    unsigned int* multi_buffer;\r\n" + FREEINTV_CLEAR_OLD +
-                           row * 19 +
-                           "if (y >= WORKSPACE_HEIGHT) continue;\r\n                for (x = h->x\r\n}\r\n"
-                           + FREEINTV_PRESENT_OLD)
-                sources[path] += fixture.encode()
-                drift.append((path, FREEINTV_PRESENT_OLD))
+                scale = [(old, new) for relative, old, new in PATCHES[name]
+                         if relative == path and "ambient_freeintv_scale2x" in new]
+                self.assertEqual(len(scale), 2)
+                header, game_screen = [old for old, _ in scale]
+                # Compose the real header and game-screen loop in the same
+                # function. The loop accounts for two of 19 workspace writes.
+                fixture = (header + "\r\n{\r\n    unsigned int* multi_buffer;\r\n" +
+                           FREEINTV_CLEAR_OLD + game_screen +
+                           "    multi_buffer[y * WORKSPACE_WIDTH + x] = 0;\r\n" * 17 +
+                           "if (y >= WORKSPACE_HEIGHT) continue;\r\n"
+                           "                for (x = h->x\r\n}\r\n" + FREEINTV_PRESENT_OLD)
+                self.assertEqual(sources[path].count(header.encode()), 1)
+                self.assertEqual(sources[path].count(game_screen.encode()), 1)
+                sources[path] = sources[path].replace(game_screen.encode(), b"", 1)
+                sources[path] = sources[path].replace(header.encode(), fixture.encode(), 1)
+                drift.extend((path, anchor) for anchor in (header, game_screen, FREEINTV_PRESENT_OLD))
             # The real build-policy and framebuffer patchers run sequentially
             # on these fixtures, just like the optimized Android build.
             self.assertTrue(CORE_SOURCES.get(name, set()) <= sources.keys())
@@ -388,11 +396,23 @@ class CoreUpdateTest(unittest.TestCase):
                            (root / "jni/Application.mk").as_posix(),
                            (root / "Makefile.common").as_posix()}
             sources = dict.fromkeys(build_paths | CORE_SOURCES.get(name, set()), b"source")
-            for path, old, _ in PATCHES[name]:
+            changes = PATCHES[name]
+            drift = []
+            for index, (path, old, new) in enumerate(changes):
+                # Gearcoleco's palette prefix is part of the longer overscan
+                # anchor; its IsReady() call is produced by a preceding patch.
+                # Neither is a second independent upstream fragment.
+                if name == "gearcoleco" and (
+                        any(other_path == path and old != other_old and old in other_old
+                            for other_path, other_old, _ in changes)
+                        or any(previous_path == path and old in previous_new
+                               for previous_path, _, previous_new in changes[:index])):
+                    continue
                 sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+                if old != new:
+                    drift.append((path, old))
             # Every independent source anchor matters; several mandatory
             # O2EM compatibility fixes share one translation unit.
-            drift = [(path, old) for path, old, new in PATCHES[name] if old != new]
             self.assertTrue(drift)
             def fetch(url):
                 path = url.split(NEW + "/", 1)[1]
@@ -522,15 +542,27 @@ class CoreUpdateTest(unittest.TestCase):
 
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
-        # Use a currently shipped, single-anchor source recipe.
-        path, old, _ = PATCHES["pcsx_rearmed"][0]
-        self.assertEqual(len(PATCHES["pcsx_rearmed"]), 1)
+        # Exercise every current PCSX source anchor, not a historic
+        # single-patch recipe.
+        sources = {}
+        for path, old, _ in PATCHES["pcsx_rearmed"]:
+            sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+        self.assertTrue(sources)
         core = {"core": "pcsx_rearmed", "repo": "https://github.com/a/b", "commit": "a"*40}
-        with mock.patch.object(updater, "get_bytes", return_value=old.encode()) as fetch:
+        def fetch_source(url):
+            return sources[url.split(NEW + "/", 1)[1]]
+        with mock.patch.object(updater, "get_bytes", side_effect=fetch_source) as fetch:
             self.assertTrue(updater.core_candidate_compatible(core, NEW))
-            fetch.assert_called_once_with(f"https://raw.githubusercontent.com/a/b/{NEW}/{path}")
-        with mock.patch.object(updater, "get_bytes", return_value=b"incompatible"):
-            self.assertFalse(updater.core_candidate_compatible(core, NEW))
+            self.assertCountEqual([call.args[0] for call in fetch.call_args_list],
+                                  [f"https://raw.githubusercontent.com/a/b/{NEW}/{path}"
+                                   for path in sources])
+            for path, old, new in PATCHES["pcsx_rearmed"]:
+                if old == new:
+                    continue
+                original = sources[path]
+                sources[path] = original.replace(old.encode(), b"incompatible")
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                sources[path] = original
 
     def test_unresolvable_core_retains_pin_and_updates_independent_sources(self):
         before = json.loads(self.cores.read_text())
