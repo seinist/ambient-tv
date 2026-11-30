@@ -9,12 +9,15 @@ inline int selectLegacyCaptureRange(const int* info,unsigned mask,unsigned block
                                     uint32_t address,uint32_t bytes) noexcept {
     if(!info||!bytes||mask>31||(mask&(mask+1))||(blockShift!=14&&blockShift!=15))return -1;
     const uint64_t first=address>>blockShift,last=(uint64_t(address)+bytes-1)>>blockShift;
-    int owner=-1;
-    for(uint64_t b=first;b<=last;++b){
-        const int block=info[b&mask];
-        if(block>=0&&block<16)owner=block;
+    // The final valid owner wins. Walk backwards through at most one
+    // ring revolution: all earlier blocks repeat these same entries.
+    const uint64_t span=last-first+1;
+    const unsigned limit=span>mask?mask+1:unsigned(span);
+    for(unsigned i=0;i<limit;++i){
+        const int block=info[(last-i)&mask];
+        if(block>=0&&block<16)return block;
     }
-    return owner;
+    return -1;
 }
 // The native engine exposes the original capture flags, not only the owner.
 // A direct GPU sample is legal only for one contiguous, width-compatible
