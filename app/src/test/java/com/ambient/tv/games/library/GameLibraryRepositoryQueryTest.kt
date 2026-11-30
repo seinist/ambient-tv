@@ -414,6 +414,35 @@ class GameLibraryRepositoryQueryTest {
         assertEquals(1, library.mediaStorage().metadata)
     }
 
+    @Test fun combinedDatImportRollsBackWhenAnySuppliedPartIsEmptyOrMalformed() = runBlocking {
+        val library = repository()
+        val directory = java.nio.file.Files.createTempDirectory("game-dat-parts").toFile()
+        try {
+            val good = java.io.File(directory, "good.dat").apply {
+                writeText("""game ( rom ( crc 12345678 ) name "Replacement Name" )""")
+            }
+            val bad = java.io.File(directory, "bad.dat")
+            for (bytes in listOf(
+                "<datafile/>".toByteArray(),
+                "game ( name Broken rom ( crc AABBCCDD )".toByteArray(),
+                byteArrayOf(0xFF.toByte()),
+            )) {
+                bad.writeBytes(bytes)
+                for (files in listOf(listOf(good, bad), listOf(bad, good))) {
+                    assertTrue(runCatching { library.importDats("snes", files) }.isFailure)
+                    assertEquals(listOf("Verified DAT name"), library.searchDatTitles("snes", "Verified"))
+                    assertTrue(library.searchDatTitles("snes", "Replacement").isEmpty())
+                    assertEquals(1, library.datCatalogSizes()["snes"])
+                }
+            }
+            bad.writeText("""game ( name "Second Name" rom ( crc AABBCCDD ) )""")
+            assertEquals(2, library.importDats("snes", listOf(good, bad)))
+            assertEquals(listOf("Replacement Name"), library.searchDatTitles("snes", "Replacement"))
+            assertEquals(listOf("Second Name"), library.searchDatTitles("snes", "Second"))
+            assertEquals(2, library.datCatalogSizes()["snes"])
+        } finally { directory.deleteRecursively() }
+    }
+
     @Test fun invalidReplacementDatPreservesExistingNamesAndSearchKeys() = runBlocking {
         val library = repository()
         assertTrue(runCatching { library.importDat("snes", "<datafile/>".byteInputStream()) }.isFailure)
