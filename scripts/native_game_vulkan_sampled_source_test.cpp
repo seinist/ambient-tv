@@ -4,6 +4,8 @@
 #include <cstdio>
 
 namespace {
+using libretrodroid::SlangFrameGeometry;
+using libretrodroid::SlangRejectedReflection;
 struct Fixture {
     bool errorForThisPreset = false;
     bool geometryRejected = true;
