@@ -161,17 +161,26 @@ public:
     // scene render pass or scene descriptor/uniform allocation. The
     // callback retires and begins the same slot and command-buffer handle.
     using Rollover=VkResult(*)(void*) noexcept;
+    using Admission=VkResult(*)(void*) noexcept;
     bool beginFrame(VkCommandBuffer cmd,TextureUploadArena& arena,
-                    Rollover rollover=nullptr,void* context=nullptr,VkDeviceSize reserve=0) noexcept {
+                    Rollover rollover=nullptr,void* context=nullptr,VkDeviceSize reserve=0,
+                    Admission admission=nullptr,void* admissionContext=nullptr) noexcept {
         if(!device_||cmd_||!cmd||!arena.recording()||failure_!=VK_SUCCESS||
-           (rollover&&!context)||(!rollover&&(context||reserve)))return false;
-        cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;return true;
+           (rollover&&!context)||(!rollover&&(context||reserve))||
+           bool(admission)!=bool(admissionContext))return false;
+        if(admission){
+            const auto r=admission(admissionContext);
+            if(r!=VK_SUCCESS){failed(r);return false;}
+        }
+        cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;
+        admission_=admission;admissionContext_=admissionContext;return true;
     }
     void endFrame(bool complete=true) noexcept{
         // A failed decode is abandoned by the owner; never record more
         // commands into a possibly failed slot. Reset drops its ledger.
-        if(complete&&cmd_&&failure_==VK_SUCCESS)flushWrites();
+        if(complete&&cmd_&&admitRecording())flushWrites();
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
+        admission_=nullptr;admissionContext_=nullptr;
     }
     VkResult status() const noexcept{return failure_;}
     VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
@@ -189,7 +198,7 @@ public:
     }
     uint32_t generate(uint32_t width,uint32_t height,uint32_t layers,uint32_t* actualLayers=nullptr) noexcept {
         if(actualLayers)*actualLayers=0;
-        if(failure_!=VK_SUCCESS)return 0;
+        if(!admitRecording())return 0;
         if(!cmd_||!width||!height||width>1024||height>1024||!layers||layers>64||
            (width&(width-1))||(height&(height-1))||width<8||height<8||
            activeCount_>=arrays_.size())return failed(VK_ERROR_INITIALIZATION_FAILED);
@@ -238,7 +247,7 @@ public:
         return uint32_t(slot+1);
     }
     void upload(uint32_t handle,uint32_t width,uint32_t height,uint32_t layer,const void* data) noexcept {
-        if(failure_!=VK_SUCCESS)return;
+        if(!admitRecording())return;
         auto* entry=find(handle);
         if(!cmd_||!arena_||!entry||width!=entry->width||height!=entry->height||layer>=entry->layers||!data){
             failed(VK_ERROR_INITIALIZATION_FAILED);return;
@@ -254,6 +263,7 @@ public:
             flushWrites();
             const auto retired=rollover_(context_);
             if(retired!=VK_SUCCESS){failed(retired);return;}
+            if(!admitRecording())return;
             if(!arena_->canAppend(bytes,4,reserve_)){failed(VK_ERROR_OUT_OF_HOST_MEMORY);return;}
         }
         VkDeviceSize offset=0;
@@ -310,6 +320,7 @@ public:
     // its handles. Also required after a failed/discarded upload frame.
     void reset() noexcept {
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
+        admission_=nullptr;admissionContext_=nullptr;
         for(size_t i=0;i<used_;++i)arrays_[i].reset();
         used_=activeCount_=dirtyCount_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
         physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
@@ -354,6 +365,17 @@ private:
     const Entry* find(uint32_t h) const noexcept {
         return h&&h<=used_&&arrays_[h-1]&&!arrays_[h-1]->retired?arrays_[h-1].get():nullptr;
     }
+    // The upstream decoder can enter CPU capture callbacks between texture
+    // allocations/uploads. A retained command handle is not admission to
+    // allocate or record more GPU work after that nested operation failed.
+    bool admitRecording() noexcept {
+        if(failure_!=VK_SUCCESS)return false;
+        if(admission_){
+            const auto r=admission_(admissionContext_);
+            if(r!=VK_SUCCESS){failed(r);return false;}
+        }
+        return true;
+    }
     uint32_t failed(VkResult r) noexcept{if(failure_==VK_SUCCESS)failure_=r;return 0;}
     VkPhysicalDevice physical_=VK_NULL_HANDLE;
     VkDevice device_=VK_NULL_HANDLE;
@@ -361,6 +383,8 @@ private:
     TextureUploadArena* arena_=nullptr;
     Rollover rollover_=nullptr;
     void* context_=nullptr;
+    Admission admission_=nullptr;
+    void* admissionContext_=nullptr;
     VkDeviceSize reserve_=0;
     std::array<std::unique_ptr<Entry>,256> arrays_{};
     std::array<uint32_t,256> dirtyArrays_{};

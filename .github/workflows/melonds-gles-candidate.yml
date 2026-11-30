@@ -47,6 +47,8 @@ jobs:
           /tmp/melonds-capture-pixels
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_descriptor_budget_test.cpp -o /tmp/melonds-descriptor-budget
           /tmp/melonds-descriptor-budget
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_queue_retirement_test.cpp -o /tmp/melonds-queue-retirement
+          /tmp/melonds-queue-retirement
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_descriptor_cache_test.cpp -o /tmp/melonds-descriptor-cache
           /tmp/melonds-descriptor-cache
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_mapped_range_test.cpp -o /tmp/melonds-mapped-range

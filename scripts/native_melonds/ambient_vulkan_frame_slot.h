@@ -3,8 +3,12 @@
 #include <cstdlib>
 #include "ambient_vulkan_descriptors.h"
 #include "ambient_vulkan_texture_cache.h"
+#include "ambient_queue_retirement.h"
 
 namespace ambient::melonds::vk {
+
+using VulkanQueueHealth=QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 
 struct FrameBudget {
     VkDeviceSize uploadBytes=32ull*1024*1024;

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "ambient_vulkan_frame_slot.h"
+#include <memory>
 
 namespace ambient::melonds::vk {
 
@@ -14,21 +15,32 @@ public:
     RetroFrameRing(const RetroFrameRing&)=delete;
     RetroFrameRing& operator=(const RetroFrameRing&)=delete;
     ~RetroFrameRing(){reset();}
-    VkResult initialize(const Interface& interface,const FrameBudget& budget={}) noexcept {
+    VkResult initialize(const Interface& interface,const FrameBudget& budget={},
+                        std::shared_ptr<VulkanQueueHealth> health={}) noexcept {
         if(interface_||unsigned(interface.interface_type)!=0||interface.interface_version!=5||
            !interface.gpu||!interface.device||!interface.queue||
            !interface.get_sync_index||!interface.get_sync_index_mask||!interface.wait_sync_index||
            !interface.set_image||!interface.lock_queue||!interface.unlock_queue)
             return VK_ERROR_INITIALIZATION_FAILED;
+        try{if(!health)health=std::make_shared<VulkanQueueHealth>();}
+        catch(...){return VK_ERROR_OUT_OF_HOST_MEMORY;}
+        if(health->lost())return VK_ERROR_DEVICE_LOST;
         VkFormatProperties props{};
         vkGetPhysicalDeviceFormatProperties(interface.gpu,VK_FORMAT_R8G8B8A8_UNORM,&props);
         constexpr auto features=VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT|
                                 VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
         if((props.optimalTilingFeatures&features)!=features)return VK_ERROR_FORMAT_NOT_SUPPORTED;
-        interface_=&interface;budget_=budget;
+        interface_=&interface;budget_=budget;health_=std::move(health);
         return VK_SUCCESS;
     }
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
+    VkResult noteResult(VkResult r) noexcept {
+        if(health_)r=health_->observe(r);
+        if(r==VK_ERROR_DEVICE_LOST)poisoned_=true;
+        return r;
+    }
     VkResult begin(VkExtent2D extent) noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!interface_||poisoned_||active_||!extent.width||!extent.height)return VK_ERROR_INITIALIZATION_FAILED;
         const uint32_t mask=interface_->get_sync_index_mask(interface_->handle);
         const uint32_t index=interface_->get_sync_index(interface_->handle);
@@ -43,13 +55,14 @@ public:
             mask_=mask;
         }
         interface_->wait_sync_index(interface_->handle);
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         auto& slot=slots_[index];
         if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height)){
             // Frontend index retirement protects its image reads. A core
             // submission may nevertheless not have been consumed by the
             // frontend. Keep the old slot if its own fence wait fails;
             // the wrapper will abort and perform terminal context cleanup.
-            const auto retirement=slot->frame.wait();
+            const auto retirement=noteResult(slot->frame.wait());
             if(retirement!=VK_SUCCESS){poisoned_=true;return retirement;}
             slot->frame.reset(retirement);
             slot.reset();
@@ -57,11 +70,11 @@ public:
         if(!slot){
             auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
             if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
-            auto r=next->initialize(*interface_,extent,budget_);
+            auto r=noteResult(next->initialize(*interface_,extent,budget_));
             if(r!=VK_SUCCESS)return r;
             slot=std::move(next);
         }
-        const auto r=slot->frame.begin();
+        const auto r=noteResult(slot->frame.begin());
         if(r!=VK_SUCCESS){poisoned_=true;return r;}
         active_=slot.get();inside_=finished_=false;
         return VK_SUCCESS;
@@ -73,7 +86,7 @@ public:
     // Frontend output must be a single linearly sampleable 2D image.
     // The core compositor renders directly to this target, not a CPU copy.
     bool beginOutput(const VkClearColorValue& color) noexcept {
-        if(!active_||inside_||finished_)return false;
+        if(deviceLost()||!active_||inside_||finished_)return false;
         const auto cmd=active_->frame.command();
         if(!cmd)return false;
         VkImageMemoryBarrier barrier{};
@@ -91,7 +104,7 @@ public:
         return inside_;
     }
     bool endOutput() noexcept {
-        if(!active_||!inside_)return false;
+        if(deviceLost()||!active_||!inside_)return false;
         const auto cmd=active_->frame.command();
         if(!cmd)return false;
         vkCmdEndRenderPass(cmd);
@@ -111,10 +124,11 @@ public:
     // capture bank. The caller invalidates mapped memory and restores
     // VRAM before continuing emulation in the fresh command buffer.
     VkResult submitPartial() noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!active_||inside_||finished_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
-        if(r==VK_SUCCESS)r=active_->frame.wait();
-        if(r==VK_SUCCESS)r=active_->frame.begin();
+        if(r==VK_SUCCESS)r=noteResult(active_->frame.wait());
+        if(r==VK_SUCCESS)r=noteResult(active_->frame.begin());
         if(r!=VK_SUCCESS)poisoned_=true;
         return r;
     }
@@ -122,6 +136,7 @@ public:
     // width,height,0). Never use NULL frame duping: every frame has its
     // own sync-index image and stable descriptor storage.
     VkResult publish() noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!active_||inside_||!finished_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
         if(r!=VK_SUCCESS){poisoned_=true;return r;}
@@ -134,9 +149,10 @@ public:
     // Preserve valid capture/VRAM writes without publishing an invalid
     // image. This is a terminal path: no reuse of the output layout.
     VkResult submitWithoutPresentation() noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!active_||inside_||!active_->frame.command())return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
-        if(r==VK_SUCCESS)r=active_->frame.wait();
+        if(r==VK_SUCCESS)r=noteResult(active_->frame.wait());
         poisoned_=true;
         if(r==VK_SUCCESS){active_=nullptr;inside_=finished_=false;}
         return r;
@@ -148,7 +164,8 @@ public:
         // Retire that slot, keep the original wait error (especially
         // DEVICE_LOST), and disallow reusing its speculative output layout.
         const bool submitted=active_->frame.submissionAccepted();
-        const auto r=submitted?active_->frame.wait():active_->frame.discard();
+        const auto r=deviceLost()?VK_ERROR_DEVICE_LOST:
+            noteResult(submitted?active_->frame.wait():active_->frame.discard());
         if(submitted||r!=VK_SUCCESS)poisoned_=true;
         active_=nullptr;inside_=finished_=false;
         return r;
@@ -160,12 +177,9 @@ public:
         VkResult retirement=VK_NOT_READY;
         if(interface_){
             if(active_&&!active_->frame.submissionAccepted())(void)discard();
-            interface_->lock_queue(interface_->handle);
-            retirement=vkQueueWaitIdle(interface_->queue);
-            for(unsigned attempt=0;attempt<2&&
-                (retirement==VK_ERROR_OUT_OF_HOST_MEMORY||retirement==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
-                retirement=vkQueueWaitIdle(interface_->queue);
-            interface_->unlock_queue(interface_->handle);
+            retirement=health_->idle([&]{interface_->lock_queue(interface_->handle);},
+                [&]{interface_->unlock_queue(interface_->handle);},
+                [&]{return vkQueueWaitIdle(interface_->queue);});
             // A core fence does not retire the frontend's image readers.
             // Keep every slot and the borrowed context alive on unknown idle.
             if(retirement!=VK_SUCCESS&&retirement!=VK_ERROR_DEVICE_LOST){
@@ -177,6 +191,7 @@ public:
             slot.reset();
         }
         interface_=nullptr;active_=nullptr;mask_=0;inside_=finished_=poisoned_=false;
+        health_.reset();
         return VK_SUCCESS;
     }
     void reset() noexcept {
@@ -210,9 +225,11 @@ private:
         }
     };
     VkResult submit() noexcept {
-        return active_->frame.submit(interface_->queue,interface_->handle,interface_->lock_queue,interface_->unlock_queue);
+        return health_->run([&]{return active_->frame.submit(interface_->queue,interface_->handle,
+            interface_->lock_queue,interface_->unlock_queue);});
     }
     const Interface* interface_=nullptr;
+    std::shared_ptr<VulkanQueueHealth> health_;
     FrameBudget budget_{};
     std::array<std::unique_ptr<Slot>,32> slots_{};
     Slot* active_=nullptr;

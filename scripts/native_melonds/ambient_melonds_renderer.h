@@ -15,18 +15,20 @@ struct EmulatorQueue {
     uint32_t family=0;
     void* handle=nullptr;
     NativeFrameSlot::QueueLock lock=nullptr,unlock=nullptr;
+    std::shared_ptr<VulkanQueueHealth> health;
     bool valid() const noexcept{return physical&&device&&queue&&lock&&unlock;}
+    bool lost() const noexcept{return health&&health->lost();}
+    VkResult observe(VkResult r) const noexcept{return health?health->observe(r):r;}
     VkResult idle() const noexcept {
         if(!valid())return VK_ERROR_INITIALIZATION_FAILED;
-        lock(handle);
-        auto r=vkQueueWaitIdle(queue);
-        for(unsigned attempt=0;attempt<2&&
-            (r==VK_ERROR_OUT_OF_HOST_MEMORY||r==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
-            r=vkQueueWaitIdle(queue);
-        unlock(handle);return r;
+        VulkanQueueHealth local;
+        auto& state=health?*health:local;
+        return state.idle([&]{lock(handle);},[&]{unlock(handle);},
+            [&]{return vkQueueWaitIdle(queue);});
     }
     VkResult submit(NativeFrameSlot& frame) const noexcept {
-        return frame.submit(queue,handle,lock,unlock);
+        if(lost())return VK_ERROR_DEVICE_LOST;
+        return observe(frame.submit(queue,handle,lock,unlock));
     }
 };
 
@@ -42,13 +44,13 @@ public:
         // The wrapper must discard any active recording before destroying.
         // Do not query a lost device again, or idle a queue that this
         // renderer has never submitted work to.
-        const auto retirement=status_==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:
+        const auto retirement=status()==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:
             releaseProof_==VK_SUCCESS?VK_SUCCESS:
             used_&&queue_.valid()?queue_.idle():VK_NOT_READY;
         release(retirement);
     }
     bool Init() override {
-        if(status_==VK_ERROR_DEVICE_LOST||initialized_||!queue_.valid()||!scale_||scale_>16)return false;
+        if(status()==VK_ERROR_DEVICE_LOST||initialized_||!queue_.valid()||!scale_||scale_>16)return false;
         const auto device=queue_.device;
         const auto physical=queue_.physical;
         VkPhysicalDeviceProperties properties{};
@@ -88,11 +90,12 @@ public:
             if(status_==VK_SUCCESS&&!sub().Init())
                 status_=sub().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:sub().status();
         }
+        status_=queue_.observe(status_);
         if(status_!=VK_SUCCESS){release();return false;}
         initialized_=true;clearRegisters();return true;
     }
     void Reset() override {
-        if(!initialized_||status_==VK_ERROR_DEVICE_LOST)return;
+        if(!initialized_||status()==VK_ERROR_DEVICE_LOST)return;
         if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         if(!used_){clearRegisters();return;}
         const auto r=queue_.idle();
@@ -105,11 +108,12 @@ public:
     // replacement must be deferred on nonterminal queue failures.
     bool PrepareRendererRelease(bool allowLostDevice) noexcept override {
         if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return false;}
-        if(status_==VK_ERROR_DEVICE_LOST)return allowLostDevice;
+        if(status()==VK_ERROR_DEVICE_LOST)return allowLostDevice;
         if(releaseProof_==VK_SUCCESS||!used_)return true;
         const auto r=queue_.idle();
         if(r==VK_SUCCESS){releaseProof_=r;return true;}
-        fail(r);
+        // Transient retirement failures must not poison later capture readback.
+        if(r==VK_ERROR_DEVICE_LOST)fail(r);
         return r==VK_ERROR_DEVICE_LOST&&allowLostDevice;
     }
     void PreSavestate() override {
@@ -186,7 +190,7 @@ public:
     // A successful submission is ordered with all earlier submissions
     // on the same queue. Save only CPU-side coverage/layout metadata.
     void captureSubmissionAccepted() noexcept {
-        if(status_!=VK_SUCCESS)return;
+        if(status()!=VK_SUCCESS)return;
         if(captures_.checkpointSubmitted())submittedCoverage_=coverage_;
         else submittedCoverage_.reset();
     }
@@ -209,8 +213,8 @@ public:
         if(Rend2D_B)sub().unbindFrame();
         frame_=nullptr;
     }
-    VkResult status() const noexcept{return status_;}
-    VkImageView outputView() const noexcept{return status_==VK_SUCCESS?outputView_:VK_NULL_HANDLE;}
+    VkResult status() const noexcept{return queue_.lost()?VK_ERROR_DEVICE_LOST:status_;}
+    VkImageView outputView() const noexcept{return status()==VK_SUCCESS?outputView_:VK_NULL_HANDLE;}
     bool GetFramebuffers(void** top,void** bottom) override {
         if(top)*top=outputView()?&outputView_:nullptr;
         if(bottom)*bottom=nullptr;
@@ -365,6 +369,7 @@ public:
     }
     void SyncAmbientCaptureBank(uint32_t bank) noexcept override {
         if(!initialized_||bank>=4)return;
+        if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return;}
         if(status_==VK_SUCCESS){
             // SyncAll normally runs outside retro_run. If it is invoked
             // during a frame, materialize this bank's pending scanlines.
@@ -428,6 +433,7 @@ public:
     }
     void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
         if(!initialized_)return;
+        if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return;}
         if(status_!=VK_SUCCESS){recoverSubmittedCaptures();return;}
         // The upstream callback can also occur during save-state or
         // renderer switching, outside retro_run. Use a separate slot then.
@@ -493,7 +499,10 @@ private:
     // Every request reserves a distinct slice of the existing readback
     // buffer; the persistent downscale image is reused in queue order.
     void syncCaptureBatch(const CaptureReadbackBatch& batch) noexcept {
+        if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return;}
         if(!batch.count)return;
+        // Standalone readback invalidates a previously cached retirement proof.
+        releaseProof_=VK_NOT_READY;used_=true;
         auto* slot=frame_?frame_:&syncFrame_;
         const bool standalone=!frame_;
         auto r=standalone?slot->begin():VK_SUCCESS;
@@ -542,10 +551,10 @@ private:
     // accepted writes still owned by the engine before it clears flags.
     // CPU writes/retired mappings have already invalidated both ledgers.
     void recoverSubmittedCaptures() noexcept {
+        if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return;}
         if(recoveryAttempted_||status_==VK_SUCCESS)return;
-        recoveryAttempted_=true;
         if(status_==VK_ERROR_DEVICE_LOST||!submittedCoverage_.anyPending()||
-           !captures_.hasSubmittedCheckpoint())return;
+           !captures_.hasSubmittedCheckpoint()){recoveryAttempted_=true;return;}
         // A CPU read/write may trigger this before the wrapper's Abort.
         // Keep speculative frame resources alive until callbacks unwind.
         auto* interrupted=frame_;
@@ -556,6 +565,8 @@ private:
         // from the last accepted submission.
         const auto idle=queue_.idle();
         if(idle!=VK_SUCCESS){fail(idle);return;}
+        // No recovery recording has started. Transient idle failure is retryable.
+        recoveryAttempted_=true;
         if(!captures_.restoreSubmitted())return;
         coverage_=submittedCoverage_;
         const auto failure=status_;
@@ -588,12 +599,14 @@ private:
     EmulatorRenderer2D& sub() noexcept{return static_cast<EmulatorRenderer2D&>(*Rend2D_B);}
     EmulatorRenderer3D& scene() noexcept{return static_cast<EmulatorRenderer3D&>(*Rend3D);}
     bool active() noexcept {
+        if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return false;}
         if(status_!=VK_SUCCESS)return false;
         const auto admission=frame_?frame_->recordingStatus():VK_ERROR_INITIALIZATION_FAILED;
         if(admission!=VK_SUCCESS){fail(admission);return false;}
         return true;
     }
     bool checkChildren() noexcept {
+        if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return false;}
         // Also valid during partial initialization and abort: null owners
         // have no result, but any actual device loss takes precedence.
         for(auto status:{Rend2D_A?main().status():VK_SUCCESS,
@@ -603,6 +616,7 @@ private:
         return status_==VK_SUCCESS;
     }
     void fail(VkResult r) noexcept{
+        r=queue_.observe(r);
         // Device loss is terminal even if an earlier validation error was
         // recorded. Do not attempt a new recovery submission on that device.
         if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)
