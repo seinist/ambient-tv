@@ -147,6 +147,15 @@ public:
         unbindFrame();
         return outputView_!=VK_NULL_HANDLE;
     }
+    // A discarded command buffer may contain transitions which never
+    // executed. Prevent SyncVRAMCapture during fallback from using that
+    // speculative layout ledger. The failed renderer must be replaced.
+    void abortFrame() noexcept {
+        fail(VK_ERROR_INITIALIZATION_FAILED);
+        captures_.invalidateRecording();
+        display_.invalidateRecording();
+        unbindFrame();
+    }
     void unbindFrame() noexcept {
         if(Rend3D)scene().unbindFrame();
         if(Rend2D_A)main().unbindFrame();

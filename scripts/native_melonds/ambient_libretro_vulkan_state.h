@@ -131,8 +131,12 @@ public:
         retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,layout.BufferWidth(),layout.BufferHeight(),0);
     }
     void Abort(melonDS::NDS& nds) noexcept {
-        if(ring_.frame())(void)ring_.discard();
-        if(auto* r=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer()))r->unbindFrame();
+        const bool discarded=ring_.frame()!=nullptr;
+        if(discarded)(void)ring_.discard();
+        if(auto* r=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer())){
+            if(discarded)r->abortFrame();
+            else r->unbindFrame();
+        }
     }
     // Called after the engine renderer has been replaced, while its
     // frontend VkDevice and queue are still alive.
