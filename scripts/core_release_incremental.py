@@ -479,8 +479,11 @@ def release_asset_matches(asset, size, sha):
 def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
     pages = json.loads(gh("api", "--paginate", "--slurp",
                           f"repos/{repo}/releases?per_page=100"))
-    all_releases = {r["tag_name"]: r for page in pages for r in page if not r["draft"]}
-    releases = [r for page in pages for r in page if not r["draft"] and
+    published = [r for page in pages for r in page if not r["draft"]]
+    all_releases = {r["tag_name"]: r for r in published}
+    if len(all_releases) != len(published):
+        raise ValueError("Duplicate published release tags; retry history lookup")
+    releases = [r for r in published if
                 ((profile == "baseline" and not r["prerelease"] and r["tag_name"].startswith("cores-"))
                  or (profile != "baseline" and r["prerelease"] and
                      r["tag_name"].startswith(f"core-experiments-{profile}--")))]
@@ -525,12 +528,15 @@ def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
                 raise ValueError(f"{tag}: invalid signed asset")
             source_name = e.get("source_asset", "")
             source_tag = e.get("source_tag", tag)
-            source_release = all_releases.get(source_tag, {})
-            source = next((a for a in source_release.get("assets",[]) if a["name"] == source_name), None)
-            # Legacy binary-only releases must be rebuilt once; never downgrade.
-            source_ok = (source and HEX.fullmatch(e.get("source_sha256", "")) and
+            valid_source_tag = (isinstance(source_tag, str) and
+                                re.fullmatch(r"[a-z0-9][a-z0-9-]{0,159}", source_tag))
+            source_release = all_releases.get(source_tag, {}) if valid_source_tag else {}
+            sources = [a for a in source_release.get("assets", []) if a["name"] == source_name]
+            # Legacy, ambiguous or damaged source assets require a rebuild,
+            # even if referenced from an older release rather than this one.
+            source_ok = (len(sources) == 1 and HEX.fullmatch(e.get("source_sha256", "")) and
                          source_name in {f"{k[1]}--{k[0]}-source.tar.gz", f"source-{e.get('source_sha256')}.tar.gz"} and
-                         release_asset_matches(source, e.get("source_size"), e["source_sha256"]))
+                         release_asset_matches(sources[0], e.get("source_size"), e["source_sha256"]))
             if source_ok:
                 e = dict(e, source_tag=source_tag)
             device_ok = profile in {"baseline", "optimized", "optimized-a57"} or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))

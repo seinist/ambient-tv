@@ -301,6 +301,40 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
                 self.assertEqual(latest, {key(entry)})
                 verify.assert_called_once()
 
+    def test_history_rejects_ambiguous_historical_source_assets_and_duplicate_tags(self):
+        profile = "baseline"
+        tag, source_tag = "cores-2", "cores-1"
+        entry = {"core": "mgba", "abi": "arm64-v8a",
+                 "asset": "arm64-v8a--mgba_libretro_android.so.zip",
+                 "sha256": "a"*64, "size": 20,
+                 "source_asset": "source-" + "b"*64 + ".tar.gz",
+                 "source_sha256": "b"*64, "source_size": 30, "source_tag": source_tag}
+        asset = {"name": entry["asset"], "size": 20}
+        source_asset = {"name": entry["source_asset"], "size": 30}
+        latest = {"tag_name": tag, "id": 2, "draft": False, "prerelease": False,
+                  "published_at": "2026-11-30T20:00:00Z", "assets": [asset]}
+        older = {"tag_name": source_tag, "id": 1, "draft": False, "prerelease": False,
+                 "published_at": "2026-11-30T19:00:00Z", "assets": [source_asset, source_asset]}
+        releases = [latest, older]
+        def fake_gh(*args):
+            if args[0] == "api":
+                return json.dumps([releases])
+            self.assertEqual(args[2], tag)
+            directory = Path(args[args.index("--dir") + 1])
+            (directory / "manifest.json").write_text(json.dumps({
+                "version": 1, "tag": tag, "profile": profile, "cores": [entry]}))
+            return ""
+        with patch("core_release_incremental.gh", side_effect=fake_gh), \
+                patch("core_release_incremental.subprocess.run"):
+            records, _ = signed_history("owner/repo", profile, {key(entry)})
+            self.assertIsNone(records[key(entry)])
+            older["assets"] = [source_asset]
+            records, _ = signed_history("owner/repo", profile, {key(entry)})
+            self.assertIsNotNone(records[key(entry)])
+            releases.append(latest)
+            with self.assertRaisesRegex(ValueError, "Duplicate published release tags"):
+                signed_history("owner/repo", profile, {key(entry)})
+
     def test_public_optimized_history_accepts_signed_build_without_device_proof(self):
         for profile in ("optimized", "optimized-a57", "citra-arm64-jit"):
             tag = f"core-experiments-{profile}--20261130-1-1"

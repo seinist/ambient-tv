@@ -1,5 +1,6 @@
 """Bound disk and command-line use while verifying signed reusable assets."""
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -62,6 +63,38 @@ class CoreReuseBatchTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "reuse asset"):
                     stage_reuse("owner/repo", records, root)
             gh.assert_not_called()
+
+    def test_shared_source_is_verified_once_across_batches(self):
+        source = b"shared legacy source"
+        digest = hashlib.sha256(source).hexdigest()
+        source_name = "source-" + digest + ".tar.gz"
+        records = [dict(record, entry=dict(record["entry"], source_asset=source_name,
+                        source_tag="cores-0", source_sha256=digest, source_size=len(source)))
+                   for record in self.records]
+        for retain in (True, False):
+            for server_digest in (None, "sha256:" + digest):
+                with self.subTest(retain=retain, server_digest=server_digest), tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    counts = {"metadata": 0, "source": 0}
+                    def download(*args):
+                        if args[0] == "api":
+                            counts["metadata"] += 1
+                            return json.dumps({"draft": False, "assets": [{
+                                "name": source_name, "size": len(source), "digest": server_digest}]})
+                        target = Path(args[args.index("--dir") + 1])
+                        names = [args[i+1] for i, arg in enumerate(args) if arg == "--pattern"]
+                        if args[2] == "cores-0":
+                            self.assertEqual(names, [source_name])
+                            counts["source"] += 1
+                            (target / source_name).write_bytes(source)
+                        else:
+                            for name in names:
+                                (target / name).write_bytes(self.payload)
+                    with patch("core_release_incremental.gh", side_effect=download):
+                        result = stage_reuse("owner/repo", records, root, retain_binaries=retain)
+                    self.assertEqual(counts, {"metadata": 1, "source": int(server_digest is None)})
+                    self.assertEqual(result, [record["entry"] for record in records])
+                    self.assertEqual(len(list(root.iterdir())), len(records) if retain else 0)
 
     def test_index_repair_detects_corrupt_binary_before_following_download(self):
         with tempfile.TemporaryDirectory() as temp:
