@@ -74,6 +74,9 @@ def compare(manifest, directory):
         raise ValueError("Invalid capture run list")
     pairs = set()
     require_report_digest = any(isinstance(run, dict) and "build_report_sha256" in run for run in runs)
+    capture_digest_keys = ("trace_sha256", "thermal_sha256")
+    require_capture_digests = any(isinstance(run, dict) and any(key in run for key in capture_digest_keys)
+                                  for run in runs)
     for run in runs:
         if not isinstance(run, dict):
             raise ValueError("Invalid capture run")
@@ -94,6 +97,8 @@ def compare(manifest, directory):
             raise ValueError("Incomparable run: page_size")
         if require_report_digest and not valid_digest(run.get("build_report_sha256")):
             raise ValueError("Missing or invalid captured build report digest")
+        if require_capture_digests and any(not valid_digest(run.get(key)) for key in capture_digest_keys):
+            raise ValueError("Missing or invalid captured trace/thermal digest")
         if not valid_digest(run.get("binary_sha256")):
             raise ValueError("Missing or invalid binary digest")
         for key in ("build_report", "slices", "thermal"):
@@ -104,6 +109,7 @@ def compare(manifest, directory):
         raise ValueError("Need at least three complete, comparable paired rounds")
     repetitions = {}
     seen_measurements = set()
+    native_windows = []
     kinds = set()
     binaries = {}
     schedule = None
@@ -131,6 +137,8 @@ def compare(manifest, directory):
         if previous != run["binary_sha256"]:
             raise ValueError("Different binaries within a profile")
         trace_bytes, trace_sha = snapshot(directory, run["slices"])
+        if require_capture_digests and trace_sha != run["trace_sha256"]:
+            raise ValueError("Trace changed after capture")
         measured, kind, diagnostic = frame_window(trace_bytes, fps, warmup, count, diagnostic_required)
         del trace_bytes
         if any(duration <= 0 for _, duration, _, _ in measured):
@@ -146,8 +154,16 @@ def compare(manifest, directory):
         elif timing != schedule:
             raise ValueError("Incomparable dynamic A/V timing schedule")
         runner_timing.add(diagnostic)
+        first, last = measured[0][0], measured[-1][0] + measured[-1][1]
+        # The native runner uses device-wide CLOCK_MONOTONIC, not a per-run
+        # relative clock. Two intersecting measured windows cannot be separate
+        # serial experiments. Legacy Perfetto captures may use other clocks.
+        if diagnostic:
+            native_windows.append((first, last))
         thermal_bytes, thermal_sha = snapshot(directory, run["thermal"])
-        validate_thermal(thermal_bytes, measured[0][0], measured[-1][0]+measured[-1][1], diagnostic)
+        if require_capture_digests and thermal_sha != run["thermal_sha256"]:
+            raise ValueError("Thermal evidence changed after capture")
+        validate_thermal(thermal_bytes, first, last, diagnostic)
         del thermal_bytes
         durations = sorted(d for _, d, _, _ in measured)
         key = (run["round"], profile)
@@ -162,6 +178,9 @@ def compare(manifest, directory):
         raise ValueError("Incomparable dynamic A/V timing schedule")
     if len(kinds) != 1 or set(repetitions) != pairs:
         raise ValueError("Need at least three complete, comparable paired rounds")
+    native_windows.sort()
+    if any(a[1] > b[0] for a, b in zip(native_windows, native_windows[1:])):
+        raise ValueError("Overlapping native measurement windows")
     result = {}
     for profile in profiles:
         stats = [repetitions[n, profile] for n in rounds]

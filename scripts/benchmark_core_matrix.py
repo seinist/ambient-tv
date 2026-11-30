@@ -7,7 +7,7 @@ import re
 import time
 from types import SimpleNamespace
 from run_core_benchmark import run, sha
-from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, frame_window
+from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, snapshot_digest, frame_window
 from core_benchmark_fixture import validate_output_location
 from compare_core_profiles import compare, PUBLIC, unique_object
 
@@ -255,6 +255,8 @@ def matrix_once(args):
                 raise ValueError("Fixture, device, renderer or build changed between measurements")
             runs.append({**common,"round":i+1,"profile":profile,
                          "binary_sha256":build["binary_sha256"],"build_report_sha256":report_hash,
+                         "trace_sha256":snapshot_digest(out, name+"/capture.csv"),
+                         "thermal_sha256":snapshot_digest(out, name+"/capture-thermal.csv"),
                          "build_report":name+"/build.json","slices":name+"/capture.csv",
                          "thermal":name+"/capture-thermal.csv"})
             results.append({**summary,"round":i+1,"profile":profile})

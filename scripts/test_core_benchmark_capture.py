@@ -8,7 +8,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from core_benchmark_capture import DIRECT, MAIN, frame_window, snapshot, validate_thermal
+from core_benchmark_capture import (DIRECT, MAIN, MAX_TIMESTAMP_NS, frame_window,
+                                    snapshot, snapshot_digest, validate_thermal)
 from compare_core_profiles import compare
 from benchmark_core_matrix import matrix_once, validate_workload
 
@@ -83,6 +84,53 @@ class CaptureTests(unittest.TestCase):
                 with self.subTest(name=name), self.assertRaises((OSError, ValueError)):
                     snapshot(root, name)
 
+    def test_nested_capture_paths_and_streaming_digest(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as outside:
+            root, external = Path(folder), Path(outside)
+            (root/'nested').mkdir()
+            payload = bytes(range(256))*8193
+            (root/'nested'/'capture').write_bytes(payload)
+            expected = hashlib.sha256(payload).hexdigest()
+            self.assertEqual(snapshot(root, 'nested/capture'), (payload, expected))
+            self.assertEqual(snapshot_digest(root, 'nested/capture'), expected)
+            with self.assertRaises(ValueError):
+                snapshot_digest(root, 'nested/capture', len(payload)-1)
+            (root/'nested'/'empty').touch()
+            self.assertEqual(snapshot_digest(root, 'nested/empty', 0), hashlib.sha256(b'').hexdigest())
+            (external/'capture').write_bytes(payload)
+            (root/'internal-link').symlink_to(root/'nested', target_is_directory=True)
+            (root/'external-link').symlink_to(external, target_is_directory=True)
+            for name in ('internal-link/capture', 'external-link/capture', 'nested/../nested/capture'):
+                for read in (snapshot, snapshot_digest):
+                    with self.subTest(name=name, read=read), self.assertRaises((OSError, ValueError)):
+                        read(root, name)
+
+    def test_snapshot_rejects_directory_replacement_during_hash(self):
+        for read in (snapshot, snapshot_digest):
+            with self.subTest(read=read), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                (root/'nested').mkdir()
+                (root/'nested'/'capture').write_bytes(b'old')
+                sha256 = hashlib.sha256
+                def replace_directory(*args, **kwargs):
+                    (root/'nested').rename(root/'detached')
+                    (root/'nested').mkdir()
+                    (root/'nested'/'capture').write_bytes(b'new')
+                    return sha256(*args, **kwargs)
+                with patch('core_benchmark_capture.hashlib.sha256', side_effect=replace_directory):
+                    with self.assertRaisesRegex(ValueError, 'directory changed'):
+                        read(root, 'nested/capture')
+
+    def test_capture_timestamp_bounds(self):
+        start = MAX_TIMESTAMP_NS - 64*16_000_000 - 10_000_000
+        frame_window(csv_bytes(trace(count=65,start=start)),60,5,60,True)
+        for start in (MAX_TIMESTAMP_NS, MAX_TIMESTAMP_NS-1, MAX_TIMESTAMP_NS+1):
+            with self.subTest(start=start), self.assertRaises(ValueError):
+                frame_window(csv_bytes(trace(count=65,start=start)),60,5,60,True)
+        raw = f'ts,status\n0,0\n{MAX_TIMESTAMP_NS+1},0\n'.encode()
+        with self.assertRaises(ValueError):
+            validate_thermal(raw,0,1,True)
+
     def test_paired_compare_full_pipeline(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
@@ -132,6 +180,18 @@ class CaptureTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Repeated measured capture'):
                 compare(manifest, root)
             last.write_bytes(original)
+            # Distinct but intersecting native intervals are not independent.
+            # Last run originally starts at 22 s; move it into the prior
+            # run's measured interval, preserving its own thermal coverage.
+            overlapping_start = 20_000_000_000 + 500_000_000
+            thermal_path = root/runs[-1]['thermal']
+            original_thermal = thermal_path.read_bytes()
+            last.write_bytes(csv_bytes(trace(duration=8_000_000, start=overlapping_start)))
+            thermal_path.write_text(f'ts,status\n{overlapping_start},0\n{overlapping_start+1100000000},1\n')
+            with self.assertRaisesRegex(ValueError, 'Overlapping native measurement windows'):
+                compare(manifest, root)
+            last.write_bytes(original)
+            thermal_path.write_bytes(original_thermal)
             for updates in (dict(fps=True), dict(fps='60'), dict(profiles='baseline'),
                             dict(profiles=['baseline', {}]), dict(runs=runs[:-1]),
                             dict(runs=runs+[runs[0]]), dict(runs=[None]), dict(content_sha256=7),
@@ -157,7 +217,23 @@ class CaptureTests(unittest.TestCase):
             bound = copy.deepcopy(manifest)
             for run in bound['runs']:
                 run['build_report_sha256'] = hashlib.sha256((root/run['build_report']).read_bytes()).hexdigest()
+            for run in bound['runs']:
+                run['trace_sha256'] = hashlib.sha256((root/run['slices']).read_bytes()).hexdigest()
+                run['thermal_sha256'] = hashlib.sha256((root/run['thermal']).read_bytes()).hexdigest()
             self.assertEqual(compare(bound, root), report)
+            for key, file_key, error in (('trace_sha256','slices','Trace changed'),
+                                         ('thermal_sha256','thermal','Thermal evidence changed')):
+                path = root/bound['runs'][-1][file_key]
+                data = path.read_bytes()
+                path.write_bytes(data+b'\n')
+                with self.assertRaisesRegex(ValueError,error):
+                    compare(bound,root)
+                path.write_bytes(data)
+                incomplete = copy.deepcopy(bound)
+                del incomplete['runs'][-1][key]
+                with patch('compare_core_profiles.snapshot') as read, self.assertRaises(ValueError):
+                    compare(incomplete,root)
+                read.assert_not_called()
             build_path.write_bytes(original_build+b' ')
             with self.assertRaisesRegex(ValueError, 'Build report changed after capture'):
                 compare(bound, root)
@@ -248,7 +324,8 @@ class CaptureTests(unittest.TestCase):
         profiles = ['baseline', 'optimized', 'optimized-a57']
         for fault in (None, 'baseline-replaced', 'candidate-replaced', 'during-replay',
                       'wrong-state-metadata', 'changed-report', 'short-trace', 'empty-state', 'wrong-window',
-                      'wrong-build-object', 'wrong-page-type', 'wrong-meta-window', 'late-report-change'):
+                      'wrong-build-object', 'wrong-page-type', 'wrong-meta-window', 'late-report-change',
+                      'late-trace-change','late-thermal-change'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
@@ -298,9 +375,12 @@ class CaptureTests(unittest.TestCase):
                             summary['page_size'] = 4096.0
                         elif fault == 'wrong-meta-window':
                             meta['measured_frames'] = 60.0
-                    if target.name == 'round-03-optimized-a57' and fault == 'late-report-change':
-                        report_path = output/'round-01-baseline/build.json'
-                        report_path.write_bytes(report_path.read_bytes()+b' ')
+                    if target.name == 'round-03-optimized-a57':
+                        changed = {'late-report-change':'build.json', 'late-trace-change':'capture.csv',
+                                   'late-thermal-change':'capture-thermal.csv'}.get(fault)
+                        if changed:
+                            path = output/'round-01-baseline'/changed
+                            path.write_bytes(path.read_bytes()+b'\n')
                     if target.name == 'verify-optimized':
                         if fault == 'baseline-replaced':
                             (output/'verify-baseline/capture-state.bin').write_bytes(b'changed')
