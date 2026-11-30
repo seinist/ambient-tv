@@ -149,12 +149,23 @@ class GamePlayerViewModel @Inject constructor(
     }
 
     private fun load() {
-        job?.cancel()
+        val previous = job
+        previous?.cancel()
         job = viewModelScope.launch {
             mutable.value = GameUiState.Preparing(null)
+            previous?.join()
             prepared?.close()
             prepared = null
             directFailed = false
+            // A restart may re-stage the same ROM; wait for its native reader to close first.
+            try {
+                withContext(Dispatchers.IO) { gameNativeSessions.awaitClosed() }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutable.value = GameUiState.Failed(GameFailure.PREVIOUS_SESSION)
+                return@launch
+            }
             val loadedGame = try {
                 val sessionCore = savedArguments.get<String>("experiment")
                     ?.let(GameCoreExperiment::fromSelectionKey)?.coreId
