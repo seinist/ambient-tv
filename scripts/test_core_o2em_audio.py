@@ -100,7 +100,7 @@ class O2emAudioTest(unittest.TestCase):
                    "bool f,int32_t a,int32_t *p){ambient_o2em_convert_audio(i,o,n,v,f,a,p);}\n")
         for flags, patterns in [
             (["--target=aarch64-none-elf"], ("ld3", "urhadd", "ushll", "st4")),
-            (["--target=armv7a-none-eabi", "-mfpu=neon"], ("vld3.8", "vrhadd.u8", "vshll.u8", "vst4.16")),
+            (["--target=armv7a-none-eabi", "-mfpu=neon", "-mfloat-abi=softfp"], ("vld3.8", "vrhadd.u8", "vshll.u8", "vst4.16")),
         ]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 src = Path(temp) / "audio.c"
