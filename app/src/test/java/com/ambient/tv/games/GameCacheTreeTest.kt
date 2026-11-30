@@ -342,4 +342,40 @@ class GameCacheTreeTest {
             }
         } finally { deleteGameCacheTree(base) }
     }
+    @Test fun noEvictionAndNonDirectoryCleanupPreserveReplacement() {
+        val base = Files.createTempDirectory("game-cache-root-final").toFile()
+        try {
+            val absent = File(base, "absent")
+            var calls = 0
+            clearGameCacheTree(absent, emptySet()) {
+                if (++calls == 2) absent.writeText("new")
+            }
+            assertEquals("new", absent.readText())
+            val file = File(base, "file").apply { writeText("original") }
+            val moved = File(base, "moved-file")
+            calls = 0
+            assertThrows(IOException::class.java) {
+                clearGameCacheTree(file, emptySet()) {
+                    if (++calls == 2) {
+                        Files.move(file.toPath(), moved.toPath())
+                        file.writeText("replacement")
+                    }
+                }
+            }
+            assertEquals("original", moved.readText())
+            assertEquals("replacement", file.readText())
+
+            val cache = File(base, "cache").apply { mkdir() }
+            val movedCache = File(base, "moved-cache")
+            assertThrows(IOException::class.java) {
+                reclaimGameCacheSpace(cache, File(cache, "active"), 1L, freeBytes = {
+                    Files.move(cache.toPath(), movedCache.toPath())
+                    cache.mkdir()
+                    10L
+                })
+            }
+            assertTrue(cache.isDirectory)
+            assertTrue(movedCache.isDirectory)
+        } finally { deleteGameCacheTree(base) }
+    }
 }
