@@ -551,7 +551,6 @@ Je Wiedergabe im Player: Untertitelspur und **Untertitel-Verzögerung** (Schritt
 | Serienfolgen automatisch abspielen | An / Aus | Aus | |
 | Sammlungen automatisch fortsetzen | An / Aus | Aus | Nächster Film in der Reihenfolge der Sammlung. |
 | „Noch dabei?“ fragen nach | Aus, 2, 3, 5 Wechsel | 3 | Sichtbar, wenn ein Autoplay an ist. |
-
 | Bestätigungsfrist | 10, 30, 60, 120 s oder unbegrenzt | 60 s | Nur bei aktiver „Noch dabei?“-Abfrage. |
 
 **Getrennte NextUp-Einstellungen:** Die Tabelle betrifft Plex, Jellyfin und Emby gemeinsam. SmartTube und Monogram haben jeweils in ihren Systemeinstellungen eine eigene NextUp-Gruppe mit Ein/Aus, Overlay, minimalem Dialog, Vorlaufzeit, Autoplay, „Noch dabei?“ und Bestätigungsfrist. SmartTube fragt standardmäßig nicht nach; Monogram standardmäßig nach drei Wechseln. Bestehende gemeinsame Werte werden beim App-Update einmalig übernommen und danach unabhängig gespeichert. Backups und TV-Sync transportieren die neuen Gruppen separat.

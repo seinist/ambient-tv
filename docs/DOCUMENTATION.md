@@ -553,7 +553,6 @@ Per playback: subtitle track and **Subtitle delay** (±100 / ±500 ms steps, rem
 | Automatically play series episodes | On / Off | Off | |
 | Automatically continue collections | On / Off | Off | Next movie in the collection order. |
 | Ask "Still watching?" after | Off, 2, 3, 5 changes | 3 | Shown with an autoplay option on. |
-
 | Confirmation timeout | 10, 30, 60, 120 s or unlimited | 60 s | Only when still-watching confirmation is enabled. |
 
 **Independent Next Up settings:** The table applies to Plex, Jellyfin and Emby together. SmartTube and Monogram each have a separate Next Up group in their system settings, with enable, overlay, minimalist dialog, lead time, autoplay, still-watching and confirmation timeout. SmartTube defaults to no confirmation; Monogram defaults to three advances. Existing shared preferences are seeded once on upgrade and then stored independently. Backups and TV sync transfer the new groups separately.
