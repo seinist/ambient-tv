@@ -110,4 +110,30 @@ class GameRomProbeReaderTest {
             } finally { Thread.interrupted() }
         }
     }
+
+    @Test fun suppressedCloseInterruptionOverridesOrdinaryReadFailure() {
+        val cause = ClosedByInterruptException()
+        val primary = IOException("read failed")
+        val media = object : SeekableMedia {
+            override val size = 1L
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int = throw primary
+            override fun close() { throw IOException(cause) }
+        }
+        try {
+            val error = assertThrows(InterruptedException::class.java) {
+                gameCatalogIo { media.use { GameRomChecksums.read("gb", 1, it) } }
+            }
+            assertSame(cause, error.cause?.cause)
+            assertTrue(Thread.interrupted())
+            assertEquals(1, primary.suppressed.size)
+        } finally { Thread.interrupted() }
+
+        val normal = IOException("read failed")
+        val timeout = java.net.SocketTimeoutException("close timeout")
+        normal.addSuppressed(timeout)
+        timeout.addSuppressed(normal)
+        assertSame(normal, assertThrows(IOException::class.java) {
+            gameCatalogIo { throw normal }
+        })
+    }
 }
