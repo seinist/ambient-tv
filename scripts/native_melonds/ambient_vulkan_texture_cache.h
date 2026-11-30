@@ -190,6 +190,7 @@ public:
     VkDeviceSize remainingBytes() const noexcept {
         return allocated_<=budget_?budget_-allocated_:0;
     }
+    size_t remainingArrays() const noexcept {return arrays_.size()-activeCount_;}
     bool criticallyPressured() const noexcept {
         return allocated_>=budget_-budget_/8||activeCount_>=arrays_.size()*7/8;
     }
