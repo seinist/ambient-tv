@@ -184,7 +184,7 @@ NATIVE_ENGINE_PATCHES = [
     [
         "src/GPU.cpp",
         "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n\n    bool good = false;",
-        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n    InstallAmbientRenderer(std::move(renderer));\n}\n\nbool GPU::TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept\n{\n    if (!renderer) return false;\n    SyncAllVRAMCaptures();\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    InstallAmbientRenderer(std::move(renderer));\n    return true;\n}\n\nvoid GPU::InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    bool good = false;"
+        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n    InstallAmbientRenderer(std::move(renderer));\n}\n\nbool GPU::TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept\n{\n    if (!renderer) return false;\n    // Keep mappings intact until the first retirement preflight succeeds.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    SyncAllVRAMCaptures();\n    // A standalone capture readback can submit after the first preflight.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    InstallAmbientRenderer(std::move(renderer));\n    return true;\n}\n\nvoid GPU::InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    bool good = false;"
     ],
     [
         "src/GPU.h",

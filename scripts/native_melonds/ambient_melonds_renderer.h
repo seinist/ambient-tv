@@ -15,7 +15,7 @@ struct EmulatorQueue {
     uint32_t family=0;
     void* handle=nullptr;
     NativeFrameSlot::QueueLock lock=nullptr,unlock=nullptr;
-    std::shared_ptr<VulkanQueueHealth> health;
+    std::shared_ptr<VulkanQueueHealth> health{};
     bool valid() const noexcept{return physical&&device&&queue&&lock&&unlock;}
     bool lost() const noexcept{return health&&health->lost();}
     VkResult observe(VkResult r) const noexcept{return health?health->observe(r):r;}
@@ -139,7 +139,7 @@ public:
     // resources must survive until the wrapper has submitted/retired it.
     void Stop() override{}
     void SetRenderSettings(::melonDS::RendererSettings& settings) override {
-        if(status_==VK_ERROR_DEVICE_LOST)return;
+        if(status()==VK_ERROR_DEVICE_LOST)return;
         const auto scale=unsigned(settings.ScaleFactor);
         if(scale==scale_&&settings.BetterPolygons==better_)return;
         // Changing scale loses high-resolution capture history unless the
@@ -344,6 +344,7 @@ public:
         AllocCapture(bank,start,size,false);
     }
     void AllocCapture(uint32_t bank,uint32_t start,uint32_t size,bool preserve) override {
+        if(queue_.lost()){fail(VK_ERROR_DEVICE_LOST);return;}
         if(!coverage_.allocate(bank,start,size,preserve)){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         // CPU mapping changes also constrain which older GPU rows may be recovered.
         (void)submittedCoverage_.allocate(bank,start,size,preserve);
@@ -356,7 +357,7 @@ public:
     // LCDC mappings can change between scanlines, including to ARM7
     // memory which does not invoke the normal capture synchronization.
     bool PrepareCaptureBankRemap(uint32_t bank) noexcept override {
-        if(status_==VK_SUCCESS&&frame_&&lastDrawn_>0){
+        if(status()==VK_SUCCESS&&frame_&&lastDrawn_>0){
             const auto c=registers_.capture;
             if((captureMapped_&&((c>>16)&3u)==bank)||((registers_.a>>18)&3u)==bank){
                 auto r=flushDisplayThrough(lastDrawn_);
@@ -389,12 +390,12 @@ public:
     }
     bool AmbientCaptureMetadata() const noexcept override{return true;}
     bool CaptureFullyCovered(uint32_t bank,uint32_t start,uint32_t size) const noexcept override {
-        return status_==VK_SUCCESS&&coverage_.fullyCovered(bank,start,size);
+        return status()==VK_SUCCESS&&coverage_.fullyCovered(bank,start,size);
     }
     // Replacement by another capture is not a CPU write. The engine
     // has already synchronized the old rows and is retiring its flags.
     void RetireCapture(uint32_t bank,uint32_t start,uint32_t len) noexcept override {
-        if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
+        if(status()!=VK_SUCCESS)recoverSubmittedCaptures();
         coverage_.invalidate(bank,start,len);submittedCoverage_.invalidate(bank,start,len);
         if(allocatedCaptureKey_==(bank|(start<<2)|(len<<4)))allocatedCaptureKey_=64;
         if(Rend2D_A)main().captureChanged();
@@ -405,7 +406,7 @@ public:
         // Called before CPU writes change the raw VRAM and before the
         // engine clears the old high-resolution mapping. Finish any
         // consumers of that mapping with the old inputs first.
-        if(status_==VK_SUCCESS&&frame_&&lastDrawn_>0&&lastLine_<192){
+        if(status()==VK_SUCCESS&&frame_&&lastDrawn_>0&&lastLine_<192){
             auto r=main().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS)r=sub().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS&&lastDrawn_>lastLine_){
@@ -417,7 +418,7 @@ public:
         }
         // A failed synchronization must attempt recovery before the CPU
         // changes VRAM and invalidates the last accepted capture mapping.
-        if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
+        if(status()!=VK_SUCCESS)recoverSubmittedCaptures();
         coverage_.invalidate(bank,start,len);submittedCoverage_.invalidate(bank,start,len);
         // Also covers writes before DrawScanline(0) has latched CaptureCnt.
         if(GPU.CaptureEnable)cpuBackedCaptures_.mark(bank,start,len);
@@ -426,7 +427,7 @@ public:
         if(Rend3D)scene().captureChanged();
     }
     bool CaptureSyncPending(uint32_t bank,uint32_t start,uint32_t len) const noexcept override {
-        if(!initialized_)return false;
+        if(!initialized_||status()==VK_ERROR_DEVICE_LOST)return false;
         if(status_!=VK_SUCCESS)
             return !recoveryAttempted_&&submittedCoverage_.pending(bank,start,len);
         return coverage_.pending(bank,start,len)||pendingCaptureLines(bank,start,len);
@@ -540,8 +541,14 @@ private:
             }
         }
         if(r==VK_SUCCESS&&!standalone)r=slot->begin();
+        r=queue_.observe(r);
         if(r!=VK_SUCCESS){
-            if(standalone&&slot->command())(void)slot->discard();
+            // A capture command may fail before the slot itself learns of
+            // device loss. Do not reset its pool on a known lost device.
+            if(standalone&&r!=VK_ERROR_DEVICE_LOST&&slot->command()){
+                const auto discard=queue_.observe(slot->discard());
+                if(discard==VK_ERROR_DEVICE_LOST)r=discard;
+            }
             fail(r);
             recoverSubmittedCaptures();
         }
@@ -648,7 +655,7 @@ private:
     // persistent images retain their layout, and no render pass is open.
     // The slot and its command-buffer handle remain the same.
     VkResult retireRecording() noexcept {
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         const auto admission=frame_?frame_->recordingStatus():VK_ERROR_INITIALIZATION_FAILED;
         if(admission!=VK_SUCCESS){fail(admission);return admission;}
         const auto command=frame_->command();
