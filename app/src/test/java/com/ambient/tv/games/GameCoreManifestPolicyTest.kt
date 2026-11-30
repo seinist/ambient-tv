@@ -57,4 +57,46 @@ class GameCoreManifestPolicyTest {
         for (badRepo in listOf("https://other/repo", "owner/../repo", "../repo", "owner/.."))
             assertTrue(runCatching { canonicalCoreReleaseUrl(badRepo, tag, build.asset) }.isFailure)
     }
+
+    @Test fun indexedManifestUsesCanonicalAssetIdentityAndInstallBudget() {
+        val entries = (1..60).flatMap { number ->
+            listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86").map { abi ->
+                val id = "core_$number"
+                build.copy(core = id, abi = abi, asset = coreManifestAssetName(id, abi),
+                    size = MAX_SIGNED_CORE_ARCHIVE_BYTES)
+            }
+        }
+        for (profile in listOf("baseline", "optimized", "optimized-a57")) {
+            val eligible = entries.filter { profile != "optimized-a57" || it.abi == "arm64-v8a" }
+            val index = checkNotNull(validatedCoreManifestIndex(eligible, profile))
+            assertEquals(eligible.size, index.size)
+            for (entry in eligible) assertSame(entry, index[coreManifestAssetName(entry.core, entry.abi)])
+            assertNull(index[coreManifestAssetName("unknown", "arm64-v8a")])
+            assertNull(validatedCoreManifestIndex(eligible + eligible.first(), profile))
+            for (size in listOf(Long.MIN_VALUE, -1, 0, MAX_SIGNED_CORE_ARCHIVE_BYTES + 1, Long.MAX_VALUE)) {
+                assertNull(validatedCoreManifestIndex(eligible.dropLast(1) + eligible.last().copy(size = size), profile))
+            }
+            assertNotNull(validatedCoreManifestIndex(emptyList(), profile))
+        }
+        assertNull(validatedCoreManifestIndex(entries, "optimized-a57"))
+        assertNull(validatedCoreManifestIndex(emptyList(), "o3"))
+    }
+
+    @Test fun manifestIndexBuildChecksCancellationBeforePublication() {
+        val entries = (1..100).map {
+            val id = "core_$it"
+            build.copy(core = id, asset = coreManifestAssetName(id, build.abi))
+        }
+        for (cancelAt in 1..entries.size + 2) {
+            var checks = 0
+            val cancelled = java.util.concurrent.CancellationException()
+            val error = runCatching {
+                validatedCoreManifestIndex(entries, "baseline") {
+                    if (++checks == cancelAt) throw cancelled
+                }
+            }.exceptionOrNull()
+            assertSame(cancelled, error)
+            assertEquals(cancelAt, checks)
+        }
+    }
 }
