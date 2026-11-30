@@ -5,11 +5,14 @@
 #include <initializer_list>
 #include <array>
 #include <memory>
+#include "ambient_queue_retirement.h"
 
 enum VkResult {
     VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,
     VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2,VK_NOT_READY=1,VK_TIMEOUT=2
 };
+using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct Driver {
     unsigned locks=0,unlocks=0,waits=0,failures=0,resets=0,frameWaits=0;
     bool locked=false;
@@ -26,6 +29,7 @@ struct Interface {void* handle=nullptr;unsigned queue=1;void(*lock_queue)(void*)
 struct EmulatorQueue {
     unsigned queue=1;void* handle=nullptr;
     bool available=true;
+    std::shared_ptr<VulkanQueueHealth> health;
     bool valid() const noexcept{return available;}
 #include "ambient_emulator_queue_idle_hook.inc"
 };
@@ -44,6 +48,13 @@ struct Slot {Frame frame;Image image{};};
 struct Ring {
     Slot* active_;
     bool inside_,finished_,poisoned_;
+    std::shared_ptr<VulkanQueueHealth> health_=std::make_shared<VulkanQueueHealth>();
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
+    VkResult noteResult(VkResult r) noexcept {
+        if(health_)r=health_->observe(r);
+        if(r==VK_ERROR_DEVICE_LOST)poisoned_=true;
+        return r;
+    }
 #include "ambient_frame_discard_hook.inc"
     Interface* interface_=nullptr;
     std::array<std::unique_ptr<Slot>,3> slots_{};

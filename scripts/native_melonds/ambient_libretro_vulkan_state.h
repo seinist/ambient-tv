@@ -50,7 +50,7 @@ public:
             retro::set_hw_render(none);
         }
     }
-    bool Ready() const noexcept override{return interface_&&!failed_;}
+    bool Ready() const noexcept override{return interface_&&!failed_&&health_&&!health_->lost();}
     bool Failed() const noexcept{return failed_;}
     bool ContextReset(melonDS::NDS& nds,const CoreConfig& config) noexcept {
         ContextDestroyed();
@@ -59,14 +59,15 @@ public:
            raw->interface_type!=RETRO_HW_RENDER_INTERFACE_VULKAN||
            raw->interface_version!=RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION)return fail();
         auto* i=reinterpret_cast<const Interface*>(raw);
+        try{health_=std::make_shared<avk::VulkanQueueHealth>();}catch(...){return fail();}
         if(i->get_instance_proc_addr!=vkGetInstanceProcAddr||
-           !avk::RetroDeviceNegotiation::accepts(i->device)||ring_.initialize(*i)!=VK_SUCCESS)return fail();
+           !avk::RetroDeviceNegotiation::accepts(i->device)||ring_.initialize(*i,{},health_)!=VK_SUCCESS)return fail();
         interface_=i;
         return Update(nds,config);
     }
     bool Update(melonDS::NDS& nds,const CoreConfig& config) noexcept {
         if(!interface_)return !failed_;
-        if(failed_)return false;
+        if(!Ready())return false;
         const unsigned scale=config.ScaleFactor();
         const bool better=config.BetterPolygonSplitting();
         auto* renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
@@ -77,7 +78,7 @@ public:
         // before teardown; never replace it in the middle of retro_run.
         try{
             const auto& i=*interface_;
-            avk::EmulatorQueue queue{i.gpu,i.device,i.queue,i.queue_index,i.handle,i.lock_queue,i.unlock_queue};
+            avk::EmulatorQueue queue{i.gpu,i.device,i.queue,i.queue_index,i.handle,i.lock_queue,i.unlock_queue,health_};
             if(!nds.GPU.TrySetRenderer(std::make_unique<avk::EmulatorRenderer>(nds,queue,scale,better),false))
                 return fail();
         }catch(...){return fail();}
@@ -140,7 +141,7 @@ public:
             // The engine's command buffer has completed recording. Even
             // if presentation failed, retire its valid capture writes
             // before software fallback synchronizes the VRAM mappings.
-            if(result==VK_ERROR_DEVICE_LOST){Abort(nds,result);fail();return;}
+            if(ring_.noteResult(result)==VK_ERROR_DEVICE_LOST){Abort(nds,VK_ERROR_DEVICE_LOST);fail();return;}
             const auto submitted=ring_.submitWithoutPresentation();
             if(submitted!=VK_SUCCESS)Abort(nds,submitted);
             else renderer->captureSubmissionAccepted();
@@ -154,6 +155,9 @@ public:
     void Abort(melonDS::NDS& nds,VkResult cause=VK_ERROR_INITIALIZATION_FAILED) noexcept {
         auto* frame=ring_.frame();
         auto* r=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
+        if(r&&r->status()==VK_ERROR_DEVICE_LOST)cause=VK_ERROR_DEVICE_LOST;
+        // Observe engine/presentation loss before any ring discard can call the driver.
+        cause=ring_.noteResult(cause);
         const bool discarded=frame!=nullptr;
         // A queue submission may have succeeded before bookkeeping or
         // the subsequent wait reported an error. Preserve that distinction.
@@ -179,14 +183,14 @@ public:
                 return fail();
         }catch(...){return fail();}
         if(ring_.tryReset()!=VK_SUCCESS)return fail();
-        presentation_.reset();interface_=nullptr;presentationReady_=false;
+        presentation_.reset();interface_=nullptr;presentationReady_=false;health_.reset();
         failed_=false;scale_=0;
         return true;
     }
     // Called after the engine renderer has been replaced, while its
     // frontend VkDevice and queue are still alive.
     void ContextDestroyed() noexcept {
-        ring_.reset();presentation_.reset();interface_=nullptr;presentationReady_=false;
+        ring_.reset();presentation_.reset();interface_=nullptr;presentationReady_=false;health_.reset();
         failed_=false;scale_=0;
     }
 private:
@@ -224,6 +228,7 @@ private:
     bool fail() noexcept{failed_=true;return false;}
     retro_hw_render_callback hardware_{};
     const Interface* interface_=nullptr;
+    std::shared_ptr<avk::VulkanQueueHealth> health_;
     Ring ring_;
     avk::ScreenPresentation presentation_;
     unsigned scale_=0;

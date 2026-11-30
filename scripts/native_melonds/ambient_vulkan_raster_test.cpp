@@ -1483,7 +1483,25 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     ring.reset();
     require(frontend.images==5&&frontend.locks==frontend.unlocks&&!frontend.locked,
             "accepted abort frontend callbacks unbalanced");
-    std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard and resize");
+    // The device is actually idle here. Inject the loss notification
+    // without forcing a real driver loss: neither owner may call queue
+    // wait, acquire another frontend index, or submit after the signal.
+    auto sharedHealth=std::make_shared<VulkanQueueHealth>();
+    check(ring.initialize(interface,budget,sharedHealth),"shared health ring");
+    check(ring.begin({8,8}),"shared health frame");
+    sharedHealth->observe(VK_ERROR_DEVICE_LOST);
+    const auto lossLocks=frontend.locks,lossWaits=frontend.waits;
+    require(ring.deviceLost()&&ring.publish()==VK_ERROR_DEVICE_LOST&&
+            ring.submitPartial()==VK_ERROR_DEVICE_LOST&&ring.discard()==VK_ERROR_DEVICE_LOST,
+            "ring did not latch renderer device loss");
+    check(ring.tryReset(),"lost-device teardown");
+    require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
+            "lost ring called frontend or queue after device loss");
+    check(ring.initialize(interface,budget),"fresh context after loss");
+    check(ring.begin({8,8}),"fresh context frame");
+    check(ring.discard(),"fresh context discard");
+    ring.reset();
+    std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }
 
 int main() {
