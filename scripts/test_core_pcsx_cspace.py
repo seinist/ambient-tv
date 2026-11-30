@@ -73,7 +73,7 @@ class PcsxCspaceTest(unittest.TestCase):
 
     def test_compatibility_and_source_evidence(self):
         compatible = [p for p in PATCHES["pcsx_rearmed"] if remaining_compatibility_patch("pcsx_rearmed",p[0],p[1])]
-        self.assertEqual(len(compatible),1)
+        self.assertEqual(len(compatible),3)
         self.assertIn("(uint32_t)p << 19",compatible[0][2])
         for profile in ("baseline","optimized","optimized-a57"):
             self.assertIn("frontend/cspace.c",patched_sources("pcsx_rearmed","arm64-v8a",profile))
