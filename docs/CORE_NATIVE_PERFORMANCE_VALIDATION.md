@@ -500,8 +500,10 @@ actual driver memory requirements (including alignment). This is a fixed
 candidate safety ceiling, not a measured device memory budget or a limit on
 all emulator allocations. Descriptor pools, engine targets and texture caches
 are accounted for separately. A sparse mask transition can reuse retired arenas, including a transition
-whose first acquired index survives. Never-acquired migrated slots remain
-provisional and unleased until used. A resize excludes only its old retired
+whose first acquired index survives. New indices prefer retired arenas whose
+output already matches the requested extent, avoiding an unnecessary image
+replacement; surviving indices always keep their identity. Never-acquired
+migrated slots remain provisional and unleased until used. A resize excludes only its old retired
 image from allocation accounting; successful resize or new-slot allocation
 does not evict other provisional arenas. Explicit device-memory exhaustion
 may release these idle reservations and retry once, with exact driver
