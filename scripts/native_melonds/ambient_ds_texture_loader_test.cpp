@@ -41,7 +41,13 @@ struct LimitedEntries {
     uint64_t size() const{return sizeValue;}
     uint64_t capacity() const{return capacityValue;}
     uint64_t max_size() const{return limit;}
-    void reserve(uint64_t value){assert(value<=limit&&value>capacityValue);capacityValue=value;++reservations;}
+    uint64_t allocationLimit=UINT64_MAX;
+    unsigned attempts=0;
+    void reserve(uint64_t value){
+        assert(value<=limit&&value>capacityValue);++attempts;
+        if(value>allocationLimit)throw std::bad_alloc{};
+        capacityValue=value;++reservations;
+    }
 };
 static void testGrowth(){
     unsigned count=0;
@@ -60,6 +66,22 @@ static void testGrowth(){
     LimitedEntries huge{UINT64_MAX-2,UINT64_MAX-1,UINT64_MAX};
     assert(!reserveTextureEntries(huge,3)&&huge.reservations==0);
     assert(reserveTextureEntries(huge,2)&&huge.capacityValue==UINT64_MAX&&huge.reservations==1);
+    // Allocation pressure can reject spare capacity but accept the exact size.
+    for(uint64_t allowed=4;allowed<=8;++allowed){
+        LimitedEntries pressure{4,4,8};
+        pressure.allocationLimit=allowed;
+        bool success=false;
+        try {success=reserveTextureEntries(pressure,1);}
+        catch(const std::bad_alloc&){assert(allowed==4);}
+        assert(success==(allowed>=5));
+        assert(pressure.attempts==(allowed==8?1u:2u));
+        assert(pressure.capacityValue==(allowed==8?8u:allowed>=5?5u:4u));
+        assert(pressure.reservations==unsigned(success));
+    }
+    LimitedEntries exact{0,0,8};
+    exact.allocationLimit=0;
+    try {reserveTextureEntries(exact,1);assert(false);}
+    catch(const std::bad_alloc&){assert(exact.attempts==1&&exact.capacityValue==0);}
     Legacy loader;
     std::vector<unsigned> arrays;
     std::vector<Slot> slots;
