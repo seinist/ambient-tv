@@ -58,8 +58,18 @@ internal fun requireCompleteCoreMetadataResponse(code: Int, contentRange: String
 
 internal fun readCoreMetadataBody(input: InputStream, maxBytes: Long, length: Long,
                                   checkActive: () -> Unit): ByteArray {
+    require(maxBytes in 0..Int.MAX_VALUE.toLong())
+    checkActive()
+    if (length < -1) throw IOException("Invalid core metadata length")
     if (length > maxBytes) throw CoreMetadataLimitException()
-    val bytes = readBoundedCoreMetadata(input, maxBytes, checkActive)
+    val budget = if (length >= 0) length else maxBytes
+    val bytes = try {
+        readBoundedCoreMetadata(input, budget, checkActive)
+    } catch (e: CoreMetadataLimitException) {
+        if (budget < maxBytes) throw IOException("Core metadata exceeds declared length", e)
+        throw e
+    }
+    checkActive()
     if (length >= 0 && bytes.size.toLong() != length)
         throw IOException("Incomplete core metadata body")
     return bytes
