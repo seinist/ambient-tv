@@ -81,6 +81,29 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Test the production requirements-only path, including driver
+        # failure output parameters, memory type checks and combined overflow.
+        targets = (HERE / "ambient_vulkan_target.h").read_text()
+        uploads = (HERE / "ambient_vulkan_texture_cache.h").read_text()
+        frames = (HERE / "ambient_vulkan_frame_slot.h").read_text()
+        for production, prefix, suffix, name in (
+            (targets, "template<class Handle,class Create>", "inline bool memoryType", "frame_requirement_handle.inc"),
+            (uploads, "    static VkBufferCreateInfo bufferInfo(", "    friend class NativeFrameSlot;", "frame_requirement_buffer_info.inc"),
+            (uploads, "    static VkResult probeAllocation(", "    VkResult initialize(", "frame_requirement_upload.inc"),
+            (frames, "    static constexpr VkBufferUsageFlags uploadUsage_", "    enum class State", "frame_requirement_usage.inc"),
+            (frames, "    static VkResult probeUpload(", "    VkResult initialize(", "frame_requirement_frame.inc"),
+            (ring, "        static constexpr VkImageUsageFlags outputUsage", "        VkResult initialize(", "frame_requirement_slot.inc"),
+        ):
+            start = production.index(prefix)
+            end = production.index(suffix, start)
+            (work / name).write_text(production[start:end])
+        executable = work / "frame-requirement-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_frame_requirement_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Extract actual emulator lifecycle methods for terminal-device tests.
         for prefix, suffix, name in (
             ("    ~EmulatorRenderer() override", "    bool Init() override", "ambient_renderer_destructor_hook.inc"),
