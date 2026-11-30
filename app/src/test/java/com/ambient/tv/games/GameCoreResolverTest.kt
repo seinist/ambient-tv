@@ -63,4 +63,26 @@ class GameCoreResolverTest {
         val builds = GameCoreResolver.builds(core, "armeabi-v7a", GameCoreStrategy.PERFORMANCE, true)
         assertFalse(GameCoreSource.OPTIMIZED_A57 in builds)
     }
+    @Test fun everyRegisteredCoreUsesOnlyThreeSignedAutomaticProfiles() {
+        for (core in GameSystems.cores) {
+            for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
+                for (strategy in GameCoreStrategy.entries) {
+                    for (a57 in listOf(false, true)) {
+                        val applicable = core.supportedAbis.isEmpty() || abi in core.supportedAbis
+                        val tuned = abi == "arm64-v8a" && a57
+                        val standard = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED) +
+                            listOfNotNull(GameCoreSource.OPTIMIZED_A57.takeIf { tuned })
+                        val performance = listOfNotNull(GameCoreSource.OPTIMIZED_A57.takeIf { tuned }) +
+                            listOf(GameCoreSource.OPTIMIZED, GameCoreSource.AMBIENT)
+                        val expected = if (!applicable) emptyList() else
+                            (if (strategy == GameCoreStrategy.PERFORMANCE) performance else standard) +
+                                GameCoreSource.BUILDBOT
+                        assertEquals("${core.id}/$abi/$strategy/a57=$a57", expected,
+                            GameCoreResolver.builds(core, abi, strategy, a57))
+                    }
+                }
+            }
+        }
+    }
+
 }

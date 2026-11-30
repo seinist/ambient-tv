@@ -25,17 +25,12 @@ object GameCoreResolver {
     }
 
     fun builds(core: GameCore, abi: String, strategy: GameCoreStrategy, cortexA57: Boolean): List<GameCoreSource> {
-        val standard = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED,
-            GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT, GameCoreSource.OPTIMIZED_A57)
-        val performance = listOf(GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT,
-            GameCoreSource.OPTIMIZED_A57, GameCoreSource.OPTIMIZED, GameCoreSource.AMBIENT)
-        val compatibility = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED,
-            GameCoreSource.OPTIMIZED_A57, GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT)
-        return (when (strategy) {
-            GameCoreStrategy.PERFORMANCE -> performance
-            GameCoreStrategy.COMPATIBILITY -> compatibility
-            else -> standard
-        })
+        // Only the three signed Ambient TV performance profiles are automatic
+        // candidates. Buildbot is an origin, retained as an explicit/installed
+        // fallback; archived diagnostic profiles are never selected automatically.
+        val standard = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED, GameCoreSource.OPTIMIZED_A57)
+        val performance = listOf(GameCoreSource.OPTIMIZED_A57, GameCoreSource.OPTIMIZED, GameCoreSource.AMBIENT)
+        return (if (strategy == GameCoreStrategy.PERFORMANCE) performance else standard)
             .filter { it.supportsCore(core, abi) && (it != GameCoreSource.OPTIMIZED_A57 || cortexA57) } +
             listOf(GameCoreSource.BUILDBOT).filter { it.supportsCore(core, abi) }
     }

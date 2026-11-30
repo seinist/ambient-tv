@@ -223,8 +223,6 @@ class GameCoreRollbackTest {
                 if (core.supportedAbis.isNotEmpty() && targetAbi !in core.supportedAbis) return emptyList()
                 return buildList {
                     if (targetAbi == "arm64-v8a") {
-                        if (core.id == "citra2018") add(GameCoreSource.CITRA_ARM64_JIT)
-                        if (core.id == "yabause") add(GameCoreSource.YABAUSE_ARM64_JIT)
                         if (a57) add(GameCoreSource.OPTIMIZED_A57)
                     }
                     add(GameCoreSource.OPTIMIZED)
