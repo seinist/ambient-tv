@@ -64,7 +64,7 @@ class GameMetadataLocalImporter @Inject constructor(
         access.gameScanSession(source).use { session ->
             val resolver = MediaResolver(session, folder.path, folderId, originToken, sourceCurrent)
             val roots = resolver.directory(folder.path)
-            val xml = roots.values.firstOrNull { !it.directory && it.name.equals("gamelist.xml", true) }
+            val xml = roots.values.singleOrNull { !it.directory && it.name.equals("gamelist.xml", true) }
             val mediaDirectories = roots.values.filter { it.directory && it.name.lowercase(Locale.ROOT) in
                 setOf("images", "covers", "screenshots", "media", "downloaded_media") }
             if (xml == null && mediaDirectories.isEmpty()) return
@@ -178,7 +178,7 @@ class GameMetadataLocalImporter @Inject constructor(
                     entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in setOf("png", "jpg", "jpeg", "webp")
             }
             if (listing.more) throw IOException("The metadata media directory contains too many entries")
-            return listing.entries.associateBy { it.name }.also { directories[path] = it }
+            return uniqueGameSidecarEntries(listing.entries) { it.name }.also { directories[path] = it }
         }
         suspend fun resolve(relative: String): FileEntry? {
             val parts = gameSidecarRelativePath(relative)?.split('/') ?: return null
