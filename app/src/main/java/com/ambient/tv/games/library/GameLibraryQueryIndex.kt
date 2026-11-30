@@ -10,7 +10,7 @@ import android.database.sqlite.SQLiteDatabase
  */
 internal object GameLibraryQueryIndex {
     // Bump when title/search/system-label/eligibility rules change, so old projections rebuild without a NAS scan.
-    const val POLICY_VERSION = 10
+    const val POLICY_VERSION = 11
 
     fun create(db: SQLiteDatabase) {
         db.execSQL("""CREATE TABLE game_query (
@@ -56,6 +56,10 @@ internal object GameLibraryQueryIndex {
         "INSERT OR REPLACE INTO game_query_metadata(id,signature) VALUES(1,?)", arrayOf(value),
     )
 
+    // Each nullable field must preserve the distinction between SQL NULL and empty text.
+    // gameQueryDigest length-prefixes these encoded values, including the presence marker.
+    private fun stampField(value: String?): String = if (value == null) "0" else "1$value"
+
     fun put(db: SQLiteDatabase, game: LibraryGame, systemName: String, checkExisting: Boolean = true, folderDepth: Int = 0) {
         val filename = gameDisplayFileName(game.filename)
         val cleanFilename = com.ambient.tv.games.metadata.gameFilenameLookupTitle(game.systemId, game.filename, game.path)
@@ -74,10 +78,10 @@ internal object GameLibraryQueryIndex {
         // A rescan normally changes only game_entries.seen. Keep the title indexes untouched
         // in that case; rewriting every unchanged index page is wasted I/O on TV flash.
         val stamp = gameQueryDigest(listOf(POLICY_VERSION.toString(), game.folderId, game.systemId, game.favorite.toString(),
-            game.lastPlayed.toString(), game.customTitle.orEmpty(), folderDepth.toString(), systemName, game.filename,
-            game.metadataTitle.orEmpty(), game.metadataYear?.toString().orEmpty(), game.coverPath.orEmpty(),
-            game.backdropPath.orEmpty(), game.coverWidth?.toString().orEmpty(), game.coverHeight?.toString().orEmpty(),
-            game.metadataRegion.orEmpty(), game.metadataPlatform.orEmpty()) + sourceTitles.values + titles.values)
+            game.lastPlayed.toString(), stampField(game.customTitle), folderDepth.toString(), systemName, game.filename,
+            stampField(game.metadataTitle), stampField(game.metadataYear?.toString()), stampField(game.coverPath),
+            stampField(game.backdropPath), stampField(game.coverWidth?.toString()), stampField(game.coverHeight?.toString()),
+            stampField(game.metadataRegion), stampField(game.metadataPlatform)) + sourceTitles.values + titles.values)
         if (checkExisting && db.rawQuery("SELECT projection_stamp FROM game_query WHERE file_id=?",
                 arrayOf(game.fileId)).use { it.moveToFirst() && it.getString(0) == stamp }) return
         val values = ContentValues(27).apply {
