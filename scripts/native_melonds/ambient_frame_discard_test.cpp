@@ -12,6 +12,7 @@ enum VkResult {
     VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,
     VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2,VK_NOT_READY=1,VK_TIMEOUT=2
 };
+using ambient::melonds::vk::allocateWithIdleReclaim;
 using ambient::melonds::vk::reassignIdleSyncSlots;
 using ambient::melonds::vk::releaseProvisionalSyncSlots;
 using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,

@@ -77,14 +77,25 @@ void reassignIdleSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
 // or the slot currently being acquired. This preserves existing budget
 // admission when the requested frame needs a real allocation.
 template<class Slot,class Retire>
-void releaseProvisionalSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
-                                 unsigned acquired,Retire&& retire) noexcept {
+unsigned releaseProvisionalSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
+                                     unsigned acquired,Retire&& retire) noexcept {
+    unsigned released=0;
     for(unsigned n=0;n<32;++n){
         auto& slot=slots[n];
         if(n!=acquired&&slot&&slot->provisional&&!slot->frontendLease){
-            retire(*slot);slot.reset();
+            retire(*slot);slot.reset();++released;
         }
     }
+    return released;
+}
+
+// Try the requested allocation first. Only explicit device-memory
+// exhaustion may evict idle reservations and trigger one retry.
+// The operation owns rollback of any partially constructed resource.
+template<class Result,class Attempt,class Reclaim>
+Result allocateWithIdleReclaim(Result deviceOom,Attempt&& attempt,Reclaim&& reclaim) noexcept {
+    const auto first=attempt();
+    return first==deviceOom&&reclaim()?attempt():first;
 }
 
 } // namespace ambient::melonds::vk

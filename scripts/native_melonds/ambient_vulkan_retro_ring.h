@@ -72,21 +72,33 @@ public:
             // The staging buffer, descriptor arena, fence and command pool
             // do not depend on extent. Keep them instead of allocating a
             // fresh (normally 32 MiB) upload arena for each layout change.
-            releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
-            const auto resized=noteResult(health_->run([&]{return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()));}));
+            const auto resized=allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
+                return noteResult(health_->run([&]{
+                    return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()));
+                }));
+            },[&]{
+                return releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
+            });
             if(resized!=VK_SUCCESS){poisoned_=true;return resized;}
         }
         if(!slot){
-            releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
-            const auto remaining=remainingAllocation();
-            // Avoid even constructing a slot when its nominal upload
-            // allocation cannot fit. The driver size is checked separately.
-            if(budget_.uploadBytes>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-            auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
-            if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
-            auto r=noteResult(health_->run([&]{return next->initialize(*interface_,extent,budget_,remaining);}));
-            if(r!=VK_SUCCESS)return r;
-            slot=std::move(next);
+            const auto allocated=allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
+                // Avoid constructing a slot when its nominal upload
+                // allocation cannot fit. Driver size is checked separately.
+                if(deviceLost())return VK_ERROR_DEVICE_LOST;
+                const auto remaining=remainingAllocation();
+                if(budget_.uploadBytes>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+                auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
+                if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
+                const auto result=noteResult(health_->run([&]{
+                    return next->initialize(*interface_,extent,budget_,remaining);
+                }));
+                if(result==VK_SUCCESS)slot=std::move(next);
+                return result;
+            },[&]{
+                return releaseProvisionalSyncSlots(slots_,index,[](Slot& old){old.frame.reset(VK_SUCCESS);});
+            });
+            if(allocated!=VK_SUCCESS)return allocated;
         }
         const auto r=noteResult(health_->run([&]{return slot->frame.begin();}));
         if(r!=VK_SUCCESS){poisoned_=true;return r;}

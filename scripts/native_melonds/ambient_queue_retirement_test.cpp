@@ -122,5 +122,17 @@ int main(){
         ++migrations;
     }
     std::printf("PASS %u sparse slot migration and provisional eviction cases\n",migrations);
+    unsigned retries=0;
+    for(auto first:values)for(auto second:values)for(unsigned released=0;released<4;++released){
+        unsigned calls=0,reclaims=0;
+        const auto result=allocateWithIdleReclaim(Result::DeviceOom,[&]{
+            return calls++?second:first;
+        },[&]{++reclaims;return released;});
+        const bool retrying=first==Result::DeviceOom&&released;
+        assert(result==(retrying?second:first));
+        assert(calls==1+unsigned(retrying)&&reclaims==unsigned(first==Result::DeviceOom));
+        ++retries;
+    }
+    std::printf("PASS %u bounded allocation/reclaim cases\n",retries);
     std::printf("PASS %u shared device-loss and bounded queue retirement cases\n",cases);
 }

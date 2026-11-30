@@ -1682,6 +1682,26 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(ring.discard(),"discard unsubmitted ring");
     check(ring.tryReset(),"unsubmitted ring reset");
     require(frontend.locks==emptyLocks,"unsubmitted ring waited on graphics queue");
+    // With sufficient memory a retained-first resize must not evict an
+    // unused transplanted arena. Acquire it afterwards at its old extent.
+    require(large<=(UINT64_MAX-2*upload)/2,"roomy ring budget overflow");
+    tight.ringBytes=2*upload+2*large;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"roomy retained-first migration");
+    check(ring.begin({16,16}),"roomy surviving slot");publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"roomy obsolete slot");
+    auto* const migrated=ring.frame();
+    const auto migratedUpload=migrated->uploads().buffer();
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for roomy retained-first transition");
+    frontend.mask=3;frontend.index=0;
+    check(ring.begin({512,512}),"roomy resize preserves reservation");publish();
+    frontend.index=1;
+    check(ring.begin({512,512}),"acquire preserved migrated slot");
+    require(ring.frame()==migrated&&ring.frame()->uploads().buffer()==migratedUpload,
+        "successful resize unnecessarily evicted idle arena");
+    publish();ring.reset();
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }
