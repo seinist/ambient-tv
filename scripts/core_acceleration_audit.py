@@ -70,10 +70,12 @@ def expand_response(tokens, cwd, root, depth=0):
     remaining_bytes = RESPONSE_TOTAL_LIMIT
     remaining_tokens = RESPONSE_TOKEN_LIMIT
     remaining_references = RESPONSE_REFERENCE_LIMIT
-    root = root.resolve()
+    # Most compiler commands have no response files; keep their fast path
+    # free of additional filesystem resolution.
+    canonical_root = None
 
     def expand(items, level):
-        nonlocal remaining_bytes, remaining_tokens, remaining_references
+        nonlocal remaining_bytes, remaining_tokens, remaining_references, canonical_root
         if level > 4:
             raise ValueError("Compiler response-file nesting exceeds limit")
         for token in items:
@@ -86,8 +88,10 @@ def expand_response(tokens, cwd, root, depth=0):
             remaining_references -= 1
             if remaining_references < 0:
                 raise ValueError("Compiler response reference count exceeds audit limit")
+            if canonical_root is None:
+                canonical_root = root.resolve()
             alias = cwd / token[1:]
-            path, identity = resolve_response(alias, root)
+            path, identity = resolve_response(alias, canonical_root)
             inode = identity[:2]
             if inode in active:
                 raise ValueError("Compiler response-file cycle")
@@ -97,7 +101,7 @@ def expand_response(tokens, cwd, root, depth=0):
             aliases[alias] = (path, identity)
             limit = min(RESPONSE_FILE_LIMIT, remaining_bytes)
             data = read_response_snapshot(path, identity, limit)
-            if resolve_response(alias, root) != (path, identity):
+            if resolve_response(alias, canonical_root) != (path, identity):
                 raise ValueError("Compiler response alias changed during read")
             proof = (identity, hashlib.sha256(data).digest())
             if inode in observed and observed[inode] != proof:
@@ -117,7 +121,7 @@ def expand_response(tokens, cwd, root, depth=0):
 
     expand(tokens, depth)
     for alias, expected in aliases.items():
-        if resolve_response(alias, root) != expected:
+        if resolve_response(alias, canonical_root) != expected:
             raise ValueError("Compiler response file changed during expansion")
     return result
 
