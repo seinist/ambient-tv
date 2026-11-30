@@ -183,10 +183,28 @@ all three profiles, including the last pixel of a row and frame. Invalid
 coordinates are rejected before NTSC scaling. The local C++11 ASan/UBSan
 test passed every 256x240 input position in normal and NTSC geometry
 (122,880 cases), plus invalid extremes and the isolated compatibility
-patch selection. NSF display persistence and render-state transitions
-still need separate proof before direct Nestopia framebuffer loans can
-be enabled; no such loan is claimed. Full Android and device validation
-remain required for both cores.
+patch selection. Runtime render/audio option updates now precede emulation
+in every profile, so a frame is never submitted with the next frame's
+NTSC width or crop. The existing output object is reused.
+
+Optimized and A57 additionally request a frame-local XRGB8888 software
+framebuffer for uncropped gameplay at 256x240 or 602x240. The active
+renderer state, dimensions, format, write access, pointer alignment and
+signed-long/size_t stride bounds are checked before using it. Padded
+rows are supported by the upstream normal and NTSC blitters and the
+Zapper crosshair; NSF and cropped frames keep the persistent heap.
+The output object is restored before presentation and a failed execution
+does not publish its partly written frame. Default keeps its ordinary
+heap rendering route and receives the geometry and crosshair fixes.
+
+An isolated C++11 ASan/UBSan routing harness passed 60 compatibility
+and 64 optimized frame cases, plus consecutive NSF persistence checks.
+The emulation/render and environment callbacks are stubs; these tests
+prove routing, padding, option ordering and rejection behavior rather
+than full upstream NES/NTSC rendering. All 3 default and 13 full-profile
+patch anchors were checked against the pinned source and synthetic
+atomic-replacement fixtures. Full Android, GPU import and physical
+device validation remain required for both cores.
 
 ### Distinct rendering guarantees
 

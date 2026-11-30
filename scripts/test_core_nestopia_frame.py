@@ -16,6 +16,7 @@ PREAMBLE = r"""
 #include <assert.h>
 #include <stdio.h>
 #include <vector>
+#include <algorithm>
 #define CROSSHAIR_SIZE 3
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define MIN(a,b) ((a)<(b)?(a):(b))
@@ -67,7 +68,7 @@ struct Emu {
         assert(a->length[0]==audio_spf);
         if(is_nsf)return 0;
         assert(out->pitch>=(long)video_width*4);
-        if(fail)return -1;
+        if(fail){static_cast<uint32_t*>(out->pixels)[0]=pixel(0,0);return -1;}
         for(unsigned y=0;y<240;y++){
             uint32_t *row=(uint32_t*)((char*)out->pixels+y*out->pitch);
             for(unsigned x=0;x<(unsigned)video_width;x++)row[x]=pixel(x,y);
@@ -241,8 +242,9 @@ int main(){
         assert(shown_pitch==actual_stride*4);
         if(fail){
             assert(shown==NULL);
-            for(uint32_t v:heap)assert(v==guard);
-            for(uint32_t v:loan)assert(v==guard);
+            assert(target[0]==pixel(0,0));
+            for(size_t i=1;i<cap;i++)assert(target[i]==guard);
+            for(size_t i=0;i<cap;i++)assert(untouched[i]==guard);
         }else{
             assert(shown==target+actual_stride*overscan_v_top+mask_to_frame(overscan_h_left));
             const int px=w==602?(int)(255*2.36):255;
