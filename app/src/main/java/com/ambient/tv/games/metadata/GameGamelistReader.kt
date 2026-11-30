@@ -1,6 +1,5 @@
 package com.ambient.tv.games.metadata
 
-import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import kotlinx.coroutines.currentCoroutineContext
@@ -18,29 +17,35 @@ data class GameGamelistEntry(
 /** Streaming EmulationStation/Batocera/ES-DE text import; XML cannot fetch other resources. */
 object GameGamelistReader {
     const val MAX_BYTES = 8L * 1024 * 1024
+    private val genreSeparator = Regex("\\s*[,;/|]\\s*")
     private val fields = setOf("path", "name", "desc", "releasedate", "genre", "developer", "publisher",
         "players", "region", "image", "thumbnail", "fanart", "screenshot")
 
     suspend fun parse(input: InputStream, receive: suspend (GameGamelistEntry) -> Unit): Int {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
         runCatching { parser.setFeature("http://xmlpull.org/v1/doc/features.html#process-docdecl", false) }
-        parser.setInput(object : FilterInputStream(input) {
-            var bytes = 0L
-            override fun read(): Int = super.read().also { if (it >= 0 && ++bytes > MAX_BYTES) tooLarge() }
-            override fun read(buffer: ByteArray, offset: Int, length: Int): Int = super.read(buffer, offset, length).also {
-                if (it > 0) { bytes += it; if (bytes > MAX_BYTES) tooLarge() }
-            }
-            fun tooLarge(): Nothing = throw IOException("Game metadata XML exceeds 8 MiB")
-        }, null)
+        val context = currentCoroutineContext()
+        val guarded = GameGamelistInput(input, MAX_BYTES) { context.ensureActive() }
+        guarded.ensureActive()
+        try {
+            parser.setInput(guarded, null)
+        } catch (failure: Exception) {
+            guarded.ensureActive()
+            throw failure
+        }
         var depth = 0
         var gameDepth = -1
         var field: String? = null
         val values = mutableMapOf<String, StringBuilder>()
         var entries = 0
-        var tokens = 0
         while (true) {
-            if (++tokens % 128 == 0) currentCoroutineContext().ensureActive()
-            when (parser.nextToken()) {
+            guarded.ensureActive()
+            val event = try { parser.nextToken() } catch (failure: Exception) {
+                guarded.ensureActive()
+                throw failure
+            }
+            guarded.ensureActive()
+            when (event) {
                 XmlPullParser.END_DOCUMENT -> return entries
                 XmlPullParser.DOCDECL -> throw IOException("DTD is not supported in game metadata XML")
                 XmlPullParser.START_TAG -> {
@@ -71,12 +76,13 @@ object GameGamelistReader {
                             receive(GameGamelistEntry(path, GameMetadata(
                                 title = value("name"), summary = value("desc"),
                                 year = value("releasedate").take(4).toIntOrNull(),
-                                genres = value("genre").split(Regex("\\s*[,;/|]\\s*")).filter(String::isNotBlank),
+                                genres = value("genre").split(genreSeparator).filter(String::isNotBlank),
                                 developer = value("developer"), publisher = value("publisher"),
                                 players = value("players"), region = value("region"), provider = "local",
                                 canonicalTitle = value("name"),
                             ).bounded(), value("image").ifBlank { value("thumbnail") }.takeIf(String::isNotBlank),
                                 value("fanart").ifBlank { value("screenshot") }.takeIf(String::isNotBlank)))
+                            guarded.ensureActive()
                         }
                         gameDepth = -1
                         field = null
