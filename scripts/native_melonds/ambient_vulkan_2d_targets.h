@@ -75,13 +75,17 @@ public:
                                TextureUploadArena& upload,DescriptorArena& descriptors,
                                VkDeviceSize rectOffset) noexcept {
         if(!device_||failed_||!cmd||(mask&~15u))return VK_ERROR_INITIALIZATION_FAILED;
-        unsigned draws=0;
+        unsigned draws=0,usedTargets=0;
         for(unsigned layer=0;layer<4;++layer){
             if(!(mask&(1u<<layer)))continue;
             const auto& bg=config.uBGConfig[layer];
             if(bg.Type>=6)continue;
             const int index=selection[layer];
             if(index<0||unsigned(index)>=backgrounds_.size())return VK_ERROR_INITIALIZATION_FAILED;
+            // Two different layer snapshots cannot share one output image.
+            const unsigned targetBit=1u<<unsigned(index);
+            if(usedTargets&targetBit)return VK_ERROR_INITIALIZATION_FAILED;
+            usedTargets|=targetBit;
             const auto extent=backgroundExtent(unsigned(index));
             if(extent.width!=bg.Size[0]||extent.height!=bg.Size[1])
                 return VK_ERROR_INITIALIZATION_FAILED;
@@ -131,7 +135,8 @@ public:
                              TextureUploadArena& upload,DescriptorArena& descriptors) noexcept {
         if(!device_||failed_||!cmd||!upload.recording()||count<0||count>128)
             return VK_ERROR_INITIALIZATION_FAILED;
-        std::array<uint16_t,maxSpritePreVertices*3> vertices{};
+        // Only the emitted prefix is uploaded; avoid clearing unused vertices.
+        std::array<uint16_t,maxSpritePreVertices*3> vertices;
         unsigned n=0;
         if(!packSpritePre(config,count,vertices.data(),vertices.size(),n))return VK_ERROR_INITIALIZATION_FAILED;
         if(!n)return VK_SUCCESS;
@@ -157,7 +162,7 @@ public:
                            DescriptorArena& descriptors) noexcept {
         if(!device_||failed_||!cmd||!upload.recording()||first<0||last>192||first>=last)
             return VK_ERROR_INITIALIZATION_FAILED;
-        std::array<uint16_t,maxSpriteVertices*5> normal{},windows{};
+        std::array<uint16_t,maxSpriteVertices*5> normal,windows;
         unsigned n=0,w=0;
         if(!packSpriteLists(config,count,window,first,last,normal.data(),normal.size(),n,
                             windows.data(),windows.size(),w))
