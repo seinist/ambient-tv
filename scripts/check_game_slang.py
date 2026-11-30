@@ -17,7 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SHADERS = ROOT / "app/src/main/assets/games/slang"
 KOTLIN = ROOT / "app/src/main/java/com/ambient/tv/ui/games/GameVulkanSlangPresets.kt"
 MAX_FILE_BYTES = 16 * 1024
-MAX_TOTAL_ASSETS = 448 * 1024  # Includes the complete GPL license texts and provenance.
+MAX_TOTAL_ASSETS = 512 * 1024  # Includes the complete GPL license texts and provenance.
 MAX_PRESET_BYTES = 96 * 1024
 UPSTREAM_COMMIT = "02bf134555c4595bd6b69be89feaff923da83754"
 UPSTREAM_ROOT = "upstream/edge-smoothing/"
@@ -197,6 +197,8 @@ def validate_assets():
                     assert values[f"scale{i}"] == "0.5"
             assert len(values) <= 1 + len(sources) * 4 + (1 if name.startswith('crt-glow-') else 0)
 
+    assert (SHADERS / "frontend-NOTICE.txt").is_file()
+    assert (SHADERS / "frontend-GPL-3.0.txt").read_bytes() == (SHADERS / "upstream/GPL-3.0.txt").read_bytes()
     manifest = json.loads((SHADERS / "upstream/PROVENANCE.json").read_text(encoding="utf-8"))
     assert manifest["repository"] == "https://github.com/libretro/slang-shaders"
     assert manifest["commit"] == UPSTREAM_COMMIT

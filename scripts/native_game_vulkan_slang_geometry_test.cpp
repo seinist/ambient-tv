@@ -18,9 +18,14 @@ int main() {
     assert(Policy::classify("/packs/scalehq/2xScaleHQ.slangp") == Budget::Scale2);
     assert(Policy::classify("/packs/scalefx/scalefx.slangp.backup") == Budget::Ordinary);
     assert(Policy::classify("") == Budget::Ordinary);
+    assert(Policy::classify("/assets/frontend-cut2.slangp") == Budget::Source1);
+    assert(Policy::classify("/assets/frontend-smooth.slangp") == Budget::Source2);
+    const SlangFrameGeometry cut {2048,2048,1920,1080,0,0,1920,1080};
+    assert(Policy::allows(Budget::Source1, cut,8192));
+    assert(!Policy::allows(Budget::Source2, cut,8192));
     for (unsigned i = 0; i < 10000; ++i) {
         const SlangFrameGeometry base {320, 240, 1920, 1080, 240, 0, 1440, 1080};
-        for (auto budget : {Budget::Ordinary, Budget::Scale2, Budget::Scale3}) {
+        for (auto budget : {Budget::Ordinary, Budget::Scale2, Budget::Scale3, Budget::Source1, Budget::Source2}) {
             assert(Policy::allows(budget, base, 8192));
             assert(!Policy::allows(budget, base, 1024));
             auto g = base;
