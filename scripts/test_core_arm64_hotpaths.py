@@ -103,6 +103,7 @@ int main(void) {
             "test_core_mgba_audio.MgbaAudioTest.test_downsample_chunk_boundaries",
             "test_core_mgba_audio.MgbaAudioTest.test_upsample_chunk_boundaries",
             "test_core_lynx_mikie.LynxMikieTest.test_native_scanline",
+            "test_core_lynx_collision.LynxCollisionTest.test_exact_sprite_dispatch",
             "test_core_prosystem_resample.ProsystemResampleTest.test_bupchip_interpolation",
             "test_core_mesen_scanline.MesenScanlineTest.test_exact_frames",
             "test_core_pce_sprite.PceSpriteTest.test_exact_sprite_blend",
