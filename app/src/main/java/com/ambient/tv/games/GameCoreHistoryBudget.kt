@@ -7,31 +7,44 @@ internal class CoreReleaseHistoryBudget(
     private val maxAssets: Int = 120_000,
     private val maxRetainedChars: Long = 8L * 1024 * 1024,
 ) {
+    init {
+        require(maxAssets >= 0 && maxRetainedChars >= 0)
+    }
+
     private val tags = HashSet<String>()
     private var assetCount = 0
     private var retainedChars = 0L
 
-    private fun reserveChars(chars: Long) {
-        if (chars > maxRetainedChars - retainedChars)
-            throw IOException("Core release history exceeds retained metadata budget")
-        retainedChars += chars
-    }
-
-    fun compactAssets(tag: String, names: Sequence<String>, published: String? = null): Set<String> {
+    fun compactAssets(
+        tag: String, names: Sequence<String>, published: String? = null,
+        checkActive: () -> Unit = {},
+    ): Set<String> {
+        checkActive()
         if (!validCoreReleaseTag(tag)) throw GameCoreSignatureException("Invalid core release tag")
         if (tag in tags) throw IOException("Duplicate core release tag in paged history")
+        // Commit accounting only after the entire release has been validated.
+        var addedChars = 0L
+        fun reserveChars(chars: Long) {
+            if (chars > maxRetainedChars - retainedChars - addedChars)
+                throw IOException("Core release history exceeds retained metadata budget")
+            addedChars += chars
+        }
         reserveChars(tag.length.toLong() + (published?.length?.toLong() ?: 0L))
-        tags.add(tag)
         val kept = LinkedHashSet<String>()
         for (name in names) {
+            checkActive()
             if (name != "manifest.json" && name != "manifest.json.sig" &&
                 !name.endsWith("_libretro_android.so.zip")) continue
-            if (!kept.add(name)) throw GameCoreSignatureException("Duplicate core release asset")
-            if (assetCount >= maxAssets)
+            if (name in kept) throw GameCoreSignatureException("Duplicate core release asset")
+            if (kept.size >= maxAssets - assetCount)
                 throw IOException("Core release history exceeds retained metadata budget")
             reserveChars(name.length.toLong())
-            assetCount++
+            kept.add(name)
         }
+        checkActive()
+        tags.add(tag)
+        assetCount += kept.size
+        retainedChars += addedChars
         return kept
     }
 }
