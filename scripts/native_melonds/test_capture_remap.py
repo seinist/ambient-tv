@@ -79,7 +79,7 @@ def main():
         for prefix, suffix, name in (
             ("    ~EmulatorRenderer() override", "    bool Init() override", "ambient_renderer_destructor_hook.inc"),
             ("    void Reset() override", "    // Called after the engine has synchronized", "ambient_renderer_reset_hook.inc"),
-            ("    bool PrepareRendererRelease(", "    void PreSavestate()", "ambient_renderer_prepare_release_hook.inc"),
+            ("    bool PrepareRendererRelease(", "    // Checked ownership changes", "ambient_renderer_prepare_release_hook.inc"),
             ("    void SetRenderSettings(", "    bool beginFrame(", "ambient_renderer_settings_hook.inc"),
         ):
             start = engine.index(prefix)
@@ -172,6 +172,21 @@ def main():
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
                         str(HERE / "ambient_renderer_recovery_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+        # Extract the actual capture-transfer and accepted-write methods.
+        for prefix, suffix, name in (
+            ("    bool PrepareCaptureTransfer(", "    void PreSavestate()", "ambient_capture_transfer_hook.inc"),
+            ("    void captureSubmissionAccepted()", "    // A discarded command buffer", "ambient_capture_accepted_hook.inc"),
+        ):
+            start = engine.index(prefix)
+            end = engine.index(suffix, start)
+            (work / name).write_text(engine[start:end])
+        executable = work / "capture-transfer-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_capture_transfer_test.cpp"), "-o", str(executable)],
                        check=True)
         subprocess.run([str(executable)], check=True)
 
