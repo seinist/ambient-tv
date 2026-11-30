@@ -406,7 +406,9 @@ class GameCoreManager @Inject constructor(
         // or failed metadata write must not consume the last rollback version.
         val stagedInfo = File.createTempFile("core-origin-", ".tmp", target.parentFile)
         try {
-            stagedInfo.writeText(json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())))
+            stagedInfo.writeBytes(encodeCoreLocalMetadata(
+                json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())),
+                MAX_CORE_INFO_BYTES))
             if (backupActive) {
                 val stagedPreviousInfo = if (info.isFile) File.createTempFile("core-previous-origin-", ".tmp", target.parentFile) else null
                 var savedPreviousInfo: File? = null
