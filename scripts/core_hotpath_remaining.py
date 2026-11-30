@@ -1600,7 +1600,13 @@ def noods_compatibility_patch(relative, old):
 
 
 def remaining_compatibility_patch(core, relative, old):
-    return ((core == "freeintv" and relative in {"src/cart.c", "src/intv.c", "src/intv.h"}) or
+    return ((core == "race" and relative == "graphics.c" and
+             old.startswith(("\tint i,cx;\n\n\tfor (i=count-1;i>=0;--i)",
+                             "void drawScrollPlane(unsigned short* draw,",
+                             "\tdx+=x0;\n\ttiles = tile_table+((dy>>3)<<5)+(dx>>3);",
+                             "    if (count<8)\n    {",
+                             "\t\t\t\tif (x1>NGPC_SIZEX)"))) or
+            (core == "freeintv" and relative in {"src/cart.c", "src/intv.c", "src/intv.h"}) or
             (core == "freeintv" and relative == "src/libretro.c" and
              old.startswith(("static void load_controller_base(void)",
                              "static void load_banner(void)",
@@ -2056,5 +2062,34 @@ PATCHES["freeintv"] += [
         "src/libretro.c",
         "\t// get paths\r\n\tEnviron(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &SystemPath);\r\n\r\n\t// load exec\r\n\tfill_pathname_join(execPath, SystemPath, \"exec.bin\", PATH_MAX_LENGTH);\r\n\tloadExec(execPath);\r\n\r\n\t// load grom\r\n\tfill_pathname_join(gromPath, SystemPath, \"grom.bin\", PATH_MAX_LENGTH);\r\n\tloadGrom(gromPath);\r\n\r\n",
         ""
+    ]
+]
+
+# RACE window bounds are correctness fixes for every public core type.
+PATCHES["race"] += [
+    [
+        "graphics.c",
+        "\tint i,cx;\n\n\tfor (i=count-1;i>=0;--i)",
+        "\tint i,cx;\n\n\tif (x0 >= x1)\n\t\treturn;\n\n\tfor (i=count-1;i>=0;--i)"
+    ],
+    [
+        "graphics.c",
+        "void drawScrollPlane(unsigned short* draw,",
+        "static void ambient_race_clip_span(uint16_t *draw, const uint16_t *pal, unsigned pattern, unsigned first, unsigned visible, int flip)\n{\n    for (unsigned p = 0; p < visible; ++p)\n    {\n        unsigned shift = flip ? 2 * (first + p) : 2 * (7 - first - p);\n        unsigned pixel = (pattern >> shift) & 3;\n        if (pixel)\n            draw[p] = pal[pixel];\n    }\n}\n\nvoid drawScrollPlane(unsigned short* draw,"
+    ],
+    [
+        "graphics.c",
+        "\tdx+=x0;\n\ttiles = tile_table+((dy>>3)<<5)+(dx>>3);",
+        "\tif (x0 >= x1)\n\t\treturn;\n\n\tdx+=x0;\n\ttiles = tile_table+((dy>>3)<<5)+(dx>>3);"
+    ],
+    [
+        "graphics.c",
+        "    if (count<8)\n    {\n\t\ttile = *(tiles++);\n\t\tpattern = patterns[(((tile&0x1ff))<<3) + (tile&0x4000 ? idy:dy)];\n\t\tif (pattern)\n\t\t{\n\t\t\tpal = &myPalettes[scrpal + (bw ? (tile&0x2000 ? 4 : 0) : ((tile>>7)&0x3c))];\n\t\t\tif (tile&0x8000)\n\t\t\t{\n                pattern>>=((8-count)<<1);\n                for (j=i;pattern;++j)\n                {\n                    pix = pattern & 0x3;\n                    if (pix)\n                        draw[j] = pal[pix];\n                    pattern>>=2;\n                }\n\t\t\t}\n\t\t\telse\n\t\t\t{\n                pattern &= (0xffff>>((8-count)<<1));\n                for (j=i+count-1;pattern;--j)\n                {\n                    pix = pattern & 0x3;\n                    if (pix)\n                        draw[j] = pal[pix];\n                    pattern>>=2;\n                }\n\t\t\t}\n\t\t}\n        i+=count;\n\t\tdx+=8;\n\t\tif (dx==0)\n\t\t\ttiles-=32;\n    }",
+        "    if (count<8)\n    {\n        /* The first tile may also be the last tile of a narrow window. */\n        const unsigned visible = count < (unsigned)(x1-i) ? count : (unsigned)(x1-i);\n        tile = *(tiles++);\n        pattern = patterns[(((tile&0x1ff))<<3) + (tile&0x4000 ? idy:dy)];\n        if (pattern)\n        {\n            pal = &myPalettes[scrpal + (bw ? (tile&0x2000 ? 4 : 0) : ((tile>>7)&0x3c))];\n            ambient_race_clip_span(draw+i, pal, pattern, 8-count, visible, tile&0x8000);\n        }\n        i += visible;\n        if (i == x1)\n            return;\n        dx += 8;\n        if (dx == 0)\n            tiles -= 32;\n    }"
+    ],
+    [
+        "graphics.c",
+        "\t\t\t\tif (x1>NGPC_SIZEX)\n\t\t\t\t\tx1 = NGPC_SIZEX;",
+        "\t\t\t\tif (x1>NGPC_SIZEX)\n\t\t\t\t\tx1 = NGPC_SIZEX;\n\t\t\t\tif (x0>x1)\n\t\t\t\t\tx0 = x1;"
     ]
 ]
