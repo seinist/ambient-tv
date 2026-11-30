@@ -554,6 +554,6 @@ internal fun requireEngineContentSize(expected: Long, actual: Long) {
 internal fun requireEngineAssetUnchanged(expected: FileEntry, actual: FileEntry) {
     if (expected.directory || actual.directory || expected.size < 0 ||
         expected.sourceId != actual.sourceId || expected.path != actual.path ||
-        expected.size != actual.size || expected.modified != actual.modified)
+        expected.name != actual.name || expected.size != actual.size || expected.modified != actual.modified)
         throw IOException("Engine content changed while copying; rescan the source")
 }
