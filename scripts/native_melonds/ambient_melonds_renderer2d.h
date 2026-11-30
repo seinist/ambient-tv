@@ -127,8 +127,11 @@ private:
     }
     VkResult flushSprites(int end) {
         if(end<=lastSpriteLine_)return end==lastSpriteLine_?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        // DrawSprites may already have observed the next scanline's
+        // DISPCNT. The atlas and pending compositor chunk still belong
+        // to display_, which is advanced only after flushing old rows.
         const auto r=targets_.recordSprites(frame_->command(),sprites_,count_,mosaicLines_,
-            mosaic_,(spriteDisplay_&(1u<<15))!=0,lastSpriteLine_,end,
+            mosaic_,(display_&(1u<<15))!=0,lastSpriteLine_,end,
             captures_->sampled128(),captures_->sampled256(),frame_->uploads(),frame_->descriptors());
         if(r==VK_SUCCESS)lastSpriteLine_=end;
         return r;
