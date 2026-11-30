@@ -55,6 +55,34 @@ class ArchiveProvenanceTests(unittest.TestCase):
             _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("new.c",))
             self.assertEqual(graph["linked_source_files"], ["src/entry.c", "src/new.c"])
 
+    def test_opaque_nested_archive_is_not_linked_code(self):
+        compiler, ar, nm, lld = (shutil.which(tool) for tool in ("clang", "llvm-ar", "nm", "ld.lld"))
+        if not compiler or not ar or not nm or not lld:
+            self.skipTest("clang, llvm-ar, nm or LLD unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            log = []
+
+            def run(tool, *args):
+                command = [tool, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+
+            for name in ("entry", "nested", "other"):
+                (root / "src" / (name + ".c")).write_text("int " + name + "(void) { return 1; }")
+                run(compiler, "-fPIC", "-c", "src/" + name + ".c", "-o", name + ".o")
+            run(ar, "rcs", "inner.a", "nested.o")
+            run(ar, "rcs", "outer.a", "other.o", "inner.a")
+            run(compiler, "-fuse-ld=lld", "-shared", "entry.o", "outer.a", "-o", "core.so")
+            symbols = subprocess.check_output([nm, "-D", str(root / "core.so")], text=True)
+            self.assertIn(" T entry", symbols)
+            self.assertNotIn(" T nested", symbols)
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("entry.c",))
+            self.assertEqual(graph["unresolved_local_inputs"], ["outer.a"])
+            with self.assertRaisesRegex(ValueError, "nested.c"):
+                target_commands("\n".join(log), root, root, root / "core.so", ("nested.c",))
+
     def test_positional_operands_and_ambiguous_mutations(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
