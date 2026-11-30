@@ -84,6 +84,21 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Compile production copy/output methods with deterministic loss
+        # injection at each command boundary, independent of GPU hardware.
+        color = (HERE / "ambient_vulkan_color_layers.h").read_text()
+        start = color.index("    bool copyRows(")
+        end = color.index("    // Buffer must", start)
+        (work / "ambient_color_copy_hook.inc").write_text(color[start:end])
+        start = ring.index("    bool beginOutput(")
+        end = ring.index("    // Required only", start)
+        (work / "ambient_output_record_hook.inc").write_text(ring[start:end])
+        executable = work / "color-output-record-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_color_output_record_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Test the production requirements-only path, including driver
         # failure output parameters, memory type checks and combined overflow.
         targets = (HERE / "ambient_vulkan_target.h").read_text()
