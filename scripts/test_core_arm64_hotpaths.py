@@ -98,6 +98,9 @@ int main(void) {
             "test_core_mgba_audio.MgbaAudioTest.test_downsample_chunk_boundaries",
             "test_core_mgba_audio.MgbaAudioTest.test_upsample_chunk_boundaries",
             "test_core_lynx_mikie.LynxMikieTest.test_native_scanline",
+            "test_core_sameboy_audio.SameBoyAudioTest.test_default_and_optimized_source_contract",
+            "test_core_sameboy_audio.SameBoyAudioTest.test_native_audio_buffer",
+            "test_core_prosystem_frame.ProsystemFrameTest.test_presentation",
         )
         for name in cases:
             with self.subTest(case=name):
