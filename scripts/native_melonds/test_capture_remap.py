@@ -281,5 +281,19 @@ def main():
             subprocess.run([str(executable)], check=True)
 
 
+        # Compare actual cached Vulkan command recording with the original
+        # full binding path, including equivalent effective index offsets.
+        raster = (HERE / "ambient_vulkan_raster.h").read_text()
+        start = raster.index("    bool record(VkCommandBuffer cmd,")
+        end = raster.index("    VkPipelineLayout layout()", start)
+        (work / "ambient_raster_record_hook.inc").write_text(raster[start:end])
+        executable = work / "raster-record-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_raster_record_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+
 if __name__ == "__main__":
     main()
