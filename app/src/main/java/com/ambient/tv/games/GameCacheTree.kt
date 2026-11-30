@@ -42,22 +42,32 @@ internal fun gameCacheTreeBytes(root: File, checkActive: () -> Unit = {}): Long 
 }
 
 /** Remove links themselves, not their targets. A failed deletion must not be counted as freed space. */
-internal fun deleteGameCacheTree(root: File): Boolean = try {
+internal fun deleteGameCacheTree(root: File, checkActive: () -> Unit = {}): Boolean = try {
+    checkActive()
     val path = root.toPath()
     if (!Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) {
         Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
+                checkActive()
+                return FileVisitResult.CONTINUE
+            }
             override fun visitFile(file: Path, attrs: BasicFileAttributes): FileVisitResult {
+                checkActive()
                 Files.deleteIfExists(file)
                 return FileVisitResult.CONTINUE
             }
             override fun postVisitDirectory(dir: Path, exc: IOException?): FileVisitResult {
                 if (exc != null) throw exc
+                checkActive()
                 Files.deleteIfExists(dir)
                 return FileVisitResult.CONTINUE
             }
         })
     }
+    checkActive()
     true
+} catch (interrupted: java.io.InterruptedIOException) {
+    throw interrupted
 } catch (_: IOException) {
     false
 } catch (_: SecurityException) {
@@ -95,7 +105,7 @@ internal fun trimGameCacheTree(cache: File, keep: File, limit: Long, protectedKe
     for (entry in evictionCandidates(children, keep, protectedKeys, checkActive)) {
         checkActive()
         if (total <= limit) break
-        if (deleteGameCacheTree(entry)) total -= sizes.getValue(entry)
+        if (deleteGameCacheTree(entry, checkActive)) total -= sizes.getValue(entry)
     }
     checkActive()
 }
@@ -114,7 +124,7 @@ internal fun reclaimGameCacheSpace(cache: File, keep: File, required: Long, prot
     if (available < required) {
         for (entry in evictionCandidates(cacheChildren(cache), keep, protectedKeys, checkActive)) {
             checkActive()
-            deleteGameCacheTree(entry)
+            deleteGameCacheTree(entry, checkActive)
             checkActive()
             available = freeBytes().coerceAtLeast(0L)
             if (available >= required) break
@@ -127,16 +137,14 @@ internal fun reclaimGameCacheSpace(cache: File, keep: File, required: Long, prot
 /** Clear only unreserved cache entries; callers serialize this with all cache mutations. */
 internal fun clearGameCacheTree(cache: File, protectedKeys: Set<String>, checkActive: () -> Unit = {}) {
     checkActive()
-    if (protectedKeys.isEmpty()) {
-        // Preserve the existing cleanup of an unsafe root link itself, never its target.
-        if (Files.isSymbolicLink(cache.toPath())) {
-            deleteGameCacheTree(cache)
-            return
-        }
+    if (protectedKeys.isEmpty() && !Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+        // Preserve cleanup of a non-directory root itself (including a link), never its target.
+        deleteGameCacheTree(cache, checkActive)
+        return
     }
     for (child in cacheChildren(cache)) {
         checkActive()
-        if (child.name !in protectedKeys) deleteGameCacheTree(child)
+        if (child.name !in protectedKeys) deleteGameCacheTree(child, checkActive)
     }
     if (protectedKeys.isEmpty() && Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) {
         checkActive()
