@@ -98,12 +98,56 @@ class CorePlanBundleTest(unittest.TestCase):
                 self.assertNotEqual(failed.returncode, 0)
                 self.assertEqual(failed.stdout, "")
 
+    def test_publication_preflight_counts_profiles_identities_and_repair(self):
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            for mutation in ("valid", "reuse-only", "repair", "count", "total",
+                             "empty", "wrong-profile", "duplicate", "bad-abi",
+                             "bad-entry", "mixed-repair", "wrong-repair-tag"):
+                with self.subTest(profile=profile, mutation=mutation), tempfile.TemporaryDirectory() as temp:
+                    directory = Path(temp)
+                    job = {"artifact": "build-mgba", "core": "mgba",
+                           "abi": "arm64-v8a", "profile": profile}
+                    record = {"tag": "old", "entry": {"core": "snes9x", "abi": "arm64-v8a"}}
+                    jobs, reuse, repair = [job], [record], None
+                    if mutation in ("reuse-only", "repair", "wrong-repair-tag", "empty"):
+                        jobs = []
+                    if mutation in ("repair", "mixed-repair", "wrong-repair-tag"):
+                        repair = {"tag": "different" if mutation == "wrong-repair-tag" else "old"}
+                    if mutation == "empty":
+                        reuse = []
+                    elif mutation == "wrong-profile":
+                        job["profile"] = "thinlto"
+                    elif mutation == "duplicate":
+                        record["entry"]["core"] = "mgba"
+                    elif mutation == "bad-abi":
+                        record["entry"]["abi"] = "mips"
+                    elif mutation == "bad-entry":
+                        record["entry"] = []
+                    matrix = {"include": jobs}
+                    for name, value in (("matrix.json", matrix), ("reuse.json", reuse), ("repair-index.json", repair)):
+                        (directory / name).write_text(json.dumps(value), encoding="utf-8")
+                    write_shards(matrix, directory)
+                    name = plan_artifact_name(directory, profile, "1")
+                    count, total = len(jobs), len(jobs) + len(reuse)
+                    count += mutation == "count"
+                    total += mutation == "total"
+                    args = (profile, count, total)
+                    if mutation in ("valid", "reuse-only", "repair"):
+                        self.assertIsNone(verify_plan_bundle(directory, name, publication=args))
+                    else:
+                        with self.assertRaises(ValueError):
+                            verify_plan_bundle(directory, name, publication=args)
+                    with self.assertRaises(ValueError):
+                        verify_plan_bundle(directory, name, publication=("thinlto", count, total))
+
     def test_workflows_verify_before_consuming_plan(self):
         single = (ROOT / ".github/workflows/cores.yml").read_text()
         worker = (ROOT / ".github/workflows/cores-build-shard.yml").read_text()
         self.assertIn('--name-plan "$PROFILE" "$GITHUB_RUN_ATTEMPT"', single)
         publish = single.split("\n  publish:\n", 1)[1]
         self.assertLess(publish.index('--verify-plan "$PLAN_ARTIFACT"'),
+                        publish.index("Download exact planned core artifacts"))
+        self.assertLess(publish.index('--publication "$PROFILE" "$COUNT" "$TOTAL"'),
                         publish.index("Download exact planned core artifacts"))
         shard = worker.split("\n  build:\n", 1)[0]
         self.assertLess(shard.index("actions/checkout"), shard.index("actions/download-artifact"))
