@@ -123,6 +123,31 @@ PATCHES = [
         "render/render.cpp",
         "            retro::set_warn_message(\"Vulkan negotiation unavailable; using software rendering.\");",
         "            _vulkanUnsupported = true;\n            retro::set_warn_message(\"Vulkan negotiation unavailable; using software rendering.\");"
+    ],
+    [
+        "render/render.cpp",
+        "    if (wanted == RenderMode::Vulkan && _vulkanUnsupported) wanted = RenderMode::Software;",
+        "    if (wanted == RenderMode::Vulkan && _vulkanUnsupported) wanted = RenderMode::Software;\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get()); vk && wanted != RenderMode::Vulkan) {\n        if (!vk->TryRelease(nds)) {\n            RequestSoftwareFallback(\"Vulkan resources are still in use; deferring renderer replacement.\");\n            return;\n        }\n    }"
+    ],
+    [
+        "render/render.cpp",
+        "    static_cast<SoftwareRenderState*>(_renderState.get())->Render(error, config, screenLayout);",
+        "    if (auto* software = dynamic_cast<SoftwareRenderState*>(_renderState.get()))\n        software->Render(error, config, screenLayout);"
+    ],
+    [
+        "render/render.cpp",
+        "    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);",
+        "    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get()); vk && !vk->TryRelease(nds)) {\n        _softwareFallbackRequested = true;\n        return {};\n    }\n    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);"
+    ],
+    [
+        "core/core.cpp",
+        "        FallBackToSoftwareRenderer();\n    }\n\n    if (_deferredInitializationPending",
+        "        FallBackToSoftwareRenderer();\n        // A failed retirement leaves the previous renderer/context owned.\n        if (_renderState.SoftwareFallbackRequested()) return;\n    }\n\n    if (_deferredInitializationPending"
+    ],
+    [
+        "core/core.cpp",
+        "    std::string message = _renderState.FallBackToSoftware(Config, Console.get());\n    _screenLayout.Apply(Config, _renderState);",
+        "    std::string message = _renderState.FallBackToSoftware(Config, Console.get());\n    if (_renderState.SoftwareFallbackRequested()) return;\n    _screenLayout.Apply(Config, _renderState);"
     ]
 ]
 
