@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from core_build_policy import ELF_ABIS, REQUIRED_EXPORTS
-from core_release_incremental import verify_build_artifacts
+from core_release_incremental import read_build_admission_inputs, verify_build_artifacts
 
 
 class BuildAdmissionTest(unittest.TestCase):
@@ -70,7 +70,8 @@ class BuildAdmissionTest(unittest.TestCase):
             job, folder, report = self.fixture(root)
             path = folder/"build.json"
             original = path.read_bytes()
-            invalid = [b'{"duplicate":1,"duplicate":2}', b'{"value":NaN}', original.decode().encode("utf-16")]
+            invalid = [b'{"duplicate":1,"duplicate":2}', b'{"value":NaN}', b'{"value":1e999}',
+                       b'{"value":"\\ud800"}', original.decode().encode("utf-16")]
             for key, value in (("binary_bytes", float(report["binary_bytes"])),
                                ("linked_compile_commands", True), ("export_count", 100.0),
                                ("needed_libraries", ["libc.so", "libc.so"]),
@@ -132,6 +133,63 @@ class BuildAdmissionTest(unittest.TestCase):
                     mutate(target, other)
             with patch("core_build_policy.exports", return_value=REQUIRED_EXPORTS), patch("core_build_policy.dynamic_dependencies", return_value=["libc.so"]):
                 self.assertEqual(len(self.verify(root, [first, second], nm="nm", readelf="readelf")), 2)
+
+    def test_closed_matrix_and_exact_device_proof_admission(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            job, folder, report = self.fixture(root)
+            other, _, _ = self.fixture(root, core="snes9x")
+            proof = {field: job[field] for field in ("core", "abi", "profile")}
+            proof.update(release_fingerprint=job["fingerprint"],
+                         binary_sha256=report["binary_sha256"],
+                         build_report_sha256=hashlib.sha256((folder/"build.json").read_bytes()).hexdigest())
+            direct = self.verify(root, [job], device_proof=proof)
+            self.assertEqual(direct, self.verify(root, [job], device_proof={job["artifact"]: proof}))
+            self.assertTrue(direct[job["artifact"]]["device_proof_sha256"])
+            for bad in ([], "", {job["artifact"]: {}}, {"unplanned": proof},
+                        dict(proof, binary_sha256="bad"), dict(proof, profile="optimized"),
+                        dict(proof, build_report_sha256="0"*64)):
+                with self.subTest(bad=bad), self.assertRaises(ValueError):
+                    self.verify(root, [job], device_proof=bad)
+            with self.assertRaises(ValueError):
+                self.verify(root, [job, other], device_proof=proof)
+            with self.assertRaises(ValueError):
+                self.verify(root, [], device_proof=proof)
+            with self.assertRaises(ValueError):
+                self.verify(root, [job], nm="nm")
+            for matrix in ({"include": [job], "extra": []}, {"include": [None]}, {"include": [job, job]}):
+                with self.assertRaises(ValueError):
+                    verify_build_artifacts(matrix, root, "30")
+
+    def test_bounded_cli_inputs_and_null_proof(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            matrix, proof = root/"matrix.json", root/"proof.json"
+            matrix.write_text('{"include":[]}')
+            proof.write_text("null")
+            self.assertEqual(read_build_admission_inputs(None, matrix, proof), ({"include":[]}, None))
+            self.assertEqual(read_build_admission_inputs('{"include":[]}', None, proof), ({"include":[]}, None))
+            for path, valid in ((matrix, b'{"include":[]}'), (proof, b'null')):
+                for raw in (b'{"a":1,"a":2}', b'{"a":1e999}', b'{"a":"\\ud800"}', b'\xff', b''):
+                    path.write_bytes(raw)
+                    with self.assertRaises(ValueError):
+                        read_build_admission_inputs(None, matrix, proof)
+                path.write_bytes(valid)
+                alias = root/"alias"
+                path.rename(alias)
+                path.symlink_to(alias)
+                with self.assertRaises(ValueError):
+                    read_build_admission_inputs(None, matrix, proof)
+                path.unlink()
+                alias.rename(path)
+            with patch("core_matrix_shards.MAX_PLAN_FILE_BYTES", 1):
+                with self.assertRaises(ValueError):
+                    read_build_admission_inputs(None, matrix, proof)
+                with self.assertRaises(ValueError):
+                    read_build_admission_inputs('{"include":[]}', None, proof)
+            with patch("core_release_snapshot.MAX_RELEASE_EVIDENCE_BYTES", 1):
+                with self.assertRaises(ValueError):
+                    read_build_admission_inputs(None, matrix, proof)
 
     def test_invalid_plan_and_directory_alias(self):
         with tempfile.TemporaryDirectory() as temp:

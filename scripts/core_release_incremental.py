@@ -765,19 +765,82 @@ def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
             "total": len(desired), "rebuilt": len(build)}
 
 
+def read_build_admission_inputs(matrix_text, matrix_file, proof_file):
+    """Read bounded, unambiguous UTF-8 plan and proof inputs for release admission."""
+    from core_matrix_shards import MAX_PLAN_FILE_BYTES, strict_plan_json
+    from core_release_snapshot import MAX_RELEASE_EVIDENCE_BYTES, read_release_file, check_release_file_identity
+
+    observed = {}
+    def observe(path, identity):
+        if observed.setdefault(path, identity) != identity:
+            raise ValueError(f"Release admission input changed: {path.name}")
+
+    if matrix_file is not None:
+        raw = read_release_file(matrix_file, MAX_PLAN_FILE_BYTES, observe)
+    else:
+        raw = matrix_text.encode("utf-8")
+        if len(raw) > MAX_PLAN_FILE_BYTES:
+            raise ValueError("Core matrix exceeds size limit")
+    matrix = strict_plan_json(raw)
+    proof = strict_plan_json(read_release_file(proof_file, MAX_RELEASE_EVIDENCE_BYTES, observe))
+    for path, identity in observed.items():
+        check_release_file_identity(path, identity)
+    return matrix, proof
+
+
 def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device_proof=None, require_source=False):
     """Match the exact downloaded bytes to the successful build's evidence."""
     import struct
     from core_build_policy import ELF_ABIS, REQUIRED_EXPORTS, ALLOWED_NEEDED, exports, dynamic_dependencies
     from check_elf_pages import stream_load_alignments, MIN_ALIGN
-    from core_channel_index import strict_json
+    from core_matrix_shards import matrix_jobs, strict_plan_json
     from core_release_snapshot import (MAX_CORE_BINARY_BYTES, MAX_RELEASE_EVIDENCE_BYTES,
         release_file, digest_release_stream, read_release_file, release_directory_identity,
         check_release_file_identity)
 
-    jobs = matrix["include"]
-    if len({key(job) for job in jobs}) != len(jobs):
-        raise ValueError("Duplicate planned artifact")
+    jobs = matrix_jobs(matrix)
+    if bool(nm) != bool(readelf):
+        raise ValueError("Both independent ELF tools are required together")
+    names, identities = set(), set()
+    for job in jobs:
+        if not isinstance(job, dict):
+            raise ValueError("Invalid planned build job")
+        core, abi, profile = (job.get(k) for k in ("core", "abi", "profile"))
+        if (not isinstance(core, str) or not re.fullmatch(r"[a-z0-9_]{1,128}", core)
+                or not isinstance(abi, str) or abi not in ELF_ABIS
+                or not isinstance(profile, str) or not re.fullmatch(r"[a-z0-9-]{1,128}", profile)
+                or (profile == "optimized-a57" and abi != "arm64-v8a")
+                or not isinstance(job.get("commit"), str) or not re.fullmatch(r"[0-9a-f]{40}", job["commit"])
+                or not isinstance(job.get("fingerprint"), str) or not HEX.fullmatch(job["fingerprint"])):
+            raise ValueError("Unexpected planned artifact identity")
+        artifact = ("core" if profile == "baseline" else "candidate-" + profile) + f"-{core}-{abi}"
+        if len(artifact) > 255 or job.get("artifact") != artifact:
+            raise ValueError("Unexpected planned artifact identity")
+        if (core, abi) in identities or artifact in names:
+            raise ValueError("Duplicate planned artifact")
+        identities.add((core, abi))
+        names.add(artifact)
+    if device_proof is None:
+        proofs = {}
+    elif not isinstance(device_proof, dict):
+        raise ValueError("Invalid device proof object")
+    elif "profile" in device_proof:
+        if len(jobs) != 1:
+            raise ValueError("Single device proof requires one planned artifact")
+        proofs = {jobs[0]["artifact"]: device_proof}
+    else:
+        proofs = device_proof
+    if not proofs.keys() <= names or any(not isinstance(proof, dict) or not proof for proof in proofs.values()):
+        raise ValueError("Unexpected or invalid device proof")
+    for job in jobs:
+        proof = proofs.get(job["artifact"])
+        if require_source and job["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"} and not proof:
+            raise ValueError("Missing trusted device proof for JIT release")
+        if proof and (any(proof.get(field) != job[field] for field in ("core", "abi", "profile"))
+                or proof.get("release_fingerprint") != job["fingerprint"]
+                or any(not isinstance(proof.get(field), str) or not HEX.fullmatch(proof[field])
+                       for field in ("build_report_sha256", "binary_sha256"))):
+            raise ValueError("Device proof does not bind planned artifact")
     if not jobs:
         return {}
     directory = Path(directory)
@@ -795,20 +858,9 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
         if candidate.exists() or candidate.is_symlink():
             raise ValueError("Unpublished GPU candidate cannot enter a core release")
 
-    # Validate the entire plan and directory inventory before hashing payloads.
+    # Validate the entire directory inventory before hashing payloads.
     for job in jobs:
-        core, abi = key(job)
-        profile = job["profile"]
-        if (not isinstance(core, str) or not re.fullmatch(r"[a-z0-9_]{1,128}", core)
-                or abi not in ELF_ABIS or not isinstance(profile, str)
-                or not re.fullmatch(r"[a-z0-9-]+", profile)
-                or not isinstance(job.get("fingerprint"), str) or not HEX.fullmatch(job["fingerprint"])):
-            raise ValueError("Unexpected planned artifact identity")
-        artifact = job["artifact"]
-        expected_name = ("core" if profile == "baseline" else "candidate-" + profile) + f"-{core}-{abi}"
-        if artifact != expected_name:
-            raise ValueError("Unexpected planned artifact identity")
-        folder = directory / artifact
+        folder = directory / job["artifact"]
         folders[folder] = release_directory_identity(folder)
         check_folder(folder)
 
@@ -823,17 +875,14 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
         if not binary.is_file() or not report_path.is_file():
             raise ValueError(f"{core}/{abi}: missing binary or build report")
         report_bytes = read_release_file(report_path, MAX_RELEASE_EVIDENCE_BYTES, observe)
-        report = strict_json(report_bytes)
+        report = strict_plan_json(report_bytes)
+        if not isinstance(report, dict):
+            raise ValueError("Build report must be a JSON object")
         expected = {field: job[field] for field in ("core", "abi", "commit", "profile", "fingerprint")}
         expected["ndk"] = ndk
-        proof = (device_proof if device_proof and "profile" in device_proof else
-                 (device_proof or {}).get(artifact))
-        if require_source and job["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"} and not proof:
-            raise ValueError("Missing trusted device proof for JIT release")
+        proof = proofs.get(artifact)
         if proof:
-            if (proof.get("core"), proof.get("abi"), proof.get("profile"),
-                    proof.get("release_fingerprint"), proof.get("build_report_sha256")) != (
-                    core, abi, job["profile"], job["fingerprint"], digest(report_bytes)):
+            if proof["build_report_sha256"] != digest(report_bytes):
                 raise ValueError("Device proof does not bind original build report")
             expected.pop("fingerprint")
         if any(report.get(k) != val for k, val in expected.items()):
@@ -1058,8 +1107,9 @@ def main():
     p.add_argument("--destination", type=Path, required=True)
     args = parser.parse_args()
     if args.action == "verify-artifacts":
-        print(json.dumps(verify_build_artifacts(json.loads(args.matrix_file.read_text() if args.matrix_file else args.matrix), args.directory, args.ndk,
-                                               args.nm, args.readelf, json.loads(args.device_proof.read_text()), require_source=True),
+        matrix, proof = read_build_admission_inputs(args.matrix, args.matrix_file, args.device_proof)
+        print(json.dumps(verify_build_artifacts(matrix, args.directory, args.ndk,
+                                               args.nm, args.readelf, proof, require_source=True),
                          separators=(",", ":"), sort_keys=True))
         return
     if args.action == "cache-key":
