@@ -83,6 +83,13 @@ class GearcolecoLoaderTest(unittest.TestCase):
         mandatory = [(p, old, new) for p, old, new in PATCHES[core]
                      if remaining_compatibility_patch(core, p, old)]
         self.assertEqual(len(mandatory), 4)
+        definitions = [(old, new) for _, old, new in mandatory if old.startswith("static bool ")]
+        self.assertEqual(len(definitions), 3)
+        for old, new in definitions:
+            self.assertEqual(old.splitlines()[1], "{")
+            self.assertEqual(new.splitlines()[1], "{")
+            self.assertNotIn("void retro_init(void)", old)
+            self.assertNotIn("void retro_deinit(void)", old)
         self.assertEqual(patched_sources(core, "arm64-v8a", "baseline"), {path})
         for profile in ("baseline", "optimized", "optimized-a57"):
             self.assertIn(path, patched_sources(core, "arm64-v8a", profile))
@@ -90,12 +97,18 @@ class GearcolecoLoaderTest(unittest.TestCase):
             root = Path(temp)
             target = root / path
             target.parent.mkdir(parents=True)
-            target.write_bytes("".join(old + "\n/* fixture */\n" for _, old, new in mandatory).encode())
+            # Preserve the declarations and unrelated frontend lifecycle between
+            # declarations and definitions, including on the compatibility-only path.
+            untouched = ("static bool read_file(const char* path, u8** data, size_t* size);\n"
+                         "static bool read_game_info(const struct retro_game_info* info, u8** data, size_t* size);\n"
+                         "void retro_init(void) { /* sentinel */ }\n"
+                         "void retro_deinit(void) { /* sentinel */ }\n")
+            target.write_bytes((untouched + "".join(old + "\n/* fixture */\n" for _, old, new in mandatory)).encode())
             script = Path(__file__).with_name("core_build_policy.py")
             subprocess.run([sys.executable, str(script), "prepare-hotpaths", "--root", str(root),
                             "--core", core, "--profile", "baseline"], check=True)
             self.assertEqual(target.read_bytes(),
-                             "".join(new + "\n/* fixture */\n" for _, old, new in mandatory).encode())
+                             (untouched + "".join(new + "\n/* fixture */\n" for _, old, new in mandatory)).encode())
 
 if __name__ == "__main__":
     unittest.main()
