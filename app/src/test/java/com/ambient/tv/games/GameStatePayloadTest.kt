@@ -94,4 +94,47 @@ class GameStatePayloadTest {
             assertThrows(IOException::class.java) { gameStateCoreStamp(file, 1) }
         } finally { root.toFile().deleteRecursively() }
     }
+
+    @Test fun interruptedEncoderCannotPublishPartialOutputAfterFlagIsCleared() {
+        val output = GameStatePreviewOutput(32)
+        output.write(1)
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(InterruptedIOException::class.java) { output.write(2) }
+        } finally { Thread.interrupted() }
+        assertThrows(InterruptedIOException::class.java) { output.finish() }
+        assertThrows(InterruptedIOException::class.java) { output.write(3) }
+    }
+
+    @Test fun coreHashRejectsObservedGrowthShrinkReplacementAndInPlaceMutation() {
+        val root = Files.createTempDirectory("core-stamp-mutation").toFile()
+        val file = java.io.File(root, "active.so")
+        val bytes = Random(42).nextBytes(524289)
+        try {
+            for (mutation in 0..3) {
+                file.writeBytes(bytes)
+                var checks = 0
+                assertThrows(IOException::class.java) {
+                    gameStateCoreStamp(file, bytes.size.toLong() + 1) {
+                        if (++checks == 3) when (mutation) {
+                            0 -> file.appendBytes(byteArrayOf(1))
+                            1 -> java.io.RandomAccessFile(file, "rw").use { it.setLength(1) }
+                            2 -> {
+                                val replacement = java.io.File(root, "replacement.so")
+                                replacement.writeBytes(bytes)
+                                replacement.setLastModified(file.lastModified())
+                                Files.move(replacement.toPath(), file.toPath(),
+                                    java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                            }
+                            else -> {
+                                java.io.RandomAccessFile(file, "rw").use { it.writeByte(99) }
+                                assertTrue(file.setLastModified(file.lastModified() - 30000))
+                            }
+                        }
+                    }
+                }
+                assertTrue(checks >= 3)
+            }
+        } finally { root.deleteRecursively() }
+    }
 }
