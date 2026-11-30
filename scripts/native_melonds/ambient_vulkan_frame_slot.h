@@ -27,17 +27,17 @@ public:
         pool.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
         pool.flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
         pool.queueFamilyIndex=family;
-        auto r=vkCreateCommandPool(device_,&pool,nullptr,&pool_);
+        auto r=acquireHandle(pool_,[&](auto* out){return vkCreateCommandPool(device_,&pool,nullptr,out);});
         if(r==VK_SUCCESS){
             VkCommandBufferAllocateInfo alloc{};
             alloc.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
             alloc.commandPool=pool_;alloc.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;alloc.commandBufferCount=1;
-            r=vkAllocateCommandBuffers(device_,&alloc,&cmd_);
+            r=acquireHandle(cmd_,[&](auto* out){return vkAllocateCommandBuffers(device_,&alloc,out);});
         }
         if(r==VK_SUCCESS){
             VkFenceCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
             ci.flags=VK_FENCE_CREATE_SIGNALED_BIT;
-            r=vkCreateFence(device_,&ci,nullptr,&fence_);
+            r=acquireHandle(fence_,[&](auto* out){return vkCreateFence(device_,&ci,nullptr,out);});
         }
         if(r==VK_SUCCESS)r=uploads_.initialize(physical,device,budget.uploadBytes,
             VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
