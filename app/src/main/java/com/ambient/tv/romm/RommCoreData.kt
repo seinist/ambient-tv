@@ -5,13 +5,14 @@ import kotlinx.serialization.json.Json
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.io.InputStream
-import java.io.OutputStream
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.attribute.FileTime
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.zip.ZipEntry
-import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
@@ -64,123 +65,124 @@ internal object RommCoreData {
 
     fun stamp(file: File): String = "${file.length()}:${file.lastModified()}"
 
-    /** Path → [stamp] of every file below [root] that [tracked] accepts. */
-    fun scan(root: File): Map<String, String> {
-        val result = HashMap<String, String>()
-        fun walk(directory: File, prefix: String) {
-            directory.listFiles()?.forEach { child ->
-                if (result.size >= MAX_FILES) return
-                if (child.name.startsWith(".") || Files.isSymbolicLink(child.toPath())) return@forEach
-                val path = prefix + child.name
-                if (child.isDirectory) {
-                    if (child.name.lowercase(Locale.ROOT) !in SKIPPED_DIRECTORIES) walk(child, "$path/")
-                } else if (child.isFile && tracked(path)) {
-                    result[path] = stamp(child)
-                }
-            }
-        }
-        if (root.isDirectory) walk(root, "")
-        return result
-    }
+    /** Path → stamp of every eligible file; never return a truncated inventory. */
+    fun scan(root: File): Map<String, String> = scanRommData(root, MAX_FILES, MAX_FILES * 8,
+        descend = { it.lowercase(Locale.ROOT) !in SKIPPED_DIRECTORIES }, tracked = ::tracked)
 
     /** Paths that are new or different in [now] compared with [before]. */
     fun changed(before: Map<String, String>, now: Map<String, String>): Set<String> =
         now.filter { (path, stamp) -> before[path] != stamp }.keys
 
+    /** Shared inventory policy for mirrors, digest and upload. Unsafe paths fail closed. */
+    fun present(root: File, paths: Collection<String>): Set<String> {
+        val base = rommDataRoot(root)
+        if (paths.size > MAX_FILES) throw IOException("Too many core data files")
+        return paths.filterTo(linkedSetOf()) { path ->
+            checkRommDataInterrupted()
+            tracked(path) && Files.isRegularFile(rommDataPath(base, path), NOFOLLOW_LINKS)
+        }
+    }
+
     /** One value for the current copies of [paths]: whether the archive needs another upload. */
     fun digest(root: File, paths: Collection<String>): String {
+        val base = rommDataRoot(root)
         val digest = MessageDigest.getInstance("SHA-256")
-        paths.sorted().forEach { path ->
-            val file = File(root, path)
-            if (file.isFile) digest.update("$path=${stamp(file)}\n".toByteArray())
+        present(root, paths).sorted().forEach { path ->
+            val info = rommDataAttributes(rommDataPath(base, path))
+            digest.update("$path=${info.size()}:${info.lastModifiedTime().toMillis()}\n".toByteArray())
         }
+        checkRommDataInterrupted()
         return digest.digest().joinToString("") { "%02x".format(it) }.take(32)
     }
 
-    /** A zip of [paths] below [root], with their dates; null when it would be too large to send. */
+    /** A zip of [paths] below [root], with their dates; null when it exceeds a bundle budget. */
     fun pack(root: File, paths: Collection<String>, json: Json): ByteArray? {
-        val present = paths.filter { tracked(it) && File(root, it).isFile }.sorted()
+        val base = rommDataRoot(root)
+        val present = present(root, paths).sorted()
         if (present.isEmpty()) return null
-        val manifest = Manifest(files = present.associateWith { File(root, it).lastModified() })
+        val attributes = present.associateWith { rommDataAttributes(rommDataPath(base, it)) }
+        val manifest = Manifest(files = attributes.mapValues { it.value.lastModifiedTime().toMillis() })
+        val manifestBytes = json.encodeToString(Manifest.serializer(), manifest).toByteArray()
+        if (manifestBytes.size.toLong() > MAX_MANIFEST_BYTES) return null
+        var budget = MAX_UNPACKED_BYTES - manifestBytes.size
+        for (info in attributes.values) {
+            if (info.size() > budget) return null
+            budget -= info.size()
+        }
         val out = BoundedOutput(MAX_BUNDLE_BYTES)
         try {
             ZipOutputStream(out).use { zip ->
                 zip.putNextEntry(ZipEntry(MANIFEST))
-                zip.write(json.encodeToString(Manifest.serializer(), manifest).toByteArray())
+                zip.write(manifestBytes)
                 zip.closeEntry()
                 present.forEach { path ->
-                    val file = File(root, path)
-                    zip.putNextEntry(ZipEntry(path).apply { time = file.lastModified() })
-                    file.inputStream().use { it.copyTo(zip) }
+                    checkRommDataInterrupted()
+                    val file = rommDataPath(base, path)
+                    val expected = attributes.getValue(path)
+                    zip.putNextEntry(ZipEntry(path).apply { time = expected.lastModifiedTime().toMillis() })
+                    val size = Files.newInputStream(file, NOFOLLOW_LINKS).use { copyRommData(it, zip, expected.size()) }
+                    val actual = rommDataAttributes(file)
+                    if (size != expected.size() || actual.size() != expected.size() ||
+                        actual.lastModifiedTime() != expected.lastModifiedTime() ||
+                        (expected.fileKey() != null && actual.fileKey() != expected.fileKey()))
+                        throw IOException("Core data changed during upload preparation")
                     zip.closeEntry()
                 }
             }
-        } catch (tooLarge: TooLargeException) {
+        } catch (_: TooLargeException) {
             return null
         }
+        checkRommDataInterrupted()
         return out.toByteArray()
     }
 
     /**
-     * Writes the archive's files below [root] where the archive's copy is newer than this device's;
-     * a newer copy here is kept (and goes to the server with the next upload).
+     * Validate the entire archive and all destination paths before publishing individual files.
+     * Each replacement is atomic; the bundle is not a multi-file filesystem transaction.
      */
     fun unpack(bytes: ByteArray, root: File, json: Json): Unpacked {
-        val base = root.canonicalFile
-        var manifest = Manifest()
-        val paths = linkedSetOf<String>()
-        var keptNewer = false
-        var budget = MAX_UNPACKED_BYTES
-        ZipInputStream(bytes.inputStream()).use { zip ->
-            while (true) {
-                val entry = zip.nextEntry ?: break
-                if (entry.isDirectory) continue
-                if (entry.name == MANIFEST) {
-                    val text = readBounded(zip, MAX_MANIFEST_BYTES).decodeToString()
-                    manifest = runCatching { json.decodeFromString(Manifest.serializer(), text) }.getOrDefault(manifest)
-                    continue
+        val base = rommDataRoot(root)
+        return StagedRommData.create(base).use { stage ->
+            stage.read(bytes, MAX_BUNDLE_BYTES, MAX_UNPACKED_BYTES, MAX_MANIFEST_BYTES,
+                MAX_FILES + 1, MANIFEST, ::tracked)
+            val manifest = stage.manifest?.let { encoded ->
+                val decoded = try {
+                    json.decodeFromString(Manifest.serializer(), encoded.decodeToString(throwOnInvalidSequence = true))
+                } catch (error: Exception) {
+                    throw IOException("Invalid core data manifest", error)
                 }
-                val path = entry.name
-                if (!tracked(path)) continue
-                val modified = manifest.files[path] ?: entry.time.takeIf { it > 0L } ?: continue
-                val target = File(base, path)
-                if (!target.canonicalPath.startsWith(base.path + File.separator)) continue
-                paths += path
-                if (target.isDirectory) continue
-                if (target.isFile && target.lastModified() >= modified) {
-                    if (target.lastModified() > modified) keptNewer = true
-                    continue
-                }
-                target.parentFile?.mkdirs()
-                val partial = File(target.parentFile, target.name + ".partial")
-                try {
-                    partial.outputStream().use { out -> budget -= copyBounded(zip, out, budget) }
-                    partial.setLastModified(modified)
-                    if (!partial.renameTo(target)) throw IOException("Cannot store $path")
-                } finally {
-                    partial.delete()
-                }
-                target.setLastModified(modified)
+                if (decoded.version != 1 || decoded.files.keys != stage.members.keys ||
+                    decoded.files.values.any { it < 0L }) throw IOException("Invalid core data manifest entries")
+                decoded
             }
-        }
-        return Unpacked(paths, keptNewer)
-    }
-
-    private fun readBounded(input: InputStream, limit: Long): ByteArray {
-        val out = ByteArrayOutputStream()
-        copyBounded(input, out, limit)
-        return out.toByteArray()
-    }
-
-    private fun copyBounded(input: InputStream, out: OutputStream, limit: Long): Long {
-        val buffer = ByteArray(64 * 1024)
-        var total = 0L
-        while (true) {
-            val count = input.read(buffer)
-            if (count < 0) return total
-            total += count
-            if (total > limit) throw IOException("Core data archive is too large")
-            out.write(buffer, 0, count)
+            val paths = linkedSetOf<String>()
+            val timestamps = linkedMapOf<String, Long>()
+            // Validate every target before the first move, even for existing/newer files.
+            for ((path, member) in stage.members) {
+                val modified = manifest?.files?.getValue(path) ?: member.timestamp.takeIf { it > 0L } ?: continue
+                rommDataPath(base, path)
+                timestamps[path] = modified
+                paths += path
+                Files.setLastModifiedTime(member.staged, FileTime.fromMillis(modified))
+            }
+            var keptNewer = false
+            for ((path, modified) in timestamps) {
+                checkRommDataInterrupted()
+                val target = rommDataPath(base, path)
+                if (Files.isRegularFile(target, NOFOLLOW_LINKS)) {
+                    val current = rommDataAttributes(target).lastModifiedTime().toMillis()
+                    if (current >= modified) {
+                        if (current > modified) keptNewer = true
+                        continue
+                    }
+                }
+                Files.createDirectories(target.parent)
+                rommDataPath(base, path)
+                checkRommDataInterrupted()
+                Files.move(stage.members.getValue(path).staged, target, ATOMIC_MOVE, REPLACE_EXISTING)
+            }
+            checkRommDataInterrupted()
+            Unpacked(paths, keptNewer)
         }
     }
 
