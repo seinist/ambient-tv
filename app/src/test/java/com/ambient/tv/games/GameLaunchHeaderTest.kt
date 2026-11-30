@@ -146,4 +146,40 @@ class GameLaunchHeaderTest {
         }
         rethrowDirectGameCancellation(java.nio.channels.ClosedChannelException())
     }
+
+    @Test fun wrappedIoCancellationPropagatesFromEveryHeaderCallback() {
+        for (stage in listOf("initial", "read", "final")) {
+            for (wrapped in listOf(false, true)) {
+                val cause = java.nio.channels.ClosedByInterruptException()
+                fun fail(): Nothing = throw if (wrapped) IOException(cause) else cause
+                val media = object : SeekableMedia {
+                    var observations = 0
+                    override val size: Long
+                        get() {
+                            if (++observations == if (stage == "initial") 1 else if (stage == "final") 2 else -1) fail()
+                            return 64L
+                        }
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int =
+                        if (stage == "read") fail() else count
+                    override fun close() = Unit
+                }
+                try {
+                    val error = assertThrows(java.io.InterruptedIOException::class.java) {
+                        readGameLaunchHeader(media, "game.iso")
+                    }
+                    assertSame(cause, error.cause)
+                    assertTrue(Thread.interrupted())
+                } finally { Thread.interrupted() }
+            }
+        }
+        val timeout = java.net.SocketTimeoutException("ordinary timeout")
+        val media = object : SeekableMedia {
+            override val size = 64L
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int = throw timeout
+            override fun close() = Unit
+        }
+        assertSame(timeout, assertThrows(java.net.SocketTimeoutException::class.java) {
+            readGameLaunchHeader(media, "game.iso")
+        })
+    }
 }
