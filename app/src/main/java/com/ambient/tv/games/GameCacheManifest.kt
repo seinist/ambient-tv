@@ -69,11 +69,21 @@ private fun readCacheMarker(marker: File, maxBytes: Int): String {
 }
 
 /** A completion record is trusted only if every recorded file still has its exact byte count. */
-internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxEntries: Int): List<File>? = try {
+internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxEntries: Int): List<File>? =
+    readGameCacheManifestRecord(marker, root, maxEntries) { it == stamp }?.files
+
+internal data class GameCacheManifestRecord(val stamp: String, val files: List<File>)
+
+/** Read and validate a versioned marker once, rejecting stale identities before inspecting files. */
+internal fun readGameCacheManifestRecord(
+    marker: File, root: File, maxEntries: Int, acceptStamp: (String) -> Boolean,
+): GameCacheManifestRecord? = try {
     checkCacheMarkerInterrupt()
     val canonical = cacheManifestRoot(root)
     val lines = readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES).lineSequence().iterator()
-    if (!lines.hasNext() || lines.next() != stamp) throw IOException("Stale game cache marker")
+    val stamp = if (lines.hasNext()) lines.next() else throw IOException("Missing game cache stamp")
+    if (!acceptStamp(stamp)) throw IOException("Stale game cache marker")
+    checkCacheMarkerInterrupt()
     val paths = GameArchivePathIndex()
     val files = ArrayList<File>()
     while (lines.hasNext()) {
@@ -88,7 +98,7 @@ internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxE
         files.add(File(root, fields[0]))
     }
     checkCacheMarkerInterrupt()
-    files.takeIf { it.isNotEmpty() }
+    if (files.isEmpty()) null else GameCacheManifestRecord(stamp, files)
 } catch (error: InterruptedIOException) {
     throw error
 } catch (_: IOException) {
@@ -262,19 +272,4 @@ internal fun publishCopiedGameCache(marker: File, main: File, sourceStamp: Strin
     val root = main.absoluteFile.parentFile ?: throw IOException("Missing game cache directory")
     if (main.length() <= 0L) throw IOException("Empty cached game")
     writeGameCacheManifest(marker, root, "copy-v1:$sourceStamp", listOf(main.absoluteFile), 1)
-}
-
-/** Inspect the version/root stamp before requesting any old companion from a remote source. */
-internal fun readGameCacheManifestStamp(marker: File): String? = try {
-    checkCacheMarkerInterrupt()
-    readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES).lineSequence().firstOrNull()
-        .also { checkCacheMarkerInterrupt() }
-} catch (error: InterruptedIOException) {
-    throw error
-} catch (_: IOException) {
-    checkCacheMarkerInterrupt()
-    null
-} catch (_: SecurityException) {
-    checkCacheMarkerInterrupt()
-    null
 }
