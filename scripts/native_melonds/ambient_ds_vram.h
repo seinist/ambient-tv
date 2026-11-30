@@ -170,6 +170,33 @@ private:
     std::array<std::array<Entry,4>,4> entries_{};
 };
 
+// Selected rows keep their offsets in the original full-block readback
+// layout. No transfer or fragment processing is needed for other rows.
+template<class Emit>
+bool visitVramSyncRuns(unsigned bank,unsigned start,unsigned size,const CaptureCoverage::Rows* selected,
+                       Emit&& emit) {
+    VramSyncPlan plan;
+    if(!planVramSync(bank,start,size,plan)||(selected&&!CaptureCoverage::height(size)))return false;
+    size_t cursor=0;
+    for(unsigned i=0;i<plan.count;++i){
+        const auto span=plan.spans[i];
+        auto active=[&](unsigned row){
+            if(!selected)return true;
+            const unsigned logical=size?(row+256-start*64)%256:row;
+            return logical<CaptureCoverage::height(size)&&selected->test(logical);
+        };
+        for(unsigned row=span.first;row<span.last;){
+            if(!active(row)){++row;continue;}
+            const unsigned first=row++;
+            while(row<span.last&&active(row))++row;
+            const size_t offset=cursor+size_t(first-span.first)*plan.width*4;
+            if(!emit(first,row,offset))return false;
+        }
+        cursor+=size_t(span.last-span.first)*plan.width*4;
+    }
+    return true;
+}
+
 // Preserve CPU VRAM for rows never written by the current/retained capture.
 // Readback follows the complete physical block layout, including wraparound.
 template<class Dirty>

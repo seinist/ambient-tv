@@ -296,7 +296,7 @@ public:
         VkDeviceSize offset{};
         if(r==VK_SUCCESS)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
         if(r==VK_SUCCESS)r=captures_.recordVramSync(slot->command(),bank,start,len,
-            slot->uploads().buffer(),offset,slot->descriptors(),readback_,0,readbackBytes_);
+            slot->uploads().buffer(),offset,slot->descriptors(),readback_,0,readbackBytes_,rows);
         if(r==VK_SUCCESS)r=queue_.submit(*slot);
         if(r==VK_SUCCESS)r=slot->wait();
         if(r==VK_SUCCESS&&!readbackCoherent_){

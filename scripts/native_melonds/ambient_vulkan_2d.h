@@ -190,10 +190,14 @@ public:
         return capture_.record(cmd,0,set,vertices,offset,plan.vertexCount,extent,{{0,0},extent});
     }
     bool recordDownscale(VkCommandBuffer cmd,unsigned width,unsigned height,unsigned layer,
-                         VkDescriptorSet set,VkBuffer rectangle,VkDeviceSize offset) const noexcept {
-        if((width!=128&&width!=256)||!height||height>width||layer>=(width==128?16u:4u))return false;
+                         VkDescriptorSet set,VkBuffer rectangle,VkDeviceSize offset,
+                         unsigned first=0,unsigned last=0) const noexcept {
+        if(!last)last=height;
+        if((width!=128&&width!=256)||!height||height>width||layer>=(width==128?16u:4u)||
+           first>=last||last>height)return false;
         const VkExtent2D extent{width,height};
-        return downscale_.record(cmd,0,set,rectangle,offset,6,extent,{{0,0},extent},&layer,4);
+        const VkRect2D rows{{0,int32_t(first)},{width,last-first}};
+        return downscale_.record(cmd,0,set,rectangle,offset,6,extent,rows,&layer,4);
     }
     void reset() noexcept {downscale_.reset();capture_.reset();}
 private:

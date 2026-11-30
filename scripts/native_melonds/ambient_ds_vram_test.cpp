@@ -95,7 +95,20 @@ int main(){
         assert(coverage.record(bank,start,size,1,2)&&coverage.pending(bank,start,size));
         VramSyncPlan plan;
         assert(planVramSync(bank,start,size,plan));
-        std::vector<uint8_t> source(vramSyncBytes(plan),255);
+        // DMA only the same rows that the CPU will consume, preserving
+        // wrapped offsets and leaving all holes untouched.
+        std::vector<uint8_t> source(vramSyncBytes(plan),0x55);
+        size_t transferred=0;
+        assert(visitVramSyncRuns(bank,start,size,coverage.rows(bank,start,size),
+            [&](unsigned first,unsigned last,size_t offset){
+                const size_t bytes=size_t(last-first)*plan.width*4;
+                assert(offset+bytes<=source.size());
+                std::fill(source.begin()+offset,source.begin()+offset+bytes,255);
+                transferred+=bytes;return true;
+            }));
+        assert(transferred==3u*plan.width*4u);
+        assert(!visitVramSyncRuns(bank,start,size,coverage.rows(bank,start,size),
+            [](unsigned,unsigned,size_t){return false;}));
         std::fill(vram.begin(),vram.end(),0x55);
         std::bitset<256> marked;
         assert(applyVramSyncSelected(bank,start,size,*coverage.rows(bank,start,size),
