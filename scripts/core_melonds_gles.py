@@ -37,6 +37,7 @@ FRAME = HEADER.with_name("ambient_ds_frame.h")
 SCANLINE = HEADER.with_name("ambient_ds_scanline.h")
 LAYERS = HEADER.with_name("ambient_ds_layers.h")
 CAPTURE = HEADER.with_name("ambient_ds_capture.h")
+SPRITES = HEADER.with_name("ambient_ds_sprites.h")
 
 
 def replace(source, old, new, label):
@@ -558,7 +559,7 @@ endif()""", "GLES candidate opt-in")
 
 def prepare_2d(source):
     source = replace(source, '#include "GPU2D_OpenGL.h"\n',
-        '#include "GPU2D_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_scanline.h"\n#include "ambient_ds_layers.h"\n#endif\n',
+        '#include "GPU2D_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_scanline.h"\n#include "ambient_ds_layers.h"\n#include "ambient_ds_sprites.h"\n#endif\n',
         "2D shared register include")
     start = source.index("void GLRenderer2D::UpdateScanlineConfig(int line)")
     begin = source.index("    // update BG layer coordinates", start)
@@ -592,6 +593,27 @@ def prepare_2d(source):
     source = source[:begin] + """#ifdef HAVE_OPENGLES
     if (!ambient::melonds::extractOam(cfg, GPU2D, oam, ystart, yend, NumSprites, SpriteUseMosaic))
         Log(LogLevel::Error, "GPU2D GLES: invalid sprite register state");
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer2D::PrerenderSprites()")
+    begin = source.index("    u16* vtxbuf = SpritePreVtxData;", start)
+    end = source.index("    if (vtxnum == 0) return;", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    unsigned vtxnum = 0;
+    if (!ambient::melonds::packSpritePre(SpriteConfig, NumSprites, SpritePreVtxData,
+            ambient::melonds::maxSpritePreVertices * 3, vtxnum))
+        return;
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer2D::RenderSprites(bool window, int ystart, int yend)")
+    begin = source.index("    u16* vtxbuf = SpriteVtxData;", start)
+    end = source.index("    if (vtxnum == 0) return;", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    unsigned vtxnum = 0;
+    if (!ambient::melonds::packSprites(SpriteConfig, NumSprites, window,
+            (GPU2D.DispCnt & (1u<<15)) != 0, ystart, yend, SpriteVtxData,
+            ambient::melonds::maxSpriteVertices * 5, vtxnum))
+        return;
 #else
 """ + source[begin:end] + "#endif\n" + source[end:]
     return source
@@ -680,8 +702,9 @@ def prepare_engine_sources(root):
     scanline_destination = root / "src/ambient_ds_scanline.h"
     layers_destination = root / "src/ambient_ds_layers.h"
     capture_destination = root / "src/ambient_ds_capture.h"
+    sprites_destination = root / "src/ambient_ds_sprites.h"
     sprite_shader = root / "src/OpenGL_shaders/2DSpriteFS.glsl"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination)):
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -693,7 +716,7 @@ def prepare_engine_sources(root):
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
     sprite_text = correct_sprite_capture(sprite_shader.read_text())
-    header, pixels, geometry, scene, frame, scanline, layers, capture = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE))
+    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
@@ -702,6 +725,7 @@ def prepare_engine_sources(root):
     scanline_destination.write_text(scanline)
     layers_destination.write_text(layers)
     capture_destination.write_text(capture)
+    sprites_destination.write_text(sprites)
     sprite_shader.write_text(sprite_text)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)

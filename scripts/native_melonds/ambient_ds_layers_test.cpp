@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ambient_ds_layers.h"
+#include "ambient_ds_sprites.h"
 #include <cassert>
 #include <cstdio>
 using namespace ambient::melonds;
@@ -41,5 +42,16 @@ int main(){
     assert(count==1&&mosaic&&sprites.uOAM[0].Position[0]==-2&&sprites.uOAM[0].Position[1]==-6);
     assert(sprites.uOAM[0].BGPrio==1&&sprites.uOAM[0].Type==0);
     assert(!extractOam(sprites,gpu,oam,-1,192,count,mosaic));
-    std::puts("PASS DS background target selection, capture VRAM ranges and sprite OAM decoding");
+    uint16_t verts[maxSpriteVertices*5]{};
+    unsigned n=0;
+    assert(packSpritePre(sprites,count,verts,18,n)&&n==6);
+    assert(packSprites(sprites,count,false,true,0,192,verts,30,n)&&n==6);
+    assert(verts[0]==uint16_t(-2)&&verts[1]==2);
+    assert(!packSprites(sprites,count,false,true,0,192,verts,29,n));
+    sprites.uOAM[0].Position[1]=5;
+    assert(packSprites(sprites,count,false,true,0,192,verts,30,n)&&n==6);
+    sprites.uOAM[0].OBJMode=2;
+    assert(packSprites(sprites,count,true,false,0,192,verts,30,n)&&n==0);
+    assert(packSprites(sprites,count,true,true,0,192,verts,30,n)&&n==6);
+    std::puts("PASS DS background target selection, capture VRAM ranges, OAM and sprite vertex packing");
 }
