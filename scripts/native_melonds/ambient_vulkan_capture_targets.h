@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "ambient_vulkan_color_layers.h"
+#include "ambient_vulkan_2d.h"
+#include "ambient_vulkan_descriptors.h"
+#include "ambient_vulkan_texture_cache.h"
+
+namespace ambient::melonds::vk {
+
+// Owns both DS capture banks, same-bank snapshot storage and the native
+// resolution synchronization target. No CPU readback until explicitly
+// requested by VRAM synchronization. All GPU work uses one graphics queue.
+class CaptureTargets {
+public:
+    CaptureTargets()=default;
+    CaptureTargets(const CaptureTargets&)=delete;
+    CaptureTargets& operator=(const CaptureTargets&)=delete;
+    ~CaptureTargets(){reset();}
+    VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkPipelineCache cache,
+                        unsigned scale,const RasterSpec& capture,const RasterSpec& downscale,
+                        VkDeviceSize budget=256ull*1024*1024) noexcept {
+        if(device_||!physical||!device||!scale||scale>64)return VK_ERROR_INITIALIZATION_FAILED;
+        constexpr VkDeviceSize perScale=(128ull*128*16+256ull*256*5)*4;
+        const VkDeviceSize minimum=perScale*scale*scale+256ull*256*4;
+        if(minimum>budget)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        device_=device;scale_=scale;
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(physical,&props);
+        uniformAlignment_=props.limits.minUniformBufferOffsetAlignment;
+        if(!uniformAlignment_)uniformAlignment_=1;
+        auto r=small_.initialize(physical,device,{128u*scale,128u*scale},16);
+        if(r==VK_SUCCESS)r=large_.initialize(physical,device,{256u*scale,256u*scale},4);
+        if(r==VK_SUCCESS)r=scratch_.initialize(physical,device,{256u*scale,256u*scale},1);
+        if(r==VK_SUCCESS)r=sync_.initialize(physical,device,{256,256},1,false);
+        if(r==VK_SUCCESS&&allocationBytes()>budget)r=VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if(r==VK_SUCCESS)r=raster_.initialize(device,cache,large_.pass(),sync_.pass(),capture,downscale);
+        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,border_);
+        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT,repeat_);
+        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,edge_);
+        if(r!=VK_SUCCESS)reset();
+        return r;
+    }
+    VkDeviceSize allocationBytes() const noexcept {
+        return small_.image().allocationBytes()+large_.image().allocationBytes()+
+               scratch_.image().allocationBytes()+sync_.image().allocationBytes();
+    }
+    bool prepare(VkCommandBuffer cmd) noexcept {
+        return device_&&!failed_&&small_.prepare(cmd)&&large_.prepare(cmd)&&scratch_.prepare(cmd);
+    }
+    VkDescriptorImageInfo sampled128() const noexcept {
+        return {repeat_,small_.ready()?small_.image().view():VK_NULL_HANDLE,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    }
+    VkDescriptorImageInfo sampled256() const noexcept {
+        return {repeat_,large_.ready()?large_.image().view():VK_NULL_HANDLE,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    }
+    // inputA is the selected 2D/3D output, auxB is the two-layer VRAM/FIFO
+    // input. Their layouts must already be shader-read-only.
+    VkResult record(VkCommandBuffer cmd,uint32_t display,uint32_t capture,int first,int last,
+                    bool highresAvailable,const DsCaptureConfig& scanlines,
+                    VkImageView inputA,VkImageView auxB,TextureUploadArena& uploads,
+                    DescriptorArena& descriptors) noexcept {
+        if(!device_||failed_||!cmd||first<0||last>192||first>last)return VK_ERROR_INITIALIZATION_FAILED;
+        if(first==last)return VK_SUCCESS;
+        DsCapturePlan plan;
+        if(!planCapture(display,capture,first,last,highresAvailable,plan))return VK_SUCCESS;
+        if(!inputA||!auxB||!uploads.recording())return VK_ERROR_INITIALIZATION_FAILED;
+        // A full-array sampled view and a framebuffer view of any of its
+        // layers must not have different layouts during the same draw.
+        // For 256px captures snapshot even a different source bank.
+        if(plan.highresB&&plan.size&&!plan.scratchB){
+            plan.scratchB=true;plan.sourceLayer=0;
+            plan.scratch=captureSpans(plan.first,plan.last,int(plan.srcOffset)*64,256);
+        }
+        auto config=scanlines;plan.configure(config);
+        VkDeviceSize uniformOffset=0,vertexOffset=0;
+        auto r=uploads.appendAligned(&config,sizeof(config),uniformAlignment_,uniformOffset);
+        if(r==VK_SUCCESS)r=uploads.appendAligned(plan.vertices.data(),plan.vertexCount*8,4,vertexOffset);
+        if(r!=VK_SUCCESS)return r;
+        if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
+        if(plan.scratchB){
+            VkRect2D rows[2]{};
+            for(unsigned i=0;i<plan.scratch.count;++i){
+                const auto s=plan.scratch.spans[i];
+                rows[i]={{0,int32_t(s.first*scale_)},{256u*scale_,uint32_t(s.last-s.first)*scale_}};
+            }
+            if(!large_.copyRows(cmd,plan.srcBank,scratch_,0,rows,plan.scratch.count))
+                return fail(VK_ERROR_INITIALIZATION_FAILED);
+        }
+        const auto& program=raster_.captureProgram();
+        VkDescriptorSet set{};
+        r=descriptors.allocate(program,set);
+        if(r!=VK_SUCCESS)return fail(r);
+        const VkDescriptorImageInfo a{border_,inputA,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const VkDescriptorImageInfo b{repeat_,plan.highresB?
+            (plan.scratchB?scratch_.image().view():large_.image().view()):auxB,
+            VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        if(!descriptors.writeUniform(program,set,9,{uploads.buffer(),uniformOffset,sizeof(config)})||
+           !descriptors.writeImages(program,set,19,&a,1)||!descriptors.writeImages(program,set,20,&b,1))
+            return fail(VK_ERROR_INITIALIZATION_FAILED);
+        auto& dst=plan.size?large_:small_;
+        if(!dst.begin(cmd,plan.destinationLayer))return fail(VK_ERROR_INITIALIZATION_FAILED);
+        const bool ok=raster_.recordCapture(cmd,plan,scale_,set,uploads.buffer(),vertexOffset);
+        const bool ended=dst.end(cmd);
+        return ok&&ended?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
+    }
+    // Downscale into the persistent native-resolution sync target. The
+    // rectangle uses [0,1] coordinates, unlike the 3D clear rectangle.
+    VkResult downscale(VkCommandBuffer cmd,unsigned width,unsigned layer,VkBuffer rectangle,
+                       VkDeviceSize offset,DescriptorArena& descriptors) noexcept {
+        if(!device_||failed_||!cmd||!rectangle||(width!=128&&width!=256)||
+           layer>=(width==128?16u:4u))return VK_ERROR_INITIALIZATION_FAILED;
+        if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
+        VkDescriptorSet set{};
+        const auto& program=raster_.downscaleProgram();
+        auto r=descriptors.allocate(program,set);
+        if(r!=VK_SUCCESS)return fail(r);
+        const auto& src=width==128?small_:large_;
+        const VkDescriptorImageInfo image{edge_,src.image().view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        if(!descriptors.writeImages(program,set,21,&image,1)||!sync_.begin(cmd,0))
+            return fail(VK_ERROR_INITIALIZATION_FAILED);
+        const bool ok=raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset);
+        const bool ended=sync_.end(cmd);
+        syncWidth_=ok&&ended?width:0;
+        return syncWidth_?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
+    }
+    bool copySync(VkCommandBuffer cmd,VkBuffer buffer,VkDeviceSize offset,
+                  unsigned first,unsigned last) noexcept {
+        if(failed_||!syncWidth_||first>=last||last>syncWidth_)return false;
+        return sync_.copyToBuffer(cmd,0,buffer,offset,
+            {{0,int32_t(first)},{syncWidth_,last-first}});
+    }
+    void invalidateRecording() noexcept {
+        failed_=true;syncWidth_=0;
+        small_.invalidateRecording();large_.invalidateRecording();
+        scratch_.invalidateRecording();sync_.invalidateRecording();
+    }
+    // Queue users must have retired before reset.
+    void reset() noexcept {
+        raster_.reset();
+        if(device_)for(auto sampler:{border_,repeat_,edge_})if(sampler)vkDestroySampler(device_,sampler,nullptr);
+        border_=repeat_=edge_=VK_NULL_HANDLE;
+        sync_.reset();scratch_.reset();large_.reset();small_.reset();
+        device_=VK_NULL_HANDLE;uniformAlignment_=1;scale_=syncWidth_=0;failed_=false;
+    }
+private:
+    VkResult fail(VkResult r) noexcept{invalidateRecording();return r;}
+    VkResult makeSampler(VkSamplerAddressMode wrap,VkSampler& sampler) noexcept {
+        VkSamplerCreateInfo ci{};
+        ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+        ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;
+        ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
+        ci.addressModeU=ci.addressModeV=ci.addressModeW=wrap;
+        ci.borderColor=VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
+        return vkCreateSampler(device_,&ci,nullptr,&sampler);
+    }
+    VkDevice device_=VK_NULL_HANDLE;
+    unsigned scale_=0,syncWidth_=0;
+    VkDeviceSize uniformAlignment_=1;
+    VkSampler border_=VK_NULL_HANDLE,repeat_=VK_NULL_HANDLE,edge_=VK_NULL_HANDLE;
+    SampledColorLayers small_,large_,scratch_,sync_;
+    CaptureRaster raster_;
+    bool failed_=false;
+};
+} // namespace ambient::melonds::vk
