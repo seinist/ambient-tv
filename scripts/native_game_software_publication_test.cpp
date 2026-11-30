@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <vulkan/vulkan.h>
 
+#define LOGW(...) ((void)0)
+
 namespace {
 struct Source {
     bool releasable = false;
@@ -17,6 +19,16 @@ struct Fixture {
     bool fatal = false, shutdownReady = false, softwarePresentation = false;
     bool started = false, nativeSdrWindow = false, nativeSdrDisabled = false;
     bool waitSucceeds = false;
+    bool softwareWsiRecoveryAttempted = false, destructionSucceeds = true, fatalOnDestroy = false;
+    unsigned destructions = 0;
+    bool destroyNativeSdrSwapchain() {
+        ++destructions;
+        if (fatalOnDestroy) fatal = true;
+        return destructionSucceeds;
+    }
+    bool recover() {
+#include "software_wsi_recovery_under_test.h"
+    }
     unsigned invalidations = 0, waits = 0, errors = 0;
     int slot = 0;
     Source input;
@@ -70,5 +82,21 @@ int main() {
         assert(f.errors == unsigned(failedProof));
         assert(f.fatal == (bool(bits & 1u) || failedProof));
     }
-    std::puts("PASS 72 production software publication entry/retirement states");
+    for (unsigned bits = 0; bits < 32; ++bits) {
+        Fixture f;
+        f.fatal = bits & 1u;
+        f.shutdownReady = bits & 2u;
+        f.softwareWsiRecoveryAttempted = bits & 4u;
+        f.destructionSucceeds = bits & 8u;
+        f.fatalOnDestroy = bits & 16u;
+        const bool admitted = !(bits & 3u);
+        assert(f.recover() == (admitted && bool(bits & 8u) && !(bits & 16u)));
+        assert(f.destructions == unsigned(admitted));
+        assert(f.softwareWsiRecoveryAttempted == (admitted || bool(bits & 4u)));
+        assert(f.nativeSdrDisabled == (admitted && bool(bits & 4u)));
+    }
+    Fixture stale;
+    assert(stale.recover() && stale.softwareWsiRecoveryAttempted && !stale.nativeSdrDisabled);
+    assert(stale.recover() && stale.nativeSdrDisabled && stale.destructions == 2);
+    std::puts("PASS 105 production software publication and WSI recovery states");
 }
