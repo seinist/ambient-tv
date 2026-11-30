@@ -223,7 +223,11 @@ class GameArchiveStageCopyTest {
                     publishStagedGameRom(input, { target }, 3, 3, null) {}
                 }
                 assertArrayEquals(previous, target.readBytes())
-                assertFalse(root.listFiles()!!.any { it.name.endsWith(".partial") })
+                // The old staging name is now foreign: failed publication must not unlink it.
+                val foreign = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                assertArrayEquals(byteArrayOf(4, 5, 6), foreign.readBytes())
+                assertEquals(symlink, java.nio.file.Files.isSymbolicLink(foreign.toPath()))
+                java.nio.file.Files.delete(foreign.toPath())
                 if (symlink) assertArrayEquals(byteArrayOf(4, 5, 6), replacement.readBytes())
             }
         } finally { root.deleteRecursively() }
@@ -286,4 +290,26 @@ class GameArchiveStageCopyTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun wrappedCancellationDuringDecodeWriteOrProgressPropagates() {
+        for (phase in 0..2) {
+            val cancel = java.util.concurrent.CancellationException("stop")
+            val wrapper = java.io.IOException("decoder", cancel)
+            val input = object : ByteArrayInputStream(byteArrayOf(1, 2, 3)) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (phase == 0) throw wrapper
+                    return super.read(b, off, len)
+                }
+            }
+            val output = object : ByteArrayOutputStream() {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    if (phase == 1) throw wrapper
+                    super.write(b, off, len)
+                }
+            }
+            assertSame(cancel, assertThrows(java.util.concurrent.CancellationException::class.java) {
+                copyStagedGameRom(input, output, 3, 3, null) { if (phase == 2) throw wrapper }
+            })
+            assertEquals(if (phase == 2) 3 else 0, output.size())
+        }
+    }
 }
