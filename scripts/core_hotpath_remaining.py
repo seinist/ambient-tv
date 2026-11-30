@@ -1770,7 +1770,15 @@ def remaining_compatibility_patch(core, relative, old):
                   "static unsigned char cart[65536];",
                   "   if (!info)\n      return false;\n\n   /* Frontends",
                   "   /* just memcpy buffer, ROMs are so tiny",
-                  "static INLINE void draw_point("))))) or
+                  "static INLINE void draw_point(",
+                  "static float get_float_variable(",
+                  "static void check_variables(void)\n{",
+                  "      var.value = NULL;\n      var.key   = \"vecx_res_multi\";",
+                  "      else\n         usingHWContext = false;\n   }\n\n   if (usingHWContext)\n   {\n      var.value = NULL;\n      var.key = \"vecx_bloom_brightness\";",
+                  "   if (usingHWContext)\n      usingHWContext = set_rendering_context(true);\n   else\n      usingHWContext = !set_rendering_context(false);",
+                  "static INLINE void draw_line(",
+                  "      memset(framebuffer, 0, BUFSZ * sizeof(unsigned short));",
+                  "         unsigned x0, x1, y0, y1;"))))) or
             (core == "handy" and relative == "lynx/susie.cpp" and
              old.startswith("#define RAM_PEEK(m)")) or
             (core == "handy" and relative == "lynx/mikie.cpp" and
@@ -2702,5 +2710,49 @@ PATCHES["freeintv"] += [
         "src/cp1610.c",
         "int Branch(int v) // Branch - B, BC, BOV, BPL, BEQ, BLT, BLE, BUSC, NOPP, BNC, BNOV, BMI, BNEQ, BGE, BGT, BESC, BEXT\r\n{\r\n\t//0000:0010:00de:nccc  aaaa:aaaa:aaaa:aaaa\r\n\tint offset = readOperand();\r\n\tint direction = (v >> 5) & 0x01;\r\n\tint ext = (v >> 4) & 0x01;\r\n\tint notbit = (v >> 3) & 0x01;\r\n\tint condition = v & 0x07;\r\n\tint branch = 0;\r\n\tif(ext==1) // BEXT - ? I have no idea if this is ever used\r\n\t{\r\n\t\t// wiki syas: branch if this value matches the pins EBCA0-EBCA3\r\n\t\t// CP-1600 Manual says:\r\n\t\t// These lines are the buffered outputs from the 4 least significant bits of the\r\n\t\t// instruction register (bits 0-3) and are used to externally select one of sixteen\r\n\t\t// digital states to be sampled by the CPU during the execution of the BEXT\r\n\t\t// (Branch on EXTernal) instruction\r\n\t\t// --- I don't know what is meant by 'instruction register'\r\n\t\tif((InstructionRegister & 0x0F)==(v & 0x0F))\r\n\t\t{\r\n\t\t\tif(direction==0) { R[PC] = R[PC]+offset; }\r\n\t\t\tif(direction==1) { R[PC] = R[PC]-offset-1; }\r\n            return 9;\r\n\t\t}\r\n\t\treturn 7;\r\n\t}\r\n\tswitch(condition)\r\n\t{\r\n\t\tcase 0: branch = 1; break; // B, NOPP\r\n\t\tcase 1: branch = (Flag_Carry==1); break; // BC, BNC\r\n\t\tcase 2: branch = (Flag_Overflow==1); break; // BOV, BNOV\r\n\t\tcase 3: branch = (Flag_Sign==0); break; // BPL, BMI\r\n\t\tcase 4: branch = (Flag_Zero==1); break; // BEQ, BNEQ\r\n\t\tcase 5: branch = (Flag_Sign!=Flag_Overflow); break; // BLT, BGE\r\n\t\tcase 6: branch = (Flag_Zero==1)||(Flag_Sign!=Flag_Overflow); break; // BLE, BGT\r\n\t\tcase 7: branch = (Flag_Sign!=Flag_Carry); break; // BUSC, BESC\r\n\t}\r\n\tif(notbit==1) { branch = !branch; }\r\n\tif(branch)\r\n\t{\r\n\t\tif(direction==0) { R[PC] = R[PC]+offset; }\r\n\t\tif(direction==1) { R[PC] = R[PC]-(offset+1); }\r\n\t\treturn 9;\r\n\t}\r\n\treturn 7;\r\n}",
         "int Branch(int v) // Branch - B, BC, BOV, BPL, BEQ, BLT, BLE, BUSC, NOPP, BNC, BNOV, BMI, BNEQ, BGE, BGT, BESC, BEXT\r\n{\r\n\t//0000:0010:00de:nccc  aaaa:aaaa:aaaa:aaaa\r\n\tint offset = readOperand();\r\n\tint direction = (v >> 5) & 0x01;\r\n\tint ext = (v >> 4) & 0x01;\r\n\tint notbit = (v >> 3) & 0x01;\r\n\tint condition = v & 0x07;\r\n\tint branch = 0;\r\n\tif(ext==1) // BEXT - ? I have no idea if this is ever used\r\n\t{\r\n\t\t// wiki syas: branch if this value matches the pins EBCA0-EBCA3\r\n\t\t// CP-1600 Manual says:\r\n\t\t// These lines are the buffered outputs from the 4 least significant bits of the\r\n\t\t// instruction register (bits 0-3) and are used to externally select one of sixteen\r\n\t\t// digital states to be sampled by the CPU during the execution of the BEXT\r\n\t\t// (Branch on EXTernal) instruction\r\n\t\t// --- I don't know what is meant by 'instruction register'\r\n\t\tif((InstructionRegister & 0x0F)==(v & 0x0F))\r\n\t\t{\r\n\t\t\tif(direction==0) { R[PC] = (R[PC] + (unsigned int)offset) & 0xFFFFu; }\r\n\t\t\tif(direction==1) { R[PC] = (R[PC] - (unsigned int)offset - 1u) & 0xFFFFu; }\r\n            return 9;\r\n\t\t}\r\n\t\treturn 7;\r\n\t}\r\n\tswitch(condition)\r\n\t{\r\n\t\tcase 0: branch = 1; break; // B, NOPP\r\n\t\tcase 1: branch = (Flag_Carry==1); break; // BC, BNC\r\n\t\tcase 2: branch = (Flag_Overflow==1); break; // BOV, BNOV\r\n\t\tcase 3: branch = (Flag_Sign==0); break; // BPL, BMI\r\n\t\tcase 4: branch = (Flag_Zero==1); break; // BEQ, BNEQ\r\n\t\tcase 5: branch = (Flag_Sign!=Flag_Overflow); break; // BLT, BGE\r\n\t\tcase 6: branch = (Flag_Zero==1)||(Flag_Sign!=Flag_Overflow); break; // BLE, BGT\r\n\t\tcase 7: branch = (Flag_Sign!=Flag_Carry); break; // BUSC, BESC\r\n\t}\r\n\tif(notbit==1) { branch = !branch; }\r\n\tif(branch)\r\n\t{\r\n\t\tif(direction==0) { R[PC] = (R[PC] + (unsigned int)offset) & 0xFFFFu; }\r\n\t\tif(direction==1) { R[PC] = (R[PC] - (unsigned int)offset - 1u) & 0xFFFFu; }\r\n\t\treturn 9;\r\n\t}\r\n\treturn 7;\r\n}"
+    ]
+]
+
+# Vectrex signed software projection and bounded framebuffer geometry: all profiles.
+PATCHES["vecx"] += [
+    [
+        "libretro.c",
+        "static float get_float_variable(const char* key, float def)\n{\n   struct retro_variable var;\n   var.value = NULL;\n   var.key   = key;\n   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)\n      return atof(var.value);\n   return def;\n}",
+        "/* Only accept bounded decimal values. Android builds use -ffast-math, so\n * rejecting NaN/Inf lexically is safer than relying on isfinite(). */\nstatic float ambient_vecx_transform(const char *text, float def)\n{\n   const char *p = text;\n   unsigned digits = 0, dots = 0, length = 0;\n   char *end;\n   double value;\n   if (!p || !*p)\n      return def;\n   if (*p == '-') { ++p; ++length; }\n   for (; *p; ++p)\n   {\n      if (++length > 16)\n         return def;\n      if (*p >= '0' && *p <= '9') ++digits;\n      else if (*p == '.' && !dots) ++dots;\n      else return def;\n   }\n   if (!digits)\n      return def;\n   value = strtod(text, &end);\n   if (*end || (def == 1.0f ? (value < 0.845 || value > 1.01)\n                            : (value < -0.035 || value > 0.1)))\n      return def;\n   return (float)value;\n}\n\n/* Software resolution is independent of the last hardware viewport. */\nstatic void ambient_vecx_geometry(const char *option, size_t capacity,\n                                  int *width, int *height, unsigned char *point)\n{\n   unsigned multiplier = 1;\n   if (option && option[0] >= '1' && option[0] <= '4' && !option[1])\n      multiplier = (unsigned)(option[0] - '0');\n   if ((size_t)330 * 410 * multiplier * multiplier > capacity)\n      multiplier = 1;\n   *width = 330 * (int)multiplier;\n   *height = 410 * (int)multiplier;\n   *point = multiplier == 1 ? 1 : multiplier == 4 ? 3 : 2;\n}\n\n/* Analog vectors are produced within the emulated display bounds. Keep\n * off-screen projected coordinates signed; do not clamp individual endpoints,\n * which would change the Bresenham coverage of partially visible lines. */\nstatic int ambient_vecx_project(long coord, int limit, float scale, float shift,\n                                int extent, int *out)\n{\n   if (coord < 0 || coord >= limit)\n      return 0;\n   *out = (int)(((float)coord / (float)limit * scale + shift) * (float)extent);\n   return 1;\n}\n\nstatic float get_float_variable(const char* key, float def)\n{\n   struct retro_variable var;\n   var.value = NULL;\n   var.key   = key;\n   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)\n      return ambient_vecx_transform(var.value, def);\n   return def;\n}"
+    ],
+    [
+        "libretro.c",
+        "static void check_variables(void)\n{",
+        "static void ambient_vecx_set_software_geometry(void)\n{\n   struct retro_variable var = {\"vecx_res_multi\", NULL};\n   environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var);\n   ambient_vecx_geometry(var.value, BUFSZ, &WIDTH, &HEIGHT, &point_size);\n}\n\nstatic void check_variables(void)\n{"
+    ],
+    [
+        "libretro.c",
+        "      var.value = NULL;\n      var.key   = \"vecx_res_multi\";\n      if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)\n      {\n         if (!strcmp(var.value, \"1\"))\n         {\n            WIDTH      = 330;\n            HEIGHT     = 410;\n            point_size = 1;\n         }\n         else if (!strcmp(var.value, \"2\"))\n         {\n            WIDTH      = 660;\n            HEIGHT     = 820;\n            point_size = 2;\n         }\n         else if (!strcmp(var.value, \"3\"))\n         {\n            WIDTH      = 990;\n            HEIGHT     = 1230;\n            point_size = 2;\n         }\n         else if (!strcmp(var.value, \"4\"))\n         {\n            WIDTH      = 1320;\n            HEIGHT     = 1640;\n            point_size = 3;\n         }\n      }",
+        "      ambient_vecx_set_software_geometry();"
+    ],
+    [
+        "libretro.c",
+        "      else\n         usingHWContext = false;\n   }\n\n   if (usingHWContext)\n   {\n      var.value = NULL;\n      var.key = \"vecx_bloom_brightness\";",
+        "      else\n      {\n         set_rendering_context(false);\n         usingHWContext = false;\n      }\n   }\n\n   if (usingHWContext)\n   {\n      var.value = NULL;\n      var.key = \"vecx_bloom_brightness\";"
+    ],
+    [
+        "libretro.c",
+        "   if (usingHWContext)\n      usingHWContext = set_rendering_context(true);\n   else\n      usingHWContext = !set_rendering_context(false);",
+        "   if (usingHWContext)\n   {\n      usingHWContext = set_rendering_context(true);\n      if (!usingHWContext)\n      {\n         struct retro_system_av_info av_info;\n         ambient_vecx_set_software_geometry();\n         retro_get_system_av_info(&av_info);\n         environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &av_info.geometry);\n      }\n   }\n   else\n      usingHWContext = !set_rendering_context(false);"
+    ],
+    [
+        "libretro.c",
+        "static INLINE void draw_line(\n      unsigned x0, unsigned y0,\n      unsigned x1, unsigned y1, uint16_t col)\n{\n   int dx  = abs((int)x1-(int)x0), sx = x0<x1 ? 1 : -1;\n   int dy  = abs((int)y1-(int)y0), sy = y0<y1 ? 1 : -1; \n   int err = (dx>dy ? dx : -dy) / 2, e2;\n\n   while(1)\n   {\n      draw_point(x0, y0, col);\n      if (x0==x1 && y0==y1)\n         break;\n      e2 = err;\n      if (e2 >-dx)\n      {\n         err -= dy;\n         x0  += sx;\n      }\n      if (e2 < dy)\n      {\n         err += dx;\n         y0  += sy;\n      }\n   }\n}",
+        "static INLINE void draw_line(\n      int x0, int y0,\n      int x1, int y1, uint16_t col)\n{\n   int dx  = abs(x1-x0), sx = x0<x1 ? 1 : -1;\n   int dy  = abs(y1-y0), sy = y0<y1 ? 1 : -1;\n   int err = (dx>dy ? dx : -dy) / 2, e2;\n\n   while(1)\n   {\n      draw_point(x0, y0, col);\n      if (x0==x1 && y0==y1)\n         break;\n      e2 = err;\n      if (e2 >-dx)\n      {\n         err -= dy;\n         x0  += sx;\n      }\n      if (e2 < dy)\n      {\n         err += dx;\n         y0  += sy;\n      }\n   }\n}"
+    ],
+    [
+        "libretro.c",
+        "      memset(framebuffer, 0, BUFSZ * sizeof(unsigned short));",
+        "      memset(framebuffer, 0, (size_t)WIDTH * HEIGHT * sizeof(*framebuffer));"
+    ],
+    [
+        "libretro.c",
+        "         unsigned x0, x1, y0, y1;\n         unsigned char intensity = vectors_draw[i].color;\n\n         if (intensity == 128)\n            continue;\n\n         x0 = ((float)vectors_draw[i].x0 / (float)ALG_MAX_X * SCALEX + SHIFTX) * (float)WIDTH;\n         x1 = ((float)vectors_draw[i].x1 / (float)ALG_MAX_X * SCALEX + SHIFTX) * (float)WIDTH;\n         y0 = ((float)vectors_draw[i].y0 / (float)ALG_MAX_Y * SCALEY + SHIFTY) * (float)HEIGHT;\n         y1 = ((float)vectors_draw[i].y1 / (float)ALG_MAX_Y * SCALEY + SHIFTY) * (float)HEIGHT;\n\n         if (x0 - x1 == 0 && y0 - y1 == 0)",
+        "         int x0, x1, y0, y1;\n         unsigned char intensity = vectors_draw[i].color;\n\n         if (intensity >= VECTREX_COLORS ||\n             !ambient_vecx_project(vectors_draw[i].x0, ALG_MAX_X, SCALEX, SHIFTX, WIDTH, &x0) ||\n             !ambient_vecx_project(vectors_draw[i].x1, ALG_MAX_X, SCALEX, SHIFTX, WIDTH, &x1) ||\n             !ambient_vecx_project(vectors_draw[i].y0, ALG_MAX_Y, SCALEY, SHIFTY, HEIGHT, &y0) ||\n             !ambient_vecx_project(vectors_draw[i].y1, ALG_MAX_Y, SCALEY, SHIFTY, HEIGHT, &y1))\n            continue;\n\n         if (x0 == x1 && y0 == y1)"
     ]
 ]
