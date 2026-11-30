@@ -10,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import core_pgo_training as training
-from core_pgo import merge
+from core_pgo import merge, verify
 
 
 def digest(data):
@@ -151,6 +151,66 @@ class PgoTrainingTest(unittest.TestCase):
             with self.assertRaises(subprocess.CalledProcessError):
                 merge(llvm, failed, report, inputs, receipt)
             self.assertFalse(failed.exists())
+
+
+    def test_profile_use_admission_and_private_stage(self):
+        for mode in ("ok", "legacy", "bad-receipt", "bad-hashes", "bad-digest",
+                     "symlink", "empty", "oversize", "duplicate-json", "existing-stage"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                source = root / "source"
+                private = root / "private"
+                source.mkdir()
+                private.mkdir()
+                data = source / "ambient.profdata"
+                data.write_bytes(b"merged")
+                identity = dict(core="mgba", abi="arm64-v8a", commit="a"*40, ndk="30", source_recipe="b"*64)
+                metadata = dict(identity, sha256=digest(b"merged"), training_receipt_sha256="c"*64,
+                                binary_sha256="d"*64, training_inputs=["e"*64])
+                if mode == "legacy":
+                    del metadata["training_receipt_sha256"]
+                elif mode == "bad-receipt":
+                    metadata["training_receipt_sha256"] = True
+                elif mode == "bad-hashes":
+                    metadata["training_inputs"] = ["bad"]
+                elif mode == "bad-digest":
+                    data.write_bytes(b"tamper")
+                elif mode == "symlink":
+                    data.rename(root / "other")
+                    data.symlink_to(root / "other")
+                elif mode == "empty":
+                    data.write_bytes(b"")
+                elif mode == "oversize":
+                    with data.open("wb") as stream:
+                        stream.truncate(1025)
+                receipt = source / "metadata.json"
+                receipt.write_text(json.dumps(metadata))
+                if mode == "duplicate-json":
+                    receipt.write_text('{"core":"mgba","core":"other"}')
+                stage = private / "ambient.profdata"
+                if mode == "existing-stage":
+                    stage.write_bytes(b"previous")
+                with patch("core_pgo.MAX_TOTAL_BYTES", 1024):
+                    if mode == "ok":
+                        result = verify(source, **identity, sha256=digest(b"merged"),
+                                        require_training_receipt=True, stage=stage)
+                        self.assertEqual(result, metadata)
+                        data.write_bytes(b"changed")
+                        self.assertEqual(stage.read_bytes(), b"merged")
+                    elif mode == "legacy":
+                        self.assertEqual(verify(source, **identity, sha256=digest(b"merged")), metadata)
+                        with self.assertRaises(ValueError):
+                            verify(source, **identity, sha256=digest(b"merged"),
+                                   require_training_receipt=True, stage=stage)
+                    else:
+                        with self.assertRaises((ValueError, OSError)):
+                            verify(source, **identity, sha256=digest(b"merged"),
+                                   require_training_receipt=True, stage=stage)
+                if mode == "existing-stage":
+                    self.assertEqual(stage.read_bytes(), b"previous")
+                elif mode != "ok":
+                    self.assertFalse(stage.exists())
+                self.assertEqual(list(private.glob(".profdata-*")), [])
 
 
 if __name__ == "__main__":
