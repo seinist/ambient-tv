@@ -163,4 +163,33 @@ class BoundedFileReadTest {
             } finally { Thread.interrupted() }
         }
     }
+
+    @Test fun ioFailureWithInterruptRetainsCauseAndNormalFailureKeepsIdentity() {
+        for (stage in listOf("open", "size", "read", "close", "decode")) for (cancel in listOf(false, true)) {
+            val failure = IOException("transport")
+            fun fail(): Nothing {
+                if (cancel) Thread.currentThread().interrupt()
+                throw failure
+            }
+            fun open(): SeekableMedia {
+                if (stage == "open") fail()
+                return object : SeekableMedia {
+                    override val size: Long get() = if (stage == "size") fail() else 1L
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int =
+                        if (stage == "read") fail() else 1
+                    override fun close() { if (stage == "close") fail() }
+                }
+            }
+            try {
+                val error = assertThrows(IOException::class.java) {
+                    readBoundedText(10, ::open) { if (stage == "decode") fail() else "ok" }
+                }
+                if (cancel) {
+                    assertTrue(error is InterruptedIOException)
+                    assertSame(failure, error.cause)
+                } else assertSame(failure, error)
+                assertEquals(cancel, Thread.interrupted())
+            } finally { Thread.interrupted() }
+        }
+    }
 }
