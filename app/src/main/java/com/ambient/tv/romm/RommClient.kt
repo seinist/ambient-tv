@@ -240,46 +240,79 @@ class RommClient @Inject constructor(
         download(account, url, target, MAX_FIRMWARE_BYTES, firmware.sizeBytes.takeIf { it > 0 }) { }
     }
 
-    suspend fun states(account: RommAccount, romId: Long): List<RommAsset> = assets(account, "states", romId)
+    suspend fun states(account: RommAccount, romId: Long): List<RommAsset> =
+        stateSnapshot(account, romId).assets
 
-    suspend fun saves(account: RommAccount, romId: Long): List<RommAsset> = assets(account, "saves", romId)
+    internal suspend fun stateSnapshot(account: RommAccount, romId: Long): RommAssetListing.Snapshot =
+        assets(account, "states", romId)
 
-    private suspend fun assets(account: RommAccount, kind: String, romId: Long): List<RommAsset> = io {
-        val url = api(account.baseUrl, kind).newBuilder().addQueryParameter("rom_id", romId.toString()).build()
-        val root = try {
-            json.parseToJsonElement(execute(http, get(url), account.auth))
-        } catch (error: RommHttpException) {
-            if (error is RommAuthException || (error.code != 404 && error.code != 405)) throw error
-            // Older RomM versions list them only in the game's details.
-            val detail = json.parseToJsonElement(execute(http, get(api(account.baseUrl, "roms/$romId")), account.auth))
-            (detail as? JsonObject)?.get("user_$kind") ?: JsonArray(emptyList())
+    suspend fun saves(account: RommAccount, romId: Long): List<RommAsset> = assets(account, "saves", romId).assets
+
+    private suspend fun assets(account: RommAccount, kind: String, romId: Long): RommAssetListing.Snapshot = io {
+        RommAssetListing.collect(romId) { offset ->
+            val url = api(account.baseUrl, kind).newBuilder().addQueryParameter("rom_id", romId.toString())
+                .apply {
+                    if (offset > 0) {
+                        addQueryParameter("offset", offset.toString())
+                        addQueryParameter("limit", PAGE.toString())
+                    }
+                }.build()
+            val root = try {
+                json.parseToJsonElement(assetListingText(account, url))
+            } catch (error: RommHttpException) {
+                if (offset != 0 || error is RommAuthException || (error.code != 404 && error.code != 405)) throw error
+                // Older RomM versions list them only in the game's details.
+                val detail = json.parseToJsonElement(assetListingText(account, api(account.baseUrl, "roms/$romId")))
+                (detail as? JsonObject)?.get("user_$kind") ?: throw IOException("Missing legacy asset listing")
+            }
+            val records = when (root) {
+                is JsonArray -> root
+                is JsonObject -> root["items"] as? JsonArray ?: throw IOException("Missing asset listing")
+                else -> throw IOException("Invalid asset listing")
+            }
+            if (records.size > RommAssetListing.MAX_RECORDS - offset) throw IOException("Asset listing exceeds limit")
+            val total = (root as? JsonObject)?.get("total")?.let {
+                val value = it as? kotlinx.serialization.json.JsonPrimitive
+                    ?: throw IOException("Invalid asset listing total")
+                if (value.isString) throw IOException("Invalid asset listing total")
+                value.content.toLongOrNull() ?: throw IOException("Invalid asset listing total")
+            }
+            val context = currentCoroutineContext()
+            val decoded = records.map { item ->
+                context.ensureActive()
+                json.decodeFromJsonElement(RommAsset.serializer(), item)
+            }
+            RommAssetListing.Page(decoded, total, root is JsonArray)
         }
-        items(root).mapNotNull {
-            runCatching { json.decodeFromJsonElement(RommAsset.serializer(), it) }.getOrNull()
-        }.filter { it.romId == 0L || it.romId == romId }
     }
 
+    private suspend fun assetListingText(account: RommAccount, url: HttpUrl): String =
+        readAssetBody(account, url, 8L * 1024 * 1024, null).decodeToString(throwOnInvalidSequence = true)
+
     /** The bytes of a save, state or screenshot, by the path the server gave for it. */
-    suspend fun assetBytes(account: RommAccount, downloadPath: String, maxBytes: Long): ByteArray = io {
+    suspend fun assetBytes(account: RommAccount, downloadPath: String, maxBytes: Long,
+                           expectedBytes: Long? = null): ByteArray = io {
         val url = resolve(account.baseUrl, downloadPath) ?: throw IOException("Invalid asset path")
-        http.newCall(get(url).withAuth(account.auth)).execute().use { response ->
+        readAssetBody(account, url, maxBytes, expectedBytes)
+    }
+
+    private suspend fun readAssetBody(account: RommAccount, url: HttpUrl, maxBytes: Long,
+                                      expectedBytes: Long?): ByteArray {
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        val bytes = http.newCall(get(url).withAuth(account.auth)).execute().use { response ->
             check(response, account.auth)
-            val length = response.body.contentLength()
-            if (length > maxBytes) throw IOException("Asset exceeds the size limit")
+            if (response.code != 200 || response.header("Content-Range") != null)
+                throw IOException("Incomplete asset response")
+            val total = rommTransferLength(response.body.contentLength(), expectedBytes, maxBytes)
             response.body.byteStream().use { input ->
-                val out = java.io.ByteArrayOutputStream(length.coerceIn(0, 1L shl 20).toInt())
-                val buffer = ByteArray(64 * 1024)
-                var total = 0L
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    if (total > maxBytes) throw IOException("Asset exceeds the size limit")
-                    out.write(buffer, 0, count)
-                }
+                val out = java.io.ByteArrayOutputStream((total ?: 0L).coerceIn(0, 1L shl 20).toInt())
+                copyRommDownload(input, out, total, maxBytes, { context.ensureActive() }, {})
                 out.toByteArray()
             }
         }
+        context.ensureActive()
+        return bytes
     }
 
     suspend fun uploadState(account: RommAccount, romId: Long, emulator: String, fileName: String,
