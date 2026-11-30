@@ -519,6 +519,22 @@ class CoreBuildPolicyTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "missing compiled acceleration evidence"):
             audit_acceleration(list(compiler_commands(log)), "gpsp", "arm64-v8a", "baseline")
 
+    def test_acceleration_macros_ignore_driver_operands(self):
+        for option in ("-o", "-include", "-imacros", "-MF", "-MT", "-Xlinker",
+                       "-Xassembler", "-mllvm"):
+            with self.subTest(option=option):
+                self.assertEqual(defines([option, "-DFAKE=1"]), {})
+                self.assertEqual(defines(["-DREAL=1", option, "-UREAL"]), {"REAL": "1"})
+        self.assertEqual(defines(["-DREAL=1", "--", "-UREAL", "-DFAKE"]), {"REAL": "1"})
+        self.assertEqual(defines(["-DREAL=1", "-Xclang", "-UREAL"]), {})
+        self.assertEqual(defines(["-DREAL=1", "-Xpreprocessor", "-U", "-Xpreprocessor", "REAL"]), {})
+        self.assertEqual(defines(["-DREAL=1", "-Wp,-UREAL"]), {})
+        self.assertEqual(defines(["-D", "REAL=1", "-U", "REAL", "-DREAL=2"]), {"REAL": "2"})
+        log = ("clang -c cpu_threaded.c -DHAVE_DYNAREC -o -DMMAP_JIT_CACHE\n"
+               "clang -c arm/arm64_stub.S -o b.o\n")
+        with self.assertRaisesRegex(ValueError, "missing compiled acceleration evidence"):
+            audit_acceleration(list(compiler_commands(log)), "gpsp", "arm64-v8a", "baseline")
+
     def test_response_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
