@@ -1817,3 +1817,37 @@ PATCHES["vice_xcbm5x0"] += [
         "#if CROP_DEBUG\n   unsigned j                  = 0;\n#endif"
     ]
 ]
+
+# Genesis Plus GX: packed Mode 4/5 pattern cache, preserving all flip variants.
+PATCHES["genesis_plus_gx"] += [
+    [
+        "core/vdp_render.c",
+        "#include \"shared.h\"",
+        "#include \"shared.h\"\r\n#include <stdint.h>"
+    ],
+    [
+        "core/vdp_render.c",
+        "void update_bg_pattern_cache_m4(int index)",
+        "/* Expand eight packed nibbles into eight bytes and publish all four flip\r\n * variants. memcpy keeps the stores valid even for unaligned cache storage. */\r\nstatic inline void ambient_genesis_pattern_row(uint8 *dst, uint32 bp,\r\n    unsigned y, unsigned bank, unsigned order)\r\n{\r\n#if !defined(AMBIENT_GENESIS_PATTERN_SCALAR) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__ && (defined(__GNUC__) || defined(__clang__))\r\n  uint64_t pixels = bp;\r\n  pixels = (pixels | (pixels << 16)) & UINT64_C(0x0000ffff0000ffff);\r\n  pixels = (pixels | (pixels << 8)) & UINT64_C(0x00ff00ff00ff00ff);\r\n  pixels = (pixels | (pixels << 4)) & UINT64_C(0x0f0f0f0f0f0f0f0f);\r\n  if (order == 3)\r\n    pixels = (uint64_t)__builtin_bswap32((uint32_t)(pixels >> 32)) << 32 |\r\n             __builtin_bswap32((uint32_t)pixels);\r\n  else if (order == 7)\r\n    pixels = __builtin_bswap64(pixels);\r\n  const uint64_t reverse = __builtin_bswap64(pixels);\r\n  memcpy(dst + (y << 3), &pixels, sizeof(pixels));\r\n  memcpy(dst + bank + (y << 3), &reverse, sizeof(reverse));\r\n  memcpy(dst + 2 * bank + ((y ^ 7) << 3), &pixels, sizeof(pixels));\r\n  memcpy(dst + 3 * bank + ((y ^ 7) << 3), &reverse, sizeof(reverse));\r\n#else\r\n  unsigned x;\r\n  for (x = 0; x < 8; ++x)\r\n  {\r\n    const uint8 c = bp & 15;\r\n    const unsigned f = x ^ order, r = f ^ 7;\r\n    dst[(y << 3) | f] = c;\r\n    dst[bank + ((y << 3) | r)] = c;\r\n    dst[2 * bank + (((y ^ 7) << 3) | f)] = c;\r\n    dst[3 * bank + (((y ^ 7) << 3) | r)] = c;\r\n    bp >>= 4;\r\n  }\r\n#endif\r\n}\r\n\r\nvoid update_bg_pattern_cache_m4(int index)"
+    ],
+    [
+        "core/vdp_render.c",
+        "  int i;\r\n  uint8 x, y, c;\r\n  uint8 *dst;\r\n  uint16 name, bp01, bp23;\r\n  uint32 bp;",
+        "  int i;\r\n  uint8 y;\r\n  uint8 *dst;\r\n  uint16 name, bp01, bp23;\r\n  uint32 bp;"
+    ],
+    [
+        "core/vdp_render.c",
+        "        /* Update cached line (8 pixels = 8 bytes) */\r\n        for(x = 0; x < 8; x++)\r\n        {\r\n          /* Extract pixel data */\r\n          c = bp & 0x0F;\r\n\r\n          /* Pattern cache data (one pattern = 8 bytes) */\r\n          /* byte0 <-> p0 p1 p2 p3 p4 p5 p6 p7 <-> byte7 (hflip = 0) */\r\n          /* byte0 <-> p7 p6 p5 p4 p3 p2 p1 p0 <-> byte7 (hflip = 1) */\r\n          dst[0x00000 | (y << 3) | (x)] = (c);            /* vflip=0 & hflip=0 */\r\n          dst[0x08000 | (y << 3) | (x ^ 7)] = (c);        /* vflip=0 & hflip=1 */\r\n          dst[0x10000 | ((y ^ 7) << 3) | (x)] = (c);      /* vflip=1 & hflip=0 */\r\n          dst[0x18000 | ((y ^ 7) << 3) | (x ^ 7)] = (c);  /* vflip=1 & hflip=1 */\r\n\r\n          /* Next pixel */\r\n          bp = bp >> 4;\r\n        }",
+        "        ambient_genesis_pattern_row(dst, bp, y, 0x8000, 0);"
+    ],
+    [
+        "core/vdp_render.c",
+        "  int i;\r\n  uint8 x, y, c;\r\n  uint8 *dst;\r\n  uint16 name;\r\n  uint32 bp;",
+        "  int i;\r\n  uint8 y;\r\n  uint8 *dst;\r\n  uint16 name;\r\n  uint32 bp;"
+    ],
+    [
+        "core/vdp_render.c",
+        "        /* Update cached line (8 pixels = 8 bytes) */\r\n        for(x = 0; x < 8; x ++)\r\n        {\r\n          /* Extract pixel data */\r\n          c = bp & 0x0F;\r\n\r\n          /* Pattern cache data (one pattern = 8 bytes) */\r\n          /* byte0 <-> p0 p1 p2 p3 p4 p5 p6 p7 <-> byte7 (hflip = 0) */\r\n          /* byte0 <-> p7 p6 p5 p4 p3 p2 p1 p0 <-> byte7 (hflip = 1) */\r\n#ifdef LSB_FIRST\r\n          /* Byteplane data = (msb) p4p5 p6p7 p0p1 p2p3 (lsb) */\r\n          dst[0x00000 | (y << 3) | (x ^ 3)] = (c);        /* vflip=0, hflip=0 */\r\n          dst[0x20000 | (y << 3) | (x ^ 4)] = (c);        /* vflip=0, hflip=1 */\r\n          dst[0x40000 | ((y ^ 7) << 3) | (x ^ 3)] = (c);  /* vflip=1, hflip=0 */\r\n          dst[0x60000 | ((y ^ 7) << 3) | (x ^ 4)] = (c);  /* vflip=1, hflip=1 */\r\n#else\r\n          /* Byteplane data = (msb) p0p1 p2p3 p4p5 p6p7 (lsb) */\r\n          dst[0x00000 | (y << 3) | (x ^ 7)] = (c);        /* vflip=0, hflip=0 */\r\n          dst[0x20000 | (y << 3) | (x)] = (c);            /* vflip=0, hflip=1 */\r\n          dst[0x40000 | ((y ^ 7) << 3) | (x ^ 7)] = (c);  /* vflip=1, hflip=0 */\r\n          dst[0x60000 | ((y ^ 7) << 3) | (x)] = (c);      /* vflip=1, hflip=1 */\r\n#endif\r\n          /* Next pixel */\r\n          bp = bp >> 4;\r\n        }",
+        "#ifdef LSB_FIRST\r\n        ambient_genesis_pattern_row(dst, bp, y, 0x20000, 3);\r\n#else\r\n        ambient_genesis_pattern_row(dst, bp, y, 0x20000, 7);\r\n#endif"
+    ]
+]
