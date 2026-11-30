@@ -87,16 +87,31 @@ PATCHES = {
     ]
   ],
   "race": [
-    [
-      "libretro/libretro.c",
-      "      for (i = 0; i < samplesPerFrame; i++)\n      {\n         p[0] = sampleBuffer[i];\n         p[1] = sampleBuffer[i];\n         p += 2;\n      }",
-      "      i = 0;\n#if defined(__aarch64__)\n      for (; i + 8 <= samplesPerFrame; i += 8, p += 16)\n      {\n         const int16x8_t samples = vld1q_s16(sampleBuffer + i);\n         const int16x8x2_t stereo = {{samples, samples}};\n         vst2q_s16(p, stereo);\n      }\n#endif\n      for (; i < samplesPerFrame; i++)\n      {\n         p[0] = sampleBuffer[i];\n         p[1] = sampleBuffer[i];\n         p += 2;\n      }"
-    ],
-    [
-      "libretro/libretro.c",
-      "#include \"libretro.h\"",
-      "#include \"libretro.h\"\n#if defined(__aarch64__)\n#include <arm_neon.h>\n#endif"
-    ]
+      [
+          "libretro/libretro.c",
+          "      for (i = 0; i < samplesPerFrame; i++)\n      {\n         p[0] = sampleBuffer[i];\n         p[1] = sampleBuffer[i];\n         p += 2;\n      }",
+          "      i = 0;\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n      for (; i + 8 <= samplesPerFrame; i += 8, p += 16)\n      {\n         const int16x8_t samples = vld1q_s16(sampleBuffer + i);\n         const int16x8x2_t stereo = {{samples, samples}};\n         vst2q_s16(p, stereo);\n      }\n#endif\n      for (; i < samplesPerFrame; i++)\n      {\n         p[0] = sampleBuffer[i];\n         p[1] = sampleBuffer[i];\n         p += 2;\n      }"
+      ],
+      [
+          "libretro/libretro.c",
+          "#include \"libretro.h\"",
+          "#include \"libretro.h\"\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#endif"
+      ],
+      [
+          "graphics.c",
+          "#include \"race-memory.h\"",
+          "#include \"race-memory.h\"\n#if (defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__\n#include <arm_neon.h>\n#define AMBIENT_RACE_NEON 1\n#endif\n\n#ifdef AMBIENT_RACE_NEON\n/* Eight 2-bit indices, one four-colour palette and one transparency mask.\n * Only full, already clipped rows use this path; preserve priority for index 0. */\nstatic inline void ambient_race_plot8(uint16_t *dst, const uint16_t *pal,\n      uint16_t pattern, int flip)\n{\n   static const int16_t forward[8] = {-14,-12,-10,-8,-6,-4,-2,0};\n   static const int16_t reverse[8] = {0,-2,-4,-6,-8,-10,-12,-14};\n   const uint16x8_t index = vandq_u16(vshlq_u16(vdupq_n_u16(pattern),\n      vld1q_s16(flip ? reverse : forward)), vdupq_n_u16(3));\n   const uint8x8_t offsets = vshl_n_u8(vmovn_u16(index), 1);\n   const uint8x8_t palette = vreinterpret_u8_u16(vld1_u16(pal));\n   const uint8x8_t lo = vtbl1_u8(palette, offsets);\n   const uint8x8_t hi = vtbl1_u8(palette, vadd_u8(offsets, vdup_n_u8(1)));\n   const uint8x8x2_t bytes = vzip_u8(lo, hi);\n   const uint16x8_t pixels = vreinterpretq_u16_u8(vcombine_u8(bytes.val[0], bytes.val[1]));\n   const uint16x8_t transparent = vceqq_u16(index, vdupq_n_u16(0));\n   vst1q_u16(dst, vbslq_u16(transparent, vld1q_u16(dst), pixels));\n}\n#endif"
+      ],
+      [
+          "graphics.c",
+          "\t\t\tunsigned short* gb = &draw[cx];\n\t\t\tconst unsigned char* p2;\n\t\t\tunsigned char lo = pattern & 0xff;\n\t\t\tunsigned char hi = (pattern >> 8) & 0xff;\n\t\t\tif (spr->flip&0x80)\n\t\t\t{\n\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\tif (p2[3]) gb[0] = pal[p2[3]];\n\t\t\t\tif (p2[2]) gb[1] = pal[p2[2]];\n\t\t\t\tif (p2[1]) gb[2] = pal[p2[1]];\n\t\t\t\tif (p2[0]) gb[3] = pal[p2[0]];\n\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\tif (p2[3]) gb[4] = pal[p2[3]];\n\t\t\t\tif (p2[2]) gb[5] = pal[p2[2]];\n\t\t\t\tif (p2[1]) gb[6] = pal[p2[1]];\n\t\t\t\tif (p2[0]) gb[7] = pal[p2[0]];\n\t\t\t}\n\t\t\telse\n\t\t\t{\n\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\tif (p2[0]) gb[0] = pal[p2[0]];\n\t\t\t\tif (p2[1]) gb[1] = pal[p2[1]];\n\t\t\t\tif (p2[2]) gb[2] = pal[p2[2]];\n\t\t\t\tif (p2[3]) gb[3] = pal[p2[3]];\n\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\tif (p2[0]) gb[4] = pal[p2[0]];\n\t\t\t\tif (p2[1]) gb[5] = pal[p2[1]];\n\t\t\t\tif (p2[2]) gb[6] = pal[p2[2]];\n\t\t\t\tif (p2[3]) gb[7] = pal[p2[3]];\n\t\t\t}",
+          "#ifdef AMBIENT_RACE_NEON\n\t\t\tambient_race_plot8(&draw[cx], pal, (uint16_t)pattern, spr->flip & 0x80);\n#else\n\t\t\tunsigned short* gb = &draw[cx];\n\t\t\tconst unsigned char* p2;\n\t\t\tunsigned char lo = pattern & 0xff;\n\t\t\tunsigned char hi = (pattern >> 8) & 0xff;\n\t\t\tif (spr->flip&0x80)\n\t\t\t{\n\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\tif (p2[3]) gb[0] = pal[p2[3]];\n\t\t\t\tif (p2[2]) gb[1] = pal[p2[2]];\n\t\t\t\tif (p2[1]) gb[2] = pal[p2[1]];\n\t\t\t\tif (p2[0]) gb[3] = pal[p2[0]];\n\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\tif (p2[3]) gb[4] = pal[p2[3]];\n\t\t\t\tif (p2[2]) gb[5] = pal[p2[2]];\n\t\t\t\tif (p2[1]) gb[6] = pal[p2[1]];\n\t\t\t\tif (p2[0]) gb[7] = pal[p2[0]];\n\t\t\t}\n\t\t\telse\n\t\t\t{\n\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\tif (p2[0]) gb[0] = pal[p2[0]];\n\t\t\t\tif (p2[1]) gb[1] = pal[p2[1]];\n\t\t\t\tif (p2[2]) gb[2] = pal[p2[2]];\n\t\t\t\tif (p2[3]) gb[3] = pal[p2[3]];\n\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\tif (p2[0]) gb[4] = pal[p2[0]];\n\t\t\t\tif (p2[1]) gb[5] = pal[p2[1]];\n\t\t\t\tif (p2[2]) gb[6] = pal[p2[2]];\n\t\t\t\tif (p2[3]) gb[7] = pal[p2[3]];\n\t\t\t}\n#endif"
+      ],
+      [
+          "graphics.c",
+          "\t\t\t\tunsigned short* gb = &draw[i];\n\t\t\t\tconst unsigned char* p2;\n\t\t\t\tunsigned char lo = pattern & 0xff;\n\t\t\t\tunsigned char hi = (pattern >> 8) & 0xff;\n\t\t\t\tif (tile&0x8000)\n\t\t\t\t{\n\t\t\t\t\t/* horizontal flip: reverse pixel order */\n\t\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\t\tif (p2[3]) gb[0] = pal[p2[3]];\n\t\t\t\t\tif (p2[2]) gb[1] = pal[p2[2]];\n\t\t\t\t\tif (p2[1]) gb[2] = pal[p2[1]];\n\t\t\t\t\tif (p2[0]) gb[3] = pal[p2[0]];\n\t\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\t\tif (p2[3]) gb[4] = pal[p2[3]];\n\t\t\t\t\tif (p2[2]) gb[5] = pal[p2[2]];\n\t\t\t\t\tif (p2[1]) gb[6] = pal[p2[1]];\n\t\t\t\t\tif (p2[0]) gb[7] = pal[p2[0]];\n\t\t\t\t}\n\t\t\t\telse\n\t\t\t\t{\n\t\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\t\tif (p2[0]) gb[0] = pal[p2[0]];\n\t\t\t\t\tif (p2[1]) gb[1] = pal[p2[1]];\n\t\t\t\t\tif (p2[2]) gb[2] = pal[p2[2]];\n\t\t\t\t\tif (p2[3]) gb[3] = pal[p2[3]];\n\t\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\t\tif (p2[0]) gb[4] = pal[p2[0]];\n\t\t\t\t\tif (p2[1]) gb[5] = pal[p2[1]];\n\t\t\t\t\tif (p2[2]) gb[6] = pal[p2[2]];\n\t\t\t\t\tif (p2[3]) gb[7] = pal[p2[3]];\n\t\t\t\t}",
+          "#ifdef AMBIENT_RACE_NEON\n\t\t\t\tambient_race_plot8(&draw[i], pal, (uint16_t)pattern, tile & 0x8000);\n#else\n\t\t\t\tunsigned short* gb = &draw[i];\n\t\t\t\tconst unsigned char* p2;\n\t\t\t\tunsigned char lo = pattern & 0xff;\n\t\t\t\tunsigned char hi = (pattern >> 8) & 0xff;\n\t\t\t\tif (tile&0x8000)\n\t\t\t\t{\n\t\t\t\t\t/* horizontal flip: reverse pixel order */\n\t\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\t\tif (p2[3]) gb[0] = pal[p2[3]];\n\t\t\t\t\tif (p2[2]) gb[1] = pal[p2[2]];\n\t\t\t\t\tif (p2[1]) gb[2] = pal[p2[1]];\n\t\t\t\t\tif (p2[0]) gb[3] = pal[p2[0]];\n\t\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\t\tif (p2[3]) gb[4] = pal[p2[3]];\n\t\t\t\t\tif (p2[2]) gb[5] = pal[p2[2]];\n\t\t\t\t\tif (p2[1]) gb[6] = pal[p2[1]];\n\t\t\t\t\tif (p2[0]) gb[7] = pal[p2[0]];\n\t\t\t\t}\n\t\t\t\telse\n\t\t\t\t{\n\t\t\t\t\tp2 = &mypatterns[hi<<2];\n\t\t\t\t\tif (p2[0]) gb[0] = pal[p2[0]];\n\t\t\t\t\tif (p2[1]) gb[1] = pal[p2[1]];\n\t\t\t\t\tif (p2[2]) gb[2] = pal[p2[2]];\n\t\t\t\t\tif (p2[3]) gb[3] = pal[p2[3]];\n\t\t\t\t\tp2 = &mypatterns[lo<<2];\n\t\t\t\t\tif (p2[0]) gb[4] = pal[p2[0]];\n\t\t\t\t\tif (p2[1]) gb[5] = pal[p2[1]];\n\t\t\t\t\tif (p2[2]) gb[6] = pal[p2[2]];\n\t\t\t\t\tif (p2[3]) gb[7] = pal[p2[3]];\n\t\t\t\t}\n#endif"
+      ]
   ],
   "swanstation": [
     [
