@@ -23,9 +23,24 @@ def driver_options(args):
 
 def output_file(args, cwd):
     output = None
+    flags = set()
     for token, operand in driver_options(args):
+        flags.add(token)
         if token == "-o":
             output = operand
+        elif token.startswith("-o") and len(token) > 2 and not token.startswith(
+                ("-objcmt-", "-object-file-name=")):
+            # Clang accepts joined -oFILE (including a literal leading '='
+            # in FILE); longer recognized -objcmt/-object-file-name switches
+            # are driver options in their own right.
+            output = token[2:]
+    if output is None:
+        source = compile_source(args)
+        if source is not None:
+            # One compile input and no explicit output: Clang writes its
+            # basename in the current directory, not beside the source.
+            suffix = ".bc" if "-emit-llvm" in flags else ".o"
+            output = Path(source).with_suffix(suffix).name
     return (cwd / output).resolve() if output else None
 
 
@@ -215,9 +230,12 @@ def dependency_file(args, cwd):
     # -MF alone does not generate a depfile. Never credit an old .d from
     # a previous compilation that used different includes or flags.
     generates_depfile = False
+    dependency_only = False
     dep = None
     for token, operand in driver_options(args):
-        if token in {"-MD", "-MMD"}:
+        if token in {"-M", "-MM"}:
+            dependency_only = True
+        elif token in {"-MD", "-MMD"}:
             generates_depfile = True
         elif token == "-MF":
             dep = operand
@@ -229,6 +247,11 @@ def dependency_file(args, cwd):
             if len(parts) == 3 and parts[2]:
                 generates_depfile = True
                 dep = parts[2]
+    if dependency_only:
+        # -M/-MM with -MF can overwrite an earlier compile's dependency
+        # file without producing an object. Without -MF the output is
+        # stdout or the explicit -o, which is tracked separately.
+        return (cwd / dep).resolve() if dep is not None else None
     if not generates_depfile:
         return None
     if dep is None:
