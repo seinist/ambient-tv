@@ -102,13 +102,17 @@ public:
             if(r!=VK_SUCCESS)return r;
             fence_=VK_NULL_HANDLE;
         }
-        used_=0;recording_=true;return VK_SUCCESS;
+        used_=0;quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;recording_=true;return VK_SUCCESS;
     }
     VkResult append(const void* data,VkDeviceSize bytes,VkDeviceSize& offset) noexcept {
         if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(bytes%4)return VK_ERROR_INITIALIZATION_FAILED;
         return appendAligned(data,bytes,4,offset);
     }
+    // These two immutable geometries are shared by all DS passes in this
+    // recording. They are never carried across a fence recycle or discard.
+    VkResult appendUnitQuad(VkDeviceSize& offset) noexcept {return appendQuad(false,offset);}
+    VkResult appendClipQuad(VkDeviceSize& offset) noexcept {return appendQuad(true,offset);}
     // Immutable slices for packed 16-bit indices/vertices and std140
     // uniforms. Align offsets to the actual physical-device requirements.
     // Failed allocations leave the cursor and output offset unchanged.
@@ -145,7 +149,7 @@ public:
     // Only after discarding/resetting the unsubmitted command buffer.
     bool discard() noexcept {
         if(!recording_)return false;
-        recording_=false;used_=0;return true;
+        recording_=false;used_=0;quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;return true;
     }
     bool recording() const noexcept{return recording_;}
     VkBuffer buffer() const noexcept{return buffer_;}
@@ -169,6 +173,7 @@ public:
         device_=VK_NULL_HANDLE;buffer_=VK_NULL_HANDLE;memory_=VK_NULL_HANDLE;
         mapped_=nullptr;capacity_=used_=allocationBytes_=0;atom_=1;
         recording_=coherent_=false;fence_=VK_NULL_HANDLE;health_=nullptr;
+        quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;
     }
 private:
     static VkBufferCreateInfo bufferInfo(VkDeviceSize bytes,VkBufferUsageFlags extraUsage) noexcept {
@@ -182,14 +187,28 @@ private:
     VkResult beginAfterRetirement(VkFence fence) noexcept {
         if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!buffer_||recording_||!fence||fence_!=fence)return VK_ERROR_INITIALIZATION_FAILED;
-        fence_=VK_NULL_HANDLE;used_=0;recording_=true;return VK_SUCCESS;
+        fence_=VK_NULL_HANDLE;used_=0;quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;
+        recording_=true;return VK_SUCCESS;
     }
     VkResult fail(VkResult r) noexcept{reset();return r;}
+    VkResult appendQuad(bool clip,VkDeviceSize& offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
+        if(!recording_)return VK_ERROR_INITIALIZATION_FAILED;
+        auto& cached=quadOffsets_[unsigned(clip)];
+        if(cached!=UINT64_MAX){offset=cached;return VK_SUCCESS;}
+        constexpr float unit[]{0,1,1,0,1,1,0,1,0,0,1,0};
+        constexpr float clipSpace[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
+        VkDeviceSize placed=0;
+        const auto r=append(clip?clipSpace:unit,sizeof(unit),placed);
+        if(r==VK_SUCCESS){cached=placed;offset=placed;}
+        return r;
+    }
     VkDevice device_=VK_NULL_HANDLE;
     VkBuffer buffer_=VK_NULL_HANDLE;
     VkDeviceMemory memory_=VK_NULL_HANDLE;
     void* mapped_=nullptr;
     VkDeviceSize capacity_=0,used_=0,allocationBytes_=0,atom_=1;
+    VkDeviceSize quadOffsets_[2]{UINT64_MAX,UINT64_MAX};
     bool recording_=false,coherent_=false;
     VkFence fence_=VK_NULL_HANDLE;
     // Borrowed from the owning frame/context, which outlives this arena.

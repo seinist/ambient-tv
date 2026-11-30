@@ -178,8 +178,7 @@ private:
             r=upload.appendAligned(geometry_.vertices.data(),VkDeviceSize(geometry_.vertexCount)*dsVertexWords*4,4,vertexOffset);
         if(r==VK_SUCCESS&&geometry_.indexCount)
             r=upload.appendAligned(geometry_.indices.data(),VkDeviceSize(geometry_.indexCount)*2,2,indexOffset);
-        constexpr float rectangle[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
-        if(r==VK_SUCCESS)r=upload.append(rectangle,sizeof(rectangle),rectOffset);
+        if(r==VK_SUCCESS)r=upload.appendClipQuad(rectOffset);
         if(r!=VK_SUCCESS)return r;
         const VkDescriptorBufferInfo uniform{upload.buffer(),uniformOffset,sizeof(geometry_.config)};
         VkDescriptorSet bitmapSet{};

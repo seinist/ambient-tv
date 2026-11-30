@@ -54,6 +54,7 @@ void vkDestroyFence(unsigned device,unsigned fence,void*){
 }
 struct Uploads {
     unsigned buffer_=1,fence_=7,used_=32,initialBegins=0;
+    uint64_t quadOffsets_[2]{0,48};
     bool recording_=false;
     unsigned destroyed=0;
     VulkanQueueHealth* health_=nullptr;
@@ -275,6 +276,7 @@ int main(){
         const bool ok=fence==7&&!recording&&buffer;
         assert((upload.beginAfterRetirement(7)==VK_SUCCESS)==ok);
         assert(upload.fence_==(ok?0:fence)&&upload.used_==(ok?0u:32u)&&upload.recording_==(ok||recording));
+        assert(upload.quadOffsets_[0]==(ok?UINT64_MAX:0)&&upload.quadOffsets_[1]==(ok?UINT64_MAX:48));
         ++count;
     }
     {driver={};VulkanQueueHealth owner;owner.observe(VK_ERROR_DEVICE_LOST);

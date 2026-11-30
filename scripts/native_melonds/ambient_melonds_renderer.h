@@ -572,10 +572,9 @@ private:
         auto* slot=frame_?frame_:&syncFrame_;
         const bool standalone=!frame_;
         auto r=queue_.run([&]{return standalone?slot->begin(UINT64_MAX,queue_.health.get()):slot->recordingStatus();});
-        constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
         VkDeviceSize offset{};
         const bool rawNative=scale_==1;
-        if(r==VK_SUCCESS&&!rawNative)r=queue_.run([&]{return slot->uploads().append(rectangle,sizeof(rectangle),offset);});
+        if(r==VK_SUCCESS&&!rawNative)r=queue_.run([&]{return slot->uploads().appendUnitQuad(offset);});
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
             r=queue_.run([&]{return captures_.recordVramSync(slot->command(),q.bank,q.start,q.size,
@@ -787,9 +786,8 @@ private:
         const auto aux=displayAux(registers_.a,auxCapture_);
         const VkDescriptorImageInfo raw{sampler_,aux_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const auto auxiliary=aux.highres?captures_.sampled256():raw;
-        constexpr float rectangle[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
         VkDeviceSize offset{};
-        r=frame_->uploads().append(rectangle,sizeof(rectangle),offset);
+        r=frame_->uploads().appendClipQuad(offset);
         if(r!=VK_SUCCESS)return r;
         return display_.record(frame_->command(),displayConfig_,enabled,first,last,
             main().sampledOutput(),sub().sampledOutput(),auxiliary,

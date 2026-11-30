@@ -122,8 +122,7 @@ private:
         return display==1||(!GPU2D.Num&&GPU.CaptureEnable);
     }
     VkResult appendRect(VkDeviceSize& offset) {
-        constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
-        return frame_->uploads().append(rectangle,sizeof(rectangle),offset);
+        return frame_->uploads().appendUnitQuad(offset);
     }
     VkResult flushSprites(int end) {
         if(end<=lastSpriteLine_)return end==lastSpriteLine_?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
