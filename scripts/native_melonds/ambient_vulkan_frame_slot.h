@@ -76,6 +76,13 @@ public:
         retired_=false;abandoned_=false;state_=State::Recording;return VK_SUCCESS;
     }
     VkCommandBuffer command() const noexcept{return state_==State::Recording?cmd_:VK_NULL_HANDLE;}
+    // command() remains available to callbacks that are already unwinding.
+    // New recording work must separately check admission after a nested
+    // CPU/VRAM synchronization may have abandoned or submitted the slot.
+    VkResult recordingStatus() const noexcept {
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
+        return state_==State::Recording&&!abandoned_&&cmd_?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+    }
     bool submissionAccepted() const noexcept{return state_==State::Submitted;}
     // A nested callback can still hold the command buffer. Disallow
     // submission immediately, but retain recording resources until discard.
