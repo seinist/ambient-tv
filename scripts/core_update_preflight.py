@@ -90,7 +90,7 @@ def validate_checkout_links(root, staged):
         if not path.is_symlink():
             raise ValueError("Tracked source link changed")
         try:
-            target = path.resolve(strict=False)
+            target = path.resolve(strict=True)
         except (OSError, RuntimeError) as error:
             raise ValueError("Invalid tracked source link") from error
         if not target.is_relative_to(root) or target.is_relative_to(root / ".git"):
