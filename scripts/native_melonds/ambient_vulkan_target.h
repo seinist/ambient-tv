@@ -29,10 +29,36 @@ public:
     RasterImage(const RasterImage&) = delete;
     RasterImage& operator=(const RasterImage&) = delete;
     ~RasterImage() { reset(); }
+    // Query the exact driver allocation requirements without allocating
+    // device memory. Used only for budget-constrained texture slabs.
+    static VkResult probeAllocation(VkPhysicalDevice physical,VkDevice device,VkFormat format,
+                                    VkExtent2D extent,uint32_t layers,VkImageUsageFlags usage,
+                                    VkDeviceSize& bytes,VkImageCreateFlags flags=0) noexcept {
+        bytes=0;
+        if(!physical||!device||format==VK_FORMAT_UNDEFINED||!extent.width||!extent.height||!layers||!usage)
+            return VK_ERROR_INITIALIZATION_FAILED;
+        VkImageFormatProperties caps{};
+        auto r=vkGetPhysicalDeviceImageFormatProperties(physical,format,VK_IMAGE_TYPE_2D,
+            VK_IMAGE_TILING_OPTIMAL,usage,flags,&caps);
+        if(r!=VK_SUCCESS)return r;
+        if(extent.width>caps.maxExtent.width||extent.height>caps.maxExtent.height||layers>caps.maxArrayLayers)
+            return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        const auto ci=imageInfo(format,extent,layers,usage,flags);
+        VkImage image{};
+        r=vkCreateImage(device,&ci,nullptr,&image);
+        if(r!=VK_SUCCESS)return r;
+        VkMemoryRequirements req{};vkGetImageMemoryRequirements(device,image,&req);
+        vkDestroyImage(device,image,nullptr);
+        uint32_t type{};
+        if(!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,type))
+            return VK_ERROR_FEATURE_NOT_PRESENT;
+        bytes=req.size;return bytes?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+    }
     VkResult initialize(VkPhysicalDevice physical, VkDevice device, VkFormat format,
                         VkExtent2D extent, uint32_t layers, VkImageUsageFlags usage,
                         VkImageAspectFlags sampledAspect, bool arrayView = false,
-                        VkImageCreateFlags flags = 0) noexcept {
+                        VkImageCreateFlags flags = 0,
+                        VkDeviceSize allocationLimit = UINT64_MAX) noexcept {
         if (device_ || !physical || !device || format == VK_FORMAT_UNDEFINED ||
             !extent.width || !extent.height || !layers || !usage || !sampledAspect)
             return VK_ERROR_INITIALIZATION_FAILED;
@@ -46,23 +72,12 @@ public:
         format_ = format;
         layers_ = layers;
         extent_ = extent;
-        VkImageCreateInfo ci{};
-        ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
-        ci.flags = flags;
-        ci.imageType = VK_IMAGE_TYPE_2D;
-        ci.format = format;
-        ci.extent = {extent.width, extent.height, 1};
-        ci.mipLevels = 1;
-        ci.arrayLayers = layers;
-        ci.samples = VK_SAMPLE_COUNT_1_BIT;
-        ci.tiling = VK_IMAGE_TILING_OPTIMAL;
-        ci.usage = usage;
-        ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-        ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        const auto ci=imageInfo(format,extent,layers,usage,flags);
         result = vkCreateImage(device_, &ci, nullptr, &image_);
         if (result != VK_SUCCESS) return fail(result);
         VkMemoryRequirements requirements{};
         vkGetImageMemoryRequirements(device_, image_, &requirements);
+        if(requirements.size>allocationLimit)return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         VkMemoryAllocateInfo ai{};
         ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         ai.allocationSize = requirements.size;
@@ -105,6 +120,23 @@ public:
         viewInfo_ = {};
     }
 private:
+    static VkImageCreateInfo imageInfo(VkFormat format,VkExtent2D extent,uint32_t layers,
+                                      VkImageUsageFlags usage,VkImageCreateFlags flags) noexcept {
+        VkImageCreateInfo ci{};
+        ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        ci.flags = flags;
+        ci.imageType = VK_IMAGE_TYPE_2D;
+        ci.format = format;
+        ci.extent = {extent.width, extent.height, 1};
+        ci.mipLevels = 1;
+        ci.arrayLayers = layers;
+        ci.samples = VK_SAMPLE_COUNT_1_BIT;
+        ci.tiling = VK_IMAGE_TILING_OPTIMAL;
+        ci.usage = usage;
+        ci.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+        ci.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+        return ci;
+    }
     VkResult fail(VkResult r) noexcept { reset(); return r; }
     VkImageViewCreateInfo viewInfo(VkImageAspectFlags aspect, uint32_t base, uint32_t count,
                       VkImageViewType type) const noexcept {

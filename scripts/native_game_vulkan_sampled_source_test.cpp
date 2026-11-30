@@ -17,6 +17,10 @@ struct Fixture {
     libretrodroid::SlangRejectedReflection rejectedReflection {2, 1};
     bool presetRequested = true, geometryAllowed = true, reflectionAllowed = true;
     unsigned selectedTransfer = 1;
+    unsigned maxImageDimension = 8192;
+    bool rejectsProbeSource(unsigned width, unsigned height, unsigned transfer) {
+#include "slang_probe_rejection_under_test.h"
+    }
     struct Graph {
         bool external = false, valid = true;
         bool requested() const { return external; }
@@ -150,5 +154,26 @@ int main() {
         assert(f.rejectedReflection.feedback == (rejected ? feedback : 0u));
         assert(f.activeTransfer == (rejected ? 0u : 1u));
     }
-    std::puts("PASS 64 sampled-source states (120 repeated frame queries each), 512 admission gates and 32 reflected rejection/recovery states");
+    for (unsigned bits = 0; bits < 1024; ++bits) {
+        Fixture f;
+        f.geometryRejected = bits & 1u;
+        f.errorForThisPreset = bits & 2u;
+        f.selectedTransfer = bits & 4u ? 1u : 0u;
+        const unsigned width = bits & 8u ? 320u : 0u;
+        const unsigned height = bits & 16u ? 240u : 0u;
+        f.maxImageDimension = bits & 32u ? 8192u : 0u;
+        f.chain = bits & 64u ? &handle : nullptr;
+        f.geometryAllowed = bits & 128u;
+        f.reflectionAllowed = bits & 256u;
+        const unsigned retained = bits & 512u ? 1u : 0u;
+        f.historyCount = retained;
+        f.rejectedReflection = {retained,0};
+        const bool eligible = (bits & 63u) == 61u;
+        const bool reject = eligible && (!f.geometryAllowed || (retained && !f.reflectionAllowed));
+        assert(f.rejectsProbeSource(width,height,1) == reject);
+        assert(f.geometryRejected == bool(bits & 1u));
+        assert(f.errorForThisPreset == bool(bits & 2u));
+        assert(f.frees == 0);
+    }
+    std::puts("PASS 64 sampled-source states (120 repeated frame queries each), 512 admission gates, 32 reflected rejection/recovery states and 1024 producer preflight states");
 }

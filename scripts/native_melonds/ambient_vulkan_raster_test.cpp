@@ -1064,6 +1064,22 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     NativeFrameSlot frame;
     check(frame.initialize(physical,device,family,{1024,8,8,16}),"rollover slot");
     check(frame.begin(),"begin rollover frame");
+    // The real driver requirement must be enforced before allocating
+    // device memory. A failed budget admission leaves an empty image.
+    constexpr auto usage=VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|
+        VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    VkDeviceSize exact{};
+    check(RasterImage::probeAllocation(physical,device,VK_FORMAT_R8G8B8A8_UINT,{8,8},5,usage,exact),
+          "probe actual texture array requirement");
+    require(exact>0,"empty image memory requirement");
+    RasterImage budgeted;
+    require(budgeted.initialize(physical,device,VK_FORMAT_R8G8B8A8_UINT,{8,8},5,usage,
+            VK_IMAGE_ASPECT_COLOR_BIT,true,0,exact-1)==VK_ERROR_OUT_OF_DEVICE_MEMORY&&
+            !budgeted.image()&&!budgeted.allocationBytes(),"image exceeded exact budget");
+    check(budgeted.initialize(physical,device,VK_FORMAT_R8G8B8A8_UINT,{8,8},5,usage,
+        VK_IMAGE_ASPECT_COLOR_BIT,true,0,exact),"admit exactly budgeted texture");
+    require(budgeted.allocationBytes()==exact,"probed image size differs from allocated size");
+    budgeted.reset();
     TextureArrayPool pool;
     require(pool.initialize(physical,device),"rollover pool");
     struct Context {NativeFrameSlot* frame;VkQueue queue;unsigned count;VkCommandBuffer command;};

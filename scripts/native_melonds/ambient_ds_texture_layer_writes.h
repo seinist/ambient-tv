@@ -24,15 +24,17 @@ public:
     }
     template<class Emit>
     void drain(Emit&& emit) noexcept {
-        // A run describes consecutive layers of the same image/layout.
-        // Never shift by 64, even for an entirely occupied array.
-        unsigned first=0;
-        while(first<64&&mask_){
-            if(!contains(first)){++first;continue;}
-            unsigned end=first+1;
-            while(end<64&&contains(end))++end;
-            emit(first,end-first);
-            first=end;
+        // Jump directly to each occupied run, without scanning empty layers.
+        // ctz is only defined for nonzero operands; a full-width run must
+        // not shift by 64. Keep the published mask intact until drain ends.
+        uint64_t remaining=mask_;
+        while(remaining){
+            const unsigned first=unsigned(__builtin_ctzll(remaining));
+            const uint64_t gaps=~(remaining>>first);
+            const unsigned count=gaps?unsigned(__builtin_ctzll(gaps)):64u;
+            const unsigned end=first+count;
+            emit(first,count);
+            remaining=end==64?0:remaining&(UINT64_MAX<<end);
         }
         mask_=0;
     }

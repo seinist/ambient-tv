@@ -12,6 +12,21 @@ using Policy = libretrodroid::SlangGeometryPolicy;
 using Budget = Policy::Budget;
 
 int main() {
+    // A lower-bound viewport may reject only if every valid tiny-probe
+    // viewport rejects. Cover scale-dependent and ordinary geometry policies.
+    for (auto budget : {Policy::Budget::Ordinary, Policy::Budget::Scale2, Policy::Budget::Scale3,
+                       Policy::Budget::Source1, Policy::Budget::Source2}) {
+        for (uint32_t w : {1u,320u,1024u,2048u,4096u,8192u,8193u}) {
+            for (uint32_t h : {1u,240u,1024u,2048u,4096u,8192u,8193u}) {
+                const SlangFrameGeometry minimum {w,h,16,16,0,0,1,1};
+                const bool admitted = Policy::allows(budget,minimum,8192);
+                for (uint32_t vw=1;vw<=16;++vw) for (uint32_t vh=1;vh<=16;++vh) {
+                    const SlangFrameGeometry actual {w,h,16,16,0,0,vw,vh};
+                    assert(admitted || !Policy::allows(budget,actual,8192));
+                }
+            }
+        }
+    }
     {
         const SlangFrameGeometry small {320,240,1920,1080,240,0,1440,1080};
         const SlangFrameGeometry large {2048,2048,1920,1080,240,0,1440,1080};

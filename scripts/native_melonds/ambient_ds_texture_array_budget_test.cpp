@@ -31,5 +31,22 @@ int main(){
     assert(preferredTextureLayers(12,8,0,64,1024)==0);
     assert(preferredTextureLayers(8,8,0,65,1024)==0);
     assert(preferredTextureLayers(8,8,0,0,1024)==0);
-    std::printf("PASS %u texture slab budget cases plus dimension and growth controls\n",count);
+    unsigned probes=0;
+    for(unsigned preferred=1;preferred<=64;++preferred)
+      for(unsigned capacity=0;capacity<=64;++capacity)
+      for(unsigned overhead=0;overhead<4;++overhead){
+        const uint64_t remaining=capacity*256;
+        unsigned calls=0;
+        auto measure=[&](unsigned layers) noexcept {
+            ++calls;return uint64_t(layers+overhead)*256;
+        };
+        auto expected=preferred;
+        while(expected>1&&uint64_t(expected+overhead)*256>remaining)expected=(expected+1)/2;
+        assert(fitTextureLayers(preferred,remaining,measure)==expected);
+        assert(calls<=7);
+        ++probes;
+      }
+    assert(fitTextureLayers(64,0,[](unsigned) noexcept{return uint64_t(0);})==1);
+    assert(fitTextureLayers(65,1024,[](unsigned) noexcept{return uint64_t(1);})==0);
+    std::printf("PASS %u texture slab budget cases, %u driver allocation probe cases\n",count,probes);
 }
