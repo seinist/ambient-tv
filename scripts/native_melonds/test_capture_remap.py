@@ -83,7 +83,7 @@ def main():
             end = engine.index(suffix, start)
             (work / name).write_text(engine[start:end])
         start = engine.index("            // Preserve the actual Vulkan result from a failed child")
-        end = engine.index("        }\n        if(status_!=VK_SUCCESS){release();", start)
+        end = engine.index("\n        }\n", start) + 1
         (work / "ambient_renderer_child_init_hook.inc").write_text(engine[start:end])
         executable = work / "renderer-lifecycle-test"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
