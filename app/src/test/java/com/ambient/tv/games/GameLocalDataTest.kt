@@ -417,4 +417,30 @@ class GameLocalDataTest {
             assertTrue(states.read(game, second)!!.contentEquals(byteArrayOf(3)))
         } finally { directory.deleteRecursively() }
     }
+
+    @Test fun incompatibleArchiveAllocatesIdOnlyAfterRecoveringManualInventory() {
+        val manual = states.save(game, GameStateKind.MANUAL, byteArrayOf(1), null, "old", now = 100)
+        val auto = states.save(game, GameStateKind.AUTO, byteArrayOf(2), null, "old", now = 100)
+        val directory = storage.statesDirectory(game)
+        val pending = File(directory, ".state-txn-${manual.id}.pending")
+        val binary = File(directory, "${manual.id}.state")
+        val metadata = File(directory, "${manual.id}.json")
+        try {
+            val transaction = GameStateSlotTransaction(directory, manual.id) {
+                if (pending.isDirectory && !binary.exists() && !metadata.exists())
+                    throw AssertionError("simulated process abort during manual deletion")
+            }
+            org.junit.Assert.assertThrows(AssertionError::class.java) { transaction.delete() }
+            assertTrue(pending.isDirectory)
+            assertFalse(binary.exists())
+            assertFalse(metadata.exists())
+            states.save(game, GameStateKind.AUTO, byteArrayOf(3), null, "new", now = 101)
+            val archived = states.list(game).filter { it.kind == GameStateKind.MANUAL }
+            assertEquals(2, archived.size)
+            assertTrue(states.read(game, manual)!!.contentEquals(byteArrayOf(1)))
+            val preserved = archived.single { it.id != manual.id }
+            assertEquals(auto.createdAt, preserved.createdAt)
+            assertTrue(states.read(game, preserved)!!.contentEquals(byteArrayOf(2)))
+        } finally { directory.deleteRecursively() }
+    }
 }
