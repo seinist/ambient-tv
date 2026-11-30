@@ -47,7 +47,7 @@ public:
         release(retirement);
     }
     bool Init() override {
-        if(initialized_||!queue_.valid()||!scale_||scale_>16)return false;
+        if(status_==VK_ERROR_DEVICE_LOST||initialized_||!queue_.valid()||!scale_||scale_>16)return false;
         const auto device=queue_.device;
         const auto physical=queue_.physical;
         VkPhysicalDeviceProperties properties{};
@@ -78,8 +78,14 @@ public:
                 Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_);
                 Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_);
             }catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
-            if(status_==VK_SUCCESS&&(!Rend3D->Init()||!Rend2D_A->Init()||!Rend2D_B->Init()))
-                status_=VK_ERROR_INITIALIZATION_FAILED;
+            // Preserve the actual Vulkan result from a failed child instead
+            // of turning device loss into a retryable initialization error.
+            if(status_==VK_SUCCESS&&!scene().Init())
+                status_=scene().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:scene().status();
+            if(status_==VK_SUCCESS&&!main().Init())
+                status_=main().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:main().status();
+            if(status_==VK_SUCCESS&&!sub().Init())
+                status_=sub().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:sub().status();
         }
         if(status_!=VK_SUCCESS){release();return false;}
         initialized_=true;clearRegisters();return true;
