@@ -250,6 +250,7 @@ public:
             if(r!=VK_SUCCESS){fail(r);return;}
         }
         const int nextAux=resolveAuxCapture(inputs);
+        if(status_!=VK_SUCCESS){recoverSubmittedCaptures();return;}
         auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
         if(auxCapture_!=nextAux){
             boundary.render=true;
@@ -668,8 +669,13 @@ private:
     }
     int resolveAuxCapture(const DisplayLineInputs& inputs) noexcept {
         if(!inputs.vram||!(GPU.VRAMMap_LCDC&(1u<<inputs.bank)))return -1;
-        return resolveLargeCaptureRow(coverage_,inputs.bank,
-            GPU.GetAmbientCaptureFlags(inputs.bank,inputs.wordOffset/16384),inputs.wordOffset);
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(inputs.bank,block);
+        const unsigned block=inputs.wordOffset/16384;
+        const auto owner=liveCaptureBlock(inputs.bank,flags,block);
+        if(owner==LiveCaptureBlock::Invalid){fail(VK_ERROR_INITIALIZATION_FAILED);return -1;}
+        if(owner==LiveCaptureBlock::Unowned)return -1;
+        return resolveLargeCaptureRow(coverage_,inputs.bank,flags[block],inputs.wordOffset);
     }
     VkResult flushDisplayThrough(int end) {
         if(status_!=VK_SUCCESS)return status_;
