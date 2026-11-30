@@ -35,7 +35,16 @@ data class GameStateEntry(
     val number: Int = 0,
     /** Optional user label; old metadata remains readable without it. */
     val label: String? = null,
+    /** Local slot generation, not part of RomM's portable state filename. */
+    val localRevision: String? = null,
 )
+
+/** Renaming preserves identity; replacing or importing a slot creates a new local generation. */
+internal fun GameStateEntry.sameSlotRevision(other: GameStateEntry): Boolean =
+    id == other.id && kind == other.kind && createdAt == other.createdAt &&
+        coreId == other.coreId && coreStamp == other.coreStamp && localRevision == other.localRevision
+
+private fun newStateRevision(): String = java.util.UUID.randomUUID().toString().replace("-", "")
 
 /**
  * Save states on this device, per game: `<id>.state`, `<id>.jpg` (screenshot) and `<id>.json`.
@@ -45,11 +54,13 @@ data class GameStateEntry(
 class GameStateStore @Inject constructor(private val storage: GameStorage) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun validIdentity(entry: GameStateEntry): Boolean = when (entry.kind) {
-        GameStateKind.AUTO -> entry.id == "auto"
-        GameStateKind.UNDO -> entry.id == "undo"
-        GameStateKind.MANUAL -> entry.id.startsWith('m') && validGameStateSlotId(entry.id)
-    }
+    private fun validIdentity(entry: GameStateEntry): Boolean =
+        (entry.localRevision == null || (entry.localRevision.length == 32 &&
+            entry.localRevision.all { it in '0'..'9' || it in 'a'..'f' })) && when (entry.kind) {
+            GameStateKind.AUTO -> entry.id == "auto"
+            GameStateKind.UNDO -> entry.id == "undo"
+            GameStateKind.MANUAL -> entry.id.startsWith('m') && validGameStateSlotId(entry.id)
+        }
 
     private fun metadataBytes(entry: GameStateEntry): ByteArray {
         require(validIdentity(entry)) { "Invalid state id for slot kind" }
@@ -126,10 +137,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
 
     private fun currentEntry(game: PreparedGame, entry: GameStateEntry): GameStateEntry? {
         if (!validIdentity(entry)) return null
-        return recoveredSlot(storage.statesDirectory(game), entry.id)?.takeIf {
-            it.kind == entry.kind && it.createdAt == entry.createdAt &&
-                it.coreId == entry.coreId && it.coreStamp == entry.coreStamp
-        }
+        return recoveredSlot(storage.statesDirectory(game), entry.id)?.takeIf { it.sameSlotRevision(entry) }
     }
 
     @Synchronized fun read(game: PreparedGame, entry: GameStateEntry): ByteArray? {
@@ -171,7 +179,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
             val previousBytes = read(game, previous)
                 ?: throw java.io.IOException("Cannot preserve incompatible checkpoint")
             val archived = previous.copy(id = manualId(directory, previous.createdAt),
-                kind = GameStateKind.MANUAL, number = nextManualNumber(list(game)))
+                kind = GameStateKind.MANUAL, number = nextManualNumber(list(game)), localRevision = newStateRevision())
             put(game, archived, previousBytes, screenshot(game, previous)?.let { storage.read(it) })
         }
         // Two requests can share a millisecond. Never replace an earlier manual save.
@@ -181,16 +189,10 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
                 number = nextManualNumber(existing),
             )
             else -> GameStateEntry(kind.name.lowercase(), kind, now, coreId, coreStamp)
-        }
+        }.copy(localRevision = newStateRevision())
         val encoded = screenshot?.let { bitmap ->
-            try {
-                GameStatePreviewOutput(MAX_STATE_BYTES.toInt()).use { output ->
-                    if (bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) output.finish() else null
-                }
-            } catch (error: java.io.InterruptedIOException) {
-                throw error
-            } catch (_: Exception) {
-                null // The optional preview must not prevent a valid checkpoint.
+            encodeGameStatePreview(MAX_STATE_BYTES.toInt()) { output ->
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)
             }
         }
         checkGameStateInterrupted()
@@ -210,7 +212,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         val existing = list(game)
         val directory = storage.statesDirectory(game)
         val archived = current.copy(id = manualId(directory, current.createdAt),
-            kind = GameStateKind.MANUAL, number = nextManualNumber(existing))
+            kind = GameStateKind.MANUAL, number = nextManualNumber(existing), localRevision = newStateRevision())
         put(game, archived, bytes, screenshot(game, current)?.let { storage.read(it) })
         // The rejected slot is now a durable manual checkpoint, not a repeatedly retried AUTO.
         delete(game, current)
@@ -232,15 +234,23 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         transaction.replace(bytes, screenshotJpeg, metadata)
     }
 
-    /** Size and date of the files behind [entry], to tell whether it changed since it was mirrored. */
+    /** Preserve portable metadata but distinguish each observed import from an old local handle. */
+    @Synchronized internal fun putImported(
+        game: PreparedGame, entry: GameStateEntry, bytes: ByteArray, screenshotJpeg: ByteArray?,
+    ): GameStateEntry = entry.copy(localRevision = newStateRevision()).also {
+        put(game, it, bytes, screenshotJpeg)
+    }
+
+    /** Size/date and optional local generation tell whether a mirrored slot changed. */
     @Synchronized fun stamp(game: PreparedGame, entry: GameStateEntry): String {
         require(validIdentity(entry)) { "Invalid state id for slot kind" }
         val directory = storage.statesDirectory(game)
         GameStateSlotTransaction(directory, entry.id).recover()
-        return listOf("state", "jpg", "json").joinToString("|") { extension ->
+        val fileStamp = listOf("state", "jpg", "json").joinToString("|") { extension ->
             val attrs = storage.stat(File(directory, "${entry.id}.$extension"))
             if (attrs == null) "0:0" else "${attrs.size()}:${attrs.lastModifiedTime().toMillis()}"
         }
+        return entry.localRevision?.let { "$fileStamp|$it" } ?: fileStamp
     }
 
     /** Renaming changes metadata only; binary state, preview, timestamp and compatibility stay intact. */
