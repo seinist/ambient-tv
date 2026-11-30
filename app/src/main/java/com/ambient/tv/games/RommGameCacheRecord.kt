@@ -1,13 +1,14 @@
 package com.ambient.tv.games
 
-import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption.READ
 import java.security.MessageDigest
 
 private const val ROMM_RECORD_VERSION = "romm-v2"
@@ -31,17 +32,37 @@ internal fun encodeRommGameCacheRecord(stamp: String, main: File): String {
     return "$ROMM_RECORD_VERSION\n${rommRecordStamp(stamp)}\n${main.name}\n${main.length()}"
 }
 
-/** A completion marker must be an ordinary, bounded file, never a link or a partial record. */
-private fun readRommMarker(marker: File): List<String> {
-    if (!regularRommFile(marker)) throw IOException("Invalid RomM cache marker")
-    val length = Files.size(marker.toPath())
-    if (length !in 1L..ROMM_RECORD_MAX_BYTES.toLong()) throw IOException("Invalid RomM cache marker size")
-    val bytes = ByteArray(length.toInt())
-    DataInputStream(Files.newInputStream(marker.toPath(), LinkOption.NOFOLLOW_LINKS)).use { input ->
-        input.readFully(bytes)
-        if (input.read() != -1) throw IOException("RomM cache marker changed")
+private fun readRommMarker(marker: File): List<String>? {
+    fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("RomM cache read interrupted")
     }
-    return Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString().lines()
+    checkInterrupted()
+    return try {
+        val path = marker.toPath()
+        if (!Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) return null
+        val text = FileChannel.open(path, READ, LinkOption.NOFOLLOW_LINKS).use { channel ->
+            val size = channel.size()
+            if (size !in 1L..ROMM_RECORD_MAX_BYTES.toLong()) return null
+            val bytes = ByteBuffer.allocate(size.toInt())
+            while (bytes.hasRemaining()) {
+                checkInterrupted()
+                if (channel.read(bytes) <= 0) return null
+            }
+            checkInterrupted()
+            if (channel.read(ByteBuffer.allocate(1)) != -1) return null
+            checkInterrupted()
+            bytes.flip()
+            Charsets.UTF_8.newDecoder().decode(bytes).toString()
+        }
+        text.reader().buffered().use { it.readLines() }
+    } catch (error: InterruptedIOException) {
+        throw error
+    } catch (_: IOException) {
+        checkInterrupted()
+        null
+    } catch (_: SecurityException) {
+        null
+    }
 }
 
 /** Publish a complete marker atomically after the downloaded content has been validated. */
@@ -65,9 +86,7 @@ internal fun publishRommGameCacheRecord(folder: File, stamp: String, main: File)
 /** Keep old offline copies readable; new records bind the real downloaded byte count. */
 internal fun readRommGameCacheRecord(folder: File, stamp: String, acceptCached: Boolean): File? {
     if (!Files.isDirectory(folder.toPath(), LinkOption.NOFOLLOW_LINKS)) return null
-    val marker = File(folder, ".complete")
-    val lines = try { readRommMarker(marker) } catch (error: InterruptedIOException) { throw error }
-        catch (_: IOException) { return null } catch (_: SecurityException) { return null }
+    val lines = readRommMarker(File(folder, ".complete")) ?: return null
     val versioned = lines.size == 4 && lines[0] == ROMM_RECORD_VERSION
     val legacy = lines.size == 2
     if (!versioned && !legacy) return null
