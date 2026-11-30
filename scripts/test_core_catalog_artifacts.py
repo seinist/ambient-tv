@@ -155,12 +155,14 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
                 with patch.object(sys, "argv", argv):
                     main()
 
-            def upload(name, files):
+            def upload(name, files, destination=None):
                 buffer = io.BytesIO()
                 with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
                     for path in files:
                         archive.write(path, path.name)
                 data = buffer.getvalue()
+                if destination is not None:
+                    destination.write_bytes(data)
                 item = dict(server_item(name, len(items) + 1), digest="sha256:" + digest(data),
                             size_in_bytes=len(data))
                 items.append(item)
@@ -176,11 +178,11 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
                 uploaded = upload(name, [binary, report])
                 directory = proofs / ("catalog-proof-" + name)
                 directory.mkdir()
-                proof = directory / "proof.json"
+                proof = root / "proof.json"
                 run("proof", "--artifact", name, "--report", report, "--binary", binary,
                     "--artifact-id", uploaded["id"], "--artifact-digest", uploaded["digest"],
                     "--output", proof, attempt=1 if i % 2 else 2)
-                upload(directory.name, [proof])
+                upload(directory.name, [proof], destination=directory / "raw.zip")
             inventory.write_text(json.dumps(pages(items)))
             run("proof-ids", "--inventory", inventory, "--output", output)
             ids = [int(value) for value in output.read_text().strip().split(",")]
@@ -189,6 +191,7 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
             run("reconcile", "--inventory", inventory, "--directory", proofs, "--output", output)
             result = json.loads(output.read_text())
             self.assertTrue(result["artifact_inventory_bound"])
+            self.assertTrue(result["proof_zip_digests_verified"])
             self.assertEqual(result["artifact_inventory_sha256"], digest(inventory.read_bytes()))
             self.assertEqual(result["build_count"], 510)
             self.assertEqual(result["artifact_inventory_count"], 1020)
