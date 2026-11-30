@@ -47,8 +47,8 @@ jobs:
       - name: Sign bounded pack and publish
         env:
           SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
-          # Reuse the original published release, including its legacy V1 URL.
-          RELEASE_TAG: shader-packs-37f9468720bc0a7146afea5be86c94142e78839e
+          # Original mixed release, normalized once to preserve its V4 content.
+          LEGACY_TAG: shader-packs-37f9468720bc0a7146afea5be86c94142e78839e
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -57,42 +57,77 @@ jobs:
           key="$RUNNER_TEMP/shader-signing.pem"
           printf '%s\n' "$SIGNING_KEY" > "$key"
           trap 'rm -f "$key"' EXIT
+          # V3 is a private build input, not a downloadable release asset.
+          mkdir -p dist
           python3 scripts/build_game_shader_pack.py \
-            --input shader_packs --output dist/shader-pack.zip --key "$key"
-          python3 scripts/build_game_shader_pack.py \
-            --input shader_packs --output dist/shader-pack-v2.zip --key "$key" --extended
-          python3 scripts/build_game_shader_pack.py \
-            --input shader_packs --output dist/shader-pack-v3.zip --key "$key" --native
-          python3 scripts/build_advanced_game_shader_pack.py --v3 dist/shader-pack-v3.zip --upstream .shader-upstream --output dist/shader-pack-v4.zip --key "$key"
-          test "$(stat -c%s dist/shader-pack-v4.zip)" -le 8388608
-          test "$(stat -c%s dist/shader-pack-v3.zip)" -le 524288
-          test "$(stat -c%s dist/shader-pack.zip)" -le 524288
-          test "$(stat -c%s dist/shader-pack-v2.zip)" -le 524288
-          # Verify the exact bytes to be published against the public key embedded in builds.
+            --input shader_packs --output "$RUNNER_TEMP/shader-pack-v3.zip" --key "$key" --native
+          python3 scripts/build_advanced_game_shader_pack.py --v3 "$RUNNER_TEMP/shader-pack-v3.zip" --upstream .shader-upstream --output dist/shader-pack.zip --key "$key"
+          archive=dist/shader-pack.zip
+          test "$(stat -c%s "$archive")" -le 8388608
           test -f cores/signing-public.pem || { echo "::error::Trusted public key missing"; exit 1; }
-          metadata=()
-          for archive in dist/shader-pack.zip dist/shader-pack-v2.zip dist/shader-pack-v3.zip dist/shader-pack-v4.zip; do
-            # Publish the exact signed manifest separately for inexpensive update checks.
-            unzip -p "$archive" manifest.json > "$archive.manifest.json"
-            unzip -p "$archive" manifest.sig > "$archive.manifest.sig"
-            openssl dgst -sha256 -verify cores/signing-public.pem \
-              -signature "$archive.manifest.sig" "$archive.manifest.json"
-            metadata+=("$archive.manifest.json" "$archive.manifest.sig")
-          done
-          # Build and verify every archive before touching the one public release.
+          unzip -p "$archive" manifest.json > "$archive.manifest.json"
+          unzip -p "$archive" manifest.sig > "$archive.manifest.sig"
+          openssl dgst -sha256 -verify cores/signing-public.pem \
+            -signature "$archive.manifest.sig" "$archive.manifest.json"
+          jq -e '.version == 4 and .id == "ambient-extras"' "$archive.manifest.json" >/dev/null
+          assets=("$archive" "$archive.manifest.json" "$archive.manifest.sig")
           build_sha="$(git rev-parse HEAD)"
-          title="$(bash scripts/release_titles.sh "$RELEASE_TAG" "$(date -u +%F)")"
-          notes="Signed optional game shaders (V1–V4 GLES and Slang graphs). Built from $build_sha. No native code; source licenses in shaders."
-          archives=(dist/shader-pack.zip dist/shader-pack-v2.zip dist/shader-pack-v3.zip dist/shader-pack-v4.zip)
-          if gh release view "$RELEASE_TAG" --json isDraft,isPrerelease > "$RUNNER_TEMP/shader-release.json"; then
-            jq -e '(.isDraft == false) and (.isPrerelease == false)' "$RUNNER_TEMP/shader-release.json" >/dev/null
-            # Keep stable filenames for older builds. All bytes have already been signed and verified.
-            gh release upload "$RELEASE_TAG" "${archives[@]}" --clobber
-            # Metadata follows archives; a client rejects mismatched generations.
-            gh release upload "$RELEASE_TAG" "${metadata[@]}" --clobber
-            gh release edit "$RELEASE_TAG" --latest=false --title "$title" --notes "$notes"
-          else
-            # Bootstrap only the fixed tag; never create a release for each build.
-            gh release create "$RELEASE_TAG" "${archives[@]}" "${metadata[@]}" --target "$build_sha" --latest=false \
-              --title "$title" --notes "$notes"
+          notes="Single signed complete optional game shader pack (GLES, Slang, multipass and HDR graphs). Built from $build_sha. No native code; source licenses in shaders."
+          verify_assets() {
+            gh release view "$1" --json assets | jq -e \
+              '([.assets[].name] | sort) == ["shader-pack.zip","shader-pack.zip.manifest.json","shader-pack.zip.manifest.sig"]'
+          }
+          # Normalize the original mixed release without losing its historical V4 content.
+          if gh release view "$LEGACY_TAG" --json isDraft,isPrerelease,assets > "$RUNNER_TEMP/legacy-release.json"; then
+            jq -e '(.isDraft == false) and (.isPrerelease == false)' "$RUNNER_TEMP/legacy-release.json" >/dev/null
+            if jq -e 'any(.assets[]; .name == "shader-pack-v4.zip")' "$RUNNER_TEMP/legacy-release.json" >/dev/null; then
+              legacy_dir="$RUNNER_TEMP/legacy-shaders"
+              mkdir -p "$legacy_dir"
+              gh release download "$LEGACY_TAG" --pattern shader-pack-v4.zip --dir "$legacy_dir"
+              legacy_archive="$legacy_dir/shader-pack.zip"
+              mv "$legacy_dir/shader-pack-v4.zip" "$legacy_archive"
+              test "$(stat -c%s "$legacy_archive")" -le 8388608
+              unzip -p "$legacy_archive" manifest.json > "$legacy_archive.manifest.json"
+              unzip -p "$legacy_archive" manifest.sig > "$legacy_archive.manifest.sig"
+              openssl dgst -sha256 -verify cores/signing-public.pem \
+                -signature "$legacy_archive.manifest.sig" "$legacy_archive.manifest.json"
+              jq -e '.version == 4 and .id == "ambient-extras"' "$legacy_archive.manifest.json" >/dev/null
+              gh release upload "$LEGACY_TAG" "$legacy_archive" "$legacy_archive.manifest.json" "$legacy_archive.manifest.sig" --clobber
+            fi
+            # Delete V4 ZIP last so a partially interrupted cleanup can resume.
+            for version in 2 3 4; do
+              for suffix in .manifest.json .manifest.sig ''; do
+                legacy="shader-pack-v$version.zip$suffix"
+                if jq -e --arg name "$legacy" 'any(.assets[]; .name == $name)' "$RUNNER_TEMP/legacy-release.json" >/dev/null; then
+                  gh release delete-asset "$LEGACY_TAG" "$legacy" --yes
+                fi
+              done
+            done
+            verify_assets "$LEGACY_TAG"
+            gh release edit "$LEGACY_TAG" --latest=false --notes "Historical complete signed V4 shader package."
           fi
+          # Like cores, retain releases by content revision; do not overwrite history.
+          # Compare signed manifest bytes, not ECDSA signatures or archive bytes.
+          latest="$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases?per_page=100" | jq -r --arg legacy "$LEGACY_TAG" '
+            [ .[][] | select(.draft == false and .prerelease == false and .published_at != null)
+              | select(.tag_name == $legacy or (.tag_name | test("^shader-packs-[0-9]{8}-[0-9]+-[0-9]+$"))) ]
+            | sort_by(.published_at, .tag_name) | last | .tag_name // empty')"
+          if [[ -n "$latest" ]]; then
+            previous="$RUNNER_TEMP/previous-shaders"
+            mkdir -p "$previous"
+            gh release download "$latest" --pattern shader-pack.zip.manifest.json --pattern shader-pack.zip.manifest.sig --dir "$previous"
+            openssl dgst -sha256 -verify cores/signing-public.pem \
+              -signature "$previous/shader-pack.zip.manifest.sig" "$previous/shader-pack.zip.manifest.json"
+            if cmp -s "$archive.manifest.json" "$previous/shader-pack.zip.manifest.json"; then
+              verify_assets "$latest"
+              echo "Shader content unchanged; retaining $latest"
+              exit 0
+            fi
+          fi
+          release_tag="shader-packs-$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          title="$(bash scripts/release_titles.sh "$release_tag" "$(date -u +%F)")"
+          # Upload to a draft before making the complete version visible to clients.
+          gh release create "$release_tag" "${assets[@]}" --target "$build_sha" --draft --latest=false \
+            --title "$title" --notes "$notes"
+          verify_assets "$release_tag"
+          gh release edit "$release_tag" --draft=false --latest=false

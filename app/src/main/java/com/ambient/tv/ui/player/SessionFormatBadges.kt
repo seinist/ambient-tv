@@ -24,6 +24,7 @@ internal data class SessionFormat(
     val audioCodec: String? = null,
     val audioChannels: Int? = null,
     val audioSession: AudioSession? = null,
+    val svp: com.ambient.tv.ui.player.backend.SvpState? = null,
 ) {
     val hasVideo: Boolean get() = width != null || dimensions != null || videoCodec != null
 }
@@ -52,6 +53,7 @@ private fun MpvPlaybackController.format() = SessionFormat(
     videoCodec = videoCodec(),
     audioCodec = audioCodec(),
     audioSession = audioSession,
+    svp = svpState(),
 )
 
 /** LibVLC's current tracks; counters are skipped, only the format is needed. */
@@ -66,6 +68,7 @@ private fun VlcPlaybackController.format(): SessionFormat {
         audioCodec = stats?.audioCodec,
         audioChannels = stats?.audioChannels?.takeIf { it > 0 },
         audioSession = audioSession,
+        svp = svpState(),
     )
 }
 
@@ -98,6 +101,7 @@ internal fun SessionFormatBadges(format: SessionFormat) {
         hasVideo = format.hasVideo,
     )
     formatNerdFps(format.fps)?.let { MetaBadge(it) }
+    SvpBadge(format.svp)
     format.videoCodec?.takeIf(String::isNotBlank)?.let { MetaBadge(playerCodecLabel(it)) }
     format.audioCodec?.takeIf(String::isNotBlank)?.let { codec ->
         MetaBadge(listOfNotNull(playerCodecLabel(codec), format.audioChannels?.let(::audioChannelLabel))

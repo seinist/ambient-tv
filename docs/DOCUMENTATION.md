@@ -547,12 +547,15 @@ Per playback: subtitle track and **Subtitle delay** (±100 / ±500 ms steps, rem
 | --- | --- | --- | --- |
 | Skip TV show intros | Off · Show button · Automatic | Show button | Uses the server intro marker. |
 | Skip credits | Off · Show button · Automatic | Show button | Uses the server credits marker. |
-| Show Next Up | On / Off | On | Episodes and SmartTube videos; not movies, live TV, live streams or audio. |
+| Show Next Up | On / Off | On | Episodes and collection items from Plex, Jellyfin and Emby. |
 | Show before the end | 10, 20, 30, 60 s | 30 s | Shown when Next Up is on. |
 | Minimalist Next Up dialog | On / Off | Off | A compact card with the next title, a countdown and Play/Close instead of the preview with artwork. Autoplay and "Still watching?" work as before; the card waits while the controls, a panel or seeking are in use. |
 | Automatically play series episodes | On / Off | Off | |
 | Automatically continue collections | On / Off | Off | Next movie in the collection order. |
 | Ask "Still watching?" after | Off, 2, 3, 5 changes | 3 | Shown with an autoplay option on. |
+| Confirmation timeout | 10, 30, 60, 120 s or unlimited | 60 s | Only when still-watching confirmation is enabled. |
+
+**Independent Next Up settings:** The table applies to Plex, Jellyfin and Emby together. SmartTube and Monogram each have a separate Next Up group in their system settings, with enable, overlay, minimalist dialog, lead time, autoplay, still-watching and confirmation timeout. SmartTube defaults to no confirmation; Monogram defaults to three advances. Existing shared preferences are seeded once on upgrade and then stored independently. Backups and TV sync transfer the new groups separately.
 
 In the Next Up overlay, the autoplay switch sits at the left of the bottom action bar next to Close. Play now / Continue stays at the right and receives the initial focus. Long labels and the optional Skip credits action wrap onto another line when needed; the header contains only the title and countdown/status. **Close** only hides the overlay: with autoplay on (even if just switched on in the overlay), the next item still starts at the end; switch autoplay off to prevent that. If the overlay lacks focus when a very short video starts, the first direction or OK key moves into it.
 
@@ -1136,7 +1139,7 @@ Versioning lives in `version.properties`:
 
 ### Settings, downloads and releases
 - Current settings backup schema is **84**. Statistics card placement, activation, levels, metrics, options and profiles have explicit backup fields. Older imports leave absent values unchanged. Downloaded shader/core binaries and caches are local resources, not settings payloads; check availability after restoring. A separate end-to-end backup/Companion coverage audit is needed for any newly added preferences.
-- Signed standard and experimental core releases are separate; workflows can build the registered catalog and validate profiles. Release titles include dates. The shader workflow updates one stable release in place, publishing compatible V1–V4 archives and signed manifest metadata for inexpensive update checks. Installation is explicit, not performed during game launch.
+- Signed standard and experimental core releases are separate; workflows can build the registered catalog and validate profiles. Release titles include dates. The shader workflow publishes a dated release only for changed content, retaining one complete V4 archive (`shader-pack.zip`) per release and its signed manifest metadata for inexpensive update checks. Installation is explicit, not performed during game launch.
 - Moonlight/Sunshine streaming and the Full/Modular APK system-library loader are still pending in separate PRs ([#494](https://github.com/seinist/ambient-tv/pull/494), [#532](https://github.com/seinist/ambient-tv/pull/532)); they are not advertised as shipped main-branch features. Further SmartTube initial Media3 selection work is tracked in [#579](https://github.com/seinist/ambient-tv/pull/579).
 
 ## See also

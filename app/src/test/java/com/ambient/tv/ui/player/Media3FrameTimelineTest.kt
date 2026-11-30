@@ -122,4 +122,23 @@ class Media3FrameTimelineTest {
             media3FrameStepPlan(20_000L, 95_600L, 1000L, true, 25f, false))
         assertEquals(60L, media3FrameStepPlan(20_000L, 10_000L, 1000L, true, 25f, false).targetMs)
     }
+
+    @Test fun outputScopeIsThreadConfinedAndCombinesDecodedAndPending() {
+        val history = Media3FrameTimeline()
+        val token = history.beginOutput()
+        // Effect-pipeline callbacks arrive on another thread and must not become anchors.
+        val other = Thread { history.presentedFromOutput(40_000) }
+        other.start(); other.join()
+        history.presentedFromOutput(20_000)
+        history.outputResult(decodedUs = 60_000, pendingUs = 80_000, token = token)
+        history.endOutput()
+        history.presentedFromOutput(30_000) // outside the scope: ignored
+        assertEquals(20_000L, history.anchor(25_000))
+        assertEquals(60_000L, history.neighbor(20_000, true))
+        assertEquals(80_000L, history.neighbor(60_000, true))
+        // A stale token neither records the decoded picture nor replaces pending.
+        history.clear()
+        history.outputResult(decodedUs = 100_000, pendingUs = 120_000, token = token)
+        assertNull(history.neighbor(90_000, true))
+    }
 }

@@ -113,13 +113,16 @@ object PlaybackEngineFactory {
         dataSourceFactory: androidx.media3.datasource.DataSource.Factory? = null,
         /** Optional source launch correlation, not part of playback identity. */
         startupTraceNs: Long = 0L,
+        /** SmartTube: explicit quality profile applied in Media3's first track selection. */
+        youtubeQualityProfile: com.ambient.tv.youtube.YouTubeVideoPreset? = null,
     ): ExoPlayer {
         if (metadata != null) {
             return BackgroundPlaybackSession.acquire(context, metadata, "media3",
                 listOf(streamUrl, startPositionMs, streamHeaders.toMap(), audioPassthroughEnabled, mimeType,
                     subtitleTracks.toList(), maxVideoHeight, preferredVideoMimeType, maxVideoFrameRate,
                     sourceHdrStandard, preferOriginalAudio, preferredAudioLanguage, audioOnly, mpvAudioAllowed,
-                    centerYouTubeCaptions, liveStream, streamTuning, streamUrlRenewer != null, dataSourceFactory != null)) {
+                    centerYouTubeCaptions, liveStream, streamTuning, streamUrlRenewer != null, dataSourceFactory != null,
+                    youtubeQualityProfile)) {
                 // Every Media3 player (Live TV, VOD, YouTube) takes part in the native release gate
                 // like MPV and VLC: it neither opens its stream while the previous player still
                 // holds one nor lets the next player open before its own stream is gone.
@@ -127,7 +130,8 @@ object PlaybackEngineFactory {
                     create(context.applicationContext, streamUrl, startPositionMs,
                         subtitleTracks, streamHeaders, audioPassthroughEnabled, mimeType = mimeType, maxVideoHeight = maxVideoHeight, preferredVideoMimeType = preferredVideoMimeType, maxVideoFrameRate = maxVideoFrameRate, streamUrlRenewer = streamUrlRenewer, sourceHdrStandard = sourceHdrStandard, preferOriginalAudio = preferOriginalAudio, preferredAudioLanguage = preferredAudioLanguage, audioOnly = audioOnly, mpvAudioAllowed = mpvAudioAllowed, centerYouTubeCaptions = centerYouTubeCaptions,
                         deferPrepare = deferPrepare, liveStream = liveStream, streamTuning = streamTuning,
-                        dataSourceFactory = dataSourceFactory, profileMetadata = profileMetadata, startupTraceNs = startupTraceNs)
+                        dataSourceFactory = dataSourceFactory, profileMetadata = profileMetadata, startupTraceNs = startupTraceNs,
+                        youtubeQualityProfile = youtubeQualityProfile)
                 }
             }.player
         }
@@ -231,6 +235,10 @@ object PlaybackEngineFactory {
             ExoPlayer.Builder(context, renderersFactory)
                 .setMediaSourceFactory(mediaSourceFactory)
                 .setLoadControl(loadControl)
+                // A SmartTube profile must shape the first selection; a later override
+                // would discard the startup buffer (see YouTubeMedia3TrackSelector).
+                .apply { if (youtubeQualityProfile != null)
+                    setTrackSelector(com.ambient.tv.youtube.YouTubeMedia3TrackSelector(context, youtubeQualityProfile)) }
                 .build()
                 .also {
                     createdPlayer = it
@@ -261,6 +269,8 @@ object PlaybackEngineFactory {
                     // group override. Ordinary over-cap tracks must not pin Auto to one group.
                     if (maxVideoHeight > 0) addListener(object : androidx.media3.common.Player.Listener {
                         override fun onTracksChanged(tracks: androidx.media3.common.Tracks) {
+                            // The profile selection already measures the short side of square/odd-aspect streams.
+                            if ((trackSelector as? com.ambient.tv.youtube.YouTubeMedia3TrackSelector)?.profileApplied == true) return
                             youtubeConstrainSquareVideo(this@apply, tracks, maxVideoHeight)
                         }
                     })

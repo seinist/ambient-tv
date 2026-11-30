@@ -411,13 +411,20 @@ class GameShaderPackStore @Inject constructor(@ApplicationContext private val co
     @Synchronized
     fun install(input: InputStream): GameShaderPackManifest = installChecked(input, null)
 
+    /** Explicit offline import: only the complete published package format is accepted. */
+    @Synchronized
+    fun installLocal(input: InputStream): GameShaderPackManifest =
+        installChecked(input, null, requireComplete = true)
+
     /** Check the advertised signed manifest before any modification of installed files. */
     @Synchronized
-    fun installChecked(input: InputStream, expected: GameShaderPackRevision?): GameShaderPackManifest {
+    fun installChecked(input: InputStream, expected: GameShaderPackRevision?, requireComplete: Boolean = false): GameShaderPackManifest {
         val verified = GameShaderPackArchive.verify(input, key)
         val actual = revisionOf(verified.manifest, verified.manifestBytes)
+        if (requireComplete && (actual.id != "ambient-extras" || actual.version != 4))
+            throw IOException("Only the complete Ambient TV shader package is supported")
         if (expected != null && actual != expected) throw IOException("Shader release changed during download")
-        if (expected != null && installation(actual.id)?.content == actual) return verified.manifest
+        if ((expected != null || requireComplete) && installation(actual.id)?.content == actual) return verified.manifest
         directory.mkdirs()
         if (!reclaimRemoved(directory)) throw IOException("Cannot reclaim removed shader pack")
         val id = verified.manifest.id
