@@ -7,13 +7,14 @@ private val providerGameIdPattern = Regex("[0-9]{1,12}")
 private const val MAX_PROVIDER_RECORDS = 512
 private const val MAX_MEDIA_RECORDS = 512
 
-/** Same record shape/order as objects(), without allocating a list of the entire response. */
-private fun JsonObject.objectRecords(key: String): Sequence<JsonObject> = when (val value = this[key]) {
-    is JsonArray -> value.asSequence().filterIsInstance<JsonObject>()
-    is JsonObject -> if (value["id"] != null) sequenceOf(value)
-        else value.values.asSequence().filterIsInstance<JsonObject>()
+/** Preserve provider record order; malformed slots also count against the scan budget. */
+private fun JsonObject.recordSlots(key: String): Sequence<JsonElement> = when (val value = this[key]) {
+    is JsonArray -> value.asSequence()
+    is JsonObject -> if (value["id"] != null) sequenceOf(value) else value.values.asSequence()
     else -> emptySequence()
 }
+private fun JsonObject.mediaRecords(key: String): List<JsonObject> =
+    recordSlots(key).take(MAX_MEDIA_RECORDS).filterIsInstance<JsonObject>().toList()
 private fun providerResultLimit(kind: GameArtworkKind?) =
     if (kind == null) GameMetadataProviders.MAX_MATCHES else GameMetadataProviders.MAX_ARTWORK_CHOICES
 
@@ -26,13 +27,14 @@ internal fun parseScreenScraper(
     artworkKind: GameArtworkKind? = null,
 ): List<GameMetadataCandidate> {
     val response = payload.obj("response").takeIf { it.isNotEmpty() } ?: payload
-    val records = response.objectRecords("jeux") + response.objectRecords("jeu")
-    if (response["jeux"] !is JsonArray && response["jeu"] !is JsonObject && !records.iterator().hasNext()) {
+    val records = response.recordSlots("jeux") + response.recordSlots("jeu")
+    if (response["jeux"] !is JsonArray && response["jeu"] !is JsonObject && !records.take(MAX_PROVIDER_RECORDS).any { it is JsonObject }) {
         throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
     }
     val seen = HashSet<String>()
     val pinned = query.providerGameId?.takeIf { it.matches(providerGameIdPattern) }
-    return boundedGameMetadataResults(records, MAX_PROVIDER_RECORDS, providerResultLimit(artworkKind)) gameLoop@{ game ->
+    return boundedGameMetadataResults(records, MAX_PROVIDER_RECORDS, providerResultLimit(artworkKind)) gameLoop@{ slot ->
+        val game = slot as? JsonObject ?: return@gameLoop emptyList()
         val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@gameLoop emptyList()
         if (pinned != null && id != pinned) return@gameLoop emptyList()
         val platform = game.obj("systeme").text("id").toIntOrNull()
@@ -55,7 +57,7 @@ internal fun parseScreenScraper(
             }
             else -> emptyList()
         }
-        val media = game.objectRecords("medias").take(MAX_MEDIA_RECORDS).toList()
+        val media = game.mediaRecords("medias")
         fun imageChoices(vararg kinds: String): List<String> = buildList {
             for (kind in kinds) {
                 val candidates = media.filter { it.text("type") == kind }
@@ -119,7 +121,8 @@ internal fun selectTheGamesDbRecords(payload: JsonObject, platforms: Set<String>
         throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
     val pinned = providerGameId?.takeIf { it.matches(providerGameIdPattern) }
     val seen = HashSet<String>()
-    return boundedGameMetadataResults(data.objectRecords("games"), MAX_PROVIDER_RECORDS, GameMetadataProviders.MAX_MATCHES) record@{ game ->
+    return boundedGameMetadataResults(data.recordSlots("games"), MAX_PROVIDER_RECORDS, GameMetadataProviders.MAX_MATCHES) record@{ slot ->
+        val game = slot as? JsonObject ?: return@record emptyList()
         val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@record emptyList()
         if (pinned != null && id != pinned || game.text("platform") !in platforms ||
             game.text("game_title").isBlank() || !seen.add(id)) return@record emptyList()
@@ -155,8 +158,8 @@ internal fun parseTheGamesDb(
                 val text = value.scalarText()
                 lookup[text] ?: text.takeIf { it.isNotBlank() && it.toLongOrNull() == null }
             }.distinct()
-        val allImages = imageData?.obj("images")?.objectRecords(id).orEmpty().take(MAX_MEDIA_RECORDS).toList()
-        val includedImages = included.obj("data").objectRecords(id).take(MAX_MEDIA_RECORDS).toList()
+        val allImages = imageData?.obj("images")?.mediaRecords(id).orEmpty()
+        val includedImages = included.obj("data").mediaRecords(id)
         val sources = listOf(allImages to remoteBase, includedImages to includedBase)
         fun imageChoices(kinds: List<String>, front: Boolean = false): List<String> = buildList {
             for (kind in kinds) {
