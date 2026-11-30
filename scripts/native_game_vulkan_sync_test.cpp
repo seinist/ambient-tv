@@ -2745,7 +2745,7 @@ void softwareVulkanImportContracts() {
     static VkComponentMapping expectedComponents;
     static VkDeviceSize allocationSize;
     static uint32_t memoryBits;
-    static bool importable, sampled;
+    static bool importable, sampled, linear, importedSampled, importedLinear;
     const auto physical = object<VkPhysicalDevice>(510);
     const auto device = object<VkDevice>(511);
     const auto buffer = object<AHardwareBuffer*>(512);
@@ -2754,13 +2754,16 @@ void softwareVulkanImportContracts() {
         auto* format = static_cast<VkAndroidHardwareBufferFormatPropertiesANDROID*>(props->pNext);
         assert(format && format->sType == VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID);
         format->format = expectedFormat;
+        format->formatFeatures = (importedSampled ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT : 0u) |
+            (importedLinear ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT : 0u);
         props->allocationSize = allocationSize;
         props->memoryTypeBits = memoryBits;
         return failure == 1 ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
     };
     d.formatProperties = [](VkPhysicalDevice, VkFormat format, VkFormatProperties* p) {
         assert(format == expectedFormat);
-        p->optimalTilingFeatures = sampled ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT : 0;
+        p->optimalTilingFeatures = (sampled ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT : 0u) |
+            (linear ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT : 0u);
     };
     d.imageProperties = [](VkPhysicalDevice, const VkPhysicalDeviceImageFormatInfo2* q, VkImageFormatProperties2* p) {
         assert(q->format == expectedFormat && q->usage == VK_IMAGE_USAGE_SAMPLED_BIT);
@@ -2819,7 +2822,7 @@ void softwareVulkanImportContracts() {
         expectedFormat = f.vk; expectedComponents = f.components;
         sourceDesc = {256,384,1,f.ahb,AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,272};
         allocationSize = VkDeviceSize(272) * 384 * f.bytes + 4096;
-        memoryBits = 3; importable = sampled = true;
+        memoryBits = 3; importable = sampled = linear = importedSampled = importedLinear = true;
     };
     for (const int pixel : {RETRO_PIXEL_FORMAT_RGB565, RETRO_PIXEL_FORMAT_XRGB8888, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
         const auto format = SoftwareVulkanSourceFormat::forPixelFormat(pixel);
@@ -2852,7 +2855,7 @@ void softwareVulkanImportContracts() {
         assert(sourceAcquires == driver.bufferFrees && destroyedImages == creates &&
                freedMemory == allocs && destroyedViews == views);
     }
-    for (unsigned bad=0;bad<6;++bad) {
+    for (unsigned bad=0;bad<9;++bad) {
         reset(xrgb);
         if (bad==0) sourceDesc.stride=255;
         if (bad==1) sourceDesc.usage |= AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT;
@@ -2860,6 +2863,9 @@ void softwareVulkanImportContracts() {
         if (bad==3) sampled=false;
         if (bad==4) memoryBits=4;
         if (bad==5) allocationSize=0;
+        if (bad==6) linear=false;
+        if (bad==7) importedSampled=false;
+        if (bad==8) importedLinear=false;
         SoftwareVulkanImportedImage image;
         assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize) != VK_SUCCESS);
         assert(!sourceAcquires && !creates);
