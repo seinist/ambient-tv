@@ -86,7 +86,8 @@ class GameRomPreparer @Inject constructor(
                 systemFromHeader = GameSystems.forDiscHeader(entry.name, isoHeader) != null)
                 ?: if (assigned != null) throw UnknownGameException(entry.name) else null
         }
-        if (sourceSystem?.directoryContent == true && ext !in GameSystems.archiveExtensions) {
+        val doomPlaylist = sourceSystem?.id == "doom" && ext == "m3u"
+        if (sourceSystem?.directoryContent == true && ext !in GameSystems.archiveExtensions && !doomPlaylist) {
             val playable = prepareEngineDirectory(source, entry, sourceSystem, key, onProgress)
             return@withContext PreparedGame(
                 fileId = fileId, title = entry.name.substringBeforeLast('.'),
@@ -207,7 +208,8 @@ class GameRomPreparer @Inject constructor(
             val mainBudget = if (ext in setOf("cue", "gdi", "m3u"))
                 minOf(copyBudget, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else copyBudget
             copy(source, path, entry.size, main, onProgress, mainBudget)
-            copyDiscCompanions(source, path, main, folder)
+            copyDiscCompanions(source, path, main, folder, doomPlaylist)
+            if (doomPlaylist) requireDoomPlaylist(main)
             marker.writeText(stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
@@ -216,6 +218,7 @@ class GameRomPreparer @Inject constructor(
         trim(keep = folder)
         val system = GameSystems.forPreparedFile(playable, preparedPath(playable), assignedId)
             ?: throw UnknownGameException(entry.name)
+        if (system.id == "doom" && GameSystems.extension(playable.name) == "m3u") requireDoomPlaylist(playable)
         PreparedGame(
             fileId = fileId,
             title = entry.name.substringBeforeLast('.'),
@@ -338,7 +341,8 @@ class GameRomPreparer @Inject constructor(
     }
 
     /** Stage the complete bounded descriptor graph, including nested M3U, CUE and GDI. */
-    private suspend fun copyDiscCompanions(source: FileSource, path: String, main: File, folder: File) {
+    private suspend fun copyDiscCompanions(source: FileSource, path: String, main: File, folder: File,
+                                           doomPlaylist: Boolean = false) {
         if (GameSystems.extension(main.name) !in setOf("cue", "gdi", "m3u")) return
         val parent = path.substringBeforeLast('/', "")
         val traversal = GameDiscCompanionTraversal()
@@ -364,7 +368,9 @@ class GameRomPreparer @Inject constructor(
                 copy(source, childPath, child.size, target, {}, budget)
                 used += target.length()
             }
-            for (reference in discCompanionNames(target))
+            val references = if (doomPlaylist && depth == 0) doomPlaylistReferences(target)
+                else discCompanionNames(target)
+            for (reference in references)
                 walk(discCompanionPath(relative, reference), depth + 1)
             traversal.finish(relative)
         }
@@ -457,6 +463,8 @@ class GameRomPreparer @Inject constructor(
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
         val playable = if (GameSystems.extension(main.name) in GameSystems.archiveExtensions) unpack(main, folder, systemId, name) else main
+        if (GameSystems.extension(playable.name) == "m3u" &&
+            GameSystems.forPreparedFile(playable, name, systemId)?.id == "doom") requireDoomPlaylist(playable)
         trim(keep = folder)
         playable
     }
