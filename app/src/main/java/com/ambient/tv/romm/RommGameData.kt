@@ -329,19 +329,24 @@ class RommGameData @Inject constructor(
             (known?.file ?: serverName) to firmware
         }
         RommFirmwarePaths.validateTargets(directory, planned.map { it.first })
+        val others = manifest.platforms - platformKey
+        val sharedHashes = RommFirmwareOwnership.constraints(
+            planned.map { (name, firmware) -> name to firmware.md5 }, others.values,
+        )
         planned.forEach { (name, firmware) ->
             val target = File(directory, name)
             context.ensureActive()
+            val sharedHash = sharedHashes[name]
             val digest = RommFirmwareRecord.matchingDigest(
                 target, previous[name], firmware.sizeBytes, firmware.md5, ::readDigest,
-            ) ?: RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5) { partial ->
+            )?.takeIf { sharedHash == null || it.equals(sharedHash, ignoreCase = true) }
+                ?: RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5 ?: sharedHash) { partial ->
                 client.downloadFirmware(account, firmware, partial)
             }
             kept[name] = "${target.length()}:${target.lastModified()}:$digest"
         }
         // Firmware removed on the server leaves this device's copy of it, too, unless another
         // platform of the server still uses a file of that name.
-        val others = manifest.platforms - platformKey
         val usedElsewhere = others.values.flatMapTo(hashSetOf()) { it.keys }
         val currentPlatform = if (snapshot.complete) {
             RommFirmwarePaths.removeStale(directory, previous, kept.keys, usedElsewhere, ::readDigest)
