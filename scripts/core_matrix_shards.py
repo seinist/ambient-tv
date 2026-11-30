@@ -19,15 +19,23 @@ def partition(matrix):
     if len(set(artifacts)) != len(artifacts):
         raise ValueError("Duplicate core build artifact")
     shards, batch = [], []
+    # Compact ASCII JSON is additive: the empty envelope, each serialized job,
+    # and one comma between adjacent jobs. Each ASCII character is two UTF-16 bytes.
+    envelope_bytes = 2 * len(encode([]))
+    batch_bytes = envelope_bytes
     for job in jobs:
-        proposed = batch + [job]
-        if batch and (len(proposed) > MAX_JOBS or
-                      len(encode(proposed).encode("utf-16-le")) > MAX_OUTPUT_BYTES):
+        job_bytes = 2 * len(json.dumps(job, separators=(",", ":"), ensure_ascii=True))
+        if envelope_bytes + job_bytes > MAX_OUTPUT_BYTES:
+            raise ValueError("Single core recipe exceeds Actions output limit")
+        separator_bytes = 2 if batch else 0
+        if batch and (len(batch) >= MAX_JOBS or
+                      batch_bytes + separator_bytes + job_bytes > MAX_OUTPUT_BYTES):
             shards.append(batch)
             batch = []
+            batch_bytes = envelope_bytes
+            separator_bytes = 0
         batch.append(job)
-        if len(encode(batch).encode("utf-16-le")) > MAX_OUTPUT_BYTES:
-            raise ValueError("Single core recipe exceeds Actions output limit")
+        batch_bytes += separator_bytes + job_bytes
     if batch:
         shards.append(batch)
     if len(shards) > MAX_SHARDS:
