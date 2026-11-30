@@ -362,7 +362,8 @@ class CaptureTests(unittest.TestCase):
                       'wrong-build-object', 'wrong-page-type', 'wrong-meta-window', 'late-report-change',
                       'late-trace-change','late-thermal-change','missing-receipt','post-transfer-summary',
                       'post-transfer-trace','post-transfer-thermal','post-transfer-output','post-transfer-state',
-                      'duplicate-output-json','injected-proof','post-transfer-report'):
+                      'duplicate-output-json','injected-proof','post-transfer-report',
+                      'replay-av-timing','restored-av-timing','replay-thermal','replay-overlap','wrong-rewind-flag'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
@@ -378,6 +379,7 @@ class CaptureTests(unittest.TestCase):
                     target = args.output
                     target.mkdir()
                     calls.append(target.name)
+                    self.assertEqual(args.serial, None if len(calls) == 1 else 'serial')
                     profile = args.report.stem
                     index = profiles.index(profile)
                     build = dict(core='mgba', abi='arm64-v8a', commit='a'*40, ndk='30', profile=profile,
@@ -429,6 +431,19 @@ class CaptureTests(unittest.TestCase):
                             (target/'capture-state.bin').write_bytes(b'')
                         elif fault == 'wrong-window':
                             summary['warmup_frames'] = 4
+                    if target.name == 'verify-optimized':
+                        if fault == 'replay-av-timing':
+                            (target/'capture.csv').write_bytes(csv_bytes(trace(start=start)).replace(b',60,48000', b',50,48000'))
+                        elif fault == 'replay-thermal':
+                            (target/'capture-thermal.csv').write_text(f'ts,status\n{start},0\n{start+1100000000},3\n')
+                        elif fault == 'replay-overlap':
+                            previous = start-2_000_000_000
+                            (target/'capture.csv').write_bytes(csv_bytes(trace(start=previous)))
+                            (target/'capture-thermal.csv').write_text(f'ts,status\n{previous},0\n{previous+1100000000},1\n')
+                        elif fault == 'wrong-rewind-flag':
+                            meta['verify_rewind'] = False
+                    if target.name == 'restore-optimized' and fault == 'restored-av-timing':
+                        (target/'capture.csv').write_bytes(csv_bytes(trace(start=start)).replace(b',60,48000', b',50,48000'))
                     if target.name == 'verify-optimized-a57' and fault == 'candidate-replaced':
                         (output/'verify-optimized/capture-state.bin').write_bytes(b'changed')
                     if target.name == 'restore-optimized':
@@ -467,7 +482,7 @@ class CaptureTests(unittest.TestCase):
                             path.write_bytes(path.read_bytes()+b'\n')
                     (target/'metadata.json').write_text(json.dumps(meta))
 
-                args = SimpleNamespace(fixture=fixture, output=output, serial='serial', rounds=3, cooldown=0)
+                args = SimpleNamespace(fixture=fixture, output=output, serial=None, rounds=3, cooldown=0)
                 with patch('benchmark_core_matrix.run', side_effect=simulate):
                     if fault:
                         with self.assertRaises(ValueError):
@@ -484,6 +499,8 @@ class CaptureTests(unittest.TestCase):
                 for profile in profiles:
                     self.assertEqual(result['state_interchange'][profile]['state_input_sha256'],baseline)
                     self.assertEqual(exported[profile]['build_report_sha256'],result['profiles'][profile]['runs'][0]['build_report_sha256'])
+                    self.assertEqual(exported[profile]['timing_sha256'], exported['baseline']['timing_sha256'])
+                    self.assertEqual(exported[profile]['thermal_sha256'], hashlib.sha256((output/('verify-'+profile)/'capture-thermal.csv').read_bytes()).hexdigest())
                     if profile != 'baseline':
                         expected = exported[profile]['state_output_sha256']
                         reverse = result['reverse_state_interchange'][profile]
