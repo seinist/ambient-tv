@@ -204,7 +204,7 @@ struct Image {
     Device& owner;
     VkImage image {};
     VkDeviceMemory memory {};
-    Image(Device& owner, uint32_t width, uint32_t height, VkFormat format = VK_FORMAT_R8G8B8A8_UNORM) : owner(owner) {
+    Image(Device& owner, uint32_t width, uint32_t height, VkFormat format = VK_FORMAT_R8G8B8A8_UNORM, bool sampledOnly = false) : owner(owner) {
         VkImageCreateInfo info { VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO };
         info.imageType = VK_IMAGE_TYPE_2D;
         info.format = format;
@@ -215,6 +215,7 @@ struct Image {
         info.tiling = VK_IMAGE_TILING_OPTIMAL;
         info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
                      VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
+        if (sampledOnly) info.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
         check(vkCreateImage(owner.device, &info, nullptr, &image), "create image");
         VkMemoryRequirements requirements {};
         vkGetImageMemoryRequirements(owner.device, image, &requirements);
@@ -258,7 +259,7 @@ static float halfValue(uint16_t h) {
 }
 
 static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame,
-                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false, int flat = -1) {
+                        bool expectAllocationFailure = false, bool borrowInput = false, bool pq = false, bool fp16 = false, bool scrgb = false, bool palette = false, int flat = -1, bool sampledOnly = false) {
     // The second frame shrinks both source and output while retaining the chain.
     const uint32_t sourceWidth = frame == 0 ? 32 : 16;
     const uint32_t sourceHeight = frame == 0 ? 24 : 12;
@@ -271,7 +272,9 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
     const auto inputFormat = fp16 ? VK_FORMAT_R16G16B16A16_SFLOAT : format;
     const size_t pixelBytes = scrgb ? 8 : 4;
-    Image input(d, sourceWidth, sourceHeight, inputFormat);
+    Image input(d, sourceWidth, sourceHeight, inputFormat, sampledOnly);
+    if (sampledOnly) require(borrowInput && !pq && !fp16 && !scrgb && pipeline.supportsSampledOnlySource(),
+                             "software source must be sampled-only compatible");
     Image target(d, targetWidth, targetHeight, format);
     struct BorrowedView {
         VkDevice device;
@@ -284,10 +287,19 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
         info.image = input.image;
         info.viewType = VK_IMAGE_VIEW_TYPE_2D;
         info.format = inputFormat;
+        if (sampledOnly) info.components = {VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G,
+                                             VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_ONE};
         info.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         check(vkCreateImageView(d.device, &info, nullptr, &borrowed.view), "create borrowed source view");
     }
     fillChart(d.mapped, sourceWidth, sourceHeight);
+    if (sampledOnly) {
+        auto* bytes = static_cast<uint8_t*>(d.mapped);
+        for (size_t i = 0; i < size_t(sourceWidth)*sourceHeight; ++i) {
+            bytes[4*i] = 16; bytes[4*i+1] = 32;
+            bytes[4*i+2] = uint8_t(192 + 32*(i % 2)); bytes[4*i+3] = 0;
+        }
+    }
     if (fp16 || scrgb) {
         // Exactly representable PQ code values; channels deliberately differ.
         // 0.125/0.25/0.5/0.75/1.0 are IEEE binary16 bit patterns.
@@ -403,6 +415,8 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
                 require(rgb == 0, "nonblack border at " + std::to_string(x) + "," + std::to_string(y));
             } else {
                 contentColors.insert(rgb);
+                if (sampledOnly) require((pixel[0] == 192 || pixel[0] == 224) && pixel[1] == 32 &&
+                                         pixel[2] == 16 && pixel[3] == 255, "XRGB software view channel/nearest mismatch");
                 if (rgb != 0) ++visible;
                 if (flat >= 0 && x >= border+8 && x < border+contentWidth-8 &&
                     y >= border+8 && y < border+contentHeight-8) {
@@ -501,6 +515,10 @@ int main(int argc, char** argv) {
                 renderFrame(device, pipeline, 5, false, false, true, true);
             }
             const std::string path(argv[i]);
+            if (path.find("/software-pixel.slangp") != std::string::npos) {
+                renderFrame(device, pipeline, 4, false, true, false, false, false, false, -1, true);
+                std::cout << "PASS sampled-only XRGB source with opaque swizzled view and nearest sampling\n";
+            }
             const bool flatReference = path.find("/external-graph-") != std::string::npos &&
                 (path.find("/fsr1/") != std::string::npos ||
                  path.find("/fsr-easu/") != std::string::npos ||
