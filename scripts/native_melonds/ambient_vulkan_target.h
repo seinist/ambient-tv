@@ -31,13 +31,14 @@ public:
     ~RasterImage() { reset(); }
     VkResult initialize(VkPhysicalDevice physical, VkDevice device, VkFormat format,
                         VkExtent2D extent, uint32_t layers, VkImageUsageFlags usage,
-                        VkImageAspectFlags sampledAspect, bool arrayView = false) noexcept {
+                        VkImageAspectFlags sampledAspect, bool arrayView = false,
+                        VkImageCreateFlags flags = 0) noexcept {
         if (device_ || !physical || !device || format == VK_FORMAT_UNDEFINED ||
             !extent.width || !extent.height || !layers || !usage || !sampledAspect)
             return VK_ERROR_INITIALIZATION_FAILED;
         VkImageFormatProperties caps{};
         auto result = vkGetPhysicalDeviceImageFormatProperties(physical, format, VK_IMAGE_TYPE_2D,
-            VK_IMAGE_TILING_OPTIMAL, usage, 0, &caps);
+            VK_IMAGE_TILING_OPTIMAL, usage, flags, &caps);
         if (result != VK_SUCCESS) return result;
         if (extent.width > caps.maxExtent.width || extent.height > caps.maxExtent.height ||
             layers > caps.maxArrayLayers) return VK_ERROR_FORMAT_NOT_SUPPORTED;
@@ -47,6 +48,7 @@ public:
         extent_ = extent;
         VkImageCreateInfo ci{};
         ci.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
+        ci.flags = flags;
         ci.imageType = VK_IMAGE_TYPE_2D;
         ci.format = format;
         ci.extent = {extent.width, extent.height, 1};
@@ -74,8 +76,11 @@ public:
         result = makeView(sampledAspect, 0, layers, layers == 1 && !arrayView ? VK_IMAGE_VIEW_TYPE_2D :
                           VK_IMAGE_VIEW_TYPE_2D_ARRAY, view_);
         if (result != VK_SUCCESS) return fail(result);
+        viewInfo_ = viewInfo(sampledAspect,0,layers,layers==1&&!arrayView?
+            VK_IMAGE_VIEW_TYPE_2D:VK_IMAGE_VIEW_TYPE_2D_ARRAY);
         return VK_SUCCESS;
     }
+    const VkImageViewCreateInfo& createInfo() const noexcept { return viewInfo_; }
     VkResult layerView(uint32_t layer, VkImageAspectFlags aspect, VkImageView& output) const noexcept {
         if (!image_ || output || layer >= layers_ || !aspect) return VK_ERROR_INITIALIZATION_FAILED;
         return makeView(aspect, layer, 1, VK_IMAGE_VIEW_TYPE_2D, output);
@@ -97,23 +102,30 @@ public:
         layers_ = 0;
         allocationBytes_ = 0;
         extent_ = {};
+        viewInfo_ = {};
     }
 private:
     VkResult fail(VkResult r) noexcept { reset(); return r; }
-    VkResult makeView(VkImageAspectFlags aspect, uint32_t base, uint32_t count,
-                      VkImageViewType type, VkImageView& result) const noexcept {
+    VkImageViewCreateInfo viewInfo(VkImageAspectFlags aspect, uint32_t base, uint32_t count,
+                      VkImageViewType type) const noexcept {
         VkImageViewCreateInfo ci{};
         ci.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
         ci.image = image_;
         ci.viewType = type;
         ci.format = format_;
         ci.subresourceRange = {aspect, 0, 1, base, count};
-        return vkCreateImageView(device_, &ci, nullptr, &result);
+        return ci;
+    }
+    VkResult makeView(VkImageAspectFlags aspect,uint32_t base,uint32_t count,
+                      VkImageViewType type,VkImageView& result) const noexcept {
+        const auto ci=viewInfo(aspect,base,count,type);
+        return vkCreateImageView(device_,&ci,nullptr,&result);
     }
     VkDevice device_ = VK_NULL_HANDLE;
     VkImage image_ = VK_NULL_HANDLE;
     VkDeviceMemory memory_ = VK_NULL_HANDLE;
     VkImageView view_ = VK_NULL_HANDLE;
+    VkImageViewCreateInfo viewInfo_{};
     VkFormat format_ = VK_FORMAT_UNDEFINED;
     uint32_t layers_ = 0;
     VkDeviceSize allocationBytes_ = 0;

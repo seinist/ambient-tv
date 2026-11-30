@@ -90,6 +90,10 @@ public:
         const auto status = vkGetFenceStatus(device_, fence);
         return status == VK_SUCCESS ? vkResetDescriptorPool(device_, pool_, 0) : status;
     }
+    // Only after resetting an unsubmitted command buffer, or full retirement.
+    VkResult discardUnsubmitted() const noexcept {
+        return pool_?vkResetDescriptorPool(device_,pool_,0):VK_ERROR_INITIALIZATION_FAILED;
+    }
     void reset() noexcept {
         if (pool_) vkDestroyDescriptorPool(device_, pool_, nullptr);
         device_ = VK_NULL_HANDLE;

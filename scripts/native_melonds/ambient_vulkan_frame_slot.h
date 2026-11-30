@@ -1,0 +1,123 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "ambient_vulkan_descriptors.h"
+#include "ambient_vulkan_texture_cache.h"
+
+namespace ambient::melonds::vk {
+
+struct FrameBudget {
+    VkDeviceSize uploadBytes=32ull*1024*1024;
+    uint32_t descriptorSets=4096,uniforms=8192,images=16384;
+};
+
+// One asynchronously retired command buffer, fence and all immutable
+// per-frame uploads/descriptors. The queue belongs to the frontend.
+class NativeFrameSlot {
+public:
+    using QueueLock=void(*)(void*);
+    NativeFrameSlot()=default;
+    NativeFrameSlot(const NativeFrameSlot&)=delete;
+    NativeFrameSlot& operator=(const NativeFrameSlot&)=delete;
+    ~NativeFrameSlot(){reset();}
+    VkResult initialize(VkPhysicalDevice physical,VkDevice device,uint32_t family,
+                        const FrameBudget& budget={}) noexcept {
+        if(device_||!physical||!device)return VK_ERROR_INITIALIZATION_FAILED;
+        device_=device;
+        VkCommandPoolCreateInfo pool{};
+        pool.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+        pool.flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
+        pool.queueFamilyIndex=family;
+        auto r=vkCreateCommandPool(device_,&pool,nullptr,&pool_);
+        if(r==VK_SUCCESS){
+            VkCommandBufferAllocateInfo alloc{};
+            alloc.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+            alloc.commandPool=pool_;alloc.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;alloc.commandBufferCount=1;
+            r=vkAllocateCommandBuffers(device_,&alloc,&cmd_);
+        }
+        if(r==VK_SUCCESS){
+            VkFenceCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+            ci.flags=VK_FENCE_CREATE_SIGNALED_BIT;
+            r=vkCreateFence(device_,&ci,nullptr,&fence_);
+        }
+        if(r==VK_SUCCESS)r=uploads_.initialize(physical,device,budget.uploadBytes,
+            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+        if(r==VK_SUCCESS)r=descriptors_.initialize(device,budget.descriptorSets,budget.uniforms,budget.images);
+        if(r!=VK_SUCCESS)reset();
+        return r;
+    }
+    VkResult begin(uint64_t timeout=UINT64_MAX) noexcept {
+        if(!device_||state_==State::Recording||state_==State::Failed)
+            return VK_ERROR_INITIALIZATION_FAILED;
+        if(state_==State::Submitted){
+            auto r=wait(timeout);
+            if(r!=VK_SUCCESS)return r;
+            r=descriptors_.recycle(fence_);
+            if(r!=VK_SUCCESS)return r;
+        }
+        auto r=vkResetCommandPool(device_,pool_,0);
+        if(r==VK_SUCCESS)r=uploads_.begin();
+        if(r==VK_SUCCESS){
+            VkCommandBufferBeginInfo begin{};
+            begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+            begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+            r=vkBeginCommandBuffer(cmd_,&begin);
+        }
+        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        state_=State::Recording;return VK_SUCCESS;
+    }
+    VkCommandBuffer command() const noexcept{return state_==State::Recording?cmd_:VK_NULL_HANDLE;}
+    TextureUploadArena& uploads() noexcept{return uploads_;}
+    DescriptorArena& descriptors() noexcept{return descriptors_;}
+    VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,
+                    QueueLock unlock=nullptr) noexcept {
+        if(state_!=State::Recording||!queue||bool(lock)!=bool(unlock))
+            return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=uploads_.flush();
+        if(r==VK_SUCCESS)r=vkEndCommandBuffer(cmd_);
+        if(r==VK_SUCCESS)r=vkResetFences(device_,1,&fence_);
+        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        VkSubmitInfo info{};info.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
+        info.commandBufferCount=1;info.pCommandBuffers=&cmd_;
+        if(lock)lock(handle);
+        r=vkQueueSubmit(queue,1,&info,fence_);
+        if(unlock)unlock(handle);
+        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        state_=State::Submitted;
+        return uploads_.submitted(fence_)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+    }
+    VkResult wait(uint64_t timeout=UINT64_MAX) const noexcept {
+        if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
+        if(state_==State::Idle)return VK_SUCCESS;
+        if(state_!=State::Submitted)return VK_ERROR_INITIALIZATION_FAILED;
+        return vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+    }
+    // Discarding must also invalidate the caller's image layout ledger.
+    VkResult discard() noexcept {
+        if(state_!=State::Recording)return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=vkResetCommandPool(device_,pool_,0);
+        if(r==VK_SUCCESS&&!uploads_.discard())r=VK_ERROR_INITIALIZATION_FAILED;
+        if(r==VK_SUCCESS)r=descriptors_.discardUnsubmitted();
+        state_=r==VK_SUCCESS?State::Idle:State::Failed;
+        return r;
+    }
+    void reset() noexcept {
+        if(device_){
+            if(state_==State::Submitted)(void)wait();
+            if(pool_)vkDestroyCommandPool(device_,pool_,nullptr);
+        }
+        descriptors_.reset();uploads_.reset();
+        if(device_&&fence_)vkDestroyFence(device_,fence_,nullptr);
+        device_=VK_NULL_HANDLE;pool_=VK_NULL_HANDLE;cmd_=VK_NULL_HANDLE;fence_=VK_NULL_HANDLE;
+        state_=State::Idle;
+    }
+private:
+    enum class State {Idle,Recording,Submitted,Failed};
+    VkDevice device_=VK_NULL_HANDLE;
+    VkCommandPool pool_=VK_NULL_HANDLE;
+    VkCommandBuffer cmd_=VK_NULL_HANDLE;
+    VkFence fence_=VK_NULL_HANDLE;
+    TextureUploadArena uploads_;
+    DescriptorArena descriptors_;
+    State state_=State::Idle;
+};
+} // namespace ambient::melonds::vk

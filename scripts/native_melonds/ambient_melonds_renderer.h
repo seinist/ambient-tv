@@ -1,0 +1,367 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Native counterpart of GPU_OpenGL.cpp, Copyright 2016-2026 melonDS team.
+#pragma once
+#include "NDS.h"
+#include "ambient_melonds_renderer2d.h"
+#include "ambient_vulkan_aux_inputs.h"
+#include "ambient_vulkan_display_target.h"
+
+namespace ambient::melonds::vk {
+
+struct EmulatorQueue {
+    VkPhysicalDevice physical=VK_NULL_HANDLE;
+    VkDevice device=VK_NULL_HANDLE;
+    VkQueue queue=VK_NULL_HANDLE;
+    uint32_t family=0;
+    void* handle=nullptr;
+    NativeFrameSlot::QueueLock lock=nullptr,unlock=nullptr;
+    bool valid() const noexcept{return physical&&device&&queue&&lock&&unlock;}
+    VkResult idle() const noexcept {
+        if(!valid())return VK_ERROR_INITIALIZATION_FAILED;
+        lock(handle);const auto r=vkQueueWaitIdle(queue);unlock(handle);return r;
+    }
+    VkResult submit(NativeFrameSlot& frame) const noexcept {
+        return frame.submit(queue,handle,lock,unlock);
+    }
+};
+
+// Actual melonDS top-level Renderer implementation. The wrapper supplies
+// a recording frame before NDS::RunFrame and submits it after composition.
+// All persistent engine targets share that queue. Capture CPU reads are
+// the only mandatory mid-frame fence wait.
+class EmulatorRenderer final : public ::melonDS::Renderer {
+public:
+    EmulatorRenderer(::melonDS::NDS& nds,EmulatorQueue queue,unsigned scale,bool better)
+        :Renderer(nds.GPU),queue_(queue),scale_(scale),better_(better){}
+    ~EmulatorRenderer() override {
+        // The wrapper must discard any active recording before destroying.
+        if(queue_.valid())(void)queue_.idle();
+        release();
+    }
+    bool Init() override {
+        if(initialized_||!queue_.valid()||!scale_||scale_>16)return false;
+        const auto device=queue_.device;
+        const auto physical=queue_.physical;
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(physical,&properties);
+        if(properties.limits.maxUniformBufferRange<sizeof(DsScanlineConfig)||
+           properties.limits.maxColorAttachments<2||properties.limits.maxImageDimension2D<256u*scale_){
+            status_=VK_ERROR_FEATURE_NOT_PRESENT;return false;
+        }
+        VkPipelineCacheCreateInfo cache{};
+        cache.sType=VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
+        status_=vkCreatePipelineCache(device,&cache,nullptr,&pipelineCache_);
+        if(status_==VK_SUCCESS)status_=captures_.initialize(physical,device,pipelineCache_,scale_,
+            generated::capture,generated::capture_downscale);
+        if(status_==VK_SUCCESS)status_=display_.initialize(physical,device,pipelineCache_,scale_,generated::display);
+        if(status_==VK_SUCCESS)status_=aux_.initialize(physical,device);
+        if(status_==VK_SUCCESS){
+            VkSamplerCreateInfo ci{};
+            ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+            ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
+            ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            status_=vkCreateSampler(device,&ci,nullptr,&sampler_);
+        }
+        if(status_==VK_SUCCESS)status_=syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64});
+        if(status_==VK_SUCCESS)status_=initializeReadback();
+        if(status_==VK_SUCCESS){
+            try{
+                Rend3D=std::make_unique<EmulatorRenderer3D>(GPU.GPU3D,physical,device,pipelineCache_,scale_,better_);
+                Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_);
+                Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_);
+            }catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
+            if(status_==VK_SUCCESS&&(!Rend3D->Init()||!Rend2D_A->Init()||!Rend2D_B->Init()))
+                status_=VK_ERROR_INITIALIZATION_FAILED;
+        }
+        if(status_!=VK_SUCCESS){release();return false;}
+        initialized_=true;clearRegisters();return true;
+    }
+    void Reset() override {
+        if(!initialized_)return;
+        if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
+        if(!used_){clearRegisters();return;}
+        const auto r=queue_.idle();
+        if(r!=VK_SUCCESS){fail(r);return;}
+        release();status_=VK_SUCCESS;
+        if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
+    }
+    void PostSavestate() override{Reset();}
+    void Stop() override{Reset();}
+    void SetRenderSettings(::melonDS::RendererSettings& settings) override {
+        const auto scale=unsigned(settings.ScaleFactor);
+        if(scale==scale_&&settings.BetterPolygons==better_)return;
+        // Changing scale loses high-resolution capture history unless the
+        // engine synchronizes it first. The wrapper must do that before
+        // replacing the renderer; reject a live mutation.
+        if(used_||frame_||!scale||scale>16){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
+        scale_=scale;better_=settings.BetterPolygons;
+        release();if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
+    }
+    bool beginFrame(NativeFrameSlot& frame) {
+        if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command())return false;
+        frame_=&frame;used_=true;
+        lastLine_=lastCapture_=lastDrawn_=0;auxUsage_=0;auxDirty_=0;auxCapture_=-1;
+        if(!display_.beginFrame()||!captures_.prepare(frame.command())||
+           !scene().bindFrame(frame,captures_.sampled128(),captures_.sampled256())||
+           !main().bindFrame(frame,captures_,scene())||!sub().bindFrame(frame,captures_,scene())){
+            fail(VK_ERROR_INITIALIZATION_FAILED);return false;
+        }
+        if(!aux_.view()){
+            auto r=aux_.update(frame.command(),frame.uploads(),0,auxWords_[0].data(),256);
+            if(r==VK_SUCCESS)r=aux_.update(frame.command(),frame.uploads(),1,auxWords_[1].data(),192);
+            if(r!=VK_SUCCESS){fail(r);return false;}
+        }
+        if(!scene().view()||restart3D_){scene().RenderFrame();restart3D_=false;}
+        if(scene().status()!=VK_SUCCESS){fail(scene().status());return false;}
+        return true;
+    }
+    // Called after NDS::RunFrame. Handles the emulator's blank-frame path
+    // without publishing an incomplete image from the previous frame.
+    bool finishFrame() {
+        if(!frame_||status_!=VK_SUCCESS||!checkChildren())return false;
+        if(!display_.view()){
+            const auto r=recordDisplay(lastLine_,192,false);
+            if(r!=VK_SUCCESS){fail(r);return false;}
+        }
+        outputView_=display_.view();
+        unbindFrame();
+        return outputView_!=VK_NULL_HANDLE;
+    }
+    void unbindFrame() noexcept {
+        if(Rend3D)scene().unbindFrame();
+        if(Rend2D_A)main().unbindFrame();
+        if(Rend2D_B)sub().unbindFrame();
+        frame_=nullptr;
+    }
+    VkResult status() const noexcept{return status_;}
+    VkImageView outputView() const noexcept{return status_==VK_SUCCESS?outputView_:VK_NULL_HANDLE;}
+    bool GetFramebuffers(void** top,void** bottom) override {
+        if(top)*top=outputView()?&outputView_:nullptr;
+        if(bottom)*bottom=nullptr;
+        return false;
+    }
+    void DrawScanline(uint32_t line) override {
+        if(!active()||line>=192)return;
+        const DisplayRegisters next{GPU.GPU2D_A.DispCnt,GPU.GPU2D_B.DispCnt,GPU.CaptureCnt,
+                                    GPU.MasterBrightnessA,GPU.MasterBrightnessB};
+        const auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
+        main().setPartialRender(boundary.render);sub().setPartialRender(boundary.render);
+        main().DrawScanline(line);sub().DrawScanline(line);
+        if(!checkChildren())return;
+        if(boundary.render&&int(line)>lastLine_){
+            auto r=recordDisplay(lastLine_,int(line),GPU.ScreensEnabled);
+            if(r!=VK_SUCCESS){fail(r);return;}
+            lastLine_=line;
+        }
+        if(boundary.capture&&int(line)>lastCapture_){
+            auto r=recordCapture(lastCapture_,int(line));
+            if(r!=VK_SUCCESS){fail(r);return;}
+            lastCapture_=line;
+        }
+        registers_=next;displayConfig_.uScreenSwap[line]=GPU.ScreenSwap;
+        const auto inputs=displayLineInputs(next,line,GPU.CaptureEnable,GPU.GPU3D.GetRenderXPos());
+        if(inputs.captureA)captureConfig_.uSrcAOffset[line]=inputs.captureX;
+        if(inputs.vram){
+            auxUsage_|=1;auxDirty_|=1;
+            auto* dst=auxWords_[0].data()+inputs.wordOffset;
+            if(GPU.VRAMMap_LCDC&(1u<<inputs.bank))
+                std::memcpy(dst,GPU.VRAM[inputs.bank]+inputs.wordOffset*2,512);
+            else std::memset(dst,0,512);
+        }
+        if(inputs.fifo){
+            auxUsage_|=2;auxDirty_|=2;
+            std::memcpy(auxWords_[1].data()+line*256,GPU.DispFIFOBuffer,512);
+        }
+        lastDrawn_=line+1;
+        boundUploadPressure();
+    }
+    void DrawSprites(uint32_t line) override {
+        if(!active()||line>=192)return;
+        main().DrawSprites(line);sub().DrawSprites(line);
+        if(checkChildren())boundUploadPressure();
+    }
+    void VBlank() override {
+        if(!active())return;
+        main().VBlank();sub().VBlank();
+        if(!checkChildren())return;
+        auto r=recordDisplay(lastLine_,192,GPU.ScreensEnabled);
+        if(r==VK_SUCCESS&&GPU.CaptureEnable)r=recordCapture(lastCapture_,192);
+        if(r!=VK_SUCCESS){fail(r);return;}
+        lastLine_=192;lastCapture_=192;
+    }
+    void VBlankEnd() override{auxUsage_=0;}
+    void Start3DRendering() override {
+        if(!active())return;
+        scene().RenderFrame();if(!checkChildren())return;
+        boundUploadPressure();
+    }
+    void Finish3DRendering() override {}
+    void Restart3DRendering() override {
+        if(frame_)Start3DRendering();else restart3D_=true;
+    }
+    void AllocCapture(uint32_t,uint32_t,uint32_t) override {
+        if(Rend2D_A)main().captureChanged();
+        if(Rend2D_B)sub().captureChanged();
+        if(Rend3D)scene().captureChanged();
+    }
+    void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
+        if(!initialized_||status_!=VK_SUCCESS)return;
+        // The upstream callback can also occur during save-state or
+        // renderer switching, outside retro_run. Use a separate slot then.
+        // Incomplete captures are read from the currently committed GPU
+        // chunks, matching the original hardware renderer's contract.
+        (void)complete;
+        auto* slot=frame_?frame_:&syncFrame_;
+        bool standalone=!frame_;
+        auto r=standalone?slot->begin():VK_SUCCESS;
+        VramSyncPlan plan;
+        if(r==VK_SUCCESS&&!planVramSync(bank,start,len,plan))r=VK_ERROR_INITIALIZATION_FAILED;
+        constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
+        VkDeviceSize offset{};
+        if(r==VK_SUCCESS)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
+        if(r==VK_SUCCESS)r=captures_.recordVramSync(slot->command(),bank,start,len,
+            slot->uploads().buffer(),offset,slot->descriptors(),readback_,0,readbackBytes_);
+        if(r==VK_SUCCESS)r=queue_.submit(*slot);
+        if(r==VK_SUCCESS)r=slot->wait();
+        if(r==VK_SUCCESS&&!readbackCoherent_){
+            VkMappedMemoryRange range{};
+            range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;range.size=VK_WHOLE_SIZE;
+            r=vkInvalidateMappedMemoryRanges(queue_.device,1,&range);
+        }
+        if(r==VK_SUCCESS&&!applyVramSync(bank,start,len,static_cast<const uint8_t*>(readbackMap_),
+            vramSyncBytes(plan),GPU.VRAM[bank],128*1024,[&](unsigned first,unsigned n){
+                for(unsigned i=first;i<first+n;++i)GPU.VRAMDirty[bank][i]=true;
+            }))r=VK_ERROR_INITIALIZATION_FAILED;
+        if(r==VK_SUCCESS&&!standalone)r=slot->begin();
+        if(r!=VK_SUCCESS){
+            if(standalone&&slot->command())(void)slot->discard();
+            fail(r);
+        }
+    }
+
+private:
+    EmulatorRenderer2D& main() noexcept{return static_cast<EmulatorRenderer2D&>(*Rend2D_A);}
+    EmulatorRenderer2D& sub() noexcept{return static_cast<EmulatorRenderer2D&>(*Rend2D_B);}
+    EmulatorRenderer3D& scene() noexcept{return static_cast<EmulatorRenderer3D&>(*Rend3D);}
+    bool active() noexcept {
+        if(status_!=VK_SUCCESS)return false;
+        if(!frame_||!frame_->command()){fail(VK_ERROR_INITIALIZATION_FAILED);return false;}
+        return true;
+    }
+    bool checkChildren() noexcept {
+        for(auto status:{main().status(),sub().status(),scene().status()})
+            if(status!=VK_SUCCESS){fail(status);return false;}
+        return true;
+    }
+    void fail(VkResult r) noexcept{if(status_==VK_SUCCESS)status_=r;outputView_=VK_NULL_HANDLE;}
+    void clearRegisters() noexcept {
+        registers_={};displayConfig_={};captureConfig_={};
+        for(auto& words:auxWords_)words.fill(0);
+        lastLine_=lastCapture_=lastDrawn_=0;auxUsage_=auxDirty_=0;auxCapture_=-1;
+        outputView_=VK_NULL_HANDLE;restart3D_=true;
+    }
+    void boundUploadPressure() noexcept {
+        // Normal frames remain asynchronous; bound pathological scanline
+        // VRAM churn by retiring this slot before its staging budget ends.
+        if(!frame_||frame_->uploads().used()<16ull*1024*1024)return;
+        auto r=queue_.submit(*frame_);
+        if(r==VK_SUCCESS)r=frame_->wait();
+        if(r==VK_SUCCESS)r=frame_->begin();
+        if(r!=VK_SUCCESS)fail(r);
+    }
+    VkResult updateAux() {
+        auxCapture_=-1;
+        if(auxUsage_&1){
+            const auto bank=(registers_.a>>18)&3u;
+            if(GPU.VRAMMap_LCDC&(1u<<bank))auxCapture_=GPU.GetCaptureBlock_LCDC(bank<<17);
+        }
+        auto r=VK_SUCCESS;
+        if((auxDirty_&1)&&auxCapture_==-1){
+            r=aux_.update(frame_->command(),frame_->uploads(),0,auxWords_[0].data(),256);
+            if(r==VK_SUCCESS)auxDirty_&=~1u;
+        }
+        if(r==VK_SUCCESS&&(auxDirty_&2)){
+            r=aux_.update(frame_->command(),frame_->uploads(),1,auxWords_[1].data(),192);
+            if(r==VK_SUCCESS)auxDirty_&=~2u;
+        }
+        return r;
+    }
+    VkResult recordDisplay(int first,int last,bool enabled) {
+        if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        auto r=updateAux();
+        if(r!=VK_SUCCESS)return r;
+        configureDisplay(displayConfig_,registers_,scale_,auxCapture_);
+        const auto aux=displayAux(registers_.a,auxCapture_);
+        const VkDescriptorImageInfo raw{sampler_,aux_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        const auto auxiliary=aux.highres?captures_.sampled256():raw;
+        constexpr float rectangle[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
+        VkDeviceSize offset{};
+        r=frame_->uploads().append(rectangle,sizeof(rectangle),offset);
+        if(r!=VK_SUCCESS)return r;
+        return display_.record(frame_->command(),displayConfig_,enabled,first,last,
+            main().sampledOutput(),sub().sampledOutput(),auxiliary,
+            frame_->uploads(),frame_->descriptors(),offset);
+    }
+    VkResult recordCapture(int first,int last) {
+        if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        auto r=updateAux();
+        if(r!=VK_SUCCESS)return r;
+        const auto a=(registers_.capture&(1u<<24))?scene().view():main().sampledOutput().imageView;
+        return captures_.record(frame_->command(),registers_.a,registers_.capture,first,last,
+            auxCapture_!=-1,captureConfig_,a,aux_.view(),frame_->uploads(),frame_->descriptors());
+    }
+    VkResult initializeReadback() noexcept {
+        VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        ci.size=readbackBytes_;ci.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        auto r=vkCreateBuffer(queue_.device,&ci,nullptr,&readback_);
+        if(r!=VK_SUCCESS)return r;
+        VkMemoryRequirements req{};vkGetBufferMemoryRequirements(queue_.device,readback_,&req);
+        VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
+        readbackCoherent_=memoryType(queue_.physical,req.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex);
+        if(!readbackCoherent_&&!memoryType(queue_.physical,req.memoryTypeBits,
+            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,ai.memoryTypeIndex))return VK_ERROR_FEATURE_NOT_PRESENT;
+        r=vkAllocateMemory(queue_.device,&ai,nullptr,&readbackMemory_);
+        if(r==VK_SUCCESS)r=vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);
+        if(r==VK_SUCCESS)r=vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,&readbackMap_);
+        return r;
+    }
+    void release() noexcept {
+        unbindFrame();syncFrame_.reset();
+        Rend2D_A.reset();Rend2D_B.reset();Rend3D.reset();
+        display_.reset();captures_.reset();aux_.reset();
+        if(readbackMap_)vkUnmapMemory(queue_.device,readbackMemory_);
+        if(readback_)vkDestroyBuffer(queue_.device,readback_,nullptr);
+        if(readbackMemory_)vkFreeMemory(queue_.device,readbackMemory_,nullptr);
+        if(sampler_)vkDestroySampler(queue_.device,sampler_,nullptr);
+        if(pipelineCache_)vkDestroyPipelineCache(queue_.device,pipelineCache_,nullptr);
+        readbackMap_=nullptr;readback_=VK_NULL_HANDLE;readbackMemory_=VK_NULL_HANDLE;
+        sampler_=VK_NULL_HANDLE;pipelineCache_=VK_NULL_HANDLE;
+        initialized_=used_=false;outputView_=VK_NULL_HANDLE;
+    }
+
+    EmulatorQueue queue_;
+    unsigned scale_;bool better_;
+    VkResult status_=VK_SUCCESS;
+    bool initialized_=false,used_=false,restart3D_=true;
+    NativeFrameSlot* frame_=nullptr;
+    NativeFrameSlot syncFrame_;
+    VkPipelineCache pipelineCache_=VK_NULL_HANDLE;
+    VkSampler sampler_=VK_NULL_HANDLE;
+    CaptureTargets captures_;
+    DisplayTarget display_;
+    DsAuxInputs aux_;
+    DisplayRegisters registers_{};
+    DsDisplayConfig displayConfig_{};
+    DsCaptureConfig captureConfig_{};
+    std::array<std::array<uint16_t,256*256>,2> auxWords_{};
+    int lastLine_=0,lastCapture_=0,lastDrawn_=0,auxCapture_=-1;
+    unsigned auxUsage_=0,auxDirty_=0;
+    VkImageView outputView_=VK_NULL_HANDLE;
+    static constexpr VkDeviceSize readbackBytes_=256*256*4;
+    VkBuffer readback_=VK_NULL_HANDLE;
+    VkDeviceMemory readbackMemory_=VK_NULL_HANDLE;
+    void* readbackMap_=nullptr;
+    bool readbackCoherent_=false;
+};
+} // namespace ambient::melonds::vk

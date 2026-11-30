@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "ambient_vulkan_frame_slot.h"
+
+namespace ambient::melonds::vk {
+
+// Interface and Image are the standard retro_hw_render_interface_vulkan
+// and retro_vulkan_image types. Templating the ABI permits the GPU harness
+// to use a mock frontend without copying the libretro API header.
+template<class Interface,class Image>
+class RetroFrameRing {
+public:
+    RetroFrameRing()=default;
+    RetroFrameRing(const RetroFrameRing&)=delete;
+    RetroFrameRing& operator=(const RetroFrameRing&)=delete;
+    ~RetroFrameRing(){reset();}
+    VkResult initialize(const Interface& interface,const FrameBudget& budget={}) noexcept {
+        if(interface_||unsigned(interface.interface_type)!=0||interface.interface_version!=5||
+           !interface.gpu||!interface.device||!interface.queue||
+           !interface.get_sync_index||!interface.get_sync_index_mask||!interface.wait_sync_index||
+           !interface.set_image||!interface.lock_queue||!interface.unlock_queue)
+            return VK_ERROR_INITIALIZATION_FAILED;
+        VkFormatProperties props{};
+        vkGetPhysicalDeviceFormatProperties(interface.gpu,VK_FORMAT_R8G8B8A8_UNORM,&props);
+        constexpr auto features=VK_FORMAT_FEATURE_COLOR_ATTACHMENT_BIT|VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT|
+                                VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+        if((props.optimalTilingFeatures&features)!=features)return VK_ERROR_FORMAT_NOT_SUPPORTED;
+        interface_=&interface;budget_=budget;
+        return VK_SUCCESS;
+    }
+    VkResult begin(VkExtent2D extent) noexcept {
+        if(!interface_||poisoned_||active_||!extent.width||!extent.height)return VK_ERROR_INITIALIZATION_FAILED;
+        const uint32_t mask=interface_->get_sync_index_mask(interface_->handle);
+        const uint32_t index=interface_->get_sync_index(interface_->handle);
+        if(!mask||index>=32||!(mask&(uint32_t(1)<<index)))return VK_ERROR_INITIALIZATION_FAILED;
+        if(mask_!=mask){
+            // Libretro v5 guarantees device idle when the sync-index mask
+            // changes. Other extent changes retire only the acquired slot.
+            for(auto& slot:slots_)slot.reset();
+            mask_=mask;
+        }
+        interface_->wait_sync_index(interface_->handle);
+        auto& slot=slots_[index];
+        if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height))
+            slot.reset();
+        if(!slot){
+            auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
+            if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
+            auto r=next->initialize(*interface_,extent,budget_);
+            if(r!=VK_SUCCESS)return r;
+            slot=std::move(next);
+        }
+        const auto r=slot->frame.begin();
+        if(r!=VK_SUCCESS){poisoned_=true;return r;}
+        active_=slot.get();inside_=finished_=false;
+        return VK_SUCCESS;
+    }
+    NativeFrameSlot* frame() noexcept{return active_?&active_->frame:nullptr;}
+    VkRenderPass outputPass() const noexcept{return active_?active_->target.pass():VK_NULL_HANDLE;}
+    VkExtent2D outputExtent() const noexcept{return active_?active_->image.extent():VkExtent2D{};}
+
+    // Frontend output must be a single linearly sampleable 2D image.
+    // The core compositor renders directly to this target, not a CPU copy.
+    bool beginOutput(const VkClearColorValue& color) noexcept {
+        if(!active_||inside_||finished_)return false;
+        const auto cmd=active_->frame.command();
+        if(!cmd)return false;
+        VkImageMemoryBarrier barrier{};
+        barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.oldLayout=active_->defined?VK_IMAGE_LAYOUT_GENERAL:VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        barrier.srcAccessMask=active_->defined?VK_ACCESS_MEMORY_READ_BIT|VK_ACCESS_MEMORY_WRITE_BIT:0;
+        barrier.dstAccessMask=VK_ACCESS_COLOR_ATTACHMENT_READ_BIT|VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        barrier.image=active_->image.image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        vkCmdPipelineBarrier(cmd,active_->defined?VK_PIPELINE_STAGE_ALL_COMMANDS_BIT:VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+        VkClearValue clear{};clear.color=color;
+        inside_=active_->target.begin(cmd,&clear,1);
+        return inside_;
+    }
+    bool endOutput() noexcept {
+        if(!active_||!inside_)return false;
+        const auto cmd=active_->frame.command();
+        if(!cmd)return false;
+        vkCmdEndRenderPass(cmd);
+        VkImageMemoryBarrier barrier{};
+        barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.oldLayout=VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        barrier.newLayout=VK_IMAGE_LAYOUT_GENERAL;
+        barrier.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        barrier.dstAccessMask=VK_ACCESS_MEMORY_READ_BIT;
+        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        barrier.image=active_->image.image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+            0,0,nullptr,0,nullptr,1,&barrier);
+        inside_=false;finished_=true;return true;
+    }
+    // Required only for an emulated CPU read from an unsynchronized
+    // capture bank. The caller invalidates mapped memory and restores
+    // VRAM before continuing emulation in the fresh command buffer.
+    VkResult submitPartial() noexcept {
+        if(!active_||inside_||finished_)return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=submit();
+        if(r==VK_SUCCESS)r=active_->frame.wait();
+        if(r==VK_SUCCESS)r=active_->frame.begin();
+        if(r!=VK_SUCCESS)poisoned_=true;
+        return r;
+    }
+    // Caller immediately invokes video_refresh(RETRO_HW_FRAME_BUFFER_VALID,
+    // width,height,0). Never use NULL frame duping: every frame has its
+    // own sync-index image and stable descriptor storage.
+    VkResult publish() noexcept {
+        if(!active_||inside_||!finished_)return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=submit();
+        if(r!=VK_SUCCESS){poisoned_=true;return r;}
+        active_->defined=true;
+        interface_->set_image(interface_->handle,&active_->metadata,0,nullptr,VK_QUEUE_FAMILY_IGNORED);
+        active_=nullptr;inside_=finished_=false;
+        return VK_SUCCESS;
+    }
+    VkResult discard() noexcept {
+        if(!active_)return VK_ERROR_INITIALIZATION_FAILED;
+        const auto r=active_->frame.discard();
+        if(r!=VK_SUCCESS)poisoned_=true;
+        active_=nullptr;inside_=finished_=false;
+        return r;
+    }
+    // Call while the frontend Vulkan context still exists, after it has
+    // stopped accepting video frames. Do not retain this borrowed interface
+    // across a context reset/destroy.
+    void reset() noexcept {
+        if(interface_){
+            if(active_)(void)discard();
+            interface_->lock_queue(interface_->handle);
+            (void)vkQueueWaitIdle(interface_->queue);
+            interface_->unlock_queue(interface_->handle);
+        }
+        for(auto& slot:slots_)slot.reset();
+        interface_=nullptr;active_=nullptr;mask_=0;inside_=finished_=poisoned_=false;
+    }
+private:
+    struct Slot {
+        NativeFrameSlot frame;
+        RasterImage image;
+        RasterTarget target;
+        Image metadata{};
+        bool defined=false;
+        ~Slot(){frame.reset();target.reset();image.reset();}
+        VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget) noexcept {
+            auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget);
+            if(r==VK_SUCCESS)r=image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
+                VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
+                VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT);
+            if(r==VK_SUCCESS){
+                TargetAttachment a{};a.view=image.view();a.format=VK_FORMAT_R8G8B8A8_UNORM;
+                a.load=VK_ATTACHMENT_LOAD_OP_CLEAR;
+                r=target.initialize(i.device,extent,&a,1);
+            }
+            if(r==VK_SUCCESS){
+                metadata.image_view=image.view();metadata.image_layout=VK_IMAGE_LAYOUT_GENERAL;
+                metadata.create_info=image.createInfo();
+            }
+            return r;
+        }
+    };
+    VkResult submit() noexcept {
+        return active_->frame.submit(interface_->queue,interface_->handle,interface_->lock_queue,interface_->unlock_queue);
+    }
+    const Interface* interface_=nullptr;
+    FrameBudget budget_{};
+    std::array<std::unique_ptr<Slot>,32> slots_{};
+    Slot* active_=nullptr;
+    uint32_t mask_=0;
+    bool inside_=false,finished_=false,poisoned_=false;
+};
+} // namespace ambient::melonds::vk

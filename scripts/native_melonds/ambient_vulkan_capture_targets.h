@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "ambient_vulkan_color_layers.h"
+#include "ambient_ds_vram.h"
 #include "ambient_vulkan_2d.h"
 #include "ambient_vulkan_descriptors.h"
 #include "ambient_vulkan_texture_cache.h"
@@ -128,6 +129,32 @@ public:
         if(failed_||!syncWidth_||first>=last||last>syncWidth_)return false;
         return sync_.copyToBuffer(cmd,0,buffer,offset,
             {{0,int32_t(first)},{syncWidth_,last-first}});
+    }
+    // Copy only the requested physical blocks into a compact RGBA8 buffer.
+    // The CPU must wait for the transfer fence before applying to emulated VRAM.
+    VkResult recordVramSync(VkCommandBuffer cmd,unsigned bank,unsigned start,unsigned len,
+                           VkBuffer rectangle,VkDeviceSize rectOffset,DescriptorArena& descriptors,
+                           VkBuffer readback,VkDeviceSize offset,VkDeviceSize capacity) noexcept {
+        VramSyncPlan plan;
+        if(!planVramSync(bank,start,len,plan)||!readback||offset%4||
+           offset>capacity||vramSyncBytes(plan)>capacity-offset)
+            return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=downscale(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors);
+        if(r!=VK_SUCCESS)return r;
+        const auto firstOffset=offset;
+        for(unsigned i=0;i<plan.count;++i){
+            const auto s=plan.spans[i];
+            if(!copySync(cmd,readback,offset,s.first,s.last))return fail(VK_ERROR_INITIALIZATION_FAILED);
+            offset+=VkDeviceSize(s.last-s.first)*plan.width*4;
+        }
+        VkBufferMemoryBarrier barrier{};
+        barrier.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+        barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        barrier.buffer=readback;barrier.offset=firstOffset;barrier.size=offset-firstOffset;
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+            0,0,nullptr,1,&barrier,0,nullptr);
+        return VK_SUCCESS;
     }
     void invalidateRecording() noexcept {
         failed_=true;syncWidth_=0;

@@ -1,0 +1,196 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "GPU3D.h"
+#include "GPU3D_Texcache.h"
+#include "ambient_vulkan_3d_target.h"
+#include "ambient_vulkan_2d_inputs.h"
+#include "ambient_vulkan_frame_slot.h"
+#include "raster_abi.h"
+
+namespace ambient::melonds::vk {
+
+// Native implementation of melonDS's actual Renderer3D interface. The
+// top-level renderer binds the current frame and capture images before
+// entering the emulator. No GL objects or readback are involved in drawing.
+class EmulatorRenderer3D final : public ::melonDS::Renderer3D {
+public:
+    EmulatorRenderer3D(::melonDS::GPU3D& gpu,VkPhysicalDevice physical,VkDevice device,
+                       VkPipelineCache pipelineCache,unsigned scale,bool better)
+        : Renderer3D(gpu),physical_(physical),device_(device),cacheHandle_(pipelineCache),
+          scale_(scale),better_(better),texcache_(GPU,VulkanTexcacheLoader{&textures_}) {}
+    ~EmulatorRenderer3D() override { release(); }
+
+    bool Init() override {
+        if(initialized_||!physical_||!device_||!scale_||scale_>16)return false;
+        VkPhysicalDeviceProperties props{};
+        vkGetPhysicalDeviceProperties(physical_,&props);
+        uniformAlignment_=props.limits.minUniformBufferOffsetAlignment;
+        if(!uniformAlignment_)uniformAlignment_=1;
+        if(!textures_.initialize(physical_,device_))return false;
+        auto r=target_.initialize(physical_,device_,cacheHandle_,{256u*scale_,192u*scale_},
+            generated::clear,generated::clear_bitmap,generated::zbuffer,generated::wbuffer,
+            generated::edge,generated::fog);
+        if(r==VK_SUCCESS)r=bitmapColor_.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{256,256},4);
+        if(r==VK_SUCCESS)r=bitmapDepth_.initialize(physical_,device_,VK_FORMAT_R32_UINT,{256,256},4);
+        for(unsigned i=0;i<samplers_.size()&&r==VK_SUCCESS;++i){
+            VkSamplerCreateInfo ci{};
+            ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+            ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
+            ci.addressModeU=wrap(i,0);ci.addressModeV=wrap(i,1);
+            ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+            r=vkCreateSampler(device_,&ci,nullptr,&samplers_[i]);
+        }
+        if(r!=VK_SUCCESS){status_=r;release();return false;}
+        initialized_=true;return true;
+    }
+    // Reset may be called by the emulator before a frame is available.
+    // The parent must quiesce submitted work and recreate this instance
+    // before binding another frame if reset occurs after GPU use.
+    void Reset() override {
+        frame_=nullptr;capture128_={};capture256_={};
+        if(used_)status_=VK_ERROR_INITIALIZATION_FAILED;
+        else {bitmapDirty_=3;force_=true;status_=VK_SUCCESS;}
+    }
+    bool bindFrame(NativeFrameSlot& frame,const VkDescriptorImageInfo& capture128,
+                   const VkDescriptorImageInfo& capture256) noexcept {
+        if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command()||
+           !capture128.imageView||!capture256.imageView)return false;
+        frame_=&frame;capture128_=capture128;capture256_=capture256;return true;
+    }
+    void unbindFrame() noexcept {frame_=nullptr;capture128_={};capture256_={};}
+    VkResult status() const noexcept{return status_;}
+    void captureChanged() noexcept{force_=true;}
+    VkImageView view() const noexcept {
+        return status_==VK_SUCCESS&&target_.ready()?target_.color().view():VK_NULL_HANDLE;
+    }
+    // The hardware parent never asks for CPU scanlines (same contract as
+    // melonDS GLRenderer3D). CPU capture is handled by the parent's sync.
+    uint32_t* GetLine(int) override {return nullptr;}
+    void RenderFrame() override {
+        if(status_!=VK_SUCCESS)return;
+        if(!initialized_||!frame_||!frame_->command()){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
+        used_=true;
+        try {status_=render();}
+        catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
+        catch(...){status_=VK_ERROR_INITIALIZATION_FAILED;}
+        textures_.endFrame();
+    }
+
+    // Owner must wait for the queue and discard any unsubmitted command
+    // before destroying. NativeFrameSlot alone cannot retire a different slot.
+    void release() noexcept {
+        unbindFrame();texcache_.Reset();textures_.reset();
+        bitmapColor_.reset();bitmapDepth_.reset();target_.reset();
+        if(device_)for(auto& sampler:samplers_)if(sampler){vkDestroySampler(device_,sampler,nullptr);sampler=VK_NULL_HANDLE;}
+        initialized_=used_=false;force_=true;bitmapDirty_=3;dummy_=0;
+    }
+private:
+    static VkSamplerAddressMode wrap(unsigned repeat,unsigned axis) noexcept {
+        return !(repeat&(1u<<axis))?VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE:
+            (repeat&(1u<<(axis+2)))?VK_SAMPLER_ADDRESS_MODE_MIRRORED_REPEAT:VK_SAMPLER_ADDRESS_MODE_REPEAT;
+    }
+    VkResult render() {
+        auto& upload=frame_->uploads();auto& descriptors=frame_->descriptors();
+        const auto cmd=frame_->command();
+        uint8_t dirty=0;
+        const bool changed=texcache_.Update(dirty);
+        bitmapDirty_|=dirty;
+        if(!force_&&!changed&&GPU3D.RenderFrameIdentical)return VK_SUCCESS;
+        int capture[16]{};
+        GPU.GetCaptureInfo_Texture(capture);
+        if(!textures_.beginFrame(cmd,upload))return VK_ERROR_INITIALIZATION_FAILED;
+        if(!dummy_)dummy_=textures_.generate(8,8,1);
+        if(!dummy_)return textures_.status();
+        if(!geometry_.prepare(GPU3D,texcache_,capture,scale_,better_))
+            return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
+        if(textures_.status()!=VK_SUCCESS)return textures_.status();
+        textures_.endFrame();
+        VkDeviceSize uniformOffset{},vertexOffset{},indexOffset{},rectOffset{};
+        auto r=upload.appendAligned(&geometry_.config,sizeof(geometry_.config),uniformAlignment_,uniformOffset);
+        if(r==VK_SUCCESS&&geometry_.vertexCount)
+            r=upload.appendAligned(geometry_.vertices.data(),VkDeviceSize(geometry_.vertexCount)*dsVertexWords*4,4,vertexOffset);
+        if(r==VK_SUCCESS&&geometry_.indexCount)
+            r=upload.appendAligned(geometry_.indices.data(),VkDeviceSize(geometry_.indexCount)*2,2,indexOffset);
+        constexpr float rectangle[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
+        if(r==VK_SUCCESS)r=upload.append(rectangle,sizeof(rectangle),rectOffset);
+        if(r!=VK_SUCCESS)return r;
+        const VkDescriptorBufferInfo uniform{upload.buffer(),uniformOffset,sizeof(geometry_.config)};
+        VkDescriptorSet bitmapSet{};
+        if(geometry_.display&(1u<<14)){
+            for(unsigned i=0;i<2;++i){
+                auto& input=i?bitmapDepth_:bitmapColor_;
+                if(!(bitmapDirty_&(1u<<i))&&input.ready())continue;
+                const auto* src=GPU.VRAMFlat_Texture+(i?0x60000:0x40000);
+                for(unsigned j=0;j<bitmap_.size();++j){
+                    const uint16_t word=uint16_t(src[j*2])|(uint16_t(src[j*2+1])<<8);
+                    bitmap_[j]=i?clearBitmapDepth(word):clearBitmapColor(word);
+                }
+                r=input.uploadRows(cmd,upload,0,256,bitmap_.data());
+                if(r!=VK_SUCCESS)return r;
+            }
+            bitmapDirty_=0;
+            const auto& program=target_.scene().bitmapProgram();
+            r=descriptors.allocate(program,bitmapSet);
+            if(r!=VK_SUCCESS)return r;
+            const VkDescriptorImageInfo color{samplers_[3],bitmapColor_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            const VkDescriptorImageInfo depth{samplers_[3],bitmapDepth_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            if(!descriptors.writeImages(program,bitmapSet,1,&color,1)||
+               !descriptors.writeImages(program,bitmapSet,2,&depth,1))return VK_ERROR_INITIALIZATION_FAILED;
+        }
+        VkResult descriptorStatus=VK_SUCCESS;
+        // Descriptor sets are immutable. Reuse by texture + wrap state
+        // across all passes of this 3D frame, not by polygon ID.
+        struct Entry {uint32_t texture=0,repeat=0;VkDescriptorSet set=VK_NULL_HANDLE;};
+        std::array<Entry,DsFrameGeometry::maxPolygons> entries{};
+        size_t used=0;
+        auto resolve=[&](const DsDrawPacket& packet,const RasterProgram& program)->VkDescriptorSet{
+            if(descriptorStatus!=VK_SUCCESS)return VK_NULL_HANDLE;
+            const auto repeat=packet.repeat&15u;
+            for(size_t i=0;i<used;++i)
+                if(entries[i].texture==packet.texture&&entries[i].repeat==repeat)return entries[i].set;
+            if(used==entries.size()){descriptorStatus=VK_ERROR_OUT_OF_HOST_MEMORY;return VK_NULL_HANDLE;}
+            const bool captured=packet.texture==dsCapture128||packet.texture==dsCapture256;
+            const auto handle=(!packet.texture||captured)?dummy_:packet.texture;
+            const auto view=textures_.view(handle);
+            if(!view){descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;}
+            VkDescriptorSet set{};
+            descriptorStatus=descriptors.allocate(program,set);
+            if(descriptorStatus!=VK_SUCCESS)return VK_NULL_HANDLE;
+            const VkDescriptorImageInfo texture{samplers_[repeat],view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            auto c128=capture128_,c256=capture256_;
+            c128.sampler=c256.sampler=samplers_[repeat];
+            if(!descriptors.writeUniform(program,set,0,uniform)||!descriptors.writeImages(program,set,1,&texture,1)||
+               !descriptors.writeImages(program,set,2,&c128,1)||!descriptors.writeImages(program,set,3,&c256,1)){
+                descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;
+            }
+            entries[used++]={packet.texture,repeat,set};
+            return set;
+        };
+        r=target_.record(cmd,geometry_.config,geometry_.clearAttr1,geometry_.clearAttr2,
+            geometry_.wbuffer,geometry_.draws.data(),geometry_.drawCount,geometry_.indexCount,
+            upload.buffer(),vertexOffset,upload.buffer(),indexOffset,upload.buffer(),rectOffset,
+            bitmapSet,descriptors,uniform,samplers_[0],resolve);
+        if(r!=VK_SUCCESS)return descriptorStatus==VK_SUCCESS?r:descriptorStatus;
+        force_=false;return VK_SUCCESS;
+    }
+    VkPhysicalDevice physical_;
+    VkDevice device_;
+    VkPipelineCache cacheHandle_;
+    unsigned scale_;
+    bool better_;
+    VkDeviceSize uniformAlignment_=1;
+    VkResult status_=VK_SUCCESS;
+    bool initialized_=false,used_=false,force_=true;
+    uint8_t bitmapDirty_=3;
+    uint32_t dummy_=0;
+    NativeFrameSlot* frame_=nullptr;
+    VkDescriptorImageInfo capture128_{},capture256_{};
+    TextureArrayPool textures_;
+    ::melonDS::Texcache<VulkanTexcacheLoader,uint32_t> texcache_;
+    DsFrameGeometry geometry_;
+    Scene3DTarget target_;
+    DsInputTexture bitmapColor_,bitmapDepth_;
+    std::array<uint32_t,256*256> bitmap_{};
+    std::array<VkSampler,16> samplers_{};
+};
+} // namespace ambient::melonds::vk

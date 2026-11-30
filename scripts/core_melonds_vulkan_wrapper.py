@@ -1,0 +1,143 @@
+#!/usr/bin/env python3
+"""Candidate-only integration of native Vulkan with the real libretro wrapper.
+
+The pinned source anchors fail closed on incompatible upstream changes.
+No regular catalog core is modified or published by this recipe.
+"""
+from pathlib import Path
+from core_melonds_gles import replace
+from core_melonds_vulkan import translate_wrapper_screen
+
+PATCHES = [
+    [
+        "config/types.hpp",
+        "        Compute = 2,",
+        "        Compute = 2,\n        Vulkan = 3,"
+    ],
+    [
+        "config/types.hpp",
+        "return mode != RenderMode::Software;",
+        "return mode == RenderMode::OpenGl || mode == RenderMode::Compute;"
+    ],
+    [
+        "config/parse.hpp",
+        "        if (value == config::values::COMPUTE) return MelonDsDs::RenderMode::Compute;",
+        "        if (value == config::values::COMPUTE) return MelonDsDs::RenderMode::Compute;\n        if (value == \"vulkan\") return MelonDsDs::RenderMode::Vulkan;"
+    ],
+    [
+        "config/definitions/video.hpp",
+        "            {MelonDsDs::config::values::OPENGL, \"OpenGL (Classic)\"},",
+        "            {MelonDsDs::config::values::OPENGL, \"OpenGL (Classic)\"},\n            {\"vulkan\", \"Vulkan (Experimental)\"},"
+    ],
+    [
+        "config/visibility.cpp",
+        "ShowOpenGlOptions = !renderer || UsesOpenGl(*renderer);",
+        "ShowOpenGlOptions = !renderer || UsesOpenGl(*renderer) || *renderer == RenderMode::Vulkan;"
+    ],
+    [
+        "config/visibility.cpp",
+        "ShowLegacyOpenGlOptions = !renderer || *renderer == RenderMode::OpenGl;",
+        "ShowLegacyOpenGlOptions = !renderer || *renderer == RenderMode::OpenGl || *renderer == RenderMode::Vulkan;"
+    ],
+    [
+        "format.cpp",
+        "        case MelonDsDs::RenderMode::Compute:",
+        "        case MelonDsDs::RenderMode::Vulkan:\n            name = \"Vulkan (Experimental)\";\n            break;\n        case MelonDsDs::RenderMode::Compute:"
+    ],
+    [
+        "render/render.hpp",
+        "        bool Ready() const noexcept { return _renderState && _renderState->Ready(); }",
+        "        bool Ready() const noexcept { return _renderState && _renderState->Ready(); }\n        bool BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept;"
+    ],
+    [
+        "render/render.cpp",
+        "#include \"render/software.hpp\"",
+        "#include \"render/software.hpp\"\n#include <ambient_vulkan_candidate/ambient_libretro_vulkan_state.h>"
+    ],
+    [
+        "render/render.cpp",
+        "        _renderState->Render(nds, input, config, screenLayout);",
+        "        _renderState->Render(nds, input, config, screenLayout);\n        if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get()); vk && vk->Failed())\n            RequestSoftwareFallback(\"Experimental Vulkan rendering failed; using software.\");"
+    ],
+    [
+        "render/render.cpp",
+        "static void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {",
+        "bool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->BeginFrame(nds, layout)) {\n            RequestSoftwareFallback(\"Experimental Vulkan frame initialization failed; using software.\");\n            return false;\n        }\n    }\n    return true;\n}\n\nstatic void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {\n    if (nds && dynamic_cast<ambient::melonds::vk::EmulatorRenderer*>(&nds->GetRenderer())) {\n        nds->SetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds));\n        return;\n    }"
+    ],
+    [
+        "render/render.cpp",
+        "void MelonDsDs::RenderStateWrapper::ReplaceRenderState(std::unique_ptr<RenderState> state) noexcept {",
+        "void MelonDsDs::RenderStateWrapper::ReplaceRenderState(std::unique_ptr<RenderState> state) noexcept {\n    if (dynamic_cast<VulkanRenderState*>(_renderState.get()) || dynamic_cast<VulkanRenderState*>(state.get()))\n        _contextChanged = true;"
+    ],
+    [
+        "render/render.cpp",
+        "    switch (wanted) {",
+        "    switch (wanted) {\n        case RenderMode::Vulkan: {\n            if (dynamic_cast<VulkanRenderState*>(_renderState.get())) break;\n            ReleaseOpenGlRenderer(nds);\n            ReplaceRenderState(nullptr);\n            if (auto vk = VulkanRenderState::New()) {\n                ReplaceRenderState(std::move(vk));\n                break;\n            }\n            retro::set_warn_message(\"Vulkan negotiation unavailable; using software rendering.\");\n            wanted = RenderMode::Software;\n            ReplaceRenderState(std::make_unique<SoftwareRenderState>(config));\n            break;\n        }"
+    ],
+    [
+        "render/render.cpp",
+        "    assert(_renderState != nullptr);",
+        "    assert(_renderState != nullptr);\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->Update(nds, config)) RequestSoftwareFallback(\"Vulkan renderer initialization failed; using software.\");\n        return;\n    }"
+    ],
+    [
+        "render/render.cpp",
+        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {",
+        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        ReleaseOpenGlRenderer(&nds);\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
+    ],
+    [
+        "render/render.cpp",
+        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {",
+        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (nds) vk->Abort(*nds);\n        ReleaseOpenGlRenderer(nds);\n        vk->ContextDestroyed();\n        return;\n    }"
+    ],
+    [
+        "render/render.cpp",
+        "std::optional<MelonDsDs::RenderMode> MelonDsDs::RenderStateWrapper::GetRenderMode() const noexcept {",
+        "std::optional<MelonDsDs::RenderMode> MelonDsDs::RenderStateWrapper::GetRenderMode() const noexcept {\n    if (dynamic_cast<VulkanRenderState*>(_renderState.get())) return RenderMode::Vulkan;"
+    ],
+    [
+        "core/core.cpp",
+        "                nds.RunFrame();",
+        "                if (!_renderState.BeginFrame(nds, _screenLayout)) return;\n                nds.RunFrame();"
+    ],
+    [
+        "core/core.cpp",
+        "mode && UsesOpenGl(*mode)",
+        "mode && (UsesOpenGl(*mode) || *mode == RenderMode::Vulkan)"
+    ],
+    [
+        "render/render.hpp",
+        "        bool _computeUnsupported = false;",
+        "        bool _computeUnsupported = false;\n        bool _vulkanUnsupported = false;"
+    ],
+    [
+        "render/render.cpp",
+        "    _fallbackMessage = std::move(message);\n    _softwareFallbackRequested = true;",
+        "    _fallbackMessage = std::move(message);\n    _softwareFallbackRequested = true;\n    if (dynamic_cast<VulkanRenderState*>(_renderState.get())) _vulkanUnsupported = true;"
+    ],
+    [
+        "render/render.cpp",
+        "    RenderMode wanted = config.ConfiguredRenderer();",
+        "    RenderMode wanted = config.ConfiguredRenderer();\n    if (wanted == RenderMode::Vulkan && _vulkanUnsupported) wanted = RenderMode::Software;"
+    ],
+    [
+        "render/render.cpp",
+        "            retro::set_warn_message(\"Vulkan negotiation unavailable; using software rendering.\");",
+        "            _vulkanUnsupported = true;\n            retro::set_warn_message(\"Vulkan negotiation unavailable; using software rendering.\");"
+    ]
+]
+
+NATIVE_WRAPPER_SOURCES = tuple(sorted({"src/libretro/" + p[0] for p in PATCHES} |
+    {"src/libretro/glsl/melondsds.vert", "src/libretro/glsl/melondsds.frag"}))
+
+
+def prepare_native_wrapper(root):
+    root = Path(root) / "src/libretro"
+    for stage in ("vert", "frag"):
+        translate_wrapper_screen(stage, (root / "glsl" / f"melondsds.{stage}").read_text())
+    changes = {}
+    for relative, old, new in PATCHES:
+        path = root / relative
+        source = changes[path] if path in changes else path.read_text()
+        changes[path] = replace(source, old, new, f"Vulkan wrapper {relative}")
+    for path, source in changes.items():
+        path.write_text(source)

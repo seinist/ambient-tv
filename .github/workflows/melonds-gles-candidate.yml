@@ -5,6 +5,7 @@ on:
       - cores/cores.json
       - scripts/core_melonds_gles.py
       - scripts/core_melonds_vulkan.py
+      - scripts/core_melonds_vulkan_wrapper.py
       - scripts/native_melonds/**
       - scripts/build_melonds_gles_candidate.py
       - scripts/core_build_policy.py
@@ -35,15 +36,25 @@ jobs:
           /tmp/melonds-layers
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_test.cpp -o /tmp/melonds-capture
           /tmp/melonds-capture
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_vram_test.cpp -o /tmp/melonds-vram
+          /tmp/melonds-vram
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
+          /tmp/melonds-display
       - name: Port and validate current catalog engine raster shaders
         run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
+      - name: Checkout the core's pinned libretro API headers
+        run: |
+          git init /tmp/melonds-libretro-common
+          git -C /tmp/melonds-libretro-common fetch --depth=1 https://github.com/libretro/libretro-common.git fa8a1b572a444fcb552007019f8caf68281108aa
+          git -C /tmp/melonds-libretro-common checkout --detach FETCH_HEAD
       - name: Create all native DS graphics pipelines on Vulkan
         env:
           VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           set -euo pipefail
-          c++ -std=c++17 -Wall -Wextra -Werror -I scripts/native_melonds -I candidate/vulkan-shaders scripts/native_melonds/ambient_vulkan_raster_test.cpp -lvulkan -o /tmp/melonds-vulkan-raster
+          c++ -std=c++17 -Wall -Wextra -Werror -I scripts/native_melonds -I candidate/vulkan-shaders -I /tmp/melonds-libretro-common/include scripts/native_melonds/ambient_vulkan_raster_test.cpp -lvulkan -o /tmp/melonds-vulkan-raster
           /tmp/melonds-vulkan-raster 2>&1 | tee /tmp/melonds-vulkan-raster.log
           ! grep -E 'Validation Error|VUID-|SYNC-HAZARD' /tmp/melonds-vulkan-raster.log
       - uses: actions/upload-artifact@v4
@@ -79,21 +90,21 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build glslang-tools
+          sudo apt-get install -y ninja-build glslang-tools spirv-tools
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$sdkmanager" ] || sdkmanager="$(command -v sdkmanager)"
           yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
           "$sdkmanager" "ndk;30.0.16248370" ||
             "$sdkmanager" --channel=3 "ndk;30.0.16248370"
-      - name: Build unpublished GLES raster core and verify libretro ABI
+      - name: Build unpublished GLES/Vulkan raster core and verify libretro ABI
         env:
           ABI: ${{ matrix.abi }}
         run: |
           set -euo pipefail
-          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI"
+          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI" --validate-vulkan
       - uses: actions/upload-artifact@v4
         with:
-          name: melonds-gles32-candidate-${{ matrix.abi }}
+          name: melonds-gpu-candidate-${{ matrix.abi }}
           path: candidate/${{ matrix.abi }}
           if-no-files-found: error
           retention-days: 7

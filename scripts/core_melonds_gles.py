@@ -12,7 +12,8 @@ import subprocess
 
 CATALOG = Path(__file__).resolve().parents[1] / "cores/cores.json"
 ENGINE_SOURCES = ("src/OpenGLSupport.cpp", "src/GPU3D_OpenGL.cpp", "src/GPU2D_OpenGL.cpp",
-                  "src/GPU_OpenGL.cpp", "src/CMakeLists.txt")
+                  "src/GPU_OpenGL.cpp", "src/CMakeLists.txt", "src/GPU3D_Texcache.h",
+                  "src/OpenGL_shaders/2DSpriteFS.glsl")
 WRAPPER_SOURCES = ("CMakeLists.txt", "cmake/ConfigureFeatures.cmake",
                    "src/libretro/CMakeLists.txt", "src/libretro/PlatformOGLPrivate.h",
                    "src/libretro/render/opengl.cpp", "src/libretro/format.cpp", "cmake/FetchDependencies.cmake")
@@ -38,6 +39,8 @@ SCANLINE = HEADER.with_name("ambient_ds_scanline.h")
 LAYERS = HEADER.with_name("ambient_ds_layers.h")
 CAPTURE = HEADER.with_name("ambient_ds_capture.h")
 SPRITES = HEADER.with_name("ambient_ds_sprites.h")
+VRAM = HEADER.with_name("ambient_ds_vram.h")
+DISPLAY = HEADER.with_name("ambient_ds_display.h")
 
 
 def replace(source, old, new, label):
@@ -559,8 +562,18 @@ endif()""", "GLES candidate opt-in")
 
 def prepare_2d(source):
     source = replace(source, '#include "GPU2D_OpenGL.h"\n',
-        '#include "GPU2D_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_scanline.h"\n#include "ambient_ds_layers.h"\n#include "ambient_ds_sprites.h"\n#endif\n',
+        '#include "GPU2D_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_scanline.h"\n#include "ambient_ds_layers.h"\n#include "ambient_ds_sprites.h"\n#include "ambient_ds_vram.h"\n#endif\n',
         "2D shared register include")
+    start = source.index("void GLRenderer2D::UpdateAndRender(int line)")
+    begin = source.index("            bool dirty = false;", start)
+    end = source.index("            if (dirty)", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+            const bool dirty = ambient::melonds::dirtyCircular(bgDirty.Data, 1024,
+                (rangeinfo[r] >> 9) & 0x3FF, rangeinfo[r+1] >> 9);
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    source = replace(source, "bgExtPalDirty.CheckRange(pal, pal + 16)",
+        "bgExtPalDirty.CheckRange(pal, 16)", "extended BG palette range length")
     start = source.index("void GLRenderer2D::UpdateScanlineConfig(int line)")
     begin = source.index("    // update BG layer coordinates", start)
     end = source.index("\n};", begin)
@@ -630,8 +643,51 @@ def correct_sprite_capture(source):
 
 def prepare_capture(source):
     source = replace(source, '#include "GPU_OpenGL.h"\n',
-        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_capture.h"\n#endif\n',
+        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_capture.h"\n#include "ambient_ds_vram.h"\n#include "ambient_ds_display.h"\n#endif\n',
         "shared capture include")
+    start = source.index("void GLRenderer::DrawScanline(u32 line)")
+    begin = source.index("    u32 dispcnt_a_diff", start)
+    end = source.index("    NeedPartialRender = need_render;", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    if (line >= 192) return;
+    const ambient::melonds::DisplayRegisters previous{DispCntA, DispCntB, CaptureCnt, MasterBrightnessA, MasterBrightnessB};
+    const ambient::melonds::DisplayRegisters next{GPU.GPU2D_A.DispCnt, GPU.GPU2D_B.DispCnt,
+        GPU.CaptureCnt, GPU.MasterBrightnessA, GPU.MasterBrightnessB};
+    const auto boundary = ambient::melonds::displayBoundary(previous, next, GPU.CaptureEnable);
+    const bool need_render = boundary.render, need_capture = boundary.capture;
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer::DrawScanline(u32 line)")
+    begin = source.index("    u32 dispcnt = GPU.GPU2D_A.DispCnt;", start)
+    end = source.index("\n}\n", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    const auto inputs = ambient::melonds::displayLineInputs(next, line, GPU.CaptureEnable, GPU.GPU3D.GetRenderXPos());
+    if (inputs.captureA)
+        CaptureConfig.uSrcAOffset[line] = inputs.captureX;
+    if (inputs.vram)
+    {
+        AuxUsageMask |= 1;
+        u16* dst = &AuxInputBuffer[0][inputs.wordOffset];
+        if (GPU.VRAMMap_LCDC & (1u << inputs.bank))
+            memcpy(dst, GPU.VRAM[inputs.bank] + inputs.wordOffset * 2, 256 * sizeof(u16));
+        else
+            memset(dst, 0, 256 * sizeof(u16));
+    }
+    if (inputs.fifo)
+    {
+        AuxUsageMask |= 2;
+        memcpy(&AuxInputBuffer[1][line * 256], GPU.DispFIFOBuffer, 256 * sizeof(u16));
+    }
+#else
+""" + source[begin:end] + "\n#endif" + source[end:]
+    start = source.index("void GLRenderer::RenderScreen(int ystart, int yend)")
+    begin = source.index("        FinalPassConfig.uScaleFactor =", start)
+    end = source.index("        if (AuxUsageMask)", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+        ambient::melonds::configureDisplay(FinalPassConfig,
+            {DispCntA, DispCntB, CaptureCnt, MasterBrightnessA, MasterBrightnessB}, ScaleFactor, vramcap);
+#else
+""" + source[begin:end] + "#endif\n" + source[end:]
     start = source.index("void GLRenderer::DoCapture(int ystart, int yend)")
     begin = source.index("    u32 dispcnt = DispCntA;", start)
     end = source.index("    glUseProgram(CaptureShader);", begin)
@@ -679,6 +735,25 @@ def prepare_capture(source):
     const int numvtx = plan.vertexCount;
 #else
 """ + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer::SyncVRAMCapture(")
+    begin = source.index("    if (len == 0)", start)
+    end = source.index("\n}\n", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    ambient::melonds::VramSyncPlan plan;
+    if (!ambient::melonds::planVramSync(bank, start, len, plan))
+        return;
+    DownscaleCapture(plan.width, plan.width, plan.layer);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, CaptureSyncFB);
+    for (unsigned i = 0; i < plan.count; ++i)
+    {
+        const auto span = plan.spans[i];
+        glReadPixels(0, span.first, plan.width, span.last - span.first,
+            GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, &vram[span.wordOffset * 2]);
+        for (u32 j = span.dirtyFirst; j < span.dirtyFirst + span.dirtyCount; ++j)
+            GPU.VRAMDirty[bank][j] = true;
+    }
+#else
+""" + source[begin:end] + "\n#endif" + source[end:]
     return source
 
 
@@ -686,6 +761,29 @@ def prepare_engine(root, revision=None):
     root = Path(root).resolve()
     verify_checkout(root, revision or catalog_entry()["melonds_engine"]["commit"])
     prepare_engine_sources(root)
+
+
+def prepare_texcache(source):
+    source = replace(source, '#include "GPU.h"\n',
+        '#include "GPU.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_vram.h"\n#endif\n',
+        "texture cache dirty range header")
+    start = source.index("    bool CheckInvalid(")
+    begin = source.index("        u32 startBit =", start)
+    end = source.index("\n    }\n", begin)
+    original = source[begin:end]
+    if "dirty[j & ((vramSize / VRAMDirtyGranularity)-1)]" not in original:
+        raise ValueError("texture cache dirty range anchor changed")
+    return source[:begin] + """#ifdef HAVE_OPENGLES
+        if (!size || !vramSize || !dirty || !vram || vramSize % VRAMDirtyGranularity)
+            return false;
+        start %= vramSize;
+        const u32 startBit = start / VRAMDirtyGranularity;
+        const u32 bitsCount = u32((uint64_t(start % VRAMDirtyGranularity) +
+            size + VRAMDirtyGranularity - 1) / VRAMDirtyGranularity);
+        return ambient::melonds::dirtyCircular(dirty, vramSize / VRAMDirtyGranularity,
+            startBit, bitsCount) && MaskedHash(vram, vramSize, start, size) != oldHash;
+#else
+""" + original + "\n#endif" + source[end:]
 
 
 def prepare_engine_sources(root):
@@ -703,8 +801,11 @@ def prepare_engine_sources(root):
     layers_destination = root / "src/ambient_ds_layers.h"
     capture_destination = root / "src/ambient_ds_capture.h"
     sprites_destination = root / "src/ambient_ds_sprites.h"
+    vram_destination = root / "src/ambient_ds_vram.h"
+    display_destination = root / "src/ambient_ds_display.h"
     sprite_shader = root / "src/OpenGL_shaders/2DSpriteFS.glsl"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination)):
+    texcache = root / "src/GPU3D_Texcache.h"
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination,vram_destination,display_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -713,10 +814,11 @@ def prepare_engine_sources(root):
     two_d_text = prepare_pixel_calls(prepare_2d(two_d.read_text()), "2D raster",
         {"attachments": 4, "alloc2d": 2, "upload2d": 2})
     composition_text = prepare_pixel_calls(prepare_capture(composition.read_text()), "display capture",
-        {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
+        {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 3})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
     sprite_text = correct_sprite_capture(sprite_shader.read_text())
-    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES))
+    texcache_text = prepare_texcache(texcache.read_text())
+    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites, vram, display = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES,VRAM,DISPLAY))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
@@ -726,7 +828,10 @@ def prepare_engine_sources(root):
     layers_destination.write_text(layers)
     capture_destination.write_text(capture)
     sprites_destination.write_text(sprites)
+    vram_destination.write_text(vram)
+    display_destination.write_text(display)
     sprite_shader.write_text(sprite_text)
+    texcache.write_text(texcache_text)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)

@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace ambient::melonds {
+
+template<class Word>
+bool dirtyLinear(const Word* words,unsigned bits,unsigned start,unsigned count) noexcept {
+    if(!words||!count||start>=bits||count>bits-start)return false;
+    while(count){
+        const unsigned shift=start&63u;
+        const unsigned n=count<64u-shift?count:64u-shift;
+        const uint64_t mask=n==64?~uint64_t(0):((uint64_t(1)<<n)-1)<<shift;
+        if(uint64_t(words[start>>6])&mask)return true;
+        start+=n;count-=n;
+    }
+    return false;
+}
+template<class Word>
+bool dirtyCircular(const Word* words,unsigned bits,unsigned start,unsigned count) noexcept {
+    if(!bits||!count)return false;
+    start%=bits;
+    if(count>=bits)return dirtyLinear(words,bits,0,bits);
+    const unsigned tail=count<bits-start?count:bits-start;
+    return dirtyLinear(words,bits,start,tail)||dirtyLinear(words,bits,0,count-tail);
+}
+// Each 64-bit dirty word covers 32 rows of the 1024-byte VRAM texture.
+template<class Word,class Emit>
+bool dirtyVramRows(const Word* words,unsigned height,Emit&& emit) {
+    if(!words||!height||height>512||height%32)return false;
+    for(unsigned i=0;i<height/32;){
+        if(!words[i]){++i;continue;}
+        const unsigned first=i++;
+        while(i<height/32&&words[i])++i;
+        if(!emit(first*32,i*32))return false;
+    }
+    return true;
+}
+constexpr uint16_t dsR5G5B5A1(uint16_t word) noexcept {
+    return uint16_t(((word&31u)<<11)|((word&0x3e0u)<<1)|((word&0x7c00u)>>9)|(word>>15));
+}
+constexpr uint16_t dsA1R5G5B5(uint16_t word) noexcept {
+    return uint16_t((word&0x83e0u)|((word&31u)<<10)|((word&0x7c00u)>>10));
+}
+constexpr uint16_t dsRgba8To5551(uint8_t r,uint8_t g,uint8_t b,uint8_t a) noexcept {
+    return uint16_t((unsigned(r)*31+127)/255|(((unsigned(g)*31+127)/255)<<5)|
+        (((unsigned(b)*31+127)/255)<<10)|(a>=128?0x8000:0));
+}
+inline std::array<int8_t,256*16> dsMosaicTable() noexcept {
+    std::array<int8_t,256*16> out{};
+    for(unsigned m=0;m<16;++m)for(unsigned x=0;x<256;++x)
+        out[m*256+x]=int8_t(x%(m+1));
+    return out;
+}
+
+struct VramSyncSpan {
+    unsigned first=0,last=0,wordOffset=0,dirtyFirst=0,dirtyCount=0;
+};
+struct VramSyncPlan {
+    unsigned width=0,layer=0,count=0;
+    std::array<VramSyncSpan,2> spans{};
+};
+// len==0 identifies one 128x128 capture; otherwise 1..4 physical
+// 32KiB blocks from the 256x256 capture ring. Dirty bits are 512 bytes.
+inline bool planVramSync(unsigned bank,unsigned start,unsigned len,VramSyncPlan& plan) noexcept {
+    plan={};
+    if(bank>=4||start>=4||len>4)return false;
+    if(!len){
+        plan.width=128;plan.layer=bank*4+start;plan.count=1;
+        plan.spans[0]={0,128,start*16384,start*64,64};
+        return true;
+    }
+    plan.width=256;plan.layer=bank;
+    unsigned pos=start,remaining=len;
+    while(remaining){
+        const unsigned n=remaining<4-pos?remaining:4-pos;
+        plan.spans[plan.count++]={pos*64,(pos+n)*64,pos*16384,pos*64,n*64};
+        remaining-=n;pos=0;
+    }
+    return true;
+}
+inline size_t vramSyncBytes(const VramSyncPlan& plan) noexcept {
+    if((plan.width!=128&&plan.width!=256)||!plan.count||plan.count>2)return 0;
+    size_t bytes=0;
+    for(unsigned i=0;i<plan.count;++i){
+        const auto s=plan.spans[i];
+        if(s.first>=s.last||s.last>plan.width)return 0;
+        bytes+=size_t(s.last-s.first)*plan.width*4;
+    }
+    return bytes;
+}
+// Apply only after the GPU fence and noncoherent memory invalidation.
+// All bounds are checked before modifying VRAM or its dirty bits.
+template<class Dirty>
+bool applyVramSync(unsigned bank,unsigned start,unsigned len,const uint8_t* rgba,
+                   size_t rgbaBytes,uint8_t* vram,size_t vramBytes,Dirty&& markDirty) {
+    VramSyncPlan plan;
+    if(!planVramSync(bank,start,len,plan)||!rgba||!vram||rgbaBytes<vramSyncBytes(plan)||
+       vramBytes<128*1024)return false;
+    size_t cursor=0;
+    for(unsigned i=0;i<plan.count;++i){
+        const auto span=plan.spans[i];
+        const size_t count=size_t(span.last-span.first)*plan.width;
+        for(size_t p=0;p<count;++p){
+            const auto word=dsRgba8To5551(rgba[cursor],rgba[cursor+1],rgba[cursor+2],rgba[cursor+3]);
+            cursor+=4;
+            const size_t offset=(span.wordOffset+p)*2;
+            vram[offset]=uint8_t(word);vram[offset+1]=uint8_t(word>>8);
+        }
+        markDirty(span.dirtyFirst,span.dirtyCount);
+    }
+    return true;
+}
+} // namespace ambient::melonds
