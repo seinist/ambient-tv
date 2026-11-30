@@ -8,7 +8,7 @@ import unittest
 
 from core_hotpath_remaining import PATCHES
 
-OVERSCAN_WRAPPER = "static void NAME(const u16* srcFrameBuffer, u16* dst16, const u16* pal, int size,\n    int overscan_total_width, int overscan_total_height, int overscan_h_l,\n    int overscan_v, int overscan_content_h, int overscan_content_v, int overscan_color) {\n    u8* dstFrameBuffer = reinterpret_cast<u8*>(dst16);\n    int x = 0, y = 0;\n    const bool overscan_enabled = true;\n    const int buffer_size = size * 2;\n    (void)overscan_enabled;\nBLOCK\n}\n"
+OVERSCAN_WRAPPER = "static void NAME(const u16* srcFrameBuffer, u16* dst16, const u16* pal, int size,\n    int overscan_total_width, int overscan_total_height, int overscan_h_l,\n    int overscan_v, int overscan_content_h, int overscan_content_v, int overscan_color, size_t output_pitch = 0) {\n    (void)output_pitch;\n    u8* dstFrameBuffer = reinterpret_cast<u8*>(dst16);\n    int x = 0, y = 0;\n    const bool overscan_enabled = true;\n    const int buffer_size = size * 2;\n    (void)overscan_enabled;\nBLOCK\n}\n"
 
 TILE_WRAPPER = "static void NAME(u16* m_pFrameBuffer, u8* m_pInfoBuffer, int screen_offset, u8 pattern_line, u16 fg_color, u16 bg_color) {\n    const u16 left_color = fg_color, right_color = bg_color;\n    (void)left_color; (void)right_color; (void)pattern_line;\nBLOCK\n}\n"
 
@@ -97,8 +97,47 @@ static void tile_cases()
     printf("%u tile row and 4096 multicolor comparisons passed\n", count);
 }
 
+static void pitched_cases()
+{
+    unsigned cases = 0;
+    for (int w : {1,7,8,15,16,17,256,284,320,512})
+        for (int h : {1,3,192})
+            for (int pad : {1,7,32,63}) {
+                const int stride = w + pad;
+                std::vector<u16> src(w*h), ref(stride*h+2, 0xace1), dst(ref);
+                u16 pal[64];
+                for (auto& color : pal) color = (u16)rnd();
+                for (int count : {16,64}) {
+                    for (int y=0;y<h;++y) for (int x=0;x<w;++x) {
+                        src[y*w+x] = (u16)(rnd()%count);
+                        ref[1+y*stride+x] = pal[src[y*w+x]];
+                    }
+                    auto convert = count == 16 ? tms_pitched : f18a_pitched;
+                    convert(src.data(),reinterpret_cast<u8*>(dst.data()+1),pal,w*h,w,stride*2);
+                    assert(dst == ref);
+                    ++cases;
+                }
+            }
+    for (int w : {256,284,320})
+        for (int top : {0,8,24,48})
+            for (int pad : {1,7,32,63}) {
+                const int h=192+2*top, stride=w+pad;
+                std::vector<u16> src(256*192), tight(w*h), dst(stride*h+2,0xace1), ref(dst);
+                u16 pal[16];
+                for (auto& color: pal) color=(u16)rnd();
+                for (auto& idx: src) idx=(u16)(rnd()%16);
+                old_overscan(src.data(),tight.data(),pal,w*h,w,h,(w-256)/2,top,256,192,3);
+                for (int y=0;y<h;++y) for(int x=0;x<w;++x) ref[1+y*stride+x]=tight[y*w+x];
+                new_overscan(src.data(),dst.data()+1,pal,w*h,w,h,(w-256)/2,top,256,192,3,stride*2);
+                assert(dst==ref);
+                ++cases;
+            }
+    printf("%u pitched palette/overscan comparisons passed\n",cases);
+}
+
 int main()
 {
+    pitched_cases();
     tile_cases();
     overscan_cases();
     for (int n = 0; n <= 1024; ++n)
@@ -119,7 +158,8 @@ class GearcolecoPaletteTest(unittest.TestCase):
         source += "#if defined(AMBIENT_REQUIRE_NATIVE_NEON) && !defined(__ARM_NEON) && !defined(__ARM_NEON__)\n#error NEON required\n#endif\n"
         for path, name in (("src/TMS9918A.cpp", "tms"), ("src/F18A.cpp", "f18a")):
             pairs = [(old, new) for file, old, new in PATCHES["gearcoleco"]
-                     if file == path and "ambient_gearcoleco_sprite_mask" not in new]
+                     if file == path and "ambient_gearcoleco_sprite_mask" not in new
+                     and not old.startswith("void " + ("TMS9918A" if name == "tms" else "F18A") + "::Render16bit(")]
             tile_pairs = [(old, new) for old, new in pairs if "ambient_gearcoleco_tile8" in new]
             pairs = [(old, new) for old, new in pairs if "ambient_gearcoleco_tile8" not in new]
             self.assertEqual(len(tile_pairs), 3)
@@ -127,6 +167,9 @@ class GearcolecoPaletteTest(unittest.TestCase):
             old, new = pairs[0]
             self.assertTrue(new.startswith(old))
             source += new[len(old):]
+            pitched = pairs[1][1].split("    // A hardware buffer", 1)[1].split("    // The usual no-overscan path", 1)[0]
+            pitched = pitched[pitched.index("    if (!overscan_enabled"):]
+            source += "static void " + name + "_pitched(const u16* srcFrameBuffer, u8* dstFrameBuffer, const u16* pal, int size, int output_width, size_t output_pitch) {\n    const bool overscan_enabled = false;\n" + pitched + "}\n"
             block = pairs[1][1].split("    // The usual no-overscan path", 1)[1]
             block = block[block.index("        int i = "):block.index("        return;")]
             source += "static void " + name + "(const u16* srcFrameBuffer, u16* dst, const u16* pal, int size) {\n" + block + "}\n"
