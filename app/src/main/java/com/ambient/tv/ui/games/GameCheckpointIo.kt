@@ -26,5 +26,5 @@ internal object GameCheckpointIo {
     fun execute(target: GameCheckpointTarget, write: () -> Unit) = queue.execute(target, write)
 
     /** Called only from the prepare-game IO dispatcher before reading a previous session. */
-    fun awaitPendingWrites() = queue.awaitPendingWrites()
+    fun awaitPendingWrites(targets: Set<GameCheckpointTarget>? = null) = queue.awaitPendingWrites(targets)
 }
