@@ -138,5 +138,101 @@ class CoreSourceDownloadTest(unittest.TestCase):
                 fetch.assert_not_called()
 
 
+    def test_entire_path_graph_checked_before_fetch_or_creation(self):
+        for paths in (
+                ["valid", "bad/../path"], ["same", "same"], ["a", "a/b"],
+                ["a/b", "a"], ["good", "bad\0name"], ["good", "\ud800"],
+                ["good", "a/" * 64 + "file"], ["good", "a" * 256]):
+            with self.subTest(paths=repr(paths)), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp) / "new"
+                fetch = Mock(return_value=b"source")
+                with self.assertRaises(ValueError):
+                    download.SourceDownloadBudget().stage(root, paths, "owner/repo", REV, fetch)
+                fetch.assert_not_called()
+                self.assertFalse(root.exists())
+        with tempfile.TemporaryDirectory() as temp, patch.object(download, "MAX_SOURCE_ENTRIES", 3):
+            root = Path(temp) / "new"
+            fetch = Mock(return_value=b"source")
+            with self.assertRaisesRegex(ValueError, "entry budget"):
+                download.SourceDownloadBudget().stage(root, ["a/b/c/d"], "owner/repo", REV, fetch)
+            fetch.assert_not_called()
+            self.assertFalse(root.exists())
+
+    def test_noncanonical_urls_rejected_before_open(self):
+        base = URL.rsplit("/", 1)[0] + "/"
+        for path in ("../source.c", "a//b", "%2e%2e/source.c", "a%2Fb",
+                     "%00source.c", "%FF", "a%5Cb", "a%zz", ".git/config", "a b"):
+            with self.subTest(path=path):
+                opener = Mock()
+                with self.assertRaises(ValueError):
+                    download.fetch_core_source(base + path, opener=opener)
+                opener.open.assert_not_called()
+        for url in (" " + URL, URL + "#", URL + "?", URL.replace("source", "sou\nrce")):
+            opener = Mock()
+            with self.assertRaises(ValueError):
+                download.fetch_core_source(url, opener=opener)
+            opener.open.assert_not_called()
+        self.assertEqual(download.source_url("owner/repo", REV, "src/ü x.c"),
+                         base + "src/%C3%BC%20x.c")
+
+    def test_existing_collision_and_symlink_are_rejected_before_fetch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "root"
+            outside = Path(temp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (outside / "keep").write_bytes(b"untouched")
+            (root / "alias").symlink_to(outside, target_is_directory=True)
+            (root / "existing").write_bytes(b"old")
+            (root / "leaf").symlink_to(outside / "keep")
+            for relative in ("alias/new", "existing", "existing/child", "leaf"):
+                with self.subTest(relative=relative):
+                    fetch = Mock(return_value=b"new")
+                    with self.assertRaises(OSError):
+                        download.SourceDownloadBudget().stage(root, ["good", relative], "owner/repo", REV, fetch)
+                    fetch.assert_not_called()
+                    self.assertFalse((root / "good").exists())
+                    self.assertFalse((outside / "new").exists())
+                    self.assertEqual((outside / "keep").read_bytes(), b"untouched")
+            link = Path(temp) / "root-alias"
+            link.symlink_to(outside, target_is_directory=True)
+            fetch = Mock(return_value=b"new")
+            with self.assertRaises(OSError):
+                download.SourceDownloadBudget().stage(link, ["new"], "owner/repo", REV, fetch)
+            fetch.assert_not_called()
+
+    def test_parent_and_leaf_replacement_during_fetch(self):
+        for mutation in ("root", "parent", "link", "leaf"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                root = base / "root"
+                outside = base / "outside"
+                outside.mkdir()
+                def fetch(url):
+                    if mutation == "root":
+                        root.rename(base / "retired")
+                        root.mkdir()
+                    elif mutation in ("parent", "link"):
+                        (root / "src").rename(root / "retired")
+                        if mutation == "link":
+                            (root / "src").symlink_to(outside, target_is_directory=True)
+                        else:
+                            (root / "src").mkdir()
+                    else:
+                        (root / "src/file").write_bytes(b"foreign")
+                    return b"new"
+                budget = download.SourceDownloadBudget()
+                with self.assertRaises((ValueError, OSError)):
+                    budget.stage(root, ["src/file"], "owner/repo", REV, fetch)
+                self.assertEqual((budget.entries, budget.bytes), (0, 0))
+                self.assertFalse((outside / "file").exists())
+                self.assertFalse((base / "retired/src/file").exists())
+                self.assertFalse((root / "retired/file").exists())
+                if mutation == "leaf":
+                    self.assertEqual((root / "src/file").read_bytes(), b"foreign")
+                else:
+                    self.assertFalse((root / "src/file").exists())
+
+
 if __name__ == '__main__':
     unittest.main()
