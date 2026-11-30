@@ -80,8 +80,8 @@ internal class GameVulkanPresentationEvidence {
     }
 }
 
-/** Coalesce only outstanding positive gate requests for the same generation.
- * Negative requests are FIFO barriers and must always reach the GL thread.
+/** Coalesce identical outstanding status polls for the same generation.
+ * Explicit negative requests are FIFO barriers and always reach the GL thread.
  * A later negative request invalidates any queued positive request, even
  * within the same generation. Never cache the native gate's applied value:
  * the backend may independently revoke it after a failed frame.
@@ -90,9 +90,9 @@ internal class GameVulkanFullscreenRequests {
     class Ticket internal constructor(val generation: Long, val enable: Boolean)
     private var pending: Ticket? = null
 
-    @Synchronized fun request(generation: Long, enable: Boolean): Ticket? {
+    @Synchronized fun request(generation: Long, enable: Boolean, statusPoll: Boolean = false): Ticket? {
         val old = pending
-        if (enable && old?.enable == true && old.generation == generation) return null
+        if ((enable || statusPoll) && old?.enable == enable && old.generation == generation) return null
         return Ticket(generation, enable).also { pending = it }
     }
 

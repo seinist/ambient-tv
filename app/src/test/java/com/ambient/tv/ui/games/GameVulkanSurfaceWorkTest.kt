@@ -17,6 +17,19 @@ class GameVulkanSurfaceWorkTest {
         assertTrue(requests.begin(checkNotNull(requests.request(1, true))))
     }
 
+    @Test fun fallbackPollsCoalesceButExplicitBarriersNeverDisappear() {
+        val requests = GameVulkanFullscreenRequests()
+        val first = checkNotNull(requests.request(1, false, statusPoll = true))
+        repeat(1000) { assertNull(requests.request(1, false, statusPoll = true)) }
+        val barrier = checkNotNull(requests.request(1, false))
+        assertTrue(requests.begin(first))
+        repeat(1000) { assertNull(requests.request(1, false, statusPoll = true)) }
+        assertTrue(requests.begin(barrier))
+        val retry = checkNotNull(requests.request(1, false, statusPoll = true))
+        requests.enqueueFailed(retry)
+        assertTrue(requests.begin(checkNotNull(requests.request(1, false, statusPoll = true))))
+    }
+
     @Test fun negativeGateBarriersAndNewGenerationsSupersedeQueuedEnables() {
         val requests = GameVulkanFullscreenRequests()
         val old = checkNotNull(requests.request(1, true))

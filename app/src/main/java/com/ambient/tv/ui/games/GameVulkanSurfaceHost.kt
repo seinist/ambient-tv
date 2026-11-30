@@ -302,7 +302,7 @@ internal class GameVulkanSurfaceHost(
         }
         setNativeFullscreenGate(GameVulkanFullscreenPolicy.canSkipGles(
             fullscreenRequested, fullscreenVisible, fullscreenSurfaceReady && confirmed(lastStatus), lastStatus, outputTransfer,
-        ))
+        ), statusPoll = true)
     }
 
     private fun promoteToFullscreen() {
@@ -386,9 +386,9 @@ internal class GameVulkanSurfaceHost(
             SURFACE_DETACH_WAIT_MS)
     }
 
-    private fun setNativeFullscreenGate(enabled: Boolean) {
+    private fun setNativeFullscreenGate(enabled: Boolean, statusPoll: Boolean = false) {
         if (!canProbe) return
-        val ticket = fullscreenRequests.request(generation, enabled) ?: return
+        val ticket = fullscreenRequests.request(generation, enabled, statusPoll) ?: return
         runCatching { retro.queueEvent {
             if (!fullscreenRequests.begin(ticket)) return@queueEvent
             // The native backend additionally checks success of the exact frame
