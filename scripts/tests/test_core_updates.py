@@ -435,11 +435,12 @@ class CoreUpdateTest(unittest.TestCase):
                 prepare.side_effect = None
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
 
-    def test_fixed_state_graphics_preflight_uses_link_evidence(self):
+    def test_non_table_graphics_preflight_uses_link_evidence(self):
         from core_hotpath_patches import patched_sources
         catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
         for name, graphics in (("mednafen_ngp", "mednafen/ngp/gfx.c"),
-                               ("mednafen_vb", "mednafen/vb/vip.c")):
+                               ("mednafen_vb", "mednafen/vb/vip.c"),
+                               ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp")):
             core = catalog[name]
             required = patched_sources(name, "arm64-v8a", "optimized")
             self.assertIn(graphics, required)
