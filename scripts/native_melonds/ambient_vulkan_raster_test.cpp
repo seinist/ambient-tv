@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "raster_abi.h"
+#include "ambient_vulkan_target.h"
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -12,6 +14,158 @@ static void check(VkResult r, const char* label) {
 static void require(bool b, const char* label) {
     if (!b) { std::fprintf(stderr, "%s\n", label); std::exit(1); }
 }
+// Execute the actual translated clear shader, not a stand-in. Verify both
+// DS color and attribute attachments by transfer readback after the fence.
+static void executeClear(VkPhysicalDevice physical, VkDevice device, uint32_t family) {
+    constexpr VkExtent2D extent{8,8};
+    constexpr VkDeviceSize pixels = extent.width * extent.height * 4;
+    constexpr VkDeviceSize readOffset = 256;
+    constexpr VkDeviceSize bufferBytes = readOffset + 2*pixels;
+    RasterImage color, attr, depth;
+    const auto usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
+                       VK_IMAGE_USAGE_SAMPLED_BIT;
+    check(color.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,usage,VK_IMAGE_ASPECT_COLOR_BIT), "color image");
+    check(attr.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,usage,VK_IMAGE_ASPECT_COLOR_BIT), "attribute image");
+    check(depth.initialize(physical,device,VK_FORMAT_D24_UNORM_S8_UINT,extent,1,
+          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+          VK_IMAGE_ASPECT_DEPTH_BIT), "depth image");
+    VkImageView depthAttachment{};
+    check(depth.layerView(0,VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,depthAttachment), "depth attachment");
+    TargetAttachment colors[2]{};
+    for (unsigned i=0;i<2;++i) {
+        colors[i].view = i ? attr.view() : color.view();
+        colors[i].format = VK_FORMAT_R8G8B8A8_UNORM;
+        colors[i].load = VK_ATTACHMENT_LOAD_OP_CLEAR;
+        colors[i].initial = VK_IMAGE_LAYOUT_UNDEFINED;
+    }
+    TargetAttachment depthSpec{};
+    depthSpec.view = depthAttachment;
+    depthSpec.format = VK_FORMAT_D24_UNORM_S8_UINT;
+    depthSpec.load = depthSpec.stencilLoad = VK_ATTACHMENT_LOAD_OP_CLEAR;
+    depthSpec.stencilStore = VK_ATTACHMENT_STORE_OP_STORE;
+    depthSpec.initial = VK_IMAGE_LAYOUT_UNDEFINED;
+    depthSpec.final = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
+    RasterTarget target;
+    check(target.initialize(device,extent,colors,2,&depthSpec), "clear framebuffer");
+    RasterProgram program;
+    check(program.initialize(device, generated::clear), "clear shader");
+    RasterState state;
+    state.depth.depthTestEnable = state.depth.depthWriteEnable = VK_TRUE;
+    VkPipeline pipeline{};
+    check(program.createPipeline(target.pass(),0,state,VK_NULL_HANDLE,pipeline), "clear pipeline");
+    VkBufferCreateInfo bc{};
+    bc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bc.size = bufferBytes;
+    bc.usage = VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT;
+    bc.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer buffer{};
+    check(vkCreateBuffer(device,&bc,nullptr,&buffer), "buffer");
+    VkMemoryRequirements requirements{};
+    vkGetBufferMemoryRequirements(device,buffer,&requirements);
+    VkMemoryAllocateInfo ai{};
+    ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
+    ai.allocationSize = requirements.size;
+    require(memoryType(physical,requirements.memoryTypeBits,
+                       VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                       ai.memoryTypeIndex), "coherent host memory");
+    VkDeviceMemory memory{};
+    check(vkAllocateMemory(device,&ai,nullptr,&memory), "buffer memory");
+    check(vkBindBufferMemory(device,buffer,memory,0), "bind buffer");
+    void* mapped=nullptr;
+    check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped), "map buffer");
+    const float vertices[]{-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1};
+    std::memcpy(mapped,vertices,sizeof(vertices));
+    VkCommandPoolCreateInfo poolInfo{};
+    poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    poolInfo.queueFamilyIndex = family;
+    VkCommandPool pool{};
+    check(vkCreateCommandPool(device,&poolInfo,nullptr,&pool), "command pool");
+    VkCommandBufferAllocateInfo alloc{};
+    alloc.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    alloc.commandPool = pool;
+    alloc.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    alloc.commandBufferCount = 1;
+    VkCommandBuffer cmd{};
+    check(vkAllocateCommandBuffers(device,&alloc,&cmd), "command buffer");
+    VkCommandBufferBeginInfo begin{};
+    begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    check(vkBeginCommandBuffer(cmd,&begin), "begin commands");
+    VkClearValue clears[3]{};
+    clears[2].depthStencil = {1.0f,0};
+    require(target.begin(cmd,clears,3), "begin render target");
+    alignas(16) uint32_t push[10]{}; // actual 40-byte cross-stage ABI
+    push[0] = 0x400000;
+    push[4] = 31; push[5] = 15; push[6] = 7; push[7] = 31;
+    push[8] = 21; push[9] = 1;
+    const VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};
+    const VkRect2D rect{{0,0},extent};
+    require(program.record(cmd,pipeline,VK_NULL_HANDLE,buffer,0,VK_NULL_HANDLE,0,6,
+                           viewport,rect,push,sizeof(push)), "record DS clear");
+    vkCmdEndRenderPass(cmd);
+    VkImageMemoryBarrier barriers[2]{};
+    for (unsigned i=0;i<2;++i) {
+        auto& b = barriers[i];
+        b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+        b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+        b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        b.image = i ? attr.image() : color.image();
+        b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+    }
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                         VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,2,barriers);
+    for (unsigned i=0;i<2;++i) {
+        VkBufferImageCopy copy{};
+        copy.bufferOffset = readOffset + i*pixels;
+        copy.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+        copy.imageExtent = {extent.width,extent.height,1};
+        vkCmdCopyImageToBuffer(cmd,i ? attr.image() : color.image(),
+                              VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
+    }
+    VkBufferMemoryBarrier host{};
+    host.sType = VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+    host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+    host.srcQueueFamilyIndex = host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    host.buffer = buffer;
+    host.offset = readOffset;
+    host.size = 2*pixels;
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+                         0,0,nullptr,1,&host,0,nullptr);
+    check(vkEndCommandBuffer(cmd), "end commands");
+    VkQueue queue{};
+    vkGetDeviceQueue(device,family,0,&queue);
+    VkFenceCreateInfo fenceInfo{};
+    fenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence{};
+    check(vkCreateFence(device,&fenceInfo,nullptr,&fence), "draw fence");
+    VkSubmitInfo submit{};
+    submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount = 1;
+    submit.pCommandBuffers = &cmd;
+    check(vkQueueSubmit(queue,1,&submit,fence), "submit clear");
+    check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull), "retire clear");
+    const auto* bytes = static_cast<const uint8_t*>(mapped) + readOffset;
+    const int expected[2][4]{{255,123,58,255},{85,0,255,255}};
+    for (unsigned i=0;i<2;++i) for (unsigned pixel=0;pixel<extent.width*extent.height;++pixel)
+        for (unsigned ch=0;ch<4;++ch)
+            require(std::abs(int(bytes[i*pixels+pixel*4+ch])-expected[i][ch])<=1,
+                    "DS clear color/attribute mismatch");
+    vkDestroyFence(device,fence,nullptr);
+    vkDestroyCommandPool(device,pool,nullptr);
+    vkUnmapMemory(device,memory);
+    vkDestroyBuffer(device,buffer,nullptr);
+    vkFreeMemory(device,memory,nullptr);
+    vkDestroyPipeline(device,pipeline,nullptr);
+    program.reset();
+    target.reset();
+    vkDestroyImageView(device,depthAttachment,nullptr);
+    std::puts("PASS actual DS clear shader color and attribute attachment readback");
+}
+
 int main() {
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -133,6 +287,7 @@ int main() {
         ++tested;
     }
     require(tested == 13, "incomplete DS raster catalog");
+    executeClear(physical,device,family);
     vkDestroyPipelineCache(device, cache, nullptr);
     vkDestroyDevice(device, nullptr);
     vkDestroyInstance(instance, nullptr);

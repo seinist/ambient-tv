@@ -151,6 +151,40 @@ public:
         output = pipeline;
         return VK_SUCCESS;
     }
+    // Record a DS draw into the caller's active compatible render pass.
+    // The caller owns buffer/image hazards, descriptor lifetime and target
+    // transitions. This function never submits or waits on the core's queue.
+    bool record(VkCommandBuffer cmd, VkPipeline pipeline, VkDescriptorSet set,
+                VkBuffer vertices, VkDeviceSize vertexOffset,
+                VkBuffer indices, VkDeviceSize indexOffset,
+                uint32_t count, const VkViewport& viewport, const VkRect2D& scissor,
+                const void* push, uint32_t pushBytes,
+                uint32_t stencilCompare = 0xff, uint32_t stencilWrite = 0xff,
+                uint32_t stencilReference = 0) const noexcept {
+        if (!spec_ || !layout_ || !cmd || !pipeline || !vertices || !count ||
+            (spec_->bindingCount && !set) || pushBytes != spec_->push.size ||
+            (pushBytes && !push) || !(viewport.width > 0) || !(viewport.height > 0) ||
+            !scissor.extent.width || !scissor.extent.height ||
+            (indices && indexOffset % sizeof(uint16_t))) return false;
+        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+        vkCmdSetViewport(cmd, 0, 1, &viewport);
+        vkCmdSetScissor(cmd, 0, 1, &scissor);
+        vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilCompare);
+        vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilWrite);
+        vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
+        vkCmdBindVertexBuffers(cmd, 0, 1, &vertices, &vertexOffset);
+        if (spec_->bindingCount)
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
+        if (pushBytes)
+            vkCmdPushConstants(cmd, layout_, spec_->push.stageFlags, spec_->push.offset, pushBytes, push);
+        if (indices) {
+            vkCmdBindIndexBuffer(cmd, indices, indexOffset, VK_INDEX_TYPE_UINT16);
+            vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+        } else {
+            vkCmdDraw(cmd, count, 1, 0, 0);
+        }
+        return true;
+    }
     VkPipelineLayout layout() const noexcept { return layout_; }
     VkDescriptorSetLayout descriptorLayout() const noexcept { return descriptors_; }
     const RasterSpec* spec() const noexcept { return spec_; }
