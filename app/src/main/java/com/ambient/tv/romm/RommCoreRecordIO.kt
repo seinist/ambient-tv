@@ -52,3 +52,33 @@ internal fun readRommCoreRecord(file: File, maxBytes: Int = MAX_ROMM_CORE_RECORD
     check()
     return text
 }
+
+/** Publish an ownership record only after the entire new record is durable in a unique sibling. */
+internal fun writeRommCoreRecord(file: File, bytes: ByteArray,
+    check: () -> Unit = ::checkRommDataInterrupted,
+) {
+    check()
+    if (bytes.isEmpty() || bytes.size > MAX_ROMM_CORE_RECORD_BYTES)
+        throw IOException("Core data record exceeds budget")
+    val parent = file.parentFile ?: throw IOException("Missing core data record directory")
+    Files.createDirectories(parent.toPath())
+    val base = rommDataRoot(parent)
+    val target = rommDataPath(base, file.name)
+    val stage = Files.createTempFile(base, ".romm-record-", ".partial")
+    try {
+        java.nio.channels.FileChannel.open(stage, java.nio.file.StandardOpenOption.WRITE, NOFOLLOW_LINKS).use { channel ->
+            val buffer = java.nio.ByteBuffer.wrap(bytes)
+            while (buffer.hasRemaining()) {
+                check()
+                if (channel.write(buffer) <= 0) throw IOException("Cannot write core data record")
+            }
+            channel.force(true)
+        }
+        check()
+        rommDataPath(base, file.name)
+        Files.move(stage, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+            java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        Files.deleteIfExists(stage)
+    }
+}
