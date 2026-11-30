@@ -110,7 +110,9 @@ class GameMetadataRepository @Inject constructor(
                         }
                     }
                 },
-                identity = { target -> gameMetadataDigest("${target.provider}\u0000${target.reference}") },
+                identity = { target -> gameMetadataTupleDigest("cover-recovery:v1",
+                    target.game.sourceId, target.game.path, target.game.size.toString(),
+                    target.game.modified.toString(), target.provider, target.reference) },
                 restore = { target ->
                     settings.options().enabled && ensureArtwork(target.game, GameArtworkKind.COVER)
                 },
@@ -138,8 +140,13 @@ class GameMetadataRepository @Inject constructor(
                     }
                     if (game != null && stored != null && kind != null) MissingLandscape(game, stored, kind) else null
                 },
-                identity = { target -> gameMetadataDigest(
-                    "${target.kind.key}:${target.metadata.artworkProviders[target.kind.key] ?: target.metadata.provider}:${target.metadata.artwork(target.kind)}:${target.metadata.titleScreenUrl}") },
+                identity = { target -> gameMetadataTupleDigest("landscape-recovery:v1",
+                    target.game.sourceId, target.game.path, target.game.size.toString(),
+                    target.game.modified.toString(), target.kind.key,
+                    target.metadata.artworkProviders[target.kind.key] ?: target.metadata.provider,
+                    target.metadata.artwork(target.kind),
+                    target.metadata.artworkProviders[GameArtworkKind.TITLE.key] ?: target.metadata.provider,
+                    target.metadata.titleScreenUrl) },
                 restore = { target ->
                     settings.options().enabled && (ensureArtwork(target.game, target.kind) ||
                         target.kind == GameArtworkKind.BACKDROP && target.metadata.titleScreenUrl != null &&
@@ -282,7 +289,7 @@ class GameMetadataRepository @Inject constructor(
             val owner = ticket?.folderId ?: "unassigned"
             val job = currentCoroutineContext().job
             register(owner, job)
-            val key = gameMetadataDigest("$provider\u0000$reference")
+            val key = gameMetadataTupleDigest("artwork-preview:v1", provider, reference)
             try { previewLocks[(key.hashCode() and Int.MAX_VALUE) % previewLocks.size].withLock {
                 val directory = File(previews, gameMetadataDigest(owner))
                 val output = File(directory, "$key.image")
@@ -772,7 +779,7 @@ class GameMetadataRepository @Inject constructor(
         val provider = metadata.artworkProviders[kind.key] ?: metadata.provider
         val ticket = library.metadataTicket(game.fileId) ?: return false
         val fingerprint = gameMetadataLookupFingerprint(provider,
-            gameMetadataDigest("image:${kind.key}:$provider:$reference"))
+            gameMetadataTupleDigest("artwork-miss:v1", kind.key, provider, reference))
         if (!force && library.lookupStatus(game.fileId, provider, fingerprint) == "not_found") return false
         val staged = downloadStage(provider, reference) ?: run {
             currentCoroutineContext().ensureActive()

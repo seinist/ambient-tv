@@ -225,10 +225,10 @@ internal fun catalogDisplayMetadata(game: LibraryGame, previous: GameMetadata?, 
 
 /** Includes file version and locale so a previous miss cannot suppress a new ROM/region. */
 internal fun gameMetadataFingerprint(game: LibraryGame, query: GameMetadataQuery): String =
-    gameMetadataDigest(listOf(game.fileId, game.modified.toString(), query.systemId,
-        game.datVersion.toString(), game.verifiedTitle.orEmpty(), game.internalTitle.orEmpty(),
-        query.size.toString(), query.title, query.filename, query.crc32.orEmpty(), query.serial.orEmpty(),
-        query.language, query.region, query.canonicalTitle.orEmpty(), query.providerGameId.orEmpty()).joinToString("\u0000"))
+    gameMetadataTupleDigest("rom-query:v1", game.fileId, game.sourceId, game.path, game.size.toString(),
+        game.modified.toString(), query.systemId, game.datVersion.toString(), game.verifiedTitle,
+        game.internalTitle, query.size.toString(), query.title, query.filename, query.crc32, query.serial,
+        query.language, query.region, query.canonicalTitle, query.providerGameId)
 
 internal fun gameMetadataDigest(value: String): String {
     val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
@@ -243,7 +243,7 @@ internal fun gameMetadataDigest(value: String): String {
 
 /** Invalidate previous lookup misses after changing search normalization for all providers. */
 internal fun gameMetadataLookupFingerprint(provider: String, fingerprint: String): String =
-    gameMetadataDigest("rom-search:v8:$provider:$fingerprint")
+    gameMetadataTupleDigest("rom-search:v9", provider, fingerprint)
 
 /** A cached success for a query is usable only while its saved identity still answers it. */
 internal fun gameMetadataMatchesQueryIdentity(metadata: GameMetadata, query: GameMetadataQuery): Boolean =
