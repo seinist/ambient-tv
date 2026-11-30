@@ -142,4 +142,36 @@ class GameGdiDescriptorTest {
             }
         }
     }
+
+    @Test fun directGdiCancellationTakesPrecedenceOverInvalidSizeOrReadCount() {
+        val raw = "1\n1 0 4 2352 track.bin 0".toByteArray()
+        for (stage in listOf("initial", "read", "final")) {
+            for (bad in listOf(false, true)) {
+                val media = object : SeekableMedia {
+                    var queries = 0
+                    override val size: Long
+                        get() {
+                            val cancel = (++queries == 1 && stage == "initial") ||
+                                (queries == 2 && stage == "final")
+                            if (cancel) Thread.currentThread().interrupt()
+                            return raw.size.toLong() + if (cancel && bad) 1 else 0
+                        }
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                        check(stage != "initial")
+                        if (stage == "read") Thread.currentThread().interrupt()
+                        if (stage == "read" && bad) return 0
+                        raw.copyInto(buffer, 0, position.toInt(), position.toInt() + count)
+                        return count
+                    }
+                    override fun close() = Unit
+                }
+                try {
+                    assertThrows(java.io.InterruptedIOException::class.java) {
+                        readDirectGdiNames(media, raw.size.toLong(), "game.gdi", 8)
+                    }
+                    assertTrue(Thread.interrupted())
+                } finally { Thread.interrupted() }
+            }
+        }
+    }
 }
