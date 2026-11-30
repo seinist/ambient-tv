@@ -38,6 +38,18 @@ internal class GameVulkanSurfaceWork<C> {
             ?: attachedFormats?.takeIf { it.window == window }
     }
     fun detached() { attachment = null; formats = null; attachedFormats = null }
+
+    /** GL-thread only. Revoking visibility and retiring the actual window
+     * are separate operations: even an exception in the first must not skip
+     * the second. A rejected generation must discard all cached proof,
+     * but callers may clear native ownership only on confirmed retirement.
+     */
+    fun retireAttachment(disableFullscreen: () -> Unit, detach: () -> Boolean): Boolean {
+        runCatching(disableFullscreen)
+        val retired = runCatching(detach).getOrDefault(false)
+        detached()
+        return retired
+    }
 }
 
 /** Only a successful native operation for the exact UI generation can authorize WSI.
