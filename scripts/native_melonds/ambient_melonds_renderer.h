@@ -151,7 +151,9 @@ public:
     // A successful submission is ordered with all earlier submissions
     // on the same queue. Save only CPU-side coverage/layout metadata.
     void captureSubmissionAccepted() noexcept {
-        if(status_==VK_SUCCESS&&captures_.checkpointSubmitted())submittedCoverage_=coverage_;
+        if(status_!=VK_SUCCESS)return;
+        if(captures_.checkpointSubmitted())submittedCoverage_=coverage_;
+        else submittedCoverage_.reset();
     }
     // A discarded command buffer may contain transitions which never
     // executed. Recover only previously submitted rows while the device
