@@ -83,6 +83,29 @@ internal fun mpvDeinterlaceGraph(key: String, automatic: Boolean, weightsPath: S
     }
 }
 
+/** Same BWDIF algorithm/cadence on actual Vulkan decoder frames. Other selected
+ * algorithms must not be silently replaced. CPU processing keeps the established path. */
+internal fun mpvVulkanDeinterlaceDecoderEligible(plan: MpvAccelerationPlan, actualDecoder: String?, actualCodec: String? = null): Boolean {
+    if (!plan.vulkan || plan.forceCopyBack) return false
+    val native = plan.decoder == "vulkan"
+    // Production is limited to qualified frame-coded MPEG-2, AVC and HEVC decoders. Native FFmpeg
+    // additionally verifies the exact decoder, dimensions and per-picture PTS.
+    val qualified = plan.ahbFieldCertified && (actualDecoder == null || actualCodec in setOf("mpeg2video", "h264", "hevc"))
+    val auditedAhb = (plan.ahbFieldAudit || qualified) && plan.decoder == "mediacodec" &&
+        plan.residentInterop && plan.residentPlanes && !plan.residentDynamicHdr
+    return (native && (actualDecoder.isNullOrBlank() || actualDecoder == "vulkan")) ||
+        (auditedAhb && (actualDecoder.isNullOrBlank() || actualDecoder == "mediacodec"))
+}
+
+internal fun mpvVulkanDeinterlaceGraph(key: String, automatic: Boolean, singleRate: Boolean,
+    supported: Boolean, plan: MpvAccelerationPlan, transport: String, cpuFrames: Boolean): String? {
+    if (!supported || !mpvVulkanDeinterlaceDecoderEligible(plan, null) ||
+        transport != "resident" || cpuFrames || key !in setOf("auto", "bwdif", "bwdif2x")) return null
+    val mode = if (singleRate || key == "bwdif") "send_frame" else "send_field"
+    val deint = if (automatic) "interlaced" else "all"
+    return "bwdif_vulkan=mode=$mode:parity=auto:deint=$deint"
+}
+
 /**
  * Cadence the live display should match: 576i/1080i50 reported as 25 fps but deinterlaced
  * double-rate is 50 fps; reported at the field rate it stays 50 (never 100). Direct output

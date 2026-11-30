@@ -6,6 +6,8 @@ struct ambient_hdrplus_mask {
     float rect[4];   // inclusive absolute pixel-center indices
     float ellipse[4]; // center, reciprocal outer semiaxes
     float rotation[4]; // cos, sin, inner/outer, enabled
+    // Preserve authored geometry for overlap validation independently of GPU rounding.
+    double scan_axes[2], scan_rotation[2];
 };
 static inline bool ambient_hdrplus_mask_init(struct ambient_hdrplus_mask *out,
     const struct ambient_hdrplus_geometry *g, unsigned width, unsigned height)
@@ -16,11 +18,16 @@ static inline bool ambient_hdrplus_mask_init(struct ambient_hdrplus_mask *out,
         !g->semimajor_inner || !g->semimajor_outer || !g->semiminor_outer ||
         g->semimajor_inner > g->semimajor_outer || g->semiminor_outer > g->semimajor_outer ||
         g->angle > 180 || g->overlap > 1) return false;
-    float a = g->angle * (3.14159265358979323846f / 180.f);
+    double a = g->angle * (3.14159265358979323846 / 180.0);
+    // Exact cardinal rotations avoid a false overlap at a tangent pixel.
+    double co=g->angle==90?0.0:g->angle==180?-1.0:cos(a);
+    double si=g->angle==0 || g->angle==180?0.0:g->angle==90?1.0:sin(a);
     *out = (struct ambient_hdrplus_mask){
         .rect={g->left,g->top,g->right,g->bottom},
         .ellipse={g->center_x,g->center_y,1.f/g->semimajor_outer,1.f/g->semiminor_outer},
-        .rotation={cosf(a),sinf(a),(float)g->semimajor_inner/g->semimajor_outer,1.f},
+        .rotation={(float)co,(float)si,(float)g->semimajor_inner/g->semimajor_outer,1.f},
+        .scan_axes={1.0/g->semimajor_outer,1.0/g->semiminor_outer},
+        .scan_rotation={co,si},
     };
     return true;
 }
@@ -34,8 +41,9 @@ static inline float ambient_hdrplus_weight(const struct ambient_hdrplus_mask *m,
     float u=(m->rotation[0]*dx+m->rotation[1]*dy)*m->ellipse[2];
     float v=(-m->rotation[1]*dx+m->rotation[0]*dy)*m->ellipse[3];
     float radius=hypotf(u,v);
-    if (radius>=1.f) return 0.f;
+    if (radius>1.f) return 0.f;
     if (radius<=m->rotation[2]) return 1.f;
+    if (radius>=1.f) return 0.f;
     float t=fmaxf(0.f,fminf(1.f,(radius-m->rotation[2])/fmaxf(1.f-m->rotation[2],1e-6f)));
     return 0.5f+0.5f*cosf(3.14159265358979323846f*t);
 }
@@ -141,9 +149,9 @@ static inline bool ambient_hdrplus_saturation_scales(const struct ambient_hdrplu
 /* Sections 6.1 and 6.7 define overlap in terms of selected pixel
  * centers, not the axis-aligned bounding boxes of selectors. At each
  * integral y solve the ellipse inequality for its x interval and clip
- * against the processing rectangle. Use the same float coefficients
- * as the GPU, evaluated in double with a small outward error margin.
- * This is conservative near tangencies, and O(image height), only
+ * against the processing rectangle. Use authored double coefficients
+ * rather than rounded GPU reciprocals; a small outward numerical margin
+ * retains true boundary intersections. O(image height), only
  * needed for the unusual case of two different overlap modes. */
 struct ambient_hdrplus_scan {
     double x,y,a,b,d;
@@ -151,9 +159,9 @@ struct ambient_hdrplus_scan {
 static inline struct ambient_hdrplus_scan
 ambient_hdrplus_scan_init(const struct ambient_hdrplus_mask *m)
 {
-    double c=m->rotation[0],s=m->rotation[1];
-    double aa=(double)m->ellipse[2]*m->ellipse[2];
-    double bb=(double)m->ellipse[3]*m->ellipse[3];
+    double c=m->scan_rotation[0],s=m->scan_rotation[1];
+    double aa=m->scan_axes[0]*m->scan_axes[0];
+    double bb=m->scan_axes[1]*m->scan_axes[1];
     double a=aa*c*c+bb*s*s,b=(aa-bb)*c*s;
     // Determinant divided by A, avoiding catastrophic cancellation
     // for highly eccentric rotated ellipses.
@@ -165,7 +173,7 @@ static inline bool ambient_hdrplus_scan_row(const struct ambient_hdrplus_mask *m
     const struct ambient_hdrplus_scan *s,double y,double *lo,double *hi)
 {
     double dy=y-s->y;
-    double rem=1.00002-s->d*dy*dy;
+    double rem=1.000000000001-s->d*dy*dy;
     if(rem<0.0)return false;
     double center=s->x-s->b*dy,half=sqrt(rem/s->a);
     *lo=fmax(m->rect[0],center-half);
@@ -208,8 +216,9 @@ static inline bool ambient_hdrplus_spatial_supported(const struct ambient_hdrplu
         if (i && !ambient_hdrplus_mask_init(&masks[i-1],&w->geometry,width,height))
             return false;
     }
-    // Different modes are harmless only when no pixel belongs to both
-    // selectors. AABB-only rejection incorrectly excluded rotated windows.
+    // SMPTE ST 2094-40:2020 section 6.7.1: overlapping selectors must
+    // use the same mode. Different modes are legal for disjoint selected
+    // pixels; AABB-only rejection incorrectly excluded rotated windows.
     if(m->window_count==3 && m->windows[1].geometry.overlap!=m->windows[2].geometry.overlap &&
         !ambient_hdrplus_masks_disjoint(masks))return false;
     return true;

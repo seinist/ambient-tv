@@ -524,9 +524,8 @@ impl AmbientSvp {
         let data = stored.as_slice();
         #[cfg(feature = "vulkan")]
         if self.stats.bypass_reason == 0 && self.gpu.as_mut().is_some_and(|gpu| gpu.stage_source(self.input, data).is_err()) {
-            self.gpu = None;
+            self.retire_gpu();
             self.stats.backend = 1;
-            self.prefetched = None;
         }
         let analysis = (|| -> Result<(), i32> {
         if self.stats.bypass_reason == 0 {
@@ -570,8 +569,9 @@ impl AmbientSvp {
                                     // analyser as a successful experimental run.
                                     self.experimental_motion_failures+=1;
                                     self.experimental_motion=false;
-                                    self.gpu=None;
+                                    // Field-level retirement: `previous` is still borrowed.
                                     self.prefetched=None;
+                                    if let Some(gpu)=self.gpu.take(){gpu.retire();}
                                     self.stats.backend=1;
                                     // A rejected experimental packet never
                                     // replaces the upstream CPU result.
@@ -682,10 +682,14 @@ impl AmbientSvp {
         self.repeated_vectors = None;
         self.smoother.forget_before(self.input);
         #[cfg(feature = "vulkan")]
-        {
-            self.gpu = None;
-            self.prefetched = None;
-        }
+        self.retire_gpu();
+    }
+
+    /// Never drop a stalled device on the player thread; see `Gpu::retire`.
+    #[cfg(feature = "vulkan")]
+    fn retire_gpu(&mut self) {
+        self.prefetched = None;
+        if let Some(gpu) = self.gpu.take() { gpu.retire(); }
     }
 
     fn required_input(&self, plan: [i32; 4]) -> i32 {
@@ -778,7 +782,8 @@ impl AmbientSvp {
                     GPU_FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                     true
                 } else {
-                    self.gpu = None;
+                    // Field-level retirement: `emit` still borrows the frames.
+                    if let Some(gpu) = self.gpu.take() { gpu.retire(); }
                     self.stats.backend = 1;
                     false
                 }
@@ -832,8 +837,9 @@ impl AmbientSvp {
                                 eprintln!("SVP Vulkan synthesis fallback at output {}: {error}",self.output);
                                 #[cfg(not(test))]
                                 let _=error;
-                                self.gpu = None;
+                                // Field-level retirement: `emit` still borrows the frames.
                                 self.prefetched = None;
+                                if let Some(gpu) = self.gpu.take() { gpu.retire(); }
                                 self.stats.backend = 1;
                                 false
                             }

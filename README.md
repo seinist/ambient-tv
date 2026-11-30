@@ -173,6 +173,7 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 
 **Spotify status:** Spotify is currently **disabled** in regular builds. Spotify no longer supplies usable audio keys to the app's librespot-based playback backend, so playback currently does not work. The nonworking integration is hidden rather than advertised as an available source.
 
+**More playback and gaming features:** configurable statistics cards and graphs, extended SmartTube frame-rate/quality selection, scheduled playback for supported media and games, selectable signed optimized/experimental core builds, incremental NAS ROM scanning, optional RetroArch shader packs, direct Vulkan frame transport, and conditional HDR/FP16 processing. [Feature details and compatibility](docs/DOCUMENTATION.md#16-current-playback-and-gaming-features). Moonlight and modular APK downloads remain in separate development PRs.
 📖 Every setting and player option: **[feature compendium](docs/DOCUMENTATION.md)** · [Deutsch](docs/DOCUMENTATION.de.md) · [Docs index](docs/README.md)
 
 ## Requirements

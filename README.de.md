@@ -173,6 +173,7 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 
 **Spotify-Hinweis:** Spotify ist in regulären Builds derzeit **deaktiviert**. Spotify stellt dem verwendeten librespot-Wiedergabekern keine funktionierenden Audioschlüssel mehr bereit; daher funktioniert die Spotify-Wiedergabe aktuell nicht. Die nicht funktionsfähige Integration wird nicht als verfügbare Quelle angezeigt.
 
+**Weitere Wiedergabe- und Spielefunktionen:** konfigurierbare Statistik-Karten und Diagramme, erweiterte SmartTube-Bildraten-/Qualitätswahl, geplante Wiedergabe unterstützter Medien und Spiele, signierte optimierte/experimentelle Core-Builds, schrittweiser NAS-ROM-Scan, optionale RetroArch-Shader-Pakete, direkter Vulkan-Bildtransport und bedingte HDR-/FP16-Verarbeitung. [Funktionsdetails und Kompatibilität](docs/DOCUMENTATION.de.md#16-aktuelle-wiedergabe--und-spielefunktionen). Moonlight und modulare APK-Downloads sind noch in getrennten Entwicklungs-PRs.
 📖 Jede Einstellung und Player-Option: **[Funktionskompendium](docs/DOCUMENTATION.de.md)** · [English](docs/DOCUMENTATION.md) · [Docs-Index](docs/README.md)
 
 ## Voraussetzungen

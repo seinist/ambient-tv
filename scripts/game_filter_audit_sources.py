@@ -131,6 +131,8 @@ def write_audit_header(destination):
     lines += ["return result; }", "inline libretrodroid::ShaderManager::Pass gameAuditHdrPass(bool hlg, bool linear) {",
               "return {" + raw(hdr_vertex) + ",hlg ? " + raw(hdr_body.replace('$hlg', '1')) + " : " +
               raw(hdr_body.replace('$hlg', '0')) + ",linear,1.0f,false}; }",
+              "inline libretrodroid::ShaderManager::Pass gameAuditScRgbPass(bool linear) {",
+              "return {" + raw(hdr_vertex) + "," + raw(hdr_body.replace('$hlg', '2')) + ",linear,1.0f,false}; }",
               "inline std::vector<std::string> gameAuditEffects() { return {" +
               ','.join('"' + name + '"' for name in effect_names) + "}; }",
               "inline std::vector<float> gameAuditIntensities() { return {" +

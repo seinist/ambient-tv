@@ -129,6 +129,7 @@ internal fun MpvTvheadendPlaybackSurface(
     nextEvent: TvhEpgEvent?,
     onBack: () -> Unit,
     onZap: (Int) -> Unit,
+    canZap: Boolean = true,
     onPlaybackError: (String) -> Unit,
     initialDeinterlaceMode: String,
     initialDeinterlaceFilter: String,
@@ -375,6 +376,7 @@ internal fun MpvTvheadendPlaybackSurface(
             enabled = showFpsOverlay,
             fps = playbackOverlayFps(snapshot.fps, snapshot.containerFps),
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             sourceFps = snapshot.containerFps,
             refreshHz = snapshot.displayFps ?: displayRefreshHz,
             nerdStatsVisible = showNerdOverlay,
@@ -413,6 +415,7 @@ internal fun MpvTvheadendPlaybackSurface(
                 seek.playFromStart(BackgroundPlaybackSession::userPlay)
             }) else null,
             onZap = onZap,
+            canZap = canZap,
             onStop = BackgroundPlaybackSession::stop,
             onBack = onBack,
             onOpenAudio = { panel = UnifiedPlayerPanel.AUDIO },

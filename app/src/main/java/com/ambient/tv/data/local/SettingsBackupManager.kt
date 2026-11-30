@@ -642,6 +642,12 @@ class SettingsBackupManager @Inject constructor(
                     performanceOsdLevel = preferences.performanceOsdLevel,
                     gameFrameDiagnosticsMode = preferences.gameFrameDiagnosticsMode,
                     performanceOsdPosition = preferences.performanceOsdPosition,
+                    statisticsCardPositions = preferences.statisticsCardPositions,
+                    statisticsCardLevels = preferences.statisticsCardLevels,
+                    statisticsCardMetrics = preferences.statisticsCardMetrics,
+                    statisticsCardActivation = preferences.statisticsCardActivation,
+                    statisticsCardOptions = preferences.statisticsCardOptions,
+                    statisticsProfiles = preferences.statisticsProfiles,
                     performanceOsdOpacity = preferences.performanceOsdOpacity,
                     performanceGraphWindowSeconds = preferences.performanceGraphWindowSeconds,
                     performanceGraphSmooth = preferences.performanceGraphSmooth,
@@ -1218,6 +1224,12 @@ class SettingsBackupManager @Inject constructor(
             settings.performanceOsdLevel?.let { preferences.performanceOsdLevel = it }
             settings.gameFrameDiagnosticsMode?.let { preferences.gameFrameDiagnosticsMode = it }
             settings.performanceOsdPosition?.let { preferences.performanceOsdPosition = it }
+            settings.statisticsCardPositions?.let { preferences.statisticsCardPositions = it }
+            settings.statisticsCardLevels?.let { preferences.statisticsCardLevels = it }
+            settings.statisticsCardMetrics?.let { preferences.statisticsCardMetrics = it }
+            settings.statisticsCardActivation?.let { preferences.statisticsCardActivation = it }
+            settings.statisticsCardOptions?.let { preferences.statisticsCardOptions = it }
+            settings.statisticsProfiles?.let { preferences.statisticsProfiles = it }
             settings.performanceOsdOpacity?.let { preferences.performanceOsdOpacity = it }
             settings.performanceGraphWindowSeconds?.let { preferences.performanceGraphWindowSeconds = it }
             settings.performanceGraphSmooth?.let { preferences.performanceGraphSmooth = it }

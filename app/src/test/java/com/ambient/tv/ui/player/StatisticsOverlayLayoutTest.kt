@@ -1,0 +1,176 @@
+package com.ambient.tv.ui.player
+
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import org.junit.Assert.*
+import org.junit.Test
+
+class StatisticsOverlayLayoutTest {
+    private val area = IntRect(16, 16, 984, 584)
+    private fun request(anchor: Int = -1, w: Int = 200, h: Int = 100) =
+        StatisticsCardRequest(anchor, IntSize(w, h))
+
+    @Test fun defaultsUseBothEdgesAndInactiveCardsDoNotReserveSpace() {
+        val fps = StatisticsCardKind.FPS
+        val drops = StatisticsCardKind.DROPS
+        val hardware = StatisticsCardKind.HARDWARE
+        val cards = mapOf(fps to request(), drops to request(), hardware to request())
+        val plan = placeStatisticsCards(area, 6, cards)
+        assertEquals(IntOffset(16, 16), plan[fps])
+        assertEquals(IntOffset(16, 122), plan[drops])
+        assertEquals(IntOffset(784, 16), plan[hardware])
+        assertEquals(IntOffset(16, 16), placeStatisticsCards(area, 6, cards - fps)[drops])
+        assertEquals(IntOffset(784, 16), placeStatisticsCards(area, 6, cards - drops)[hardware])
+    }
+
+    @Test fun sixManualAnchorsOnlyUseEdges() {
+        val kind = StatisticsCardKind.FPS
+        val expected = listOf(IntOffset(16,16), IntOffset(784,16), IntOffset(16,484),
+            IntOffset(784,484), IntOffset(16,250), IntOffset(784,250))
+        expected.forEachIndexed { anchor, position ->
+            assertEquals(position, placeStatisticsCards(area, 6, mapOf(kind to request(anchor)))[kind])
+        }
+    }
+
+    @Test fun explicitAnchorWinsOverAutomaticAndDrawerDisplacesRightCards() {
+        val fps = StatisticsCardKind.FPS
+        val hardware = StatisticsCardKind.HARDWARE
+        val cards = mapOf(fps to request(), hardware to request(0))
+        val plan = placeStatisticsCards(area, 6, cards)
+        assertEquals(IntOffset(16,16), plan[hardware])
+        assertEquals(IntOffset(16,122), plan[fps])
+        assertEquals(16, placeStatisticsCards(area, 6, mapOf(hardware to request(1)), false)[hardware]?.x)
+    }
+
+    @Test fun rightDrawerMovesAllRightAnchorsToLeftAndClosingRestoresThem() {
+        val window = IntSize(1000, 600)
+        val closed = statisticsSafeArea(window, 16, 0, false)
+        val opened = statisticsSafeArea(window, 16, 380, false)
+        val cards = mapOf(
+            StatisticsCardKind.FPS to request(0, h=90),
+            StatisticsCardKind.HARDWARE to request(1, h=90),
+            StatisticsCardKind.CORES to request(3, h=90),
+            StatisticsCardKind.THREADS to request(5, h=90),
+        )
+        val before = placeStatisticsCards(closed, 6, cards)
+        assertEquals(784, before.getValue(StatisticsCardKind.HARDWARE).x)
+        val pages = placeStatisticsCardPages(opened, 6, cards, rightEdgeAllowed = false)
+        assertEquals(cards.keys, pages.flatMap { it.keys }.toSet())
+        for (page in pages) for ((kind, offset) in page) {
+            assertEquals(16, offset.x)
+            assertTrue(offset.x + cards.getValue(kind).size.width <= opened.right)
+        }
+        assertEquals(before, placeStatisticsCards(closed, 6, cards))
+        assertEquals(1, cards.getValue(StatisticsCardKind.HARDWARE).anchor)
+        assertEquals(3, cards.getValue(StatisticsCardKind.CORES).anchor)
+        assertEquals(5, cards.getValue(StatisticsCardKind.THREADS).anchor)
+    }
+
+    @Test fun customOrderAndOffsetAreHonoredButDrawerAlwaysWinsOverKeepSide() {
+        val first = StatisticsCardKind.HARDWARE
+        val second = StatisticsCardKind.CORES
+        val cards = mapOf(first to request(1).copy(priority=2, keepSide=true),
+            second to request(1).copy(priority=0, offsetPx=20, keepSide=true))
+        val closed = placeStatisticsCards(area, 6, cards)
+        assertEquals(IntOffset(784,36), closed[second])
+        assertEquals(784, closed.getValue(first).x)
+        val opened = placeStatisticsCards(area, 6, cards, rightEdgeAllowed=false)
+        assertEquals(16, opened.getValue(first).x)
+        assertEquals(IntOffset(16,36), opened[second])
+    }
+
+    @Test fun measuredChildrenAreAllReachableAndFitAcrossPages() {
+        val heights = listOf(20, 42, 100, 8, 20, 80)
+        val pages = statisticsChildPages(heights, 110, 3)
+        assertEquals(heights.indices.toList(), pages.flatten())
+        pages.forEach { page -> assertTrue(page.sumOf { heights[it] } + 3 * (page.size - 1) <= 110) }
+        assertTrue(statisticsChildPages(emptyList(), 110, 3).isEmpty())
+    }
+
+    @Test fun combinedCardsTouchAtBothEdgesWithoutOccupyingCenter() {
+        val cards = mapOf(StatisticsCardKind.FPS to request(w=200,h=80),
+            StatisticsCardKind.DROPS to request(w=200,h=120),
+            StatisticsCardKind.HARDWARE to request(w=200,h=90),
+            StatisticsCardKind.CORES to request(w=200,h=130))
+        val plan = placeStatisticsCards(area, 0, cards)
+        assertEquals(IntOffset(16, 16), plan[StatisticsCardKind.FPS])
+        assertEquals(IntOffset(16, 96), plan[StatisticsCardKind.DROPS])
+        assertEquals(IntOffset(784, 16), plan[StatisticsCardKind.HARDWARE])
+        assertEquals(IntOffset(784, 106), plan[StatisticsCardKind.CORES])
+    }
+
+    @Test fun numericHistoriesKeepUnitsAndMissingSamplesSeparate() {
+        val fps = StatisticsGraphValue("fps", title="FPS", unit="FPS", value=59.94)
+        val bitrate = StatisticsGraphValue("bitrate", title="Rate", unit="Mbit/s", value=120.0)
+        val first = appendStatisticsGraphSamples(emptyMap(), listOf(fps, bitrate), 1000L)
+        val next = appendStatisticsGraphSamples(first, listOf(fps.copy(value=null), bitrate.copy(value=180.0)), 2000L)
+        assertEquals(listOf(59.94, null), next.getValue("fps").points.map { it.percent })
+        assertEquals(listOf(120.0, 180.0), next.getValue("bitrate").points.map { it.percent })
+        val changed = appendStatisticsGraphSamples(next, listOf(bitrate.copy(unit="MB/s", value=12.0)), 3000L)
+        assertEquals(listOf(12.0), changed.getValue("bitrate").points.map { it.percent })
+        assertTrue(appendStatisticsGraphSamples(changed, emptyList(), 130000L).isEmpty())
+    }
+
+    @Test fun graphModesPreserveStableSelectionAndIssueFiltering() {
+        val available = listOf("cpu", "gpu", "ram")
+        val selected = setOf("gpu", "ram")
+        assertEquals(emptyList<String>(), selectedStatisticsGraphs(0, available, selected, emptySet(), emptySet()))
+        assertEquals(listOf("gpu"), selectedStatisticsGraphs(1, available, selected, emptySet(), emptySet()))
+        assertEquals(listOf("gpu", "ram"), selectedStatisticsGraphs(2, available, selected, emptySet(), emptySet()))
+        assertEquals(listOf("cpu"), selectedStatisticsGraphs(3, available, selected, setOf("cpu"), emptySet()))
+        assertEquals(listOf("ram"), selectedStatisticsGraphs(4, available, selected, emptySet(), setOf("ram")))
+    }
+
+    @Test fun drawerThatConsumesWindowNeverPlacesCardsBehindIt() {
+        val area = statisticsSafeArea(IntSize(320,600), 8, 320, false)
+        assertTrue(placeStatisticsCardPages(area, 6, mapOf(StatisticsCardKind.HARDWARE to request()), false).isEmpty())
+    }
+
+    @Test fun overflowPagesCoverEveryFittingCardWithoutOverlap() {
+        val cards = StatisticsCardKind.entries.associateWith { request(w=200, h=300) }
+        val pages = placeStatisticsCardPages(area, 6, cards)
+        assertTrue(pages.size > 1)
+        assertEquals(cards.keys, pages.flatMap { it.keys }.toSet())
+        assertEquals(cards.size, pages.sumOf { it.size })
+        for (page in pages) {
+            val rects = page.map { (kind, point) ->
+                val size = cards.getValue(kind).size
+                IntRect(point.x, point.y, point.x + size.width, point.y + size.height)
+            }
+            for (i in rects.indices) for (j in i+1 until rects.size) {
+                val a = rects[i]; val b = rects[j]
+                assertTrue(a.right + 6 <= b.left || b.right + 6 <= a.left ||
+                    a.bottom + 6 <= b.top || b.bottom + 6 <= a.top)
+            }
+        }
+        assertTrue(placeStatisticsCardPages(area, 6, mapOf(StatisticsCardKind.NERDS to request(h=900))).isEmpty())
+    }
+
+    @Test fun staleOwnerCannotRemoveReplacementCard() {
+        val layout = StatisticsOverlayLayout()
+        val kind = StatisticsCardKind.FPS
+        val old = Any()
+        val current = Any()
+        layout.publish(kind, old, request())
+        layout.publish(kind, current, request(1))
+        layout.clear(kind, old)
+        assertEquals(request(1), layout.snapshot()[kind])
+        layout.clear(kind, current)
+        assertTrue(layout.snapshot().isEmpty())
+    }
+
+    @Test fun presetsAreMonotonicAndCustomEmptyIsExplicit() {
+        for (kind in StatisticsCardKind.entries) {
+            val metrics = statisticsMetrics(kind)
+            assertEquals(metrics.size, metrics.map { it.id }.distinct().size)
+            val levels = (0..3).map { level ->
+                metrics.filter { StatisticsCardSelection(level, metrics, null).shows(it.id) }.map { it.id }.toSet()
+            }
+            for (i in 1..3) assertTrue(levels[i].containsAll(levels[i-1]))
+            assertEquals(metrics.map { it.id }.toSet(), levels.last())
+            assertFalse(StatisticsCardSelection(4, metrics, emptySet()).hasMetrics)
+            assertTrue(StatisticsCardSelection(4, metrics, setOf(metrics.first().id)).shows(metrics.first().id))
+        }
+    }
+}

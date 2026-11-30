@@ -153,7 +153,7 @@ static const char ambient_hdrplus_mask_glsl[] =
     "  vec4 r=ahp_rect[i], e=ahp_ellipse[i], t=ahp_rotation[i];\n"
     "  if(t.w==0.0 || any(lessThan(p,r.xy)) || any(greaterThan(p,r.zw))) return 0.0;\n"
     "  vec2 q=p-e.xy; vec2 v=vec2(dot(t.xy,q),dot(vec2(-t.y,t.x),q))*e.zw;\n"
-    "  float d=length(v); if(d>=1.0) return 0.0; if(d<=t.z) return 1.0;\n"
+    "  float d=length(v); if(d>1.0) return 0.0; if(d<=t.z) return 1.0; if(d>=1.0) return 0.0;\n"
     "  float u=clamp((d-t.z)/max(1.0-t.z,1e-6),0.0,1.0);\n"
     "  return 0.5+0.5*cos(3.141592653589793*u);\n"
     "}\n"
@@ -240,17 +240,34 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
     struct ambient_hdrplus_spatial *s, struct pl_frame *img,
     const struct pl_frame *target, const struct ambient_hdrplus *m)
 {
-    if (!gpu || !s || !img || !target || !m || img->num_planes!=1 ||
+    if (!gpu || !s || !img || !target || !m || (img->num_planes<1 || img->num_planes>3) ||
         img->color.transfer!=PL_COLOR_TRC_PQ ||
         img->color.primaries!=PL_COLOR_PRIM_BT_2020 || !img->planes[0].texture)
         return false;
     const struct pl_plane *plane=&img->planes[0];
     const bool raw=img->repr.sys==PL_COLOR_SYSTEM_BT_2020_NC;
+    if (img->num_planes>1 && !raw) return false;
+    const bool planar=raw && img->num_planes>1;
+    const bool separate=planar && img->num_planes==3;
+    const struct pl_plane *uv_plane=planar?&img->planes[1]:NULL;
+    const struct pl_plane *v_plane=separate?&img->planes[2]:uv_plane;
     // Only the exact native AHB identity layout, not arbitrary YUV planes.
     // Reject Dolby metadata and unproven range/bit depth before decoding.
     if(img->repr.dovi || img->profile.len || target->profile.len ||
         img->lut || target->lut || plane->shift_x!=0.f || plane->shift_y!=0.f ||
-        plane->components!=3 || plane->component_mapping[3]!=-1 ||
+        (!planar && (plane->components!=3 || plane->component_mapping[3]!=-1)) ||
+        (planar ? (plane->components!=1 || plane->component_mapping[0]!=0 ||
+            uv_plane->components!=(separate?1:2) || uv_plane->component_mapping[0]!=1 ||
+            (!separate && uv_plane->component_mapping[1]!=2) || !uv_plane->texture ||
+            (separate && (v_plane->components!=1 || v_plane->component_mapping[0]!=2 ||
+                !v_plane->texture || v_plane->shift_x!=uv_plane->shift_x ||
+                v_plane->shift_y!=uv_plane->shift_y || v_plane->flipped!=uv_plane->flipped)) ||
+            img->repr.bits.sample_depth!=16 || img->repr.bits.color_depth!=10 ||
+            (separate ? (img->repr.bits.bit_shift!=0 && img->repr.bits.bit_shift!=6) : img->repr.bits.bit_shift!=6) ||
+            (img->repr.levels!=PL_COLOR_LEVELS_FULL && img->repr.levels!=PL_COLOR_LEVELS_LIMITED) ||
+            !isfinite(uv_plane->shift_x) || !isfinite(uv_plane->shift_y) ||
+            fabsf(uv_plane->shift_x)>.5f || fabsf(uv_plane->shift_y)>.5f ||
+            plane->flipped!=uv_plane->flipped) :
         (raw ? (plane->component_mapping[0]!=2 || plane->component_mapping[1]!=0 ||
             plane->component_mapping[2]!=1 || img->repr.bits.sample_depth!=10 ||
             img->repr.bits.color_depth!=10 || img->repr.bits.bit_shift!=0 ||
@@ -258,7 +275,7 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
             (img->repr.sys!=PL_COLOR_SYSTEM_RGB || plane->component_mapping[0]!=0 ||
              plane->component_mapping[1]!=1 || plane->component_mapping[2]!=2 ||
              (img->repr.levels!=PL_COLOR_LEVELS_FULL && img->repr.levels!=PL_COLOR_LEVELS_UNKNOWN) ||
-             img->repr.bits.bit_shift!=0)))
+             img->repr.bits.bit_shift!=0))))
         return false;
     pl_tex input=plane->texture;
     int w=input->params.w,h=input->params.h;
@@ -270,6 +287,10 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
                 (img->crop.x1==0.f && img->crop.x0==(float)w);
     bool full_y=(img->crop.y0==0.f && img->crop.y1==(float)h) ||
                 (img->crop.y1==0.f && img->crop.y0==(float)h);
+    if (planar && ((w|h)&1 || uv_plane->texture->params.w!=w/2 || uv_plane->texture->params.h!=h/2 ||
+        !uv_plane->texture->params.sampleable || uv_plane->texture==s->output ||
+        (separate && (v_plane->texture->params.w!=w/2 || v_plane->texture->params.h!=h/2 ||
+            !v_plane->texture->params.sampleable || v_plane->texture==s->output)))) return false;
     if (w<=0 || h<=0 || input==s->output || !input->params.sampleable ||
         !full_x || !full_y) return false;
     struct ambient_hdrplus_mask masks[2];
@@ -298,12 +319,15 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
     const float uv[4][2]={{0,0},{1,0},{0,1},{1,1}};
     const struct pl_shader_va va={.attr={.name="ahp_uv",.fmt=vertex},
         .data={uv[0],uv[1],uv[2],uv[3]}};
-    const struct pl_shader_desc desc[2]={
+    const struct pl_shader_desc desc[4]={
         {.desc={.name="ahp_input",.type=PL_DESC_SAMPLED_TEX},.binding={.object=input}},
         {.desc={.name="ahp_lut",.type=PL_DESC_SAMPLED_TEX},.binding={.object=s->lut}},
+        {.desc={.name="ahp_chroma",.type=PL_DESC_SAMPLED_TEX},.binding={.object=planar?uv_plane->texture:input}},
+        {.desc={.name="ahp_chroma_v",.type=PL_DESC_SAMPLED_TEX},.binding={.object=planar?v_plane->texture:input}},
     };
     float rect[2][4],ellipse[2][4],rotation[2][4],size[2]={(float)w,(float)h};
-    int layer=layering?1:0, flipped=plane->flipped?1:0;
+    int layer=layering?1:0, flipped=plane->flipped?1:0, split=separate?1:0;
+    float chroma_shift[2]={planar?uv_plane->shift_x:0.f,planar?uv_plane->shift_y:0.f};
     float sat[3]={0},sat_peak[3]={0},sat_source_scale[3]={0},sat_target_scale[3]={0};
     for(unsigned i=0;i<3;++i) {
         const struct ambient_hdrplus_window *window=&m->windows[i<m->window_count?i:0];
@@ -335,10 +359,12 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
         {.var=pl_var_vec2("ahp_size"),.data=size,.dynamic=true},
         {.var=pl_var_int("ahp_layering"),.data=&layer,.dynamic=true},
         {.var=pl_var_int("ahp_flipped"),.data=&flipped,.dynamic=true},
+        {.var=pl_var_int("ahp_separate_chroma"),.data=&split,.dynamic=true},
         {.var=pl_var_vec3("ahp_sat"),.data=sat,.dynamic=true},
         {.var=pl_var_vec3("ahp_sat_peak"),.data=sat_peak,.dynamic=true},
         {.var=pl_var_vec3("ahp_sat_source_scale"),.data=sat_source_scale,.dynamic=true},
         {.var=pl_var_vec3("ahp_sat_target_scale"),.data=sat_target_scale,.dynamic=true},
+        {.var=pl_var_vec2("ahp_chroma_shift"),.data=chroma_shift,.dynamic=true},
         {.var=pl_var_vec4("ahp_authored"),.data=s->authored,.dynamic=true},
     };
     for(unsigned i=0;i<3;++i) vars[i].var.dim_a=2;
@@ -348,14 +374,26 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
     if (!pl_shader_custom(sh,&(struct pl_custom_shader){
         .description="Ambient HDR10+ spatial source",.input=PL_SHADER_SIG_NONE,
         .output=PL_SHADER_SIG_COLOR,
-        .body=raw ?
+        .header=planar ? "vec2 ahp_fetch_chroma(ivec2 p){vec2 c=texelFetch(ahp_chroma,p,0).rg; if(ahp_separate_chroma!=0)c.g=texelFetch(ahp_chroma_v,p,0).r; return c;}" : NULL,
+        .body=planar ?
+            "ivec2 pos=clamp(ivec2(ahp_uv*ahp_size),ivec2(0),ivec2(ahp_size)-1);"
+            "ivec2 lim=ivec2(ahp_size)/2-1;"
+            "vec2 cp=(vec2(pos)-vec2(0.5)-ahp_chroma_shift)*0.5;"
+            "if(ahp_flipped!=0){pos.y=int(ahp_size.y)-1-pos.y;cp.y=float(lim.y)-cp.y;}"
+            "ivec2 a=ivec2(floor(cp));vec2 f=fract(cp);"
+            "vec2 c00=ahp_fetch_chroma(clamp(a,ivec2(0),lim));"
+            "vec2 c10=ahp_fetch_chroma(clamp(a+ivec2(1,0),ivec2(0),lim));"
+            "vec2 c01=ahp_fetch_chroma(clamp(a+ivec2(0,1),ivec2(0),lim));"
+            "vec2 c11=ahp_fetch_chroma(clamp(a+ivec2(1,1),ivec2(0),lim));"
+            "vec2 cbcr=mix(mix(c00,c10,f.x),mix(c01,c11,f.x),f.y);"
+            "color=vec4(texelFetch(ahp_input,pos,0).r,cbcr,1.0);" : raw ?
             "ivec2 pos=clamp(ivec2(ahp_uv*ahp_size),ivec2(0),ivec2(ahp_size)-1);"
             "if(ahp_flipped!=0) pos.y=int(ahp_size.y)-1-pos.y;"
             "color=texelFetch(ahp_input,pos,0).gbra;" :
             "ivec2 pos=clamp(ivec2(ahp_uv*ahp_size),ivec2(0),ivec2(ahp_size)-1);"
             "if(ahp_flipped!=0) pos.y=int(ahp_size.y)-1-pos.y;"
             "color=texelFetch(ahp_input,pos,0);",
-        .descriptors=desc,.num_descriptors=2,.variables=vars,.num_variables=sizeof(vars)/sizeof(vars[0]),
+        .descriptors=desc,.num_descriptors=planar?4:2,.variables=vars,.num_variables=sizeof(vars)/sizeof(vars[0]),
         .vertex_attribs=&va,.num_vertex_attribs=1,.output_w=w,.output_h=h,
     })) goto fail;
     if(raw){
@@ -377,6 +415,7 @@ static inline bool ambient_hdrplus_spatial_render(pl_gpu gpu, pl_log log,
     pl_shader_delinearize(sh,&mapped);
     if (!pl_dispatch_finish(s->dispatch,pl_dispatch_params(.shader=&sh,.target=s->output)))
         return false;
+    img->num_planes=1;
     img->planes[0]=(struct pl_plane){.texture=s->output,.components=3,
         .component_mapping={0,1,2,-1}};
     img->repr=pl_color_repr_rgb;

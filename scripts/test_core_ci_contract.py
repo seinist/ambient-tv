@@ -11,6 +11,22 @@ WORKFLOWS = ROOT / ".github/workflows"
 
 
 class CoreCIContract(unittest.TestCase):
+    def test_shader_publisher_and_app_use_one_stable_release(self):
+        workflow = (WORKFLOWS / "game-shaders.yml").read_text()
+        channel = (ROOT / "app/src/main/java/com/ambient/tv/games/GameShaderPackChannel.kt").read_text()
+        tag = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
+        self.assertIn("RELEASE_TAG: " + tag, workflow)
+        self.assertIn('const val RELEASE_TAG = "' + tag + '"', channel)
+        self.assertIn('"/releases/tags/" + RELEASE_TAG', channel)
+        self.assertNotIn("releases?per_page=", channel)
+        self.assertIn("group: game-shader-publish\n", workflow)
+        self.assertNotIn("inputs.tag", workflow)
+        self.assertNotIn("shader-packs-{0}", workflow)
+        self.assertIn('gh release upload "$RELEASE_TAG" "${archives[@]}" --clobber', workflow)
+        self.assertLess(workflow.index("openssl dgst -sha256 -verify"),
+                        workflow.index('gh release upload "$RELEASE_TAG"'))
+        self.assertIn("--latest=false", workflow)
+
     def workflow_block(self, label):
         content = (WORKFLOWS / "cores.yml").read_text()
         return textwrap.dedent(content.split(f"# BEGIN {label}\n", 1)[1]

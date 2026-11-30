@@ -136,6 +136,7 @@ internal fun VlcTvheadendPlaybackSurface(
     nextEvent: TvhEpgEvent?,
     onBack: () -> Unit,
     onZap: (Int) -> Unit,
+    canZap: Boolean = true,
     onPlaybackError: (String) -> Unit,
     initialDeinterlaceMode: String,
     initialDeinterlaceFilter: String,
@@ -419,6 +420,7 @@ internal fun VlcTvheadendPlaybackSurface(
             enabled = showFpsOverlay,
             fps = snapshot.runtimeStats?.videoFps,
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -458,6 +460,7 @@ internal fun VlcTvheadendPlaybackSurface(
                 seek.playFromStart(BackgroundPlaybackSession::userPlay)
             }) else null,
             onZap = onZap,
+            canZap = canZap,
             onStop = BackgroundPlaybackSession::stop,
             onBack = onBack,
             onOpenAudio = { panel = UnifiedPlayerPanel.AUDIO },

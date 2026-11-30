@@ -23,6 +23,21 @@ class GameHdrInputSettingsTest {
         assertEquals("16bit", selected.gameCoreOptions(core, "two")[key])
     }
 
+    @Test fun scrgbSelectionUsesPinnedCoreOptionAndClearsConflictingGameValue() {
+        val initial = GameSettingsState()
+            .withCoreOption(core, key, "30bit_hdr")
+            .withGameCoreOption(core, "one", key, "24bit")
+            .withGameCoreOption(core, "two", key, "16bit")
+        val linear = GameHdrInputSettings.select(initial, core, "one", GameHdrToneMap.SCRGB)
+        assertEquals(GameHdrToneMap.SCRGB, linear.hdrToneMap(core))
+        assertEquals("64bit_scrgb", linear.effectiveCoreOptions(core, "one")[key])
+        assertEquals("16bit", linear.gameCoreOptions(core, "two")[key])
+        val pq = GameHdrInputSettings.select(linear, core, "one", GameHdrToneMap.PQ)
+        assertEquals("30bit_hdr", pq.effectiveCoreOptions(core, "one")[key])
+        assertNull(GameHdrInputSettings.select(linear, core, "one", GameHdrToneMap.OFF)
+            .effectiveCoreOptions(core, "one")[key])
+    }
+
     @Test fun disablingHdrClearsBothHdrOverridesButPreservesAnExplicitSdrChoice() {
         val initial = GameSettingsState().withHdrToneMap(core, GameHdrToneMap.PQ)
             .withCoreOption(core, key, "30bit_hdr")

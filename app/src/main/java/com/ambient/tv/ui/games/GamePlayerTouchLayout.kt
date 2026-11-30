@@ -66,17 +66,25 @@ internal fun GamePlayerTouchLayout(
         val landscape = handheld && maxWidth >= maxHeight
         val docked = handheld && touchEnabled && maxHeight > maxWidth
         val toolbarHeight = if (handheld && !landscape) 72.dp.coerceAtMost((maxHeight - 1.dp).coerceAtLeast(0.dp)) else 0.dp
-        val deckHeight = if (docked) gameTouchDeckHeight(touchMode, maxWidth.value, touchStyle, presentation).dp
-            .coerceAtMost((maxHeight - toolbarHeight - 1.dp).coerceAtLeast(0.dp)) else 0.dp
+        val portraitAspect = if (!fitSurface && integerFrame != null)
+            integerFrame.width.toFloat() / integerFrame.height else contentAspectRatio
+        val deckHeight = if (docked) gamePortraitDeckHeight(touchMode, maxWidth.value,
+            (maxHeight - toolbarHeight).value, portraitAspect, touchStyle, presentation).dp else 0.dp
         val sideLayout = remember(landscape, maxWidth, maxHeight, touchMode, touchEnabled, touchStyle,
             presentation, contentAspectRatio, fitSurface) {
             if (landscape) gamePlayerLandscapeLayout(touchMode, maxWidth.value, maxHeight.value,
                 contentAspectRatio, touchEnabled, touchStyle, presentation, fitSurface) else null
         }
-        // Portrait keeps its deck and app controls. Landscape utilities use the side gutters,
-        // so a 4:3 game can use the full safe height without a top strip shrinking its picture.
+        // Portrait compacts its deck if needed to fit the picture across the display.
+        // In landscape the side layout positions
+        // controls, but ordinary controller games use the entire safe display for the picture.
+        // On narrow screens the translucent controls may overlap its outer edges rather than
+        // shrinking the picture. Native pointer games retain a dedicated, unobstructed area.
         val viewportHeight = (maxHeight - deckHeight - toolbarHeight).coerceAtLeast(1.dp)
-        val surfaceBounds = sideLayout?.surface ?: if (handheld && fitSurface)
+        val surfaceBounds = sideLayout?.let {
+            gameLandscapeViewport(maxWidth.value, maxHeight.value, contentAspectRatio,
+                fitSurface, directPointer, it.surface)
+        } ?: if (handheld && fitSurface)
             gamePictureBounds(maxWidth.value, viewportHeight.value, contentAspectRatio)
                 .translate(Offset(0f, toolbarHeight.value))
             else Rect(0f, toolbarHeight.value, maxWidth.value, toolbarHeight.value + viewportHeight.value)

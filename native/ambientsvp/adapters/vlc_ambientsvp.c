@@ -219,6 +219,16 @@ static picture_t *Filter(filter_t *f, picture_t *pic) {
             s->rate_last=pic->date;
             return pic;
         }
+        // Open() can only apply this check to a declared rate. A measured
+        // source at or above the target is an ordinary passthrough, not an
+        // unavailable engine: never start (GPU) preparation for it.
+        if (s->measure_rate && (uint64_t)s->config.source_num * s->config.target_den
+                >= (uint64_t)s->config.target_num * s->config.source_den) {
+            s->bypass = true;
+            msg_Dbg(f, "SVP measured source %u/%u >= target %u/%u; passing through",
+                s->config.source_num, s->config.source_den, s->config.target_num, s->config.target_den);
+            return pic;
+        }
         int prepared = svp_prepare_engine(&s->api, &s->config, &s->preparation, &s->engine);
         if (prepared == 0) return pic;
         if (!s->engine) { s->bypass = true; msg_Warn(f, "SVP unavailable; passing through"); return pic; }

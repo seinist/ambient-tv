@@ -29,6 +29,19 @@ class SettingsBackupExtrasTest {
         performanceOsdEnabled = true
         gameFrameDiagnosticsMode = 3
         performanceOsdPosition = 2
+        setStatisticsCardPosition("nerds", 5)
+        setStatisticsCardLevel("nerds", 4)
+        setStatisticsCardMetricIds("nerds", setOf("video", "audio"))
+        setStatisticsCardMetricIds("drops", emptySet())
+        setStatisticsCardEnabled("threads", false)
+        setStatisticsCardOption("nerds", "offset", 40)
+        setStatisticsCardOption("drops", "window", 30)
+        statisticsCardsCombined = true
+        setStatisticsCardOption("moonlight", "graphMode", 2)
+        setStatisticsCardOption("moonlight", "graph_stream:rtt", 1)
+        setStatisticsCardOption("nerds", "graph_videoBitrate", 0)
+        setStatisticsCardOption("cores", "graph_coreClock", 1)
+        saveStatisticsProfile(2)
         performanceOsdOpacity = 40
         performanceGraphWindowSeconds = 120
         performanceGraphSmooth = false
@@ -62,6 +75,19 @@ class SettingsBackupExtrasTest {
         assertTrue(target.performanceOsdEnabled)
         assertEquals(3, target.gameFrameDiagnosticsMode)
         assertEquals(2, target.performanceOsdPosition)
+        assertEquals(5, target.statisticsCardPosition("nerds"))
+        assertEquals(4, target.statisticsCardLevel("nerds"))
+        assertEquals(setOf("video", "audio"), target.statisticsCardMetricIds("nerds"))
+        assertEquals(emptySet<String>(), target.statisticsCardMetricIds("drops"))
+        assertFalse(target.statisticsCardEnabled("threads", true))
+        assertEquals(40, target.statisticsCardOption("nerds", "offset", 0))
+        assertEquals(30, target.statisticsGraphWindow("drops"))
+        assertTrue(target.hasStatisticsProfile(2))
+        assertTrue(target.statisticsCardsCombined)
+        assertEquals(2, target.statisticsGraphMode("moonlight", 0))
+        assertTrue(target.statisticsGraphSelected("moonlight", "stream:rtt", false))
+        assertFalse(target.statisticsGraphSelected("nerds", "videoBitrate", true))
+        assertTrue(target.statisticsGraphSelected("cores", "coreClock", false))
         assertEquals(40, target.performanceOsdOpacity)
         assertEquals(120, target.performanceGraphWindowSeconds)
         assertFalse(target.performanceGraphSmooth)
@@ -79,7 +105,7 @@ class SettingsBackupExtrasTest {
     @Test fun performanceDefaultsAndManualModeRoundTrip() {
         val fresh = AppPreferences(memoryPreferences())
         assertEquals(0, fresh.performanceOsdMode)
-        assertEquals(0, fresh.performanceOsdPosition)
+        assertEquals(-1, fresh.performanceOsdPosition)
         fresh.performanceOsdEnabled = true
         assertEquals(2, fresh.performanceOsdMode)
         fresh.performanceOsdMode = 1

@@ -36,16 +36,19 @@ struct Driver {
              end = VK_SUCCESS, submit = VK_SUCCESS, present = VK_SUCCESS;
     bool pending = false;
     bool slangRecordAccepted = true;
+    VkImage slangInput = VK_NULL_HANDLE;
+    VkImageView slangBorrowed = VK_NULL_HANDLE;
     std::vector<VkCommandBuffer> submittedCommands;
     std::vector<VkSemaphore> submittedWaits, submittedSignals;
     std::vector<VkPipelineStageFlags> submittedStages;
     unsigned waitCalls = 0, resets = 0, idleCalls = 0, commandResets = 0,
              begins = 0, ends = 0, submits = 0, presents = 0, warnings = 0,
              imageFrees = 0, memoryFrees = 0, bufferFrees = 0, windowReleases = 0,
-             cachePrepares = 0, cacheReleases = 0, slangReleases = 0,
+             cachePrepares = 0, bridgeRecords = 0, cacheReleases = 0, slangReleases = 0,
              allocations = 0, deviceFrees = 0, coreDestroys = 0, swapchainCreates = 0,
              swapchainFrees = 0, commandPoolFrees = 0, fenceFrees = 0, colorClears = 0,
              wsiSemaphoreCreates = 0, wsiSemaphoreFrees = 0;
+    VkSurfaceFormatKHR surfaceFormat{VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
     VkCompositeAlphaFlagsKHR alpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
     VkCompositeAlphaFlagBitsKHR chosenAlpha = VK_COMPOSITE_ALPHA_FLAG_BITS_MAX_ENUM_KHR;
     VkSurfaceTransformFlagsKHR transforms = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
@@ -91,18 +94,20 @@ VulkanSlangPipeline::~VulkanSlangPipeline() = default;
 void VulkanSlangPipeline::releaseGpu() { assert(!driver.pending); ++driver.slangReleases; }
 void VulkanSlangPipeline::setPresetPath(const std::string& value) { presetPath = value; }
 bool VulkanSlangPipeline::ensure(VkInstance, VkPhysicalDevice, VkDevice, VkQueue, PFN_vkGetInstanceProcAddr,
-                                 const SlangFrameGeometry*) {
+                                 const SlangFrameGeometry*, uint32_t) {
     return true;
 }
-bool VulkanSlangPipeline::record(VkCommandBuffer, uint64_t, VkImage, VkFormat, uint32_t, uint32_t,
-    VkImage, VkFormat, uint32_t, uint32_t, float, float, uint32_t, uint32_t, float, double) {
+bool VulkanSlangPipeline::record(VkCommandBuffer, uint64_t, VkImage input, VkFormat, uint32_t, uint32_t,
+    VkImage, VkFormat, uint32_t, uint32_t, float, float, uint32_t, uint32_t, float, double, VkImageView borrowed) {
+    driver.slangInput = input;
+    driver.slangBorrowed = borrowed;
     return driver.slangRecordAccepted;
 }
 bool VulkanColorCopy::validSubresource(const Source&) { return true; }
 bool VulkanColorCopy::initialize(VkInstance, VkPhysicalDevice, VkDevice, PFN_vkGetInstanceProcAddr) {
     return true;
 }
-bool VulkanColorCopy::prepare(const Source& source, VkFormat, uint32_t, uint32_t) {
+bool VulkanColorCopy::prepare(const Source& source, VkFormat, uint32_t, uint32_t, bool, bool) {
     assert(!driver.pending);
     ++driver.cachePrepares;
     width = source.width; height = source.height;
@@ -116,12 +121,20 @@ VulkanColorCopy::Image VulkanColorCopy::preparedImage(VkImage bridge) const {
     return {bridge, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, width, height, true};
 }
 VulkanColorCopy::Image VulkanColorCopy::record(VkCommandBuffer, VkImage, VkImageLayout,
-    const Source&, VkImage bridge) { return preparedImage(bridge); }
+    const Source&, VkImage bridge) { ++driver.bridgeRecords; return preparedImage(bridge); }
 void VulkanColorCopy::release() { assert(!driver.pending); ++driver.cacheReleases; }
 bool VulkanBackend::createFrameBuffer(unsigned width, unsigned height, bool fp16) {
     assert(!driver.pending);
     ++driver.allocations;
-    frameSlot.bridgeImage.width = width; frameSlot.bridgeImage.height = height; frameSlot.bridgeImage.fp16 = fp16;
+    auto& bridge = frameSlot.bridgeImage;
+    assert(!bridge.image && !bridge.memory && !bridge.buffer);
+    // Model actual allocation identities rather than only dimensions. The
+    // retained-source materializer must be able to submit to the new image.
+    bridge.image = object<VkImage>(9000 + driver.allocations * 3);
+    bridge.memory = object<VkDeviceMemory>(9001 + driver.allocations * 3);
+    bridge.buffer = object<AHardwareBuffer*>(9002 + driver.allocations * 3);
+    bridge.width = width; bridge.height = height; bridge.fp16 = fp16;
+    bridge.allocationBytes = uint64_t(width) * height * (fp16 ? 8u : 4u);
     return true;
 }
 void VulkanBackend::destroyPresentationSurface() { assert(!driver.pending); }
@@ -260,7 +273,7 @@ void setup(VulkanBackend& backend) {
     vk.getPhysicalDeviceSurfaceFormats = [](VkPhysicalDevice, VkSurfaceKHR, uint32_t* count,
         VkSurfaceFormatKHR* formats) {
         *count = 1;
-        if (formats) *formats = {VK_FORMAT_R8G8B8A8_UNORM, VK_COLOR_SPACE_SRGB_NONLINEAR_KHR};
+        if (formats) *formats = driver.surfaceFormat;
         return VK_SUCCESS;
     };
     vk.getPhysicalDeviceFormatProperties = [](VkPhysicalDevice, VkFormat, VkFormatProperties* properties) {
@@ -1491,6 +1504,56 @@ void wsiAcquireSlotContracts() {
     std::puts("PASS slot-indexed WSI acquisition, image-indexed completion and transactional teardown");
 }
 
+void scrgbSurfaceContracts() {
+    for (unsigned mode=0; mode<5; ++mode) {
+        VulkanBackend b;
+        setup(b); window(b);
+        b.frameSlot.bridgeImage.fp16 = mode != 2;
+        b.setNativeOutputTransfer(3);
+        b.setNativeCoreSourceTransfer(mode == 1 ? 1u : 3u);
+        driver.surfaceFormat = {mode == 3 ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 :
+            VK_FORMAT_R16G16B16A16_SFLOAT, mode == 4 ? VK_COLOR_SPACE_HDR10_ST2084_EXT :
+            VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT};
+        const bool accepted = b.ensureNativeSdrSwapchain();
+        assert(accepted == (mode == 0));
+        assert(driver.swapchainCreates == (mode == 0 ? 1u : 0u));
+        if (accepted) assert(b.nativeSdrFormat == VK_FORMAT_R16G16B16A16_SFLOAT);
+    }
+    std::puts("PASS scRGB requires matching source, FP16 bridge and exact linear surface pair");
+}
+
+void nativeFrameTransferEvidenceContracts() {
+    // The UI's asynchronous PQ declaration must not authorize the next SDR
+    // picture after a core changes pixel format, even if packing is unchanged.
+    for (unsigned transfer : {1u, 2u, 3u}) {
+        VulkanBackend b;
+        setup(b); window(b);
+        b.frameSlot.bridgeImage.fp16 = true;
+        b.setNativeOutputTransfer(transfer);
+        b.setNativeCoreSourceTransfer(transfer);
+        driver.surfaceFormat = transfer == 3u
+            ? VkSurfaceFormatKHR{VK_FORMAT_R16G16B16A16_SFLOAT, VK_COLOR_SPACE_EXTENDED_SRGB_LINEAR_EXT}
+            : VkSurfaceFormatKHR{VK_FORMAT_A2B10G10R10_UNORM_PACK32,
+                transfer == 1u ? VK_COLOR_SPACE_HDR10_ST2084_EXT : VK_COLOR_SPACE_HDR10_HLG_EXT};
+        assert(b.ensureNativeSdrSwapchain());
+        const auto swapchain = b.nativeSdrSwapchain;
+        b.setFrameTransferEvidence(transfer);
+        assert(b.nativeCoreSourceTransfer == transfer && b.nativeSdrSwapchain == swapchain);
+        b.setFrameTransferEvidence(0);
+        assert(b.nativeCoreSourceTransfer == 0 && !b.nativeSdrSwapchain);
+        assert(!b.ensureNativeSdrSwapchain() && driver.swapchainFrees == 1);
+    }
+    VulkanBackend b;
+    setup(b);
+    b.setFrameTransferEvidence(1);
+    assert(b.nativeCoreSourceTransfer == 0); // PQ needs independent core provenance
+    b.setFrameTransferEvidence(3);
+    assert(b.nativeCoreSourceTransfer == 3); // explicit native scRGB negotiation
+    b.setFrameTransferEvidence(1);
+    assert(b.nativeCoreSourceTransfer == 0);
+    std::puts("PASS current frame revokes stale HDR WSI evidence");
+}
+
 void filteredPresetSwitchRetainsSwapchain() {
     VulkanBackend backend;
     setup(backend); window(backend);
@@ -1516,8 +1579,337 @@ void filteredPresetSwitchRetainsSwapchain() {
     assert(backend.ensureNativeSdrSwapchain());
     assert(driver.swapchainCreates == 2);
     assert(backend.presentFrame(256, 224, 4.0F/3.0F, true));
-    assert(driver.colorClears == 1);
-    std::puts("PASS filtered preset switches retain WSI and skip duplicate clear; raw restores clear");
+    assert(driver.colorClears == 0); // 4:3 image covers the 640x480 target
+    assert(backend.presentFrame(256, 224, 1.0F, true));
+    assert(driver.colorClears == 1); // only letterbox bars need clearing
+    std::puts("PASS filtered preset switches retain WSI; raw clears only letterboxed output");
+}
+
+void nativeWsiMissRevokesPresentedStatus() {
+    for (bool filtered : {false, true}) {
+        VulkanBackend backend;
+        setup(backend); window(backend);
+        if (filtered) assert(backend.setNativeShaderPresetPath("shader-a"));
+        backend.setNativeFullscreenActive(true);
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+        assert((backend.getNativeSdrStatus() & 4u) != 0);
+        const auto presented = driver.presents;
+        driver.acquires = {VK_NOT_READY, VK_TIMEOUT};
+        for (unsigned attempt = 0; attempt < 2; ++attempt) {
+            backend.beginNativeStep();
+            assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert(driver.presents == presented);
+            assert((backend.getNativeSdrStatus() & (4u | 16u | 32u | 64u | 128u)) == 0);
+            assert((backend.getNativeSdrStatus() & 1u) != 0);
+            assert(!backend.nativePresentation.hasPresentedFrame());
+            assert(!backend.nativePresentation.hasConfirmedGeneration());
+            assert(backend.primaryDraw(false, true) !=
+                libretrodroid::NativePresentationGate::PrimaryDraw::Skip);
+        }
+        backend.beginNativeStep();
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+        assert((backend.getNativeSdrStatus() & 4u) != 0);
+        assert(backend.nativePresentation.hasConfirmedGeneration());
+
+        // Rejected input is not a new presentation, even though no usable
+        // GLES frame was submitted. Retain the old bridge without advertising
+        // its WSI evidence as proof of the current frame.
+        const auto image = backend.pendingImage.image;
+        const auto queueFamily = backend.pendingImage.srcQueueFamily;
+        for (bool missingImage : {true, false}) {
+            const auto priorPresents = driver.presents;
+            if (missingImage) backend.pendingImage.image = VK_NULL_HANDLE;
+            else backend.pendingImage.srcQueueFamily = backend.queueFamily + 1;
+            backend.beginNativeStep();
+            assert(!backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert(!backend.hasFatalError() && driver.presents == priorPresents);
+            assert((backend.getNativeSdrStatus() & (4u | 16u | 32u | 64u | 128u)) == 0);
+            assert((backend.getNativeSdrStatus() & 1u) != 0);
+            assert(!backend.nativePresentation.hasConfirmedGeneration());
+            backend.pendingImage.image = image;
+            backend.pendingImage.srcQueueFamily = queueFamily;
+            if (!missingImage) {
+                // A foreign image without an ownership wait takes the existing
+                // fail-closed color/source path: WSI is disabled until an
+                // explicit new surface attachment. A valid next frame must
+                // still render to GLES, not silently re-enable native output.
+                assert(backend.nativeSdrDisabled);
+                assert((backend.getNativeSdrStatus() & 8u) != 0);
+                backend.beginNativeStep();
+                assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+                assert(driver.presents == priorPresents);
+                assert((backend.getNativeSdrStatus() & 4u) == 0);
+                assert(backend.setNativeSdrSurface(object<ANativeWindow*>(28)));
+                assert(!backend.nativeSdrDisabled);
+            } else {
+                // Missing input only revokes the previous presentation proof.
+                assert(!backend.nativeSdrDisabled);
+            }
+            backend.beginNativeStep();
+            assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert((backend.getNativeSdrStatus() & 4u) != 0);
+            assert(backend.nativePresentation.hasConfirmedGeneration());
+        }
+        backend.shutdown();
+    }
+    std::puts("PASS missed acquire and rejected ingress revoke WSI proof; explicit reattach recovers disabled WSI");
+}
+
+void nativeWsiAcknowledgementContracts() {
+    for (bool changePreset : {false, true})
+        for (auto idle : {VK_SUCCESS, VK_ERROR_OUT_OF_HOST_MEMORY, VK_ERROR_DEVICE_LOST}) {
+        const bool fail = idle != VK_SUCCESS;
+        VulkanBackend backend;
+        setup(backend);
+        auto* oldWindow = object<ANativeWindow*>(18);
+        auto* newWindow = object<ANativeWindow*>(28);
+        assert(backend.setNativeSdrSurface(oldWindow));
+        assert(backend.setNativeShaderPresetPath("shader-a"));
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+        assert((backend.getNativeSdrStatus() & 71u) == 71u);
+        if (fail) driver.idles = {idle};
+        const auto releases = driver.windowReleases;
+        const bool accepted = changePreset ? backend.setNativeShaderPresetPath("shader-b")
+                                           : backend.setNativeSdrSurface(newWindow);
+        assert(accepted == !fail);
+        assert(backend.nativeSlangPath == (changePreset && !fail ? "shader-b" : "shader-a"));
+        assert(backend.nativeSdrWindow == (!changePreset && !fail ? newWindow : oldWindow));
+        assert(driver.windowReleases == releases + (changePreset ? 0u : 1u));
+        assert((backend.getNativeSdrStatus() & 4u) == 0);
+        if (!fail) {
+            assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+            assert((backend.getNativeSdrStatus() & 71u) == 71u);
+        } else {
+            assert(!backend.setNativeShaderPresetPath("shader-a"));
+        }
+        backend.shutdown();
+    }
+    std::puts("PASS native WSI acknowledgement, successful replacement and failed retirement");
+}
+
+void borrowedCoreSourceContracts() {
+    VulkanBackend backend;
+    setup(backend); window(backend);
+    backend.setNativeShaderPresetPath("shader-a");
+    backend.nativePresentation.setFullscreenActive(true);
+    backend.pendingImage.view = object<VkImageView>(700);
+    backend.pendingImage.range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    backend.pendingImage.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    libretrodroid::AmbientVulkanFrameSource proof;
+    proof.image = backend.pendingImage.image;
+    proof.view = backend.pendingImage.view;
+    proof.backingFormat = backend.pendingImage.format;
+    proof.width = 256; proof.height = 224;
+    proof.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    proof.mipLevels = proof.arrayLayers = 1;
+    auto exact = [&](const libretrodroid::AmbientVulkanFrameSource& p) {
+        return p.exact(backend.pendingImage.image, backend.pendingImage.view,
+            backend.pendingImage.format, backend.pendingImage.viewType,
+            backend.pendingImage.components, backend.pendingImage.range, 256, 224);
+    };
+    assert(exact(proof));
+    for (auto format : {VK_FORMAT_A2B10G10R10_UNORM_PACK32, VK_FORMAT_R16G16B16A16_SFLOAT}) {
+        auto hdr = proof;
+        hdr.backingFormat = format;
+        assert(!hdr.exact(hdr.image, hdr.view, format, backend.pendingImage.viewType,
+            backend.pendingImage.components, backend.pendingImage.range, 256, 224));
+        assert(hdr.exact(hdr.image, hdr.view, format, backend.pendingImage.viewType,
+            backend.pendingImage.components, backend.pendingImage.range, 256, 224, true));
+    }
+    auto invalid = proof;
+    invalid.width = 257;
+    assert(!exact(invalid));
+    invalid = proof; invalid.backingFormat = VK_FORMAT_R8G8B8A8_SRGB;
+    assert(!exact(invalid));
+    invalid = proof; invalid.usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    assert(!exact(invalid));
+    invalid = proof; invalid.mipLevels = 2;
+    assert(!exact(invalid));
+    invalid = proof; invalid.view = object<VkImageView>(701);
+    assert(!exact(invalid));
+    // Capability only: the mock recorder above observes the actual input.
+    backend.nativeSlang.renderBorrowed = +[](libra_vk_filter_chain_t*, VkCommandBuffer,
+        size_t, libra_image_vk_t, VkImageView, libra_image_vk_t,
+        const libra_viewport_t*, const float*, const frame_vk_opt_t*) -> libra_error_t { return nullptr; };
+    assert(!backend.describePendingCoreImage(proof)); // no fresh set_image
+    backend.pendingImage.descriptionPending = true;
+    invalid = proof;
+    invalid.view = object<VkImageView>(701);
+    assert(!backend.describePendingCoreImage(invalid));
+    assert(!backend.describePendingCoreImage(proof)); // rejected first description consumed it
+    backend.pendingImage.descriptionPending = true;
+    assert(backend.describePendingCoreImage(proof));
+    assert(!backend.describePendingCoreImage(proof)); // one attestation per set_image
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+    assert(driver.slangInput == proof.image && driver.slangBorrowed == proof.view);
+    // Proof is single-use even when set_image is not repeated.
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+    assert(driver.slangInput == backend.frameSlot.bridgeImage.image && !driver.slangBorrowed);
+    // No original source on a contradictory geometry, missing runtime or
+    // unproven foreign-queue ownership.
+    backend.coreFrameSubmitted = false;
+    assert(!backend.describePendingCoreImage(proof));
+    backend.pendingImage.descriptionPending = true;
+    assert(backend.describePendingCoreImage(proof));
+    backend.nativeSlang.renderBorrowed = nullptr;
+    assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+    assert(!driver.slangBorrowed);
+    std::puts("PASS frame-scoped source proof and borrowed Slang fallback");
+}
+
+void retainedCoreLeaseContracts() {
+    for (bool shader : {false, true}) for (bool dual : {false, true})
+        for (bool retireBridges : {false, true}) {
+        VulkanBackend backend;
+        setup(backend); window(backend);
+        if (shader) backend.setNativeShaderPresetPath("shader-a");
+        assert(backend.coreSync.open(dual ? 2 : 1));
+        if (dual) {
+            auto& spare = backend.spareFrameSlot;
+            spare.pool = object<VkCommandPool>(301);
+            spare.command = object<VkCommandBuffer>(302);
+            spare.fence = object<VkFence>(303);
+            spare.bridgeImage.image = object<VkImage>(304);
+            spare.bridgeImage.memory = object<VkDeviceMemory>(305);
+            spare.bridgeImage.buffer = object<AHardwareBuffer*>(306);
+            spare.bridgeImage.width = backend.frameSlot.bridgeImage.width;
+            spare.bridgeImage.height = backend.frameSlot.bridgeImage.height;
+            spare.bridgeImage.allocationBytes = backend.frameSlot.bridgeImage.allocationBytes;
+            backend.spareFramePrepared = true;
+            backend.setSpareFrameImported(true);
+        }
+        backend.nativePresentation.setFullscreenActive(true);
+        backend.pendingImage.view = object<VkImageView>(700);
+        backend.pendingImage.range = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+        backend.pendingImage.layout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        libretrodroid::AmbientVulkanFrameSource proof;
+        proof.image = backend.pendingImage.image;
+        proof.view = backend.pendingImage.view;
+        proof.backingFormat = backend.pendingImage.format;
+        proof.width = 256; proof.height = 224;
+        proof.usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+        proof.mipLevels = proof.arrayLayers = 1;
+        unsigned refs = 0;
+        libretrodroid::AmbientVulkanFrameLease lease;
+        lease.image = proof.image; lease.view = proof.view; lease.token = &refs;
+        lease.retain = +[](void* p) { ++*static_cast<unsigned*>(p); };
+        lease.release = +[](void* p) {
+            assert(!driver.pending);
+            auto& n = *static_cast<unsigned*>(p);
+            assert(n); --n;
+        };
+        backend.nativeSlang.renderBorrowed = +[](libra_vk_filter_chain_t*, VkCommandBuffer,
+            size_t, libra_image_vk_t, VkImageView, libra_image_vk_t,
+            const libra_viewport_t*, const float*, const frame_vk_opt_t*) -> libra_error_t { return nullptr; };
+        assert(backend.beginCoreFrame());
+        assert(!backend.describePendingCoreLease(lease));
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true));
+        backend.endCoreFrame();
+        auto attest = [&] {
+            assert(backend.beginCoreFrame());
+            backend.pendingImageIndex = backend.coreSync.index();
+            backend.pendingImage.descriptionPending = true;
+            assert(backend.describePendingCoreImage(proof));
+            assert(backend.describePendingCoreLease(lease));
+            assert(!backend.describePendingCoreLease(lease));
+        };
+        const auto eagerCopies = driver.bridgeRecords;
+        attest();
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+        const auto retainedSlot = backend.submissionSlotIndex();
+        backend.endCoreFrame();
+        assert(refs == 1 && (backend.getFrameStatus() & 128u));
+        assert(driver.bridgeRecords == eagerCopies);
+        assert(backend.retainedBridge.slotIndex == retainedSlot);
+        assert(retainedSlot == unsigned(dual));
+        if (retireBridges) {
+            // A retained slot may be slot 1; collapse only the frontend
+            // bridge transport, never the core's negotiated sync-index mask.
+            const auto mask = backend.coreSync.mask();
+            const auto beforeFree = driver.bufferFrees;
+            const auto allocations = driver.allocations;
+            backend.spareFrameSlot.bridgeSync.readPending = true;
+            assert(!backend.canReleasePrimaryBridge());
+            backend.spareFrameSlot.bridgeSync.readPending = false;
+            assert(backend.canReleasePrimaryBridge());
+            assert(backend.releasePrimaryBridgeForNative());
+            assert(backend.primaryBridgeDeferred() && !backend.getFrameBuffer());
+            assert(!backend.getSpareFrameBuffer() && !backend.useSpareFrame());
+            assert(driver.bufferFrees == beforeFree + (dual ? 2u : 1u));
+            assert(backend.coreSync.mask() == mask);
+            assert(backend.retainedBridge.slotIndex == 0 && refs == 1);
+            // Transport precision survives retirement; a missing AHB must
+            // not be mistaken for an RGBA8 allocation by scRGB WSI.
+            assert(!backend.isFp16Frame());
+            backend.retainedBridge.fp16 = true;
+            assert(backend.isFp16Frame());
+            backend.retainedBridge.fp16 = false;
+            assert(!backend.isFp16Frame());
+            for (unsigned n = 0; n < 6; ++n) {
+                backend.beginNativeStep();
+                attest();
+                assert(backend.canPresentWithoutPrimary(256,224,true));
+                assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+                backend.endCoreFrame();
+                assert(backend.coreSync.mask() == mask && refs == 1);
+                assert(backend.primaryBridgeDeferred() && !backend.getFrameBuffer());
+                assert(driver.allocations == allocations && driver.bridgeRecords == eagerCopies);
+            }
+        }
+        backend.beginNativeStep();
+        assert(backend.beginCoreFrame());
+        assert(backend.completeDuplicateFrame());
+        backend.endCoreFrame();
+        assert(refs == 1 && backend.nativePresentation.hasPresentedFrame());
+        assert(driver.bridgeRecords == eagerCopies);
+        if (retireBridges) {
+            // EGL generation replacement while paused must not destroy the
+            // core image when no old EGL AHB exists. No extra copy until use.
+            const auto allocations = driver.allocations;
+            assert(backend.retireBridgeForContextReplacement());
+            assert(!backend.nativePresentation.hasPresentedFrame());
+            assert((backend.getNativeSdrStatus() & (4u | 16u | 32u | 64u | 128u)) == 0);
+            assert(refs == 1 && backend.primaryBridgeDeferred() && !backend.getFrameBuffer());
+            assert(driver.allocations == allocations && driver.bridgeRecords == eagerCopies);
+        }
+        const auto submits = driver.submits;
+        assert(backend.waitForPublishedBridge());
+        assert(refs == 0 && !(backend.getFrameStatus() & 128u) && driver.submits == submits + 1);
+        assert(driver.submittedCommands.back() == (!retireBridges && retainedSlot ?
+            backend.spareFrameSlot.command : backend.frameSlot.command));
+        if (retireBridges) {
+            assert(!backend.primaryBridgeDeferred() && backend.getFrameBuffer());
+            assert(!backend.getSpareFrameBuffer());
+            assert(!(backend.getFrameStatus() & 256u));
+            assert(backend.coreSync.mask() == (dual ? 3u : 1u));
+        }
+        assert(driver.bridgeRecords == eagerCopies + 1);
+        assert(backend.waitForPublishedBridge() && driver.submits == submits + 1);
+        assert(driver.bridgeRecords == eagerCopies + 1);
+        // A context replacement invalidates WSI proof. After materialization,
+        // its first frame is eager; only a newly confirmed generation can pin
+        // the next source. The untouched generation remains lazy throughout.
+        const auto recoveryCopies = driver.bridgeRecords;
+        attest();
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+        backend.endCoreFrame();
+        assert(backend.nativePresentation.hasConfirmedGeneration());
+        assert(refs == (retireBridges ? 0u : 1u));
+        assert(driver.bridgeRecords == recoveryCopies + (retireBridges ? 1u : 0u));
+        attest();
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+        backend.endCoreFrame();
+        assert(refs == 1);
+        // Replacing a retained lease must not grow the pin count.
+        attest();
+        assert(backend.presentFrame(256,224,4.0F/3.0F,true,nullptr,true));
+        backend.endCoreFrame();
+        assert(refs == 1);
+        assert(backend.prepareCoreStateAccess(true));
+        assert(refs == 0);
+        backend.shutdown();
+    }
+    std::puts("PASS raw/Slang retained source, both slots, bridge retirement/reallocation, duplicate, replacement and state mutation");
 }
 
 void reusableSubmitStorage() {
@@ -2366,6 +2758,12 @@ int main() {
     nativePresentFenceContracts();
     nativeSlangHistoryContracts();
     filteredPresetSwitchRetainsSwapchain();
+    nativeWsiAcknowledgementContracts();
+    nativeWsiMissRevokesPresentedStatus();
+    scrgbSurfaceContracts();
+    nativeFrameTransferEvidenceContracts();
+    borrowedCoreSourceContracts();
+    retainedCoreLeaseContracts();
     reusableSubmitStorage();
     readFenceQueueContracts();
     writeFenceQueueContracts();

@@ -3,6 +3,11 @@ on:
   pull_request:
     paths:
       - 'native/vlc-aar/experimental/**'
+      - 'native/ambientmpv/ambient_mpv_dovi_mc.h'
+      - 'native/ambientmpv/ambient_dovi_tpb*.h'
+      - 'native/ambientmpv/tests/test_dovi_tpb*.c'
+      - 'native/ambientmpv/ambient_mpv_hdr10plus_mc.h'
+      - 'native/ambientmpv/tests/test_dovi_mc.c'
       - 'native/vlc-aar/patches/**'
       - 'native/vlc-aar/jni-patches/**'
       - 'native/vlc-aar/build.gradle.kts'
@@ -147,10 +152,13 @@ jobs:
         run: |
           cd .ci/ffmpeg
           git apply "$GITHUB_WORKSPACE/native/vlc-aar/experimental/ffmpeg-patches/ambient-dovi-parser.patch"
-          ./configure --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-x86asm --disable-shared --enable-static --enable-decoder=hevc --enable-bsf=dovi_rpu,dovi_split --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-avformat
+          ./configure --disable-everything --disable-autodetect --disable-programs --disable-doc --disable-network --disable-x86asm --disable-shared --enable-static --enable-decoder=hevc,av1 --enable-bsf=dovi_rpu,dovi_split --disable-avdevice --disable-avfilter --disable-swscale --disable-swresample --disable-avformat
           make -j2 libavcodec/libavcodec.a libavutil/libavutil.a
           cc -I . -I libavcodec -I "$GITHUB_WORKSPACE/native/vlc-aar/experimental" "$GITHUB_WORKSPACE/native/vlc-aar/experimental/test_ambient_dovi_parser.c" libavcodec/libavcodec.a libavutil/libavutil.a -lm -pthread -o test-ambient-dovi
           ./test-ambient-dovi
+          cp "$GITHUB_WORKSPACE/native/vlc-aar/experimental/dovi_rpu_au.h" ambient_mpv_dovi_au.h
+          cc -I . -I libavcodec -I "$GITHUB_WORKSPACE/native/ambientmpv" "$GITHUB_WORKSPACE/native/ambientmpv/tests/test_dovi_mc.c" libavcodec/libavcodec.a libavutil/libavutil.a -lm -pthread -o test-mpv-dovi-mc
+          ./test-mpv-dovi-mc
           # Actual external FEL coefficients, pinned to a single public Git blob.
           curl --fail --location --retry 3 --max-time 60 \
             https://raw.githubusercontent.com/quietvoid/dovi_tool/41dae646193c12de152333ff5dbc33579cb9ef4a/assets/tests/fel_orig.bin -o real-fel.rpu
@@ -254,6 +262,10 @@ jobs:
             native/vlc-aar/experimental/test_hdr10plus_spatial_gpu.c \
             -L .ci/pl-build/src -Wl,-rpath,"$PWD/.ci/pl-build/src" -lplacebo -lm -o .ci/test-hdrplus-spatial
           run_validated .ci/test-hdrplus-spatial
+          cc -std=c11 -I .ci/libplacebo/src/include -I .ci/pl-build/src/include \
+            native/ambientmpv/tests/test_dovi_tpb_gpu.c \
+            -L .ci/pl-build/src -Wl,-rpath,"$PWD/.ci/pl-build/src" -lplacebo -lm -o .ci/test-dovi-tpb
+          run_validated .ci/test-dovi-tpb
           cc -std=c11 -I .ci/libplacebo/src/include -I .ci/pl-build/src/include \
             native/vlc-aar/experimental/test_dovi_fel_gpu.c \
             -L .ci/pl-build/src -Wl,-rpath,"$PWD/.ci/pl-build/src" -lplacebo -lm -o .ci/test-dovi-fel

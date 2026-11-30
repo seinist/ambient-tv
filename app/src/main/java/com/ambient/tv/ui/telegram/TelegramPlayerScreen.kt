@@ -1015,10 +1015,10 @@ internal data class TelegramOsd(
                 PlayerControlBar(
                     player = OsdPlayer.MEDIA,
                     leftContent = {
-                        if (hasPrevious) PlayerIconButton(
+                        PlayerIconButton(
                             Icons.Filled.SkipPrevious,
                             stringResource(R.string.player_previous_item),
-                            onPrevious,
+                            onPrevious, enabled = hasPrevious,
                         )
                         if (media.kind != TelegramMediaKind.PHOTO) PlayerIconButton(
                             if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
@@ -1026,12 +1026,12 @@ internal data class TelegramOsd(
                             onToggle, modifier = Modifier.focusRequester(playFocus), primary = true,
                         )
                         if (media.kind == TelegramMediaKind.VIDEO) onPlayFromStart?.let { restart ->
-                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart)
+                            com.ambient.tv.ui.common.PlayerPlayFromStartButton(restart, enabled = timelineDurationMs > 0L && positionMs > 0L)
                         }
-                        if (hasNext) PlayerIconButton(
+                        PlayerIconButton(
                             Icons.Filled.SkipNext,
                             stringResource(R.string.player_next),
-                            onNext,
+                            onNext, enabled = hasNext,
                         )
                         PlayerIconButton(
                             Icons.Filled.Stop, stringResource(R.string.player_stop),

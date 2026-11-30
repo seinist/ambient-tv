@@ -1,0 +1,22 @@
+# Optional RetroArch upscalers and shader packs
+
+This guide describes the main-branch implementation after the integration of the original #568 shader work. It describes supported code paths, not a certification of device performance.
+
+## Package formats and installation
+
+- One signed optional game shader pack ID, preserving stable selection keys and older clients through V1–V4 archives. V1 contains the original GLES effects; V2 adds GLES upscalers and intermediate scaling; V3 adds bounded native Slang programs; V4 supports authenticated transfer-specific native graphs, multipass dependencies and bounded LUTs.
+- Settings → Playback → Games: check availability/update, explicitly install or update, or remove. The app chooses the newest compatible archive format. The installed manifest is verified and the content revision is compared with separately published signed metadata; opening a game never triggers an archive download.
+- The [shader release](https://github.com/seinist/ambient-tv/releases/tag/shader-packs-37f9468720bc0a7146afea5be86c94142e78839e) uses a fixed tag. [game-shaders.yml](../.github/workflows/game-shaders.yml) builds and verifies the archives before replacing release assets; the title date and build commit identify revisions. This is one public release, not a separate release per revision.
+- Installation atomically replaces the pack. In-use native snapshots are independent of replacement/removal. Missing, invalid or unsupported content uses the safe verified fallback and the panel reports the effective effect. Pack binaries are not exported with settings; selection keys are portable.
+
+## Picture processing
+
+The catalog extends the original pixel-art upscalers (including MMPX, DDT, OmniScale Legacy, Sharp Shimmerless and CleanEdge), classical scaling and FSR/NIS-class processing, and supported advanced RetroArch native graphs. Exact preset availability is determined by the signed catalog and the runtime capabilities, not the format number alone. SDR, PQ, HLG and linear scRGB graph variants are explicit and transfer-specific; do not treat HDR samples as SDR or claim that every shader runs in every transfer.
+
+V4 validates signed source hashes, allowed paths, pass/LUT dependencies, transfer selection and size limits. Arbitrary downloaded native binaries or arbitrary user-supplied RetroArch preset imports are not part of this package protocol. Source adaptations, dependencies and licensing are recorded in the source catalog. Native Slang dispatch and GLES fallback depend on core/image compatibility; HDR conversion is distinct from native HDR processing.
+
+## Validation
+
+The [package-check workflow](../.github/workflows/game-shader-pack-check.yml) checks package generation and source compilation. Device tests are still required for actual GPU performance, HDR colour, multipass behaviour and fallback, especially across different Android TV GPUs. A merged code path does not prove that a new signed release has already been published.
+
+See [game picture filters](LIBRETRO_GAME_SHADERS.md) and the [frame transport audit](audits/2026-11-29-libretro-zero-copy.md).

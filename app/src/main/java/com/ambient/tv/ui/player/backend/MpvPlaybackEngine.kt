@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 
 import com.ambient.tv.data.local.MpvImageOptions
+import com.ambient.tv.data.local.withFrameTransport
 import com.ambient.tv.data.local.VideoImageCatalog
 import com.ambient.tv.data.local.mpvProperties
 import com.ambient.tv.ui.player.mpvCheapDefaults
@@ -92,10 +93,19 @@ internal fun initialMpvAccelerationPlan(
     toneMappingRequired: Boolean,
     zeroCopyScope: String? = null,
     sourceHdr: HdrStandard? = null,
+    preferDeinterlacePlanes: Boolean = false,
 ): MpvAccelerationPlan {
     val reduced = reducedVideoEffects(context)
     val svp = svpAllowed(context)
     val effective = effectiveMpvImageOptions(initialImageOptions, reduced, svp, mpvCheapDefaults(context))
+    val ahbAudit = context.packageName.endsWith(".renderaudit") &&
+        (java.io.File(context.cacheDir, "ahb-field-reference.txt").isFile ||
+            java.io.File(context.cacheDir, "ahb-field-half-reference.txt").isFile) && sourceHdr == null &&
+        !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired
+    val ahbCertified = !ahbAudit && preferDeinterlacePlanes && sourceHdr == null &&
+        !nativeHdrPreferred && !hdrGpuPassthrough && !toneMappingRequired &&
+        MpvNativeFeatures.WOVEN_RESIDENT in MpvNativeFeatures.current &&
+        MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current
     return planMpvAcceleration(videoOutputMode, decoderMode, VideoAccelerationRuntime.current(context),
         // Auto uses the GPU for explicit image processing, but never starts opaque zero-copy
         // when a configured LUMA/CHROMA shader will need readable hardware-decoded frames.
@@ -109,6 +119,22 @@ internal fun initialMpvAccelerationPlan(
                 (plan.decoder == "vulkan" || !mpvZeroCopyFailures.contains(zeroCopyScope)),
                 nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
                 hdrResidentAllowed = svpMpvHdrResident(sourceHdr, plan.decoder))
+                .withFrameTransport(effective,
+                    MpvNativeFeatures.SVP_RESIDENT in MpvNativeFeatures.current &&
+                        !videoImagePreferences(context).mpvZeroCopyFailed && !mpvZeroCopyFailures.contains(zeroCopyScope),
+                    nativeHdrPreferred || hdrGpuPassthrough || toneMappingRequired || sourceHdr != null,
+                    staticHdrAllowed = svpStaticHdrResident(sourceHdr),
+                    planesSupported = MpvNativeFeatures.PLANES_RESIDENT in MpvNativeFeatures.current,
+                    hdr10Plus = sourceHdr == HdrStandard.HDR10_PLUS,
+                    hdr10PlusSupported = MpvNativeFeatures.HDRPLUS_RESIDENT in MpvNativeFeatures.current,
+                    dovi = sourceHdr == HdrStandard.DOLBY_VISION,
+                    doviSupported = MpvNativeFeatures.DOVI_RESIDENT in MpvNativeFeatures.current,
+                    preferDeinterlacePlanes = ahbAudit || ahbCertified,
+                    nativeVulkanDecode = VideoAccelerationRuntime.current(context).mpvVulkanDecode)
+                .let {
+                    val eligible = it.residentInterop && it.residentPlanes && !it.residentDynamicHdr
+                    it.copy(ahbFieldAudit = ahbAudit && eligible, ahbFieldCertified = ahbCertified && eligible)
+                }
         }
 }
 
@@ -161,7 +187,8 @@ internal class MpvPlaybackEngine(
     private fun needsHdrToSdr(source: HdrStandard?): Boolean = source != null &&
         (if (softwareDv) !hdrGpuPassthrough else !com.ambient.tv.ui.player.nativeHdrSurfacePreferred(source, displayHdrStandards))
     private var acceleration = initialMpvAccelerationPlan(context, videoOutputMode, decoderMode, initialImageOptions,
-        nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr)
+        nativeHdrPreferred, hdrGpuPassthrough, needsHdrToSdr(declaredHdr), zeroCopyScope = zeroCopyScope, sourceHdr = declaredHdr,
+        preferDeinterlacePlanes = broadcastSource)
     /** One copy-back reopen per engine after zero-copy failed at runtime. */
     private var zeroCopyRetried = false
     private var zeroCopyFrameCheckSinceNs = 0L
@@ -330,6 +357,22 @@ internal class MpvPlaybackEngine(
     private var vulkanOutputReported = false
     private var explicitDeinterlaceFilter: String? = null
     private var deinterlaceRequested = false
+    private var deinterlaceGpu = false
+    private var deinterlaceGpuRejected = false
+    private var pendingCpuDeinterlaceRestore = false
+    private var residentVideoExpected = false
+    private var residentVideoMissingSinceNs = 0L
+    private var residentVideoClock = Double.NaN
+    private var residentQueuedFrames = Double.NaN
+    private var residentAudioClock = Double.NaN
+    private var residentClockStalledSinceNs = 0L
+    private fun resetResidentVideoWatch() {
+        residentVideoMissingSinceNs = 0L
+        residentVideoClock = Double.NaN
+        residentQueuedFrames = Double.NaN
+        residentAudioClock = Double.NaN
+        residentClockStalledSinceNs = 0L
+    }
     /** Live field-rate input (50/59.94 fps reported): the deinterlacer runs single-rate. */
     private var deinterlaceSingleRate = false
     /** Method actually in the chain, after reduced-effects mapping. */
@@ -625,8 +668,13 @@ internal class MpvPlaybackEngine(
             setOption("gpu-api", "vulkan")
             setOption("gpu-context", "androidvk")
             setOption("vulkan-device", VideoAccelerationRuntime.capabilities.value.device.device)
-            if (acceleration.svpResident && acceleration.decoder == "mediacodec") {
-                setOption("gpu-hwdec-interop", "mediacodec-svp-vulkan")
+            if ((acceleration.svpResident || acceleration.residentInterop) && acceleration.decoder == "mediacodec") {
+                setOption("gpu-hwdec-interop", when {
+                    acceleration.residentDovi -> "mediacodec-dovi-vulkan"
+                    acceleration.residentHdr10Plus -> "mediacodec-hdr10plus-vulkan"
+                    acceleration.residentPlanes -> "mediacodec-planes-vulkan"
+                    else -> "mediacodec-svp-vulkan"
+                })
             }
             setOption("hwdec", acceleration.hwdec)
             // Passthrough: the swapchain carries the source's PQ/BT.2020 instead of tone-mapping to SDR.
@@ -650,8 +698,21 @@ internal class MpvPlaybackEngine(
         }
         // Only a direct display surface may engage native Dolby Vision, decided per display like
         // Kodi; GPU outputs leave SD MPEG-2/MPEG-4 to software instead ([mpvLavcDecoderOptions]).
-        mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
-            .takeIf { it.isNotEmpty() }?.let { setOption("vd-lavc-o", it) }
+        val decoderOptions = mpvLavcDecoderOptions(directSurface = !acceleration.vulkan && !gpuQualityMode, display = displayHdrStandards)
+        listOf(decoderOptions, when {
+            acceleration.ahbFieldAudit -> {
+                val half = java.io.File(context.cacheDir, "ahb-field-half-reference.txt")
+                if (context.packageName.endsWith(".renderaudit") && half.isFile)
+                    "dolbyvision=0,ambient_woven_fields=2,ambient_field_reference=" + half.absolutePath
+                else "dolbyvision=0,ambient_field_reference=" +
+                    java.io.File(context.cacheDir, "ahb-field-reference.txt").absolutePath
+            }
+            acceleration.ahbFieldCertified -> "dolbyvision=0,ambient_woven_fields=1"
+            acceleration.residentDovi -> "dolbyvision=0,ambient_raw_dovi=1"
+            acceleration.residentHdr10Plus -> "dolbyvision=0,ambient_raw_hdrplus=1"
+            else -> ""
+        })
+            .filter { it.isNotBlank() }.joinToString(",").takeIf { it.isNotEmpty() }?.let { setOption("vd-lavc-o", it) }
         if (softwareDv && gpuQualityMode) {
             // Disable optional HDR detail recovery, not RPU processing or tone mapping.
             // Host RPU comparisons exposed non-deterministic contrast reconstruction.
@@ -1143,6 +1204,7 @@ internal class MpvPlaybackEngine(
         if (requestedMode != deinterlaceModeKey || effectiveFilter != deinterlaceFilterKey) {
             if (!released) onOutputTransition()
             deinterlaceSteppedFromNnedi = false
+            deinterlaceGpuRejected = false
         }
         deinterlaceUpdateJob?.cancel()
         if (released) return
@@ -1153,6 +1215,7 @@ internal class MpvPlaybackEngine(
         deinterlaceModeKey = requestedMode
         deinterlaceFilterKey = filter
         if (!gpuQualityMode) return
+        // AHB does not prove interlaced field layout; keep the established CPU route.
         deinterlaceUpdateJob = imageScope.launch {
             val weights = if (enabled && effectiveFilter in setOf("nnedi", "nnedi2x")) {
                 try {
@@ -1175,16 +1238,18 @@ internal class MpvPlaybackEngine(
         }
     }
 
-    private fun applyDeinterlace(enabled: Boolean, effectiveFilter: String, automatic: Boolean, weights: String?): Boolean {
+    private fun applyDeinterlace(enabled: Boolean, effectiveFilter: String, automatic: Boolean, weights: String?, preferGpu: Boolean = true): Boolean {
         if (!gpuQualityMode) {
             // Direct surface output cannot execute this app's software vf chain.
             return false
         }
         // Live TS reports interlaced channels at the field rate and decodes one picture per
         // field. Doubling those again (2x methods, mpv's send_field built-in) produced 100 fps.
-        val singleRate = enabled && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
+        val provenWoven = acceleration.ahbFieldAudit || (acceleration.ahbFieldCertified &&
+            getPropertyString("hwdec-current") == "mediacodec" && getPropertyString("video-codec-name") in setOf("mpeg2video", "h264", "hevc"))
+        val singleRate = enabled && !provenWoven && mpvSingleRateDeinterlace(broadcastSource, containerFps(), effectiveFilter, shieldSoftwareDecode)
         val graph = if (enabled) mpvDeinterlaceGraph(effectiveFilter, automatic, weights, singleRate) else null
-        val vf = graph?.let { "lavfi=[$it]" }
+        val previousGpu = deinterlaceGpu
         val previousEnabled = deinterlaceRequested
         val previousAutomatic = deinterlaceAutomatic
         val previousExplicitFilter = explicitDeinterlaceFilter
@@ -1204,12 +1269,22 @@ internal class MpvPlaybackEngine(
         val cpuFramesNeeded = (activeCpuImageFilters + desiredFilters).any { (label, filter) ->
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
+        val gpuGraph = if (enabled && preferGpu && !deinterlaceGpuRejected &&
+            mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"), getPropertyString("video-codec-name"))) mpvVulkanDeinterlaceGraph(
+            effectiveFilter, automatic, singleRate, MpvNativeFeatures.BWDIF_VULKAN in MpvNativeFeatures.current,
+            acceleration, imageOptions.frameTransport, cpuFramesNeeded || imageOptions.svpMode != "off") else null
+        deinterlaceGpu = gpuGraph != null
+        val vf = (gpuGraph ?: graph)?.let { "lavfi=[$it]" }
         val copyBackNeeded = mpvCopyBackNeeded(
             loadedShaderKeys,
             cpuFramesNeeded,
-            enabled,
+            enabled && !deinterlaceGpu,
         )
         if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFramesNeeded)) {
+            // A deliberate reopen owns restoration; do not roll back the
+            // viewer's newly requested deinterlace selection underneath it.
+            if (!fileReady && pendingCpuDeinterlaceRestore && !filterRetirementFailed) return true
+            deinterlaceGpu = previousGpu
             deinterlaceRequested = previousEnabled
             deinterlaceAutomatic = previousAutomatic
             deinterlaceSingleRate = previousSingleRate
@@ -1218,7 +1293,13 @@ internal class MpvPlaybackEngine(
             return false
         }
         if (!rebuildMpvVideoFilterChain(desiredFilters, vf)) {
+            if (deinterlaceGpu) {
+                deinterlaceGpuRejected = true
+                deinterlaceGpu = false
+                return applyDeinterlace(enabled, effectiveFilter, automatic, weights, preferGpu = false)
+            }
             // Restore the previous chain if a live remove/add was rejected by mpv.
+            deinterlaceGpu = previousGpu
             deinterlaceRequested = previousEnabled
             deinterlaceAutomatic = previousAutomatic
             deinterlaceSingleRate = previousSingleRate
@@ -1252,7 +1333,7 @@ internal class MpvPlaybackEngine(
             shaderRetryAfterMs = 0L
         }
         // An explicit edit needs a new probe; automatic refreshes keep the safety verdict.
-        if (next.svp != imageOptions.svp || next.svpMode != imageOptions.svpMode) {
+        if (next.svp != imageOptions.svp || next.svpMode != imageOptions.svpMode || next.frameTransport != imageOptions.frameTransport) {
             svpOverloaded = false
             svpQualityCleared = false
             svpQualityProbeFailed = false
@@ -1384,6 +1465,15 @@ internal class MpvPlaybackEngine(
         // later vf/remove can leave them stacked indefinitely. Retire CPU before the GPU
         // shader is activated; if that removal fails, keep CPU and retry without loading GPU.
         val readyShaders = shaderKeys.filter { it in loadedShaderKeys || shaderFiles[it] != null }
+        if ("plex-denoise" in activeCpuImageFilters && readyShaders.any { it.startsWith("denoise_") }) {
+            onOutputTransition()
+            if (optionalCommand("vf", "remove", "@plex-denoise")) activeCpuImageFilters.remove("plex-denoise")
+            else {
+                imageApplyStale = true
+                imageOptionWarnings = (warnings + "denoise-cpu-remove").distinct()
+                return
+            }
+        }
         if (mpvDeblockCpuMustRetireBeforeGpu(readyShaders, activeCpuImageFilters.keys)) {
             onOutputTransition()
             if (optionalCommand("vf", "remove", "@plex-deblock")) {
@@ -1435,10 +1525,17 @@ internal class MpvPlaybackEngine(
         val cpuFiltersNeeded = (activeCpuImageFilters + desiredFilters).any { (label, filter) ->
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
+        if (deinterlaceGpu && (cpuFiltersNeeded || o.frameTransport != "resident" || o.svpMode != "off")) {
+            if (!applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)) {
+                imageApplyStale = true
+                return
+            }
+        }
         if (mpvProcessingNeedsCopyBackReopen(
                 acceleration, getPropertyString("hwdec-current"), loadedShaderKeys,
-                cpuFiltersNeeded, deinterlaceRequested,
-            )) {
+                cpuFiltersNeeded, deinterlaceRequested && !deinterlaceGpu,
+            ) || acceleration.residentInterop && !acceleration.residentPlanes && !mpvRgbResidentChromaCompatible(o) &&
+                getPropertyString("hwdec-current") == "mediacodec") {
             // The shader may have been selected while an opaque MediaCodec decoder was already
             // running (e.g. SmartTube switches to NNEDI3 mid-playback). Merely setting "hwdec"
             // will not reconstruct that decoder; reopen at the same position instead.
@@ -1454,9 +1551,13 @@ internal class MpvPlaybackEngine(
         val copyBackNeeded = mpvCopyBackNeeded(
             loadedShaderKeys,
             cpuFiltersNeeded,
-            deinterlaceRequested,
+            deinterlaceRequested && !deinterlaceGpu,
         )
-        if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFiltersNeeded)) warnings += "hwdec"
+        if (!trySetGpuDecoder(copyBackNeeded, cpuFrames = cpuFiltersNeeded)) {
+            imageApplyStale = true
+            imageOptionWarnings = (warnings + "hwdec").distinct()
+            return
+        }
         if (!rebuildMpvVideoFilterChain(desiredFilters, explicitDeinterlaceFilter)) warnings += "vf-order"
         if ("plex-svp" !in activeCpuImageFilters) svpCopyBackSession = false
         svpFilterDecided = fileReady
@@ -1845,10 +1946,20 @@ internal class MpvPlaybackEngine(
         // After the filter leaves the chain the latch is cleared, and copy-back
         // stays only for deinterlace, a CPU filter, or a shader that still needs it.
         val svpCpu = svpCopyBackSession && !acceleration.svpResident
-        val desired = acceleration.hwdecForProcessing(copyBack || svpCpu, deinterlaceRequested,
+        val desired = acceleration.hwdecForProcessing(copyBack || svpCpu, deinterlaceRequested && !deinterlaceGpu,
             cpuFrames = cpuFrames || svpCpu || (acceleration.svpResident && copyBack))
         val current = getPropertyString("hwdec")
         if (current == desired) return true
+        if (acceleration.residentDynamicHdr && desired != acceleration.hwdec) {
+            // The stripping contract belongs to the custom native device.
+            failZeroCopy("dynamic_hdr_filter_copyback", remember = false)
+            return false
+        }
+        if (fileReady && acceleration.residentInterop && desired != acceleration.hwdec) {
+            // Do not change only hwdec beneath the running AHB/filter chain.
+            failZeroCopy("gpu_filter_copyback", remember = false)
+            return false
+        }
         if (deferHdrTransition("decoder") { refreshImageSource();updateImageOptions(imageOptions) }) return false
         // Zero-copy only from the start of a file: copy→opaque MediaCodec on a running vo=gpu
         // left a black video plane. Keep copy-back until the next open.
@@ -1862,7 +1973,7 @@ internal class MpvPlaybackEngine(
             label != "plex-svp" || !filter.endsWith(":hwresident=1")
         }
         return gpuQualityMode && trySetGpuDecoder(
-            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested), cpuFrames = cpu,
+            mpvCopyBackNeeded(loadedShaderKeys, cpu, deinterlaceRequested && !deinterlaceGpu), cpuFrames = cpu,
         )
     }
 
@@ -2025,7 +2136,7 @@ internal class MpvPlaybackEngine(
     private fun maybeStartHdrScenePass() {
         if (hdrSceneAttempted || hdrSceneJob != null || released || ended || !attached || !fileReady ||
             liveStream || broadcastSource || audioOnly || initialStartPositionMs > 0 ||
-            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.hardwareResident ||
+            !imageOptions.svp.hdrTwoPass || !imageOptions.svp.withFrameTransport(imageOptions.frameTransport).hardwareResident ||
             (declaredHdr ?: sourceHdrStandard) != HdrStandard.HDR10_PLUS || !svpAllowed(context) ||
             getPropertyString("seekable") != "yes" || !HdrScenePlanner.supportedSource(url)) return
         val base = activeCpuImageFilters["plex-svp"]?.takeIf { it.endsWith(":hwresident=1") } ?: return
@@ -2122,7 +2233,7 @@ internal class MpvPlaybackEngine(
         if (hdrSceneSession != null && !fileReady) activeCpuImageFilters.toMap() else desiredCopyBackImageFilters(o, sdr)
 
     private fun hdrResidentAllowed(o: MpvImageOptions): Boolean = acceleration.svpResident &&
-        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp) &&
+        !deinterlaceRequested && o.denoise == "off" && o.deblock == "off" && svpResidentRequested(o.svp.withFrameTransport(o.frameTransport)) &&
         svpMpvHdrResident(if (dolbyVisionDetected) HdrStandard.DOLBY_VISION else declaredHdr ?: sourceHdrStandard,
             acceleration.decoder)
 
@@ -2130,7 +2241,8 @@ internal class MpvPlaybackEngine(
         // The GPU hook replaces, never stacks with, FFmpeg's CPU filter.
         // When shader loading failed, retain the existing CPU fallback.
         putAll(mpvCpuImageFilters(o, sdr,
-            hardwareDeblock = sdr && o.deblock != "off" && "deblock_${o.deblock}" in loadedShaderKeys))
+            hardwareDeblock = sdr && o.deblock != "off" && "deblock_${o.deblock}" in loadedShaderKeys,
+            hardwareDenoise = sdr && o.denoise != "off" && "denoise_${o.denoise}" in loadedShaderKeys))
         if (((sdr && declaredHdr == null && !dolbyVisionDetected) ||
                 ((hdrImageTransfer || declaredHdr != null || dolbyVisionDetected) && hdrResidentAllowed(o))) && !svpOverloaded && svpAllowed(context)) {
             // Quality waits on light. Sparsam already forced svpMode off above this call.
@@ -2157,6 +2269,13 @@ internal class MpvPlaybackEngine(
         val sdrConfirmed = fileReady && isMpvSdrTransfer(sourceGamma)
         if (sourceSdrConfirmed != sdrConfirmed) sourceSdrConfirmed = sdrConfirmed
         sourceHdrStandard = runtimeSourceHdrStandard(sourceGamma)
+        if (fileReady && acceleration.gpu && imageOptions.frameTransport in setOf("resident", "copy") &&
+            sourceHdrStandard in setOf(HdrStandard.DOLBY_VISION, HdrStandard.HDR10_PLUS) &&
+            acceleration.decoder != "software" && !acceleration.residentDynamicHdr &&
+            !acceleration.preserveDynamicMetadata) {
+            failZeroCopy("dynamic_hdr_discovered", remember = false)
+            return
+        }
         // Software P10.1 is admitted only by the explicit HDR10-compatible policy. The
         // monitor still verifies target transfer, primaries and the producer dataspace.
         if (dolbyVisionDetected && hdrPassthroughActive && !(softwareDv && dolbyVisionProfile == 10))
@@ -2171,6 +2290,10 @@ internal class MpvPlaybackEngine(
             return
         }
         if (!gpuQualityMode) return
+        if (fileReady && deinterlaceGpu && !mpvVulkanDeinterlaceDecoderEligible(acceleration, getPropertyString("hwdec-current"), getPropertyString("video-codec-name"))) {
+            deinterlaceGpuRejected = true
+            applyDeinterlace(true, appliedDeinterlaceKey, deinterlaceAutomatic, null, preferGpu = false)
+        }
         // current-vo / gpu-api arrive after the first decoded frame on some EGL/Vulkan paths.
         // Replan once they settle; gpu-next-only shaders need the confirmed Vulkan API.
         val shaderRoute = (getPropertyString("current-vo") ?: configuredVo) + "/" +
@@ -2606,6 +2729,13 @@ internal class MpvPlaybackEngine(
     fun decoderFrameDropCount(): Long? = getPropertyDouble("decoder-frame-drop-count", Double.NaN).takeIf { it.isFinite() && it >= 0.0 }?.toLong()
     fun displayFps(): Double? = getPropertyDouble("display-fps", Double.NaN).takeIf { it.isFinite() && it > 0.0 }
     fun pixelFormat(): String? = getPropertyString("video-params/pixelformat")?.takeIf { it.isNotBlank() }
+    fun hardwarePixelFormat(): String? = getPropertyString("video-params/hw-pixelformat")?.takeIf { it.isNotBlank() }
+    // Report observed frame formats, not merely the requested decoder mode.
+    fun frameTransportEvidence(): String? = mpvObservedFrameTransport(
+        decoder(), pixelFormat(), hardwarePixelFormat(), outputPixelFormat(),
+        getPropertyString("hwdec-interop"), activeCpuImageFilters.values.any { !it.endsWith(":hwresident=1") } ||
+            (deinterlaceRequested && !deinterlaceGpu))
+    fun renderingPasses(): String? = getPropertyString("vo-passes")
     fun outputPixelFormat(): String? = getPropertyString("video-out-params/pixelformat")?.takeIf { it.isNotBlank() }
     fun activeVideoFilters(): String? = getPropertyString("vf")?.takeIf { it.isNotBlank() && it != "[]" }
     /** Raw mpv `deinterlace` property (yes/no/auto). Explicit vf deinterlacers leave this at "no". */
@@ -2761,8 +2891,10 @@ internal class MpvPlaybackEngine(
         }
         if (name == "audio-codec-name" || name == "video-codec" || name == "hwdec-current") mediaInfoGeneration++
         // Observe even a short seek/cache pause which starts and ends between HDR polls.
-        if (observed[name] == true && (name == "pause" || name == "seeking" || name == "paused-for-cache"))
+        if (observed[name] == true && (name == "pause" || name == "seeking" || name == "paused-for-cache")) {
             conversionSampleStarted = 0L
+            resetResidentVideoWatch()
+        }
     }
 
     private var missingHardwareVideoSinceNs = 0L
@@ -2864,7 +2996,7 @@ internal class MpvPlaybackEngine(
                         }
                     } else missingHardwareVideoSinceNs = 0L
                     if (checkDroppedAudio()) return
-                    if (fileReady && acceleration.zeroCopy && checkZeroCopy()) return
+                    if (fileReady && (acceleration.zeroCopy || acceleration.residentInterop) && checkZeroCopy()) return
                     if (fileReady && acceleration.decoder == "vulkan") {
                         getPropertyString("hwdec-current")?.takeIf { !it.startsWith("vulkan") && it.isNotBlank() }?.let {
                             val fallback = "Vulkan Video → $it: decoder negotiation"
@@ -2907,7 +3039,9 @@ internal class MpvPlaybackEngine(
                     }
                     // Only a video output/decoder failure is a zero-copy failure; network, demux
                     // and load errors would lock zero-copy for a problem it did not cause.
-                    if (acceleration.zeroCopy && !zeroCopyRetried && mpvZeroCopyFailureError(error, loadedWithVideo)) {
+                    if ((acceleration.zeroCopy || acceleration.residentInterop) && !zeroCopyRetried &&
+                        (mpvZeroCopyFailureError(error, loadedWithVideo) ||
+                            acceleration.residentDynamicHdr && error == MPV_ERROR_NOTHING_TO_PLAY)) {
                         failZeroCopy("playback_error_$error")
                         return@repeat
                     }
@@ -2925,6 +3059,8 @@ internal class MpvPlaybackEngine(
                     reclaimRetiredHdrSources()
                     zeroCopyFrameCheckSinceNs = 0L
                     zeroCopyFrameWatch.reset()
+                    resetResidentVideoWatch()
+                    residentVideoExpected = false
                     // A new file: read its Dolby Vision profile again (latchDolbyVisionProfile).
                     dolbyVisionProfile = null
                     dvSurfaceRestart = false
@@ -2940,8 +3076,10 @@ internal class MpvPlaybackEngine(
                     }
                     fileReady = true
                     deferredSeek.takePendingPosition()?.let(::seekTo)
-                    if (shieldSoftwareDecode) {
+                    if (shieldSoftwareDecode || pendingCpuDeinterlaceRestore) {
+                        pendingCpuDeinterlaceRestore = false
                         setDeinterlace(deinterlaceModeKey != "off", deinterlaceFilterKey, deinterlaceModeKey == "auto")
+                        if (!fileReady) return@repeat
                     }
                     vulkanOutputReported = false
                     ended = false
@@ -3024,6 +3162,7 @@ internal class MpvPlaybackEngine(
         imageUpdateJob?.cancel()
         fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
         deinterlaceRequested = false
+        deinterlaceGpu = false
         svpCopyBackSession = false
         loadedShaderKeys = emptyList()
         lastImageTransfer = null
@@ -3105,14 +3244,74 @@ internal class MpvPlaybackEngine(
      */
     private fun checkZeroCopy(): Boolean {
         // Copy-back chosen at runtime for a filter/shader is not a zero-copy failure.
-        if (zeroCopyFrameCheckSinceNs == ZERO_COPY_CONFIRMED || getPropertyString("hwdec") != MPV_ZERO_COPY_HWDEC) return false
+        val dynamicHdr = acceleration.residentDynamicHdr
+        if (getPropertyString("hwdec") != (if (dynamicHdr) acceleration.hwdec else MPV_ZERO_COPY_HWDEC)) return false
         val current = getPropertyString("hwdec-current")
+        // Unlike the RGB route, a dynamic HDR import can fail on a later scene.
+        // Keep checking after the first presented frame and retire the options on fallback.
+        if (dynamicHdr && !zeroCopyRetried && (current?.trim() in setOf("mediacodec-copy", "no", "software") ||
+            (current.isNullOrBlank() && !getPropertyString("video-out-params/w").isNullOrBlank()))) {
+            failZeroCopy("dynamic_hdr_decoder_negotiation")
+            return true
+        }
+        // Continue checking after startup: video can disappear during a later scene.
+        val nowWatch = System.nanoTime()
+        // Track-list may itself disappear when mpv gives up on video.
+        if (!residentVideoExpected && videoTracks().isNotEmpty()) residentVideoExpected = true
+        val expectVideo = attached && nativePlayWanted && !audioOnly &&
+            dvPrimeTarget == null && !ended && residentVideoExpected
+        val watchActive = expectVideo && getPropertyString("paused-for-cache") != "yes" &&
+            getPropertyString("seeking") != "yes" && getPropertyString("pause") != "yes"
+        if (!watchActive) resetResidentVideoWatch()
+        else {
+            val missing = getPropertyString("current-tracks/video/id").isNullOrBlank() ||
+                getPropertyString("video-out-params/w").isNullOrBlank()
+            if (missing) {
+                if (residentVideoMissingSinceNs == 0L) residentVideoMissingSinceNs = nowWatch
+                if (nowWatch - residentVideoMissingSinceNs >= 5_000_000_000L && !zeroCopyRetried) {
+                    failZeroCopy("resident_video_missing", remember = false)
+                    return true
+                }
+            } else residentVideoMissingSinceNs = 0L
+            val queued = getPropertyDouble("ambient-video-frames", Double.NaN)
+            val video = getPropertyDouble("ambient-video-pts", Double.NaN)
+                .takeIf { it.isFinite() } ?: getPropertyDouble("time-pos", Double.NaN)
+            val audio = getPropertyDouble("audio-pts", Double.NaN)
+            if (queued.isFinite()) {
+                // A video-only source has no independent audio clock. Observe
+                // frames actually queued by the player, with a larger grace
+                // period for low cadence sources and slow startup.
+                if (!residentQueuedFrames.isFinite() || queued != residentQueuedFrames) {
+                    residentQueuedFrames = queued
+                    residentClockStalledSinceNs = nowWatch
+                } else if ((containerFps() ?: 0.0) >= 1.0 &&
+                    nowWatch - residentClockStalledSinceNs >= 10_000_000_000L && !zeroCopyRetried) {
+                    failZeroCopy("resident_frame_queue_stalled", remember = false)
+                    return true
+                }
+            } else if (video.isFinite() && audio.isFinite()) {
+                if (!residentVideoClock.isFinite() || kotlin.math.abs(video - residentVideoClock) > 0.001 ||
+                    audio < residentAudioClock) {
+                    residentVideoClock = video
+                    residentAudioClock = audio
+                    residentClockStalledSinceNs = nowWatch
+                } else if (audio - residentAudioClock > 2.0 &&
+                    nowWatch - residentClockStalledSinceNs >= 5_000_000_000L && !zeroCopyRetried) {
+                    failZeroCopy("resident_video_clock_stalled", remember = false)
+                    return true
+                }
+            } else {
+                residentVideoClock = Double.NaN
+                residentAudioClock = Double.NaN
+                residentClockStalledSinceNs = 0L
+            }
+        }
         if (mpvZeroCopyInteropFailed(acceleration, current)) {
             Timber.w("%s MPV zero-copy unavailable (hwdec-current=%s); copy-back from now on", HDR_AUDIT_TAG, current)
-            rememberZeroCopyFailure()
-            acceleration = acceleration.copy(zeroCopy = false)
-            return false
+            failZeroCopy("decoder_negotiation", remember = true)
+            return true
         }
+        if (zeroCopyFrameCheckSinceNs == ZERO_COPY_CONFIRMED) return false
         if (current?.trim() != "mediacodec" || !desiredPlayWhenReady || videoTracks().isEmpty()) {
             zeroCopyFrameCheckSinceNs = 0L
             zeroCopyFrameWatch.reset()
@@ -3145,45 +3344,85 @@ internal class MpvPlaybackEngine(
         else videoImagePreferences(context).mpvZeroCopyFailed = true
     }
 
+    private fun restoreOrdinaryDecoderOptions(): Boolean {
+        val options = mpvLavcDecoderOptions(directSurface = false, display = displayHdrStandards)
+        if (trySetProperty("vd-lavc-o", options)) return true
+        Timber.e("MPV could not restore ordinary decoder options; rejecting unsafe reopen")
+        failFilterRetirement()
+        return false
+    }
+
     private fun failZeroCopy(reason: String, remember: Boolean = true) {
         if (deferHdrTransition("decoder-fallback") { failZeroCopy(reason,remember) }) return
-        Timber.w("%s MPV zero-copy %s (%s); reopening with mediacodec-copy", HDR_AUDIT_TAG,
+        Timber.w("%s MPV zero-copy %s (%s); reopening on safe decoder", HDR_AUDIT_TAG,
             if (remember) "failed" else "not used", reason)
-        if (remember) rememberZeroCopyFailure()
+        val wasResidentDynamicHdr = acceleration.residentDynamicHdr
+        val wasFieldAudit = acceleration.ahbFieldAudit || acceleration.ahbFieldCertified
+        val preserveDynamicHdr = wasResidentDynamicHdr || reason == "dynamic_hdr_discovered"
+        // Profile-specific incompatibility must not lock every MediaCodec source.
+        if (remember && !preserveDynamicHdr && !wasFieldAudit) rememberZeroCopyFailure()
         zeroCopyRetried = true
         zeroCopyFrameCheckSinceNs = 0L
         zeroCopyFrameWatch.reset()
-        acceleration = acceleration.copy(zeroCopy = false)
+        resetResidentVideoWatch()
+        val restoreDeinterlace = deinterlaceRequested || deinterlaceModeKey != "off"
+        val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
+        fallbackTrackSelection = captureOutputRestartState()
+        onOutputTransition()
+        if (!clearNativeVideoFilters()) return
+        deinterlaceGpuRejected = true
+        deinterlaceGpu = false
+        svpCopyBackSession = false
+        fileReady = false
+        val wasResidentInterop = acceleration.residentInterop || acceleration.svpResident
+        acceleration = if (preserveDynamicHdr) {
+            acceleration.dynamicHdrFallback(acceleration.vulkan && VideoAccelerationRuntime.current(context).mpvVulkanDecode,
+                deinterlaceRequested || imageOptions.frameTransport == "copy" ||
+                    reason in setOf("dynamic_hdr_filter_copyback", "gpu_filter_copyback"))
+        } else acceleration.copy(zeroCopy = false, svpResident = false, residentInterop = false, residentPlanes = false,
+            residentHdr10Plus = false, residentDovi = false, ahbFieldAudit = false, ahbFieldCertified = false)
         // Force image options to re-apply to the replacement decoder, even if the source's
         // transfer, scaler gate and surface dimensions are numerically unchanged.
         imageApplyStale = true
         lastImageTransfer = null
         lastImageGeometry = null
-        accelerationFallback = "MediaCodec zero-copy → copy-back: $reason"
-        val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
-        fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
-        setProperty("vo", "null")
-        setProperty("hwdec", acceleration.hwdec)
-        setProperty("vo", configuredVo)
-        fileReady = false
+        accelerationFallback = if (preserveDynamicHdr) "Dynamic HDR → ${acceleration.decoder}: $reason"
+            else "MediaCodec zero-copy → copy-back: $reason"
+        if (!trySetProperty("vo", "null") ||
+            (wasResidentInterop && !trySetProperty("gpu-hwdec-interop", "auto")) ||
+            ((wasResidentDynamicHdr || wasFieldAudit) && !restoreOrdinaryDecoderOptions()) ||
+            !trySetProperty("hwdec", acceleration.hwdec) ||
+            !trySetProperty("vo", configuredVo)) {
+            failFilterRetirement()
+            return
+        }
+        pendingCpuDeinterlaceRestore = restoreDeinterlace
         svpFilterDecided = false
         ended = false
         if (attached) reopenStream(position)
     }
 
     private fun fallbackAcceleration(reason: String, reload: Boolean = true): Boolean {
+        if (acceleration.residentDynamicHdr && !zeroCopyRetried && reload && !released && !filterRetirementFailed) {
+            failZeroCopy(reason, remember = false)
+            return true
+        }
         // OpenGL cannot signal HDR on Android: leave the passthrough player to the direct reopen.
-        if (mpvHdrPassthroughBlocksGlFallback(hdrGpuPassthrough, acceleration.gpu, released)) {
+        if (!acceleration.preserveDynamicMetadata && mpvHdrPassthroughBlocksGlFallback(hdrGpuPassthrough, acceleration.gpu, released)) {
             Timber.w("MPV HDR passthrough: %s fallback (%s), reopening on the direct surface",
                 if (acceleration.vulkan) "Vulkan" else "EGL PQ", reason)
             failHdrPassthrough(if (acceleration.vulkan) MpvHdrGpuReason.VULKAN_FALLBACK else MpvHdrGpuReason.OPENGL_FALLBACK)
             return true
         }
         val directDecoderFallback = acceleration.output == "direct" && reason in setOf("mediacodec_unavailable", "hdr_to_sdr")
+        // An OpenGL SDR fallback must not silently replace native HDR presentation.
+        if (acceleration.preserveDynamicMetadata && hdrGpuPassthrough) return false
         if ((!acceleration.vulkan && !directDecoderFallback) || accelerationRetried || released || filterRetirementFailed) return false
         if (deferHdrTransition("renderer-fallback") { fallbackAcceleration(reason,reload) }) return true
-        val savedDeinterlaceFilter = explicitDeinterlaceFilter
+        val savedDeinterlaceFilter = if (deinterlaceGpu) mpvDeinterlaceGraph(appliedDeinterlaceKey, deinterlaceAutomatic,
+            singleRate = deinterlaceSingleRate)?.let { "lavfi=[$it]" } else explicitDeinterlaceFilter
         if (!clearNativeVideoFilters()) return false
+        deinterlaceGpu = false
         sdrToHdr.reset()
         if (sdrToHdr.rollbackFailed) {
             stopUnsafeConversionOutput()
@@ -3193,9 +3432,11 @@ internal class MpvPlaybackEngine(
         if (vulkanRequested) VideoAccelerationRuntime.notifyUnavailable()
         accelerationRetried = true
         val position = positionMs().takeIf { it > 0L } ?: lastPlaybackPositionMs
-        fallbackTrackSelection = listOf("aid", "sid", "speed").map(::getPropertyString)
+        fallbackTrackSelection = captureOutputRestartState()
         val previousOutput = if (acceleration.vulkan) "Vulkan" else "MediaCodec Surface"
-        acceleration = fallbackMpvAcceleration(acceleration, reason)
+        val wasResidentDynamicHdr = acceleration.residentDovi || acceleration.residentHdr10Plus
+        val wasFieldAudit = acceleration.ahbFieldAudit || acceleration.ahbFieldCertified
+        acceleration = fallbackMpvAcceleration(acceleration, reason).copy(ahbFieldAudit = false, ahbFieldCertified = false)
         accelerationFallback = "$previousOutput → OpenGL / ${acceleration.decoder}: $reason"
         Timber.w("MPV output fallback: %s", reason)
         loadedShaderKeys = emptyList()
@@ -3204,13 +3445,17 @@ internal class MpvPlaybackEngine(
         lastImageUpscaling = true
         lastLumaShaderEligible = true
         lastSvpSignature = null
-        trySetProperty("glsl-shaders", "")
-        setProperty("vo", "null")
-        setProperty("gpu-api", "opengl")
-        setProperty("gpu-context", "android")
-        trySetProperty("gpu-hwdec-interop", "auto")
-        setProperty("hwdec", acceleration.hwdec)
-        setProperty("vo", configuredVo)
+        if (!trySetProperty("glsl-shaders", "") ||
+            !trySetProperty("vo", "null") ||
+            !trySetProperty("gpu-api", "opengl") ||
+            !trySetProperty("gpu-context", "android") ||
+            !trySetProperty("gpu-hwdec-interop", "auto") ||
+            ((wasResidentDynamicHdr || wasFieldAudit) && !restoreOrdinaryDecoderOptions()) ||
+            !trySetProperty("hwdec", acceleration.hwdec) ||
+            !trySetProperty("vo", configuredVo)) {
+            failFilterRetirement()
+            return true
+        }
         if (deinterlaceRequested) {
             if (!trySetGpuDecoder(true) || !rebuildMpvVideoFilterChain(emptyMap(), savedDeinterlaceFilter)) {
                 deinterlaceFailed = true

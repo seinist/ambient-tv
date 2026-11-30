@@ -9,21 +9,32 @@
 #define SVP_MPV_MEDIACODEC_H
 #include <dlfcn.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 #include <math.h>
 #include <libavcodec/avcodec.h>
 #include <libavcodec/mediacodec.h>
 #include <libavutil/hwcontext_mediacodec.h>
 #include <libavutil/pixdesc.h>
+#include <libavutil/hdr_dynamic_metadata.h>
+#include <libavutil/dovi_meta.h>
+#include <libavutil/opt.h>
 #include <libavutil/mathematics.h>
 #include "misc/jni.h"
 #include "ambientsvp_android_vulkan.h"
+#include "svp_mpv_hdr_metadata.h"
+#include "svp_ahb_field_reference.h"
+#include <libavutil/sha.h>
+#include <libavfilter/avfilter.h>
+#include <libavfilter/buffersrc.h>
+#include <libavfilter/buffersink.h>
+#include <errno.h>
 
 #define MC_SLOTS 4
 struct svp_mc_job {
     AmbientSvpAhbJob *job;
     AVFrame *frame;
-    VkImageView view;
+    VkImageView view,uv_view;
 };
 struct svp_mc_state {
     void *lib;
@@ -35,7 +46,14 @@ struct svp_mc_state {
     VkQueue queue;
     uint32_t family;
     unsigned width,height;
-    bool high_depth;
+    bool high_depth,allow_uhd,raw_planes,require_hdr10plus,require_dovi,enhancement,split_track;
+    bool transport_reported,certified_fields,half_field_audit;
+    struct svp_field_reference *field_reference;
+    AVFilterGraph *weave_graph;
+    AVFilterContext *weave_src,*weave_sink;
+    bool weave_pending,weave_top;
+    int64_t weave_pts;
+    AVRational weave_tb;
     jobject surface;
     JavaVM *vm;
     AmbientSvpMediaReader *(*reader_create)(uint32_t,uint32_t);
@@ -52,6 +70,8 @@ struct svp_mc_state {
     int (*release)(AmbientSvpAhbJob *,VkFence);
     int (*submit_format)(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **,uint32_t,
         const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
+    int (*submit_planes)(const AmbientSvpAhbImporter *,AmbientSvpMediaFrame **,uint32_t,uint32_t,
+        const AmbientSvpAhbDestination *,const AmbientSvpAhbDestination *,AmbientSvpAhbJob **);
     PFN_vkCreateImageView create_view;
     PFN_vkDestroyImageView destroy_view;
     struct svp_mc_job jobs[MC_SLOTS];
@@ -70,6 +90,7 @@ static unsigned svp_mc_reap(struct svp_mc_state *s)
         if (!j->job) continue;
         if (s->release(j->job,VK_NULL_HANDLE)==1) {
             s->destroy_view(s->vkdev->act_dev,j->view,NULL);
+            if (j->uv_view) s->destroy_view(s->vkdev->act_dev,j->uv_view,NULL);
             av_frame_free(&j->frame);
             *j=(struct svp_mc_job){0};
         } else n++;
@@ -81,9 +102,38 @@ static void svp_mc_sleep(void)
     struct timespec delay={.tv_nsec=1000000};
     nanosleep(&delay,NULL);
 }
+static void svp_mc_device_free(AVHWDeviceContext *ctx);
+static void svp_mc_weave_reset(struct svp_mc_state *s)
+{
+    avfilter_graph_free(&s->weave_graph);
+    s->weave_src=s->weave_sink=NULL;s->weave_pending=false;
+    s->weave_pts=AV_NOPTS_VALUE;s->weave_top=false;s->weave_tb=(AVRational){0,1};
+}
+void mp_svp_mediacodec_weave_reset(AVBufferRef *device);
+void mp_svp_mediacodec_weave_reset(AVBufferRef *device)
+{
+    if(!device || !device->data)return;
+    AVHWDeviceContext *mc=(void*)device->data;
+    if(mc->type==AV_HWDEVICE_TYPE_MEDIACODEC && mc->free==svp_mc_device_free)
+        svp_mc_weave_reset(mc->user_opaque);
+}
+// EOF must not silently discard a pending separately coded field. Flush
+// retains its existing intentional seek/discontinuity semantics.
+bool mp_svp_mediacodec_weave_incomplete(AVBufferRef *device);
+bool mp_svp_mediacodec_weave_incomplete(AVBufferRef *device)
+{
+    if(!device || !device->data)return false;
+    AVHWDeviceContext *mc=(void*)device->data;
+    if(mc->type!=AV_HWDEVICE_TYPE_MEDIACODEC || mc->free!=svp_mc_device_free)return false;
+    struct svp_mc_state *s=mc->user_opaque;
+    if(!s || !s->weave_pending)return false;
+    svp_mc_weave_reset(s);
+    return true;
+}
 static void svp_mc_free_state(struct svp_mc_state *s)
 {
     if (!s) return;
+    svp_mc_weave_reset(s);
     if (s->importer) {
         for (int i=0;i<3000 && svp_mc_reap(s);i++) svp_mc_sleep();
         if (svp_mc_reap(s)) {
@@ -106,11 +156,89 @@ static void svp_mc_free_state(struct svp_mc_state *s)
     if (s->reader) s->reader_destroy(s->reader);
     av_buffer_unref(&s->vkref);
     if (s->lib) dlclose(s->lib);
+    free(s->field_reference);
     free(s);
 }
 static void svp_mc_device_free(AVHWDeviceContext *ctx)
 {
     svp_mc_free_state(ctx->user_opaque);
+}
+
+/* MPV may retry the same AVOptions with a different hwdec after a failed
+ * import. Never enable bitstream stripping on an unrelated decoder. */
+int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx);
+int mp_svp_mediacodec_guard_options(AVBufferRef *device,AVCodecContext *avctx)
+{
+    struct svp_mc_state *s=NULL;
+    if(device && device->data){
+        AVHWDeviceContext *mc=(AVHWDeviceContext *)device->data;
+        if(mc->type==AV_HWDEVICE_TYPE_MEDIACODEC && mc->free==svp_mc_device_free)
+            s=mc->user_opaque;
+    }
+    const char *names[]={"ambient_raw_dovi","ambient_raw_hdrplus"};
+    bool required[]={s && s->require_dovi,s && s->require_hdr10plus};
+    for(unsigned i=0;i<2;i++){
+        int64_t value=0;
+        if(!avctx->priv_data || av_opt_get_int(avctx->priv_data,names[i],0,&value)<0){
+            if(required[i])return -1;
+            continue;
+        }
+        if(required[i]){
+            if(value!=1 || (avctx->codec_id!=AV_CODEC_ID_HEVC && !(i==0 && avctx->codec_id==AV_CODEC_ID_AV1)))return -1;
+        }else if(value && av_opt_set_int(avctx->priv_data,names[i],0,0)<0){
+            return -1;
+        }
+    }
+    // EL never consumes the BL's RPU options. A separate raw-EL mode
+    // provides the coded format from its own SPS, not the BL metadata.
+    int64_t el=0;
+    if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_raw_el",0,&el)>=0){
+        int desired=s && s->enhancement;
+        if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
+        if(el!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_el",desired,0)<0)return -1;
+    }else if(s && s->enhancement)return -1;
+    int64_t split=0;
+    if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_raw_split",0,&split)>=0){
+        int desired=s && s->split_track;
+        if(desired && avctx->codec_id!=AV_CODEC_ID_HEVC)return -1;
+        if(split!=desired && av_opt_set_int(avctx->priv_data,"ambient_raw_split",desired,0)<0)return -1;
+    }else if(s && s->split_track)return -1;
+    // The guard runs before opening/reopening the decoder. A filter graph
+    // must not retain surfaces from a previous decoder configuration.
+    if(s){svp_mc_weave_reset(s);s->certified_fields=false;s->half_field_audit=false;}
+    int64_t woven=0;
+    if(avctx->priv_data && av_opt_get_int(avctx->priv_data,"ambient_woven_fields",0,&woven)>=0 && woven){
+        if(!s || (avctx->codec_id!=AV_CODEC_ID_MPEG2VIDEO && avctx->codec_id!=AV_CODEC_ID_H264 && avctx->codec_id!=AV_CODEC_ID_HEVC)){
+            if(av_opt_set_int(avctx->priv_data,"ambient_woven_fields",0,0)<0)return -1;
+        }else{
+            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement)return -1;
+            s->certified_fields=true; // FFmpeg verifies actual codec and firmware at init/output.
+            s->half_field_audit=woven==2;
+        }
+    }
+    uint8_t *path=NULL;
+    if(s && s->field_reference){free(s->field_reference);s->field_reference=NULL;av_buffer_unref(&s->frames);}
+    if(avctx->priv_data && av_opt_get(avctx->priv_data,"ambient_field_reference",0,&path)>=0){
+        if(path && *path){
+            if(!s){
+                // The normal decoder fallback must not retain an audit-only option.
+                int rc=av_opt_set(avctx->priv_data,"ambient_field_reference",NULL,0);
+                av_free(path);return rc<0?-1:0;
+            }
+            if(!s->raw_planes || s->require_dovi || s->require_hdr10plus || s->enhancement || (s->certified_fields && !s->half_field_audit)){
+                av_free(path);return -1;
+            }
+            av_buffer_unref(&s->frames);
+            FILE *f=fopen((const char*)path,"rb");
+            s->field_reference=svp_field_reference_read(f);
+            if(f)fclose(f);
+            if(!s->field_reference){av_free(path);return -1;}
+            if(s->half_field_audit && av_opt_set_int(avctx->priv_data,"ambient_woven_audit_height",s->field_reference->height,0)<0){av_free(path);return -1;}
+        }
+        av_free(path);
+    }
+    if(s && s->half_field_audit && !s->field_reference)return -1;
+    return 0;
 }
 
 static bool svp_mc_features(const AVVulkanDeviceContext *v)
@@ -132,13 +260,11 @@ static bool svp_mc_features(const AVVulkanDeviceContext *v)
     return ycbcr&&timeline;
 }
 
-static int svp_mc_init(struct ra_hwdec *hw)
+static AVBufferRef *svp_mc_create_device(AVBufferRef *vkref,JNIEnv *env,bool planes,bool dovi,bool hdrplus,bool enhancement)
 {
-    struct svp_mc_driver *p=hw->priv;
-    if (!ra_vk_ctx_get(hw->ra_ctx) || vulkan_init(hw)<0 || !p->vk.hwctx.av_device_ref)
-        return -1;
     struct svp_mc_state *s=calloc(1,sizeof(*s));
-    if (!s) return -1;
+    if (!s) return NULL;
+    s->require_hdr10plus=hdrplus;s->require_dovi=dovi;s->raw_planes=planes;s->enhancement=enhancement;
     s->lib=dlopen("libambientsvp.so",RTLD_NOW|RTLD_LOCAL);
     if (!s->lib) goto fail;
 #define LOAD(member,symbol) s->member=dlsym(s->lib,"ambient_svp_" #symbol); if(!s->member) goto fail
@@ -148,11 +274,12 @@ static int svp_mc_init(struct ra_hwdec *hw)
     LOAD(importer_create,ahb_importer_create); LOAD(importer_destroy,ahb_importer_destroy);
     LOAD(submit,ahb_submit_into); LOAD(release,ahb_release);
 #undef LOAD
-    s->vkref=av_buffer_ref(p->vk.hwctx.av_device_ref);
+    s->vkref=av_buffer_ref(vkref);
     if (!s->vkref) goto fail;
     s->avdev=(AVHWDeviceContext *)s->vkref->data;
     s->vkdev=s->avdev->hwctx;
     if (!s->vkdev || !svp_mc_features(s->vkdev) ||
+        (s->raw_planes && !s->vkdev->device_features.features.shaderStorageImageExtendedFormats) ||
         (s->vkdev->queue_flags&VK_DEVICE_QUEUE_CREATE_PROTECTED_BIT)) goto fail;
     bool found=false;
     for (int i=0;i<s->vkdev->nb_qf && i<64;i++) {
@@ -184,13 +311,22 @@ static int svp_mc_init(struct ra_hwdec *hw)
         dlsym(s->lib,"ambient_svp_mediacodec_reader_create_format");
     s->submit_format=dlsym(s->lib,"ambient_svp_ahb_submit_into_format");
     if (!create_format || !s->submit_format) s->submit_format=NULL;
-    if (s->submit_format) s->reader=create_format(64,64,1);
+    if (s->submit_format) {
+        // Mode 2 is the general UHD import route; older native libraries
+        // reject it and retain their original HD-only transport.
+        s->reader=create_format(64,64,2);
+        s->allow_uhd=s->reader!=NULL;
+        if (!s->reader) s->reader=create_format(64,64,1);
+    }
     if (!s->reader) {
         s->submit_format=NULL;
         s->reader=s->reader_create(64,64);
     }
     if (!s->reader) goto fail;
-    JNIEnv *env=MP_JNI_GET_ENV(hw);
+    if (s->raw_planes) {
+        s->submit_planes=dlsym(s->lib,"ambient_svp_ahb_submit_planes");
+        if (!s->submit_planes || !s->allow_uhd) goto fail;
+    }
     if (!env || (*env)->GetJavaVM(env,&s->vm)!=JNI_OK) goto fail;
     jobject local=s->reader_surface(s->reader,env);
     if (!local) goto fail;
@@ -203,15 +339,57 @@ static int svp_mc_init(struct ra_hwdec *hw)
     ((AVMediaCodecDeviceContext *)mc->hwctx)->surface=s->surface;
     mc->user_opaque=s;mc->free=svp_mc_device_free;
     if (av_hwdevice_ctx_init(ref)<0) {
-        av_buffer_unref(&ref);return -1; // free callback owns s
+        av_buffer_unref(&ref);return NULL; // free callback owns s
     }
+    return ref;
+fail:
+    svp_mc_free_state(s);return NULL;
+}
+
+/* The VO registers a template device. Each Dolby decoder gets its own
+ * MediaCodec surface and importer, including the dependent EL decoder.
+ * The Vulkan device and its queue lock remain shared, not the AImageReader.
+ */
+AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement,bool split);
+AVBufferRef *mp_svp_mediacodec_decoder_device(AVBufferRef *device,bool enhancement,bool split)
+{
+    if(!device || !device->data)return NULL;
+    AVHWDeviceContext *mc=(AVHWDeviceContext *)device->data;
+    if(mc->type!=AV_HWDEVICE_TYPE_MEDIACODEC || mc->free!=svp_mc_device_free)
+        return av_buffer_ref(device);
+    struct svp_mc_state *s=mc->user_opaque;
+    if(!s->require_dovi)return av_buffer_ref(device);
+    JNIEnv *env=NULL;bool detach=false;
+    if(!s->vm)return NULL;
+    jint rc=(*s->vm)->GetEnv(s->vm,(void **)&env,JNI_VERSION_1_6);
+    if(rc==JNI_EDETACHED){
+        if((*s->vm)->AttachCurrentThread(s->vm,&env,NULL)!=JNI_OK)return NULL;
+        detach=true;
+    }else if(rc!=JNI_OK)return NULL;
+    AVBufferRef *ref=svp_mc_create_device(s->vkref,env,true,!enhancement,false,enhancement);
+    if(ref){
+        AVHWDeviceContext *created=(AVHWDeviceContext *)ref->data;
+        ((struct svp_mc_state *)created->user_opaque)->split_track=split;
+    }
+    if(detach)(*s->vm)->DetachCurrentThread(s->vm);
+    return ref;
+}
+
+static int svp_mc_init(struct ra_hwdec *hw)
+{
+    struct svp_mc_driver *p=hw->priv;
+    if (!ra_vk_ctx_get(hw->ra_ctx) || vulkan_init(hw)<0 || !p->vk.hwctx.av_device_ref)
+        return -1;
+    bool hdrplus=strcmp(hw->driver->name,"mediacodec-hdr10plus-vulkan")==0;
+    bool dovi=strcmp(hw->driver->name,"mediacodec-dovi-vulkan")==0;
+    bool planes=dovi || hdrplus || strcmp(hw->driver->name,"mediacodec-planes-vulkan")==0;
+    AVBufferRef *ref=svp_mc_create_device(p->vk.hwctx.av_device_ref,MP_JNI_GET_ENV(hw),planes,dovi,hdrplus,false);
+    if(!ref)return -1;
     p->mc=(struct mp_hwdec_ctx){.driver_name=hw->driver->name,.av_device_ref=ref,
         .hw_imgfmt=IMGFMT_MEDIACODEC};
     hwdec_devices_add(hw->devs,&p->mc);
     MP_INFO(hw,"SVP Vulkan MediaCodec Surface selected\n");
     return 0;
-fail:
-    svp_mc_free_state(s);return -1;
 }
 static void svp_mc_uninit(struct ra_hwdec *hw)
 {
@@ -223,26 +401,178 @@ static void svp_mc_uninit(struct ra_hwdec *hw)
 static bool svp_mc_pool(struct svp_mc_state *s,unsigned w,unsigned h,bool high)
 {
     if (s->frames && s->width==w && s->height==h && s->high_depth==high) return true;
+    // The buffersrc pins the previous frame pool. Recreate it before
+    // accepting a new pool; a change inside a pair is invalid.
+    bool incomplete=s->weave_pending;
+    svp_mc_weave_reset(s);
+    if(incomplete)return false;
     AVBufferRef *ref=av_hwframe_ctx_alloc(s->vkref);
     if (!ref) return false;
     AVHWFramesContext *fc=(AVHWFramesContext *)ref->data;
-    fc->format=AV_PIX_FMT_VULKAN;fc->sw_format=high?AV_PIX_FMT_RGBAF16:AV_PIX_FMT_RGBA;
+    fc->format=AV_PIX_FMT_VULKAN;
+    fc->sw_format=s->raw_planes?(high?AV_PIX_FMT_P010:AV_PIX_FMT_NV12):(high?AV_PIX_FMT_RGBAF16:AV_PIX_FMT_RGBA);
     fc->width=w;fc->height=h;
     AVVulkanFramesContext *v=fc->hwctx;
     v->usage=VK_IMAGE_USAGE_STORAGE_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
+    if(s->field_reference)v->usage|=VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     v->flags=AV_VK_FRAME_FLAG_DISABLE_MULTIPLANE;v->nb_layers=1;
     if (av_hwframe_ctx_init(ref)<0 || !v->lock_frame || !v->unlock_frame) {
         av_buffer_unref(&ref);return false;
     }
     av_buffer_unref(&s->frames);
-    s->frames=ref;s->width=w;s->height=h;s->high_depth=high;
+    s->frames=ref;s->width=w;s->height=h;s->high_depth=high;s->transport_reported=false;
     return true;
+}
+
+/* Only a validated HDR10+ payload may enter the native
+ * renderer metadata path. No guessing missing metadata or applying an
+ * RGB conversion before libplacebo consumes the original codewords. */
+static bool svp_mc_hdr10plus_valid(const AVFrameSideData *side,int width,int height)
+{
+    struct ambient_hdrplus metadata;
+    return side && side->data && side->size==sizeof(AVDynamicHDRPlus) &&
+        svp_hdrplus_from_av((const AVDynamicHDRPlus *)side->data,width,height,&metadata);
 }
 
 /* Called from vd_lavc BEFORE wrapping the decoded frame as mp_image.
  * Return 0 if this decoder device is unrelated, 1 on replacement, -1
  * to let normal MPV hwdec fallback restart from queued packets. Once
  * released to the new Surface, the AVMediaCodecBuffer is never reused. */
+/* The decoder bridge already parsed and matched the RPU. Verify its
+ * declared base-layer signal again at the actual hardware output. */
+/* This diagnostic readback never supplies the filter input. It checks the
+ * actual imported Vulkan planes against the independent coded-field
+ * reference, then leaves the original GPU frame for BWDIF. No reference
+ * means no woven-layout claim. This is intentionally not a production path. */
+static bool svp_mc_check_fields(AVFrame *out,const struct svp_field_entry *e)
+{
+    AVFrame *raw=av_frame_alloc();
+    struct AVSHA *sha=av_sha_alloc();
+    bool ok=false;
+    if(!raw || !sha)goto done;
+    raw->format=AV_PIX_FMT_NV12;
+    if(av_hwframe_transfer_data(raw,out,0)<0 || raw->format!=AV_PIX_FMT_NV12 ||
+        raw->width!=out->width || raw->height!=out->height ||
+        !raw->data[0] || !raw->data[1] ||
+        raw->linesize[0]<raw->width || raw->linesize[1]<raw->width ||
+        av_sha_init(sha,256)<0)goto done;
+    for(unsigned p=0;p<2;p++)
+        for(int y=0;y<raw->height/(p?2:1);y++)
+            av_sha_update(sha,raw->data[p]+(ptrdiff_t)y*raw->linesize[p],raw->width);
+    uint8_t digest[32];
+    av_sha_final(sha,digest);
+    ok=!memcmp(digest,e->digest,sizeof(digest));
+    if(ok){
+        out->flags|=AV_FRAME_FLAG_INTERLACED;
+        if(e->top_first)out->flags|=AV_FRAME_FLAG_TOP_FIELD_FIRST;
+        else out->flags&=~AV_FRAME_FLAG_TOP_FIELD_FIRST;
+    }
+done:
+    av_free(sha);av_frame_free(&raw);return ok;
+}
+static bool svp_mc_dovi_signal(const AVCodecContext *avctx,const AVFrame *src,const AVFrameSideData *side,bool split)
+{
+    const AVPacketSideData *config=av_packet_side_data_get(avctx->coded_side_data,
+        avctx->nb_coded_side_data,AV_PKT_DATA_DOVI_CONF);
+    if(!config || config->size<sizeof(AVDOVIDecoderConfigurationRecord) ||
+        !side || !side->data || side->size<sizeof(AVDOVIMetadata))return false;
+    const AVDOVIDecoderConfigurationRecord *cfg=(const void *)config->data;
+    const AVDOVIMetadata *m=(const void *)side->data;
+    if(m->header_offset>side->size || side->size-m->header_offset<sizeof(AVDOVIRpuDataHeader))return false;
+    const AVDOVIRpuDataHeader *h=av_dovi_get_header(m);
+    if((!h->disable_residual_flag && cfg->dv_profile!=7) || h->bl_bit_depth!=10 ||
+        !!h->bl_video_full_range_flag!=(src->color_range==AVCOL_RANGE_JPEG))return false;
+    bool pq2020=src->color_trc==AVCOL_TRC_SMPTE2084 &&
+        src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL &&
+        src->color_range==AVCOL_RANGE_MPEG;
+    switch(cfg->dv_profile){
+    case 5:
+        // P5 uses Dolby IPT codewords, not BT.2020 NCL. Only accept full
+        // range from the ordinary HEVC decoder; the RPU supplies the
+        // actual color transform, and the raw importer performs no matrix.
+        return !cfg->el_present_flag && cfg->dv_bl_signal_compatibility_id==0 &&
+            h->bl_video_full_range_flag && src->color_range==AVCOL_RANGE_JPEG;
+    case 7: return (cfg->el_present_flag || (split && cfg->bl_present_flag)) && cfg->dv_bl_signal_compatibility_id==6 && pq2020;
+    case 10:
+        if(avctx->codec_id!=AV_CODEC_ID_AV1 || cfg->el_present_flag)return false;
+        if(cfg->dv_bl_signal_compatibility_id==0)return h->bl_video_full_range_flag && src->color_range==AVCOL_RANGE_JPEG;
+        /* P10 uses the same compatible BL signals as P8. */
+        /* fall through */
+    case 8:
+        if(cfg->el_present_flag || src->color_range!=AVCOL_RANGE_MPEG)return false;
+        switch(cfg->dv_bl_signal_compatibility_id){
+        case 1:return pq2020;
+        case 2:return (src->color_trc==AVCOL_TRC_BT709 || src->color_trc==AVCOL_TRC_SMPTE170M) &&
+            src->color_primaries==AVCOL_PRI_BT709 && src->colorspace==AVCOL_SPC_BT709;
+        case 4:return src->color_trc==AVCOL_TRC_ARIB_STD_B67 &&
+            src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL;
+        }
+    }
+    return false;
+}
+/* A single graph owns both imported GPU fields and their timeline refs.
+ * Only decoder-authored phase/pair metadata can enter this route. */
+static int svp_mc_weave(struct svp_mc_state *s,AVFrame *f,AVRational tb)
+{
+    const AVDictionaryEntry *phase=av_dict_get(f->metadata,"ambient.weave.phase",NULL,0);
+    const AVDictionaryEntry *pair=av_dict_get(f->metadata,"ambient.weave.pair",NULL,0);
+    if(!phase && !pair){
+        if(s->weave_pending || s->half_field_audit)goto fail;
+        // A whole-frame picture must not inherit a separate-field graph.
+        if(s->weave_graph)svp_mc_weave_reset(s);
+        return 1;
+    }
+    if(!s->certified_fields || !phase || !pair || !f->hw_frames_ctx)goto fail;
+    bool first=!strcmp(phase->value,"1"),second=!strcmp(phase->value,"2");
+    char *end=NULL;errno=0;int64_t pts=strtoll(pair->value,&end,10);
+    bool top=!!(f->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST);
+    if(errno || !end || *end || end==pair->value || pts<0 ||
+        (!first&&!second) || (first && (s->weave_pending || pts!=f->pts)) ||
+        (second && (!s->weave_pending || pts!=s->weave_pts || pts>=f->pts ||
+                    top!=s->weave_top || av_cmp_q(tb,s->weave_tb))))goto fail;
+    av_dict_set(&f->metadata,"ambient.weave.phase",NULL,0);
+    av_dict_set(&f->metadata,"ambient.weave.pair",NULL,0);
+    if(first){
+        // Recreate only on parity/timebase change. Geometry changes are
+        // rejected by the qualified decoder before this point.
+        if(s->weave_graph && (top!=s->weave_top || av_cmp_q(tb,s->weave_tb)))
+            svp_mc_weave_reset(s);
+        if(!s->weave_graph){
+            AVFilterGraph *g=s->weave_graph=avfilter_graph_alloc();
+            if(!g)goto fail;
+            const AVFilter *buffer=avfilter_get_by_name("buffer"),*weave=avfilter_get_by_name("interlace_vulkan"),
+                *sink=avfilter_get_by_name("buffersink");
+            if(!buffer || !weave || !sink)goto fail;
+            s->weave_src=avfilter_graph_alloc_filter(g,buffer,"field");
+            AVFilterContext *middle=NULL;
+            AVBufferSrcParameters *par=av_buffersrc_parameters_alloc();
+            if(!s->weave_src || !par){av_free(par);goto fail;}
+            par->format=f->format;par->width=f->width;par->height=f->height;
+            par->time_base=tb;par->hw_frames_ctx=f->hw_frames_ctx;
+            par->sample_aspect_ratio=f->sample_aspect_ratio;
+            par->color_space=f->colorspace;par->color_range=f->color_range;
+            int rc=av_buffersrc_parameters_set(s->weave_src,par);av_free(par);
+            if(rc<0 || avfilter_init_str(s->weave_src,NULL)<0 ||
+                avfilter_graph_create_filter(&middle,weave,"weave",
+                  top?"ambient_half_fields=1:scan=tff:lowpass=off":"ambient_half_fields=1:scan=bff:lowpass=off",NULL,g)<0 ||
+                avfilter_graph_create_filter(&s->weave_sink,sink,"woven",NULL,NULL,g)<0 ||
+                avfilter_link(s->weave_src,0,middle,0)<0 ||
+                avfilter_link(middle,0,s->weave_sink,0)<0 || avfilter_graph_config(g,NULL)<0)goto fail;
+        }
+        s->weave_pts=pts;s->weave_top=top;s->weave_tb=tb;s->weave_pending=true;
+    }
+    int width=f->width,height=f->height;
+    if(av_buffersrc_add_frame_flags(s->weave_src,f,0)<0)goto fail;
+    int rc=av_buffersink_get_frame(s->weave_sink,f);
+    if(first && rc==AVERROR(EAGAIN))return 4; // consumed, request next decoded field
+    if(!second || rc<0 || f->width!=width || f->height!=height*2 ||
+        f->format!=AV_PIX_FMT_VULKAN || f->pts!=pts)goto fail;
+    s->weave_pending=false;
+    return 1;
+fail:
+    svp_mc_weave_reset(s);return -1;
+}
+
 int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame *src,AVRational tb);
 int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame *src,AVRational tb)
 {
@@ -259,57 +589,140 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
                        src->color_primaries==AVCOL_PRI_SMPTE170M) &&
                       (src->colorspace==AVCOL_SPC_BT709 || src->colorspace==AVCOL_SPC_BT470BG ||
                        src->colorspace==AVCOL_SPC_SMPTE170M);
+    if(s->enhancement){
+        int64_t raw_el=0;
+        if(!high || (src->flags&AV_FRAME_FLAG_INTERLACED) || !avctx->priv_data ||
+            av_opt_get_int(avctx->priv_data,"ambient_raw_el",0,&raw_el)<0 || raw_el!=1)return -1;
+    }
+    // Field flags alone can be missing on MediaCodec surface output.
+    // Known interlaced stream order or repeated fields also disqualify an
+    // unverified AHB layout; a progressive-looking frame is not proof of
+    // an already deinterlaced or correctly woven field pair.
+    bool known_interlaced=avctx->field_order==AV_FIELD_TT || avctx->field_order==AV_FIELD_BB ||
+        avctx->field_order==AV_FIELD_TB || avctx->field_order==AV_FIELD_BT;
+    bool field_picture=known_interlaced || src->repeat_pict ||
+        (src->flags&(AV_FRAME_FLAG_INTERLACED|AV_FRAME_FLAG_TOP_FIELD_FIRST));
     int depth=high?10:8;
+    unsigned siting=src->chroma_location==AVCHROMA_LOC_LEFT?0:
+        src->chroma_location==AVCHROMA_LOC_CENTER?1:src->chroma_location==AVCHROMA_LOC_TOPLEFT?2:3;
+    if (s->raw_planes && siting>2) return -1;
+    const AVFrameSideData *hdrplus=av_frame_get_side_data(src,AV_FRAME_DATA_DYNAMIC_HDR_PLUS);
+    const AVFrameSideData *dovi=av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA);
+    if (s->require_dovi) {
+        int64_t raw=0;
+        // A separate-track BL may receive its RPU from its exact EL partner.
+        // Before pairing, still validate the actual base signal independently.
+        bool valid_signal=dovi?svp_mc_dovi_signal(avctx,src,dovi,s->split_track):
+            s->split_track && src->color_trc==AVCOL_TRC_SMPTE2084 &&
+            src->color_primaries==AVCOL_PRI_BT2020 && src->colorspace==AVCOL_SPC_BT2020_NCL &&
+            src->color_range==AVCOL_RANGE_MPEG;
+        if (!high || hdrplus || !valid_signal ||
+            !avctx->priv_data || av_opt_get_int(avctx->priv_data,"ambient_raw_dovi",0,&raw)<0 || raw!=1) return -1;
+    }
+    if (s->require_hdr10plus) {
+        int64_t raw=0;
+        if (!high || src->color_trc!=AVCOL_TRC_SMPTE2084 || !avctx->priv_data ||
+            av_opt_get_int(avctx->priv_data,"ambient_raw_hdrplus",0,&raw)<0 || raw!=1 ||
+            !svp_mc_hdr10plus_valid(hdrplus,src->width,src->height)) return -1;
+    }
     if (!desc || desc->nb_components!=3 || (desc->flags&AV_PIX_FMT_FLAG_RGB) ||
         desc->comp[0].depth!=depth || desc->comp[1].depth!=depth || desc->comp[2].depth!=depth ||
         desc->log2_chroma_w!=1 || desc->log2_chroma_h!=1 ||
-        (high?(!s->submit_format || !hdr || src->color_primaries!=AVCOL_PRI_BT2020 ||
-               src->colorspace!=AVCOL_SPC_BT2020_NCL):(!sdr || !standard_sdr)) ||
+        (!s->require_dovi && !s->enhancement && (high?(!s->submit_format || !hdr || src->color_primaries!=AVCOL_PRI_BT2020 ||
+               src->colorspace!=AVCOL_SPC_BT2020_NCL):(!sdr || !standard_sdr))) ||
         (src->color_range!=AVCOL_RANGE_MPEG && src->color_range!=AVCOL_RANGE_JPEG) ||
         src->pts==AV_NOPTS_VALUE ||
         src->pts<0 || !src->data[3] || src->width<32 || src->height<32 ||
-        (src->width|src->height)&1 || (uint64_t)src->width*src->height>1920u*1080u ||
-        (src->flags&AV_FRAME_FLAG_INTERLACED) ||
-        av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_METADATA) ||
+        (src->width|src->height)&1 || src->width>3840 || src->height>2160 ||
+        (!s->allow_uhd && (uint64_t)src->width*src->height>1920u*1080u) ||
+        // Only a complete, woven 4:2:0 frame with retained field flags is
+        // eligible. Never interpolate single fields or dynamic HDR here.
+        // MediaCodec does not currently prove woven layout/field order.
+        (field_picture && !s->field_reference && !s->certified_fields) ||
+        (s->certified_fields && (high || hdr || !s->raw_planes || src->repeat_pict ||
+            !(src->flags&AV_FRAME_FLAG_INTERLACED) || (src->height&3))) ||
+        (s->field_reference && (high || hdr || !s->raw_planes || src->repeat_pict)) ||
+        (dovi && !s->require_dovi && !(s->enhancement && s->split_track)) ||
         av_frame_get_side_data(src,AV_FRAME_DATA_DOVI_RPU_BUFFER) ||
-        av_frame_get_side_data(src,AV_FRAME_DATA_DYNAMIC_HDR_PLUS)) return -1;
+        (hdrplus && !s->require_hdr10plus)) return -1;
+    // Reject malformed separate-field output before consuming the AImage.
+    // In audit mode every field must have a decoder-authored phase and pair
+    // and be exactly half the independently established full height.
+    if(s->certified_fields){
+        const AVDictionaryEntry *phase=av_dict_get(src->metadata,"ambient.weave.phase",NULL,0);
+        const AVDictionaryEntry *pair=av_dict_get(src->metadata,"ambient.weave.pair",NULL,0);
+        if((!phase != !pair) || (s->weave_pending && !phase) ||
+           (s->half_field_audit && (!phase || !s->field_reference ||
+             src->width!=s->field_reference->width || src->height!=s->field_reference->height/2))){
+            svp_mc_weave_reset(s);
+            return -1;
+        }
+    }
+    // MediaCodec submits presentation time in integer microseconds.
+    // The dynamic-HDR and independent EL paths require that timestamp to
+    // round-trip without loss, and the AImage timestamp to match exactly.
+    // Compute before releasing the decoder output; avoid signed overflow
+    // when converting an invalid or very large timebase value.
+    if(tb.num<=0 || tb.den<=0) return -1;
+    const bool strict_pts=s->require_dovi || s->require_hdr10plus || s->enhancement || s->field_reference || s->certified_fields;
+    int64_t pts_us=av_rescale_q(src->pts,tb,AV_TIME_BASE_Q);
+    if(pts_us<0 || pts_us>(INT64_MAX-1000)/1000 ||
+        (strict_pts && av_rescale_q(pts_us,AV_TIME_BASE_Q,tb)!=src->pts)) return -1;
+    const struct svp_field_entry *field=NULL;
+    if(s->field_reference && !s->half_field_audit){
+        field=svp_field_reference_find(s->field_reference,pts_us,src->width,src->height);
+        if(!field || ((src->flags&AV_FRAME_FLAG_INTERLACED) &&
+            !!(src->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=field->top_first))return -1;
+    }
+    const int64_t expected=pts_us*1000;
+    const int64_t tolerance=strict_pts?0:1000;
     // Reserve a slot and prepare the output pool before consuming decoder
     // output. A bounded wait is only for backpressure, not a per-frame wait.
     unsigned slot=MC_SLOTS;
+    // Limit UHD conversion jobs independently of the SVP working set.
+    unsigned max_pending=(uint64_t)src->width*src->height>1920u*1080u?2:MC_SLOTS;
     for (int i=0;i<100 && slot==MC_SLOTS;i++) {
-        svp_mc_reap(s);
-        for (unsigned k=0;k<MC_SLOTS;k++) if (!s->jobs[k].job) {slot=k;break;}
+        if (svp_mc_reap(s)<max_pending)
+            for (unsigned k=0;k<MC_SLOTS;k++) if (!s->jobs[k].job) {slot=k;break;}
         if (slot==MC_SLOTS) svp_mc_sleep();
     }
     if (slot==MC_SLOTS || !svp_mc_pool(s,src->width,src->height,high)) return -1;
     AVFrame *out=av_frame_alloc(),*retained=NULL;
-    VkImageView view=VK_NULL_HANDLE;
+    VkImageView view=VK_NULL_HANDLE,uv_view=VK_NULL_HANDLE;
     AmbientSvpMediaFrame *frame=NULL;
     AmbientSvpAhbJob *job=NULL;
     if (!out || av_hwframe_get_buffer(s->frames,out,0)<0 || av_frame_copy_props(out,src)<0) goto fail;
     AVHWFramesContext *fc=(AVHWFramesContext *)out->hw_frames_ctx->data;
     AVVulkanFramesContext *v=fc->hwctx;
     AVVkFrame *vkf=(AVVkFrame *)out->data[0];
-    VkFormat format=high?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM;
-    if (!vkf || !vkf->img[0] || vkf->img[1] || v->format[0]!=format) goto fail;
+    VkFormat format=s->raw_planes?(high?VK_FORMAT_R16_UNORM:VK_FORMAT_R8_UNORM):
+        (high?VK_FORMAT_R16G16B16A16_SFLOAT:VK_FORMAT_R8G8B8A8_UNORM);
+    VkFormat uv_format=high?VK_FORMAT_R16G16_UNORM:VK_FORMAT_R8G8_UNORM;
+    if (!vkf || !vkf->img[0] || v->format[0]!=format ||
+        (s->raw_planes?(!vkf->img[1] || vkf->img[2] || v->format[1]!=uv_format):vkf->img[1]!=VK_NULL_HANDLE)) goto fail;
     VkImageViewCreateInfo vi={.sType=VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO,.image=vkf->img[0],
         .viewType=VK_IMAGE_VIEW_TYPE_2D,.format=format,
         .subresourceRange={.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT,.levelCount=1,.layerCount=1}};
     if (s->create_view(s->vkdev->act_dev,&vi,NULL,&view)!=VK_SUCCESS) goto fail;
+    if (s->raw_planes) {
+        vi.image=vkf->img[1];vi.format=uv_format;
+        if (s->create_view(s->vkdev->act_dev,&vi,NULL,&uv_view)!=VK_SUCCESS) goto fail;
+    }
     retained=av_frame_clone(out);
     if (!retained) goto fail;
     if (av_mediacodec_release_buffer((AVMediaCodecBuffer *)src->data[3],1)<0) goto fail;
-    int64_t expected=av_rescale_q(src->pts,tb,(AVRational){1,1000000000});
     AmbientSvpMediaInfo info;
     for (int i=0;i<200;i++) {
         int got=s->acquire(s->reader,&frame);
         if (got<0) goto fail;
         if (!got) {svp_mc_sleep();continue;}
         if (s->frame_info(frame,&info)<0) goto fail;
-        if (info.timestamp_ns<expected-1000) {
+        if (info.timestamp_ns<0) goto fail;
+        if (info.timestamp_ns<expected-tolerance) {
             s->discard(frame);frame=NULL;continue;
         }
-        if (llabs(info.timestamp_ns-expected)>1000 || info.width!=s->width || info.height!=s->height) goto fail;
+        if (info.timestamp_ns>expected+tolerance || info.width!=s->width || info.height!=s->height ||
+            (s->certified_fields && (info.crop_top&3))) goto fail;
         break;
     }
     if (!frame) goto fail;
@@ -319,7 +732,12 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
     s->vkdev->lock_queue(s->avdev,s->family,0);
-    int rc=high?s->submit_format(s->importer,&frame,src->color_range==AVCOL_RANGE_JPEG?6:4,&dest,&job):
+    int rc;
+    if (s->raw_planes) {
+        AmbientSvpAhbDestination uv={vkf->img[1],uv_view,vkf->sem[1],vkf->sem_value[1],vkf->layout[1],
+            vkf->queue_family[1],s->width/2,s->height/2};
+        rc=s->submit_planes(s->importer,&frame,depth,siting,&dest,&uv,&job);
+    } else rc=high?s->submit_format(s->importer,&frame,src->color_range==AVCOL_RANGE_JPEG?6:4,&dest,&job):
         s->submit(s->importer,&frame,1,&dest,&job);
     s->vkdev->unlock_queue(s->avdev,s->family,0);
 #pragma GCC diagnostic pop
@@ -327,26 +745,107 @@ int mp_svp_mediacodec_convert(AVBufferRef *device,AVCodecContext *avctx,AVFrame 
         vkf->layout[0]=VK_IMAGE_LAYOUT_GENERAL;
         vkf->access[0]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
         vkf->sem_value[0]++;
+        if (s->raw_planes) {
+            vkf->layout[1]=VK_IMAGE_LAYOUT_GENERAL;
+            vkf->access[1]=VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT;
+            vkf->sem_value[1]++;
+        }
     }
     v->unlock_frame(fc,vkf);
     if (rc) goto fail;
-    s->jobs[slot]=(struct svp_mc_job){job,retained,view};
-    out->colorspace=AVCOL_SPC_RGB;out->color_range=AVCOL_RANGE_JPEG;
-    out->chroma_location=AVCHROMA_LOC_UNSPECIFIED;
+    s->jobs[slot]=(struct svp_mc_job){job,retained,view,uv_view};
+    if(field && !svp_mc_check_fields(out,field)){
+        av_log(avctx,AV_LOG_ERROR,"Ambient AHB woven field reference mismatch at %"PRId64" us\n",pts_us);
+        // Submitted job owns retained/views, so do not go to pre-submit fail.
+        av_frame_free(&out);return -1;
+    }
+    if(field)av_log(avctx,AV_LOG_INFO,"Ambient AHB woven field verified at %"PRId64" us (%c)\n",pts_us,field->top_first?'T':'B');
+    if (!s->raw_planes) {
+        out->colorspace=AVCOL_SPC_RGB;out->color_range=AVCOL_RANGE_JPEG;
+        out->chroma_location=AVCHROMA_LOC_UNSPECIFIED;
+    }
     out->crop_left=out->crop_top=out->crop_right=out->crop_bottom=0;
+    int role=s->enhancement?2:1;
+    if(s->require_dovi && (s->split_track || (dovi &&
+        !av_dovi_get_header((const AVDOVIMetadata *)dovi->data)->disable_residual_flag)))role=3;
+    if (!s->transport_reported) {
+        av_log(avctx, AV_LOG_INFO, "Ambient AHB GPU import submitted: %s %ux%u (%s)\n",
+            s->raw_planes ? (high ? "p010" : "nv12") : (high ? "rgba16f" : "rgba8"), s->width, s->height,
+            field ? "audit GPU readback" : "no CPU pixel copy");
+        if(s->certified_fields)av_log(avctx, AV_LOG_INFO,"Ambient qualified woven AHB GPU import (no CPU pixel copy)\n");
+        s->transport_reported=true;
+    }
     av_frame_unref(src);
     av_frame_move_ref(src,out);
     av_frame_free(&out);
-    return 1;
+    if(s->certified_fields){
+        int result=svp_mc_weave(s,src,tb);
+        if(result!=1)return result;
+        if(s->half_field_audit){
+            int64_t woven_us=av_rescale_q(src->pts,tb,AV_TIME_BASE_Q);
+            const struct svp_field_entry *e=svp_field_reference_find(s->field_reference,woven_us,src->width,src->height);
+            if(!e || !!(src->flags&AV_FRAME_FLAG_TOP_FIELD_FIRST)!=e->top_first || !svp_mc_check_fields(src,e)){
+                av_log(avctx,AV_LOG_ERROR,"Ambient AHB separate field reference mismatch at %"PRId64" us\n",woven_us);
+                return -1;
+            }
+            av_log(avctx,AV_LOG_INFO,"Ambient AHB separate field weave verified at %"PRId64" us (%c)\n",woven_us,e->top_first?'T':'B');
+        }
+    }
+    return role;
 fail:
     if (frame) s->discard(frame);
     if (view) s->destroy_view(s->vkdev->act_dev,view,NULL);
+    if (uv_view) s->destroy_view(s->vkdev->act_dev,uv_view,NULL);
     av_frame_free(&retained);av_frame_free(&out);
     return -1;
 }
 
+__attribute__((visibility("default"))) const int ambient_mpv_woven_resident = 1;
+
 const struct ra_hwdec_driver ra_hwdec_mediacodec_svp_vulkan={
     .name="mediacodec-svp-vulkan",
+    .priv_size=sizeof(struct svp_mc_driver),
+    .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
+    .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
+    .explicit_only=true,
+    .init=svp_mc_init,.uninit=svp_mc_uninit,
+    .mapper=&(const struct ra_hwdec_mapper_driver){
+        .priv_size=sizeof(struct vulkan_mapper_priv),
+        .init=mapper_init,.uninit=mapper_uninit,.map=mapper_map,.unmap=mapper_unmap,
+        .begin_access=mapper_begin_access,.end_access=mapper_end_access,
+    },
+};
+
+const struct ra_hwdec_driver ra_hwdec_mediacodec_planes_vulkan={
+    .name="mediacodec-planes-vulkan",
+    .priv_size=sizeof(struct svp_mc_driver),
+    .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
+    .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
+    .explicit_only=true,
+    .init=svp_mc_init,.uninit=svp_mc_uninit,
+    .mapper=&(const struct ra_hwdec_mapper_driver){
+        .priv_size=sizeof(struct vulkan_mapper_priv),
+        .init=mapper_init,.uninit=mapper_uninit,.map=mapper_map,.unmap=mapper_unmap,
+        .begin_access=mapper_begin_access,.end_access=mapper_end_access,
+    },
+};
+
+const struct ra_hwdec_driver ra_hwdec_mediacodec_hdr10plus_vulkan={
+    .name="mediacodec-hdr10plus-vulkan",
+    .priv_size=sizeof(struct svp_mc_driver),
+    .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
+    .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,
+    .explicit_only=true,
+    .init=svp_mc_init,.uninit=svp_mc_uninit,
+    .mapper=&(const struct ra_hwdec_mapper_driver){
+        .priv_size=sizeof(struct vulkan_mapper_priv),
+        .init=mapper_init,.uninit=mapper_uninit,.map=mapper_map,.unmap=mapper_unmap,
+        .begin_access=mapper_begin_access,.end_access=mapper_end_access,
+    },
+};
+
+const struct ra_hwdec_driver ra_hwdec_mediacodec_dovi_vulkan={
+    .name="mediacodec-dovi-vulkan",
     .priv_size=sizeof(struct svp_mc_driver),
     .imgfmts={IMGFMT_MEDIACODEC,IMGFMT_VULKAN,0},
     .device_type=AV_HWDEVICE_TYPE_MEDIACODEC,

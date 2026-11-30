@@ -25,6 +25,25 @@ internal fun gamePictureBounds(width: Float, height: Float, aspect: Float): Rect
     return Rect((width - w) / 2f, (height - h) / 2f, (width + w) / 2f, (height + h) / 2f)
 }
 
+/**
+ * The side-control plan is not a mandatory picture gutter for controller games.
+ * Keep the entire safe area for integer scaling; otherwise fit without stretching or cropping.
+ * Native touch/pointer games still require an unobstructed surface for accurate input.
+ */
+internal fun gameLandscapeViewport(
+    width: Float,
+    height: Float,
+    aspect: Float,
+    fitSurface: Boolean,
+    directPointer: Boolean,
+    unobstructedSurface: Rect,
+): Rect = when {
+    directPointer -> unobstructedSurface
+    width <= 0f || height <= 0f -> Rect.Zero
+    fitSurface -> gamePictureBounds(width, height, aspect)
+    else -> Rect(0f, 0f, width, height)
+}
+
 /** Drawn source pixels of the core's picture (after a quarter-turn swap), the base of whole-number scaling. */
 internal data class GameContentFrame(val width: Int, val height: Int) {
     companion object {

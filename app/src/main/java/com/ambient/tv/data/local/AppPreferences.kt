@@ -1405,8 +1405,178 @@ class AppPreferences @Inject constructor(
         get() { performanceOsdRevision.intValue; return prefs.getInt("game_frame_diagnostics_mode", 0).coerceIn(0, 3) }
         set(value) { prefs.edit { putInt("game_frame_diagnostics_mode", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
     var performanceOsdPosition: Int
-        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", 0).coerceIn(0, 3) }
-        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(0, 3)) }; performanceOsdRevision.intValue++ }
+        get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_position", -1).coerceIn(-1, 5) }
+        set(value) { prefs.edit { putInt("performance_osd_position", value.coerceIn(-1, 5)) }; performanceOsdRevision.intValue++ }
+    /** Stable per-card anchor keys, independent of activation and renderer. */
+    var statisticsCardPositions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_positions", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in -1..5 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_positions", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardPosition(card: String): Int =
+        if (card == "hardware") performanceOsdPosition
+        else statisticsCardPositions.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in -1..5 } ?: -1
+    fun setStatisticsCardPosition(card: String, anchor: Int) {
+        if (card == "hardware") { performanceOsdPosition = anchor; return }
+        statisticsCardPositions = statisticsCardPositions.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${anchor.coerceIn(-1, 5)}"
+    }
+    var statisticsCardLevels: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_levels", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.substringAfter('=', "").toIntOrNull()?.let { it in 0..4 } == true
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_levels", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardLevel(card: String): Int =
+        statisticsCardLevels.firstOrNull { it.substringBefore('=') == card }
+            ?.substringAfter('=')?.toIntOrNull()?.takeIf { it in 0..4 } ?: when (card) {
+            "fps", "nerds" -> 3
+            "drops" -> 0
+            "game" -> when (performanceOsdLevel) { 0 -> 1; 1 -> 2; else -> 3 }
+            "pacing", "transport" -> 3
+            else -> if (performanceOsdLevel == 2) 3 else performanceOsdLevel
+        }
+    fun setStatisticsCardLevel(card: String, level: Int) {
+        statisticsCardLevels = statisticsCardLevels.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${level.coerceIn(0, 4)}"
+        // Older clients and dedicated engine integrations still understand three collection levels.
+        if (card == "hardware") performanceOsdLevel = level.coerceIn(0, 2)
+    }
+    var statisticsCardMetrics: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_metrics", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                entry.substringBefore('=') in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    entry.contains('=') && entry.substringAfter('=').matches(Regex("[A-Za-z0-9_]{0,40}"))
+            }.toSet()
+            prefs.edit { putStringSet("statistics_card_metrics", valid) }
+            performanceOsdRevision.intValue++
+        }
+    /** Empty set is explicit; absent card means the normal preset initializes Custom. */
+    fun statisticsCardMetricIds(card: String): Set<String>? {
+        val entries = statisticsCardMetrics.filter { it.substringBefore('=') == card }
+        return if (entries.isEmpty()) null else entries.map { it.substringAfter('=') }.filter { it.isNotEmpty() }.toSet()
+    }
+    fun setStatisticsCardMetricIds(card: String, ids: Set<String>) {
+        statisticsCardMetrics = statisticsCardMetrics.filterNot { it.substringBefore('=') == card }.toSet() +
+            ids.map { "$card=$it" } + "$card="
+    }
+    var statisticsCardActivation: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_activation", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.substringBefore('=') in setOf("game", "pacing", "transport", "cores", "threads", "moonlight") &&
+                it.substringAfter('=', "") in setOf("0", "1") }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_activation", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardEnabled(card: String, default: Boolean): Boolean =
+        statisticsCardActivation.firstOrNull { it.substringBefore('=') == card }?.substringAfter('=')?.let { it == "1" } ?: default
+    fun setStatisticsCardEnabled(card: String, enabled: Boolean) {
+        statisticsCardActivation = statisticsCardActivation.filterNot { it.substringBefore('=') == card }.toSet() +
+            "$card=${if (enabled) 1 else 0}"
+    }
+    // Optional per-card overrides. Missing entries retain the earlier shared defaults.
+    var statisticsCardOptions: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_card_options", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { entry ->
+                val key = entry.substringBefore('=')
+                val card = key.substringBefore(':')
+                val option = key.substringAfter(':', "")
+                val number = entry.substringAfter('=', "").toIntOrNull()
+                card in setOf("fps", "nerds", "drops", "game", "hardware", "pacing", "transport", "cores", "threads", "moonlight") &&
+                    number != null && when (option) {
+                        "priority" -> number in 0..9
+                        "offset" -> number in -120..120
+                        "avoid", "animate", "smooth", "scale", "joined" -> number in 0..1
+                        "graphMode" -> number in 0..4
+                        "graphHeight" -> number in setOf(48, 76, 104)
+                        "interval" -> number in setOf(500, 1000, 2000, 5000)
+                        "window" -> number in setOf(15, 30, 60, 120)
+                        else -> option.matches(Regex("graph_[A-Za-z0-9_:]{1,48}")) && number in 0..1
+                    }
+            }.sorted().distinctBy { it.substringBefore('=') }.toSet()
+            prefs.edit { putStringSet("statistics_card_options", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun statisticsCardOption(card: String, option: String, fallback: Int): Int =
+        statisticsCardOptions.firstOrNull { it.substringBefore('=') == "$card:$option" }
+            ?.substringAfter('=')?.toIntOrNull() ?: fallback
+    fun setStatisticsCardOption(card: String, option: String, value: Int) {
+        val key = "$card:$option"
+        statisticsCardOptions = statisticsCardOptions.filterNot { it.substringBefore('=') == key }.toSet() + "$key=$value"
+    }
+    var statisticsCardsCombined: Boolean
+        get() = statisticsCardOption("hardware", "joined", 0) != 0
+        set(value) { setStatisticsCardOption("hardware", "joined", if (value) 1 else 0) }
+    fun statisticsGraphSelected(card: String, metric: String, fallback: Boolean): Boolean =
+        statisticsCardOption(card, "graph_$metric", if (fallback) 1 else 0) != 0
+    fun statisticsGraphMode(card: String, fallback: Int): Int = statisticsCardOption(card, "graphMode", fallback)
+    fun statisticsGraphHeight(card: String): Int = statisticsCardOption(card, "graphHeight", 76)
+    fun statisticsCardInterval(card: String, fallback: Long = performanceOsdInterval): Long =
+        statisticsCardOption(card, "interval", fallback.toInt()).toLong()
+    fun statisticsGraphWindow(card: String): Int = statisticsCardOption(card, "window", performanceGraphWindowSeconds)
+    fun statisticsGraphSmooth(card: String): Boolean = statisticsCardOption(card, "smooth", if (performanceGraphSmooth) 1 else 0) != 0
+    fun statisticsGraphAutoScale(card: String): Boolean = statisticsCardOption(card, "scale", if (performanceGraphAutoScale) 1 else 0) != 0
+
+    /** Save slots only contain statistics configuration, never credentials or runtime measurements. */
+    var statisticsProfiles: Set<String>
+        get() { performanceOsdRevision.intValue; return prefs.getStringSet("statistics_profiles", emptySet()).orEmpty().toSet() }
+        set(value) {
+            val valid = value.filter { it.length <= 2048 &&
+                (it.substringBefore('|').toIntOrNull()?.let { slot -> slot in 1..3 } == true) &&
+                it.split('|', limit = 3).size == 3 }.sorted().take(4096).toSet()
+            prefs.edit { putStringSet("statistics_profiles", valid) }
+            performanceOsdRevision.intValue++
+        }
+    fun hasStatisticsProfile(slot: Int): Boolean = "$slot|saved|1" in statisticsProfiles
+    fun saveStatisticsProfile(slot: Int) {
+        if (slot !in 1..3) return
+        val groups = mapOf("position" to statisticsCardPositions, "level" to statisticsCardLevels,
+            "metric" to statisticsCardMetrics, "activation" to statisticsCardActivation, "option" to statisticsCardOptions)
+        val scalar = listOf("hardwarePosition=$performanceOsdPosition", "hardwareLevel=$performanceOsdLevel",
+            "mode=$performanceOsdMode", "gameMode=$gameFrameDiagnosticsMode", "opacity=$performanceOsdOpacity",
+            "interval=$performanceOsdInterval", "window=$performanceGraphWindowSeconds",
+            "smooth=${if (performanceGraphSmooth) 1 else 0}", "scale=${if (performanceGraphAutoScale) 1 else 0}",
+            "history=${if (performanceGraphCpu) 1 else 0}", "graphMetric=$performanceGraphMetric",
+            "dropHistory=${if (frameDropOverlayHistory) 1 else 0}")
+        statisticsProfiles = statisticsProfiles.filterNot { it.startsWith("$slot|") }.toSet() +
+            groups.flatMap { (group, entries) -> entries.map { "$slot|$group|$it" } } +
+            scalar.map { "$slot|scalar|$it" } + "$slot|saved|1"
+    }
+    fun loadStatisticsProfile(slot: Int) {
+        if (!hasStatisticsProfile(slot)) return
+        val entries = statisticsProfiles.filter { it.startsWith("$slot|") }.map { it.split('|', limit = 3) }
+        fun group(name: String) = entries.filter { it[1] == name }.map { it[2] }.toSet()
+        val scalar = group("scalar").sorted().associate { it.substringBefore('=') to it.substringAfter('=', "") }
+        statisticsCardPositions = group("position")
+        statisticsCardLevels = group("level")
+        statisticsCardMetrics = group("metric")
+        statisticsCardActivation = group("activation")
+        statisticsCardOptions = group("option")
+        scalar["hardwarePosition"]?.toIntOrNull()?.let { performanceOsdPosition = it }
+        scalar["hardwareLevel"]?.toIntOrNull()?.let { performanceOsdLevel = it }
+        scalar["mode"]?.toIntOrNull()?.let { performanceOsdMode = it }
+        scalar["gameMode"]?.toIntOrNull()?.let { gameFrameDiagnosticsMode = it }
+        scalar["opacity"]?.toIntOrNull()?.let { performanceOsdOpacity = it }
+        scalar["interval"]?.toLongOrNull()?.let { performanceOsdInterval = it }
+        scalar["window"]?.toIntOrNull()?.let { performanceGraphWindowSeconds = it }
+        scalar["smooth"]?.let { performanceGraphSmooth = it == "1" }
+        scalar["scale"]?.let { performanceGraphAutoScale = it == "1" }
+        scalar["history"]?.let { performanceGraphCpu = it == "1" }
+        scalar["graphMetric"]?.let { performanceGraphMetric = it }
+        scalar["dropHistory"]?.let { frameDropOverlayHistory = it == "1" }
+    }
     var performanceOsdOpacity: Int
         get() { performanceOsdRevision.intValue; return prefs.getInt("performance_osd_opacity", 70).coerceIn(0, 100) }
         set(value) { prefs.edit { putInt("performance_osd_opacity", value.coerceIn(0, 100)) }; performanceOsdRevision.intValue++ }

@@ -586,7 +586,7 @@ jobs:
             git archive FETCH_HEAD -- cores/cores.json cores/signing-public.pem \
                 .github/workflows/cores.yml scripts/core_build_policy.py scripts/core_acceleration_audit.py \
                 scripts/core_link_evidence.py scripts/check_elf_pages.py scripts/core_release_incremental.py \
-                scripts/core_hotpath_patches.py scripts/core_hotpath_remaining.py scripts/core_citra_arm64.py \
+                scripts/core_hotpath_patches.py scripts/core_hotpath_remaining.py scripts/core_vulkan_frame_contract.py scripts/core_citra_arm64.py \
                 scripts/core_yabause_arm64.py scripts/core_source_package.py scripts/core_channel_index.py scripts/core_verified_candidates.py scripts/native_core_candidates | tar -xf - -C "$current"
             if ! python3 scripts/core_release_incremental.py assert-current \
                 --profile "$PROFILE" --ndk "$NDK_VERSION" --current-root "$current"; then

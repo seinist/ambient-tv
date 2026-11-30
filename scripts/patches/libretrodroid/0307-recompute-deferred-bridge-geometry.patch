@@ -1,0 +1,33 @@
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -485,16 +485,22 @@
+ }
+ 
+ bool LibretroDroid::ensurePublishedVulkanBridge() {
+     auto& backend = VulkanBackend::getInstance();
+-    if (!video || !backend.waitForPublishedBridge() || !backend.getFrameBuffer()) return false;
+-    if (video->hasPublishedExternalFrame()) return true;
+-    video->bindMainContext();
+-    if (!video->attachExternalFrame(backend.getFrameBuffer(), backend.getFrameBufferWidth(),
+-            backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
+-        backend.rejectBridgeImport();
+-        return false;
++    if (!video || !backend.waitForPublishedBridge() || !backend.getFrameBuffer()) return false;
++    if (video->hasPublishedExternalFrame()) return true;
++    video->bindMainContext();
++    if (!video->attachExternalFrame(backend.getFrameBuffer(), backend.getFrameBufferWidth(),
++            backend.getFrameBufferHeight(), backend.getFrameBufferAllocationBytes())) {
++        backend.rejectBridgeImport();
++        return false;
+     }
++    // A state operation or failed native presentation may have materialized
++    // the retained source before this call. The missing EGL import, not the
++    // current lease state, is the reason to refresh its exact geometry.
++    // Ordinary initial/resize allocations use attachVulkanFrame instead.
++    video->onNewFrame(RETRO_HW_FRAME_BUFFER_VALID,
++        backend.getFrameBufferWidth(), backend.getFrameBufferHeight(), 0);
+     return true;
+ }
+ 
+ void LibretroDroid::attachVulkanFrame(unsigned int width, unsigned int height) {

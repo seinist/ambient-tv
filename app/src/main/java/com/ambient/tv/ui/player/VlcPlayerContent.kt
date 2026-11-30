@@ -334,6 +334,7 @@ internal fun VlcPlayerContent(
             enabled = showFpsOverlay,
             fps = snapshot.runtimeStats?.videoFps,
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
         )
@@ -341,6 +342,7 @@ internal fun VlcPlayerContent(
         PublishPlayerOsd(PlayerOsdModel(
             state = state,
             hasVideo = !audioOnlyContent,
+            canSeek = controller.canSeekNow() || viewModel.canResumeSeekViaSource(),
             positionMs = seek.positionMs,
             durationMs = timelineDurationMs,
             clockEndPadding = 48.dp,

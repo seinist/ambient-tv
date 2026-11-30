@@ -17,6 +17,13 @@ internal object MpvNativeFeatures {
     /** libmpv tags its EGL window surface BT2020_PQ (mpv-android-egl-hdr-surface.patch). */
     const val EGL_HDR_SURFACE = "mpv-egl-hdr-surface"
     const val SVP_RESIDENT = "mpv-svp-resident"
+    const val PLANES_RESIDENT = "mpv-planes-resident"
+    const val DOVI_RESIDENT = "mpv-dovi-resident"
+    const val DOVI_FEL_RESIDENT = "mpv-dovi-fel-resident"
+    const val DOVI_AV1_RESIDENT = "mpv-dovi-av1-resident"
+    const val HDRPLUS_RESIDENT = "mpv-hdrplus-resident"
+    const val BWDIF_VULKAN = "bwdif-vulkan"
+    const val WOVEN_RESIDENT = "mpv-woven-resident"
 
     val current: Set<String> by lazy {
         if (!MpvBackendAvailability.nativeRuntimeAvailable) return@lazy emptySet()

@@ -29,6 +29,107 @@ class GameVulkanSurfaceWorkTest {
         assertTrue(work.needsAttachment(11))
     }
 
+    @Test fun resizeAndReplacementRearmFullscreenWatchdogAndRejectOldSize() {
+        val watchdog = GameVulkanSurfaceWatchdog()
+        val initial = watchdog.advance()
+        val replacement = watchdog.advance()
+        assertFalse(watchdog.shouldDemote(initial, true, false))
+        assertTrue(watchdog.shouldDemote(replacement, true, false))
+        assertFalse(watchdog.shouldDemote(replacement, true, true))
+        assertFalse(watchdog.shouldDemote(replacement, false, false))
+        watchdog.advance()
+        assertFalse(watchdog.shouldDemote(replacement, true, false))
+        assertFalse(GameVulkanSurfaceWatchdog.matchesMode(true, 16, 16))
+        assertTrue(GameVulkanSurfaceWatchdog.matchesMode(true, 1920, 1080))
+        assertFalse(GameVulkanSurfaceWatchdog.matchesMode(false, 1920, 1080))
+        assertTrue(GameVulkanSurfaceWatchdog.matchesMode(false, 16, 16))
+    }
+
+    @Test fun lostPresentationArmsOneRecoveryWindowWithoutExtendingItOnEveryPoll() {
+        val watchdog = GameVulkanSurfaceWatchdog()
+        watchdog.advance()
+        assertFalse(watchdog.observeConfirmation(false))
+        assertFalse(watchdog.observeConfirmation(true))
+        assertTrue(watchdog.observeConfirmation(false))
+        val recovery = watchdog.advance()
+        repeat(100) { assertFalse(watchdog.observeConfirmation(false)) }
+        assertTrue(watchdog.shouldDemote(recovery, true, false))
+        assertFalse(watchdog.observeConfirmation(true))
+        assertFalse(watchdog.shouldDemote(recovery, true, true))
+        assertTrue(watchdog.observeConfirmation(false))
+        val next = watchdog.advance()
+        assertFalse(watchdog.shouldDemote(recovery, true, false))
+        assertTrue(watchdog.shouldDemote(next, true, false))
+    }
+
+    @Test fun reenabledDiagnosticRequiresNewAttachmentEvenWhenDetachWasNotExecuted() {
+        val work = GameVulkanSurfaceWork<String>()
+        work.attached(10, 1)
+        assertFalse(work.needsAttachment(10, 1))
+        assertTrue(work.needsAttachment(10, 3))
+        work.attached(10, 3)
+        assertFalse(work.needsAttachment(10, 3))
+        assertTrue(work.needsAttachment(11, 3))
+    }
+
+    @Test fun stalePresentingBitsNeverAuthorizeUnacknowledgedOrRejectedGenerations() {
+        val evidence = GameVulkanPresentationEvidence()
+        var key: GameVulkanPresentationEvidence.Key? = GameVulkanPresentationEvidence.Key(1, 1, 1)
+        fun status() = evidence.read({ key }) { 71 }
+        evidence.record(key!!, true)
+        assertTrue(status().shaderPresenting)
+        // Preset change, resize with the same Surface object, then diagnostic toggle.
+        for (next in listOf(
+            GameVulkanPresentationEvidence.Key(2, 1, 2),
+            GameVulkanPresentationEvidence.Key(3, 2, 2),
+            GameVulkanPresentationEvidence.Key(5, 2, 2),
+        )) {
+            key = next
+            assertEquals(GameVulkanSdrStatus.Phase.REQUESTED, status().phase)
+            assertFalse(evidence.isAccepted(key))
+            evidence.record(next, false)
+            assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK, status().phase)
+            evidence.record(next, true)
+            assertTrue(status().shaderPresenting)
+        }
+        key = null
+        assertEquals(GameVulkanSdrStatus.Phase.OFF, status().phase)
+    }
+
+    @Test fun statusReadCrossingARevisionOrRejectedAcknowledgementIsDiscarded() {
+        val evidence = GameVulkanPresentationEvidence()
+        val first = GameVulkanPresentationEvidence.Key(1, 1, 1)
+        val next = GameVulkanPresentationEvidence.Key(2, 2, 1)
+        var key = first
+        evidence.record(first, true)
+        assertEquals(GameVulkanSdrStatus.Phase.REQUESTED,
+            evidence.read({ key }) { key = next; 71 }.phase)
+        evidence.record(next, true)
+        assertEquals(GameVulkanSdrStatus.Phase.REQUESTED,
+            evidence.read({ key }) { evidence.record(next, false); 71 }.phase)
+        assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK,
+            evidence.read({ key }) { 71 }.phase)
+    }
+
+    @Test fun inUseWindowAfterResizeKeepsMeasuredFormatsOnlyWhileAttached() {
+        val work = GameVulkanSurfaceWork<String>()
+        assertEquals(3, work.rememberFormats(1, "sdr", 3))
+        work.attached(1)
+        // Resize: new revision, but the native swapchain still owns the window.
+        assertEquals(3, work.rememberFormats(2, "sdr", 0))
+        assertNull("an in-use fallback is never cached as a measurement", work.cachedFormats(2, "sdr"))
+        // Different display capabilities were never measured for this window.
+        assertEquals(0, work.rememberFormats(2, "hdr", 0))
+        work.detached()
+        assertEquals(0, work.rememberFormats(3, "sdr", 0))
+    }
+
+    @Test fun failedProbeWithoutAttachmentReportsUnavailable() {
+        val work = GameVulkanSurfaceWork<String>()
+        assertEquals(3, work.rememberFormats(1, "sdr", 3))
+        assertEquals(0, work.rememberFormats(2, "sdr", 0))
+    }
+
     @Test fun failedProbeIsNotCachedAndDetachDropsBothOwners() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(1)

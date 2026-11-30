@@ -360,6 +360,7 @@ internal fun MpvPlayerContent(
             enabled = showFpsOverlay,
             fps = playbackOverlayFps(snapshot.fps, snapshot.containerFps),
             svpStatus = snapshot.svpStatus,
+            svpTargetFps = snapshot.svpState?.takeIf { it.active }?.targetFps,
             sourceFps = snapshot.containerFps,
             refreshHz = snapshot.displayFps ?: displayRefreshHz,
             nerdStatsVisible = showNerdOverlay,
@@ -368,6 +369,7 @@ internal fun MpvPlayerContent(
         PublishPlayerOsd(PlayerOsdModel(
             state = state,
             hasVideo = !audioOnlyContent,
+            canSeek = controller.canSeekNow() || viewModel.canResumeSeekViaSource(),
             positionMs = seek.positionMs,
             durationMs = timelineDurationMs,
             clockEndPadding = 48.dp,

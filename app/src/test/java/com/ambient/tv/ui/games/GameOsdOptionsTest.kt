@@ -18,7 +18,7 @@ class GameOsdOptionsTest {
     private fun ready() = GameOsdAvailability(
         loaded = true, stateAvailable = true, frameExact = true,
         supportsCheats = true, supportsNetplay = true, achievements = true,
-        discCount = 2, states = listOf(manual), coreId = "core", rewindAvailable = true,
+        discCount = 2, states = listOf(manual), coreId = "core", rewindAvailable = true, rewindHistoryFrames = 1200L,
     )
 
     @Test fun everyGameActionCanBeHiddenWithoutChangingVideoVisibility() {
@@ -51,8 +51,8 @@ class GameOsdOptionsTest {
     @Test fun supportedActionsUseTheSameOrderingAsTheSharedGameBar() {
         assertEquals(OsdPlayer.GAMES.buttons, ready().buttons())
         assertEquals(listOf(OsdButton.GAME_REWIND, OsdButton.GAME_RESET, OsdButton.EXIT,
-            OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_SAVE, OsdButton.GAME_LOAD,
-            OsdButton.GAME_STATES), ready().buttons().take(7))
+            OsdButton.GAME_FAST_FORWARD, OsdButton.GAME_ACCELERATE, OsdButton.GAME_SAVE, OsdButton.GAME_LOAD,
+            OsdButton.GAME_STATES), ready().buttons().take(8))
         val offered = ready().copy(achievements = false, discCount = 1).buttons()
         assertFalse(OsdButton.GAME_ACHIEVEMENTS in offered)
         assertFalse(OsdButton.GAME_DISC in offered)
@@ -74,7 +74,7 @@ class GameOsdOptionsTest {
     @Test fun hardcoreHidesLoadingCheatsRewindAndNewNetplayButKeepsSavingAndStateManagement() {
         val actions = ready().copy(hardcore = true)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_CHEATS,
+        listOf(OsdButton.GAME_CHEATS,
             OsdButton.GAME_NETPLAY).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_SAVE in offered)
         assertTrue(OsdButton.GAME_STATES in offered)
@@ -84,11 +84,12 @@ class GameOsdOptionsTest {
     @Test fun netplayHidesTimelineAndCoreMutationsButRetainsDisconnectPanel() {
         val actions = ready().copy(netplay = true)
         val offered = actions.buttons()
-        listOf(OsdButton.GAME_LOAD, OsdButton.GAME_RESET, OsdButton.GAME_CHEATS, OsdButton.GAME_CORE,
-            OsdButton.GAME_DISC).forEach { assertFalse(it in offered) }
+        listOf(OsdButton.GAME_CHEATS, OsdButton.GAME_CORE).forEach { assertFalse(it in offered) }
         assertTrue(OsdButton.GAME_SAVE in offered)
         assertTrue(OsdButton.GAME_STATES in offered)
         assertTrue(OsdButton.GAME_NETPLAY in offered)
+        assertTrue(OsdButton.GAME_DISC in offered)
+        assertFalse(actions.discs)
         assertTrue(actions.copy(stateAvailable = false, frameExact = false, directContent = true,
             supportsNetplay = false, hardcore = true).netplaySetup)
     }
@@ -96,9 +97,8 @@ class GameOsdOptionsTest {
     @Test fun busyAndNotReadyHideUnavailableOperationsWithoutRemovingExit() {
         for (actions in listOf(ready().copy(busy = true), ready().copy(loaded = false))) {
             val offered = actions.buttons()
-            listOf(OsdButton.GAME_SAVE, OsdButton.GAME_LOAD, OsdButton.GAME_RESET,
-                OsdButton.GAME_CORE,
-                OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY, OsdButton.GAME_DISC)
+            listOf(OsdButton.GAME_CORE,
+                OsdButton.GAME_CHEATS, OsdButton.GAME_NETPLAY)
                 .forEach { assertFalse(it in offered) }
             assertTrue(OsdButton.EXIT in offered)
             assertTrue(OsdButton.GAME_INFO in offered)
@@ -140,6 +140,7 @@ class GameOsdOptionsTest {
         assertFalse(actions.save)
         assertFalse(actions.rewind)
         assertFalse(actions.fastForward)
+        assertFalse(actions.accelerate)
         assertFalse(actions.cheats)
         assertFalse(actions.netplaySetup)
         assertFalse(actions.discs)
@@ -176,5 +177,28 @@ class GameOsdOptionsTest {
         assertFalse(ready().copy(supportsCoreOptions = false).coreOptions)
         assertFalse(ready().available(OsdButton.SEEK))
         assertFalse(ready().copy(states = emptyList()).manageStates)
+    }
+    @Test fun timelineDirectionsUseConfirmedNativeBoundsAndAccelerationIsIndependent() {
+        val live = ready()
+        assertTrue(live.seekBack)
+        assertFalse(live.fastForward)
+        assertTrue(live.accelerate)
+        val middle = live.copy(rewindShownFrames = 600L)
+        assertTrue(middle.seekBack)
+        assertTrue(middle.fastForward)
+        val oldest = live.copy(rewindShownFrames = 1200L)
+        assertFalse(oldest.seekBack)
+        assertTrue(oldest.fastForward)
+        val empty = live.copy(rewindAvailable = false, rewindHistoryFrames = 0L)
+        assertFalse(empty.seekBack)
+        assertFalse(empty.fastForward)
+        assertTrue(empty.accelerate)
+        assertFalse(oldest.copy(netplay = true).fastForward)
+        assertFalse(oldest.copy(netplay = true).accelerate)
+        assertFalse(middle.copy(previewPending = true).save)
+        assertFalse(middle.copy(previewPending = true).load)
+        assertTrue(middle.copy(previewPending = true).fastForward)
+        assertFalse(osdButtonVisible(OsdButton.GAME_ACCELERATE, OsdPlayer.GAMES, emptySet()))
+        assertTrue(OsdButton.GAME_ACCELERATE in empty.buttons())
     }
 }

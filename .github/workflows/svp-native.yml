@@ -4,6 +4,20 @@ on:
   pull_request:
     paths:
       - 'native/ambientsvp/**'
+      - 'native/ambientmpv/**'
+      - 'scripts/prepare_mpv_dovi_mediacodec.py'
+      - 'scripts/prepare_mpv_weave_vulkan.py'
+      - 'scripts/audit_dovi_reference.py'
+      - 'scripts/verify_dovi_external_rules.py'
+      - 'scripts/tests/test_dovi_external_rules.py'
+      - 'scripts/tests/generate_dovi_patent_vectors.mjs'
+      - 'scripts/tests/test_dovi_reference_inventory.py'
+      - 'scripts/tests/stage_dovi_endpoint_fixture.py'
+      - 'scripts/tests/stage_woven_hevc_fixture.py'
+      - 'scripts/prepare_mpv_ffmpeg.sh'
+      - 'scripts/prepare_mpv_fel_libplacebo.py'
+      - 'scripts/prepare_ahb_field_reference.py'
+      - 'scripts/mpv_patch_hash.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
@@ -24,6 +38,18 @@ on:
     branches: [main]
     paths:
       - 'native/ambientsvp/**'
+      - 'native/ambientmpv/**'
+      - 'scripts/prepare_mpv_dovi_mediacodec.py'
+      - 'scripts/prepare_mpv_weave_vulkan.py'
+      - 'scripts/audit_dovi_reference.py'
+      - 'scripts/verify_dovi_external_rules.py'
+      - 'scripts/tests/test_dovi_external_rules.py'
+      - 'scripts/tests/generate_dovi_patent_vectors.mjs'
+      - 'scripts/tests/test_dovi_reference_inventory.py'
+      - 'scripts/tests/stage_dovi_endpoint_fixture.py'
+      - 'scripts/tests/stage_woven_hevc_fixture.py'
+      - 'scripts/prepare_mpv_ffmpeg.sh'
+      - 'scripts/mpv_patch_hash.sh'
       - 'native/vlc-aar/experimental/hdr10plus*.h'
       - 'scripts/prepare_svp_mpv*.py'
       - 'scripts/prepare_svp_vlc*.py'
@@ -63,6 +89,44 @@ jobs:
           python3 scripts/svp_dependency.py
           bash scripts/tests/test_svp_pgo_metadata.sh
           python3 -m unittest discover -s scripts/tests -p test_svp_updates.py
+          python3 -m unittest discover -s scripts/tests -p test_frame_transport_apk.py
+      - name: Test independent Dolby reference inventory
+        run: |
+          python3 -m unittest discover -s scripts/tests -p test_dovi_reference_inventory.py
+          python3 -m unittest discover -s scripts/tests -p test_dovi_external_rules.py
+      - name: Validate MPV distribution build scripts
+        run: |
+          for script in scripts/build_mpv_android.sh scripts/build_mpv_vulkan.sh scripts/prepare_mpv_ffmpeg.sh scripts/mpv_patch_hash.sh; do
+            bash -n "$script"
+          done
+          python3 -m py_compile scripts/prepare_mpv_weave_vulkan.py scripts/prepare_ahb_field_reference.py scripts/prepare_mpv_fel_libplacebo.py scripts/prepare_mpv_dovi_mediacodec.py scripts/prepare_svp_mpv_mediacodec.py scripts/prepare_svp_mpv_hdr.py scripts/prepare_svp_mpv_fel.py
+          test "$(grep -c '^for arch in ' scripts/build_mpv_vulkan.sh)" = 1
+          test "$(grep -c '^    grep -q .*CONFIG_BWDIF_VULKAN_FILTER' scripts/build_mpv_vulkan.sh)" = 1
+      - name: Test residual LUT and AHB evidence validation
+        run: |
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined native/ambientmpv/tests/test_dovi_mulaw.c -lm -o /tmp/test_dovi_mulaw
+          /tmp/test_dovi_mulaw
+          python3 -m unittest discover -s scripts/tests -p test_ahb_field_qualification.py
+      - name: Test woven field association and Dolby endpoint coefficient bounds
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+            native/ambientmpv/tests/test_woven_linear.c -o /tmp/test_woven_linear
+          /tmp/test_woven_linear
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+            native/ambientmpv/tests/test_dovi_tpb_reference.c -lm -o /tmp/test_dovi_tpb_reference
+          /tmp/test_dovi_tpb_reference
+          node scripts/tests/generate_dovi_patent_vectors.mjs > /tmp/dovi_patent_vectors.h
+          cmp /tmp/dovi_patent_vectors.h native/ambientmpv/tests/dovi_patent_vectors.h
+          cc -std=c11 -O2 -Wall -Wextra -Werror -fsanitize=undefined \
+            native/ambientmpv/tests/test_dovi_patent_vectors.c -lm -o /tmp/test_dovi_patent_vectors
+          /tmp/test_dovi_patent_vectors
+          if command -v ffmpeg >/dev/null; then
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_top -t 1 -c:v mpeg2video -flags +ilme+ildct -top 1 -f mpeg2video /tmp/woven-tff.m2v
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf tinterlace=mode=interleave_bottom -t 1 -c:v mpeg2video -flags +ilme+ildct -top 0 -f mpeg2video /tmp/woven-bff.m2v
+            /tmp/test_woven_linear /tmp/woven-tff.m2v T
+            /tmp/test_woven_linear /tmp/woven-bff.m2v B
+          fi
       - name: Verify native player MediaCodec patch application and idempotence
         run: |
           set -euo pipefail
@@ -79,9 +143,9 @@ jobs:
               curl -fsSL --retry 3 "https://raw.githubusercontent.com/$repo/$pin/$path" -o "$tmp/$player/$path"
             done
           }
-          fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c \
+          fetch_source mpv mpv-player/mpv "$mpv_pin" meson.build filters/user_filters.h filters/user_filters.c filters/f_enhancement_pair.c demux/stheader.h demux/demux_lavf.c \
             video/out/gpu/hwdec.h video/out/gpu/hwdec.c video/out/hwdec/hwdec_vulkan.c video/decode/vd_lavc.c video/out/vulkan/context.c \
-            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c
+            video/mp_image.h video/mp_image.c video/out/vo_gpu_next.c player/command.c
           mkdir -p "$tmp/mpv/video/filter"
           fetch_source vlc videolan/vlc "$vlc_pin" modules/codec/Makefile.am modules/video_filter/Makefile.am src/video_output/video_output.c \
             modules/video_output/android/utils.h modules/codec/omxil/mediacodec.c modules/video_output/android/display.c modules/video_output/opengl/interop_aimage.c
@@ -139,7 +203,7 @@ jobs:
       - name: Install C and shader validation dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends libvulkan-dev glslang-tools spirv-tools
+          sudo apt-get install -y --no-install-recommends libvulkan-dev glslang-tools spirv-tools ffmpeg
       - name: Cross-check Android JNI, MediaCodec external memory and private Vulkan cache
         if: ${{ !cancelled() }}
         run: |
@@ -153,7 +217,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           python3 scripts/prepare_svp_mpv_mediacodec.py "$tmp" --headers-only
-          for name in svp_mpv_mediacodec.h ambientsvp_android_vulkan.h ambientsvp_vulkan.h ambientsvp_quality.h; do
+          for name in svp_mpv_mediacodec.h svp_ahb_field_reference.h ambientsvp_android_vulkan.h ambientsvp_vulkan.h ambientsvp_quality.h; do
             test -s "$tmp/video/out/hwdec/$name"
           done
           first="$(sha256sum "$tmp"/video/out/hwdec/*.h)"
@@ -177,6 +241,106 @@ jobs:
             -DSVP_METADATA_TEST -I "$tmp/ffmpeg" -I native/ambientsvp/include \
             native/ambientsvp/tests/svp_mpv_vulkan_compile_test.c -Wl,--gc-sections -ldl -lm -o "$tmp/metadata"
           "$tmp/metadata"
+          # Validate the actual generated decoder source, not a synthetic anchor fixture.
+          for patch in "$GITHUB_WORKSPACE"/native/ambientmpv/patches/ffmpeg-*.patch; do
+            (cd "$tmp/ffmpeg" && git apply --check "$patch" && git apply "$patch")
+          done
+          python3 scripts/prepare_mpv_dovi_mediacodec.py "$tmp/ffmpeg"
+          python3 scripts/prepare_mpv_weave_vulkan.py "$tmp/ffmpeg"
+          python3 scripts/prepare_mpv_weave_vulkan.py "$tmp/ffmpeg"
+          for name in ambient_mpv_dovi_mc.h ambient_mpv_hdr10plus_mc.h ambient_mpv_dovi_au.h ambient_dovi_linear.h ambient_mc_woven_contract.h ambient_mc_woven_cbs.h ambient_dovi_tpb_wire.h ambient_dovi_tpb_reference.h; do
+            test -s "$tmp/ffmpeg/libavcodec/$name"
+          done
+          grep -q 'ambient_raw_dovi' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
+          grep -q 'ambient_raw_hdrplus' "$tmp/ffmpeg/libavcodec/mediacodecdec.c"
+      - name: Inventory pinned original Dolby reference samples
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          pin=ccdefdd2081e825ac441e2a802ad24928aa6416e
+          for entry in "5 70e53b60d17e74ae68d18819d15dfeaaacc93ad5" "8-1 129881c2d1b599c03b759ac47a0320919adca8f1"; do
+            read -r profile blob <<< "$entry"
+            name="glass-blowing2-dolby-vision-profile-$profile-frag.mp4"
+            # Two official Chromium endpoints, same pinned Git object.
+            # A rate-limited mirror must not prevent the reference check.
+            if ! curl --proto '=https' --proto-redir '=https' -fSL --retry 2 --connect-timeout 15 --max-time 90 --max-filesize 10000000 \
+              "https://raw.githubusercontent.com/chromium/chromium/$pin/media/test/data/$name" -o "$tmp/$name" ||
+              [[ "$(git hash-object "$tmp/$name")" != "$blob" ]]; then
+              rm -f "$tmp/$name"
+              curl --proto '=https' --proto-redir '=https' -fSL --retry 3 --connect-timeout 15 --max-time 120 --max-filesize 14000000 \
+                "https://chromium.googlesource.com/chromium/src/+/$pin/media/test/data/$name?format=TEXT" -o "$tmp/$name.b64"
+              base64 --decode "$tmp/$name.b64" > "$tmp/$name"
+            fi
+            [[ "$(git hash-object "$tmp/$name")" == "$blob" ]]
+            python3 scripts/audit_dovi_reference.py "$tmp/$name" --report "$tmp/$profile.json"
+          done
+      - name: Link and execute pinned FFmpeg Dolby RPU and HDR10+ regressions
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          pin="$(sed -n 's/^FFMPEG_COMMIT=//p' gradle/external-versions.properties)"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          curl --fail --location --retry 3 "https://github.com/FFmpeg/FFmpeg/archive/$pin.tar.gz" -o "$tmp/ffmpeg.tar.gz"
+          mkdir "$tmp/ffmpeg"
+          tar -xzf "$tmp/ffmpeg.tar.gz" --strip-components=1 -C "$tmp/ffmpeg"
+          for patch in "$GITHUB_WORKSPACE"/native/ambientmpv/patches/ffmpeg-*.patch; do
+            (cd "$tmp/ffmpeg" && git apply --check "$patch" && git apply "$patch")
+          done
+          python3 scripts/prepare_mpv_dovi_mediacodec.py "$tmp/ffmpeg"
+          python3 scripts/prepare_mpv_weave_vulkan.py "$tmp/ffmpeg"
+          python3 scripts/prepare_mpv_weave_vulkan.py "$tmp/ffmpeg"
+          python3 scripts/tests/stage_dovi_endpoint_fixture.py "$tmp/ffmpeg"
+          (
+            cd "$tmp/ffmpeg"
+            ./configure --disable-all --disable-autodetect --disable-x86asm --disable-programs --disable-doc \
+              --disable-network --enable-avcodec --enable-avutil --enable-static --disable-shared \
+              --enable-decoder=hevc,av1 --enable-parser=h264,hevc --enable-bsf=dovi_rpu,h264_metadata,hevc_metadata > "$tmp/configure.log" 2>&1 || { cat "$tmp/configure.log"; exit 1; }
+            make -j"$(nproc)" libavcodec/libavcodec.a libavutil/libavutil.a > "$tmp/build.log" 2>&1 || { tail -n 150 "$tmp/build.log"; exit 1; }
+          )
+          grep -q '^#define CONFIG_DOVI_RPUENC 1$' "$tmp/ffmpeg/config.h"
+          grep -q '^#define CONFIG_AV1_DECODER 1$' "$tmp/ffmpeg/config_components.h"
+          cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -DAMBIENT_TEST_ENDPOINT_RPU -I "$tmp/ffmpeg" -I "$tmp/ffmpeg/libavcodec" \
+            native/ambientmpv/tests/test_dovi_mc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
+            "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_dovi_mc"
+          "$tmp/test_dovi_mc"
+          # External RPU data, pinned both to the source revision and Git blob.
+          # Never publish the downloaded media as project or build artifacts.
+          fixture_pin=41dae646193c12de152333ff5dbc33579cb9ef4a
+          fetch_rpu() {
+            local name="$1" blob="$2" profile="$3"
+            curl --proto '=https' --proto-redir '=https' -fSL --retry 3 --connect-timeout 15 --max-time 60 --max-filesize 65536 \
+              "https://raw.githubusercontent.com/quietvoid/dovi_tool/$fixture_pin/assets/tests/$name" -o "$tmp/$name"
+            [[ "$(git hash-object "$tmp/$name")" == "$blob" ]]
+            "$tmp/test_dovi_mc" "$tmp/$name" "$profile"
+          }
+          fetch_rpu profile5.bin b472e0b68bd588ddc2d3f573b4a604aee574d5bf 5
+          fetch_rpu profile8.bin 49ad0280ae55c4792391cc1fa9e4adba029e622d 8
+          fetch_rpu fel_orig.bin a7926febb39043d938ebc49dce0a4c043b5b32f0 7
+          cc -std=c11 -O2 -Wall -Wextra -UNDEBUG -I "$tmp/ffmpeg" -I "$tmp/ffmpeg/libavcodec" \
+            native/ambientmpv/tests/test_woven_avc_hevc.c "$tmp/ffmpeg/libavcodec/libavcodec.a" \
+            "$tmp/ffmpeg/libavutil/libavutil.a" -pthread -lm -ldl -o "$tmp/test_woven_avc_hevc"
+          for parity in T B; do
+            if [[ "$parity" == T ]]; then filter=interleave_top; order=tff; pic=3; else filter=interleave_bottom; order=bff; pic=4; fi
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
+              -c:v libx264 -threads 1 -flags +ilme+ildct -x264-params "$order=1:pic-struct=1:slices=1" -f h264 "$tmp/$parity.h264"
+            "$tmp/test_woven_avc_hevc" h264 "$tmp/$parity.h264" "$parity"
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
+              -c:v libx264 -threads 1 -flags +ilme+ildct -x264-params "$order=1:pic-struct=1:slices=2" -f h264 "$tmp/$parity-multi.h264"
+            "$tmp/test_woven_avc_hevc" h264 "$tmp/$parity-multi.h264" "$parity"
+            ffmpeg -y -v error -f lavfi -i testsrc2=size=128x96:rate=50 -vf "tinterlace=mode=$filter" -frames:v 1 \
+              -c:v libx265 -threads 1 -x265-params "pools=none:frame-threads=1:log-level=error:pic-struct=$pic:hrd=1:vbv-maxrate=1000:vbv-bufsize=1000" -f hevc "$tmp/$parity-progressive.hevc"
+            "$tmp/test_woven_avc_hevc" hevc "$tmp/$parity-progressive.hevc" N
+            python3 scripts/tests/stage_woven_hevc_fixture.py "$tmp/$parity-progressive.hevc" "$tmp/$parity.hevc" "$pic"
+            # Metadata-only fixture edits must preserve decoded pixels.
+            for sample in "$tmp/$parity-progressive.hevc" "$tmp/$parity.hevc"; do
+              ffmpeg -v error -i "$sample" -pix_fmt yuv420p -f rawvideo - | sha256sum > "$sample.sha256"
+            done
+            cmp "$tmp/$parity-progressive.hevc.sha256" "$tmp/$parity.hevc.sha256"
+            "$tmp/test_woven_avc_hevc" hevc "$tmp/$parity.hevc" "$parity"
+          done
       - name: Cross-check shared libplacebo quality bridge against pinned headers
         if: ${{ !cancelled() }}
         run: |
@@ -188,6 +352,11 @@ jobs:
           curl --fail --location --retry 3 "https://github.com/haasn/libplacebo/archive/$pin.tar.gz" -o "$tmp/placebo.tar.gz"
           mkdir "$tmp/placebo"
           tar -xzf "$tmp/placebo.tar.gz" --strip-components=1 -C "$tmp/placebo"
+          python3 scripts/prepare_mpv_fel_libplacebo.py "$tmp/placebo"
+          before="$(sha256sum "$tmp/placebo/src/include/libplacebo/colorspace.h" "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h" "$tmp/placebo/src/shaders/colorspace.c")"
+          python3 scripts/prepare_mpv_fel_libplacebo.py "$tmp/placebo"
+          [[ "$before" == "$(sha256sum "$tmp/placebo/src/include/libplacebo/colorspace.h" "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h" "$tmp/placebo/src/shaders/colorspace.c")" ]]
+          grep -q 'dst->residual_limit = coef_scale_d \* src->vdr_in_max;' "$tmp/placebo/src/include/libplacebo/utils/libav_internal.h"
           # The pinned header config is generated by Meson in actual builds.
           # Generate only the public syntax fixture, without building libplacebo.
           major="$(sed -n '/# Major version/{n;s/[^0-9]//gp;q;}' "$tmp/placebo/meson.build")"
@@ -197,6 +366,8 @@ jobs:
           sed -e "s/@majorver@/$major/g" -e "s/@apiver@/$api/g" -e 's/@extra_defs@/#define PL_HAVE_VULKAN 1/' \
             "$inc/libplacebo/config.h.in" > "$inc/libplacebo/config.h"
           printf '%s\n' '#include "svp_placebo_quality.h"' > "$tmp/bridge.c"
+          printf '%s\n' '#include "ambient_dovi_tpb_gpu.h"' > "$tmp/tpb.c"
+          cc -std=c11 -Wall -Wextra -Werror -fsyntax-only -I "$inc" -I native/ambientmpv "$tmp/tpb.c"
           cc -std=c11 -Wall -Wextra -Werror -Wno-unused-function -fsyntax-only \
             -I "$inc" -I native/ambientsvp/include -I native/ambientsvp/adapters "$tmp/bridge.c"
       - name: Test C adapters' shared helpers
@@ -207,7 +378,7 @@ jobs:
           bash -n scripts/build_svp_android.sh
           bash -n scripts/profile_svp_android.sh
           bash -n scripts/benchmark_svp_resident_android.sh
-          for test in svp_retry_test svp_planes_test svp_sdr_profile_test svp_av1_config_test svp_hevc_hdr_guard_test; do
+          for test in svp_retry_test svp_planes_test svp_sdr_profile_test svp_av1_config_test svp_hevc_hdr_guard_test svp_ahb_field_reference_test; do
             cc -std=c11 -O2 -Wall -Wextra -Werror -I native/ambientsvp/include "native/ambientsvp/tests/$test.c" -o "/tmp/$test"
             "/tmp/$test"
           done
@@ -232,7 +403,7 @@ jobs:
   # Preserve the existing required check. Every independent group must pass.
   linked-mpv-android:
     name: Linked MPV Android integration
-    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport') && github.event.pull_request.head.repo.full_name == github.repository)
     needs: [native-portable, native-adapters]
     runs-on: ubuntu-24.04
     timeout-minutes: 300
@@ -274,10 +445,45 @@ jobs:
             test "$(cat "$dir/.svp-mpv")" = "$expected"
           done
 
+  dovi-tpb-integrated-gpu:
+    name: MPV Type-3 integrated Vulkan reference
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install host Vulkan dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends meson ninja-build python3-jinja2 libvulkan-dev vulkan-validationlayers mesa-vulkan-drivers libshaderc-dev
+      - name: Build exact MPV libplacebo pin with Type-3 reshape
+        run: |
+          set -euo pipefail
+          pin="$(sed -n 's/^MPV_DEP_LIBPLACEBO_COMMIT=//p' gradle/external-versions.properties)"
+          [[ "$pin" =~ ^[0-9a-f]{40}$ ]]
+          git init .ci/mpv-placebo
+          git -C .ci/mpv-placebo fetch --depth 1 https://github.com/haasn/libplacebo.git "$pin"
+          git -C .ci/mpv-placebo checkout --detach FETCH_HEAD
+          test "$(git -C .ci/mpv-placebo rev-parse HEAD)" = "$pin"
+          git -C .ci/mpv-placebo submodule update --init --depth 1 3rdparty/Vulkan-Headers
+          python3 scripts/prepare_mpv_fel_libplacebo.py .ci/mpv-placebo
+          meson setup .ci/mpv-pl-build .ci/mpv-placebo -Dvulkan=enabled -Dshaderc=enabled -Dglslang=disabled -Dopengl=disabled -Ddovi=enabled -Dlibdovi=disabled -Ddemos=false -Dtests=false -Dlcms=disabled -Dunwind=disabled
+          meson compile -C .ci/mpv-pl-build -j2
+      - name: Validate actual integrated reshape against independent corpus
+        run: |
+          set -euo pipefail
+          cc -std=c11 -O2 -Wall -Wextra -Werror -I .ci/mpv-placebo/src/include -I .ci/mpv-pl-build/src/include \
+            -I .ci/mpv-placebo/3rdparty/Vulkan-Headers/include \
+            native/ambientmpv/tests/test_dovi_tpb_integrated_gpu.c -L .ci/mpv-pl-build/src \
+            -Wl,-rpath,"$PWD/.ci/mpv-pl-build/src" -lplacebo -lm -o .ci/test-tpb-integrated
+          VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation .ci/test-tpb-integrated 2>&1 | tee .ci/tpb-validation.log
+          if grep -Ei 'Validation Error|VUID-[^[:space:]]+|UNASSIGNED-[^[:space:]]+.*[Ee]rror' .ci/tpb-validation.log; then exit 1; fi
+
   native-tests:
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    needs: [native-portable, native-gpu, native-adapters, linked-mpv-android, hdr10plus-external-reference]
+    needs: [native-portable, native-gpu, native-adapters, linked-mpv-android, hdr10plus-external-reference, dovi-tpb-integrated-gpu]
     if: ${{ always() }}
     steps:
       - name: Require every native validation group to succeed
@@ -287,10 +493,11 @@ jobs:
           ADAPTERS_RESULT: ${{ needs.native-adapters.result }}
           LINKED_RESULT: ${{ needs.linked-mpv-android.result }}
           REFERENCE_RESULT: ${{ needs.hdr10plus-external-reference.result }}
-          REQUIRE_LINK: ${{ github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126') && github.event.pull_request.head.repo.full_name == github.repository) }}
+          TPB_RESULT: ${{ needs.dovi-tpb-integrated-gpu.result }}
+          REQUIRE_LINK: ${{ github.event_name == 'workflow_dispatch' || ((github.head_ref == 'perf/svp-native-pipeline' || github.head_ref == 'fix/video-renderer-deep-audit-20261126' || github.head_ref == 'general-gpu-frame-transport') && github.event.pull_request.head.repo.full_name == github.repository) }}
         run: |
           printf 'Portable: %s\nGPU: %s\nAdapters: %s\nLinked: %s\nHDR reference: %s\n' "$PORTABLE_RESULT" "$GPU_RESULT" "$ADAPTERS_RESULT" "$LINKED_RESULT" "$REFERENCE_RESULT"
-          [[ "$PORTABLE_RESULT" == success && "$GPU_RESULT" == success && "$ADAPTERS_RESULT" == success && "$REFERENCE_RESULT" == success ]]
+          [[ "$PORTABLE_RESULT" == success && "$GPU_RESULT" == success && "$ADAPTERS_RESULT" == success && "$REFERENCE_RESULT" == success && "$TPB_RESULT" == success ]]
           if [[ "$REQUIRE_LINK" == true ]]; then [[ "$LINKED_RESULT" == success ]]; else [[ "$LINKED_RESULT" == success || "$LINKED_RESULT" == skipped ]]; fi
 
   hdr10plus-external-reference:

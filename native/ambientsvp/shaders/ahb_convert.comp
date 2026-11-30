@@ -5,7 +5,15 @@
 // express this contract. The conversion is supplied by the actual AHB.
 layout(local_size_x=8,local_size_y=8) in;
 layout(set=0,binding=0) uniform sampler2D decoder_image;
+#if defined(SVP_RAW_PLANES)
 #ifdef SVP_HIGH_DEPTH
+layout(set=0,binding=1,r16) writeonly uniform image2D luma_plane;
+layout(set=0,binding=2,rg16) writeonly uniform image2D chroma_plane;
+#else
+layout(set=0,binding=1,r8) writeonly uniform image2D luma_plane;
+layout(set=0,binding=2,rg8) writeonly uniform image2D chroma_plane;
+#endif
+#elif defined(SVP_HIGH_DEPTH)
 layout(set=0,binding=1,rgba16f) writeonly uniform image2D destination;
 #else
 layout(set=0,binding=1,rgba8) writeonly uniform image2D destination;
@@ -20,7 +28,19 @@ void main(){
     // Do not sample padded decoder rows or a cropped-out region.
     vec2 uv=(vec2(p+geometry.crop.xy)+vec2(0.5))/vec2(geometry.allocation);
     vec3 rgb=textureLod(decoder_image,uv,0.0).rgb;
+#ifdef SVP_RAW_PLANES
+    // RGB_IDENTITY exposes Cr,Y,Cb in that order. Preserve codewords,
+    // including limited range; P010 stores ten bits in the high bits.
 #ifdef SVP_HIGH_DEPTH
+    vec3 codes=round(clamp(rgb,0.0,1.0)*1023.0)*(64.0/65535.0);
+#else
+    vec3 codes=clamp(rgb,0.0,1.0);
+#endif
+    imageStore(luma_plane,ivec2(p),vec4(codes.g,0.0,0.0,1.0));
+    // Crop is even aligned. One writer per native 4:2:0 chroma sample.
+    if(all(equal(p&uvec2(1),uvec2(0))))
+        imageStore(chroma_plane,ivec2(p/2u),vec4(codes.b,codes.r,0.0,1.0));
+#elif defined(SVP_HIGH_DEPTH)
     imageStore(destination,ivec2(p),vec4(rgb,1.0));
 #else
     imageStore(destination,ivec2(p),vec4(clamp(rgb,0.0,1.0),1.0));

@@ -307,6 +307,7 @@ fun TvheadendPlayerScreen(
                             nextEvent = current.nextEvent,
                             onBack = onBack,
                             onZap = viewModel::zap,
+                            canZap = viewModel.canZap,
                             onPlaybackError = viewModel::requestPlaybackFallback,
                             initialDeinterlaceMode = titleProfile?.vlcDeinterlaceMode ?: resolutionProfile?.vlcDeinterlaceMode ?: viewModel.tvheadendDeinterlaceModeKey,
                             initialDeinterlaceFilter = titleProfile?.vlcDeinterlaceFilter ?: resolutionProfile?.vlcDeinterlaceFilter ?: viewModel.tvheadendDeinterlaceFilterKey,
@@ -332,6 +333,7 @@ fun TvheadendPlayerScreen(
                             nextEvent = current.nextEvent,
                             onBack = onBack,
                             onZap = viewModel::zap,
+                            canZap = viewModel.canZap,
                             onPlaybackError = viewModel::requestPlaybackFallback,
                             initialDeinterlaceMode = titleProfile?.mpvDeinterlaceMode ?: resolutionProfile?.mpvDeinterlaceMode ?: tvheadendMpvDeinterlaceMode(viewModel.tvheadendDeinterlaceModeKey),
                             initialDeinterlaceFilter = titleProfile?.mpvDeinterlaceFilter ?: resolutionProfile?.mpvDeinterlaceFilter ?: viewModel.tvheadendMpvDeinterlaceFilterKey,
@@ -358,6 +360,7 @@ fun TvheadendPlayerScreen(
                             nextEvent = current.nextEvent,
                             onBack = onBack,
                             onZap = viewModel::zap,
+                            canZap = viewModel.canZap,
                             onPlaybackFallback = viewModel::requestPlaybackFallback,
                             onServerUnreachable = viewModel::reportServerUnreachable,
                             onVideoFallback = viewModel::requestVideoFallback,
@@ -465,6 +468,7 @@ private fun TvheadendPlaybackSurface(
     nextEvent: com.ambient.tv.tvheadend.domain.TvhEpgEvent?,
     onBack: () -> Unit,
     onZap: (Int) -> Unit,
+    canZap: Boolean = true,
     onPlaybackFallback: (String) -> Unit,
     onServerUnreachable: (String) -> Unit,
     onVideoFallback: (String) -> Unit,
@@ -887,7 +891,7 @@ private fun TvheadendPlaybackSurface(
         )
         PlaybackFpsOverlay(
             enabled = showFpsOverlay,
-            fps = rememberMedia3PlaybackFps(player, showFpsOverlay && !showNerdOverlay),
+            fps = rememberMedia3PlaybackFps(player, showFpsOverlay),
             cadenceFps = player.videoFormat?.frameRate?.toDouble(),
             refreshHz = rememberDisplayRefreshHz(),
             nerdStatsVisible = showNerdOverlay,
@@ -932,6 +936,7 @@ private fun TvheadendPlaybackSurface(
                 seek.playFromStart(BackgroundPlaybackSession::userPlay)
             }) else null,
             onZap = onZap,
+            canZap = canZap,
             onStop = BackgroundPlaybackSession::stop,
             onBack = onBack,
             onOpenAudio = { panel = UnifiedPlayerPanel.AUDIO },

@@ -45,7 +45,12 @@ data class NerdStatsOverlayRow(
     val label: String,
     val value: String,
     val warn: Boolean = false,
+    val metricId: String = "",
+    val graphValue: Double? = null,
 )
+
+internal fun statsNerdRow(id: String, label: String, value: String, warn: Boolean = false, graphValue: Double? = null) =
+    NerdStatsOverlayRow(label, value, warn, id, graphValue)
 
 /** Compact sectioned model shared across Media3 / MPV / VLC overlay presentation. */
 data class NerdStatsOverlayModel(
@@ -165,10 +170,10 @@ internal fun MutableList<NerdStatsOverlayRow>.addAppliedVideoRows(
     labels: NerdStatsOverlayLabels,
     applied: AppliedVideoProcessing,
 ) {
-    add(NerdStatsOverlayRow(labels.videoFilters, appliedStatValue(applied.videoFilters)))
-    add(NerdStatsOverlayRow(labels.deinterlacer, appliedStatValue(applied.deinterlacer)))
-    add(NerdStatsOverlayRow(labels.upscaler, appliedStatValue(applied.upscaler)))
-    add(NerdStatsOverlayRow(labels.frameInterpolation, appliedStatValue(applied.frameInterpolation)))
+    add(statsNerdRow("videoFilters", labels.videoFilters, appliedStatValue(applied.videoFilters)))
+    add(statsNerdRow("deinterlacer", labels.deinterlacer, appliedStatValue(applied.deinterlacer)))
+    add(statsNerdRow("upscaler", labels.upscaler, appliedStatValue(applied.upscaler)))
+    add(statsNerdRow("frameInterpolation", labels.frameInterpolation, appliedStatValue(applied.frameInterpolation)))
 }
 
 internal fun audioOutputModeLabel(labels: NerdStatsOverlayLabels, mode: AudioOutputMode?): String? = when (mode) {
@@ -201,63 +206,63 @@ internal fun buildMedia3NerdOverlayModel(
 ): NerdStatsOverlayModel {
     val video = buildList {
         videoSummary?.takeIf { it.isNotBlank() }?.let {
-            add(NerdStatsOverlayRow(labels.video, it))
+            add(statsNerdRow("video", labels.video, it))
         }
         stats.videoDecoderName?.let {
-            add(NerdStatsOverlayRow(labels.videoDecoder, it))
+            add(statsNerdRow("videoDecoder", labels.videoDecoder, it))
         }
         formatNerdBitrate(videoBitrateBitsPerSecond)?.let {
-            add(NerdStatsOverlayRow(labels.videoBitrate, it))
+            add(statsNerdRow("videoBitrate", labels.videoBitrate, it, graphValue = (videoBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         stats.surfaceSize?.let {
-            add(NerdStatsOverlayRow(labels.surface, it))
+            add(statsNerdRow("surface", labels.surface, it))
         }
         stats.renderedVideoFrames?.let {
-            add(NerdStatsOverlayRow(labels.renderedFrames, it.toString()))
+            add(statsNerdRow("renderedFrames", labels.renderedFrames, it.toString()))
         }
         stats.droppedVideoFrames?.let { drops ->
-            add(NerdStatsOverlayRow(labels.droppedFrames, drops.toString(), warn = drops > 0))
+            add(statsNerdRow("droppedFrames", labels.droppedFrames, drops.toString(), warn = drops > 0))
         }
         stats.skippedVideoFrames?.takeIf { it > 0 }?.let {
-            add(NerdStatsOverlayRow(labels.skippedFrames, it.toString(), warn = true))
+            add(statsNerdRow("skippedFrames", labels.skippedFrames, it.toString(), warn = true))
         }
         addAppliedVideoRows(labels, applied)
     }
     val audio = buildList {
         audioSummary?.takeIf { it.isNotBlank() }?.let {
-            add(NerdStatsOverlayRow(labels.audio, it))
+            add(statsNerdRow("audio", labels.audio, it))
         }
         stats.audioDecoderName?.let {
-            add(NerdStatsOverlayRow(labels.audioDecoder, it))
+            add(statsNerdRow("audioDecoder", labels.audioDecoder, it))
         }
         formatNerdBitrate(audioBitrateBitsPerSecond)?.let {
-            add(NerdStatsOverlayRow(labels.audioBitrate, it))
+            add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         audioOutputModeLabel(labels, audioOutputMode)?.let {
-            add(NerdStatsOverlayRow(labels.audioOutput, it))
+            add(statsNerdRow("audioOutput", labels.audioOutput, it))
         }
         if (audioOutputMode != null && audioOutputMode != AudioOutputMode.PCM) {
-            add(NerdStatsOverlayRow(labels.bitstream, labels.active))
+            add(statsNerdRow("bitstream", labels.bitstream, labels.active))
         }
         stats.audioUnderruns.takeIf { it > 0 }?.let {
-            add(NerdStatsOverlayRow(labels.audioUnderruns, it.toString(), warn = true))
+            add(statsNerdRow("audioUnderruns", labels.audioUnderruns, it.toString(), warn = true))
         }
     }
     val system = buildList {
         // Until the new player reported a format the renderer is only expected, not running yet.
-        add(NerdStatsOverlayRow(labels.backend, rendererTransitionValue("Media3",
+        add(statsNerdRow("backend", labels.backend, rendererTransitionValue("Media3",
             confirmed = videoSummary != null || audioSummary != null, labels.switching)))
         formatNerdDurationMs(stats.bufferDurationMs)?.let {
-            add(NerdStatsOverlayRow(labels.bufferHealth, it))
+            add(statsNerdRow("bufferHealth", labels.bufferHealth, it, graphValue = (stats.bufferDurationMs)?.toDouble()?.div(1000.0)))
         }
         formatNerdBitrate(stats.bandwidthEstimateBitsPerSecond)?.let {
-            add(NerdStatsOverlayRow(labels.networkThroughput, it))
+            add(statsNerdRow("networkThroughput", labels.networkThroughput, it, graphValue = (stats.bandwidthEstimateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         playbackCadenceLabel(cadenceFps, displayRefreshHz, labels.doubleRate, labels.pulldown)?.let {
-            add(NerdStatsOverlayRow(labels.cadence, it))
+            add(statsNerdRow("cadence", labels.cadence, it))
         }
         formatNerdHz(displayRefreshHz)?.let {
-            add(NerdStatsOverlayRow(labels.displayRefresh, it))
+            add(statsNerdRow("displayRefresh", labels.displayRefresh, it))
         }
     }
     return NerdStatsOverlayModel(video = video, audio = audio, system = system)
@@ -281,65 +286,65 @@ internal fun buildMpvNerdOverlayModel(
             formatNerdFps(snapshot.containerFps ?: snapshot.fps.takeIf { it > 0.0 }),
             snapshot.videoCodec?.uppercase(),
         ).joinToString(" · ").takeIf { it.isNotBlank() }?.let {
-            add(NerdStatsOverlayRow(labels.video, it))
+            add(statsNerdRow("video", labels.video, it))
         }
         snapshot.decoder?.let {
-            add(NerdStatsOverlayRow(labels.hardwareDecode, it))
+            add(statsNerdRow("hardwareDecode", labels.hardwareDecode, it))
         }
         formatNerdBitrate(snapshot.videoBitrateBitsPerSecond)?.let {
-            add(NerdStatsOverlayRow(labels.videoBitrate, it))
+            add(statsNerdRow("videoBitrate", labels.videoBitrate, it, graphValue = (snapshot.videoBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         formatNerdFpsChange(snapshot.containerFps, snapshot.fps.takeIf { it > 0.0 })?.let {
-            add(NerdStatsOverlayRow(labels.fps, it))
+            add(statsNerdRow("fps", labels.fps, it))
         }
         snapshot.frameDropCount?.let { drops ->
-            add(NerdStatsOverlayRow(labels.droppedFrames, drops.toString(), warn = drops > 0L))
+            add(statsNerdRow("droppedFrames", labels.droppedFrames, drops.toString(), warn = drops > 0L))
         }
         snapshot.decoderFrameDropCount?.takeIf { it > 0L }?.let {
-            add(NerdStatsOverlayRow(labels.decoderDrops, it.toString(), warn = true))
+            add(statsNerdRow("decoderDrops", labels.decoderDrops, it.toString(), warn = true))
         }
         addAppliedVideoRows(labels, mpvAppliedProcessing(snapshot))
     }
     val audio = buildList {
         snapshot.audioCodec?.takeIf { it.isNotBlank() }?.let {
-            add(NerdStatsOverlayRow(labels.audio, it.uppercase()))
+            add(statsNerdRow("audio", labels.audio, it.uppercase()))
         }
         formatNerdBitrate(snapshot.audioBitrateBitsPerSecond)?.let {
-            add(NerdStatsOverlayRow(labels.audioBitrate, it))
+            add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (snapshot.audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         snapshot.audioOutputFormat?.takeIf { it.isNotBlank() }?.let {
-            add(NerdStatsOverlayRow(labels.ao, it))
+            add(statsNerdRow("ao", labels.ao, it))
         }
         audioOutputModeLabel(labels, audioOutputMode)?.let {
-            add(NerdStatsOverlayRow(labels.audioOutput, it))
+            add(statsNerdRow("audioOutput", labels.audioOutput, it))
         }
         if (audioOutputMode != null && audioOutputMode != AudioOutputMode.PCM) {
-            add(NerdStatsOverlayRow(labels.bitstream, labels.active))
+            add(statsNerdRow("bitstream", labels.bitstream, labels.active))
         }
         formatNerdSeconds(snapshot.avSyncSeconds)?.let { sync ->
             val warn = snapshot.avSyncSeconds?.let { kotlin.math.abs(it) > 0.125 } == true
-            add(NerdStatsOverlayRow(labels.avSync, sync, warn = warn))
+            add(statsNerdRow("avSync", labels.avSync, sync, warn = warn, graphValue = snapshot.avSyncSeconds?.let { kotlin.math.abs(it) * 1000.0 }))
         }
     }
     val system = buildList {
-        add(NerdStatsOverlayRow(labels.backend, rendererTransitionValue(backendLabel,
+        add(statsNerdRow("backend", labels.backend, rendererTransitionValue(backendLabel,
             confirmed = mpvNerdStatsConfirmed(snapshot), labels.switching)))
         snapshot.videoOutput?.let {
-            add(NerdStatsOverlayRow(labels.vo, it))
+            add(statsNerdRow("vo", labels.vo, it))
         }
-        snapshot.accelerationFallback?.let { add(NerdStatsOverlayRow("Fallback", it, warn = true)) }
-        snapshot.shieldSoftwareStatus?.let { add(NerdStatsOverlayRow("Decoder", it, warn = true)) }
+        snapshot.accelerationFallback?.let { add(statsNerdRow("fallback", "Fallback", it, warn = true)) }
+        snapshot.shieldSoftwareStatus?.let { add(statsNerdRow("decoderStatus", "Decoder", it, warn = true)) }
         formatNerdSeconds(snapshot.cacheDurationSeconds)?.let {
-            add(NerdStatsOverlayRow(labels.bufferHealth, it))
+            add(statsNerdRow("bufferHealth", labels.bufferHealth, it, graphValue = (snapshot.cacheDurationSeconds)?.toDouble()?.div(1.0)))
         }
         formatNerdByteRate(snapshot.cacheSpeedBytesPerSecond)?.let {
-            add(NerdStatsOverlayRow(labels.cacheSpeed, it))
+            add(statsNerdRow("cacheSpeed", labels.cacheSpeed, it, graphValue = (snapshot.cacheSpeedBytesPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         playbackCadenceLabel(playbackOverlayFps(snapshot.fps, snapshot.containerFps).takeIf { snapshot.svpStatus == null }, displayRefreshHz, labels.doubleRate, labels.pulldown)?.let {
-            add(NerdStatsOverlayRow(labels.cadence, it))
+            add(statsNerdRow("cadence", labels.cadence, it))
         }
         formatNerdHz(displayRefreshHz)?.let {
-            add(NerdStatsOverlayRow(labels.displayRefresh, it))
+            add(statsNerdRow("displayRefresh", labels.displayRefresh, it))
         }
     }
     return NerdStatsOverlayModel(video = video, audio = audio, system = system)
@@ -362,56 +367,56 @@ internal fun buildVlcNerdOverlayModel(
                 formatNerdFps(stats?.videoFps),
                 stats?.videoCodec?.takeIf { it.isNotBlank() }?.uppercase(),
             ).joinToString(" · ").takeIf { it.isNotBlank() }?.let {
-                add(NerdStatsOverlayRow(labels.video, it))
+                add(statsNerdRow("video", labels.video, it))
             }
             formatNerdBitrate(stats?.videoBitrateBitsPerSecond)?.let {
-                add(NerdStatsOverlayRow(labels.videoBitrate, it))
+                add(statsNerdRow("videoBitrate", labels.videoBitrate, it, graphValue = (stats?.videoBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
             }
             formatNerdFps(stats?.videoFps)?.let {
-                add(NerdStatsOverlayRow(labels.fps, it))
+                add(statsNerdRow("fps", labels.fps, it))
             }
             stats?.displayedPictures?.let {
-                add(NerdStatsOverlayRow(labels.displayedFrames, it.toString()))
+                add(statsNerdRow("displayedFrames", labels.displayedFrames, it.toString()))
             }
             stats?.lostPictures?.let { lost ->
-                add(NerdStatsOverlayRow(labels.lostFrames, lost.toString(), warn = lost > 0))
+                add(statsNerdRow("lostFrames", labels.lostFrames, lost.toString(), warn = lost > 0))
             }
         }
         addAppliedVideoRows(labels, vlcAppliedProcessing(snapshot))
     }
     val audio = buildList {
         (stats?.audioCodec ?: audioCodec)?.takeIf { it.isNotBlank() }?.let {
-            add(NerdStatsOverlayRow(labels.audio, it.uppercase()))
+            add(statsNerdRow("audio", labels.audio, it.uppercase()))
         }
         formatNerdBitrate(stats?.audioBitrateBitsPerSecond)?.let {
-            add(NerdStatsOverlayRow(labels.audioBitrate, it))
+            add(statsNerdRow("audioBitrate", labels.audioBitrate, it, graphValue = (stats?.audioBitrateBitsPerSecond)?.toDouble()?.div(1_000_000.0)))
         }
         audioOutputModeLabel(labels, audioOutputMode)?.let {
-            add(NerdStatsOverlayRow(labels.audioOutput, it))
+            add(statsNerdRow("audioOutput", labels.audioOutput, it))
         }
         if (audioOutputMode != null && audioOutputMode != AudioOutputMode.PCM) {
-            add(NerdStatsOverlayRow(labels.bitstream, labels.active))
+            add(statsNerdRow("bitstream", labels.bitstream, labels.active))
         }
         stats?.lostAudioBuffers?.takeIf { it > 0 }?.let {
-            add(NerdStatsOverlayRow(labels.lostAudioBuffers, it.toString(), warn = true))
+            add(statsNerdRow("lostAudioBuffers", labels.lostAudioBuffers, it.toString(), warn = true))
         }
         stats?.playedAudioBuffers?.let {
-            add(NerdStatsOverlayRow(labels.playedAudioBuffers, it.toString()))
+            add(statsNerdRow("playedAudioBuffers", labels.playedAudioBuffers, it.toString()))
         }
     }
     val system = buildList {
-        add(NerdStatsOverlayRow(labels.backend, rendererTransitionValue("VLC",
+        add(statsNerdRow("backend", labels.backend, rendererTransitionValue("VLC",
             confirmed = stats != null, labels.switching)))
-        snapshot.videoOutput?.let { add(NerdStatsOverlayRow(labels.vo, it)) }
-        snapshot.accelerationFallback?.let { add(NerdStatsOverlayRow("Fallback", it, warn = true)) }
+        snapshot.videoOutput?.let { add(statsNerdRow("vo", labels.vo, it)) }
+        snapshot.accelerationFallback?.let { add(statsNerdRow("fallback", "Fallback", it, warn = true)) }
         playbackCadenceLabel(stats?.videoFps.takeIf { snapshot.hasVideo && snapshot.svpStatus == null }, displayRefreshHz, labels.doubleRate, labels.pulldown)?.let {
-            add(NerdStatsOverlayRow(labels.cadence, it))
+            add(statsNerdRow("cadence", labels.cadence, it))
         }
         formatNerdBytes(stats?.readBytes)?.let {
-            add(NerdStatsOverlayRow(labels.inputRead, it))
+            add(statsNerdRow("inputRead", labels.inputRead, it, graphValue = (stats?.readBytes)?.toDouble()?.div(1_000_000.0)))
         }
         formatNerdHz(displayRefreshHz)?.let {
-            add(NerdStatsOverlayRow(labels.displayRefresh, it))
+            add(statsNerdRow("displayRefresh", labels.displayRefresh, it))
         }
     }
     return NerdStatsOverlayModel(video = video, audio = audio, system = system)
@@ -528,41 +533,57 @@ fun BoxScope.PlaybackNerdStatsOverlay(
 ) {
     // The details dialog over the picture hides the stats until it is closed.
     if (!enabled || model == null || model.isEmpty || playerDetailsOpen()) return
-    val token = remember { Any() }
-    androidx.compose.runtime.DisposableEffect(token) { onDispose { PlaybackStatsOverlayLayout.clearNerd(token) } }
-    Column(
-        modifier = modifier
-            .align(alignment)
-            .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp)
-            .widthIn(min = 220.dp, max = 340.dp)
-            .onGloballyPositioned { coordinates ->
-                val origin = coordinates.positionInWindow()
-                val x = origin.x.roundToInt()
-                val y = origin.y.roundToInt()
-                PlaybackStatsOverlayLayout.publishNerd(token, IntRect(x, y, x + coordinates.size.width, y + coordinates.size.height))
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { videoImagePreferences(context) }
+    val selection = statisticsCardSelection(prefs, StatisticsCardKind.NERDS)
+    fun visible(rows: List<NerdStatsOverlayRow>) = rows.filter { selection.shows(it.metricId) || (it.warn && selection.level != 4) }
+    val videoRows = visible(model.video + settingRows.first)
+    val audioRows = visible(model.audio + listOfNotNull(
+        audioRoute?.let { statsNerdRow("audioRoute", stringResource(R.string.audio_route_output), it) },
+        audioConversion?.let { statsNerdRow("audioConversion", stringResource(R.string.audio_conversion_location), it) },
+    ) + settingRows.second)
+    val systemRows = visible(model.system)
+    val series = rememberStatisticsGraphSeries(prefs, StatisticsCardKind.NERDS, BackgroundPlaybackSession.activeHandle(),
+        (model.video + model.audio + model.system).mapNotNull { row ->
+            val unit = when (row.metricId) {
+                "videoBitrate", "audioBitrate", "networkThroughput" -> "Mbit/s"
+                "cacheSpeed" -> "MB/s"
+                "inputRead" -> "MB"
+                "bufferHealth" -> "s"
+                "avSync" -> "ms"
+                else -> return@mapNotNull null
             }
+            val title = when (row.metricId) {
+                "avSync" -> stringResource(R.string.statistics_graph_av_offset)
+                "inputRead" -> stringResource(R.string.statistics_graph_input_total)
+                else -> row.label
+            }
+            StatisticsGraphValue(row.metricId, title = title, unit = unit, value = row.graphValue,
+                issue = row.warn || (row.metricId == "bufferHealth" && row.graphValue?.let { it < 0.5 } == true),
+                estimated = row.metricId == "networkThroughput")
+        })
+    if (videoRows.isEmpty() && audioRows.isEmpty() && systemRows.isEmpty() && series.isEmpty()) return
+    val placement = rememberStatisticsCardPlacement(StatisticsCardKind.NERDS, prefs.statisticsCardPosition("nerds"))
+    val allRows = videoRows.map { R.string.player_nerd_section_video to it } +
+        audioRows.map { R.string.player_nerd_section_audio to it } +
+        systemRows.map { R.string.player_nerd_section_system to it }
+    StatisticsPagedColumn(
+        maxHeight = placement.maxHeight, visible = placement.position != null,
+        modifier = modifier
+            .align(androidx.compose.ui.AbsoluteAlignment.TopLeft)
+            .zIndex(NERD_STATS_OVERLAY_Z_INDEX)
+            .then(placement.modifier())
+            .widthIn(max = 340.dp)
             .focusProperties { canFocus = false }
             .focusable(false)
             .clearAndSetSemantics { }
-            .background(Color.Black.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
-            .border(1.dp, Color.White.copy(alpha = 0.18f), RoundedCornerShape(8.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+            .statisticsCardSurface(prefs.performanceOsdOpacity, placement.combined),
     ) {
-        Text(
-            text = stringResource(R.string.player_stats_for_nerds),
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
-            fontFamily = FontFamily.Monospace,
-        )
-        NerdOverlaySection(stringResource(R.string.player_nerd_section_video), model.video + settingRows.first)
-        NerdOverlaySection(stringResource(R.string.player_nerd_section_audio), model.audio + listOfNotNull(
-            audioRoute?.let { NerdStatsOverlayRow(stringResource(R.string.audio_route_output), it) },
-            audioConversion?.let { NerdStatsOverlayRow(stringResource(R.string.audio_conversion_location), it) },
-        ) + settingRows.second)
-        NerdOverlaySection(stringResource(R.string.player_nerd_section_system), model.system)
+        StatisticsCardTitle(StatisticsCardKind.NERDS)
+        allRows.forEach { (section, row) ->
+            NerdOverlaySection(stringResource(section), listOf(row))
+        }
+        StatisticsAdditionalGraphs(series, StatisticsCardKind.NERDS, placement)
     }
 }
 
@@ -580,17 +601,16 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
         )
         rows.forEach { row ->
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = row.label,
                     color = Color.White.copy(alpha = 0.70f),
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
-                    maxLines = 1,
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                    modifier = Modifier.widthIn(max = 130.dp),
                 )
                 Text(
                     text = row.value,
@@ -598,7 +618,8 @@ private fun NerdOverlaySection(title: String, rows: List<NerdStatsOverlayRow>) {
                     fontSize = 11.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = if (row.warn) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
+                    modifier = Modifier.weight(1f, fill = false),
+                    maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
             }

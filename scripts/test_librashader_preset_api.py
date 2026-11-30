@@ -69,8 +69,16 @@ def main() -> None:
                 ptr = ct.c_void_p(error)
                 error_free(ct.byref(ptr))
                 raise AssertionError(f"Cannot query output colorspace for {file.name}")
-            if colorspace.value != 0:
-                raise AssertionError(f"Unsupported native HDR shader output in {file.name}: {colorspace.value}")
+            # The pinned ABI reports final pass storage, not HLG transfer.
+            # Both PQ and HLG use packed 10-bit output; scRGB uses FP16.
+            expected = 2 if name.endswith("-scrgb") else (
+                1 if name.endswith(("-pq", "-hlg")) else 0
+            )
+            if colorspace.value != expected:
+                raise AssertionError(
+                    f"Unexpected native shader output in {name}: "
+                    f"{colorspace.value}, expected {expected}"
+                )
             count += 1
         finally:
             if preset.value:
@@ -82,7 +90,7 @@ def main() -> None:
 
     if count != len(PRESETS):
         raise AssertionError(f"Expected exactly {len(PRESETS)} approved Slang presets, got {count}")
-    print(f"OK: pinned librashader v{api}/ABI{abi} loaded and parsed {count} SDR Slang presets")
+    print(f"OK: pinned librashader v{api}/ABI{abi} loaded and parsed {count} SDR/HDR Slang presets")
 
 if __name__ == "__main__":
     main()

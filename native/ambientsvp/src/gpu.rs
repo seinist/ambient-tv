@@ -8,6 +8,10 @@ use svpflow_core::smooth_engine::{GpuJob, GpuParams};
 use crate::pipeline_cache;
 const MAX_PIPELINE_CACHE_BYTES: usize = pipeline_cache::MAX_BYTES;
 static WARM_PIPELINE_CACHE: Mutex<Option<(String, Vec<u8>)>> = Mutex::new(None);
+/// Devices leaked by `Gpu::retire` after a stall. Once a GPU has stalled,
+/// later engines in this process use CPU synthesis instead of creating
+/// (and potentially leaking) another device on the same hung GPU.
+static STALLED_DEVICES: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
 
 fn warm_cache_data(key: &str) -> Option<Vec<u8>> {
     let memory = WARM_PIPELINE_CACHE.lock().ok()
@@ -112,12 +116,29 @@ pub struct Gpu {
     readback: wgpu::Buffer,
     readback_next: Option<wgpu::Buffer>,
     pending_next: Option<PendingReadback>,
+    /// A readback missed its deadline or lost its map callback. Submitted
+    /// work may still reference this device's resources.
+    stalled: bool,
     width: u32,
     height: u32,
     bytes: u64,
 }
 
 impl Gpu {
+    /// Ends GPU use after a failure without blocking the player thread.
+    /// Dropping a device with unfinished work makes wgpu-core's Queue wait up
+    /// to 6.3 s and then panic, destroying resources the GPU may still use.
+    /// A stalled device is therefore intentionally leaked (bounded: one per
+    /// failed session; the process keeps the loaded library mapped).
+    pub fn retire(self) {
+        if self.stalled {
+            STALLED_DEVICES.fetch_add(1, Ordering::AcqRel);
+            std::mem::forget(self);
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn is_stalled(&self) -> bool { self.stalled }
     #[cfg(test)]
     pub(super) fn uses_compact_fields(&self) -> bool { self.compact_fields }
 
@@ -134,6 +155,11 @@ impl Gpu {
     }
 
     pub(super) fn new_with_compact_fields(width: u32, height: u32, allow_compact: bool) -> Result<Self, String> {
+        // Tests share one process and deliberately stall a device; they
+        // verify the counter instead of disabling every later Vulkan test.
+        if !cfg!(test) && STALLED_DEVICES.load(Ordering::Acquire) != 0 {
+            return Err("an earlier SVP Vulkan device stalled in this process".into());
+        }
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
             backends: wgpu::Backends::VULKAN,
             ..Default::default()
@@ -334,6 +360,7 @@ impl Gpu {
             readback,
             readback_next: None,
             pending_next: None,
+            stalled: false,
             width,
             height,
             bytes,
@@ -455,6 +482,8 @@ impl Gpu {
         self.device.push_error_scope(wgpu::ErrorFilter::Validation);
         let search=self.motion_search.get_or_insert_with(||crate::motion_search::MotionSearch::new(&self.device));
         let result=search.analyse(&self.device,&self.queue,builder,current,next,header,self.motion_timeout,source_index);
+        // A missed deadline can leave submitted search work on the queue.
+        if result.as_ref().is_err_and(|e|e.contains("deadline")){self.stalled=true;}
         if let Some(error)=pollster::block_on(self.device.pop_error_scope()){
             return Err(error.to_string());
         }
@@ -840,8 +869,12 @@ impl Gpu {
             self.device.poll(wgpu::Maintain::Poll);
             match pending.result.try_recv() {
                 Ok(result) => break result.map_err(|e| e.to_string()),
-                Err(mpsc::TryRecvError::Disconnected) => break Err("GPU map disconnected".into()),
+                Err(mpsc::TryRecvError::Disconnected) => {
+                    self.stalled = true;
+                    break Err("GPU map disconnected".into());
+                }
                 Err(_) if std::time::Instant::now() >= pending.deadline => {
+                    self.stalled = true;
                     break Err("GPU compute timeout".into());
                 }
                 Err(_) => std::thread::sleep(Duration::from_micros(200)),
@@ -1000,6 +1033,32 @@ mod tests {
                 assert!(covered.iter().all(|n| *n == 1), "{base} {w}x{h}");
             }
         }
+    }
+
+    #[test]
+    #[ignore = "requires Vulkan, including software Vulkan"]
+    fn missed_readback_deadline_marks_stalled_and_retires_without_waiting() {
+        let mut gpu = Gpu::new(64, 64).unwrap();
+        assert!(!gpu.is_stalled());
+        // A real map request whose result never reaches the waiter in time.
+        let buffer = gpu.new_readback("SVP stalled readback test");
+        buffer.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        let (_keep_sender_alive, result) = mpsc::sync_channel(1);
+        let pending = PendingReadback {
+            buffer,
+            result,
+            deadline: std::time::Instant::now(),
+        };
+        let mut delivered = false;
+        assert!(gpu.finish(pending, |_| delivered = true).is_err());
+        assert!(!delivered, "unverified data must never reach the player");
+        assert!(gpu.is_stalled());
+        let stalled_before = STALLED_DEVICES.load(Ordering::Acquire);
+        let begin = std::time::Instant::now();
+        gpu.retire();
+        assert!(begin.elapsed() < Duration::from_millis(50), "stalled retirement must not wait for the queue");
+        // Production refuses further devices once this counter is nonzero.
+        assert!(STALLED_DEVICES.load(Ordering::Acquire) > stalled_before);
     }
 
     #[test]

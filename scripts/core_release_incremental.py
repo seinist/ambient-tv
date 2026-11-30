@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 HEX = re.compile(r"[0-9a-f]{64}")
 SHARED = ("core_build_policy.py", "core_acceleration_audit.py",
-          "core_link_evidence.py", "check_elf_pages.py", "core_source_package.py")
+          "core_link_evidence.py", "check_elf_pages.py", "core_source_package.py", "core_vulkan_frame_contract.py")
 
 
 def digest(value):

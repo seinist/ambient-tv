@@ -56,6 +56,7 @@ class GameSession(
     val initialPackSelection: String? = null,
     val initialPackConfig: com.swordfish.libretrodroid.ShaderConfig.Custom? = null,
     val coreSource: GameCoreSource = GameCoreSource.AUTO,
+    val initialPackDigest: String? = null,
 )
 
 sealed interface GameUiState {
@@ -319,6 +320,7 @@ class GamePlayerViewModel @Inject constructor(
                 startFresh = false
                 savedArguments["fresh"] = false
             }
+            val initialPack = shaderPacks.resolve(initialPackSelection)
             GameSession(
                 game = game,
                 core = chosen,
@@ -330,7 +332,8 @@ class GamePlayerViewModel @Inject constructor(
                 sram = storage.read(storage.sramFile(game)),
                 autoState = auto?.let { states.read(game, it) },
                 initialPackSelection = initialPackSelection,
-                initialPackConfig = shaderPacks.config(initialPackSelection),
+                initialPackConfig = initialPack?.first,
+                initialPackDigest = initialPack?.second,
                 coreSource = source,
             ).also { refreshStates(game) }
         }
