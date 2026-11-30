@@ -176,12 +176,13 @@ diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
 --- a/src/main/cpp/video.cpp
 +++ b/src/main/cpp/video.cpp
-@@ -1091,4 +1091,4 @@
+@@ -1090,5 +1090,5 @@
+     isDirty = true;
 -    SoftwareFramebufferScope::status.store(1, std::memory_order_release);
 +    SoftwareFramebufferScope::status.store(copied ? 3u : 1u, std::memory_order_release);
  }
  
- void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
+ bool Video::prepareSoftwareSourceFormat(int format, unsigned width, unsigned height, size_t pitch) {
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
