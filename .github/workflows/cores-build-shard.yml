@@ -128,7 +128,8 @@ jobs:
               for header in dr_flac.h dr_mp3.h dr_wav.h; do
                 git -C src ls-files --error-unmatch "vendor/dr_libs/include/dr_libs/$header" >/dev/null
               done
-              paths=$(printf '%s\n' "$paths" | grep -Fxv "$stale")
+              # An empty filtered list is valid; awk succeeds when no lines remain.
+            paths=$(printf '%s\n' "$paths" | awk -v stale="$stale" '$0 != stale')
             fi
           fi
           if [ -n "$paths" ]; then
