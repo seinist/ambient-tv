@@ -174,4 +174,28 @@ class GameGdiDescriptorTest {
             }
         }
     }
+
+    @Test fun malformedGdiRechecksSourceAndRetainsOriginalParseFailure() {
+        val raw = "2\n1 0 4 2352 a.bin 0".toByteArray()
+        for (changed in listOf(false, true)) {
+            val source = object : SeekableMedia {
+                var observations = 0
+                override val size: Long
+                    get() = raw.size.toLong() + if (++observations == 2 && changed) 1 else 0
+                override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                    raw.copyInto(buffer, 0, position.toInt(), position.toInt() + count)
+                    return count
+                }
+                override fun close() = Unit
+            }
+            val error = assertThrows(IOException::class.java) {
+                readDirectGdiNames(source, raw.size.toLong(), "game.gdi", 8)
+            }
+            assertEquals(2, source.observations)
+            if (changed) {
+                assertEquals("Changed GDI descriptor size", error.message)
+                assertEquals("Incomplete GDI track list", error.suppressed.single().message)
+            } else assertEquals("Incomplete GDI track list", error.message)
+        }
+    }
 }
