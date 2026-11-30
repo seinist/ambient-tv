@@ -100,6 +100,29 @@ Use the catalog from the selected source. This local command does not query
 GitHub and therefore does not independently establish run authenticity.
 
 
+## Pre-execution artifact integrity
+
+The benchmark-runner build uploads `runner-receipt.json` alongside the ABI
+binary. The receipt binds the runner's exact SHA-256, byte length, ELF class,
+machine and load alignment (validated against the requested ABI) to the
+trusted source SHA, run ID and build attempt. A retained successful ABI job
+from an earlier attempt of the same completed run may be used. Rebuild old
+runner artifacts that lack the receipt.
+
+Before any native test or core benchmark executes on the self-hosted Android
+runner, the device workflow checks the exact trusted catalog and runner run
+identities, then runs `core_device_preflight.py` against all selected downloads.
+It requires the complete reconciled catalog evidence, validates each selected
+public core's binary and build-report hashes, byte count, core/ABI/profile/pin
+identity and ELF load alignment, and rejects missing or unexpected artifact
+directories. Optional JIT candidates use their trusted JIT workflow provenance
+and matching build report, not a public catalog build proof. Citra native test
+executables also receive an ARM64 ELF preflight before ADB transfer. The
+subsequent aggregation independently checks measured runner and core digests;
+the receipt does not substitute for measured or independently reconciled
+evidence. This is a fail-closed pre-execution check on a trusted runner, not an
+atomic filesystem snapshot or a release authorization.
+
 ## Fixture and transfer integrity
 
 The shell runner inventories regular content and BIOS files and all directories
