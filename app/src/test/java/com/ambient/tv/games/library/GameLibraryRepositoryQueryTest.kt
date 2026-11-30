@@ -1774,6 +1774,38 @@ class GameLibraryRepositoryQueryTest {
         assertNotEquals(localPath, library.artworkPath("local", GameArtworkKind.COVER))
     }
 
+    @Test fun failedLocalArtworkMetadataWriteRollsBackImageRowAndKeepsPreviousFile() {
+        seed("local")
+        val library = repository()
+        val ticket = library.metadataTicket("local")!!
+        val original = GameMetadata(title = "Existing", coverUrl = "https://example.com/cover.png")
+        assertTrue(library.saveMetadata(ticket, original))
+        assertTrue(library.setArtwork(ticket, GameArtworkKind.COVER,
+            library.artworkFiles.stage(imageBytes().inputStream())))
+        val path = library.artworkPath("local", GameArtworkKind.COVER)!!
+        val previous = java.io.File(path)
+        val before = previous.parentFile!!.list()!!.toSet()
+        raw().use { db ->
+            db.execSQL("""CREATE TRIGGER reject_local_artwork_metadata BEFORE INSERT ON game_metadata
+                WHEN NEW.file_id='local' BEGIN SELECT RAISE(ABORT, 'test metadata failure'); END""")
+        }
+        try {
+            val staged = library.artworkFiles.stage(imageBytes().inputStream())
+            assertThrows(android.database.sqlite.SQLiteException::class.java) {
+                library.setLocalArtwork(ticket, GameArtworkKind.COVER, staged, "Fallback")
+            }
+            assertFalse(staged.file.exists())
+            assertEquals(path, library.artworkPath("local", GameArtworkKind.COVER))
+            assertTrue(previous.isFile)
+            assertFalse(library.artworkPinned("local", GameArtworkKind.COVER))
+            assertEquals(original.coverUrl, library.metadata("local")!!.coverUrl)
+            assertFalse("cover" in library.metadata("local")!!.lockedFields)
+            assertEquals(before, previous.parentFile!!.list()!!.toSet())
+        } finally {
+            raw().use { it.execSQL("DROP TRIGGER reject_local_artwork_metadata") }
+        }
+    }
+
     @Test fun folderPagesAreStableAndIncludeMembershipHiddenByTheDeeperDisplayAssignment() {
         for (id in listOf("a", "b", "c")) { seed(id, folder = "root"); seed(id) }
         seed("outside", folder = "root", system = "gba", filename = "Outside.gba")
