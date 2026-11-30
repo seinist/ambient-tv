@@ -17,7 +17,7 @@ from update_external_libraries import get_bytes, github_repo
 from svp_dependency import apply_files
 from core_build_policy import validate_catalog, validate_update_ref
 from core_update_preflight import (required_entrypoints, preflight_public_profiles,
-                                   public_profiles, prepare_public_source)
+                                   public_profiles, prepare_public_source, validate_checkout_links)
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -168,6 +168,7 @@ def preflight_jit_core(core: dict, revision: str) -> None:
         run("checkout", "--detach", "FETCH_HEAD")
         if run("rev-parse", "HEAD") != revision:
             raise ValueError("Candidate checkout pin mismatch")
+        validate_checkout_links(root, run("ls-files", "--stage", "-z"))
         # Check all public source recipes as well as the narrow JIT candidate.
         # The disposable checkout is reset between profiles; never execute
         # upstream build scripts or reuse the previously patched source tree.
