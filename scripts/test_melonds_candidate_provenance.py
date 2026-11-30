@@ -331,6 +331,26 @@ class CompileEvidenceTests(unittest.TestCase):
 
 
 class RetainCandidateTests(unittest.TestCase):
+    def test_oversized_manifest_not_retained(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            library = root / "built.so"
+            library.write_bytes(b"candidate")
+            output = root / "output"
+            core = {"repo": "wrapper", "commit": "a" * 40,
+                    "melonds_engine": {"repo": "engine", "commit": "b" * 40}}
+            module = "build_melonds_gles_candidate."
+            for existing in (False, True):
+                if existing:
+                    output.mkdir()
+                with patch(module + "candidate_recipe", return_value={"args": ["x" * (256 * 1024)]}), \
+                     patch(module + "candidate_elf_evidence", return_value={}):
+                    with self.assertRaisesRegex(ValueError, "exceeds 256 KiB"):
+                        retain_candidate(output, library, "arm64-v8a", False, core, root)
+                self.assertEqual(set(root.iterdir()), {library, output} if existing else {library})
+                if existing:
+                    self.assertEqual(list(output.iterdir()), [])
+
     def test_atomic_retention_and_failure_cleanup(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
