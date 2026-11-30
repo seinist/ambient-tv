@@ -159,4 +159,38 @@ class GameRomDatReaderTest {
         assertEquals(listOf(GameRomDatReader.Entry("12345678", "Standalone")), seen)
     }
 
+
+    @Test fun cancellationInsideReceiveStopsEvenWithMoreBufferedEntries() {
+        val text = "game ( name Game rom ( crc 12345678 ) rom ( crc AABBCCDD ) )"
+        val xml = "<datafile><game name=\"Game\"><rom crc=\"12345678\"/><rom crc=\"AABBCCDD\"/></game></datafile>"
+        for (data in listOf(text, xml)) {
+            var received = 0
+            try {
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    GameRomDatReader.parse(ByteArrayInputStream(data.toByteArray())) {
+                        received++
+                        Thread.currentThread().interrupt()
+                    }
+                }
+            } finally { Thread.interrupted() }
+            assertEquals(1, received)
+        }
+    }
+
+    @Test fun textTokenCrossingCharacterBufferBoundaryKeepsExactNameAndChecksum() {
+        val text = " ".repeat(4080) + "game ( name \"Spiel 日本語\" rom ( crc AABBCCDD ) )"
+        val seen = mutableListOf<GameRomDatReader.Entry>()
+        assertEquals(1, GameRomDatReader.parse(ByteArrayInputStream(text.toByteArray()), seen::add))
+        assertEquals(listOf(GameRomDatReader.Entry("AABBCCDD", "Spiel 日本語")), seen)
+    }
+
+    @Test fun invalidInputReadLengthsFailBeforeBufferedParserCanUseThem() {
+        for (result in listOf(-2, 8193)) {
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = result
+                override fun read(b: ByteArray, off: Int, len: Int): Int = result
+            }
+            assertThrows(java.io.IOException::class.java) { GameRomDatReader.parse(stream) { } }
+        }
+    }
 }
