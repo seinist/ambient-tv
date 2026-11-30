@@ -61,10 +61,13 @@ public:
            raw->interface_type!=RETRO_HW_RENDER_INTERFACE_VULKAN||
            raw->interface_version!=RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION)return fail();
         auto* i=reinterpret_cast<const Interface*>(raw);
-        try{health_=std::make_shared<avk::VulkanQueueHealth>();}catch(...){return fail();}
+        // Reject unrelated handles before allocating or initializing a
+        // new ring. Feature admission belongs to the negotiated tuple.
         if(i->get_instance_proc_addr!=vkGetInstanceProcAddr||
-           !avk::RetroDeviceNegotiation::accepts(i->gpu,i->device,i->queue,i->queue_index)||
-           ring_.initialize(*i,{},health_)!=VK_SUCCESS)return fail();
+           !avk::RetroDeviceNegotiation::accepts(i->gpu,i->device,i->queue,i->queue_index))return fail();
+        try{health_=std::make_shared<avk::VulkanQueueHealth>();}catch(...){return fail();}
+        const auto result=health_->run([&]{return ring_.initialize(*i,{},health_);});
+        if(result!=VK_SUCCESS)return fail();
         interface_=i;
         return Update(nds,config);
     }
@@ -73,9 +76,11 @@ public:
         if(!Ready())return false;
         const unsigned scale=config.ScaleFactor();
         const bool better=config.BetterPolygonSplitting();
+        // Reject an invalid configuration before retiring a working engine.
+        if(!scale||scale>16)return fail();
         auto* renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
         if(renderer&&renderer->status()!=VK_SUCCESS)return fail();
-        if(renderer&&scale_==scale&&better_==better)return true;
+        if(renderer&&scale_==scale&&better_==better)return Ready();
         if(ring_.frame())return fail();
         // NDS::SetRenderer synchronizes the previous renderer's captures
         // before teardown; never replace it in the middle of retro_run.
@@ -85,7 +90,10 @@ public:
             if(!nds.GPU.TrySetRenderer(std::make_unique<avk::EmulatorRenderer>(nds,queue,scale,better),false))
                 return fail();
         }catch(...){return fail();}
-        if(!dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer()))return fail();
+        // The engine installer may select its software fallback if Init
+        // failed. Device loss may also be reported while replacement runs.
+        renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
+        if(!Ready()||!renderer||renderer->status()!=VK_SUCCESS)return fail();
         scale_=scale;better_=better;
         return true;
     }
