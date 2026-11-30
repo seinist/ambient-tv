@@ -232,7 +232,13 @@ class CompanionSettingsCompletenessTest {
         for (device in listOf(false, true)) {
             val target = preferences().apply { imageCacheMb = 256; tvheadendHtspPort = 10002 }
             val restored = send(incoming, target, device = device)
-            assertEquals(portable.copy(gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList()), restored.extras?.portable)
+            assertEquals(portable.copy(
+                handheldVideoZoomGestures = true, handheldVideoZoomSnap = true,
+                handheldVideoAutoFill = false, handheldVideoKeepZoom = false,
+                statisticsCardPositions = emptySet(), statisticsCardLevels = emptySet(),
+                statisticsCardMetrics = emptySet(), statisticsCardActivation = emptySet(),
+                statisticsCardOptions = emptySet(), statisticsProfiles = emptySet(),
+                gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList()), restored.extras?.portable)
             assertEquals(setOf("jellyfin"), target.allContinueSystems)
             assertFalse(target.filterBarShown)
             assertTrue(target.launcherIntegrationEnabled)
