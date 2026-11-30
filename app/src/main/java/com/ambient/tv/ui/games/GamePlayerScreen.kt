@@ -401,7 +401,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         !core.hardware && !session.vulkan && BuildConfig.LIBRASHADER_NATIVE && settings.softwareFramebufferEnabled
     }
     val nativeOutputEligible = session.vulkan || (softwareNativeOutput &&
-        (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR))
+        (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR ||
+            nativeTransfer == GameVulkanTransferMode.PQ_BT2020))
     val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
@@ -450,7 +451,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             when (nativeTransfer) {
                 GameVulkanTransferMode.SDR -> GameVulkanSlangPresets.prepare(
                     context.applicationContext, GameShader.PIXEL, null, nativeTransfer, true)
-                GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanSlangPresets.prepare(
+                GameVulkanTransferMode.PQ_BT2020, GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanSlangPresets.prepare(
                     context.applicationContext, GameShader.SHARP_BILINEAR, null, nativeTransfer, true)
                 else -> null
             }
@@ -564,7 +565,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         vulkanCoreSourceFormat,
         coreHdrHandshake,
     )
-    val hdrInputConfirmed = if (session.vulkan) nativeSourceContract.supports(nativeTransfer)
+    val hdrInputConfirmed = if (session.vulkan || softwareNativeOutput)
+        nativeSourceContract.supports(nativeTransfer)
         else !core.hardware && toneMap == GameHdrToneMap.SCRGB && coreHdrHandshake.scrgbAccepted
     /** Native WSI format pairs on a separate real Android Surface, NOT active HDR. */
     var vulkanSurfaceFormats by remember { mutableStateOf(GameVulkanSurfaceFormats()) }
@@ -695,6 +697,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             // distinguish capability from the later verified real-surface HDR signal.
             configuredHdrOutputMode = GameVulkanTransferGate.configuredCoreOutputMode(
                 toneMap, displayHdr, session.vulkan, softwareCore = !core.hardware,
+                softwareNativeOutput = softwareNativeOutput,
             )
             preferHighPrecisionVulkanFrames = GameHdrToneMapShader.prefersFp16Bridge(toneMap, session.vulkan)
         }).apply {
