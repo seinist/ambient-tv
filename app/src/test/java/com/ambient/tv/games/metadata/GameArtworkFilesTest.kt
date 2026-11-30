@@ -331,4 +331,19 @@ class GameArtworkFilesTest {
         assertArrayEquals(png, result.readBytes())
         assertEquals(4 to 3, files.dimensions(result.absolutePath))
     }
+
+    @Test fun staleDiscardDoesNotUnlinkReplacementStage() {
+        val context = storageContext(temporary.newFolder("stale-discard"))
+        val files = GameArtworkFiles(context)
+        val png = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAFElEQVR4nGPUSljAAANMDEgAhQMAKzgBMKX6+B0AAAAASUVORK5CYII=")
+        val staged = files.stage(png.inputStream())
+        val replacement = File(staged.file.parentFile!!, "replacement.part").apply { writeText("different") }
+        Files.move(replacement.toPath(), staged.file.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+        files.discard(staged)
+        assertEquals("different", staged.file.readText())
+        assertThrows(java.io.IOException::class.java) {
+            files.commit("game", GameArtworkKind.COVER, staged)
+        }
+    }
 }
