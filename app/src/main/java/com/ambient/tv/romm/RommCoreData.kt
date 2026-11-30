@@ -28,7 +28,7 @@ internal object RommCoreData {
     const val MAX_BUNDLE_BYTES = 64L * 1024 * 1024
     private const val MAX_UNPACKED_BYTES = 256L * 1024 * 1024
     private const val MAX_MANIFEST_BYTES = 4L * 1024 * 1024
-    private const val MAX_FILES = 20_000
+    const val MAX_FILES = 20_000
 
     /** Caches, logs and settings belong to the device and are rebuilt by the core. */
     private val SKIPPED_DIRECTORIES = setOf(
@@ -144,12 +144,15 @@ internal object RommCoreData {
      * Validate the entire archive and all destination paths before publishing individual files.
      * Each replacement is atomic; the bundle is not a multi-file filesystem transaction.
      */
-    fun unpack(bytes: ByteArray, root: File, json: Json, check: () -> Unit = ::checkRommDataInterrupted): Unpacked {
+    fun unpack(bytes: ByteArray, root: File, json: Json,
+        existingPaths: Set<String> = emptySet(), check: () -> Unit = ::checkRommDataInterrupted,
+    ): Unpacked {
         check()
         val base = rommDataRoot(root)
         return StagedRommData.create(base).use { stage ->
             stage.read(bytes, MAX_BUNDLE_BYTES, MAX_UNPACKED_BYTES, MAX_MANIFEST_BYTES,
                 MAX_FILES + 1, MANIFEST, ::tracked, check)
+            if (stage.members.size > MAX_FILES) throw IOException("Too many core data files")
             val manifest = stage.manifest?.let { encoded ->
                 val decoded = try {
                     json.decodeFromString(Manifest.serializer(), encoded.decodeToString(throwOnInvalidSequence = true))
@@ -171,6 +174,10 @@ internal object RommCoreData {
                 paths += path
                 Files.setLastModifiedTime(member.staged, FileTime.fromMillis(modified))
             }
+            // The resulting ownership ledger must remain representable before any file moves.
+            if (existingPaths.size > MAX_FILES || (existingPaths + paths).size > MAX_FILES)
+                throw IOException("Too many owned core data files")
+            present(root, existingPaths - paths, check)
             var keptNewer = false
             for ((path, modified) in timestamps) {
                 check()
