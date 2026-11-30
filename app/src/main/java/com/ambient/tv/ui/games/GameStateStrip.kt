@@ -123,17 +123,18 @@ internal fun GameStateStrip(
                 }
             },
         ) {
-            itemsIndexed(states, key = { _, entry -> "${entry.id}:${entry.createdAt}:${entry.localRevision.orEmpty()}" }) { index, entry ->
+            itemsIndexed(states, key = { _, entry -> entry.stateUiIdentity() }) { index, entry ->
                 var focused by remember { mutableStateOf(false) }
                 val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(150), label = "stateScale")
                 val shape = RoundedCornerShape(10.dp)
                 val requester = requesters.getOrPut(entry.id) { FocusRequester() }
-                val file by produceState<File?>(null, entry.id, entry.createdAt, entry.localRevision) {
+                val identity = entry.stateUiIdentity()
+                val file by produceState<File?>(null, identity) {
                     value = withContext(Dispatchers.IO) { screenshot(entry) }
                 }
-                val image = remember(file, entry.id, entry.createdAt, entry.localRevision) {
+                val image = remember(file, identity) {
                     ImageRequest.Builder(context).data(file)
-                        .memoryCacheKey("game-state:${file?.path}:${entry.createdAt}:${entry.localRevision.orEmpty()}")
+                        .memoryCacheKey("game-state:${file?.path}:$identity")
                         .size(480, 360).build()
                 }
                 Column(
@@ -170,6 +171,10 @@ internal fun GameStateStrip(
         onDialogVisibilityChanged,
     )
 }
+
+/** Keep legacy slots and revision-bearing slots aligned with the store's exact identity. */
+private fun GameStateEntry.stateUiIdentity(): String =
+    "$id:${kind.name}:$createdAt:${coreId.length}:$coreId:${coreStamp.length}:$coreStamp:${localRevision.orEmpty()}"
 
 @Composable
 internal fun GameStateStripDialog(
@@ -227,9 +232,10 @@ internal fun GameStateActionsDialog(
     loadAvailable: Boolean = true,
     loadBlockedReason: String? = null,
 ) {
-    var rename by remember(entry.id, entry.createdAt, entry.localRevision) { mutableStateOf(false) }
-    var deleting by remember(entry.id, entry.createdAt, entry.localRevision) { mutableStateOf(false) }
-    var label by remember(entry.id, entry.createdAt, entry.localRevision) { mutableStateOf(entry.label.orEmpty()) }
+    val identity = entry.stateUiIdentity()
+    var rename by remember(identity) { mutableStateOf(false) }
+    var deleting by remember(identity) { mutableStateOf(false) }
+    var label by remember(identity) { mutableStateOf(entry.label.orEmpty()) }
     when {
         rename -> AppDialog(
             onDismiss = { rename = false }, title = stringResource(R.string.game_state_rename),
