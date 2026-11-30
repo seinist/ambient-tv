@@ -1,0 +1,207 @@
+"""Verify a complete signed release snapshot before making it downloadable."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import sys
+import zipfile
+
+from core_channel_index import PROFILES, strict_json
+
+HEX = re.compile(r"[0-9a-f]{64}")
+TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def valid_digest(value):
+    return isinstance(value, str) and HEX.fullmatch(value) is not None
+
+
+def valid_size(value):
+    return type(value) is int and value > 0
+
+
+def identity(entry, profile):
+    abis = {"arm64-v8a"} if profile == "optimized-a57" else {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+    require(isinstance(entry, dict) and isinstance(entry.get("core"), str)
+            and re.fullmatch(r"[a-z0-9_]{1,128}", entry["core"])
+            and isinstance(entry.get("abi"), str) and entry["abi"] in abis,
+            "Invalid core/ABI identity")
+    return entry["core"], entry["abi"]
+
+
+def unique_entries(entries, profile):
+    require(isinstance(entries, list), "Expected a list of core entries")
+    result = {}
+    for entry in entries:
+        key = identity(entry, profile)
+        require(key not in result, f"Duplicate core/ABI identity: {key}")
+        result[key] = entry
+    return result
+
+
+def regular(path):
+    require(not path.is_symlink() and path.is_file(), f"Missing or nonregular release asset: {path.name}")
+    return path
+
+
+def file_record(path):
+    with regular(path).open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    size = path.stat().st_size
+    require(valid_size(size), f"Empty release asset: {path.name}")
+    return {"sha256": digest, "size": size}
+
+
+def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
+    """Reconcile the full catalog, immutable plan, evidence, and exact staged files.
+
+    Source archives from historical releases are not uploaded again; stage_reuse
+    has already verified their signed references. This gate verifies every file
+    that will actually be uploaded, including deduplicated new source packages.
+    """
+    require(profile in PROFILES and isinstance(tag, str) and TAG.fullmatch(tag), "Invalid public release identity")
+    prefix = "cores-" if profile == "baseline" else f"core-experiments-{profile}--"
+    require(tag.startswith(prefix), "Release tag/profile mismatch")
+    wanted = unique_entries(desired["include"], profile)
+    built = unique_entries(matrix["include"], profile)
+    require(wanted and all(job.get("profile") == profile for job in wanted.values()), "Invalid full catalog plan")
+    require(isinstance(reuse, list), "Expected a list of reused core entries")
+    reused = unique_entries([record["entry"] for record in reuse], profile)
+    require(not built.keys() & reused.keys() and built.keys() | reused.keys() == wanted.keys(),
+            "Build/reuse plan does not exactly cover the full catalog")
+    for key, job in built.items():
+        require({k: v for k, v in job.items() if k != "fingerprint"} == wanted[key]
+                and valid_digest(job.get("fingerprint")), f"Build recipe differs from full catalog: {key}")
+    require(not directory.is_symlink() and directory.is_dir(), "Invalid release staging directory")
+    manifest_path = regular(directory / "manifest.json")
+    manifest_raw = manifest_path.read_bytes()
+    manifest = strict_json(manifest_raw)
+    require(type(manifest.get("version")) is int and manifest["version"] == 1
+            and manifest.get("tag") == tag and manifest.get("profile") == profile,
+            "Manifest release identity mismatch")
+    entries = unique_entries(manifest.get("cores"), profile)
+    require(entries.keys() == wanted.keys(), "Manifest does not exactly cover the full catalog")
+    evidence_path = regular(directory / "build-evidence.json")
+    evidence_raw = evidence_path.read_bytes()
+    evidence = strict_json(evidence_raw)
+    require(type(evidence.get("version")) is int and evidence["version"] == 1
+            and evidence.get("device_validation") is None
+            and hashlib.sha256(evidence_raw).hexdigest() == manifest.get("build_evidence_sha256"),
+            "Build evidence identity or hash mismatch")
+    require(evidence.get("reused") == [{"tag": record["tag"], "entry": record["entry"]} for record in reuse],
+            "Reuse evidence differs from planned records")
+    builds = evidence.get("builds")
+    require(isinstance(builds, dict) and builds.keys() == {job["artifact"] for job in built.values()},
+            "Build evidence does not exactly cover the build matrix")
+    expected = {}
+
+    def expect(name, sha, size):
+        require(isinstance(name, str) and valid_digest(sha) and valid_size(size), "Invalid release asset metadata")
+        record = {"sha256": sha, "size": size}
+        require(name not in expected or expected[name] == record, f"Conflicting asset identity: {name}")
+        expected[name] = record
+
+    for key, entry in entries.items():
+        core, abi = key
+        name = f"{abi}--{core}_libretro_android.so.zip"
+        require(entry.get("asset") == name and valid_digest(entry.get("fingerprint")), f"Invalid binary entry: {key}")
+        expect(name, entry.get("sha256"), entry.get("size"))
+        source_sha = entry.get("source_sha256")
+        source_name = entry.get("source_asset")
+        source_tag = entry.get("source_tag")
+        require(valid_digest(source_sha) and valid_size(entry.get("source_size"))
+                and isinstance(source_name, str) and source_name in {
+                    f"{abi}--{core}-source.tar.gz", f"source-{source_sha}.tar.gz"}
+                and isinstance(source_tag, str) and TAG.fullmatch(source_tag), f"Invalid source entry: {key}")
+        if key in reused:
+            require(entry == reused[key] and source_tag != tag, f"Reused manifest entry differs from signed plan: {key}")
+            continue
+        job = built[key]
+        report = builds[job["artifact"]]
+        require(isinstance(report, dict) and all(entry.get(k) == job.get(k) for k in ("commit", "repo", "fingerprint"))
+                and all(entry.get(k) == report.get(k) for k in ("binary_sha256", "build_report_sha256", "source_sha256", "source_size", "device_proof_sha256"))
+                and entry.get("device_proof_sha256") is None
+                and valid_digest(report.get("binary_sha256")) and valid_digest(report.get("build_report_sha256"))
+                and isinstance(report.get("report_json"), str)
+                and hashlib.sha256(report["report_json"].encode()).hexdigest() == report["build_report_sha256"],
+                f"Manifest is not bound to verified build evidence: {key}")
+        require(source_tag == tag and source_name == f"source-{source_sha}.tar.gz", f"New source archive identity mismatch: {key}")
+        expect(source_name, source_sha, entry["source_size"])
+        with zipfile.ZipFile(regular(directory / name)) as archive:
+            member = f"{core}_libretro_android.so"
+            require(archive.namelist() == [member], f"Invalid release ZIP contents: {name}")
+            with archive.open(member) as stream:
+                require(hashlib.file_digest(stream, "sha256").hexdigest() == report["binary_sha256"],
+                        f"Release ZIP does not contain the verified binary: {name}")
+    expected["build-evidence.json"] = {"sha256": hashlib.sha256(evidence_raw).hexdigest(), "size": len(evidence_raw)}
+    expected["manifest.json"] = {"sha256": hashlib.sha256(manifest_raw).hexdigest(), "size": len(manifest_raw)}
+    expected["manifest.json.sig"] = file_record(directory / "manifest.json.sig")
+    require({path.name for path in directory.iterdir()} == expected.keys(), "Unexpected or missing staged release assets")
+    for name, record in expected.items():
+        if name != "manifest.json.sig":
+            require(file_record(directory / name) == record, f"Staged release asset hash/size mismatch: {name}")
+    return expected
+
+
+def verify_upload(inventory, metadata, pages, tag, draft, prerelease, release_id):
+    """Check every uploaded byte identity, using the paginated REST asset list."""
+    require(isinstance(metadata, dict) and type(metadata.get("id")) is int and metadata["id"] == release_id
+            and metadata.get("tag_name") == tag and metadata.get("draft") is draft
+            and metadata.get("prerelease") is prerelease, "Uploaded release identity or visibility mismatch")
+    require(isinstance(pages, list) and all(isinstance(page, list) for page in pages), "Invalid release asset pages")
+    assets = {}
+    for page in pages:
+        for asset in page:
+            require(isinstance(asset, dict) and isinstance(asset.get("name"), str), "Invalid uploaded asset")
+            name = asset["name"]
+            require(name not in assets, f"Duplicate uploaded asset: {name}")
+            assets[name] = asset
+    require(isinstance(inventory, dict) and inventory and assets.keys() == inventory.keys(), "Uploaded asset inventory mismatch")
+    for name, record in inventory.items():
+        asset = assets[name]
+        require(isinstance(record, dict) and valid_digest(record.get("sha256")) and valid_size(record.get("size"))
+                and asset.get("state") == "uploaded" and type(asset.get("size")) is int
+                and asset["size"] == record["size"] and asset.get("digest") == "sha256:" + record["sha256"],
+                f"Uploaded asset hash/size/state mismatch: {name}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    validate = sub.add_parser("validate")
+    for flag in ("directory", "matrix", "reuse", "catalog"):
+        validate.add_argument("--" + flag, type=Path, required=True)
+    validate.add_argument("--profile", choices=sorted(PROFILES), required=True)
+    validate.add_argument("--tag", required=True)
+    remote = sub.add_parser("verify-upload")
+    for flag in ("inventory", "metadata", "assets"):
+        remote.add_argument("--" + flag, type=Path, required=True)
+    remote.add_argument("--tag", required=True)
+    remote.add_argument("--release-id", type=int, required=True)
+    for flag in ("draft", "prerelease"):
+        remote.add_argument("--" + flag, choices=("true", "false"), required=True)
+    args = parser.parse_args()
+    if args.action == "validate":
+        from core_build_policy import plan
+        catalog = strict_json(args.catalog.read_bytes())
+        desired = plan(catalog, "push", "refs/heads/main", args.profile == "baseline", profile=args.profile)
+        result = validate_snapshot(args.directory, strict_json(args.matrix.read_bytes()),
+                                   json.loads(args.reuse.read_text()), desired, args.profile, args.tag)
+        print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+    else:
+        verify_upload(strict_json(args.inventory.read_bytes()), strict_json(args.metadata.read_bytes()),
+                      json.loads(args.assets.read_text()), args.tag, args.draft == "true",
+                      args.prerelease == "true", args.release_id)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (ValueError, KeyError, TypeError, OSError, zipfile.BadZipFile) as error:
+        sys.exit(f"Core release snapshot: {error}")
