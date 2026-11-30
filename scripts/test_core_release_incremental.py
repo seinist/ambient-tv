@@ -21,6 +21,37 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         }} for j in self.matrix["include"]}
         self.keys = set(self.records)
 
+    def test_literal_hotpath_append_fingerprints_and_unknown_mutations(self):
+        from core_release_incremental import hotpath_fingerprint
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            scripts = root / "scripts"
+            scripts.mkdir()
+            (scripts / "core_hotpath_patches.py").write_text(
+                "from core_hotpath_remaining import PATCHES\n"
+                "def prepare_hotpaths(root, core):\n    pass\n")
+            recipe = scripts / "core_hotpath_remaining.py"
+            initial = 'PATCHES = {"opera": [["a", "x", "y"]], "mgba": [["b", "m", "n"]]}\n'
+            executor = "def prepare_remaining(root, core):\n    return PATCHES[core]\n"
+            names = ("opera", "mgba", "bsnes", "picodrive")
+            def fingerprints(text):
+                recipe.write_text(text)
+                return {core: hotpath_fingerprint(core, root) for core in names}
+            before = fingerprints(initial + executor)
+            appended = initial + executor + 'PATCHES["opera"] += [["c", "o", "p"]]\n'
+            after = fingerprints(appended)
+            self.assertEqual({core for core in names if before[core] != after[core]}, {"opera"})
+            inline = initial.replace('[["a", "x", "y"]]', '[["a", "x", "y"], ["c", "o", "p"]]')
+            self.assertEqual(after, fingerprints(inline + executor))
+            self.assertEqual(after, fingerprints(appended + 'PATCHES["opera"] += []\n'))
+            changed = fingerprints(appended.replace('"o", "p"', '"o", "changed"'))
+            self.assertEqual({core for core in names if after[core] != changed[core]}, {"opera"})
+            unknown = fingerprints(initial + executor + 'PATCHES.update({"mgba": []})\n')
+            self.assertTrue(all(before[core] != unknown[core] for core in names))
+            recipe.write_text(initial + executor + 'PATCHES["missing"] += []\n')
+            with self.assertRaisesRegex(ValueError, "Invalid appended core patch recipe"):
+                hotpath_fingerprint("opera", root)
+
     def test_build_recovery_fingerprints_are_core_specific(self):
         source = Path(__file__).resolve().parents[1]
         from core_release_incremental import SHARED
@@ -286,8 +317,7 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             patches.write_text(original_patches.replace(marker, "Keep the final pixel scalar for the bounded vector read"))
             self.assertEqual({core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]},
                              {"opera"})
-            # The same literal appended data must fingerprint identically
-            # when moved into the initial list rather than an augmentation.
+            # An empty literal augmentation must not change any recipe.
             from core_release_incremental import hotpath_fingerprint
             old_opera = hotpath_fingerprint("opera", root)
             patches.write_text(patches.read_text() + '\nPATCHES["opera"] += []\n')
