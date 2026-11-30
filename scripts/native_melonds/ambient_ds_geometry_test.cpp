@@ -167,7 +167,33 @@ int main(){
     assert(repeated.resolve(a,99,false,capture,cache,selected)&&selected.handle==0);
     assert(repeated.resolve(0,123,true,capture,cache,selected)&&selected.handle==0);
     assert(cache.reads==before+2);
+    // Protect exactly the upcoming decoded textures, independently of
+    // polygon order, repeated sampler states and directly sampled captures.
+    std::array<Polygon,8> scene{};
+    std::array<uint64_t,DsFrameGeometry::maxPolygons> required{};
+    size_t count=0;
+    gpu.RenderNumPolygons=scene.size();
+    for(unsigned i=0;i<scene.size();++i)gpu.RenderPolygonRAM[i]=&scene[i];
+    scene[0].TexParam=(7u<<26)|23u;scene[0].TexPalette=123;
+    scene[1].TexParam=scene[0].TexParam|(15u<<16);scene[1].TexPalette=987;
+    scene[2].TexParam=(5u<<26)|11u;scene[2].TexPalette=7;
+    scene[3].TexParam=scene[2].TexParam|(1u<<29);scene[3].TexPalette=7;
+    scene[4].TexParam=(7u<<26)|(4u<<20)|(4u<<23)|0x1000u;
+    scene[5].TexParam=scene[4].TexParam|(1u<<20); // wrong capture width
+    scene[6].TexParam=(1u<<26)|12u;scene[6].Degenerate=true;
+    capture[1]=0x8015;capture[2]=0x8016;
+    assert(DsFrameGeometry::requiredTextures(gpu,capture,required,count)&&count==3);
+    std::array<uint64_t,3> expected{textureCacheKey(scene[0].TexParam,123),
+        textureCacheKey(scene[2].TexParam,7),textureCacheKey(scene[5].TexParam,0)};
+    std::sort(expected.begin(),expected.end());
+    assert(std::equal(expected.begin(),expected.end(),required.begin()));
+    gpu.RenderDispCnt=0;
+    assert(DsFrameGeometry::requiredTextures(gpu,capture,required,count)&&count==0);
+    gpu.RenderDispCnt=1;gpu.RenderNumPolygons=2049;
+    assert(!DsFrameGeometry::requiredTextures(gpu,capture,required,count));
+    gpu.RenderNumPolygons=2;gpu.RenderPolygonRAM[0]=&p;
     gpu.RenderPolygonRAM[1]=nullptr;
+    assert(!DsFrameGeometry::requiredTextures(gpu,capture,required,count));
     assert(!frame->prepare(gpu,cache,capture,1,false)&&!frame->valid);
     std::puts("PASS DS packed polygons, center fan, wireframe, line deduplication, capacity, render keys and emulator frame data");
 }

@@ -28,6 +28,17 @@ def main():
         ):
             method = cpp_function(pipeline, signature)
             (work / name).write_text(method[method.index("{")+1:method.rindex("}")])
+        ensure = cpp_function(pipeline, "bool VulkanSlangPipeline::ensure(")
+        prefix_end = ensure.index("    if (instance == VK_NULL_HANDLE")
+        preflight_start = ensure.index("    if (!rejectedReflection.allows(")
+        preflight_end = ensure.index("    if (!isRegular(presetPath)", preflight_start)
+        reflection_start = ensure.index("    if ((historyCount || feedbackMask)")
+        for name, body in (
+            ("slang_admission_prefix_under_test.h", ensure[ensure.index("{")+1:prefix_end]),
+            ("slang_admission_preflight_under_test.h", ensure[preflight_start:preflight_end]),
+            ("slang_admission_reflection_under_test.h", ensure[reflection_start:ensure.rindex("}")]),
+        ):
+            (work / name).write_text(body)
         binary = work / "sampled-source-test"
         command = shlex.split(os.environ.get("CXX", "c++")) + [
             "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror",

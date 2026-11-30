@@ -63,4 +63,48 @@ size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
     return pruneUnusedTextureArrays(cache,arrays,free,retire);
 }
 
+// Lower bound of new decoded layer allocation, excluding driver alignment
+// and future slab growth. Each key occurs once, as collected by the scene.
+template<class Cache,class Free>
+uint64_t requiredTextureBytes(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
+    size_t missing[8][8]{};
+    for(size_t i=0;i<count;++i)
+        if(cache.find(keys[i])==cache.end())++missing[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
+    uint64_t bytes=0;
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
+        const auto available=free[x][y].size();
+        if(missing[x][y]>available)bytes+=uint64_t(missing[x][y]-available)*(256ull<<(x+y));
+    }
+    return bytes;
+}
+
+// Reuse cold layers in arrays which must stay alive. Calculate the
+// exact per-dimension shortfall for the upcoming scene before evicting.
+// The ordered queue and existing upload barriers protect prior readers;
+// no resource destruction or queue wait is needed for these layers.
+template<class Cache,class Free>
+size_t recycleColdTextureLayers(Cache& cache,Free& free,const uint64_t* keys,size_t count) {
+    if(!count)return 0;
+    size_t needed[8][8]{};
+    for(size_t i=0;i<count;++i){
+        if(cache.find(keys[i])!=cache.end())continue;
+        ++needed[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
+    }
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
+        const auto available=free[x][y].size();
+        needed[x][y]=needed[x][y]>available?needed[x][y]-available:0;
+    }
+    size_t recycled=0;
+    for(auto it=cache.begin();it!=cache.end();){
+        const uint64_t key=it->first;
+        const unsigned x=(key>>20)&7u,y=(key>>23)&7u;
+        if(!needed[x][y]||std::binary_search(keys,keys+count,key)){++it;continue;}
+        // Preserve the entry if vector growth fails.
+        free[x][y].push_back(it->second.Texture);
+        it=cache.erase(it);
+        --needed[x][y];++recycled;
+    }
+    return recycled;
+}
+
 } // namespace ambient::melonds

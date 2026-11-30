@@ -16,6 +16,14 @@ struct DsTextureSelection {
     uint32_t handle=0,layer=0xffffffffu;
 };
 
+inline int capturedTextureOwner(uint32_t param,const int* capture,bool nativeMetadata=true) noexcept {
+    if(((param>>26)&7u)!=7)return -1;
+    const auto width=textureWidth(param),height=textureHeight(param),address=param&0xffffu;
+    if(width!=128&&width!=256)return -1;
+    return nativeMetadata?selectCaptureRange(capture,15,15,address<<3,width*height*2,width):
+        selectLegacyCaptureRange(capture,15,15,address<<3,width*height*2);
+}
+
 // Reuse melonDS's actual generic Texcache decoder, including compressed
 // textures, palette tracking and VRAM dirtiness. Only the loader differs.
 class DsTextureResolver {
@@ -27,11 +35,11 @@ public:
         // The resolver lives within one polygon build; capture metadata
         // and upstream texture validity are stable for that build.
         // Canonicalize exactly the fields ignored by upstream Texcache.
-        auto key=param&~0xc00f0000u;
+        const auto canonical=textureCacheKey(param,palette);
+        auto key=uint32_t(canonical);
+        palette=uint32_t(canonical>>32);
         auto format=(key>>26)&7u;
         if(!enabled||!format){key=0;palette=0;format=0;}
-        else if(format==7)palette=0;
-        else if(format==5)key&=~(1u<<29);
         if(valid_&&key==param_&&palette==palette_&&nativeMetadata==nativeMetadata_){
             result=previous_;return true;
         }
@@ -47,12 +55,8 @@ public:
         }
         DsTextureSelection next{};
         if(enabled&&format){
-            const auto width=textureWidth(key),height=textureHeight(key),address=key&0xffffu;
-            int captured=-1;
-            if(format==7&&(width==128||width==256)){
-                captured=nativeMetadata?selectCaptureRange(capture,15,15,address<<3,width*height*2,width):
-                    selectLegacyCaptureRange(capture,15,15,address<<3,width*height*2);
-            }
+            const auto width=textureWidth(key),address=key&0xffffu;
+            const int captured=capturedTextureOwner(key,capture,nativeMetadata);
             if(captured>=0){
                 if(width==128){
                     next.handle=dsCapture128;
@@ -144,18 +148,19 @@ public:
     bool valid=false,wbuffer=false;
 
     // Collect keys before decoding and before evicting any cached layer.
-    // Include potential capture textures conservatively: retaining a
-    // redundant cached texture is safe; evicting a needed one is not.
+    // Use the same capture qualification as the real resolver so
+    // directly sampled GPU captures do not inflate the decoder demand.
     template<class Gpu3D>
-    static bool requiredTextures(const Gpu3D& gpu,std::array<uint64_t,maxPolygons>& keys,
-                                 size_t& count) noexcept {
+    static bool requiredTextures(const Gpu3D& gpu,const int (&capture)[16],
+                                 std::array<uint64_t,maxPolygons>& keys,size_t& count) noexcept {
         count=0;
         if(gpu.RenderNumPolygons>maxPolygons)return false;
         if(!(gpu.RenderDispCnt&1u))return true;
         for(unsigned i=0;i<gpu.RenderNumPolygons;++i){
             const auto* p=gpu.RenderPolygonRAM[i];
             if(!p)return false;
-            if(p->Degenerate||!((p->TexParam>>26)&7u))continue;
+            if(p->Degenerate||!((p->TexParam>>26)&7u)||
+               capturedTextureOwner(p->TexParam,capture)>=0)continue;
             keys[count++]=textureCacheKey(p->TexParam,p->TexPalette);
         }
         std::sort(keys.begin(),keys.begin()+count);
