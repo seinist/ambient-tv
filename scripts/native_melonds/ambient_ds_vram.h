@@ -362,7 +362,16 @@ constexpr LiveCaptureBlock liveCaptureBlock(unsigned bank,const unsigned (&flags
                                             unsigned block) noexcept {
     if(bank>=4||block>=4)return LiveCaptureBlock::Invalid;
     const unsigned f=flags[block];
-    if(!(f&0x8000u))return LiveCaptureBlock::Unowned;
+    if(!(f&0x8000u)){
+        // A missing continuation is not ordinary CPU VRAM if another
+        // physical block still claims this row as part of its capture.
+        for(unsigned i=0;i<4;++i){
+            const unsigned other=flags[i];
+            if((other&0x8000u)&&(capturePhysicalBlocks(other&3u,(other>>6)&3u)&(1u<<block)))
+                return LiveCaptureBlock::Invalid;
+        }
+        return LiveCaptureBlock::Unowned;
+    }
     const unsigned start=f&3u,size=(f>>6)&3u;
     const unsigned mask=capturePhysicalBlocks(start,size);
     if(!captureFlagsMatch(f,bank,start,size)||!(mask&(1u<<block)))
