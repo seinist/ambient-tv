@@ -36,10 +36,17 @@ struct CaptureTargets {
 };
 struct Queue {
     unsigned physical=1,device=2,family=3,waits=0;
-    bool lost_=false;
+    bool lost_=false,loseBeforeInit=false,loseAfterInit=false;
     VkResult idleResult=VK_SUCCESS;
     bool lost() const noexcept{return lost_;}
     VkResult idle() noexcept{++waits;return idleResult;}
+    template<class Operation> VkResult run(Operation&& operation) noexcept {
+        if(loseBeforeInit)lost_=true;
+        if(lost_)return VK_ERROR_DEVICE_LOST;
+        const auto result=operation();
+        if(loseAfterInit||result==VK_ERROR_DEVICE_LOST)lost_=true;
+        return lost_?VK_ERROR_DEVICE_LOST:result;
+    }
 };
 struct FrameBudget {unsigned bytes,sets,uniforms,images;};
 struct Frame {
