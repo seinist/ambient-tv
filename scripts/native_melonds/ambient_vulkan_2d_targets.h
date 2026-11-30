@@ -62,15 +62,40 @@ public:
                               unsigned targetIndex,VkImageView vram,VkImageView palette,
                               TextureUploadArena& upload,DescriptorArena& descriptors,
                               VkDeviceSize rectOffset) noexcept {
-        if(!device_||failed_||!cmd||layer>=4)return VK_ERROR_INITIALIZATION_FAILED;
-        const auto& bg=config.uBGConfig[layer];
-        if(bg.Type>=6){selected_[layer]=-1;return VK_SUCCESS;}
-        if(!vram||!palette||targetIndex>=backgrounds_.size()||!upload.recording())
-            return VK_ERROR_INITIALIZATION_FAILED;
-        const auto extent=backgroundExtent(targetIndex);
-        if(extent.width!=bg.Size[0]||extent.height!=bg.Size[1])return VK_ERROR_INITIALIZATION_FAILED;
-        auto& target=backgrounds_[targetIndex];
-        if(!target.image().image()){
+        if(layer>=4||targetIndex>unsigned(INT32_MAX))return VK_ERROR_INITIALIZATION_FAILED;
+        std::array<int,4> selection{{-1,-1,-1,-1}};
+        selection[layer]=int(targetIndex);
+        return recordBackgrounds(cmd,config,1u<<layer,selection,vram,palette,upload,descriptors,rectOffset);
+    }
+    // All dirty layers in one emulated scanline share an immutable
+    // register snapshot and the same VRAM/palette views. Allocate/write
+    // one descriptor set, then keep the original ordered render passes.
+    VkResult recordBackgrounds(VkCommandBuffer cmd,const DsLayerConfig& config,unsigned mask,
+                               const std::array<int,4>& selection,VkImageView vram,VkImageView palette,
+                               TextureUploadArena& upload,DescriptorArena& descriptors,
+                               VkDeviceSize rectOffset) noexcept {
+        if(!device_||failed_||!cmd||(mask&~15u))return VK_ERROR_INITIALIZATION_FAILED;
+        unsigned draws=0;
+        for(unsigned layer=0;layer<4;++layer){
+            if(!(mask&(1u<<layer)))continue;
+            const auto& bg=config.uBGConfig[layer];
+            if(bg.Type>=6)continue;
+            const int index=selection[layer];
+            if(index<0||unsigned(index)>=backgrounds_.size())return VK_ERROR_INITIALIZATION_FAILED;
+            const auto extent=backgroundExtent(unsigned(index));
+            if(extent.width!=bg.Size[0]||extent.height!=bg.Size[1])
+                return VK_ERROR_INITIALIZATION_FAILED;
+            draws|=1u<<layer;
+        }
+        if(draws&&(!vram||!palette||!upload.recording()))return VK_ERROR_INITIALIZATION_FAILED;
+        // Allocate all targets before recording. A rejected later target
+        // cannot leave an earlier layer's draw partially recorded.
+        for(unsigned layer=0;layer<4;++layer){
+            if(!(draws&(1u<<layer)))continue;
+            const auto index=unsigned(selection[layer]);
+            const auto extent=backgroundExtent(index);
+            auto& target=backgrounds_[index];
+            if(target.image().image())continue;
             const auto used=allocationBytes();
             if(used>budget_||VkDeviceSize(extent.width)*extent.height*4>budget_-used)
                 return VK_ERROR_OUT_OF_DEVICE_MEMORY;
@@ -79,17 +104,26 @@ public:
             if(allocationBytes()>budget_){target.reset();return VK_ERROR_OUT_OF_DEVICE_MEMORY;}
         }
         VkDescriptorSet set{};
-        const auto& program=raster_.backgroundProgram();
-        auto r=descriptors.allocate(program,set);
-        if(r==VK_SUCCESS)r=writeUniform(program,set,4,config,upload,descriptors);
-        if(r!=VK_SUCCESS)return r;
-        if(!writeImage(program,set,11,vram,edge_,descriptors)||
-           !writeImage(program,set,12,palette,edge_,descriptors))return VK_ERROR_INITIALIZATION_FAILED;
-        if(!prepare(cmd)||!target.begin(cmd,0))return fail(VK_ERROR_INITIALIZATION_FAILED);
-        const bool ok=raster_.recordBackground(cmd,config,layer,set,upload.buffer(),rectOffset);
-        const bool ended=target.end(cmd);
-        if(!ok||!ended)return fail(VK_ERROR_INITIALIZATION_FAILED);
-        selected_[layer]=int(targetIndex);
+        if(draws){
+            const auto& program=raster_.backgroundProgram();
+            auto r=descriptors.allocate(program,set);
+            if(r==VK_SUCCESS)r=writeUniform(program,set,4,config,upload,descriptors);
+            if(r!=VK_SUCCESS)return r;
+            if(!writeImage(program,set,11,vram,edge_,descriptors)||
+               !writeImage(program,set,12,palette,edge_,descriptors))return VK_ERROR_INITIALIZATION_FAILED;
+            if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
+        }
+        for(unsigned layer=0;layer<4;++layer){
+            if(!(mask&(1u<<layer)))continue;
+            if(!(draws&(1u<<layer))){selected_[layer]=-1;continue;}
+            const auto index=unsigned(selection[layer]);
+            auto& target=backgrounds_[index];
+            if(!target.begin(cmd,0))return fail(VK_ERROR_INITIALIZATION_FAILED);
+            const bool ok=raster_.recordBackground(cmd,config,layer,set,upload.buffer(),rectOffset);
+            const bool ended=target.end(cmd);
+            if(!ok||!ended)return fail(VK_ERROR_INITIALIZATION_FAILED);
+            selected_[layer]=int(index);
+        }
         return VK_SUCCESS;
     }
     VkResult recordSpritePre(VkCommandBuffer cmd,const DsSpriteConfig& config,int count,
