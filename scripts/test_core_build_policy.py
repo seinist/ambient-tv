@@ -18,9 +18,22 @@ class CoreBuildPolicyTest(unittest.TestCase):
     def test_melonds_gles_candidate_contracts(self):
         import shutil
         import subprocess
-        from core_melonds_gles import ENGINE_REVISION, prepare_pixel_calls, prepare_3d
+        from core_melonds_gles import prepare_pixel_calls, prepare_3d
         core = next(c for c in self.catalog["cores"] if c["core"] == "melondsds")
-        self.assertIn("-DMELONDS_REPOSITORY_TAG=" + ENGINE_REVISION, core["args"])
+        engine = core["melonds_engine"]
+        job = plan(self.catalog, "workflow_dispatch", "refs/heads/main", False,
+                   cores="melondsds", abis="arm64-v8a")["include"][0]
+        self.assertIn("-DMELONDS_REPOSITORY_TAG=" + engine["commit"], job["args"])
+        self.assertIn("-DMELONDS_REPOSITORY_URL=" + engine["repo"], job["args"])
+        self.assertNotIn("melonds_engine", job)
+        from copy import deepcopy
+        updated = deepcopy(self.catalog)
+        next(c for c in updated["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = "b"*40
+        changed = plan(updated, "workflow_dispatch", "refs/heads/main", False,
+                       cores="melondsds", abis="arm64-v8a")["include"][0]
+        self.assertEqual(job["commit"], changed["commit"])
+        self.assertNotEqual(job["args"], changed["args"])
+        self.assertIn("-DMELONDS_REPOSITORY_TAG=" + "b"*40, changed["args"])
         compiler = shutil.which("c++")
         self.assertIsNotNone(compiler, "C++ compiler required for melonDS GLES contract tests")
         base = Path(__file__).resolve().parent / "native_melonds"
