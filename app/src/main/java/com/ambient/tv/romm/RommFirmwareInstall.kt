@@ -21,6 +21,11 @@ internal object RommFirmwareInstall {
     private val md5Pattern = Regex("[0-9a-fA-F]{32}")
 
     suspend fun replace(target: File, expectedSize: Long, expectedMd5: String?,
+                        download: suspend (File) -> Unit): String =
+        replace(target, expectedSize, expectedMd5, {}, download)
+
+    suspend fun replace(target: File, expectedSize: Long, expectedMd5: String?,
+                        beforePublish: () -> Unit,
                         download: suspend (File) -> Unit): String = withContext(Dispatchers.IO) {
         val context = currentCoroutineContext()
         context.ensureActive()
@@ -28,17 +33,15 @@ internal object RommFirmwareInstall {
             throw IOException("Invalid firmware size or checksum")
         val parent = target.absoluteFile.parentFile ?: throw IOException("Missing firmware directory")
         val targetPath = target.toPath()
-        fun validateDestination() {
-            if (!Files.isDirectory(parent.toPath(), LinkOption.NOFOLLOW_LINKS) ||
-                (Files.exists(targetPath, LinkOption.NOFOLLOW_LINKS) &&
-                    !Files.isRegularFile(targetPath, LinkOption.NOFOLLOW_LINKS)))
-                throw IOException("Unsafe firmware destination")
-        }
-        validateDestination()
+        val transaction = RommFirmwareDirectory(parent)
+        val original = transaction.snapshot(target)
         val stage = Files.createTempFile(parent.toPath(), ".romm-firmware-", ".partial").toFile()
+        var failure: Throwable? = null
         try {
+            transaction.checkFile(target, original)
             download(stage)
             context.ensureActive()
+            transaction.checkFile(target, original)
             val path = stage.toPath()
             fun snapshot() = Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
             val before = snapshot()
@@ -52,12 +55,19 @@ internal object RommFirmwareInstall {
             if (!sameFirmwareFileSnapshot(before, snapshot())) throw IOException("Firmware changed before publication")
             FileChannel.open(path, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS).use { it.force(true) }
             if (!sameFirmwareFileSnapshot(before, snapshot())) throw IOException("Firmware changed before publication")
-            validateDestination()
+            beforePublish()
             context.ensureActive()
+            transaction.checkFile(target, original)
+            transaction.checkFile(stage, before)
             Files.move(path, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             digest
+        } catch (error: Throwable) {
+            failure = error
+            throw error
         } finally {
-            Files.deleteIfExists(stage.toPath())
+            try { transaction.cleanup(stage) } catch (error: IOException) {
+                if (failure == null) throw error else failure.addSuppressed(error)
+            }
         }
     }
 }
