@@ -328,6 +328,7 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                     get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page"),
                     CoreChannelJsonKind.RELEASE_HISTORY) { context.ensureActive() })
             context.ensureActive()
+            requireCoreHistoryPageSize(pageSize, batch.size)
             pageGuard.observePage(pageSize, batch.map { it.tag }) { context.ensureActive() }
             for (release in batch) {
                 context.ensureActive()
