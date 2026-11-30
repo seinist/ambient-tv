@@ -97,7 +97,16 @@ public:
         if(state_==State::Idle)return VK_SUCCESS;
         if(state_!=State::Submitted)return VK_ERROR_INITIALIZATION_FAILED;
         if(retired_)return VK_SUCCESS;
-        const auto result=vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+        auto result=vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+        // A wait may fail to allocate host/device bookkeeping even when
+        // the submitted fence has already signaled. A single status query
+        // provides independent retirement proof without retrying forever.
+        // Never convert an unsignaled fence or a failed status query into
+        // successful retirement, and propagate an explicitly lost device.
+        if(result==VK_ERROR_OUT_OF_HOST_MEMORY||result==VK_ERROR_OUT_OF_DEVICE_MEMORY){
+            const auto status=vkGetFenceStatus(device_,fence_);
+            if(status==VK_SUCCESS||status==VK_ERROR_DEVICE_LOST)result=status;
+        }
         if(result==VK_SUCCESS)retired_=true;
         return result;
     }
