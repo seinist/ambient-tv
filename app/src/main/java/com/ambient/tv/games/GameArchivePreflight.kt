@@ -12,11 +12,13 @@ internal class GameArchivePreflight(private val maxEntries: Int, private val max
 
     fun entry(name: String, size: Long, regular: Boolean) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-        if (++entries > maxEntries) throw GameArchiveException("Too many archive entries")
-        if (!regular) return
-        paths.add(name)
-        if (size < -1L || size > maxBytes - declaredBytes)
-            throw GameArchiveException("Archive declared size exceeds budget: $name")
-        if (size >= 0L) declaredBytes += size
+        if (entries >= maxEntries) throw GameArchiveException("Too many archive entries")
+        if (regular) {
+            if (size < -1L || size > maxBytes - declaredBytes)
+                throw GameArchiveException("Archive declared size exceeds budget: $name")
+            paths.add(name)
+            if (size >= 0L) declaredBytes += size
+        }
+        entries++
     }
 }
