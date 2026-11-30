@@ -94,6 +94,8 @@ class IndexRepairTest(unittest.TestCase):
     def test_exact_digests_do_not_bypass_current_client_admission(self):
         refs = json.dumps([{"ref": "refs/heads/core-index-optimized", "object": {"sha": "a"*40}}])
         valid = json.loads(self.manifest)
+        with patch("core_release_incremental.gh", side_effect=[refs, self.response()]):
+            self.assertFalse(index_matches_release("owner/repo", self.profile, dict(self.identity, tag="other")))
         for malformed in (dict(valid, cores=None), dict(valid, created=None),
                           dict(valid, extra="\ud800"), dict(valid, extra={"x"*1025: 1})):
             raw = json.dumps(malformed).encode()
