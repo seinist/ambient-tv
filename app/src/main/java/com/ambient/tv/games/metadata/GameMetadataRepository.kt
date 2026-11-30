@@ -474,19 +474,8 @@ class GameMetadataRepository @Inject constructor(
     }
 
     /** Exact system-scoped name matches; this never opens a ROM or contacts the network. */
-    private fun localCatalogMatches(game: LibraryGame, previous: GameMetadata?): List<String> {
-        game.verifiedTitle?.takeIf(String::isNotBlank)?.let { return listOf(it) }
-        if (previous?.matchLocked == true) return emptyList()
-        val filename = gameCatalogFilename(game.systemId, game.filename)
-        val hints = listOfNotNull(filename.takeIf(String::isNotBlank),
-            game.internalTitle?.takeIf(String::isNotBlank)).distinct()
-        return hints.firstNotNullOfOrNull { hint ->
-            val queries = listOf(hint, com.ambient.tv.games.library.gameDisplayTitle(hint),
-                gameMetadataCatalogBase(hint), gameMetadataSearchName(hint)).distinct()
-            val titles = queries.flatMap { library.searchDatTitlePrefixes(game.systemId, it) }.distinct()
-            matchingGameCatalogTitles(hint, titles).takeIf { it.isNotEmpty() }
-        }.orEmpty()
-    }
+    private fun localCatalogMatches(game: LibraryGame, previous: GameMetadata?): List<String> =
+        localGameCatalogMatches(game, previous) { system, query -> library.searchDatTitlePrefixes(system, query) }
 
     data class NameDatabaseResult(val systemIds: Set<String>, val names: Int) {
         val systems: Int get() = systemIds.size

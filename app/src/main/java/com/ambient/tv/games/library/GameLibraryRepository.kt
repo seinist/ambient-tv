@@ -27,6 +27,8 @@ import com.ambient.tv.games.metadata.GameMetadataStorage
 import com.ambient.tv.games.metadata.GameMetadataTicket
 import com.ambient.tv.games.metadata.gameFilenameLookupTitle
 import com.ambient.tv.games.metadata.hasDescriptiveGameFilename
+import com.ambient.tv.games.metadata.catalogDisplayMetadata
+import com.ambient.tv.games.metadata.localGameCatalogMatches
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.IOException
 import java.io.InputStream
@@ -597,7 +599,7 @@ class GameLibraryRepository @Inject constructor(
                     }
                     val affected = writable.rawQuery("SELECT file_id FROM game_entries WHERE system_id=?",
                         arrayOf(systemId)).use { rows -> buildSet { while (rows.moveToNext()) add(rows.getString(0)) } }
-                    refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true)
+                    refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true, resolveCatalogNames = !removing)
                     writable.setTransactionSuccessful()
                     changed()
                     imported
@@ -1329,8 +1331,18 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private fun refreshQueryFiles(fileIds: Collection<String>, configuration: QueryConfiguration,
-                                  updateVerifiedMetadata: Boolean = false) {
+                                  updateVerifiedMetadata: Boolean = false, resolveCatalogNames: Boolean = false) {
         val writable = db.writableDatabase
+        // A catalog can contain several editions of the same game. Reuse bounded prefix
+        // lookups within this transaction, never across a DAT generation change.
+        val catalogSystems = if (resolveCatalogNames) writable.rawQuery(
+            "SELECT DISTINCT system_id FROM game_dat_entries", null).use { rows ->
+            buildSet { while (rows.moveToNext()) add(rows.getString(0)) }
+        } else emptySet()
+        val names = object : LinkedHashMap<Pair<String, String>, List<String>>(256, .75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Pair<String, String>, List<String>>?): Boolean =
+                size > 2048
+        }
         fileIds.chunked(400).forEach { ids ->
             val clause = "file_id IN (${ids.joinToString(",") { "?" }})"
             val removed = ids.toMutableSet()
@@ -1338,7 +1350,23 @@ class GameLibraryRepository @Inject constructor(
             // updates a metadata row that was part of its join.
             val games = buildList { forEachIndexedGame(configuration, clause, ids.toTypedArray(), consume = ::add) }
             for (game in games) {
-                val current = if (updateVerifiedMetadata) refreshVerifiedMetadataTitle(writable, game) else game
+                var current = if (updateVerifiedMetadata) refreshVerifiedMetadataTitle(writable, game) else game
+                if (current.systemId in catalogSystems && current.verifiedTitle.isNullOrBlank() &&
+                    current.customTitle.isNullOrBlank()) {
+                    val previous = GameMetadataStorage.read(writable, current.fileId)
+                    if (previous?.matchLocked != true && previous?.lockedFields?.contains("title") != true &&
+                        (previous == null || previous.provider == GameMetadataProviderIds.LIBRETRO ||
+                            previous.title.isBlank())) {
+                        val titles = localGameCatalogMatches(current, previous) { system, query ->
+                            names.getOrPut(system to gameDatSearchKey(query)) { searchDatTitlePrefixes(system, query) }
+                        }
+                        catalogDisplayMetadata(current, previous, titles)?.let { named ->
+                            val merged = GameMetadataStorage.merge(previous, named, manual = false)
+                            GameMetadataStorage.write(writable, current.fileId, merged)
+                            current = current.copy(title = merged.title, metadataTitle = merged.title)
+                        }
+                    }
+                }
                 putQueryGame(writable, current, configuration)
                 removed.remove(game.fileId)
             }
@@ -1622,7 +1650,7 @@ class GameLibraryRepository @Inject constructor(
                                     arrayOf(folder.id, e.id, previewGeneration.toString())) > 0) ids += e.id
                         }
                     }
-                    if (ids.isNotEmpty()) refreshQueryFiles(ids, configuration)
+                    if (ids.isNotEmpty()) refreshQueryFiles(ids, configuration, resolveCatalogNames = true)
                     writable.setTransactionSuccessful()
                 } finally { writable.endTransaction() }
                 if (ids.isNotEmpty()) {
@@ -1898,7 +1926,7 @@ class GameLibraryRepository @Inject constructor(
                         folderArgs + generation.toString(), configuration)
                     writable.delete("game_entries", "$folderWhere AND seen!=?",
                         folderArgs + generation.toString())
-                    refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true)
+                    refreshQueryFiles(affected, configuration, updateVerifiedMetadata = true, resolveCatalogNames = true)
                     abandoned = pruneOrphanedMetadata(writable)
                     writable.setTransactionSuccessful()
                 } finally {

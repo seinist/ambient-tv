@@ -167,6 +167,22 @@ internal fun matchingGameCatalogTitles(hint: String, candidates: List<String>): 
     return compatible.filter { gameDatSearchKey(gameMetadataCatalogBase(it)) == clean }
 }
 
+/** Shared offline matching policy for scanner, DAT import and individual enrichment. */
+internal fun localGameCatalogMatches(game: LibraryGame, previous: GameMetadata?,
+    search: (String, String) -> List<String>): List<String> {
+    game.verifiedTitle?.takeIf(String::isNotBlank)?.let { return listOf(it) }
+    if (previous?.matchLocked == true) return emptyList()
+    val filename = gameCatalogFilename(game.systemId, game.filename)
+    val hints = listOfNotNull(filename.takeIf(String::isNotBlank),
+        game.internalTitle?.takeIf(String::isNotBlank)).distinct()
+    return hints.firstNotNullOfOrNull { hint ->
+        val queries = listOf(hint, gameDisplayTitle(hint),
+            gameMetadataCatalogBase(hint), gameMetadataSearchName(hint)).distinct()
+        val titles = queries.flatMap { search(game.systemId, it) }.distinct()
+        matchingGameCatalogTitles(hint, titles).takeIf { it.isNotEmpty() }
+    }.orEmpty()
+}
+
 /** Multiple regional editions can establish one display name without claiming a CRC match
  * or inventing a provider image namespace. Different game titles require manual selection. */
 internal fun catalogDisplayMetadata(game: LibraryGame, previous: GameMetadata?, titles: List<String>): GameMetadata? {

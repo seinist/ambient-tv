@@ -322,7 +322,7 @@ class GameLibraryViewModel @Inject constructor(
         if (folder.id in mutable.value.removingFolders) return
         updateScan { it.copy(removingFolders = it.removingFolders + folder.id, error = null) }
         work.removeQueued(folder.id)
-        viewModelScope.launch {
+        work.scope.launch {
             try {
                 if (work.progress.value.activeScanFolderId == folder.id) scan?.cancelAndJoin()
                 metadata.cancelFolder(folder.id)
@@ -440,8 +440,8 @@ class GameLibraryViewModel @Inject constructor(
     }
 
     fun scanAll(systemId: String? = null) {
-        // The small catalog lookup belongs off Main. Folder requests are durable once queued.
-        viewModelScope.launch {
+        // The lookup and enqueue outlive the requesting page.
+        work.scope.launch {
             val indexed = systemId?.let { library.foldersWithSystem(it) }.orEmpty()
             work.enqueue(library.folders().filter { folder ->
                 systemId == null || folder.systemId == systemId ||

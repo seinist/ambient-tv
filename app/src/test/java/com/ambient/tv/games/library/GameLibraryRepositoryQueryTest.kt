@@ -515,6 +515,19 @@ class GameLibraryRepositoryQueryTest {
         } finally { metadata.closeForTests() }
     }
 
+    @Test fun importingDatPublishesFilenameMatchesBeforeAnyEnrichment() = runBlocking {
+        seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
+        seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")
+        val library = repository()
+        library.importDat("snes", """<datafile>
+            <game name="First Game (Europe)"><rom crc="AABBCCDD"/></game>
+            <game name="Last Game (Europe)"><rom crc="AABBCCEE"/></game>
+            </datafile>""".byteInputStream())
+        assertEquals("First Game (Europe)", library.metadata("a")?.title)
+        assertEquals("Last Game (Europe)", library.metadata("z")?.title)
+        assertNull(library.game("a")?.verifiedTitle)
+    }
+
     @Test fun entireFolderGetsLocalCatalogNamesWithoutArtworkOrRomReads() = runBlocking {
         seed("a", filename = "[Release] First Game (Europe).sfc", title = "INTERNAL FIRST")
         seed("z", filename = "[Release] Last Game (Europe).sfc", title = "INTERNAL LAST")
