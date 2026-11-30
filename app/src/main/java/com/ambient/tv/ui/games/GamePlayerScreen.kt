@@ -396,6 +396,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // after switching the same core back to OpenGL ES.
     val toneMap = if (session.vulkan || !core.hardware) settings.hdrToneMap(core) else GameHdrToneMap.OFF
     val nativeTransfer = GameVulkanTransferMode.forInput(toneMap)
+    // Start the optional software WSI device only on a fresh direct-transport session.
+    val softwareNativeOutput = remember(session) {
+        !core.hardware && !session.vulkan && BuildConfig.LIBRASHADER_NATIVE && settings.softwareFramebufferEnabled
+    }
+    val nativeOutputEligible = session.vulkan || (softwareNativeOutput && nativeTransfer == GameVulkanTransferMode.SDR)
     val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
@@ -409,9 +414,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     // Extract and verify only the selected, eligible built-in preset off the UI thread.
     // Key the result to the request so a previous shader can never be presented as the new one.
     val nativeSlangRequest = shader.takeIf {
-        BuildConfig.LIBRASHADER_NATIVE && session.vulkan && effect == null &&
+        BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible && effect == null &&
             (!GameRetroShaders.isCustom(shader) || kotlin.math.abs(shaderIntensity - 1f) < 0.0001f) &&
-            GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer)
+            GameVulkanSlangPresets.supports(shader, selectedPack, nativeTransfer, softwareNativeOutput)
     }
     val packTransfer = when (nativeTransfer) {
         GameVulkanTransferMode.SDR -> "sdr"
@@ -420,7 +425,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         GameVulkanTransferMode.SCRGB_LINEAR -> "scrgb"
     }
     val nativePackRequest = selectedPack?.takeIf {
-        BuildConfig.LIBRASHADER_NATIVE && session.vulkan && effect == null &&
+        BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible && effect == null &&
             selectedPackConfig != null &&
             selectedPackDigest != null && !selectedPackPending
     }
@@ -431,7 +436,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (nativeSlangRequest == null && nativePackRequest == null) return@LaunchedEffect
         val prepared = withContext(Dispatchers.IO) {
             if (nativePackRequest != null) model.shaderPacks.prepareNative(nativePackRequest, checkNotNull(selectedPackDigest), packTransfer)
-            else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer)
+            else GameVulkanSlangPresets.prepare(context.applicationContext, checkNotNull(nativeSlangRequest), null, nativeTransfer, softwareNativeOutput)
         }
         nativeSlangPreparation = true to prepared
     }
@@ -444,7 +449,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         settings.sdrToHdr && toneMap == GameHdrToneMap.OFF && GameHdrDisplayProbe.capture(physicalContext).hdr10
     }
     val nativePictureSupported = effect == null && !sdrToHdrSession &&
-        (nativeSlangPath != null || (selectedPack == null && GameVulkanPictureCompatibility.rawFullscreenEligible(shader)))
+        (nativeSlangPath != null || (session.vulkan && selectedPack == null && GameVulkanPictureCompatibility.rawFullscreenEligible(shader)))
     val saveStates by model.saveStates.collectAsState()
     val coverUrl by produceState<String?>(null, game.fileId) { value = model.coverUrl() }
 
@@ -640,6 +645,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         LibretroDroid.setPreferAsyncCoreBridge(
             session.vulkan && core.id == "mupen64plus_next_gles3" && settings.frameTransportMode == "1"
         )
+        LibretroDroid.setSoftwareVulkanOutputEnabled(softwareNativeOutput)
         LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
         LibretroDroid.resetSoftwareFramebufferStatus()
         GLRetroView(context, GLRetroViewData(context).apply {
@@ -754,8 +760,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
 
     // Maintain the old GLES renderer unchanged. The extra 1×1 real Android
     // surface exists only for Vulkan WSI probing and never displays game frames.
-    val vulkanSurfaceHost = remember(retroView, session.vulkan, nativeTransfer) {
-        if (session.vulkan) GameVulkanSurfaceHost(
+    val vulkanSurfaceHost = remember(retroView, nativeOutputEligible, nativeTransfer) {
+        if (nativeOutputEligible) GameVulkanSurfaceHost(
             context, retroView,
             outputTransfer = nativeTransfer,
             onFormats = { vulkanSurfaceFormats = it },
@@ -2214,7 +2220,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             )
                         }
                         open == GamePanel.PICTURE -> {
-                            if (session.vulkan && (nativeSdrDiagnostic || nativeSdrFullscreenRequested) && !nativePictureSupported) {
+                            if (nativeOutputEligible && (nativeSdrDiagnostic || nativeSdrFullscreenRequested) && !nativePictureSupported) {
                                 GamePanelText(stringResource(R.string.game_picture_native_limit))
                             }
                             if (toneMap != GameHdrToneMap.OFF) {
@@ -2263,7 +2269,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 shader = shader,
                                 selectedPack = selectedPack,
                                 installedPresets = installedShaders.filter {
-                                    !it.nativeOnly || (BuildConfig.LIBRASHADER_NATIVE && session.vulkan &&
+                                    !it.nativeOnly || (BuildConfig.LIBRASHADER_NATIVE && nativeOutputEligible &&
                                         packTransfer in it.nativeTransfers) || it.selection == selectedPack
                                 },
                                 onShaderSelected = { choice ->
@@ -2282,7 +2288,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             // Expose the same explicit diagnostic/fullscreen gates here,
                             // next to a selected Vulkan-capable pack. Never arm WSI merely
                             // because a filter was downloaded or selected from a backup.
-                            if (activeExternal != null && session.vulkan &&
+                            if (activeExternal != null && nativeOutputEligible &&
                                 BuildConfig.LIBRASHADER_NATIVE && packTransfer in activeExternal.nativeTransfers) {
                                 val transferSupported = nativeSourceContract.supports(nativeTransfer) &&
                                     GameVulkanTransferGate.supported(nativeTransfer, displayHdr, vulkanSurfaceFormats)
@@ -2303,7 +2309,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     )
                                     val available = nativeSdrStatus.shaderPresenting &&
                                         GameVulkanFullscreenPolicy.canEnable(
-                                            session.vulkan, toneMap, nativeSdrDiagnostic,
+                                            nativeOutputEligible, toneMap, nativeSdrDiagnostic,
                                             nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats,
                                         )
                                     if (nativeSdrDiagnostic || nativeSdrFullscreenRequested) {
@@ -2691,8 +2697,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     else -> R.string.game_transport_pending
                                 }))
                             }
-                            if (session.vulkan) {
+                            if (nativeOutputEligible) {
                                 GamePanelInfo(stringResource(R.string.game_info_vulkan_surface_pairs, vulkanSurfaceFormats.candidateTypesLabel()))
+                                if (session.vulkan) {
                                 GamePanelInfo(stringResource(R.string.game_info_vulkan_core_source_format, vulkanCoreSourceFormat.label))
                                 val bridgeCopies = vulkanFrameStatus.bridgeCopies
                                 GamePanelInfo(if (bridgeCopies == null) stringResource(R.string.game_transport_pending)
@@ -2712,6 +2719,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     GamePanelInfo(stringResource(R.string.game_info_vulkan_hdr_mastering_unknown))
                                 } else {
                                     GamePanelInfo(stringResource(R.string.game_info_vulkan_source_transfer_unknown))
+                                }
                                 }
                                 val transferSupported = nativeSourceContract.supports(nativeTransfer) &&
                                     GameVulkanTransferGate.supported(
@@ -2741,7 +2749,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     val fullscreenAvailable = nativePictureSupported &&
                                         (nativeSlangPath == null || nativeSdrStatus.shaderPresenting) &&
                                         GameVulkanFullscreenPolicy.canEnable(
-                                            session.vulkan, toneMap, nativeSdrDiagnostic,
+                                            nativeOutputEligible, toneMap, nativeSdrDiagnostic,
                                             nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats,
                                         )
                                     if (nativeSlangPath != null) {
