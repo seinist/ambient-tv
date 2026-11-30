@@ -13,7 +13,7 @@ from unittest.mock import patch
 from build_melonds_gles_candidate import candidate_recipe, checkout, digest, read_candidate_manifest, require_empty_output, verify_candidate
 
 
-from build_melonds_gles_candidate import verify_linkage, candidate_nm, verify_compile_evidence
+from build_melonds_gles_candidate import retain_candidate, verify_linkage, candidate_nm, verify_compile_evidence
 from core_build_policy import REQUIRED_EXPORTS
 
 
@@ -268,6 +268,75 @@ class CompileEvidenceTests(unittest.TestCase):
                 else:
                     with self.assertRaises(RuntimeError):
                         verify_compile_evidence(rows, source, wrapper, mode)
+
+
+class RetainCandidateTests(unittest.TestCase):
+    def test_atomic_retention_and_failure_cleanup(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            library = root / "built.so"
+            library.write_bytes(b"candidate")
+            output = root / "artifacts" / "output"
+            core = {"repo": "wrapper", "commit": "a" * 40,
+                    "melonds_engine": {"repo": "engine", "commit": "b" * 40}}
+            recipe = {"core_sha256": "test", "recipe_sha256": {}, "args": [], "abi_args": []}
+            evidence = {"elf_class": 64, "elf_machine": 183, "load_alignments": [16384]}
+            module = "build_melonds_gles_candidate."
+            with patch(module + "candidate_recipe", return_value=recipe), \
+                 patch(module + "candidate_elf_evidence", return_value=evidence):
+                for existing in (False, True):
+                    for mode in (False, True):
+                        with self.subTest(existing=existing, mode=mode):
+                            if existing:
+                                output.mkdir(parents=True)
+                            retain_candidate(output, library, "arm64-v8a", mode, core, root)
+                            self.assertEqual((output / "melondsds_libretro_android.so").read_bytes(),
+                                             library.read_bytes())
+                            self.assertFalse(verify_candidate(output, "arm64-v8a", mode, core, root)["publishable"])
+                            self.assertEqual(list(output.parent.iterdir()), [output])
+                            shutil.rmtree(output)
+                for existing in (False, True):
+                    if existing:
+                        output.mkdir()
+                    for function in ("shutil.copy2", "candidate_recipe", "candidate_elf_evidence",
+                                     "os.replace"):
+                        with self.subTest(existing=existing, function=function):
+                            with patch(module + function, side_effect=OSError("injected")):
+                                with self.assertRaisesRegex(OSError, "injected"):
+                                    retain_candidate(output, library, "arm64-v8a", True, core, root)
+                            self.assertEqual(output.exists(), existing)
+                            self.assertEqual(list(output.parent.iterdir()), [output] if existing else [])
+                            if existing:
+                                self.assertEqual(list(output.iterdir()), [])
+                    if existing:
+                        output.rmdir()
+
+                def concurrent_writer(*args):
+                    output.mkdir()
+                    (output / "other").write_text("preserve")
+                    return evidence
+
+                with patch(module + "candidate_elf_evidence", side_effect=concurrent_writer):
+                    with self.assertRaises(ValueError):
+                        retain_candidate(output, library, "arm64-v8a", True, core, root)
+                self.assertEqual((output / "other").read_text(), "preserve")
+                self.assertEqual(list(output.parent.iterdir()), [output])
+
+    def test_symlink_output_rejected(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            for exists in (False, True):
+                target = root / ("existing" if exists else "missing")
+                if exists:
+                    target.mkdir()
+                output = root / "link"
+                output.symlink_to(target, target_is_directory=True)
+                with self.assertRaises(ValueError):
+                    require_empty_output(output)
+                with self.assertRaisesRegex(ValueError, "Invalid candidate directory"):
+                    verify_candidate(output, "arm64-v8a", False, {})
+                self.assertEqual(target.exists(), exists)
+                output.unlink()
 
 
 class CheckoutTests(unittest.TestCase):
