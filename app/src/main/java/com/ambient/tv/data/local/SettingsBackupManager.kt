@@ -1233,8 +1233,11 @@ class SettingsBackupManager @Inject constructor(
                 row.sourceId in preferences.fileSources.map { source -> source.id }
             }.takeLast(5000) }
             settings.gameSettings?.let {
-                preferences.gameSettings = it
-                com.ambient.tv.games.GameSettings.reload(it)
+                // Canonicalize in the receiving store even before MainActivity attaches
+                // the process-wide GameSettings persistence callback (e.g. background sync).
+                val migrated = com.ambient.tv.games.GameSettingsState(it).migrateCoreSource().values
+                preferences.gameSettings = migrated
+                com.ambient.tv.games.GameSettings.reload(migrated)
             }
             settings.retroInputSettings?.let {
                 preferences.retroInputSettings = it
