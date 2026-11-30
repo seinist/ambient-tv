@@ -82,6 +82,13 @@ class GameArtworkPreviewCacheTest {
             cache.discard(mutated)
             val legacy = File(File(root,key(17)).apply {mkdir()},"preview-12345.tmp").apply {writeText("old")}
             cache.reconcile { true }; checkIt(!legacy.exists())
+            val partial = cache.begin(key(18))
+            val part = File(partial.file.parentFile,".artwork-12345.part").apply { writeText("transfer") }
+            cache.reconcile { true }; checkIt(part.exists())
+            cache.discard(partial); checkIt(!part.exists())
+            val orphanTransfer = File(File(root,key(19)).apply {mkdir()},"preview-stage-6789").apply {mkdir()}
+            File(orphanTransfer,".artwork-12345.part").writeText("orphan")
+            cache.reconcile { true }; checkIt(!orphanTransfer.exists()); checkIt(!orphanTransfer.parentFile.exists())
             val parallelRoot = File(top,"parallel")
             val parallel = GameArtworkPreviewCache(parallelRoot, 10, 1000, 5, 15) { 20_000 }
             val pool = Executors.newFixedThreadPool(8); val gate = CountDownLatch(1)
@@ -96,7 +103,7 @@ class GameArtworkPreviewCacheTest {
             val files = parallelRoot.walkTopDown().filter { it.isFile }.toList()
             checkIt(files.size <= 5); checkIt(files.sumOf { it.length() } <= 15)
             checkIt(parallelRoot.walkTopDown().none { it.name.startsWith("preview-stage-") })
-            check(assertions == 110)
+            check(assertions == 114)
         } finally { top.deleteRecursively() }
     }
 }

@@ -47,7 +47,7 @@ internal fun copyCompleteArtwork(input: InputStream, output: OutputStream, decla
 }
 
 /** The HTTP callback receives an already opened stream, never the caller's pathname. */
-internal class GameArtworkDownloadTarget(destination: File) {
+internal class GameArtworkDownloadTarget(destination: File, private val maxBytes: Long) {
     private val path = destination.absoluteFile.toPath()
     private val parent = path.parent ?: throw IOException("Missing artwork staging directory")
     private val parentIdentity = attrs(parent)?.takeIf { it.isDirectory }
@@ -55,6 +55,7 @@ internal class GameArtworkDownloadTarget(destination: File) {
     private val original = attrs(path)
 
     init {
+        require(maxBytes > 0)
         if (original != null && !original.isRegularFile) throw IOException("Unsafe artwork staging target")
         if (!sameParent()) throw IOException("Artwork staging directory changed")
     }
@@ -88,27 +89,38 @@ internal class GameArtworkDownloadTarget(destination: File) {
         if (!unchangedTarget()) throw IOException("Artwork staging target changed")
         val temporary = Files.createTempFile(parent, ".artwork-", ".part")
         val initial = attrs(temporary) ?: throw IOException("Artwork transfer stage disappeared")
+        var failure: Throwable? = null
         try {
             val available = Files.newOutputStream(temporary, WRITE, NOFOLLOW_LINKS).use { transfer(it, ::active) }
             active()
             if (!available) return false
             val staged = attrs(temporary) ?: throw IOException("Artwork transfer stage disappeared")
-            if (!staged.isRegularFile || staged.size() <= 0L ||
+            if (!staged.isRegularFile || staged.size() !in 1..maxBytes ||
                 initial.fileKey() != null && initial.fileKey() != staged.fileKey())
                 throw IOException("Artwork transfer stage changed")
             if (!unchangedTarget()) throw IOException("Artwork staging target changed")
             active()
             if (!sameSnapshot(staged, attrs(temporary)) || !unchangedTarget())
                 throw IOException("Artwork transfer changed before publication")
+            active()
             Files.move(temporary, path, ATOMIC_MOVE, REPLACE_EXISTING)
             return true
+        } catch (error: Throwable) {
+            failure = error
+            throw error
         } finally {
             // A late HTTP callback owns only an already closed stream; it cannot reopen the path.
-            if (sameParent()) {
-                val remaining = attrs(temporary)
-                if (remaining != null && remaining.isRegularFile &&
-                    (initial.fileKey() == null || initial.fileKey() == remaining.fileKey()))
-                    Files.deleteIfExists(temporary)
+            try {
+                if (sameParent()) {
+                    val remaining = attrs(temporary)
+                    if (remaining != null && remaining.isRegularFile &&
+                        (initial.fileKey() == null || initial.fileKey() == remaining.fileKey()))
+                        Files.deleteIfExists(temporary)
+                }
+            } catch (cleanup: IOException) {
+                // Preserve INVALID_RESPONSE (mirror fallback), cancellation and the primary IO error.
+                val primary = failure
+                if (primary != null) primary.addSuppressed(cleanup) else throw cleanup
             }
         }
     }

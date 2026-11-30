@@ -103,7 +103,7 @@ class GameMetadataProviders @Inject constructor(
             ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
         return artworkSlots.withPermit {
             withProviderSlot(provider) {
-                val staging = GameArtworkDownloadTarget(destination)
+                val staging = GameArtworkDownloadTarget(destination, MAX_IMAGE_BYTES)
                 var published = false
                 try {
                     val alternatives = listOfNotNull(url,
