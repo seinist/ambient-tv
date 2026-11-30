@@ -5,6 +5,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -24,12 +25,18 @@ def run(*args, **kwargs):
 
 
 def checkout(destination, repo, revision):
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", revision):
+        raise ValueError("Candidate requires a full upstream commit SHA")
     destination.mkdir()
     run("git", "-C", destination, "init", "-q")
     run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "fetch",
         "--depth", "1", repo, revision, timeout=300,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
-    run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", "FETCH_HEAD")
+    fetched = subprocess.check_output(["git", "-C", str(destination), "rev-parse",
+                                       "--verify", "FETCH_HEAD^{commit}"], text=True).strip()
+    if fetched != revision.lower():
+        raise ValueError("Fetched candidate commit does not match the catalog pin")
+    run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", fetched)
 
 
 def validate_shaders(work, source, wrapper):
