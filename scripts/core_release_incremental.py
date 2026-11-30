@@ -40,20 +40,21 @@ def named(node):
     return None
 
 
-def policy_fingerprint(job, root):
+def policy_fingerprint(job, root, legacy=False):
     nodes = syntax(root / "scripts/core_build_policy.py")
     # Planner output is already included as the complete selected job.
     # Shared verification and dispatch code remains a conservative dependency.
     isolated = {"prepare_mupen_offsets", "prepare_snes_threading",
-                "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake",
-                "prepare_ppsspp_direct_vulkan_source"}
+                "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake"}
+    if not legacy:
+        isolated.add("prepare_ppsspp_direct_vulkan_source")
     omitted = isolated | {"plan", "selection", "PROFILES"}
     common = [n for n in nodes if named(n) not in omitted]
     selected = set()
     profile, core = job["profile"], job["core"]
     if core == "citra2018":
         selected.add("prepare_citra_cmake")
-    if core == "ppsspp":
+    if core == "ppsspp" and not legacy:
         selected.add("prepare_ppsspp_direct_vulkan_source")
     if profile in {"o3", "thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
         if core == "panda3ds":
@@ -182,7 +183,7 @@ def vulkan_fingerprint(core, root):
     return semantic(relevant)
 
 
-def fingerprint(job, ndk, root=ROOT):
+def fingerprint(job, ndk, root=ROOT, legacy=False):
     # Shared toolchain/build/audit changes invalidate affected signed builds.
     # Core-specific source patches and NDK helpers are scoped to their core.
     workflow = (root / ".github/workflows/cores.yml").read_text()
@@ -190,8 +191,10 @@ def fingerprint(job, ndk, root=ROOT):
     end = workflow.index("      - uses: actions/upload-artifact", start)
     files = {p: digest((root / "scripts" / p).read_bytes()) for p in SHARED
              if p not in {"core_build_policy.py", "core_acceleration_audit.py", "core_vulkan_frame_contract.py"}}
-    files["core_vulkan_frame_contract.py"] = vulkan_fingerprint(job["core"], root)
-    files["core_build_policy.py"] = policy_fingerprint(job, root)
+    files["core_vulkan_frame_contract.py"] = (
+        digest((root / "scripts/core_vulkan_frame_contract.py").read_bytes())
+        if legacy else vulkan_fingerprint(job["core"], root))
+    files["core_build_policy.py"] = policy_fingerprint(job, root, legacy=legacy)
     files["core_acceleration_audit.py"] = acceleration_fingerprint(job, root)
     if job["core"] == "noods" or job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
                           "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded",
@@ -220,7 +223,7 @@ def fingerprint(job, ndk, root=ROOT):
     # The matrix can already carry its publication fingerprint. Do not
     # hash the fingerprint recursively when deriving a compiler-cache key.
     job = {k: v for k, v in job.items() if k not in {"fingerprint", "update_ref"}}
-    payload = {"schema": 2, "ndk": ndk, "job": job,
+    payload = {"schema": 2 if legacy else 3, "ndk": ndk, "job": job,
                "build": digest(build_recipe.encode()), "files": files}
     return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
 
@@ -340,20 +343,30 @@ def signed_history(repo, profile, desired, root=ROOT):
 def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
     desired = {key(j) for j in matrix["include"]}
     build, reuse = [], []
+    migrated = False
     complete_snapshot = profile in {"baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"}
     for job in matrix["include"]:
         job = dict(job)
         fp = fingerprint(job, ndk, root)
         job["fingerprint"] = fp
         previous = records.get(key(job))
-        if not force and previous and previous["entry"].get("fingerprint") == fp:
+        entry = previous["entry"] if previous else {}
+        matches = fp in (entry.get("fingerprint"), entry.get("incremental_fingerprint"))
+        if not force and previous and not matches and profile in {"baseline", "optimized", "optimized-a57"} and not entry.get("incremental_fingerprint"):
+            # A signed v2 fingerprint matching the *current* legacy recipe
+            # proves the same inputs; preserve the original build fingerprint
+            # and record the scoped v3 alias in the next signed snapshot.
+            if entry.get("fingerprint") == fingerprint(job, ndk, root, legacy=True):
+                previous = dict(previous, entry=dict(entry, incremental_fingerprint=fp))
+                matches = migrated = True
+        if not force and previous and matches:
             if complete_snapshot:
                 reuse.append(previous)
         else:
             build.append(job)
     # Public snapshots retain the entire current catalog; partial legacy history
     # is consolidated even if all fingerprints can be reused without builds.
-    changed = bool(build) or (complete_snapshot and latest_keys != desired)
+    changed = bool(build) or migrated or (complete_snapshot and latest_keys != desired)
     return {"matrix": {"include": build}, "reuse": reuse, "publish": changed,
             "total": len(desired), "rebuilt": len(build)}
 

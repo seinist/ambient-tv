@@ -72,6 +72,28 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         self.assertEqual(result["rebuilt"], len(self.catalog["abis"]))
         self.assertEqual(len(result["reuse"]) + result["rebuilt"], len(self.keys))
 
+    def test_scoped_fingerprint_migration_reuses_exact_legacy_builds(self):
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            jobs = plan(self.catalog, "push", "refs/heads/main", False, profile=profile)["include"]
+            # Use two jobs to exercise both exact and stale signed v2 records.
+            jobs = jobs[:2]
+            matrix = {"include": jobs}
+            records = {key(j): {"tag": "old", "entry": {
+                "fingerprint": fingerprint(j, self.ndk, legacy=True)}} for j in jobs}
+            result = select(matrix, records, set(records), profile, self.ndk)
+            self.assertTrue(result["publish"])
+            self.assertEqual(result["rebuilt"], 0)
+            migrated = dict(zip((key(j) for j in jobs), result["reuse"]))
+            for j in jobs:
+                entry = migrated[key(j)]["entry"]
+                self.assertEqual(entry["fingerprint"], records[key(j)]["entry"]["fingerprint"])
+                self.assertEqual(entry["incremental_fingerprint"], fingerprint(j, self.ndk))
+            self.assertFalse(select(matrix, migrated, set(records), profile, self.ndk)["publish"])
+            stale = dict(records)
+            stale[key(jobs[0])] = {"tag": "old", "entry": {"fingerprint": "0"*64}}
+            self.assertEqual(select(matrix, stale, set(records), profile, self.ndk)["rebuilt"], 1)
+            self.assertEqual(select(matrix, migrated, set(records), profile, self.ndk, force=True)["rebuilt"], 2)
+
     def test_failed_or_missing_build_is_retried(self):
         missing = dict(self.records)
         k = ("mgba", "arm64-v8a")
@@ -394,6 +416,47 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             path.unlink()
             with self.assertRaisesRegex(ValueError, "missing binary or build report"):
                 verify_build_artifacts(matrix, directory, self.ndk)
+
+    def test_public_optimized_artifacts_require_source_but_not_device_proof(self):
+        from core_build_policy import REQUIRED_EXPORTS
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            for profile in ("optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"):
+                core, abi = "mgba", "arm64-v8a"
+                artifact = f"candidate-{profile}-{core}-{abi}"
+                job = dict(core=core, abi=abi, profile=profile, artifact=artifact,
+                           commit="1"*40, fingerprint="2"*64)
+                folder = directory / artifact
+                folder.mkdir()
+                elf = bytearray(120)
+                elf[:7] = b"\x7fELF\x02\x01\x01"
+                struct.pack_into("<HHI", elf, 16, 3, 183, 1)
+                struct.pack_into("<Q", elf, 32, 64)
+                struct.pack_into("<HH", elf, 54, 56, 1)
+                struct.pack_into("<I", elf, 64, 1)
+                struct.pack_into("<Q", elf, 112, 16384)
+                (folder / f"{core}_libretro_android.so").write_bytes(elf)
+                source = folder / "source.tar.gz"
+                source.write_bytes(b"fixture source")
+                report = {k: job[k] for k in ("core", "abi", "commit", "profile", "fingerprint")}
+                report.update(ndk=self.ndk, elf_class=64, elf_machine=183,
+                              binary_sha256=hashlib.sha256(elf).hexdigest(),
+                              binary_bytes=len(elf), export_count=len(REQUIRED_EXPORTS),
+                              linked_compile_commands=1, unresolved_local_inputs=[], needed_libraries=["libc.so"],
+                              source_size=source.stat().st_size,
+                              source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                              source_license_files=["LICENSE"])
+                (folder / "build.json").write_text(json.dumps(report))
+                matrix = {"include": [job]}
+                if profile.endswith("-jit"):
+                    with self.assertRaisesRegex(ValueError, "JIT release"):
+                        verify_build_artifacts(matrix, directory, self.ndk, require_source=True)
+                else:
+                    evidence = verify_build_artifacts(matrix, directory, self.ndk, require_source=True)
+                    self.assertIsNone(evidence[artifact]["device_proof_sha256"])
+                    source.unlink()
+                    with self.assertRaisesRegex(ValueError, "source distribution"):
+                        verify_build_artifacts(matrix, directory, self.ndk, require_source=True)
 
     def test_reuse_rejects_tampered_asset(self):
         record = {"tag": "cores-1", "entry": {"core": "mgba", "abi": "arm64-v8a",
