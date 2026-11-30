@@ -98,4 +98,52 @@ class GameCoreHistoryBudgetTest {
             CoreReleaseHistoryBudget().compactAssets("../bad", emptySequence())
         }.exceptionOrNull() is GameCoreSignatureException)
     }
+
+    @Test fun allPageIdentitiesAreCheckedBeforeFilteringAndFailuresDoNotConsumeBudget() {
+        val guard = CoreReleaseHistoryPageGuard(maxTags = 4, maxTagChars = 24)
+        guard.observePage(2, listOf("other", "cores-1"))
+        assertThrows(IOException::class.java) {
+            guard.observePage(2, listOf("cores-2", "other"))
+        }
+        assertThrows(IOException::class.java) {
+            guard.observePage(2, listOf("draft", "draft"))
+        }
+        assertThrows(IOException::class.java) {
+            guard.observePage(2, listOf("draft", " "))
+        }
+        guard.observePage(2, listOf("draft", "cores-2"))
+        guard.observePage(2, emptyList())
+        assertThrows(IOException::class.java) {
+            guard.observePage(2, listOf("x"))
+        }
+    }
+
+    @Test fun pageGuardBoundsCharactersAndPreservesStateAfterCancellation() {
+        for (cancelAt in 1..4) {
+            val guard = CoreReleaseHistoryPageGuard(maxTags = 2, maxTagChars = 4)
+            var checks = 0
+            assertThrows(java.util.concurrent.CancellationException::class.java) {
+                guard.observePage(2, listOf("aa", "bb")) {
+                    if (++checks == cancelAt) throw java.util.concurrent.CancellationException()
+                }
+            }
+            guard.observePage(2, listOf("aa", "bb"))
+        }
+        val guard = CoreReleaseHistoryPageGuard(maxTags = 2, maxTagChars = 4)
+        assertThrows(IOException::class.java) { guard.observePage(2, listOf("aa", "bbb")) }
+        guard.observePage(2, listOf("aa", "bb"))
+        assertThrows(IOException::class.java) {
+            CoreReleaseHistoryPageGuard().observePage(1, listOf("a", "b"))
+        }
+    }
+
+    @Test fun publishedHistoryUsesValidUtcInstantsAndStableTieOrdering() {
+        val dates = listOf("2026-11-30T10:00:00Z", "2026-12-01T00:00:00Z", "2026-11-30T10:00:00Z")
+        assertEquals(listOf(1, 0, 2), dates.withIndex()
+            .sortedByDescending { requireCoreReleasePublished(it.value) }.map { it.index })
+        for (invalid in listOf(null, "", "2026-02-30T00:00:00Z", "2026-11-30T24:00:00Z",
+            "0000-01-01T00:00:00Z", "2026-11-30T10:00:00+01:00")) {
+            assertThrows(IOException::class.java) { requireCoreReleasePublished(invalid) }
+        }
+    }
 }
