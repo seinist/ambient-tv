@@ -957,6 +957,19 @@ internal fun LazyListScope.settingsSystemCategoryItems(
                             checked = uiState.youtubeAutoplayNextEnabled,
                             onCheckedChange = viewModel::onYoutubeAutoplayNextChanged,
                         )
+                        if (uiState.youtubeAutoplayNextEnabled && uiState.nextUpEnabled) {
+                            SettingsSelect(
+                                label = stringResource(R.string.settings_next_up_still_watching),
+                                options = listOf(0, 2, 3, 5).map { advances ->
+                                    SettingsSelectOption(
+                                        text = if (advances == 0) stringResource(R.string.settings_next_up_off)
+                                            else stringResource(R.string.settings_next_up_advances, advances),
+                                        selected = uiState.nextUp.youtubeStillWatching == advances,
+                                        onClick = { viewModel.onYoutubeNextUpStillWatchingChanged(advances) },
+                                    )
+                                },
+                            )
+                        }
                         TvSettingRow(
                             title = stringResource(R.string.settings_youtube_subtitles),
                             body = stringResource(R.string.settings_youtube_subtitles_hint),

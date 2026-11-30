@@ -62,6 +62,8 @@ data class NextUpSettingsDraft(
     val overlayEnabled: Boolean = true,
     val minimalEnabled: Boolean = false,
     val stillWatchingEpisodes: Int = 3,
+    val youtubeStillWatching: Int = 0,
+    val confirmationTimeoutSeconds: Int = 60,
 )
 
 data class SettingsUiState(
@@ -478,6 +480,8 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     nextUpOverlayEnabled,
     nextUpMinimalEnabled,
     nextUpStillWatchingEpisodes,
+    nextUp.youtubeStillWatching,
+    nextUp.confirmationTimeoutSeconds,
     sleepAutoStartKey,
     sleepWarningMinutes,
     wolRetryCount,
@@ -681,6 +685,8 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
         overlayEnabled = if (draft.nextUpOverlayEnabled != baseline.nextUpOverlayEnabled) draft.nextUpOverlayEnabled else stored.nextUpOverlayEnabled,
         minimalEnabled = if (draft.nextUpMinimalEnabled != baseline.nextUpMinimalEnabled) draft.nextUpMinimalEnabled else stored.nextUpMinimalEnabled,
         stillWatchingEpisodes = if (draft.nextUpStillWatchingEpisodes != baseline.nextUpStillWatchingEpisodes) draft.nextUpStillWatchingEpisodes else stored.nextUpStillWatchingEpisodes,
+        youtubeStillWatching = if (draft.nextUp.youtubeStillWatching != baseline.nextUp.youtubeStillWatching) draft.nextUp.youtubeStillWatching else stored.nextUp.youtubeStillWatching,
+        confirmationTimeoutSeconds = if (draft.nextUp.confirmationTimeoutSeconds != baseline.nextUp.confirmationTimeoutSeconds) draft.nextUp.confirmationTimeoutSeconds else stored.nextUp.confirmationTimeoutSeconds,
     ),
     sleepAutoStartKey = if (draft.sleepAutoStartKey != baseline.sleepAutoStartKey) draft.sleepAutoStartKey else stored.sleepAutoStartKey,
     sleepWarningMinutes = if (draft.sleepWarningMinutes != baseline.sleepWarningMinutes) draft.sleepWarningMinutes else stored.sleepWarningMinutes,

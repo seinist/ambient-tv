@@ -654,6 +654,8 @@ class SettingsBackupManager @Inject constructor(
                     performanceGraphMetric = preferences.performanceGraphMetric,
                     performanceOsdInterval = preferences.performanceOsdInterval,
                     nextUpMinimalEnabled = preferences.nextUpMinimalEnabled,
+                    youtubeNextUpStillWatching = preferences.youtubeNextUpStillWatching,
+                    nextUpConfirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
                     viewTransitionStyleKey = preferences.viewTransitionStyleKey,
                     mousePointerHideSeconds = preferences.mousePointerHideSeconds,
                     liveTvReminderAutoSwitch = context?.let { com.ambient.tv.livetv.LiveTvReminderScheduler.autoSwitch(it) },
@@ -1217,6 +1219,8 @@ class SettingsBackupManager @Inject constructor(
             settings.performanceGraphMetric?.let { preferences.performanceGraphMetric = it }
             settings.performanceOsdInterval?.let { preferences.performanceOsdInterval = it }
             settings.nextUpMinimalEnabled?.let { preferences.nextUpMinimalEnabled = it }
+            settings.youtubeNextUpStillWatching?.let { preferences.youtubeNextUpStillWatching = it }
+            settings.nextUpConfirmationTimeoutSeconds?.let { preferences.nextUpConfirmationTimeoutSeconds = it }
             settings.viewTransitionStyleKey?.let { preferences.viewTransitionStyleKey = it }
             settings.mousePointerHideSeconds?.let { preferences.mousePointerHideSeconds = it }
             settings.gameLibraryOptions?.let { preferences.gameLibraryOptions = it }

@@ -1884,6 +1884,14 @@ class AppPreferences @Inject constructor(
         get() = prefs.getInt(KEY_NEXT_UP_STILL_WATCHING, 3).takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 3
         set(value) = prefs.edit { putInt(KEY_NEXT_UP_STILL_WATCHING, value.takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 3) }
 
+    var youtubeNextUpStillWatching: Int
+        get() = prefs.getInt("youtube_next_up_still_watching", 0).takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 0
+        set(value) = prefs.edit { putInt("youtube_next_up_still_watching", value.takeIf { it in NEXT_UP_STILL_WATCHING_VALUES } ?: 0) }
+
+    var nextUpConfirmationTimeoutSeconds: Int
+        get() = prefs.getInt("next_up_confirmation_timeout_seconds", 60).takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60
+        set(value) = prefs.edit { putInt("next_up_confirmation_timeout_seconds", value.takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60) }
+
     /** Sleep timer armed at the start of every playback session (not on zapping/next episode). */
     var sleepAutoStartKey: String
         get() = prefs.getString(KEY_SLEEP_AUTO_START, null)?.takeIf { it in SLEEP_AUTO_START_KEYS } ?: SLEEP_AUTO_START_OFF
@@ -3034,6 +3042,7 @@ class AppPreferences @Inject constructor(
         const val KEY_NEXT_UP_STILL_WATCHING = "next_up_still_watching_episodes"
         val NEXT_UP_LEAD_SECONDS = setOf(10, 20, 30, 60)
         val NEXT_UP_STILL_WATCHING_VALUES = setOf(0, 2, 3, 5)
+        val NEXT_UP_CONFIRMATION_TIMEOUT_VALUES = setOf(10, 30, 60, 120, 0)
         const val KEY_SLEEP_AUTO_START = "sleep_auto_start"
         const val KEY_SLEEP_WARNING_MINUTES = "sleep_warning_minutes"
         const val KEY_SLEEP_DAILY_STOP = "sleep_daily_stop_minute"
