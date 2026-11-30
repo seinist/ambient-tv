@@ -23,6 +23,7 @@ class SlangGraphBudget {
         // Conservative fallback if the shader has no recognized canonical source.
         unsigned texelBytes = 16;
         bool sourceSeen = false, floatTarget = false, srgbTarget = false;
+        bool floatSeen = false, srgbSeen = false;
     };
     std::array<Pass, 16> passes {};
     unsigned count = 0;
@@ -80,6 +81,21 @@ class SlangGraphBudget {
         return result;
     }
 
+    // The pinned preset parser looks up exact decimal pass-key suffixes.
+    // Do not admit aliases such as shader00 or scale_x0.0 into our budget
+    // model, where they would refer to a different key than the runtime.
+    static bool canonicalIndex(std::string_view s, unsigned limit, unsigned& out) noexcept {
+        if (s.empty() || (s.size() > 1 && s.front() == '0')) return false;
+        unsigned n = 0;
+        for (char c : s) {
+            if (c < '0' || c > '9') return false;
+            const unsigned digit = unsigned(c - '0');
+            if (digit > limit || n > (limit - digit) / 10u) return false;
+            n = n * 10u + digit;
+        }
+        out = n;
+        return true;
+    }
     static bool number(std::string_view s, double& out) {
         if (s.empty() || s.size() > 20) return false;
         // Decimal only. Reject exponent, NaN and locale-dependent input.
@@ -137,16 +153,14 @@ public:
             const std::string_view key(line.data(), eq);
             const std::string_view value(line.data() + eq + 3, line.size() - eq - 3);
             if (key == "shaders") {
-                double n = 0;
-                if (count || !number(value, n) || n < 1 || n > passes.size() || std::floor(n) != n) return;
-                count = unsigned(n);
+                unsigned n = 0;
+                if (count || !canonicalIndex(value, unsigned(passes.size()), n) || !n) return;
+                count = n;
                 continue;
             }
             const auto passIndex = [&](std::string_view prefix, unsigned& index) -> int {
                 if (key.substr(0, prefix.size()) != prefix) return 0;
-                double n = 0;
-                if (!number(key.substr(prefix.size()), n) || n >= count || std::floor(n) != n) return -1;
-                index = unsigned(n);
+                if (!count || !canonicalIndex(key.substr(prefix.size()), count-1, index)) return -1;
                 return 1;
             };
             unsigned index = 0;
@@ -163,22 +177,26 @@ public:
             const auto floating = passIndex("float_framebuffer", index);
             if (floating < 0) return;
             if (floating > 0) {
-                if (value != "true" && value != "false") return;
-                passes[index].floatTarget = value == "true";
+                auto& pass = passes[index];
+                if (pass.floatSeen || (value != "true" && value != "false")) return;
+                pass.floatSeen = true;
+                pass.floatTarget = value == "true";
                 continue;
             }
             const auto srgb = passIndex("srgb_framebuffer", index);
             if (srgb < 0) return;
             if (srgb > 0) {
-                if (value != "true" && value != "false") return;
-                passes[index].srgbTarget = value == "true";
+                auto& pass = passes[index];
+                if (pass.srgbSeen || (value != "true" && value != "false")) return;
+                pass.srgbSeen = true;
+                pass.srgbTarget = value == "true";
                 continue;
             }
             const auto assign = [&](std::string_view prefix, bool x, bool type) -> int {
-                if (key.substr(0, prefix.size()) != prefix) return 0;
-                double n = 0;
-                if (!number(key.substr(prefix.size()), n) || n >= count || std::floor(n) != n) return -1;
-                auto& a = x ? passes[unsigned(n)].x : passes[unsigned(n)].y;
+                unsigned n = 0;
+                const int match = passIndex(prefix,n);
+                if (match <= 0) return match;
+                auto& a = x ? passes[n].x : passes[n].y;
                 if (type) return setType(a, value) ? 1 : -1;
                 if (a.scale != 0 || !number(value, a.scale)) return -1;
                 return 1;
