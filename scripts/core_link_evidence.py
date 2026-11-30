@@ -290,9 +290,13 @@ def source_dependencies(args, cwd):
     file = dependency_file(args, cwd)
     if file is not None and file.exists():
         targets, prerequisites = depfile_rule(read_depfile(file), file)
-        dependencies = {(cwd / value).resolve() for value in prerequisites}
-        if primary is None or primary not in dependencies:
+        # Clang/GCC emit the translation unit first, even with forced
+        # includes. A different unit can include the expected .c/.cpp file;
+        # mere membership would incorrectly authenticate that foreign rule.
+        if (primary is None or not prerequisites
+                or (cwd / prerequisites[0]).resolve() != primary):
             raise ValueError(f"Compiler dependency rule does not name its primary source: {file}")
+        dependencies = {(cwd / value).resolve() for value in prerequisites}
         output = output_file(args, cwd)
         if (output is not None and not custom_dependency_target(args)
                 and output not in {(cwd / value).resolve() for value in targets}):
