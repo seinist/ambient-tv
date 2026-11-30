@@ -111,6 +111,27 @@ class RommSramSnapshotTest {
         }
     }
 
+    @Test fun strictStatusRejectsUnsafeTargetsAndMissingGuardChecksCancellation() {
+        val root = Files.createTempDirectory("sram-strict").toFile()
+        try {
+            val io = GameSaveFileIO(root)
+            val file = File(root, "game.srm")
+            assertNull(io.statStrict(file))
+            var checks = 0
+            assertThrows(java.util.concurrent.CancellationException::class.java) {
+                io.matches(file, null, ByteArray(0)) {
+                    if (++checks == 2) throw java.util.concurrent.CancellationException()
+                }
+            }
+            val outside = File(root, "outside").apply { writeText("keep") }
+            Files.createSymbolicLink(file.toPath(), outside.toPath())
+            assertThrows(IOException::class.java) { io.statStrict(file) }
+            assertThrows(IOException::class.java) { io.writeIfUnchanged(file, byteArrayOf(7)) { true } }
+            assertEquals("keep", outside.readText())
+            assertTrue(Files.isSymbolicLink(file.toPath()))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun cancellationDuringGuardDoesNotPublish() {
         val root = Files.createTempDirectory("sram-cancel").toFile()
         try {
