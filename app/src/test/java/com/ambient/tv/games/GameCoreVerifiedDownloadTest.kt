@@ -28,6 +28,27 @@ class GameCoreVerifiedDownloadTest {
         assertTrue(failure(data.size.toLong(), "0".repeat(64)) is GameCoreSignatureException)
     }
 
+    @Test fun invalidSignedIntegrityDoesNotTouchStreamsOrProgress() {
+        val untouched = object : java.io.InputStream() {
+            override fun read(): Int = error("Unexpected read")
+            override fun read(b: ByteArray, off: Int, len: Int): Int = error("Unexpected bulk read")
+        }
+        val output = object : java.io.OutputStream() {
+            override fun write(b: Int) = error("Unexpected write")
+        }
+        for (sha in listOf("", hash.dropLast(1), hash + "0", "g".repeat(64),
+            "０".repeat(64), "a".repeat(63) + "\n")) {
+            assertThrows(GameCoreSignatureException::class.java) {
+                copyVerifiedCoreArchive(untouched, output, sha, 1, { error("Unexpected progress") })
+            }
+        }
+        for (size in listOf(Long.MIN_VALUE, -1L, 0L)) {
+            assertThrows(GameCoreSignatureException::class.java) {
+                copyVerifiedCoreArchive(untouched, output, hash, size, { error("Unexpected progress") })
+            }
+        }
+    }
+
     @Test fun cancellationStopsBeforeWritingNextChunk() {
         val out = ByteArrayOutputStream()
         var checks = 0
