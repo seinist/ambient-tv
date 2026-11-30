@@ -310,4 +310,30 @@ class GameCoreRollbackTest {
         }
     }
 
+    @Test fun usableLegacyCoreWinsOverDamagedMigratedSlot() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("recover_legacy_fixture", "Recover legacy fixture", "MIT")
+        val source = GameCoreSource.BUILDBOT
+        val good = elf(7, manager.abi)
+        try {
+            manager.install(core, elf(1, manager.abi).inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, source)
+            val bad = manager.file(core, source)
+            assertTrue(bad.setWritable(true))
+            bad.writeBytes(byteArrayOf(1, 2, 3))
+            val shared = manager.file(core)
+            shared.writeBytes(good)
+            java.io.File(shared.parentFile, "${core.id}.json").writeText(
+                """{"origin":"buildbot","installedAt":1}""")
+            assertArrayEquals(good, manager.installed(core, source)!!.readBytes())
+            manager.install(core, elf(8, manager.abi).inputStream(), false,
+                GameCoreManager.SOURCE_AMBIENT_PREFIX + "cores-test", GameCoreSource.AMBIENT)
+            assertArrayEquals(good, manager.installed(core, source)!!.readBytes())
+            assertTrue(manager.file(core, source).absolutePath == bad.absolutePath)
+            assertTrue(manager.installed(core, GameCoreSource.AMBIENT) != null)
+        } finally {
+            manager.remove(core, source)
+            manager.remove(core)
+        }
+    }
+
 }

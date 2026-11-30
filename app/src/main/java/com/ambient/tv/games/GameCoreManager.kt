@@ -56,8 +56,18 @@ class GameCoreManager @Inject constructor(
         val target = directory(source)
         if (source != GameCoreSource.BUILDBOT) return target
         val name = "${core.id}_libretro_android.so"
-        if (File(target, name).isFile && sourceMatches(source, File(target, "${core.id}.json"))) return target
-        return if (File(directory, name).isFile && sourceMatches(source, File(directory, "${core.id}.json"))) directory else target
+        val current = File(target, name)
+        val legacy = File(directory, name)
+        val currentOwned = current.isFile && sourceMatches(source, File(target, "${core.id}.json"))
+        val legacyOwned = legacy.isFile && sourceMatches(source, File(directory, "${core.id}.json"))
+        // Prefer a usable old shared slot over a corrupt or wrong-ABI migrated one.
+        return when {
+            currentOwned && compatibleBinary(current) -> target
+            legacyOwned && compatibleBinary(legacy) -> directory
+            currentOwned -> target
+            legacyOwned -> directory
+            else -> target
+        }
     }
 
     /** Preserve old original builds before a baseline install can replace their shared slot. */
@@ -75,7 +85,9 @@ class GameCoreManager @Inject constructor(
             target.mkdirs()
             val newBinary = File(target, binaryName)
             val newInfo = File(target, infoName)
-            if (!newBinary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, newInfo)) {
+            val legacyUsable = compatibleBinary(binary)
+            if (!newBinary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, newInfo) ||
+                (legacyUsable && !compatibleBinary(newBinary))) {
                 val stagedBinary = File.createTempFile("legacy-core-", ".so", target)
                 val stagedInfo = File.createTempFile("legacy-core-", ".json", target)
                 try {
@@ -92,7 +104,8 @@ class GameCoreManager @Inject constructor(
                 }
             }
             // Only remove a legacy slot once the independent copy is complete.
-            if (newBinary.isFile && sourceMatches(GameCoreSource.BUILDBOT, newInfo)) {
+            if (newBinary.isFile && sourceMatches(GameCoreSource.BUILDBOT, newInfo) &&
+                (!legacyUsable || compatibleBinary(newBinary))) {
                 if (binary.delete()) info.delete()
             }
         }
@@ -227,7 +240,7 @@ class GameCoreManager @Inject constructor(
         val old = rollbackFile(core, source)
         val current = file(core, source)
         if (!canRollback(core, source) || !old.isFile || !sourceMatches(source, rollbackInfoFile(core, source))) return false
-        if (!old.setReadOnly()) return false
+        if (!compatibleBinary(old) || !old.setReadOnly()) return false
         val oldInfo = rollbackInfoFile(core, source)
         val currentInfo = infoFile(core, source)
         val stagedInfo = File(current.parentFile, "${core.id}.rollback-info.tmp")
