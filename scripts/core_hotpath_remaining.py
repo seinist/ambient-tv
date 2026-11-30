@@ -108,16 +108,16 @@ PATCHES = {
     ]
   ],
   "gambatte": [
-    [
-      "libgambatte/libretro/libretro.cpp",
-      "   gambatte::video_pixel_t *curr = video_buf;\n   gambatte::video_pixel_t *prev = video_buf_prev_1;\n   size_t x, y;\n\n   for (y = 0; y < VIDEO_HEIGHT; y++)\n   {\n      for (x = 0; x < VIDEO_WIDTH; x++)",
-      "   gambatte::video_pixel_t *curr = video_buf;\n   gambatte::video_pixel_t *prev = video_buf_prev_1;\n   size_t x, y;\n\n   for (y = 0; y < VIDEO_HEIGHT; y++)\n   {\n      x = 0;\n#if defined(__aarch64__) && defined(VIDEO_RGB565)\n      const uint16x8_t lsb = vdupq_n_u16(0x0821);\n      const uint16x8_t other = vdupq_n_u16(0xF7DE);\n      for (; x + 8 <= VIDEO_WIDTH; x += 8)\n      {\n         const uint16x8_t a = vld1q_u16(curr + x), b = vld1q_u16(prev + x);\n         const uint16x8_t diff = veorq_u16(a, b);\n         const uint16x8_t result = vaddq_u16(vaddq_u16(vandq_u16(a, b),\n             vshrq_n_u16(vandq_u16(diff, other), 1)), vandq_u16(diff, lsb));\n         vst1q_u16(prev + x, a);\n         vst1q_u16(curr + x, result);\n      }\n#endif\n      for (; x < VIDEO_WIDTH; x++)"
-    ],
-    [
-      "libgambatte/libretro/libretro.cpp",
-      "#include <stdlib.h>",
-      "#include <stdlib.h>\n#if defined(__aarch64__)\n#include <arm_neon.h>\n#endif"
-    ]
+      [
+          "libgambatte/libretro/libretro.cpp",
+          "   gambatte::video_pixel_t *curr = video_buf;\n   gambatte::video_pixel_t *prev = video_buf_prev_1;\n   size_t x, y;\n\n   for (y = 0; y < VIDEO_HEIGHT; y++)\n   {\n      for (x = 0; x < VIDEO_WIDTH; x++)",
+          "   gambatte::video_pixel_t *curr = video_buf;\n   gambatte::video_pixel_t *prev = video_buf_prev_1;\n   size_t x, y;\n\n   for (y = 0; y < VIDEO_HEIGHT; y++)\n   {\n      x = 0;\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#if defined(VIDEO_RGB565) || defined(VIDEO_ABGR1555)\n#if defined(VIDEO_RGB565)\n      const uint16x8_t lsb = vdupq_n_u16(0x0821);\n#else\n      const uint16x8_t lsb = vdupq_n_u16(0x0521);\n#endif\n      for (; x + 8 <= VIDEO_WIDTH; x += 8)\n      {\n         const uint16x8_t a = vld1q_u16(curr + x), b = vld1q_u16(prev + x);\n         const uint16x8_t diff = veorq_u16(a, b);\n         const uint16x8_t result = vaddq_u16(vaddq_u16(vandq_u16(a, b),\n             vshrq_n_u16(vbicq_u16(diff, lsb), 1)), vandq_u16(diff, lsb));\n         vst1q_u16(prev + x, a);\n         vst1q_u16(curr + x, result);\n      }\n#else\n      const uint32x4_t lsb = vdupq_n_u32(0x010101);\n      for (; x + 4 <= VIDEO_WIDTH; x += 4)\n      {\n         const uint32x4_t a = vld1q_u32(curr + x), b = vld1q_u32(prev + x);\n         /* Preserve the original unsigned 32-bit addition and rounding. */\n         const uint32x4_t result = vshrq_n_u32(vaddq_u32(vaddq_u32(a, b),\n             vandq_u32(veorq_u32(a, b), lsb)), 1);\n         vst1q_u32(prev + x, a);\n         vst1q_u32(curr + x, result);\n      }\n#endif\n#endif\n      for (; x < VIDEO_WIDTH; x++)"
+      ],
+      [
+          "libgambatte/libretro/libretro.cpp",
+          "#include <stdlib.h>",
+          "#include <stdlib.h>\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#endif"
+      ]
   ],
   "genesis_plus_gx": [
     [
