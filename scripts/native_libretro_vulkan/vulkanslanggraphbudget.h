@@ -139,21 +139,46 @@ class SlangGraphBudget {
     static bool parameterNumber(std::string_view value) noexcept {
         if (value.empty() || value.size() > 32) return false;
         size_t i = 0;
-        const auto sign = [&] { if (i < value.size() && (value[i]=='+' || value[i]=='-')) ++i; };
-        const auto digits = [&] {
+        if (value[i]=='+' || value[i]=='-') ++i;
+        // Compare decimal magnitude without locale-sensitive conversion or
+        // integer overflow. Mirror the signed manifest's abs(value)<=10000.
+        int integerDigits = 0, digitCount = 0, firstNonzero = -1;
+        char leading = '0';
+        bool nonzeroTail = false;
+        const auto digits = [&](bool integer) {
             const size_t start = i;
-            while (i < value.size() && value[i]>='0' && value[i]<='9') ++i;
+            while (i < value.size() && value[i]>='0' && value[i]<='9') {
+                const char c = value[i++];
+                if (integer) ++integerDigits;
+                if (c!='0') {
+                    if (firstNonzero<0) { firstNonzero=digitCount; leading=c; }
+                    else nonzeroTail=true;
+                }
+                ++digitCount;
+            }
             return i != start;
         };
-        sign();
-        bool found = digits();
-        if (i < value.size() && value[i]=='.') { ++i; found = digits() || found; }
+        bool found = digits(true);
+        if (i < value.size() && value[i]=='.') { ++i; found = digits(false) || found; }
         if (!found) return false;
+        int exponent = 0;
         if (i < value.size() && (value[i]=='e' || value[i]=='E')) {
-            ++i; sign();
-            if (!digits()) return false;
+            ++i;
+            bool negative = false;
+            if (i < value.size() && (value[i]=='+' || value[i]=='-')) negative=value[i++]=='-';
+            const size_t start = i;
+            while (i < value.size() && value[i]>='0' && value[i]<='9') {
+                exponent=exponent*10+(value[i++]-'0');
+                // Double.toString() never emits an exponent outside this range.
+                if (exponent>324) return false;
+            }
+            if (i==start) return false;
+            if (negative) exponent=-exponent;
         }
-        return i == value.size();
+        if (i!=value.size()) return false;
+        if (firstNonzero<0) return true;
+        const int magnitude=integerDigits-firstNonzero-1+exponent;
+        return magnitude<4 || (magnitude==4 && leading=='1' && !nonzeroTail);
     }
     // Mirror the signed pack's PNG header/size bounds. Vulkan uploads
     // LUTs as BGRA8 without mipmaps; at most four 1024x1024 images fit the
