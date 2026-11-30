@@ -212,4 +212,40 @@ class GameCoreRollbackTest {
         } finally { manager.remove(core) }
     }
 
+    @Test fun extendedCatalogCoresHaveIndependentInstallSlotsAndPublicProfiles() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val newIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera")
+        val registered = GameSystems.all.flatMap { it.cores }.distinctBy { it.id }.filter { it.id in newIds }
+        assertTrue(registered.map { it.id }.toSet() == newIds)
+        for (core in registered) {
+            for (targetAbi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
+                val expected = listOf(GameCoreSource.OPTIMIZED_A57, GameCoreSource.OPTIMIZED,
+                    GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT).filter {
+                    it != GameCoreSource.OPTIMIZED_A57 || targetAbi == "arm64-v8a"
+                }
+                assertTrue(GameCoreResolver.builds(core, targetAbi, GameCoreStrategy.PERFORMANCE, true) == expected)
+            }
+            val sources = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED, GameCoreSource.BUILDBOT) +
+                listOf(GameCoreSource.OPTIMIZED_A57).filter { manager.abi == "arm64-v8a" }
+            try {
+                for ((index, source) in sources.withIndex()) {
+                    val origin = when (source) {
+                        GameCoreSource.AMBIENT -> GameCoreManager.SOURCE_AMBIENT_PREFIX + "cores-test"
+                        GameCoreSource.BUILDBOT -> GameCoreManager.SOURCE_BUILDBOT
+                        else -> GameCoreManager.SOURCE_EXPERIMENT_PREFIX + "core-experiments-" + source.experimentalProfile + "--test"
+                    }
+                    val binary = elf(index + 1, manager.abi)
+                    manager.install(core, binary.inputStream(), false, origin, source)
+                    assertArrayEquals(binary, manager.installed(core, source)!!.readBytes())
+                }
+                assertTrue(sources.map { manager.file(core, it).absolutePath }.distinct().size == sources.size)
+                for ((index, source) in sources.withIndex()) {
+                    assertArrayEquals(elf(index + 1, manager.abi), manager.installed(core, source)!!.readBytes())
+                }
+            } finally {
+                for (source in sources) manager.remove(core, source)
+            }
+        }
+    }
+
 }
