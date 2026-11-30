@@ -122,6 +122,49 @@ class QualificationTest(unittest.TestCase):
         self.assertTrue(self.qualify(full)["full_state_coverage"])
         self.assertTrue(self.qualify(reversed(full))["full_state_coverage"])
 
+    def test_run_evidence_retains_distinct_workloads_and_validated_proofs(self):
+        full = self.complete()
+        first = full[0]["results"]["all"]
+        first["comparison"]["identity"]["fps"] = 59.94
+        first["state_validation"] = "limited"
+        first["state_validation_limitation"] = "Unsupported state"
+        later = summary(90, ABIS[0], 4096, ["all"])
+        comparison = later["results"]["all"]["comparison"]
+        comparison["identity"].update(device_fingerprint="other-device", renderer="vulkan",
+                                      content_sha256="d"*64, fps=60)
+        comparison["fixture_sha256"] = "e"*64
+        comparison["profiles"]["optimized"]["runs"][1]["trace_sha256"] = "f"*64
+        full.append(later)
+        report = self.qualify(full)
+        self.assertEqual(report, self.qualify(reversed(full)))
+        cell = next(c for c in report["coverage"] if (c["core"], c["abi"], c["page_size"]) == ("all", ABIS[0], 4096))
+        self.assertEqual(cell["runs"], ["1", "90"])
+        self.assertTrue(cell["state_verified"])
+        self.assertEqual(cell["limitations"], ["Unsupported state"])
+        limited, verified = cell["run_evidence"]
+        self.assertEqual(limited["identity"]["fps"], 59.94)
+        self.assertEqual(limited["state_validation_limitation"], "Unsupported state")
+        self.assertNotIn("state_interchange_hashes", limited["profiles"]["optimized"])
+        self.assertEqual(verified["identity"]["device_fingerprint"], "other-device")
+        self.assertEqual(verified["identity"]["renderer"], "vulkan")
+        self.assertEqual(verified["identity"]["content_sha256"], "d"*64)
+        self.assertEqual(verified["fixture_sha256"], "e"*64)
+        self.assertEqual(verified["device_run_attempt"], 2)
+        self.assertEqual(verified["page_size"], 4096)
+        optimized = verified["profiles"]["optimized"]
+        self.assertEqual([r["round"] for r in optimized["runs"]], [1, 2, 3])
+        self.assertEqual(optimized["runs"][1]["trace_sha256"], "f"*64)
+        self.assertEqual(optimized["rewind_checked"], 4)
+        self.assertEqual(set(optimized["reverse_state_interchange_hashes"]), {"baseline", "optimized"})
+        # The report owns its evidence, including nested hashes and timing rows.
+        comparison["profiles"]["optimized"]["runs"][1]["trace_sha256"] = "0"*64
+        self.assertEqual(optimized["runs"][1]["trace_sha256"], "f"*64)
+        for fps in (True, float("nan"), float("inf"), 0, 241, "60"):
+            with self.subTest(fps=fps):
+                comparison["identity"]["fps"] = fps
+                with self.assertRaises(ValueError):
+                    self.qualify(full)
+
     def test_mixed_identity_and_binary_rejected(self):
         for field, value in (("source_sha", "d"*40), ("catalog_run_id", "999"), ("runner_run_id", "999"), ("complete", False), ("device_run_id", "2")):
             with self.subTest(field=field):
