@@ -468,8 +468,6 @@ class GameCoreManager @Inject constructor(
 
     private val optionsDirectory: File get() = File(context.noBackupFilesDir, "games/options")
     private fun infoFile(core: GameCore, source: GameCoreSource) = File(variantDirectory(core, source), "${core.id}.json")
-    private fun rollbackFile(core: GameCore, source: GameCoreSource) = File(variantDirectory(core, source), "${core.id}_libretro_android.previous.so")
-    private fun rollbackInfoFile(core: GameCore, source: GameCoreSource) = File(variantDirectory(core, source), "${core.id}.previous.json")
 
     companion object {
         /** [GameCoreInfo.origin] of cores from the libretro buildbot. */
