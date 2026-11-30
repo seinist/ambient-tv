@@ -714,8 +714,7 @@ int main() {
         clang = shutil.which("clang")
         self.assertIsNotNone(clang, "Clang is required for the ARM64 candidate syntax check")
         _, snes = replacement("snes9x", "uint16 l, r;")
-        _, handy555 = replacement("handy", "static void lcd_ghosting_apply_2frames_555")
-        _, handy565 = replacement("handy", "static void lcd_ghosting_apply_2frames_565")
+        _, handy = replacement("handy", "static void lcd_ghosting_apply_2frames_555")
         _, gambatte = replacement("gambatte", "gambatte::video_pixel_t *curr")
         _, gpsp = replacement("gpsp", "Mix colours:")
         _, race = replacement("race", "p[0] = sampleBuffer[i]")
@@ -730,10 +729,14 @@ void snes_merge(uint16* input, uint16* output, int width) {
 }
 static void* framebuffer;
 static void* framebuffer_history_1;
+static void* framebuffer_history_2;
+static void* framebuffer_history_3;
 #define HANDY_SCREEN_WIDTH 160
-#define COLOR_MIX_LSB_555 0x0421
+#define COLOR_MIX_LSB_555 0x0521
 #define COLOR_MIX_LSB_565 0x0821
-""" + handy555 + "\n" + handy565 + """
+#define COLOR_MIX_LSB_888 0x010101
+#define AMBIENT_HANDY_NEON 1
+""" + handy + """
 namespace gambatte { using video_pixel_t = uint16_t; }
 #define VIDEO_RGB565 1
 #define VIDEO_WIDTH 160
