@@ -190,6 +190,10 @@ int main(void) {
             "test_core_pokemini_shift.PokeMiniShiftTest.test_signed_shifts_and_all_supported_scales",
             "test_core_nestopia_renderer.NestopiaRendererTest.test_native",
             "test_core_nestopia_overscan.NestopiaOverscanTest.test_native",
+            "test_core_freeintv_audio_reset.FreeIntvAudioResetTest.test_native",
+            "test_core_nestopia_lifecycle.NestopiaLifecycleTest.test_native",
+            "test_core_nestopia_state_input.NestopiaStateInputTest.test_native",
+            "test_core_vecx_cart.VecxCartTest.test_native",
         )
         index = int(os.environ.get("AMBIENT_ARM64_SHARD_INDEX", "0"))
         count = int(os.environ.get("AMBIENT_ARM64_SHARD_COUNT", "1"))
