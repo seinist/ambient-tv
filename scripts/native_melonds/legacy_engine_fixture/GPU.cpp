@@ -1,5 +1,6 @@
 #include "GPU.h"
 #include <cassert>
+#include <initializer_list>
 constexpr unsigned CBFlag_Synced=1u<<8, CBFlag_Complete=1u<<9, CBFlag_IsCapture=1u<<15;
 struct Save { bool Saving; };
 void run(Renderer* Rend, Save* file) {
@@ -30,8 +31,9 @@ void GPU::SyncAllVRAMCaptures()
 {
     for (u32 b = 0; b < 16; b++)
     {
-        unsigned flags=VRAMCaptureBlockFlags[b];
-        if (!(flags & CBFlag_IsCapture)) continue;
+        u16 flags = VRAMCaptureBlockFlags[b];
+        if (!(flags & CBFlag_IsCapture))
+            continue;
         if (flags & CBFlag_Synced)
             continue;
 
@@ -78,7 +80,53 @@ unsigned GPU::metadata2(u16 cbf) {
             info[b] = cbf & 0xF;
     return info[0];
 }
+// A renderer opting in to native capture batching can retain fully covered
+// GPU-backed captures across compatible remaps, but must retire CPU-only ones.
+struct Native : Legacy {
+    bool covered = true, pending = false;
+    unsigned bankMask = 0, remaps = 0, retired = 0;
+    bool PrepareCaptureBankRemap(u32) noexcept override { ++remaps; return true; }
+    bool CaptureFullyCovered(u32,u32,u32) const noexcept override { return covered; }
+    bool CaptureSyncPending(u32,u32,u32) const noexcept override { return pending; }
+    bool AmbientCaptureMetadata() const noexcept override { return true; }
+    void RetireCapture(u32,u32,u32) noexcept override { ++retired; }
+    void SyncAmbientCaptureBank(u32 bank) noexcept override {
+        assert(bank<4 && !(bankMask & (1u<<bank)));
+        bankMask |= 1u<<bank;
+    }
+};
+static void nativeContracts() {
+    constexpr u16 capture=CBFlag_IsCapture|CBFlag_Complete|1u;
+    for (bool covered : {false,true}) for (bool pending : {false,true}) {
+        Native renderer;
+        renderer.covered=covered; renderer.pending=pending;
+        GPU gpu{&renderer};
+        gpu.VRAMCaptureBlockFlags[1]=capture;
+        gpu.VRAMCNT[0]=0x80;
+        gpu.MapVRAM_AB(0,0x81);
+        assert(renderer.remaps==1 && renderer.syncs==1);
+        assert(renderer.retired==unsigned(!covered));
+        assert(gpu.GetAmbientCaptureFlags(0,1)==(covered ? (capture|CBFlag_Synced) : 0));
+        assert(!gpu.GetAmbientCaptureFlags(4,0) && !gpu.GetAmbientCaptureFlags(0,4));
+        gpu.MapVRAM_AB(0,0x81);
+        assert(renderer.remaps==1 && renderer.syncs==1);
+        gpu.VRAMCaptureBlockFlags[9]=capture;
+        gpu.VRAMCNT[2]=0x80;
+        gpu.MapVRAM_CD(2,0x82);
+        assert(renderer.remaps==2 && renderer.syncs==2 && renderer.retired==unsigned(!covered)+1);
+        assert(!gpu.GetAmbientCaptureFlags(2,1));
+        assert(gpu.metadata(capture)==capture && gpu.metadata2(capture)==capture);
+        gpu.SyncAllVRAMCaptures();
+        assert(renderer.bankMask==15);
+        assert(!gpu.GetAmbientCaptureFlags(0,1));
+        assert(renderer.syncs==2+int(covered&&pending));
+    }
+    GPU missing{nullptr};
+    missing.SyncAllVRAMCaptures();
+}
+
 int main() {
+    nativeContracts();
     Legacy old;
     Save save{true},load{false};
     run(&old,&save); run(&old,&load); alloc(&old); assert(old.calls==3);
