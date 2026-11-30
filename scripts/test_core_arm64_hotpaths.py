@@ -74,10 +74,9 @@ int main(void) {
 """
         self.execute(o2em_audio.HEADERS + guard + o2em_audio.production_helper() + o2em_audio.HARNESS)
 
-    def test_existing_core_neon_differentials(self):
-        # Reuse the production-extracting differential harnesses on this
-        # required AArch64 runner. Never count a skip, x86 lane model or
-        # assembly-only check as native execution.
+    def test_existing_core_arm64_differentials(self):
+        # Reuse production-extracting NEON and scalar/renderer regression
+        # harnesses on the required AArch64 runner. Reject skipped cases.
         cases = (
             "test_core_handy_blend.HandyBlendTest.test_differential",
             "test_core_gambatte_blend.GambatteBlendTest.test_differential",
@@ -88,6 +87,10 @@ int main(void) {
             "test_core_snes9x_hires.Snes9xHiresTest.test_native_inplace",
             "test_core_wswan_rotation.WonderSwanRotationTest.test_pinned_scalar_and_optimized_pixels",
             "test_core_ngp_scanline.NgpScanlineTest.test_exact_packed_values_and_tails",
+            "test_core_stella_blend.StellaBlendTest.test_differential",
+            "test_core_mgba_software_frame.MgbaSoftwareFrameTest.test_baseline_and_optimized_postprocessing",
+            "test_core_virtualboy_vip.VirtualBoyVipTest.test_exact_brightness_and_lazy_combined_lut",
+            "test_core_virtualboy_vip.VirtualBoyVipTest.test_mode_dispatch_and_link_evidence",
         )
         for name in cases:
             with self.subTest(case=name):
