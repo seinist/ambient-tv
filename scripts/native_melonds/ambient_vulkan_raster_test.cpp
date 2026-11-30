@@ -1586,6 +1586,51 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(ring.begin({8,8}),"fresh context frame");
     check(ring.discard(),"fresh context discard");
     ring.reset();
+    // Derive a tight ring limit from actual Vulkan memory requirements,
+    // not width*height or the requested upload capacity. Test both initial
+    // admission and replacement without permitting a transient overbudget.
+    NativeFrameSlot probe;
+    check(probe.initialize(physical,device,family,budget),"budget upload probe");
+    const auto upload=probe.allocationBytes();
+    probe.reset();
+    constexpr auto outputUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|
+        VK_IMAGE_USAGE_SAMPLED_BIT;
+    VkDeviceSize small{},large{};
+    check(RasterImage::probeAllocation(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{16,16},1,
+        outputUsage,small,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT),"small output memory probe");
+    check(RasterImage::probeAllocation(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{512,512},1,
+        outputUsage,large,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT),"large output memory probe");
+    require(upload>=budget.uploadBytes&&small>1&&large>small&&upload<=UINT64_MAX-small,
+        "unexpected Vulkan allocation requirements");
+    require(probe.initialize(physical,device,family,budget,upload-1)==VK_ERROR_OUT_OF_DEVICE_MEMORY&&
+        !probe.allocationBytes(),"upload exceeded explicit allocation limit");
+    FrameBudget tight=budget;tight.ringBytes=upload+small-1;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"one-byte-short ring");
+    require(ring.begin({16,16})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+        "initial output exceeded ring budget");
+    ring.reset();
+    ++tight.ringBytes;
+    check(ring.initialize(interface,tight),"exactly-sized ring");
+    check(ring.begin({16,16}),"first slot fits exact ring budget");
+    const auto tightUpload=ring.frame()->uploads().buffer();
+    publish();
+    frontend.index=2;
+    require(ring.begin({16,16})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+        "second sparse slot exceeded ring budget");
+    frontend.index=0;
+    check(ring.begin({16,16}),"existing slot survives failed second allocation");
+    require(ring.frame()->uploads().buffer()==tightUpload,"budget rejection replaced existing upload");
+    check(ring.discard(),"retire exact-budget slot");
+    check(vkQueueWaitIdle(frontend.queue),"idle for exact-budget mask change");
+    frontend.mask=4;frontend.index=2;
+    check(ring.begin({16,16}),"move existing arena without double allocation");
+    require(ring.frame()->uploads().buffer()==tightUpload,"budgeted mask migration reallocated upload");
+    check(ring.discard(),"retire moved slot");
+    require(ring.begin({512,512})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+        "resized output exceeded aggregate budget");
+    ring.reset();
+    std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }
 
