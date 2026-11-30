@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import struct
 import unittest
-from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, defines, requirements
+from core_acceleration_audit import AUDITED, audit_acceleration, compiler_commands, compile_source, defines, requirements
 from unittest.mock import patch
 from core_link_evidence import target_commands
 
@@ -476,6 +476,24 @@ class CoreBuildPolicyTest(unittest.TestCase):
             audit_acceleration(pico, "picodrive", "arm64-v8a", "picodrive-sh2")
         self.assertTrue(audit_acceleration(pico+[["-DDRC_SH2", "-c", "src/cpu/sh2/compiler.c"]],
                                           "picodrive", "arm64-v8a", "picodrive-sh2")["sh2_dynarec"])
+
+    def test_compile_source_ignores_non_source_operands(self):
+        cases = [
+            (["-c", "-include", "forced.c", "src/core.cpp", "-o", "out.o"], "src/core.cpp"),
+            (["-include", "forced.c", "src/core.cpp", "-c", "-MF", "deps.c", "-MT", "target.c"], "src/core.cpp"),
+            (["-c", "-I", "include.c", "-imacros", "macros.c", "-Xclang", "forwarded.c", "actual.S"], "actual.S"),
+            (["-c", "-include", "forced.c", "actual.txt"], None),
+            (["-c", "a.c", "b.c"], None),
+            (["-c", "foo.c", "-o"], None),
+            (["-c", "--", "-name.c"], "-name.c"),
+            (["-c", "asm.asm", "-f", "elf64", "-o", "asm.o", "asm.asm"], "asm.asm"),
+            (["-c", "src\\cpu.c"], "src/cpu.c"),
+            (["-shared", "a.c"], None),
+            (["-c", "src/a.c", "-D", "NAME=other.c", "-o", "output.c"], "src/a.c"),
+        ]
+        for args, expected in cases:
+            with self.subTest(args=args):
+                self.assertEqual(compile_source(args), expected)
 
     def test_response_files(self):
         with tempfile.TemporaryDirectory() as directory:
