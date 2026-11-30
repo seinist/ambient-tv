@@ -150,7 +150,77 @@ PATCHES = [
         "    std::string message = _renderState.FallBackToSoftware(Config, Console.get());\n    if (_renderState.SoftwareFallbackRequested()) return;\n    _screenLayout.Apply(Config, _renderState);"
     ],
     ["render/render.hpp","        [[nodiscard]] bool SoftwareFallbackRequested() const noexcept { return _softwareFallbackRequested; }","        [[nodiscard]] bool SoftwareFallbackRequested() const noexcept;"],
-    ["render/render.cpp","void MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {","bool MelonDsDs::RenderStateWrapper::SoftwareFallbackRequested() const noexcept {\n    const auto* vk = dynamic_cast<const VulkanRenderState*>(_renderState.get());\n    return _softwareFallbackRequested || (vk && vk->Failed());\n}\n\nvoid MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {"]
+    ["render/render.cpp","void MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {","bool MelonDsDs::RenderStateWrapper::SoftwareFallbackRequested() const noexcept {\n    const auto* vk = dynamic_cast<const VulkanRenderState*>(_renderState.get());\n    return _softwareFallbackRequested || (vk && vk->Failed());\n}\n\nvoid MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {"],
+    [
+        "render/render.hpp",
+        "        bool BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept;",
+        "        bool BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept;\n        bool PrepareConsoleReplacement(melonDS::NDS& nds) noexcept;"
+    ],
+    [
+        "render/render.cpp",
+        "bool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {",
+        "bool MelonDsDs::RenderStateWrapper::PrepareConsoleReplacement(melonDS::NDS& nds) noexcept {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->TryReleaseEngine(&nds, false)) {\n            if (!vk->Ready()) RequestSoftwareFallback(\"Vulkan context unavailable during console reset; using software.\");\n            return false;\n        }\n    }\n    return true;\n}\n\nbool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {"
+    ],
+    [
+        "core/core.hpp",
+        "        bool _deferredInitializationPending = false;",
+        "        bool _deferredInitializationPending = false;\n        bool _ambientResetPending = false;"
+    ],
+    [
+        "core/core.cpp",
+        "    if (_deferredInitializationPending && !RunDeferredInitialization()) [[unlikely]] {",
+        "    if (_ambientResetPending) {\n        Reset();\n        if (_ambientResetPending || _renderState.SoftwareFallbackRequested()) return;\n    }\n\n    if (_deferredInitializationPending && !RunDeferredInitialization()) [[unlikely]] {"
+    ],
+    [
+        "core/core.cpp",
+        "void MelonDsDs::CoreState::Reset() {\n    ZoneScopedN(TracyFunction);",
+        "void MelonDsDs::CoreState::Reset() {\n    ZoneScopedN(TracyFunction);\n    _ambientResetPending = false;"
+    ],
+    [
+        "core/core.cpp",
+        "    ApplyConfig(Config);\n    _syncClock = Config.StartTimeMode() == StartTimeMode::Sync;",
+        "    ApplyConfig(Config);\n    if (_renderState.SoftwareFallbackRequested() || !_renderState.PrepareConsoleReplacement(*Console)) {\n        _ambientResetPending = true;\n        return;\n    }\n    _syncClock = Config.StartTimeMode() == StartTimeMode::Sync;"
+    ],
+    [
+        "core/core.cpp",
+        "    _renderState.Apply(config, Console.get());\n    _screenLayout.Apply(config, _renderState);\n    _inputState.SetConfig(config);",
+        "    _renderState.Apply(config, Console.get());\n    _inputState.SetConfig(config);"
+    ],
+    [
+        "core/core.cpp",
+        "    _netState.Apply(config);\n    _screenLayout.SetDirty();",
+        "    _netState.Apply(config);"
+    ],
+    [
+        "core/core.cpp",
+        "    std::optional<RenderMode> newRenderer = _renderState.GetRenderMode();",
+        "    // Do not publish geometry or recreate a frontend context while the old renderer is retained.\n    if (_renderState.SoftwareFallbackRequested()) return;\n    std::optional<RenderMode> newRenderer = _renderState.GetRenderMode();"
+    ],
+    [
+        "core/core.cpp",
+        "        _renderState.UpdateRenderer(Config, *Console);\n        UpdateSystemAvInfo(oldMaxSize);",
+        "        _renderState.UpdateRenderer(Config, *Console);\n        if (_renderState.SoftwareFallbackRequested()) return;\n        _screenLayout.Apply(config, _renderState);\n        UpdateSystemAvInfo(oldMaxSize);"
+    ],
+    [
+        "core/core.cpp",
+        "        // The frontend will learn about our first context and geometry from retro_get_system_av_info\n        (void)_renderState.TakeContextChange();",
+        "        _screenLayout.Apply(config, _renderState);\n        _screenLayout.SetDirty();\n        // The frontend will learn about our first context and geometry from retro_get_system_av_info\n        (void)_renderState.TakeContextChange();"
+    ],
+    [
+        "core/core.cpp",
+        "        UpdateConsole(Config, nds);\n    }",
+        "        UpdateConsole(Config, nds);\n        if (_renderState.SoftwareFallbackRequested()) return;\n    }"
+    ],
+    [
+        "core/core.cpp",
+        "        _renderState.Apply(Config, Console.get());\n        _screenLayout.Apply(Config, _renderState);",
+        "        _renderState.Apply(Config, Console.get());\n        if (_renderState.SoftwareFallbackRequested()) return;\n        _screenLayout.Apply(Config, _renderState);"
+    ],
+    [
+        "core/core.cpp",
+        "    _renderState.Apply(Config, Console.get());\n    _screenLayout.Apply(Config, _renderState);\n    _screenLayout.Update();",
+        "    _renderState.Apply(Config, Console.get());\n    if (_renderState.SoftwareFallbackRequested()) return true;\n    _screenLayout.Apply(Config, _renderState);\n    _screenLayout.Update();"
+    ]
 ]
 
 NATIVE_WRAPPER_SOURCES = tuple(sorted({"src/libretro/" + p[0] for p in PATCHES} |
