@@ -1,0 +1,249 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include "ambient_vulkan_target.h"
+#include <cstring>
+#include <limits>
+#include <memory>
+#include <new>
+
+namespace ambient::melonds::vk {
+
+// One mapped upload buffer per retired frontend frame slot. A submitted
+// buffer cannot be reused until its fence signals. The fence is borrowed
+// and must remain valid until begin() observes retirement.
+class TextureUploadArena {
+public:
+    TextureUploadArena()=default;
+    TextureUploadArena(const TextureUploadArena&)=delete;
+    TextureUploadArena& operator=(const TextureUploadArena&)=delete;
+    ~TextureUploadArena(){reset();}
+    VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes) noexcept {
+        if(device_||!physical||!device||!bytes||bytes>64ull*1024*1024)
+            return VK_ERROR_INITIALIZATION_FAILED;
+        device_=device;capacity_=bytes;
+        VkBufferCreateInfo ci{};
+        ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
+        ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+        auto r=vkCreateBuffer(device_,&ci,nullptr,&buffer_);
+        if(r!=VK_SUCCESS)return fail(r);
+        VkMemoryRequirements req{};
+        vkGetBufferMemoryRequirements(device_,buffer_,&req);
+        VkMemoryAllocateInfo ai{};
+        ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
+        coherent_=memoryType(physical,req.memoryTypeBits,
+                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                             ai.memoryTypeIndex);
+        if(!coherent_&&!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+                                  ai.memoryTypeIndex))return fail(VK_ERROR_FEATURE_NOT_PRESENT);
+        r=vkAllocateMemory(device_,&ai,nullptr,&memory_);
+        if(r!=VK_SUCCESS)return fail(r);
+        r=vkBindBufferMemory(device_,buffer_,memory_,0);
+        if(r!=VK_SUCCESS)return fail(r);
+        r=vkMapMemory(device_,memory_,0,VK_WHOLE_SIZE,0,&mapped_);
+        if(r!=VK_SUCCESS)return fail(r);
+        return VK_SUCCESS;
+    }
+    VkResult begin() noexcept {
+        if(!buffer_||recording_)return VK_ERROR_INITIALIZATION_FAILED;
+        if(fence_) {
+            const auto r=vkGetFenceStatus(device_,fence_);
+            if(r!=VK_SUCCESS)return r;
+            fence_=VK_NULL_HANDLE;
+        }
+        used_=0;recording_=true;return VK_SUCCESS;
+    }
+    VkResult append(const void* data,VkDeviceSize bytes,VkDeviceSize& offset) noexcept {
+        if(!recording_||!data||!bytes||bytes%4||used_>capacity_||bytes>capacity_-used_)
+            return VK_ERROR_OUT_OF_HOST_MEMORY;
+        offset=used_;
+        std::memcpy(static_cast<uint8_t*>(mapped_)+offset,data,size_t(bytes));
+        used_+=bytes;
+        return VK_SUCCESS;
+    }
+    VkResult flush() const noexcept {
+        if(!recording_)return VK_ERROR_INITIALIZATION_FAILED;
+        if(coherent_||!used_)return VK_SUCCESS;
+        // Whole mapped allocation satisfies nonCoherentAtomSize even on
+        // drivers whose allocation granularity exceeds the DS upload size.
+        VkMappedMemoryRange r{};
+        r.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
+        r.memory=memory_;r.offset=0;r.size=VK_WHOLE_SIZE;
+        return vkFlushMappedMemoryRanges(device_,1,&r);
+    }
+    bool submitted(VkFence fence) noexcept {
+        if(!recording_||!fence)return false;
+        fence_=fence;recording_=false;return true;
+    }
+    // Only after discarding/resetting the unsubmitted command buffer.
+    bool discard() noexcept {
+        if(!recording_)return false;
+        recording_=false;used_=0;return true;
+    }
+    bool recording() const noexcept{return recording_;}
+    VkBuffer buffer() const noexcept{return buffer_;}
+    VkDeviceSize used() const noexcept{return used_;}
+    // Owner must retire submitted work before destroying this object.
+    void reset() noexcept {
+        if(device_) {
+            if(mapped_)vkUnmapMemory(device_,memory_);
+            if(buffer_)vkDestroyBuffer(device_,buffer_,nullptr);
+            if(memory_)vkFreeMemory(device_,memory_,nullptr);
+        }
+        device_=VK_NULL_HANDLE;buffer_=VK_NULL_HANDLE;memory_=VK_NULL_HANDLE;
+        mapped_=nullptr;capacity_=used_=0;recording_=coherent_=false;fence_=VK_NULL_HANDLE;
+    }
+private:
+    VkResult fail(VkResult r) noexcept{reset();return r;}
+    VkDevice device_=VK_NULL_HANDLE;
+    VkBuffer buffer_=VK_NULL_HANDLE;
+    VkDeviceMemory memory_=VK_NULL_HANDLE;
+    void* mapped_=nullptr;
+    VkDeviceSize capacity_=0,used_=0;
+    bool recording_=false,coherent_=false;
+    VkFence fence_=VK_NULL_HANDLE;
+};
+
+// Direct adapter for melonDS's existing generic Texcache decoder. Each
+// texture array contains the original RGB6A5 integer texels, not normalized
+// RGBA8. Decode/VRAM dirtiness/palette hashes remain owned by melonDS.
+// All commands use the same externally synchronized graphics queue.
+class TextureArrayPool {
+public:
+    TextureArrayPool()=default;
+    TextureArrayPool(const TextureArrayPool&)=delete;
+    TextureArrayPool& operator=(const TextureArrayPool&)=delete;
+    bool initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize budget=128ull*1024*1024) noexcept {
+        if(device_||!physical||!device||!budget||budget>512ull*1024*1024)return false;
+        physical_=physical;device_=device;budget_=budget;return true;
+    }
+    bool beginFrame(VkCommandBuffer cmd,TextureUploadArena& arena) noexcept {
+        if(!device_||cmd_||!cmd||!arena.recording()||failure_!=VK_SUCCESS)return false;
+        cmd_=cmd;arena_=&arena;return true;
+    }
+    void endFrame() noexcept{cmd_=VK_NULL_HANDLE;arena_=nullptr;}
+    VkResult status() const noexcept{return failure_;}
+    VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
+    uint32_t generate(uint32_t width,uint32_t height,uint32_t layers) noexcept {
+        if(failure_!=VK_SUCCESS)return 0;
+        if(!cmd_||!width||!height||width>1024||height>1024||!layers||layers>64||
+           (width&(width-1))||(height&(height-1))||width<8||height<8||
+           used_>=arrays_.size())return failed(VK_ERROR_INITIALIZATION_FAILED);
+        auto entry=std::unique_ptr<Entry>(new(std::nothrow) Entry);
+        if(!entry)return failed(VK_ERROR_OUT_OF_HOST_MEMORY);
+        auto r=entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},
+            layers,VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT|
+                   VK_IMAGE_USAGE_TRANSFER_SRC_BIT,VK_IMAGE_ASPECT_COLOR_BIT,true);
+        if(r!=VK_SUCCESS)return failed(r);
+        const auto bytes=entry->image.allocationBytes();
+        if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        entry->width=width;entry->height=height;entry->layers=layers;
+        // Transition the entire sampled array view, not only its first
+        // populated layer. Every descriptor layer has a defined layout.
+        VkImageMemoryBarrier barrier{};
+        barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;
+        barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        barrier.image=entry->image.image();
+        barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,layers};
+        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+            0,0,nullptr,0,nullptr,1,&barrier);
+        VkClearColorValue zero{};
+        vkCmdClearColorImage(cmd_,barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&barrier.subresourceRange);
+        toSampled(barrier);
+        allocated_+=bytes;
+        arrays_[used_++]=std::move(entry);
+        return uint32_t(used_);
+    }
+    void upload(uint32_t handle,uint32_t width,uint32_t height,uint32_t layer,const void* data) noexcept {
+        if(failure_!=VK_SUCCESS)return;
+        auto* entry=find(handle);
+        if(!cmd_||!arena_||!entry||width!=entry->width||height!=entry->height||layer>=entry->layers||!data){
+            failed(VK_ERROR_INITIALIZATION_FAILED);return;
+        }
+        VkDeviceSize offset=0;
+        const auto r=arena_->append(data,VkDeviceSize(width)*height*4,offset);
+        if(r!=VK_SUCCESS){failed(r);return;}
+        VkImageMemoryBarrier barrier{};
+        barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.srcAccessMask=VK_ACCESS_SHADER_READ_BIT|VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.oldLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        barrier.image=entry->image.image();
+        barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,layer,1};
+        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+        VkBufferImageCopy copy{};
+        copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
+        copy.imageExtent={width,height,1};
+        vkCmdCopyBufferToImage(cmd_,arena_->buffer(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+        toSampled(barrier);
+    }
+    VkImageView view(uint32_t handle) const noexcept {
+        const auto* entry=find(handle);return entry?entry->image.view():VK_NULL_HANDLE;
+    }
+    VkImage image(uint32_t handle) const noexcept {
+        const auto* entry=find(handle);return entry?entry->image.image():VK_NULL_HANDLE;
+    }
+    // The generic Texcache calls DeleteTexture at reset. Do not free a
+    // potentially in-flight array or reuse its handle until full retirement.
+    void retire(uint32_t handle) noexcept {
+        if(auto* entry=find(handle))entry->retired=true;
+    }
+    // Call only after all queue users retire and Texcache.Reset() drops
+    // its handles. Also required after a failed/discarded upload frame.
+    void reset() noexcept {
+        endFrame();
+        for(size_t i=0;i<used_;++i)arrays_[i].reset();
+        used_=0;allocated_=0;failure_=VK_SUCCESS;
+    }
+private:
+    struct Entry {
+        RasterImage image;
+        uint32_t width=0,height=0,layers=0;
+        bool retired=false;
+    };
+    Entry* find(uint32_t h) noexcept {
+        return h&&h<=used_&&arrays_[h-1]&&!arrays_[h-1]->retired?arrays_[h-1].get():nullptr;
+    }
+    const Entry* find(uint32_t h) const noexcept {
+        return h&&h<=used_&&arrays_[h-1]&&!arrays_[h-1]->retired?arrays_[h-1].get():nullptr;
+    }
+    uint32_t failed(VkResult r) noexcept{if(failure_==VK_SUCCESS)failure_=r;return 0;}
+    void toSampled(VkImageMemoryBarrier barrier) noexcept {
+        barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+        barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            0,0,nullptr,0,nullptr,1,&barrier);
+    }
+    VkPhysicalDevice physical_=VK_NULL_HANDLE;
+    VkDevice device_=VK_NULL_HANDLE;
+    VkCommandBuffer cmd_=VK_NULL_HANDLE;
+    TextureUploadArena* arena_=nullptr;
+    std::array<std::unique_ptr<Entry>,256> arrays_{};
+    size_t used_=0;
+    VkDeviceSize allocated_=0,budget_=0;
+    VkResult failure_=VK_SUCCESS;
+};
+
+// Matches Texcache<TexLoaderT, TexHandleT>'s copied loader interface.
+// The renderer checks pool.status() after GetTexture and discards a failed
+// frame and resets both cache and pool before another decode.
+struct VulkanTexcacheLoader {
+    TextureArrayPool* pool=nullptr;
+    uint32_t GenerateTexture(uint32_t w,uint32_t h,uint32_t layers) const noexcept {
+        return pool?pool->generate(w,h,layers):0;
+    }
+    void UploadTexture(uint32_t handle,uint32_t w,uint32_t h,uint32_t layer,void* data) const noexcept {
+        if(pool)pool->upload(handle,w,h,layer,data);
+    }
+    void DeleteTexture(uint32_t handle) const noexcept{if(pool)pool->retire(handle);}
+};
+
+} // namespace ambient::melonds::vk

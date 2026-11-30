@@ -64,6 +64,7 @@ public:
         VkMemoryAllocateInfo ai{};
         ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         ai.allocationSize = requirements.size;
+        allocationBytes_ = requirements.size;
         if (!memoryType(physical, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                         ai.memoryTypeIndex)) return fail(VK_ERROR_FEATURE_NOT_PRESENT);
         result = vkAllocateMemory(device_, &ai, nullptr, &memory_);
@@ -79,6 +80,7 @@ public:
         if (!image_ || output || layer >= layers_ || !aspect) return VK_ERROR_INITIALIZATION_FAILED;
         return makeView(aspect, layer, 1, VK_IMAGE_VIEW_TYPE_2D, output);
     }
+    VkDeviceSize allocationBytes() const noexcept { return allocationBytes_; }
     VkImage image() const noexcept { return image_; }
     VkImageView view() const noexcept { return view_; }
     VkExtent2D extent() const noexcept { return extent_; }
@@ -93,6 +95,7 @@ public:
         memory_ = VK_NULL_HANDLE;
         format_ = VK_FORMAT_UNDEFINED;
         layers_ = 0;
+        allocationBytes_ = 0;
         extent_ = {};
     }
 private:
@@ -113,6 +116,7 @@ private:
     VkImageView view_ = VK_NULL_HANDLE;
     VkFormat format_ = VK_FORMAT_UNDEFINED;
     uint32_t layers_ = 0;
+    VkDeviceSize allocationBytes_ = 0;
     VkExtent2D extent_{};
 };
 

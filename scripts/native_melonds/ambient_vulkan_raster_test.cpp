@@ -4,6 +4,7 @@
 #include "ambient_vulkan_descriptors.h"
 #include "ambient_ds_geometry.h"
 #include "ambient_vulkan_scene.h"
+#include "ambient_vulkan_texture_cache.h"
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -203,10 +204,14 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     SceneRaster scene;
     check(scene.initialize(device,target.pass(),VK_NULL_HANDLE,generated::clear,
                            generated::zbuffer,generated::wbuffer),"native DS scene");
-    RasterImage integerTexture, capture128, capture256;
+    TextureUploadArena uploads;
+    check(uploads.initialize(physical,device,4096),"DS upload arena");
+    check(uploads.begin(),"begin DS upload arena");
+    TextureArrayPool texturePool;
+    require(texturePool.initialize(physical,device),"DS texture array pool");
+    VulkanTexcacheLoader loader{&texturePool};
+    RasterImage capture128,capture256;
     const auto sampleUsage=VK_IMAGE_USAGE_SAMPLED_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    check(integerTexture.initialize(physical,device,VK_FORMAT_R8G8B8A8_UINT,{1,1},1,
-          sampleUsage,VK_IMAGE_ASPECT_COLOR_BIT,true),"integer array texture");
     check(capture128.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{1,1},1,
           sampleUsage,VK_IMAGE_ASPECT_COLOR_BIT,true),"128 capture array");
     check(capture256.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{1,1},1,
@@ -265,21 +270,24 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
         const unsigned id=n==0?3:n==1?5:4;
         const unsigned alpha=n<2?31:15;
         p.Attr=(id<<24)|(alpha<<16);p.Translucent=n>=2;
+        p.TexParam=n==0?(7u<<26):0u;
         for(unsigned j=0;j<4;++j){
             p.FinalZ[j]=n==0?0x400000:n==1?0x800000:n==2?0x200000:0x100000;
             v[j].FinalColor[0]=n==0?510:0;
-            v[j].FinalColor[1]=(n==1||n==3)?510:0;
-            v[j].FinalColor[2]=n==2?510:0;
+            v[j].FinalColor[1]=(n==0||n==1||n==3)?510:0;
+            v[j].FinalColor[2]=(n==0||n==2)?510:0;
+            v[j].TexCoords[0]=int16_t(v[j].FinalPosition[0]*16);
+            v[j].TexCoords[1]=int16_t(v[j].FinalPosition[1]*16);
         }
         ambient::melonds::PackedPolygon packed;
-        require(ambient::melonds::packPolygon(p,1,false,0xffffffff,packed),"pack actual DS polygon");
+        require(ambient::melonds::packPolygon(p,1,false,n==0?0xffff0000u:0xffffffffu,packed),"pack actual DS polygon");
         uint16_t edges[20]{};
         require(ambient::melonds::appendPolygon(packed,packedVertices+vertexBase*7,
                 16-vertexBase,packedIndices+indexBase,24-indexBase,edges,20,vertexBase),
                 "append actual DS polygon");
         draws[n].firstIndex=indexBase;draws[n].indexCount=packed.indexCount;
         draws[n].attr=p.Attr;draws[n].translucent=p.Translucent;
-        draws[n].renderKey=ambient::melonds::polygonRenderKey(p,false);
+        draws[n].renderKey=ambient::melonds::polygonRenderKey(p,true);
         vertexBase+=packed.vertexCount;indexBase+=packed.indexCount;
     }
     const float rectVertices[]{-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1};
@@ -298,11 +306,6 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     check(arena.allocate(program,set),"scene descriptor set");
     VkDescriptorBufferInfo uniform{buffer,0,sizeof(config)};
     require(arena.writeUniform(program,set,0,uniform),"3D config binding");
-    const VkImageView views[]{integerTexture.view(),capture128.view(),capture256.view()};
-    for(unsigned i=0;i<3;++i){
-        VkDescriptorImageInfo image{sampler,views[i],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        require(arena.writeImages(program,set,1+i,&image,1),"3D texture binding");
-    }
     VkCommandPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     poolInfo.queueFamilyIndex = family;
@@ -319,7 +322,27 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(cmd,&begin), "begin commands");
-    const VkImage textures[]{integerTexture.image(),capture128.image(),capture256.image()};
+    require(texturePool.beginFrame(cmd,uploads),"begin DS texture uploads");
+    const auto handle=loader.GenerateTexture(8,8,2);
+    require(handle!=0,"allocate DS integer texture array");
+    uint32_t texels[64]{};
+    // Original decoded RGB6A5 little-endian word: red=63, alpha=31.
+    for(auto& texel:texels)texel=0x1f00003f;
+    loader.UploadTexture(handle,8,8,0,texels);
+    // Re-upload the same layer before drawing to exercise write-after-write
+    // ordering and reuse of the persistent array image.
+    for(auto& texel:texels)texel=0x1f00003f;
+    loader.UploadTexture(handle,8,8,0,texels);
+    check(texturePool.status(),"DS decoded texture uploads");
+    require(uploads.used()==512&&texturePool.allocatedBytes()>=512,"DS upload accounting");
+    texturePool.endFrame();
+    check(uploads.flush(),"flush DS uploads");
+    const VkImageView views[]{texturePool.view(handle),capture128.view(),capture256.view()};
+    for(unsigned i=0;i<3;++i){
+        VkDescriptorImageInfo image{sampler,views[i],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        require(arena.writeImages(program,set,1+i,&image,1),"3D texture binding");
+    }
+    const VkImage textures[]{capture128.image(),capture256.image()};
     for(auto image:textures){
         VkImageMemoryBarrier transition{};
         transition.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -395,6 +418,7 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     submit.commandBufferCount = 1;
     submit.pCommandBuffers = &cmd;
     check(vkQueueSubmit(queue,1,&submit,fence), "submit clear");
+    require(uploads.submitted(fence),"retain upload arena until fence");
     check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull), "retire clear");
     const auto* bytes = static_cast<const uint8_t*>(mapped) + readOffset;
     const int expected[2][4]{{132,0,123,255},{12,0,0,0}};
@@ -402,6 +426,8 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
         for (unsigned ch=0;ch<4;++ch)
             require(std::abs(int(bytes[i*pixels+pixel*4+ch])-expected[i][ch])<=1,
                     "DS polygon depth, translucency or same-ID stencil mismatch");
+    check(uploads.begin(),"retire and reuse DS upload arena");
+    require(uploads.used()==0&&uploads.discard(),"reset DS upload cursor");
     check(arena.recycle(fence),"retire 3D descriptors");
     arena.reset();
     vkDestroyFence(device,fence,nullptr);
@@ -410,10 +436,13 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     vkDestroyBuffer(device,buffer,nullptr);
     vkFreeMemory(device,memory,nullptr);
     scene.reset();
+    loader.DeleteTexture(handle);
+    require(!texturePool.view(handle),"retired DS texture handle reused");
+    texturePool.reset();
     vkDestroySampler(device,sampler,nullptr);
     target.reset();
     vkDestroyImageView(device,depthAttachment,nullptr);
-    std::printf("PASS actual DS %s polygon depth, translucency, same-ID stencil and cached variants\n",wbuffer?"W-buffer":"Z-buffer");
+    std::printf("PASS actual DS %s textured polygon depth, translucency, same-ID stencil and cached variants\n",wbuffer?"W-buffer":"Z-buffer");
 }
 
 // Exercise the real two-screen final compositor including brightness,
