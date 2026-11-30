@@ -238,5 +238,23 @@ def main():
         subprocess.run([str(executable)], check=True)
 
 
+        # Compile production submission gates, not parallel copies of the policy.
+        for production, prefix, suffix, name in (
+            (slot, "    VkResult submit(VkQueue", "    VkResult wait(uint64_t", "ambient_frame_submit_hook.inc"),
+            (engine, "    template<class Operation> VkResult run(", "    VkResult idle()", "ambient_queue_run_hook.inc"),
+            (engine, "    VkResult retireRecording()", "    int resolveAuxCapture", "ambient_partial_engine_hook.inc"),
+            (ring, "    VkResult submitPartial()", "    VkResult discard()", "ambient_partial_ring_hook.inc"),
+        ):
+            start = production.index(prefix)
+            end = production.index(suffix, start)
+            (work / name).write_text(production[start:end])
+        for test in ("ambient_frame_submit_test.cpp", "ambient_partial_submission_test.cpp"):
+            executable = work / Path(test).stem
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                            "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                            str(HERE / test), "-o", str(executable)], check=True)
+            subprocess.run([str(executable)], check=True)
+
+
 if __name__ == "__main__":
     main()
