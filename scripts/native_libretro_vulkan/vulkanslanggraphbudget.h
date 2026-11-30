@@ -17,6 +17,7 @@ class SlangGraphBudget {
         enum class Type { Missing, Source, Viewport, Absolute };
         Type type = Type::Missing;
         double scale = 0;
+        bool scaleSeen = false;
     };
     struct Pass {
         Axis x, y;
@@ -198,7 +199,8 @@ public:
                 if (match <= 0) return match;
                 auto& a = x ? passes[n].x : passes[n].y;
                 if (type) return setType(a, value) ? 1 : -1;
-                if (a.scale != 0 || !number(value, a.scale)) return -1;
+                if (a.scaleSeen || !number(value, a.scale)) return -1;
+                a.scaleSeen = true;
                 return 1;
             };
             for (const int result : {assign("scale_type_x", true, true), assign("scale_type_y", false, true),
