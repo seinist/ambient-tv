@@ -33,6 +33,7 @@ internal fun parseScreenScraper(
     }
     val seen = HashSet<String>()
     val seenArtwork = HashSet<String>()
+    fun excluded(kind: GameArtworkKind): Set<String> = if (artworkKind == kind) seenArtwork else emptySet()
     val pinned = query.providerGameId?.takeIf { it.matches(providerGameIdPattern) }
     return boundedGameMetadataResults(records, MAX_PROVIDER_RECORDS, providerResultLimit(artworkKind)) gameLoop@{ slot ->
         val game = slot as? JsonObject ?: return@gameLoop emptyList()
@@ -59,18 +60,18 @@ internal fun parseScreenScraper(
             else -> emptyList()
         }
         val media = game.mediaRecords("medias")
-        fun imageChoices(vararg kinds: String): List<String> = buildList {
+        fun imageChoices(vararg kinds: String, excluding: Set<String>): List<String> = buildList {
             for (kind in kinds) {
                 val candidates = media.filter { it.text("type") == kind }
                 for (entry in orderedGameArtworkEntries(candidates, query.region) { it.text("region") }) {
                     if (size >= GameMetadataProviders.MAX_ARTWORK_CHOICES) return@buildList
-                    sanitizedGameArtworkUrl(GameMetadataProviderIds.SCREENSCRAPER, entry.text("url"))?.let { if (it !in this) add(it) }
+                    sanitizedGameArtworkUrl(GameMetadataProviderIds.SCREENSCRAPER, entry.text("url"))?.let { if (it !in excluding && it !in this) add(it) }
                 }
             }
         }.distinct().take(GameMetadataProviders.MAX_ARTWORK_CHOICES)
-        val coverChoices = imageChoices("box-2D", "box-3D")
-        val backdropChoices = imageChoices("fanart", "ss")
-        val titleChoices = imageChoices("sstitle")
+        val coverChoices = imageChoices("box-2D", "box-3D", excluding = excluded(GameArtworkKind.COVER))
+        val backdropChoices = imageChoices("fanart", "ss", excluding = excluded(GameArtworkKind.BACKDROP))
+        val titleChoices = imageChoices("sstitle", excluding = excluded(GameArtworkKind.TITLE))
         val metadata = GameMetadata(
             title = title, summary = summary, year = release.take(4).toIntOrNull(), genres = genres,
             developer = game.text("developpeur"), publisher = game.text("editeur"), players = game.text("joueurs"),
@@ -152,6 +153,7 @@ internal fun parseTheGamesDb(
     val remoteBase = imageData?.let(::imageBase)?.toHttpUrlOrNull()
     val includedBase = imageBase(included)?.toHttpUrlOrNull()
     val seenArtwork = HashSet<String>()
+    fun excluded(kind: GameArtworkKind): Set<String> = if (artworkKind == kind) seenArtwork else emptySet()
     return boundedGameMetadataResults(games.asSequence(), games.size, providerResultLimit(artworkKind)) { game ->
         val id = game.text("id")
         val title = game.text("game_title")
@@ -163,7 +165,7 @@ internal fun parseTheGamesDb(
         val allImages = imageData?.obj("images")?.mediaRecords(id).orEmpty()
         val includedImages = included.obj("data").mediaRecords(id)
         val sources = listOf(allImages to remoteBase, includedImages to includedBase)
-        fun imageChoices(kinds: List<String>, front: Boolean = false): List<String> = buildList {
+        fun imageChoices(kinds: List<String>, front: Boolean = false, excluding: Set<String>): List<String> = buildList {
             for (kind in kinds) {
                 for ((entries, base) in sources) {
                     if (base == null) continue
@@ -173,14 +175,14 @@ internal fun parseTheGamesDb(
                         val file = entry.text("filename")
                         if (file.isBlank() || file.startsWith('/') || file.split('/').any { it == ".." }) continue
                         val url = base.resolve(file)?.toString()
-                        sanitizedGameArtworkUrl(GameMetadataProviderIds.THEGAMESDB, url)?.let { if (it !in this) add(it) }
+                        sanitizedGameArtworkUrl(GameMetadataProviderIds.THEGAMESDB, url)?.let { if (it !in excluding && it !in this) add(it) }
                     }
                 }
             }
         }.distinct().take(GameMetadataProviders.MAX_ARTWORK_CHOICES)
-        val coverChoices = imageChoices(listOf("boxart"), front = true)
-        val backdropChoices = imageChoices(listOf("fanart", "screenshot"))
-        val titleChoices = imageChoices(listOf("titlescreen"))
+        val coverChoices = imageChoices(listOf("boxart"), front = true, excluding = excluded(GameArtworkKind.COVER))
+        val backdropChoices = imageChoices(listOf("fanart", "screenshot"), excluding = excluded(GameArtworkKind.BACKDROP))
+        val titleChoices = imageChoices(listOf("titlescreen"), excluding = excluded(GameArtworkKind.TITLE))
         val metadata = GameMetadata(
             title = title, canonicalTitle = title, summary = game.text("overview"),
             year = game.text("release_date").take(4).toIntOrNull(), genres = names("genres", genres),
