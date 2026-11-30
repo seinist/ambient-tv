@@ -1,0 +1,271 @@
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -0,0 +1,266 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <android/hardware_buffer.h>
++#include <vulkan/vulkan.h>
++#include <vulkan/vulkan_android.h>
++#include <libretro.h>
++#include <cstdint>
++#include <cstddef>
++#include <limits>
++
++namespace libretrodroid {
++
++// Exact sampled view of a CPU-written Android buffer. In XRGB8888 the
++// little-endian bytes are B,G,R,X, whereas the AHB is physically RGBA8.
++// The view fixes that order and forces opaque alpha. A raw blit is NOT
++// equivalent; this source must go through a sampler.
++struct SoftwareVulkanSourceFormat {
++    uint32_t ahb = 0;
++    VkFormat vk = VK_FORMAT_UNDEFINED;
++    unsigned bytes = 0;
++    VkComponentMapping components{};
++    static SoftwareVulkanSourceFormat forPixelFormat(int format) noexcept {
++        const VkComponentMapping identity{VK_COMPONENT_SWIZZLE_IDENTITY,
++            VK_COMPONENT_SWIZZLE_IDENTITY, VK_COMPONENT_SWIZZLE_IDENTITY,
++            VK_COMPONENT_SWIZZLE_IDENTITY};
++        switch (format) {
++            case RETRO_PIXEL_FORMAT_RGB565:
++                return {AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM, VK_FORMAT_R5G6B5_UNORM_PACK16, 2, identity};
++            case RETRO_PIXEL_FORMAT_XRGB8888:
++                return {AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM, 4,
++                    {VK_COMPONENT_SWIZZLE_B, VK_COMPONENT_SWIZZLE_G,
++                     VK_COMPONENT_SWIZZLE_R, VK_COMPONENT_SWIZZLE_ONE}};
++            case RETRO_PIXEL_FORMAT_SCRGB_RGBA16F:
++                return {AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT, VK_FORMAT_R16G16B16A16_SFLOAT, 8, identity};
++            default: return {};
++        }
++    }
++};
++
++struct SoftwareVulkanImportDispatch {
++    PFN_vkGetAndroidHardwareBufferPropertiesANDROID properties{};
++    PFN_vkGetPhysicalDeviceFormatProperties formatProperties{};
++    PFN_vkGetPhysicalDeviceImageFormatProperties2 imageProperties{};
++    PFN_vkGetPhysicalDeviceMemoryProperties memoryProperties{};
++    PFN_vkCreateImage createImage{};
++    PFN_vkDestroyImage destroyImage{};
++    PFN_vkAllocateMemory allocateMemory{};
++    PFN_vkFreeMemory freeMemory{};
++    PFN_vkBindImageMemory bindMemory{};
++    PFN_vkCreateImageView createView{};
++    PFN_vkDestroyImageView destroyView{};
++    bool valid() const noexcept {
++        return properties && formatProperties && imageProperties && memoryProperties &&
++            createImage && destroyImage && allocateMemory && freeMemory &&
++            bindMemory && createView && destroyView;
++    }
++};
++
++// Import owns its own AHB reference and Vulkan objects. It intentionally does
++// not own the CPU producer, VkDevice, queue, or completion fence. A caller
++// must establish CPU unlock completion before acquiring foreign ownership,
++// and retire every GPU use before closing/rebinding the image. No transfer-src
++// usage is advertised because XRGB channel mapping is a sampled-view contract.
++class SoftwareVulkanImportedImage {
++public:
++    SoftwareVulkanImportedImage() = default;
++    SoftwareVulkanImportedImage(const SoftwareVulkanImportedImage&) = delete;
++    SoftwareVulkanImportedImage& operator=(const SoftwareVulkanImportedImage&) = delete;
++    ~SoftwareVulkanImportedImage() {
++        // Never free a GPU-owned image on an unproven teardown. The owner
++        // must retire it explicitly, even after a failed submit.
++        if (!gpuOwned_) destroy();
++    }
++
++    VkResult open(VkPhysicalDevice physical, VkDevice device,
++                  const SoftwareVulkanImportDispatch& dispatch, AHardwareBuffer* buffer,
++                  int pixelFormat, unsigned width, unsigned height, size_t pitch,
++                  VkDeviceSize maxBytes) noexcept {
++        if (buffer_ || !physical || !device || !buffer || !dispatch.valid())
++            return VK_ERROR_INITIALIZATION_FAILED;
++        const auto format = SoftwareVulkanSourceFormat::forPixelFormat(pixelFormat);
++        AHardwareBuffer_Desc desc{};
++        AHardwareBuffer_describe(buffer, &desc);
++        if (!format.bytes || !width || !height || !maxBytes ||
++            width != desc.width || height != desc.height || desc.layers != 1 ||
++            desc.format != format.ahb || desc.stride < width ||
++            !(desc.usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) ||
++            (desc.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT) ||
++            desc.stride > std::numeric_limits<size_t>::max() / format.bytes ||
++            pitch != size_t(desc.stride) * format.bytes ||
++            pitch > std::numeric_limits<size_t>::max() / height ||
++            VkDeviceSize(pitch) > maxBytes / height)
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++
++        VkAndroidHardwareBufferFormatPropertiesANDROID ahbFormat{
++            VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID};
++        VkAndroidHardwareBufferPropertiesANDROID props{
++            VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_PROPERTIES_ANDROID};
++        props.pNext = &ahbFormat;
++        auto result = dispatch.properties(device, buffer, &props);
++        if (result != VK_SUCCESS) return result;
++        if (ahbFormat.format != format.vk || !props.memoryTypeBits ||
++            !props.allocationSize || props.allocationSize > maxBytes)
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++
++        VkFormatProperties formatProps{};
++        dispatch.formatProperties(physical, format.vk, &formatProps);
++        if (!(formatProps.optimalTilingFeatures & VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT))
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++
++        VkPhysicalDeviceExternalImageFormatInfo externalQuery{
++            VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_EXTERNAL_IMAGE_FORMAT_INFO};
++        externalQuery.handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID;
++        VkPhysicalDeviceImageFormatInfo2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_FORMAT_INFO_2};
++        query.pNext = &externalQuery;
++        query.format = format.vk;
++        query.type = VK_IMAGE_TYPE_2D;
++        query.tiling = VK_IMAGE_TILING_OPTIMAL;
++        query.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
++        VkExternalImageFormatProperties externalProps{VK_STRUCTURE_TYPE_EXTERNAL_IMAGE_FORMAT_PROPERTIES};
++        VkImageFormatProperties2 imageProps{VK_STRUCTURE_TYPE_IMAGE_FORMAT_PROPERTIES_2};
++        imageProps.pNext = &externalProps;
++        result = dispatch.imageProperties(physical, &query, &imageProps);
++        if (result != VK_SUCCESS) return result;
++        const auto& external = externalProps.externalMemoryProperties;
++        const auto& limits = imageProps.imageFormatProperties;
++        if (!(external.externalMemoryFeatures & VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT) ||
++            !(external.compatibleHandleTypes & externalQuery.handleType) ||
++            limits.maxExtent.width < width || limits.maxExtent.height < height ||
++            limits.maxExtent.depth < 1 || limits.maxMipLevels < 1 || limits.maxArrayLayers < 1 ||
++            !(limits.sampleCounts & VK_SAMPLE_COUNT_1_BIT))
++            return VK_ERROR_FORMAT_NOT_SUPPORTED;
++        VkPhysicalDeviceMemoryProperties memoryProps{};
++        dispatch.memoryProperties(physical, &memoryProps);
++        uint32_t memoryType = VK_MAX_MEMORY_TYPES;
++        for (uint32_t i = 0; i < memoryProps.memoryTypeCount && i < VK_MAX_MEMORY_TYPES; ++i) {
++            if (!(props.memoryTypeBits & (uint32_t(1) << i))) continue;
++            if (memoryType == VK_MAX_MEMORY_TYPES) memoryType = i;
++            if (memoryProps.memoryTypes[i].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) {
++                memoryType = i;
++                break;
++            }
++        }
++        if (memoryType == VK_MAX_MEMORY_TYPES) return VK_ERROR_FORMAT_NOT_SUPPORTED;
++
++        device_ = device;
++        d_ = dispatch;
++        AHardwareBuffer_acquire(buffer);
++        buffer_ = buffer;
++        VkExternalMemoryImageCreateInfo externalInfo{VK_STRUCTURE_TYPE_EXTERNAL_MEMORY_IMAGE_CREATE_INFO};
++        externalInfo.handleTypes = externalQuery.handleType;
++        VkImageCreateInfo image{VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
++        image.pNext = &externalInfo;
++        image.imageType = VK_IMAGE_TYPE_2D;
++        image.format = format.vk;
++        image.extent = {width, height, 1};
++        image.mipLevels = image.arrayLayers = 1;
++        image.samples = VK_SAMPLE_COUNT_1_BIT;
++        image.tiling = VK_IMAGE_TILING_OPTIMAL;
++        image.usage = VK_IMAGE_USAGE_SAMPLED_BIT;
++        image.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
++        image.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++        result = d_.createImage(device_, &image, nullptr, &image_);
++        if (result != VK_SUCCESS) return fail(result);
++        VkImportAndroidHardwareBufferInfoANDROID imported{
++            VK_STRUCTURE_TYPE_IMPORT_ANDROID_HARDWARE_BUFFER_INFO_ANDROID};
++        imported.buffer = buffer_;
++        VkMemoryDedicatedAllocateInfo dedicated{VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO};
++        dedicated.pNext = &imported;
++        dedicated.image = image_;
++        VkMemoryAllocateInfo alloc{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
++        alloc.pNext = &dedicated;
++        alloc.allocationSize = props.allocationSize;
++        alloc.memoryTypeIndex = memoryType;
++        result = d_.allocateMemory(device_, &alloc, nullptr, &memory_);
++        if (result != VK_SUCCESS) return fail(result);
++        result = d_.bindMemory(device_, image_, memory_, 0);
++        if (result != VK_SUCCESS) return fail(result);
++        VkImageViewCreateInfo view{VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
++        view.image = image_;
++        view.viewType = VK_IMAGE_VIEW_TYPE_2D;
++        view.format = format.vk;
++        view.components = format.components;
++        view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++        result = d_.createView(device_, &view, nullptr, &view_);
++        if (result != VK_SUCCESS) return fail(result);
++        bytes_ = props.allocationSize;
++        format_ = format.vk;
++        return VK_SUCCESS;
++    }
++
++    // The following two barriers are paired in one submission. External
++    // producer completion must be independently proved by the caller.
++    bool beginRead(uint32_t queueFamily, bool producerCompleted, VkImageMemoryBarrier& barrier) noexcept {
++        if (!image_ || gpuOwned_ || !producerCompleted || queueFamily >= VK_QUEUE_FAMILY_FOREIGN_EXT)
++            return false;
++        barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
++        barrier.srcAccessMask = 0;
++        barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
++        barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
++        barrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++        barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
++        barrier.dstQueueFamilyIndex = queueFamily;
++        barrier.image = image_;
++        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++        gpuOwned_ = true;
++        queueFamily_ = queueFamily;
++        releaseRecorded_ = false;
++        return true;
++    }
++    bool endRead(VkImageMemoryBarrier& barrier) noexcept {
++        if (!gpuOwned_ || releaseRecorded_) return false;
++        barrier = {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
++        barrier.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
++        barrier.dstAccessMask = 0;
++        barrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
++        barrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
++        barrier.srcQueueFamilyIndex = queueFamily_;
++        barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
++        barrier.image = image_;
++        barrier.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++        releaseRecorded_ = true;
++        return true;
++    }
++    // Recording a barrier is not GPU completion. Only a successful fence
++    // wait, or proof that recording was discarded before any submit, retires.
++    bool retireRead(bool completed, bool neverSubmitted = false) noexcept {
++        if (!gpuOwned_) return true;
++        if (!neverSubmitted && (!completed || !releaseRecorded_)) return false;
++        gpuOwned_ = releaseRecorded_ = false;
++        queueFamily_ = VK_QUEUE_FAMILY_IGNORED;
++        return true;
++    }
++    bool close() noexcept {
++        if (gpuOwned_) return false;
++        destroy();
++        return true;
++    }
++    VkImage image() const noexcept { return image_; }
++    VkImageView view() const noexcept { return view_; }
++    VkFormat format() const noexcept { return format_; }
++    VkDeviceSize allocationBytes() const noexcept { return bytes_; }
++private:
++    VkResult fail(VkResult result) noexcept { destroy(); return result; }
++    void destroy() noexcept {
++        if (view_) d_.destroyView(device_, view_, nullptr);
++        if (image_) d_.destroyImage(device_, image_, nullptr);
++        if (memory_) d_.freeMemory(device_, memory_, nullptr);
++        if (buffer_) AHardwareBuffer_release(buffer_);
++        view_ = VK_NULL_HANDLE; image_ = VK_NULL_HANDLE; memory_ = VK_NULL_HANDLE;
++        buffer_ = nullptr; device_ = VK_NULL_HANDLE; bytes_ = 0;
++        format_ = VK_FORMAT_UNDEFINED;
++    }
++    VkDevice device_ = VK_NULL_HANDLE;
++    SoftwareVulkanImportDispatch d_{};
++    AHardwareBuffer* buffer_ = nullptr;
++    VkImage image_ = VK_NULL_HANDLE;
++    VkDeviceMemory memory_ = VK_NULL_HANDLE;
++    VkImageView view_ = VK_NULL_HANDLE;
++    VkFormat format_ = VK_FORMAT_UNDEFINED;
++    VkDeviceSize bytes_ = 0;
++    uint32_t queueFamily_ = VK_QUEUE_FAMILY_IGNORED;
++    bool gpuOwned_ = false, releaseRecorded_ = false;
++};
++
++} // namespace libretrodroid
