@@ -32,6 +32,19 @@ internal object GameVulkanHdrSourceEvidence {
 
     fun hdrOption(coreId: String): Pair<String, String>? = hdrOptions[coreId]
 
+    /**
+     * Software cores negotiate an explicit signed RGBA16F CPU framebuffer ABI.
+     * This permits trying scRGB output, not hiding GLES: each mapped AHB and
+     * successful native WSI frame are separately checked before promotion.
+     */
+    fun observeSoftwareNegotiation(handshake: GameCoreHdrPixelHandshake): GameVulkanHdrSourceContract =
+        if (handshake.scrgbAccepted) GameVulkanHdrSourceContract(
+            transfer = GameVulkanTransferMode.SCRGB_LINEAR,
+            origin = "Negotiated software RGBA16F framebuffer",
+            primariesH273 = 1,
+            transferH273 = 8,
+        ) else GameVulkanHdrSourceContract()
+
     /** Only pinned *known* core option semantics; not a guess from bit depth. */
     fun observe(
         coreId: String,
