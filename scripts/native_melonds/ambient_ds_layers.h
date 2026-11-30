@@ -27,7 +27,7 @@ static_assert(sizeof(DsSpriteConfig::Sprite)==64&&offsetof(DsSpriteConfig,uOAM)=
 // Select the existing background target by the upstream allocation-table
 // index; the 3D/capture texture cases are selected by the shader Type.
 template<class Config,class Gpu2D,class Ranges,class Select>
-void extractLayers(Config& config,Gpu2D& gpu,uint32_t display,Ranges& ranges,Select&& select) {
+void extractLayers(Config& config,Gpu2D& gpu,uint32_t display,Ranges& ranges,Select&& select,bool nativeMetadata=true) {
     constexpr uint8_t baseIndex[4][4]={{2,10,6,14},{0,4,16,20},{0,4,12,16},{18,19,12,16}};
     // determine which parts of VRAM were used for captures
     int capturemask = gpu.Num ? 0x7 : 0x1F;
@@ -188,7 +188,8 @@ void extractLayers(Config& config,Gpu2D& gpu,uint32_t display,Ranges& ranges,Sel
                     int capblock = -1;
                     if ((cfg.Size[0] == 128) || (cfg.Size[0] == 256))
                     {
-                        capblock=selectCaptureRange(captureinfo,capturemask,14,mapoffset,mapsz,cfg.Size[0]);
+                        capblock=nativeMetadata?selectCaptureRange(captureinfo,capturemask,14,mapoffset,mapsz,cfg.Size[0]):
+                            selectLegacyCaptureRange(captureinfo,capturemask,14,mapoffset,mapsz);
                     }
 
                     if (capblock != -1)
@@ -284,7 +285,7 @@ void extractLayers(Config& config,Gpu2D& gpu,uint32_t display,Ranges& ranges,Sel
 
 template<class Config,class Gpu2D>
 bool extractOam(Config& cfg,Gpu2D& gpu,const uint16_t* oam,int ystart,int yend,
-                int& count,bool& mosaic) {
+                int& count,bool& mosaic,bool nativeMetadata=true) {
     if(!oam||ystart<0||yend>192||ystart>yend||count<0||count>128)return false;
     // determine which parts of VRAM were used for captures
     int capturemask = gpu.Num ? 0x7 : 0xF;
@@ -430,8 +431,9 @@ bool extractOam(Config& cfg,Gpu2D& gpu,const uint16_t* oam,int ystart,int yend,
 
                 // The shader can sample a horizontal subrectangle directly,
                 // but cannot carry a wrapped X coordinate into the next row.
-                capblock=selectCaptureSprite(captureinfo,capturemask,tileoffset,
-                    is256?256u:128u,unsigned(width),unsigned(height));
+                capblock=nativeMetadata?selectCaptureSprite(captureinfo,capturemask,tileoffset,
+                    is256?256u:128u,unsigned(width),unsigned(height)):
+                    selectLegacyCaptureRange(captureinfo,capturemask,14,tileoffset,height*tilestride);
 
                 if (capblock != -1)
                 {

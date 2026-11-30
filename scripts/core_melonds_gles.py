@@ -41,6 +41,7 @@ CAPTURE = HEADER.with_name("ambient_ds_capture.h")
 SPRITES = HEADER.with_name("ambient_ds_sprites.h")
 VRAM = HEADER.with_name("ambient_ds_vram.h")
 DISPLAY = HEADER.with_name("ambient_ds_display.h")
+CAPTURE_RANGE = HEADER.with_name("ambient_ds_capture_range.h")
 
 
 def replace(source, old, new, label):
@@ -224,7 +225,7 @@ def prepare_3d(source):
     i,j = source.index(start),source.index(end)
     shared = """#ifdef HAVE_OPENGLES
         ambient::melonds::DsTextureSelection texture;
-        if (!resolver.resolve(texparam, texpal, TexEnable, captureinfo, Texcache, texture))
+        if (!resolver.resolve(texparam, texpal, TexEnable, captureinfo, Texcache, texture, false))
         {
             rp->NumIndices = rp->NumEdgeIndices = 0;
             rp->IndicesOffset = iidx; rp->EdgeIndicesOffset = eidx;
@@ -601,14 +602,14 @@ def prepare_2d(source):
         [&](int layer, int index) {
             BGLayerTex[layer] = AllBGLayerTex[index];
             BGLayerFB[layer] = AllBGLayerFB[index];
-        });
+        }, false);
 #else
 """ + source[begin:end] + "#endif\n" + source[end:]
     start = source.index("void GLRenderer2D::UpdateOAM(int ystart, int yend)")
     begin = source.index("    // determine which parts", start)
     end = source.index("    glBindBuffer(GL_UNIFORM_BUFFER, SpriteConfigUBO);", begin)
     source = source[:begin] + """#ifdef HAVE_OPENGLES
-    if (!ambient::melonds::extractOam(cfg, GPU2D, oam, ystart, yend, NumSprites, SpriteUseMosaic))
+    if (!ambient::melonds::extractOam(cfg, GPU2D, oam, ystart, yend, NumSprites, SpriteUseMosaic, false))
         Log(LogLevel::Error, "GPU2D GLES: invalid sprite register state");
 #else
 """ + source[begin:end] + "#endif\n" + source[end:]
@@ -807,9 +808,10 @@ def prepare_engine_sources(root):
     sprites_destination = root / "src/ambient_ds_sprites.h"
     vram_destination = root / "src/ambient_ds_vram.h"
     display_destination = root / "src/ambient_ds_display.h"
+    capture_range_destination = root / "src/ambient_ds_capture_range.h"
     sprite_shader = root / "src/OpenGL_shaders/2DSpriteFS.glsl"
     texcache = root / "src/GPU3D_Texcache.h"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination,vram_destination,display_destination)):
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination,scanline_destination,layers_destination,capture_destination,sprites_destination,vram_destination,display_destination,capture_range_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -822,7 +824,7 @@ def prepare_engine_sources(root):
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
     sprite_text = correct_sprite_capture(sprite_shader.read_text())
     texcache_text = prepare_texcache(texcache.read_text())
-    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites, vram, display = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES,VRAM,DISPLAY))
+    header, pixels, geometry, scene, frame, scanline, layers, capture, sprites, vram, display, capture_range = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME,SCANLINE,LAYERS,CAPTURE,SPRITES,VRAM,DISPLAY,CAPTURE_RANGE))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
@@ -834,6 +836,7 @@ def prepare_engine_sources(root):
     sprites_destination.write_text(sprites)
     vram_destination.write_text(vram)
     display_destination.write_text(display)
+    capture_range_destination.write_text(capture_range)
     sprite_shader.write_text(sprite_text)
     texcache.write_text(texcache_text)
     shader.write_text(compiler_text)

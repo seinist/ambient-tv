@@ -52,6 +52,12 @@ int main(){
     }
     assert(selectCaptureSprite(nullptr,7,0,128,8,8)==-1);
     assert(selectCaptureSprite(nullptr,7,0,128,0,8)==-1);
+    // Legacy GLES metadata is intentionally owner-only. Native Vulkan
+    // must not mistake it for complete coverage; GLES preserves its ABI.
+    std::array<int,16> legacy;legacy.fill(-1);legacy[15]=3;legacy[0]=5;
+    assert(selectLegacyCaptureRange(legacy.data(),15,15,0x7fff8,32768)==5);
+    assert(selectCaptureRange(legacy.data(),15,15,0,32768,128)==-1);
+    assert(selectLegacyCaptureRange(legacy.data(),15,15,32768,32768)==-1);
     assert(selectCaptureRange(nullptr,15,15,0,32768,128)==-1);
     std::printf("PASS %u bitmap sprite rectangle cases\n",sprites);
     std::printf("PASS %u capture range/width cases and mixed-owner controls\n",count);
