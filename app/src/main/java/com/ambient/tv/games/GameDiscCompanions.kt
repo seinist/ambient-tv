@@ -120,13 +120,17 @@ internal suspend fun remoteDiscCacheMatches(
 ): Boolean {
     val context = kotlinx.coroutines.currentCoroutineContext()
     context.ensureActive()
-    val stamp = readGameCacheManifestStamp(marker) ?: return false
     val prefix = discSourceStampPrefix(rootStamp)
-    if (!stamp.startsWith(prefix) || stamp.length != prefix.length + 64) return false
     val root = main.absoluteFile.parentFile ?: return false
-    val recorded = readGameCacheManifest(marker, root, stamp, GameDiscCompanionTraversal.MAX_FILES) ?: return false
-    val current = collectDiscCompanionFiles(main, rootReferences) ?: return false
-    if (recorded.size != current.size || recorded.toSet() != current.toSet()) return false
+    val record = readGameCacheManifestRecord(marker, root, GameDiscCompanionTraversal.MAX_FILES) { stamp ->
+        stamp.startsWith(prefix) && stamp.length == prefix.length + 64 &&
+            stamp.substring(prefix.length).all { it in '0'..'9' || it in 'a'..'f' }
+    }
+    context.ensureActive()
+    if (record == null) return false
+    val current = collectDiscCompanionFiles(main, rootReferences)
+    context.ensureActive()
+    if (current == null || record.files.size != current.size || record.files.toSet() != current.toSet()) return false
     val entries = ArrayList<Pair<String, com.ambient.tv.data.files.FileEntry>>(current.size)
     for (file in current) {
         context.ensureActive()
@@ -137,5 +141,31 @@ internal suspend fun remoteDiscCacheMatches(
         entries.add(relative to entry)
     }
     context.ensureActive()
-    return stamp == discSourceStamp(rootStamp, entries) { context.ensureActive() }
+    return record.stamp == discSourceStamp(rootStamp, entries) { context.ensureActive() }
+}
+
+/** Publish only the graph whose source metadata was verified after staging, never a
+ * different graph reconstructed from a locally changed descriptor. */
+internal fun writeRemoteDiscCacheManifest(
+    marker: File, main: File, rootStamp: String,
+    entries: List<Pair<String, com.ambient.tv.data.files.FileEntry>>,
+    rootReferences: ((File) -> List<String>)? = null,
+    checkActive: () -> Unit = {},
+) {
+    checkActive()
+    val root = main.absoluteFile.parentFile ?: throw IOException("Missing disc directory")
+    val stamp = discSourceStamp(rootStamp, entries, checkActive)
+    val byPath = entries.toMap()
+    val files = collectDiscCompanionFiles(main, rootReferences)
+        ?: throw IOException("Incomplete or unsafe disc game")
+    checkActive()
+    if (files.size != byPath.size) throw IOException("Disc source graph changed before publication")
+    for (file in files) {
+        checkActive()
+        val relative = file.relativeTo(root).invariantSeparatorsPath
+        val expected = byPath[relative] ?: throw IOException("Disc source graph changed before publication")
+        requireDiscSourceSnapshot(expected, expected, file.length())
+    }
+    checkActive()
+    writeGameCacheManifest(marker, root, stamp, files, GameDiscCompanionTraversal.MAX_FILES)
 }
