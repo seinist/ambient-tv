@@ -54,8 +54,9 @@ class CoreReuseBatchTest(unittest.TestCase):
             root = Path(temp)
             record = self.records[0]
             for records in ([record, dict(record, tag="cores-2")],
-                            [dict(record, tag="--bad") | {"entry": dict(record["entry"], core="*",
-                                asset="arm64-v8a--*_libretro_android.so.zip")}],
+                            [dict(record, tag="--bad")],
+                            [dict(record, entry=dict(record["entry"], core="*",
+                                asset="arm64-v8a--*_libretro_android.so.zip"))],
                             [dict(record, entry=dict(record["entry"], abi="other",
                                 asset="other--test_0_libretro_android.so.zip"))]):
                 with self.assertRaisesRegex(ValueError, "reuse asset"):

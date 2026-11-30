@@ -669,7 +669,7 @@ def stage_reuse(repo, reuse, destination, retain_binaries=True):
         tag = record["tag"]
         if (not re.fullmatch(r"[a-z0-9_]+", entry["core"])
                 or entry["abi"] not in {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
-                or not re.fullmatch(r"[a-z0-9-]{1,160}", tag)
+                or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,159}", tag)
                 or name != f"{entry['abi']}--{entry['core']}_libretro_android.so.zip"
                 or Path(name).name != name or name in seen):
             raise ValueError("Invalid or duplicate reuse asset")
@@ -690,7 +690,7 @@ def stage_reuse(repo, reuse, destination, retain_binaries=True):
             if "source_asset" in entry:
                 source_name = entry["source_asset"]
                 source_tag = entry.get("source_tag",tag)
-                if (not re.fullmatch(r"[a-z0-9-]{1,160}", source_tag)
+                if (not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,159}", source_tag)
                         or not HEX.fullmatch(entry.get("source_sha256",""))
                         or source_name not in {
                         f"{entry['abi']}--{entry['core']}-source.tar.gz",f"source-{entry['source_sha256']}.tar.gz"}):
