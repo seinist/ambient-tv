@@ -15,6 +15,21 @@ concurrency:
   group: melonds-gles-candidate-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  driver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install host EGL and GLES
+        run: sudo apt-get update && sudo apt-get install -y libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dri
+      - name: Verify real GLES32 packed texture and capture roundtrip
+        env:
+          EGL_PLATFORM: surfaceless
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_gles_driver_test.cpp -lEGL -lGLESv2 -o /tmp/melonds-gles-driver
+          /tmp/melonds-gles-driver
   raster:
     runs-on: ubuntu-latest
     timeout-minutes: 45
