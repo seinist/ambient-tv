@@ -10,11 +10,13 @@ struct Slot {uint32_t TextureID,Layer;};
 struct Entry {Slot Texture;};
 struct CountingCache : std::unordered_map<uint64_t,Entry> {
     unsigned begins=0,ends=0;
-    mutable unsigned constBegins=0;
+    mutable unsigned constBegins=0,constEnds=0,constFinds=0;
     auto begin(){++begins;return std::unordered_map<uint64_t,Entry>::begin();}
     auto end(){++ends;return std::unordered_map<uint64_t,Entry>::end();}
     auto begin() const {++constBegins;return std::unordered_map<uint64_t,Entry>::begin();}
-    auto end() const {return std::unordered_map<uint64_t,Entry>::end();}
+    auto end() const {++constEnds;return std::unordered_map<uint64_t,Entry>::end();}
+    auto find(uint64_t key) const {++constFinds;return std::unordered_map<uint64_t,Entry>::find(key);}
+    using std::unordered_map<uint64_t,Entry>::find;
 };
 struct PressureCache {
     std::unordered_map<uint64_t,Entry> cache;
@@ -443,11 +445,53 @@ int main(){
         for(unsigned i=0;i<demand;++i)required.push_back(1024+i);
         const unsigned deficit=demand>available?demand-available:0;
         assert(recycleColdTextureLayers(c,f,required.data(),required.size())==deficit);
-        assert(c.begins==unsigned(deficit!=0)&&c.ends==demand+deficit);
+        assert(c.begins==unsigned(deficit!=0)&&c.ends==deficit);
+        assert(c.constFinds==demand&&c.constEnds==demand&&c.constBegins==0);
         assert(c.size()==256-deficit&&f[0][0].size()==available+deficit);
         ++scanCases;
     }
     std::printf("PASS %u bounded cache scan cases\n",scanCases);
+    // Independent dimension oracle and operation counts around the
+    // dense/sparse crossover, including noncanonical caller input.
+    unsigned censusCases=0;
+    for(unsigned resident=0;resident<=16;++resident)
+    for(unsigned count=0;count<=288;count+=8)
+    for(unsigned ordering=0;ordering<3;++ordering){
+        CountingCache c;
+        std::vector<uint64_t> required;
+        for(unsigned i=0;i<resident;++i)
+            c.emplace((uint64_t(i%8)<<20)|(uint64_t(i/8)<<23)|i,Entry{{i+1,0}});
+        for(unsigned i=0;i<count;++i)
+            required.push_back((uint64_t(i%8)<<20)|(uint64_t((i/8)%8)<<23)|i);
+        std::sort(required.begin(),required.end());
+        if(ordering==1)std::reverse(required.begin(),required.end());
+        if(ordering==2&&count>1)required[1]=required[0];
+        TextureLayerCensus expected{};
+        const auto& base=static_cast<const std::unordered_map<uint64_t,Entry>&>(c);
+        for(auto key:required)if(!base.count(key))++expected[(key>>20)&7u][(key>>23)&7u];
+        assert(missingTextureLayers(c,required.data(),required.size())==expected);
+        const bool dense=count&&resident<=count/16;
+        const bool canonical=ordering==0||count<=1;
+        const bool scanned=dense&&resident&&canonical;
+        const bool probed=count&&(!dense||(resident&&!canonical));
+        assert(c.constBegins==unsigned(scanned));
+        assert(c.constFinds==(probed?count:0));
+        std::vector<Slot> f[8][8];
+        uint64_t expectedBytes=0,expectedArrays=0;
+        for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
+            const auto available=(x+y)%3;
+            for(unsigned i=0;i<available;++i)f[x][y].push_back({1,i});
+            const auto deficit=expected[x][y]>available?expected[x][y]-available:0;
+            const auto bytes=256ull<<(x+y);
+            const auto ceiling=std::min<uint64_t>(64,8388608/bytes);
+            expectedBytes+=deficit*bytes;
+            expectedArrays+=deficit/ceiling+(deficit%ceiling!=0);
+        }
+        const auto demand=requiredTextureDemand(c,f,required.data(),required.size());
+        assert(demand.bytes==expectedBytes&&demand.arrays==expectedArrays);
+        ++censusCases;
+    }
+    std::printf("PASS %u adaptive texture census cases\n",censusCases);
     unsigned mixedCases=0;
     for(unsigned mask=0;mask<4096;++mask){
         std::unordered_map<uint64_t,Entry> c;
