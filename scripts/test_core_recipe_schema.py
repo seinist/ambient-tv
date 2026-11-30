@@ -34,6 +34,26 @@ class CoreRecipeSchemaTest(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 json.loads(raw, object_pairs_hook=unique_catalog_object)
 
+    def test_updater_rejects_duplicate_fields_before_network(self):
+        import tempfile
+        from unittest.mock import patch
+        import update_cores
+
+        raw = json.dumps(self.catalog).replace('"cores":', '"cores": [], "cores":', 1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "cores.json"
+            path.write_text(raw, encoding="utf-8")
+            for mode in ("--check", "--apply", "--audit-pins"):
+                with self.subTest(mode=mode), patch.object(update_cores, "cores_path", return_value=path), \
+                        patch.object(update_cores.sys, "argv", ["update_cores.py", mode]), \
+                        patch.object(update_cores, "cores_latest") as latest, \
+                        patch.object(update_cores, "audit_core_pins") as audit:
+                    with self.assertRaisesRegex(ValueError, "Duplicate core catalog JSON field"):
+                        update_cores.main()
+                    latest.assert_not_called()
+                    audit.assert_not_called()
+                    self.assertEqual(path.read_text(encoding="utf-8"), raw)
+
     def test_engine_dependency_is_not_an_optional_null_field(self):
         for core in ("melondsds", next(c["core"] for c in self.catalog["cores"]
                                        if c["core"] != "melondsds")):
