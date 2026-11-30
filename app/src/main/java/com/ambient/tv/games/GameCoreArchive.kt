@@ -16,6 +16,7 @@ internal fun extractCoreArchive(
     maxEntries: Int = 4096,
     checkActive: () -> Unit = {},
 ) {
+    checkActive()
     require(maxCompressedBytes >= 0L && maxExpandedBytes >= 0L && maxEntries >= 0)
     val boundedInput = object : FilterInputStream(input) {
         private var bytes = 0L
@@ -52,8 +53,9 @@ internal fun extractCoreArchive(
     ZipInputStream(boundedInput).use { zip ->
         while (true) {
             checkActive()
-            val entry = zip.nextEntry ?: break
+            val entry = zip.nextEntry
             checkActive()
+            if (entry == null) break
             if (++entries > maxEntries) throw GameCoreIncompatibleException("Too many core ZIP entries")
             val name = entry.name.replace('\\', '/').substringAfterLast('/')
             val wanted = !entry.isDirectory && name in expected
@@ -74,10 +76,11 @@ internal fun extractCoreArchive(
                     throw GameCoreIncompatibleException("Core ZIP exceeds expanded size limit")
                 expanded += n
                 if (wanted) output.write(buffer, 0, n)
+                checkActive()
             }
             if (wanted) found = true
         }
     }
-    if (!found) throw GameCoreIncompatibleException("No matching $coreId library in archive")
     checkActive()
+    if (!found) throw GameCoreIncompatibleException("No matching $coreId library in archive")
 }
