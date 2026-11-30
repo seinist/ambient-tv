@@ -148,7 +148,7 @@ int main(void) {
 
     def test_exact_anchor_application_and_atomic_rejection(self):
         from core_hotpath_patches import SUPPORTED
-        self.assertEqual(set(PATCHES), SUPPORTED - {"bsnes", "mesen", "sameboy", "mednafen_pce_fast", "mednafen_supergrafx", "mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"})
+        self.assertEqual(set(PATCHES), SUPPORTED - {"bsnes", "mesen", "mednafen_pce_fast", "mednafen_supergrafx", "mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"})
         self.assertGreaterEqual(len(PATCHES), 46)
         # Exact anchors are exercised below; avoid a stale literal blocking the
         # entire CI when new independently verified patches are added.

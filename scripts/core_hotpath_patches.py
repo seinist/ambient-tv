@@ -107,37 +107,9 @@ MESEN_NEW = """\t\tstring saveStateData = ss.str();
 \t\tif (copied < size)
 \t\t\tmemset(static_cast<char*>(data) + copied, 0, size - copied);"""
 
-SAMEBOY_OLD = """            unsigned pitch = GB_get_screen_width(&gameboy[0]) * emulated_devices;
-            unsigned pixels_per_device = GB_get_screen_width(&gameboy[0]) * GB_get_screen_height(&gameboy[0]);
-            for (int y = 0; y < GB_get_screen_height(&gameboy[0]); y++) {
-                for (unsigned i = 0; i < emulated_devices; i++) {
-                    memcpy(frame_buf_copy + y * pitch + GB_get_screen_width(&gameboy[0]) * i,
-                           frame_buf + pixels_per_device * i + y * GB_get_screen_width(&gameboy[0]),
-                           GB_get_screen_width(&gameboy[0]) * sizeof(uint32_t));
-                }
-            }
-
-            video_cb(frame_buf_copy, GB_get_screen_width(&gameboy[0]) * emulated_devices, GB_get_screen_height(&gameboy[0]), GB_get_screen_width(&gameboy[0]) * emulated_devices * sizeof(uint32_t));"""
-SAMEBOY_NEW = """            const unsigned width = GB_get_screen_width(&gameboy[0]);
-            const unsigned height = GB_get_screen_height(&gameboy[0]);
-            const unsigned devices = emulated_devices;
-            const size_t row_bytes = (size_t)width * sizeof(uint32_t);
-            const size_t pitch = (size_t)width * devices;
-            const size_t pixels_per_device = (size_t)width * height;
-            for (unsigned y = 0; y < height; y++) {
-                uint32_t *dst = frame_buf_copy + y * pitch;
-                const uint32_t *src = frame_buf + (size_t)y * width;
-                for (unsigned i = 0; i < devices; i++) {
-                    memcpy(dst + (size_t)i * width, src + (size_t)i * pixels_per_device, row_bytes);
-                }
-            }
-
-            video_cb(frame_buf_copy, width * devices, height, pitch * sizeof(uint32_t));"""
-
-
-# SameBoy: bounded-progress audio submission and allocation-safe stereo writes.
-SAMEBOY_AUDIO_OLD = "static void ensure_output_audio_buffer_capacity(int32_t capacity)\n{\n    if (capacity <= output_audio_buffer.capacity) {\n        return;\n    }\n    output_audio_buffer.data = realloc(\n        output_audio_buffer.data, capacity * sizeof(*output_audio_buffer.data));\n    output_audio_buffer.capacity = capacity;\n    log_cb(RETRO_LOG_DEBUG, \"Output audio buffer capacity set to %d\\n\", capacity);\n}\n\nstatic void init_output_audio_buffer(int32_t capacity)\n{\n    output_audio_buffer.data = NULL;\n    output_audio_buffer.size = 0;\n    output_audio_buffer.capacity = 0;\n    ensure_output_audio_buffer_capacity(capacity);\n}\n\nstatic void free_output_audio_buffer()\n{\n    free(output_audio_buffer.data);\n    output_audio_buffer.data = NULL;\n    output_audio_buffer.size = 0;\n    output_audio_buffer.capacity = 0;\n}\n\nstatic void upload_output_audio_buffer()\n{\n    int32_t remaining_frames = output_audio_buffer.size / 2;\n    int16_t *buf_pos = output_audio_buffer.data;\n\n    while (remaining_frames > 0) {\n        size_t uploaded_frames = audio_batch_cb(buf_pos, remaining_frames);\n        buf_pos += uploaded_frames * 2;\n        remaining_frames -= uploaded_frames;\n    }\n    output_audio_buffer.size = 0;\n}\n\nstatic void audio_callback(GB_gameboy_t *gb, GB_sample_t *sample)\n{\n    if (!(audio_out == GB_1 && gb == &gameboy[0]) &&\n        !(audio_out == GB_2 && gb == &gameboy[1])) {\n        return;\n    }\n\n    if (output_audio_buffer.capacity - output_audio_buffer.size < 2) {\n        ensure_output_audio_buffer_capacity(output_audio_buffer.capacity * 1.5);\n    }\n\n    output_audio_buffer.data[output_audio_buffer.size++] = sample->left;\n    output_audio_buffer.data[output_audio_buffer.size++] = sample->right;\n}\n\n"
-SAMEBOY_AUDIO_NEW = "static bool ensure_output_audio_buffer_capacity(int32_t capacity)\n{\n    if (capacity <= output_audio_buffer.capacity)\n        return true;\n    if (capacity < 0 || (size_t)capacity > SIZE_MAX / sizeof(*output_audio_buffer.data))\n        return false;\n    int16_t *data = realloc(output_audio_buffer.data,\n                            (size_t)capacity * sizeof(*output_audio_buffer.data));\n    if (!data)\n        return false;\n    output_audio_buffer.data = data;\n    output_audio_buffer.capacity = capacity;\n    log_cb(RETRO_LOG_DEBUG, \"Output audio buffer capacity set to %d\\n\", capacity);\n    return true;\n}\n\nstatic void init_output_audio_buffer(int32_t capacity)\n{\n    output_audio_buffer.data = NULL;\n    output_audio_buffer.size = 0;\n    output_audio_buffer.capacity = 0;\n    ensure_output_audio_buffer_capacity(capacity);\n}\n\nstatic void free_output_audio_buffer()\n{\n    free(output_audio_buffer.data);\n    output_audio_buffer.data = NULL;\n    output_audio_buffer.size = 0;\n    output_audio_buffer.capacity = 0;\n}\n\nstatic void upload_output_audio_buffer()\n{\n    size_t remaining = (size_t)output_audio_buffer.size / 2;\n    const int16_t *pos = output_audio_buffer.data;\n    while (remaining && audio_batch_cb) {\n        const size_t accepted = audio_batch_cb(pos, remaining);\n        /* The frontend may be backpressured during pause or teardown.\n         * Drop the rejected suffix rather than spin or accumulate latency. */\n        if (!accepted || accepted > remaining)\n            break;\n        pos += accepted * 2;\n        remaining -= accepted;\n    }\n    output_audio_buffer.size = 0;\n}\n\nstatic void audio_callback(GB_gameboy_t *gb, GB_sample_t *sample)\n{\n    if (!(audio_out == GB_1 && gb == &gameboy[0]) &&\n        !(audio_out == GB_2 && gb == &gameboy[1])) {\n        return;\n    }\n\n    const int32_t size = output_audio_buffer.size;\n    if (output_audio_buffer.capacity - size < 2) {\n        /* Rare slow path: integer growth, minimum two samples, no overflow\n         * or loss of the old allocation when realloc fails. */\n        if (size > INT32_MAX - 2)\n            return;\n        const int32_t capacity = output_audio_buffer.capacity;\n        const int32_t half = capacity / 2;\n        int32_t next = capacity > INT32_MAX - half ? INT32_MAX : capacity + half;\n        if (next < size + 2)\n            next = size + 2;\n        if (!ensure_output_audio_buffer_capacity(next))\n            return;\n    }\n\n    int16_t *dst = output_audio_buffer.data + size;\n    dst[0] = sample->left;\n    dst[1] = sample->right;\n    output_audio_buffer.size = size + 2;\n}\n\n"
+# Public test aliases; the compatibility registry owns both literal patches.
+_, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW = PATCHES["sameboy"][0]
+_, SAMEBOY_OLD, SAMEBOY_NEW = PATCHES["sameboy"][1]
 
 
 PCE_OLD = "if (input_state_cb(j, RETRO_DEVICE_JOYPAD, 0, map[i]))"
@@ -688,8 +660,6 @@ def patched_sources(core, abi, profile):
         return result
     if core == "mesen":
         return {"Libretro/libretro.cpp"}
-    if core == "sameboy":
-        return {"libretro/libretro.c"}
     if core == "mednafen_pce_fast":
         return {"libretro.c"}
     if core == "mednafen_supergrafx":
@@ -718,12 +688,6 @@ def prepare_hotpaths(root, core):
         path = root / "Libretro/libretro.cpp"
         source = path.read_bytes().decode("utf-8")
         path.write_bytes(replace_once(source, MESEN_OLD, MESEN_NEW, "Mesen save-state copy").encode("utf-8"))
-    elif core == "sameboy":
-        path = root / "libretro/libretro.c"
-        source = path.read_bytes().decode("utf-8")
-        source = replace_once(source, SAMEBOY_OLD, SAMEBOY_NEW, "SameBoy dual-screen blit")
-        source = replace_once(source, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW, "SameBoy audio buffer")
-        path.write_bytes(source.encode("utf-8"))
     elif core in {"mednafen_pce_fast", "mednafen_supergrafx"}:
         relative, old, new = {
             "mednafen_pce_fast": ("libretro.c", PCE_OLD, PCE_NEW),

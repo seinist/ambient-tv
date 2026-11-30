@@ -24,7 +24,7 @@ class CoreCompatibilityFingerprintTest(unittest.TestCase):
                 patches = PATCHES[core]
                 expected = [p for p in patches if remaining_compatibility_patch(core, p[0], p[1])]
                 self.assertTrue(expected)
-                if core in {"noods", "o2em", "pokemini"}:
+                if core in {"noods", "o2em", "pokemini", "sameboy"}:
                     self.assertLess(len(expected), len(patches))
                 actual = compatibility_patch_nodes(core, self.entry(patches), self.executor)
                 self.assertEqual(ast.literal_eval(actual), expected)
