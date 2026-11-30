@@ -325,6 +325,9 @@
     <string name="games_shader_packs_title">Shader-Pakete</string>
     <string name="games_shader_packs_hint">Zusätzliche Bildfilter zum Herunterladen</string>
     <string name="games_shader_packs_download">Shader-Paket herunterladen</string>
+    <string name="games_shader_packs_import">Shader-Paket aus Datei installieren</string>
+    <string name="games_shader_pack_file">Shader-Paket · ZIP</string>
+    <string name="games_shader_packs_import_failed">ZIP konnte nicht als Shader-Paket installiert werden: %1$s</string>
     <string name="games_shader_packs_check">Nach Updates suchen</string>
     <string name="games_shader_packs_update">Shader-Paket aktualisieren</string>
     <string name="games_shader_packs_current">Shader-Paket ist aktuell</string>

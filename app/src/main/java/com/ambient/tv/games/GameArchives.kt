@@ -33,6 +33,17 @@ class GameArchiveException(message: String) : IOException(message)
 object GameArchives {
     val extensions = setOf("zip", "7z", "rar", "gz")
 
+    /** A bounded ZIP directory probe, not a trust decision. The store verifies every byte before installation. */
+    fun looksLikeShaderPack(media: SeekableMedia): Boolean {
+        if (media.size !in 1L..GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES.toLong()) return false
+        return ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
+            val names = zip.entries.asSequence().filterNot { it.isDirectory }
+                .take(MAX_PROBE_ENTRIES + 1).map { it.name }.toList()
+            names.size <= MAX_PROBE_ENTRIES && "manifest.json" in names &&
+                ("manifest.sig" in names || names.any { it.startsWith("shaders/") })
+        }
+    }
+
     /** Metadata discovery needs no archive copy. CRC comes from ZIP central-directory entries. */
     data class Metadata(val innerName: String?, val system: GameSystem?,
                         val internalTitle: String? = null, val crc32: String? = null,

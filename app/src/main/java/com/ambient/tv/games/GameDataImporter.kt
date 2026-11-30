@@ -45,7 +45,21 @@ class GameDataImporter @Inject constructor(
     private val access: FileAccess,
     private val cores: GameCoreManager,
     private val bios: GameBiosManager,
+    private val shaderPacks: GameShaderPackStore,
 ) {
+    /** Returns null for a regular ROM ZIP; recognized packages must pass the full offline verifier. */
+    suspend fun importShaderPackIfPresent(fileId: String, name: String, size: Long): GameShaderPackManifest? =
+        withContext(Dispatchers.IO) {
+            if (!name.endsWith(".zip", ignoreCase = true)) return@withContext null
+            val namedPack = name.lowercase().startsWith("shader-pack")
+            if (!namedPack && size > GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES) return@withContext null
+            val (source, path) = resolve(fileId)
+            access.prepare(source)
+            val detected = if (namedPack) true else access.open(source, path).use(GameArchives::looksLikeShaderPack)
+            if (!detected) return@withContext null
+            mediaStream(source, path).use(shaderPacks::installLocal)
+        }
+
     /** Installs the core file [fileId] ("<core>_libretro_android.so", also zipped). */
     suspend fun importCore(fileId: String): GameCore = withContext(Dispatchers.IO) {
         val (source, path) = resolve(fileId)

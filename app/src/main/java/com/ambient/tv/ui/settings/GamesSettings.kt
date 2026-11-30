@@ -293,7 +293,7 @@ internal fun GamesBios(onOpenFiles: () -> Unit, selectedSystemId: String? = null
 
 /** Only metadata is checked on opening settings; archive downloads require a click. */
 @Composable
-internal fun GamesShaderPacks() {
+internal fun GamesShaderPacks(onOpenFiles: () -> Unit) {
     val entry = gamesEntryPoint()
     val packs = entry.shaderPacks()
     val channel = entry.shaderChannel()
@@ -352,6 +352,13 @@ internal fun GamesShaderPacks() {
         subtitle = stringResource(R.string.games_shader_packs_hint),
         collapsible = true,
     ) {
+        SettingsActionRow {
+            TvActionButton(
+                text = stringResource(R.string.games_shader_packs_import),
+                enabled = packs.available,
+                onClick = onOpenFiles,
+            )
+        }
         if (!channel.available) SettingsHint(stringResource(R.string.games_shader_packs_unavailable))
         if (local != null) {
             SettingsHint(local.content.title)
