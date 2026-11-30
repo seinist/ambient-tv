@@ -1,12 +1,14 @@
 import json
 import random
 import os
+import io
+import hashlib
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
 from unittest.mock import patch
-from core_source_package import package, digest, checkout_inventory, dependency_sources, scan_dependency_tree
+from core_source_package import package, digest, checkout_inventory, dependency_sources, scan_dependency_tree, BoundedAssetWriter
 
 class SourcePackageTests(unittest.TestCase):
     def test_patched_source_recipe_and_license_are_bound(self):
@@ -33,8 +35,10 @@ class SourcePackageTests(unittest.TestCase):
             self.assertEqual(data["source_sha256"], digest(output))
             self.assertEqual(data["source_size"], output.stat().st_size)
             first = digest(output)
-            package(root,output,report)
+            with patch("core_source_package.digest", side_effect=AssertionError("Unexpected archive reread")):
+                package(root,output,report)
             self.assertEqual(first,digest(output))
+            self.assertEqual(json.loads(report.read_text())["source_sha256"], first)
             report.write_text(json.dumps({"linked_source_files":["src/missing.h"]}))
             with self.assertRaisesRegex(ValueError,"Linked source files"):
                 package(root,output,report)
@@ -115,3 +119,18 @@ class SourcePackageTests(unittest.TestCase):
             for bad in ("../libcrypto.a", str(library/"libcrypto.a")):
                 with self.subTest(path=bad), self.assertRaisesRegex(ValueError, "outside build tree"):
                     dependency_sources(root, {"core": "cemu", "external_archive_evidence": {bad: {}}})
+
+    def test_streaming_hash_and_write_boundary(self):
+        stream = io.BytesIO()
+        writer = BoundedAssetWriter(stream, 7)
+        self.assertEqual(writer.write(b"abc"), 3)
+        self.assertEqual(writer.write(b"def"), 3)
+        self.assertEqual(writer.tell(), 6)
+        self.assertEqual(writer.sha256.hexdigest(), hashlib.sha256(b"abcdef").hexdigest())
+        with self.assertRaisesRegex(ValueError, "asset limit"):
+            writer.write(b"g")
+        self.assertEqual(stream.getvalue(), b"abcdef")
+        self.assertEqual(writer.tell(), 6)
+        with patch.object(stream, "write", return_value=0):
+            with self.assertRaisesRegex(OSError, "Short write"):
+                BoundedAssetWriter(stream, 10).write(b"z")

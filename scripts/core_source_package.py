@@ -111,17 +111,24 @@ class BoundedAssetWriter:
     def __init__(self, stream, limit):
         self.stream = stream
         self.limit = limit
+        self.sha256 = hashlib.sha256()
+        self.size = 0
 
     def write(self, data):
-        if self.stream.tell() + len(data) >= self.limit:
+        if self.size + len(data) >= self.limit:
             raise ValueError("Core source package exceeds GitHub release asset limit")
-        return self.stream.write(data)
+        written = self.stream.write(data)
+        if written != len(data):
+            raise OSError("Short write while creating core source package")
+        self.sha256.update(data)
+        self.size += written
+        return written
 
     def flush(self):
         return self.stream.flush()
 
     def tell(self):
-        return self.stream.tell()
+        return self.size
 
 
 def package(root, destination, report):
@@ -162,22 +169,24 @@ def package(root, destination, report):
         info.mtime = 0
         return info
     try:
-        with destination.open("wb") as stream, gzip.GzipFile(filename="", mode="wb", fileobj=BoundedAssetWriter(stream, SOURCE_ASSET_LIMIT), compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
-            archive.add(source, arcname="src", filter=include)
-            if (root/"build").is_dir():
-                archive.add(root/"build", arcname="build", filter=include)
-            for relative in ("cores/cores.json", ".github/workflows/cores.yml", ".github/workflows/cores-build-shard.yml",
-                             "scripts/check_elf_pages.py"):
-                archive.add(root/relative, arcname="recipe/"+relative, filter=include)
-            for script in sorted((root/"scripts").glob("core_*.py")):
-                archive.add(script, arcname="recipe/scripts/"+script.name, filter=include)
-            archive.add(root/"scripts/native_core_candidates",
-                        arcname="recipe/scripts/native_core_candidates", filter=include)
-            import io
-            payload = json.dumps({"external_archives":inventory,"checkouts":checkouts,"linked_sources":data.get("linked_source_files",[])},sort_keys=True,indent=2).encode()
-            entry = tarfile.TarInfo("recipe/source-inventory.json")
-            entry.size = len(payload)
-            archive.addfile(entry,io.BytesIO(payload))
+        with destination.open("wb") as stream:
+            writer = BoundedAssetWriter(stream, SOURCE_ASSET_LIMIT)
+            with gzip.GzipFile(filename="", mode="wb", fileobj=writer, compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
+                archive.add(source, arcname="src", filter=include)
+                if (root/"build").is_dir():
+                    archive.add(root/"build", arcname="build", filter=include)
+                for relative in ("cores/cores.json", ".github/workflows/cores.yml", ".github/workflows/cores-build-shard.yml",
+                                 "scripts/check_elf_pages.py"):
+                    archive.add(root/relative, arcname="recipe/"+relative, filter=include)
+                for script in sorted((root/"scripts").glob("core_*.py")):
+                    archive.add(script, arcname="recipe/scripts/"+script.name, filter=include)
+                archive.add(root/"scripts/native_core_candidates",
+                            arcname="recipe/scripts/native_core_candidates", filter=include)
+                import io
+                payload = json.dumps({"external_archives":inventory,"checkouts":checkouts,"linked_sources":data.get("linked_source_files",[])},sort_keys=True,indent=2).encode()
+                entry = tarfile.TarInfo("recipe/source-inventory.json")
+                entry.size = len(payload)
+                archive.addfile(entry,io.BytesIO(payload))
         missing = set(data.get("linked_source_files",[])) - members
         if missing:
             raise ValueError("Linked source files absent from archive: "+", ".join(sorted(missing)[:20]))
@@ -187,9 +196,9 @@ def package(root, destination, report):
         if not any(path.startswith("src/") for path in licenses):
             raise ValueError("No license/notice file found in core sources; review required")
         size = destination.stat().st_size
-        if not 0 < size < SOURCE_ASSET_LIMIT:
-            raise ValueError("Core source package exceeds GitHub release asset limit")
-        data.update(source_sha256=digest(destination), source_size=size,
+        if not 0 < size < SOURCE_ASSET_LIMIT or size != writer.size:
+            raise ValueError("Invalid core source package size")
+        data.update(source_sha256=writer.sha256.hexdigest(), source_size=size,
                     source_license_files=sorted(set(licenses)), source_inventory=inventory,
                     source_checkouts=checkouts, linked_source_count=len(data.get("linked_source_files",[])))
         report.write_text(json.dumps(data, indent=2)+"\n")
