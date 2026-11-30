@@ -158,9 +158,17 @@ public:
            offset>capacity||vramSyncBytes(plan)>capacity-offset)
             return VK_ERROR_INITIALIZATION_FAILED;
         std::bitset<256> physicalRows;
+        std::array<VkBufferImageCopy,192> copies{};
+        unsigned count=0;
         size_t firstByte=vramSyncBytes(plan),lastByte=0;
         if(!visitVramSyncRuns(bank,start,len,selected,[&](unsigned a,unsigned b,size_t bytes){
+            if(count>=copies.size())return false;
             for(unsigned row=a;row<b;++row)physicalRows.set(row);
+            auto& copy=copies[count++];
+            copy.bufferOffset=offset+bytes;
+            copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+            copy.imageOffset={0,int32_t(a),0};
+            copy.imageExtent={plan.width,b-a,1};
             firstByte=std::min(firstByte,bytes);
             lastByte=std::max(lastByte,bytes+size_t(b-a)*plan.width*4);
             return true;
@@ -170,9 +178,8 @@ public:
         }
         auto r=downscaleRows(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors,physicalRows);
         if(r!=VK_SUCCESS)return r;
-        if(!visitVramSyncRuns(bank,start,len,selected,[&](unsigned a,unsigned b,size_t bytes){
-            return copySync(cmd,readback,offset+bytes,a,b);
-        }))return fail(VK_ERROR_INITIALIZATION_FAILED);
+        if(!sync_.copyRegionsToBuffer(cmd,0,readback,copies.data(),count))
+            return fail(VK_ERROR_INITIALIZATION_FAILED);
         VkBufferMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
         barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;

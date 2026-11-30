@@ -746,10 +746,11 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     check(targets.downscale(cmd,256,1,uploads.buffer(),rectOffset,arena),"same-bank downscale");
     require(targets.copySync(cmd,buffer,readOffset+pixels,0,256),"same-bank readback");
     ambient::melonds::CaptureCoverage::Rows selected;
-    selected.set(32);selected.set(65);
+    // Several disjoint runs, including adjacent rows straddling wrap.
+    for(unsigned row:{32u,34u,36u,62u,63u,64u,65u,98u})selected.set(row);
     check(targets.recordVramSync(cmd,0,3,3,uploads.buffer(),rectOffset,arena,
           buffer,readOffset+2*pixels,bc.size,&selected),"selected wrapped capture readback");
-    // Logical rows 32 and 65 map to physical 224 and 1. The gap
+    // Logical rows 32 and 65 map to physical 224 and 1. A gap
     // must not be exposed as downscaled output of this operation.
     require(!targets.copySync(cmd,buffer,readOffset+2*pixels,1,225),
         "sparse downscale exposed stale gap rows");
@@ -785,7 +786,7 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
             "capture wrap / mode-3 blend / downscale mismatch");
     }
     // The full-block buffer layout starts at physical row 192 and wraps.
-    // Only logical rows 32 and 65 may have changed the sentinel.
+    // Only the selected logical rows may have changed the sentinel.
     for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
         const auto* pixel=bytes+readOffset+2*pixels+(y*256+x)*4;
         if(selected.test(y)){

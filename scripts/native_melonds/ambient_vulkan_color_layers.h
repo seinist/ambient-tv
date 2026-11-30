@@ -157,17 +157,30 @@ public:
     // adds transfer-to-host visibility and waits for retirement before read.
     bool copyToBuffer(VkCommandBuffer cmd,unsigned layer,VkBuffer buffer,VkDeviceSize offset,
                       VkRect2D region) noexcept {
-        const auto extent=image_.extent();
-        if(!cmd||!ready()||layer>=layers_||!buffer||offset%4||
-           region.offset.x<0||region.offset.y<0||!region.extent.width||!region.extent.height||
-           uint64_t(region.offset.x)+region.extent.width>extent.width||
-           uint64_t(region.offset.y)+region.extent.height>extent.height)return false;
-        transition(cmd,layer,1,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
         VkBufferImageCopy copy{};
         copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
         copy.imageOffset={region.offset.x,region.offset.y,0};
         copy.imageExtent={region.extent.width,region.extent.height,1};
-        vkCmdCopyImageToBuffer(cmd,image_.image(),VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
+        return copyRegionsToBuffer(cmd,layer,buffer,&copy,1);
+    }
+    // Batch disjoint tightly packed RGBA8 regions with one transition
+    // pair. The caller owns buffer bounds and non-overlap of destinations.
+    bool copyRegionsToBuffer(VkCommandBuffer cmd,unsigned layer,VkBuffer buffer,
+                             const VkBufferImageCopy* copies,unsigned count) noexcept {
+        const auto extent=image_.extent();
+        if(!cmd||!ready()||layer>=layers_||!buffer||!copies||!count||count>256)return false;
+        for(unsigned i=0;i<count;++i){
+            const auto& c=copies[i];
+            if(c.bufferOffset%4||c.bufferRowLength||c.bufferImageHeight||
+               c.imageSubresource.aspectMask!=VK_IMAGE_ASPECT_COLOR_BIT||
+               c.imageSubresource.mipLevel||c.imageSubresource.baseArrayLayer!=layer||
+               c.imageSubresource.layerCount!=1||c.imageOffset.x<0||c.imageOffset.y<0||
+               c.imageOffset.z||c.imageExtent.depth!=1||!c.imageExtent.width||!c.imageExtent.height||
+               uint64_t(c.imageOffset.x)+c.imageExtent.width>extent.width||
+               uint64_t(c.imageOffset.y)+c.imageExtent.height>extent.height)return false;
+        }
+        transition(cmd,layer,1,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL);
+        vkCmdCopyImageToBuffer(cmd,image_.image(),VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,count,copies);
         transition(cmd,layer,1,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         return true;
     }
