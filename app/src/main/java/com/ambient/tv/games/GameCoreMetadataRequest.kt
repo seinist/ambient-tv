@@ -26,12 +26,14 @@ internal suspend fun <T> awaitCoreHttpResponse(call: Call, decode: (Response, ()
 
             override fun onResponse(call: Call, response: Response) {
                 val result = try {
-                    response.use {
+                    val decoded = response.use {
                         checkActive()
-                        val decoded = decode(it, ::checkActive)
-                        checkActive()
-                        Result.success(decoded)
+                        decode(it, ::checkActive).also { checkActive() }
                     }
+                    // Closing a body may perform IO or trigger cancellation. Do not
+                    // publish a decoded result before its response is fully closed.
+                    checkActive()
+                    Result.success(decoded)
                 } catch (e: Exception) {
                     Result.failure(e)
                 }
@@ -42,7 +44,8 @@ internal suspend fun <T> awaitCoreHttpResponse(call: Call, decode: (Response, ()
 
 internal suspend fun awaitCoreMetadata(call: Call, maxBytes: Long, optional: Boolean): ByteArray =
     awaitCoreHttpResponse(call) { response, checkActive ->
-        if (optional && response.code == 404) throw CoreIndexNotFoundException()
+        if (optional && response.code == 404 && response.header("Content-Range") == null)
+            throw CoreIndexNotFoundException()
         requireCompleteCoreMetadataResponse(response.code, response.header("Content-Range"))
         val body = response.body
         val length = body.contentLength()
