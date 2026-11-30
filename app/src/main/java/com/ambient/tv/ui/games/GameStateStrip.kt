@@ -37,6 +37,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.ambient.tv.R
 import com.ambient.tv.games.GameStateEntry
+import com.ambient.tv.games.sameSlotRevision
 import com.ambient.tv.games.GameStateStore
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.TvActionButton
@@ -122,17 +123,17 @@ internal fun GameStateStrip(
                 }
             },
         ) {
-            itemsIndexed(states, key = { _, entry -> entry.id + entry.createdAt }) { index, entry ->
+            itemsIndexed(states, key = { _, entry -> "${entry.id}:${entry.createdAt}:${entry.localRevision.orEmpty()}" }) { index, entry ->
                 var focused by remember { mutableStateOf(false) }
                 val scale by animateFloatAsState(if (focused) 1.05f else 1f, tween(150), label = "stateScale")
                 val shape = RoundedCornerShape(10.dp)
                 val requester = requesters.getOrPut(entry.id) { FocusRequester() }
-                val file by produceState<File?>(null, entry.id, entry.createdAt) {
+                val file by produceState<File?>(null, entry.id, entry.createdAt, entry.localRevision) {
                     value = withContext(Dispatchers.IO) { screenshot(entry) }
                 }
-                val image = remember(file, entry.id, entry.createdAt) {
+                val image = remember(file, entry.id, entry.createdAt, entry.localRevision) {
                     ImageRequest.Builder(context).data(file)
-                        .memoryCacheKey("game-state:${file?.path}:${entry.createdAt}")
+                        .memoryCacheKey("game-state:${file?.path}:${entry.createdAt}:${entry.localRevision.orEmpty()}")
                         .size(480, 360).build()
                 }
                 Column(
@@ -186,8 +187,7 @@ internal fun GameStateStripDialog(
     loadBlockedReason: (GameStateEntry) -> Int? = { null },
 ) {
     val selectedEntry = selection.selectedEntry?.let { chosen ->
-        states.firstOrNull { it.id == chosen.id && it.kind == chosen.kind && it.createdAt == chosen.createdAt &&
-            it.coreId == chosen.coreId && it.coreStamp == chosen.coreStamp }
+        states.firstOrNull { it.sameSlotRevision(chosen) }
     }?.takeIf { open && enabled }
     LaunchedEffect(open, enabled, selectedEntry) {
         if (selectedEntry == null) selection.selectedEntry = null
@@ -227,9 +227,9 @@ internal fun GameStateActionsDialog(
     loadAvailable: Boolean = true,
     loadBlockedReason: String? = null,
 ) {
-    var rename by remember(entry.id) { mutableStateOf(false) }
-    var deleting by remember(entry.id) { mutableStateOf(false) }
-    var label by remember(entry.id) { mutableStateOf(entry.label.orEmpty()) }
+    var rename by remember(entry.id, entry.createdAt, entry.localRevision) { mutableStateOf(false) }
+    var deleting by remember(entry.id, entry.createdAt, entry.localRevision) { mutableStateOf(false) }
+    var label by remember(entry.id, entry.createdAt, entry.localRevision) { mutableStateOf(entry.label.orEmpty()) }
     when {
         rename -> AppDialog(
             onDismiss = { rename = false }, title = stringResource(R.string.game_state_rename),
