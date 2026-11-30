@@ -39,6 +39,24 @@ class GameArchiveSnapshotFailureTest {
         }
     }
 
+    @Test fun failedPostReadSizeCheckCannotEraseAnObservedStrictViolation() {
+        for (invalid in listOf(-1, 0, 5)) {
+            val media = Source()
+            assertThrows(GameArchiveException::class.java) {
+                withArchiveMediaSnapshot<String>(media) { snapshot ->
+                    media.readAction = {
+                        media.sizeAction = { throw SocketTimeoutException() }
+                        invalid
+                    }
+                    assertThrows(SocketTimeoutException::class.java) { snapshot.read(0, ByteArray(4), 4) }
+                    media.sizeAction = {}
+                    assertThrows(GameArchiveException::class.java) { snapshot.checkedSize() }
+                    "buffered metadata"
+                }
+            }
+        }
+    }
+
     @Test fun validShortReadsOptionalProbeFailuresAndUninterruptedTimeoutRemainRecoverable() {
         val media = Source()
         val result = withArchiveMediaSnapshot<String>(media) { snapshot ->
