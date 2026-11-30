@@ -4,7 +4,9 @@ import com.ambient.tv.games.GameDiscCompanionTraversal
 import com.ambient.tv.games.GameRomPreparer
 import com.ambient.tv.games.GameSystems
 import com.ambient.tv.games.parseGdiTrackNames
+import com.ambient.tv.games.parseCueTrackNames
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.util.Locale
 
 /**
@@ -24,10 +26,16 @@ internal object GameDiscGrouping {
     fun referenced(descriptor: String, text: String): Set<String> {
         val ext = GameSystems.extension(descriptor)
         if (ext !in types || text.length > 256 * 1024) return emptySet()
-        val relatives = when (ext) {
-            "m3u" -> GameRomPreparer.m3uFiles(text)
-            "cue" -> GameRomPreparer.cueFiles(text)
-            else -> try { parseGdiTrackNames(text) } catch (_: IOException) { return emptySet() }
+        val relatives = try {
+            when (ext) {
+                "m3u" -> GameRomPreparer.m3uFiles(text)
+                "cue" -> parseCueTrackNames(text)
+                else -> parseGdiTrackNames(text)
+            }
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: IOException) {
+            return emptySet()
         }
         if (relatives.size !in 1..128) return emptySet()
         val prefix = descriptor.substring(0, descriptor.lastIndexOf('/') + 1)
