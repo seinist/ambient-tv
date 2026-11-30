@@ -92,5 +92,63 @@ class CoreLinkEvidenceTests(unittest.TestCase):
                 target_commands("\n".join(log), root, root, root / "core.so", (inner,))
 
 
+    def test_real_linker_library_selection_and_state(self):
+        compiler, ar, readelf = (shutil.which(tool) for tool in ("clang++", "llvm-ar", "readelf"))
+        if not compiler or not ar or not readelf:
+            self.skipTest("clang++, llvm-ar or readelf unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "lib").mkdir()
+            (root / "second").mkdir()
+            for name, body in {
+                "main": 'extern "C" int choice(); int main_pixel() { return choice(); }',
+                "archive": 'extern "C" int choice() { return 7; }',
+                "shared": 'extern "C" int choice() { return 9; }',
+                "other": 'extern "C" int other() { return 3; }',
+            }.items():
+                (root / "src" / (name + ".cpp")).write_text(body)
+            log = []
+            def run(tool, *args):
+                command = [tool, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+            for name in ("main", "archive", "shared", "other"):
+                run(compiler, "-fPIC", "-c", "src/" + name + ".cpp", "-o", name + ".o")
+            run(ar, "rcs", "lib/libchoice.a", "archive.o")
+            run(ar, "rcs", "lib/libother.a", "other.o")
+            run(ar, "rcs", "second/libchoice.a", "archive.o")
+            run(compiler, "-shared", "shared.o", "-o", "lib/libchoice.so")
+            cases = [
+                (["-Llib", "-lchoice"], False),
+                (["-Wl,-L,lib,-l,choice"], False),
+                (["-Wl,--library-path=lib,--library=choice"], False),
+                (["-Llib", "-l:libchoice.so"], False),
+                (["-Xlinker", "-L", "-Xlinker", "lib", "-Xlinker", "-lchoice"], False),
+                (["-Llib", "-Wl,-Bstatic,-lchoice,-Bdynamic"], True),
+                (["-Llib", "-Wl,--push-state,-Bstatic,-lchoice,--pop-state"], True),
+                (["-Llib", "-Wl,--push-state,-Bstatic,--pop-state,-lchoice"], False),
+                (["-Llib", "-l:libchoice.a"], True),
+                (["-Llib", "-Wl,-l,:libchoice.a"], True),
+                (["-Lsecond", "-Llib", "-lchoice"], True),
+                (["-Llib", "-Lsecond", "-lchoice"], False),
+                (["-Llib", "-lchoice", "-Wl,--exclude-libs,lib/libother.a"], False),
+            ]
+            for flags, selected in cases:
+                with self.subTest(flags=flags):
+                    run(compiler, "-shared", "main.o", *flags, "-o", "core.so")
+                    dynamic = subprocess.check_output([readelf, "-d", str(root / "core.so")], text=True)
+                    self.assertEqual("[libchoice.so]" not in dynamic, selected)
+                    _, graph = target_commands("\n".join(log), root, root, root / "core.so")
+                    self.assertEqual("src/archive.cpp" in graph["linked_source_files"], selected)
+                    self.assertNotIn("src/other.cpp", graph["linked_source_files"])
+                    self.assertNotIn("src/shared.cpp", graph["linked_source_files"])
+                    self.assertEqual(graph["unresolved_local_inputs"], [])
+                    if not selected:
+                        with self.assertRaisesRegex(ValueError, "archive.cpp"):
+                            target_commands("\n".join(log), root, root, root / "core.so", ("archive.cpp",))
+                    log.pop()
+
+
 if __name__ == "__main__":
     unittest.main()

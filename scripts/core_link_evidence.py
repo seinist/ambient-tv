@@ -9,19 +9,101 @@ def output_file(args, cwd):
     return (cwd / args[args.index("-o") + 1]).resolve()
 
 
-def inputs(args, cwd):
-    # The driver passes either individual object/archive paths or comma-separated
-    # -Wl arguments. Response files have already been expanded by build_commands.
+# Linker options whose next token is metadata, not an input object.
+LINK_VALUE_OPTIONS = {"-L", "-l", "--library-path", "--library", "-o", "-Map", "--Map",
+                      "--exclude-libs", "--version-script", "-T", "--script", "-rpath",
+                      "-rpath-link", "-soname", "--soname", "-u", "--undefined", "-m",
+                      "--defsym", "--retain-symbols-file", "--dynamic-list"}
+
+
+def linker_tokens(args):
+    # The driver passes comma-separated -Wl arguments or individual
+    # -Xlinker arguments. Keep their order for static/dynamic state changes.
     pieces = []
-    for arg in args:
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
         if arg.startswith("-Wl,"):
             pieces.extend(arg[4:].split(","))
+        elif arg == "-Xlinker":
+            if i == len(args):
+                raise ValueError("Missing -Xlinker argument")
+            pieces.append(args[i])
+            i += 1
         else:
             pieces.append(arg)
+    return pieces
+
+
+def inputs(args, cwd):
     result = set()
+    pieces = iter(linker_tokens(args))
     for part in pieces:
-        if not part.startswith("-") and Path(part).suffix in {".o", ".obj", ".a"}:
+        if part in LINK_VALUE_OPTIONS:
+            next(pieces, None)
+        elif not part.startswith("-") and Path(part).suffix in {".o", ".obj", ".a"}:
             result.add((cwd / part).resolve())
+    return result
+
+
+def library_inputs(args, cwd, archives, links):
+    """Resolve explicit local -l searches without crediting a shadowed archive.
+
+    Shared objects are audited separately by the ELF dependency check. This
+    only traces static inputs in the explicit linker search directories.
+    """
+    directories = []
+    requests = []
+    static = "-static" in args
+    states = []
+    tokens = iter(linker_tokens(args))
+    for token in tokens:
+        if token in {"-L", "--library-path", "-l", "--library"}:
+            value = next(tokens, None)
+            if value is None:
+                raise ValueError(f"Missing linker argument for {token}")
+            token = ("-L" if token in {"-L", "--library-path"} else "-l") + value
+        elif token.startswith("--library-path="):
+            token = "-L" + token.split("=", 1)[1]
+        elif token.startswith("--library="):
+            token = "-l" + token.split("=", 1)[1]
+        elif token in LINK_VALUE_OPTIONS:
+            next(tokens, None)
+            continue
+        if token.startswith("-L") and len(token) > 2:
+            directories.append((cwd / token[2:]).resolve())
+        elif token.startswith("-l") and len(token) > 2:
+            requests.append((token[2:], static))
+        elif token in {"-Bstatic", "-static", "-dn", "-non_shared"}:
+            static = True
+        elif token in {"-Bdynamic", "-dy", "-call_shared"}:
+            static = False
+        elif token == "--push-state":
+            states.append(static)
+        elif token == "--pop-state":
+            if not states:
+                raise ValueError("Unmatched linker --pop-state")
+            static = states.pop()
+    if states:
+        raise ValueError("Unmatched linker --push-state")
+    result = set()
+    for name, static_only in requests:
+        names = ([name[1:]] if name.startswith(":") else
+                 [f"lib{name}.a"] if static_only else [f"lib{name}.so", f"lib{name}.a"])
+        found = False
+        for directory in directories:
+            for filename in names:
+                candidate = (directory / filename).resolve()
+                if candidate in archives or candidate in links or candidate.is_file():
+                    # Do not let a local shared library credit a different
+                    # static archive with the same base name.
+                    if Path(filename).suffix == ".a":
+                        result.add(candidate)
+                    found = True
+                    break
+            if found:
+                break
     return result
 
 
@@ -143,28 +225,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
     target = candidates[0]
     link, directory = links[target]
     pending = list(inputs(link, directory))
-    # Resolve local -l dependencies if an archive with that name is produced in
-    # this build and the linker search directories identify it.
-    search_dirs = []
-    names = []
-    index = 0
-    while index < len(link):
-        token = link[index]
-        index += 1
-        if token in {"-L", "-l"} and index < len(link):
-            token += link[index]
-            index += 1
-        if token.startswith("-L"):
-            search_dirs.append((directory / token[2:]).resolve())
-        elif token.startswith("-l") and len(token) > 2:
-            names.append(token[2:])
-    for name in names:
-        archive_name = name[1:] if name.startswith(":") else f"lib{name}.a"
-        for search in search_dirs:
-            candidate = search / archive_name
-            if candidate in archives or candidate.is_file():
-                pending.append(candidate)
-                break
+    pending.extend(library_inputs(link, directory, archives, links))
     visited = set()
     unresolved = set()
     selected = []
