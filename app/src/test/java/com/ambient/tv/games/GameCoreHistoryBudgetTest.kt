@@ -34,6 +34,43 @@ class GameCoreHistoryBudgetTest {
         }.exceptionOrNull() is IOException)
     }
 
+    @Test fun failedReleaseDoesNotConsumeBudgetOrTag() {
+        val tag = "cores-1"
+        val budget = CoreReleaseHistoryBudget(1, (tag.length + core.length).toLong())
+        assertThrows(IOException::class.java) {
+            budget.compactAssets(tag, sequenceOf(core, "manifest.json"))
+        }
+        assertThrows(GameCoreSignatureException::class.java) {
+            budget.compactAssets(tag, sequenceOf(core, core))
+        }
+        assertEquals(setOf(core), budget.compactAssets(tag, sequenceOf(core)))
+        assertThrows(IOException::class.java) { budget.compactAssets(tag, emptySequence()) }
+    }
+
+    @Test fun cancellationDuringCompactionDoesNotConsumeBudget() {
+        val tag = "cores-1"
+        val names = listOf("source.zip", core, "evidence.json")
+        for (cancelAt in 1..names.size + 2) {
+            val budget = CoreReleaseHistoryBudget(1, (tag.length + core.length).toLong())
+            var checks = 0
+            assertThrows(java.util.concurrent.CancellationException::class.java) {
+                budget.compactAssets(tag, names.asSequence()) {
+                    if (++checks == cancelAt) throw java.util.concurrent.CancellationException()
+                }
+            }
+            assertEquals(cancelAt, checks)
+            assertEquals(setOf(core), budget.compactAssets(tag, names.asSequence()))
+        }
+        val empty = CoreReleaseHistoryBudget(0, tag.length.toLong())
+        assertThrows(java.util.concurrent.CancellationException::class.java) {
+            var checks = 0
+            empty.compactAssets(tag, emptySequence()) {
+                if (++checks == 2) throw java.util.concurrent.CancellationException()
+            }
+        }
+        assertTrue(empty.compactAssets(tag, emptySequence()).isEmpty())
+    }
+
     @Test fun duplicateTagsAndAssetsAreNotTreatedAsAbsence() {
         val budget = CoreReleaseHistoryBudget()
         budget.compactAssets("cores-1", sequenceOf(core))
