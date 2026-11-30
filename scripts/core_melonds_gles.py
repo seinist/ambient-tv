@@ -33,6 +33,7 @@ HEADER = Path(__file__).resolve().parent / "native_melonds/ambient_gles_contract
 PIXELS = HEADER.with_name("ambient_gles_pixels.h")
 GEOMETRY = HEADER.with_name("ambient_ds_geometry.h")
 SCENE = HEADER.with_name("ambient_ds_scene.h")
+FRAME = HEADER.with_name("ambient_ds_frame.h")
 
 
 def replace(source, old, new, label):
@@ -154,7 +155,7 @@ def prepare_3d(source):
     # Reuse the exact backend-independent packed polygon geometry for
     # GLES and Vulkan. Desktop OpenGL remains unchanged.
     source = replace(source, '#include "GPU_OpenGL.h"\n',
-        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_geometry.h"\n#include "ambient_ds_scene.h"\n#endif\n',
+        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_geometry.h"\n#include "ambient_ds_frame.h"\n#endif\n',
         "shared DS geometry header")
     start = "    rp->RenderKey = (polygon->Attr >> 14)"
     end = "\n}\n\nu32* GLRenderer3D::SetupVertex"
@@ -197,6 +198,47 @@ def prepare_3d(source):
         if (poly->FacingView) vtxattr |= (1<<8);
         if (poly->WBuffer)    vtxattr |= (1<<9);"""
     source = replace(source, old, "#ifndef HAVE_OPENGLES\n" + old + "\n#endif", "desktop vertex flags")
+    # Reuse the native texture resolver for actual emulated capture/VRAM
+    # selection; retain the desktop resolver for noncandidate builds.
+    start = "    u32 curtexparam = 0;"
+    end = "    for (int i = 0; i < npolys; i++)"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise ValueError("DS texture batch locals changed")
+    i,j = source.index(start),source.index(end)
+    source = source[:i] + "#ifdef HAVE_OPENGLES\n    ambient::melonds::DsTextureResolver resolver;\n    u32 curtexlayer = (u32)-1;\n#else\n" + source[i:j] + "#endif\n\n" + source[j:]
+    start = "        if ((texparam != curtexparam) || (texpal != curtexpal))"
+    end = "        rp->TexRepeat = (poly->TexParam >> 16) & 0xF;"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise ValueError("DS texture resolution contract changed")
+    i,j = source.index(start),source.index(end)
+    shared = """#ifdef HAVE_OPENGLES
+        ambient::melonds::DsTextureSelection texture;
+        if (!resolver.resolve(texparam, texpal, TexEnable, captureinfo, Texcache, texture))
+        {
+            rp->NumIndices = rp->NumEdgeIndices = 0;
+            rp->IndicesOffset = iidx; rp->EdgeIndicesOffset = eidx;
+            rp->PrimType = poly->Type == 1 ? GL_LINES : GL_TRIANGLES;
+            rp->TexID = 0; rp->TexRepeat = 0;
+            continue;
+        }
+        rp->TexID = texture.handle;
+        curtexlayer = texture.layer;
+#else
+"""
+    source = source[:i] + shared + source[i:j] + "#endif\n" + source[j:]
+    # Fill the real GLES shader UBO with the same std140 config as Vulkan.
+    start = "    ShaderConfig.uScreenSize[0] = ScreenW;"
+    end = "    glBindBuffer(GL_UNIFORM_BUFFER, ShaderConfigUBO);"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise ValueError("DS shader config contract changed")
+    i,j = source.index(start),source.index(end)
+    shared = """#ifdef HAVE_OPENGLES
+    const auto config = ambient::melonds::shaderConfig(GPU3D, ScreenW, ScreenH);
+    static_assert(sizeof(config)==sizeof(ShaderConfig), "DS 3D std140 ABI");
+    memcpy(&ShaderConfig, &config, sizeof(config));
+#else
+"""
+    source = source[:i] + shared + source[i:j] + "#endif\n\n" + source[j:]
     # Execute the same ordered DS pass packets in the actual GLES core.
     # Keep the original desktop implementation for noncandidate builds.
     start = "    GLboolean fogenable = (GPU3D.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;"
@@ -522,7 +564,8 @@ def prepare_engine_sources(root):
     pixel_destination = root / "src/ambient_gles_pixels.h"
     geometry_destination = root / "src/ambient_ds_geometry.h"
     scene_destination = root / "src/ambient_ds_scene.h"
-    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination)):
+    frame_destination = root / "src/ambient_ds_frame.h"
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination,frame_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -533,11 +576,12 @@ def prepare_engine_sources(root):
     composition_text = prepare_pixel_calls(composition.read_text(), "display capture",
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
-    header, pixels, geometry, scene = HEADER.read_text(), PIXELS.read_text(), GEOMETRY.read_text(), SCENE.read_text()
+    header, pixels, geometry, scene, frame = (p.read_text() for p in (HEADER,PIXELS,GEOMETRY,SCENE,FRAME))
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
     scene_destination.write_text(scene)
+    frame_destination.write_text(frame)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)

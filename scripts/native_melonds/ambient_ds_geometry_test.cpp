@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "ambient_ds_geometry.h"
+#include "ambient_ds_frame.h"
+#include <memory>
 #include <cassert>
 #include <cstdio>
 using namespace ambient::melonds;
@@ -9,10 +10,24 @@ struct Vertex {
 };
 struct Polygon {
     Vertex* Vertices[10]{};
-    uint32_t NumVertices=0, Attr=0, TexParam=0;
+    uint32_t NumVertices=0, Attr=0, TexParam=0, TexPalette=0;
+    bool Degenerate=false;
     int32_t FinalZ[10]{},FinalW[10]{};
     bool WBuffer=false,FacingView=false,IsShadowMask=false,Translucent=false,IsShadow=false;
     int Type=0;
+};
+struct Cache {
+    unsigned reads=0;
+    void GetTexture(uint32_t,uint32_t,uint32_t& handle,uint32_t& layer,uint32_t*& helper){
+        ++reads;handle=7;layer=2;helper=nullptr;
+    }
+};
+struct Gpu3D {
+    uint32_t RenderNumPolygons=0,RenderDispCnt=1,RenderClearAttr1=0x031f0000,RenderClearAttr2=0x7fff;
+    std::array<Polygon*,2048> RenderPolygonRAM{};
+    uint16_t RenderToonTable[32]{},RenderEdgeTable[8]{};
+    uint32_t RenderFogColor=0,RenderFogOffset=0,RenderFogShift=0;
+    uint8_t RenderFogDensityTable[34]{};
 };
 int main(){
     Vertex v[10]{};
@@ -63,5 +78,27 @@ int main(){
     p.IsShadowMask=true;assert((polygonRenderKey(p,false)&0x30000)==0x30000);
     p.IsShadowMask=false;p.Translucent=true;p.IsShadow=true;
     assert((polygonRenderKey(p,true)&0xa0000)==0xa0000);
-    std::puts("PASS DS packed polygons, center fan, wireframe, line deduplication, capacity and render keys");
+    p.Type=0;p.NumVertices=3;p.Vertices[2]=&v[2];
+    p.IsShadow=false;p.Translucent=false;p.Attr=0x031f0000;
+    Gpu3D gpu;
+    gpu.RenderNumPolygons=2;gpu.RenderPolygonRAM[0]=gpu.RenderPolygonRAM[1]=&p;
+    gpu.RenderToonTable[0]=0x7fff;gpu.RenderFogDensityTable[0]=127;
+    int capture[16];for(auto& x:capture)x=-1;
+    Cache cache;
+    auto frame=std::make_unique<DsFrameGeometry>();
+    assert(frame->prepare(gpu,cache,capture,1,false)&&frame->valid);
+    assert(frame->drawCount==2&&frame->vertexCount==6&&frame->indexCount==6&&cache.reads==1);
+    assert(frame->draws[0].texture==7&&frame->vertices[5]==0xffff0002u&&frame->indices[3]==3);
+    assert(frame->config.screen[0]==256&&frame->config.screen[1]==192&&
+           frame->config.toon[0][0]==1&&frame->config.fogDensity[0][0]==1);
+    assert(clearPlane(gpu.RenderClearAttr1,gpu.RenderClearAttr2)[0]==0xffffff);
+    assert(clearBitmapColor(0x801f)==0x1f00003f&&clearBitmapDepth(0xffff)==0x1ffffff);
+    // Capture texture wraps at the physical texture VRAM boundary.
+    p.TexParam=(7u<<26)|(4u<<20)|(4u<<23)|0xffffu;capture[0]=5;
+    DsTextureResolver resolver;DsTextureSelection selected;
+    assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
+    assert(selected.handle==dsCapture128&&(selected.layer&0xffffu)==5&&cache.reads==1);
+    gpu.RenderPolygonRAM[1]=nullptr;
+    assert(!frame->prepare(gpu,cache,capture,1,false)&&!frame->valid);
+    std::puts("PASS DS packed polygons, center fan, wireframe, line deduplication, capacity, render keys and emulator frame data");
 }

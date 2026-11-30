@@ -1,0 +1,169 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Backend-independent DS render-state extraction. Based on melonDS
+// GPU3D_OpenGL.cpp, Copyright 2016-2026 melonDS team.
+#pragma once
+#include "ambient_ds_geometry.h"
+#include "ambient_ds_scene.h"
+#include <cstddef>
+
+namespace ambient::melonds {
+
+constexpr uint32_t dsCapture128=0xffffffffu,dsCapture256=0xfffffffeu;
+struct DsTextureSelection {
+    uint32_t handle=0,layer=0xffffffffu;
+};
+
+// Reuse melonDS's actual generic Texcache decoder, including compressed
+// textures, palette tracking and VRAM dirtiness. Only the loader differs.
+class DsTextureResolver {
+public:
+    template<class Cache>
+    bool resolve(uint32_t param,uint32_t palette,bool enabled,const int* capture,
+                 Cache& cache,DsTextureSelection& result) {
+        if(!capture)return false;
+        const auto key=param&~0xc00f0000u;
+        if(valid_&&key==param_&&palette==palette_&&enabled==enabled_){
+            result=previous_;return true;
+        }
+        DsTextureSelection next{};
+        const auto format=(key>>26)&7u;
+        if(enabled&&format){
+            const auto width=textureWidth(key),height=textureHeight(key),address=key&0xffffu;
+            int captured=-1;
+            if(format==7&&(width==128||width==256)){
+                const auto start=(address<<3)>>15;
+                const auto end=((address<<3)+width*height*2+0x7fffu)>>15;
+                for(uint32_t b=start;b<end;++b){
+                    const int block=capture[b&15u];
+                    if(block>=0&&block<16)captured=block;
+                }
+            }
+            if(captured>=0){
+                if(width==128){
+                    next.handle=dsCapture128;
+                    next.layer=uint32_t(captured)|(((address>>5)&0x7fu)<<20);
+                }else{
+                    next.handle=dsCapture256;
+                    next.layer=uint32_t(captured>>2)|(((address>>6)&0xffu)<<20);
+                }
+            }else{
+                uint32_t* helper=nullptr;
+                cache.GetTexture(key,palette,next.handle,next.layer,helper);
+                if(!next.handle||next.handle>=dsCapture256||next.layer>63)return false;
+                next.layer|=0xffff0000u;
+            }
+        }
+        param_=key;palette_=palette;enabled_=enabled;valid_=true;
+        previous_=next;result=next;return true;
+    }
+private:
+    uint32_t param_=0,palette_=0;
+    bool enabled_=false,valid_=false;
+    DsTextureSelection previous_{};
+};
+
+struct alignas(16) DsShaderConfig {
+    float screen[2]{};
+    uint32_t display=0,pad=0;
+    float toon[32][4]{},edge[8][4]{},fogColor[4]{},fogDensity[34][4]{};
+    uint32_t fogOffset=0,fogShift=0,padding[2]{};
+};
+static_assert(sizeof(DsShaderConfig)==1232&&offsetof(DsShaderConfig,toon)==16&&
+              offsetof(DsShaderConfig,edge)==528&&offsetof(DsShaderConfig,fogColor)==656&&
+              offsetof(DsShaderConfig,fogDensity)==672&&offsetof(DsShaderConfig,fogOffset)==1216,
+              "pinned DS std140 3D shader config");
+
+template<class Gpu3D>
+DsShaderConfig shaderConfig(const Gpu3D& gpu,uint32_t width,uint32_t height) noexcept {
+    DsShaderConfig result{};
+    result.screen[0]=float(width);result.screen[1]=float(height);
+    result.display=gpu.RenderDispCnt;
+    auto color=[](uint32_t c,float* out){
+        for(unsigned i=0;i<4;++i)out[i]=float((c>>(i==3?16:i*5))&31u)/31.0f;
+    };
+    for(unsigned i=0;i<32;++i)color(gpu.RenderToonTable[i],result.toon[i]);
+    for(unsigned i=0;i<8;++i)color(gpu.RenderEdgeTable[i],result.edge[i]);
+    color(gpu.RenderFogColor,result.fogColor);
+    for(unsigned i=0;i<34;++i)result.fogDensity[i][0]=float(gpu.RenderFogDensityTable[i])/127.0f;
+    result.fogOffset=gpu.RenderFogOffset;result.fogShift=gpu.RenderFogShift;
+    return result;
+}
+
+inline std::array<uint32_t,10> clearPlane(uint32_t attr1,uint32_t attr2) noexcept {
+    return {{((attr2&0x7fffu)*0x200u)+0x1ffu,0,0,0,
+             attr1&31u,(attr1>>5)&31u,(attr1>>10)&31u,(attr1>>16)&31u,
+             (attr1>>24)&63u,(attr1>>15)&1u}};
+}
+struct ClearBitmapPush {
+    float x=0,y=0;
+    uint32_t id=0;
+};
+static_assert(sizeof(ClearBitmapPush)==12);
+inline ClearBitmapPush clearBitmap(uint32_t attr1,uint32_t attr2) noexcept {
+    return {float((attr2>>16)&255u)/256.0f,float((attr2>>24)&255u)/256.0f,(attr1>>24)&63u};
+}
+constexpr uint32_t clearBitmapColor(uint16_t word) noexcept {
+    uint32_t r=(word<<1)&62u,g=(word>>4)&62u,b=(word>>9)&62u;
+    if(r)++r;
+    if(g)++g;
+    if(b)++b;
+    return r|(g<<8)|(b<<16)|((word&0x8000u)?0x1f000000u:0u);
+}
+constexpr uint32_t clearBitmapDepth(uint16_t word) noexcept {
+    return ((uint32_t(word)&0x7fffu)*0x200u+0x1ffu)|((uint32_t(word)&0x8000u)<<9);
+}
+
+// Own this in the renderer, not on the emulation stack. Maximum DS
+// polygon count times the worst clipped polygon + perspective center.
+class DsFrameGeometry {
+public:
+    static constexpr unsigned maxPolygons=2048;
+    static constexpr unsigned maxVertices=maxPolygons*dsMaxPackedVertices;
+    static constexpr unsigned maxIndices=maxPolygons*dsMaxPolygonVertices*3;
+    static constexpr unsigned maxEdges=maxPolygons*dsMaxPolygonVertices*2;
+    std::array<uint32_t,maxVertices*dsVertexWords> vertices{};
+    std::array<uint16_t,maxIndices> indices{};
+    std::array<uint16_t,maxEdges> edges{};
+    std::array<DsPolygonDraw,maxPolygons> draws{};
+    DsShaderConfig config{};
+    uint32_t vertexCount=0,indexCount=0,edgeCount=0,drawCount=0,display=0,clearAttr1=0,clearAttr2=0;
+    bool valid=false,wbuffer=false;
+
+    // Gpu3D is the actual melonDS GPU3D (public RenderPolygonRAM and
+    // emulated registers); Cache is its existing Texcache template.
+    template<class Gpu3D,class Cache>
+    bool prepare(const Gpu3D& gpu,Cache& cache,const int (&capture)[16],
+                 unsigned scale,bool better) {
+        valid=false;vertexCount=indexCount=edgeCount=drawCount=0;wbuffer=false;
+        if(!scale||scale>64||gpu.RenderNumPolygons>maxPolygons)return false;
+        display=gpu.RenderDispCnt;clearAttr1=gpu.RenderClearAttr1;clearAttr2=gpu.RenderClearAttr2;
+        config=shaderConfig(gpu,256*scale,192*scale);
+        DsTextureResolver resolver;
+        for(unsigned i=0;i<gpu.RenderNumPolygons;++i){
+            const auto* p=gpu.RenderPolygonRAM[i];
+            if(!p)return false;
+            if(p->Degenerate)continue;
+            if(!drawCount)wbuffer=p->WBuffer;
+            else if(wbuffer!=p->WBuffer)return false;
+            DsTextureSelection texture;
+            if(!resolver.resolve(p->TexParam,p->TexPalette,(display&1u)!=0,capture,cache,texture))
+                return false;
+            PackedPolygon packed;
+            if(!packPolygon(*p,scale,better,texture.layer,packed)||
+               !appendPolygon(packed,vertices.data()+vertexCount*dsVertexWords,maxVertices-vertexCount,
+                              indices.data()+indexCount,maxIndices-indexCount,
+                              edges.data()+edgeCount,maxEdges-edgeCount,vertexCount))return false;
+            auto& d=draws[drawCount++];
+            d={};d.firstIndex=indexCount;d.indexCount=packed.indexCount;
+            d.renderKey=polygonRenderKey(*p,(display&1u)!=0);d.attr=p->Attr;
+            d.texture=texture.handle;d.repeat=(p->TexParam>>16)&15u;
+            d.line=packed.line;d.translucent=p->Translucent;
+            d.shadow=p->IsShadow;d.shadowMask=p->IsShadowMask;
+            vertexCount+=packed.vertexCount;indexCount+=packed.indexCount;edgeCount+=packed.edgeCount;
+        }
+        valid=true;return true;
+    }
+};
+static_assert(DsFrameGeometry::maxVertices<65536,"DS index ABI");
+
+} // namespace ambient::melonds

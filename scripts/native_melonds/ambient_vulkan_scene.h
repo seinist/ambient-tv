@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include "ambient_ds_scene.h"
+#include "ambient_ds_frame.h"
 #include "ambient_vulkan_raster.h"
 
 namespace ambient::melonds::vk {
@@ -119,6 +119,18 @@ public:
             return recorded;
         });
         return ok?VK_SUCCESS:(status==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:status);
+    }
+    // Real emulator frame overload: no caller-side reconstruction of
+    // polygon render keys, texture IDs, index ranges or DS registers.
+    template<class Resolve>
+    VkResult recordFrame(VkCommandBuffer cmd,const DsFrameGeometry& frame,
+                         VkBuffer vertices,VkDeviceSize vertexOffset,VkBuffer indices,VkDeviceSize indexOffset,
+                         VkBuffer rectangle,VkDeviceSize rectOffset,const VkViewport& viewport,
+                         const VkRect2D& scissor,Resolve&& resolve) {
+        if(!frame.valid)return VK_ERROR_INITIALIZATION_FAILED;
+        return record(cmd,frame.wbuffer,frame.draws.data(),frame.drawCount,frame.indexCount,
+                      frame.display,frame.clearAttr1,vertices,vertexOffset,indices,indexOffset,
+                      rectangle,rectOffset,viewport,scissor,resolve);
     }
     void reset() noexcept {
         if(device_)for(size_t i=0;i<used_;++i)

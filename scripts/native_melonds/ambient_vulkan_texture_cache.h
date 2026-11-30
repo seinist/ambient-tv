@@ -129,6 +129,8 @@ public:
         if(!cmd_||!width||!height||width>1024||height>1024||!layers||layers>64||
            (width&(width-1))||(height&(height-1))||width<8||height<8||
            used_>=arrays_.size())return failed(VK_ERROR_INITIALIZATION_FAILED);
+        const VkDeviceSize nominal=VkDeviceSize(width)*height*layers*4;
+        if(allocated_>budget_||nominal>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         auto entry=std::unique_ptr<Entry>(new(std::nothrow) Entry);
         if(!entry)return failed(VK_ERROR_OUT_OF_HOST_MEMORY);
         auto r=entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},

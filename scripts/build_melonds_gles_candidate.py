@@ -152,7 +152,8 @@ def build(work, abi, ndk, prepare_only=False, output=None):
                         ROOT / "scripts/native_melonds/ambient_gles_contract.h",
                         ROOT / "scripts/native_melonds/ambient_gles_pixels.h",
                         ROOT / "scripts/native_melonds/ambient_ds_geometry.h",
-                        ROOT / "scripts/native_melonds/ambient_ds_scene.h"]
+                        ROOT / "scripts/native_melonds/ambient_ds_scene.h",
+                        ROOT / "scripts/native_melonds/ambient_ds_frame.h"]
         manifest = {"candidate": "melonds-gles32-raster", "publishable": False,
                     "abi": abi, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
                     "engine": engine, "library": library.name, "sha256": digest(library),
