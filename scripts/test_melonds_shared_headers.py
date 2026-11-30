@@ -50,6 +50,8 @@ class SharedHeaderTests(unittest.TestCase):
     }
     void Allocate()
     {
+        if (freeTextures.size() == 0)
+        {
             texArrays.resize(texArrays.size()+1);
             TexHandleT& array = texArrays[texArrays.size()-1];
 
@@ -62,6 +64,9 @@ class SharedHeaderTests(unittest.TestCase):
             {
                 freeTextures.push_back(TexArrayEntry{array, i});
             }
+        }
+
+        TexArrayEntry storagePlace = freeTextures[freeTextures.size()-1];
         freeTextures.pop_back();
 
         entry.Texture = storagePlace;
@@ -114,6 +119,86 @@ int main(){
 }
 """)
             binary = root / "policy"
+            subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                            "-Wall", "-Wextra", "-Werror", str(fixture), "-o", str(binary)],
+                           check=True)
+            subprocess.run([str(binary)], check=True)
+
+            # Compile the actual transformed allocation/commit body, not
+            # just the individual loader adapter. Simulate allocation,
+            # upload and host-map failures without requiring a GPU.
+            start = transformed.index("        if (freeTextures.size() == 0)")
+            end = transformed.index("\n    }\n    size_t PruneUnusedArrays", start)
+            transaction = transformed[start:end]
+            (root / "ambient_ds_texture_loader.h").write_text(headers["ambient_ds_texture_loader.h"])
+            fixture = root / "transaction.cpp"
+            fixture.write_text("""#include <cassert>
+#include <algorithm>
+#include <cstdint>
+#include <map>
+#include <new>
+#include <vector>
+#include "ambient_ds_texture_loader.h"
+using u32=uint32_t;
+using TexHandleT=u32;
+struct TexArrayEntry {u32 TextureID,Layer;};
+struct Entry {TexArrayEntry Texture{};u32 LastVariant=0;};
+struct FakeCache {
+    bool fail=false;
+    std::map<uint64_t,Entry> entries;
+    auto emplace(std::pair<uint64_t,Entry> pair){
+        if(fail)throw std::bad_alloc();
+        return entries.emplace(pair);
+    }
+};
+struct Loader {
+    bool allocate=true,upload=true;
+    unsigned allocations=0,uploads=0;
+    bool TryAllocateTexture(u32,u32,u32& layers,u32& handle){
+        ++allocations;
+        if(!allocate)return false;
+        layers=2;handle=7;return true;
+    }
+    bool TryUploadTexture(u32 handle,u32,u32,u32 layer,void*){
+        assert(handle==7&&layer<2);++uploads;return upload;
+    }
+    void DeleteTexture(u32){assert(false);}
+};
+struct Fixture {
+""" + policy + """
+    Loader TexLoader;
+    std::vector<u32> texArrays;
+    std::vector<TexArrayEntry> freeTextures;
+    FakeCache Cache;
+    u32 DecodingBuffer[1]{};
+    void get(uint64_t key,u32& textureHandle,u32& layer,u32*& helper){
+        constexpr u32 width=8,height=8;
+        Entry entry;
+""" + transaction + """
+    }
+};
+int main(){
+    Fixture f;
+    u32 handle=99,layer=99,marker=99;
+    u32* helper=&marker;
+    f.TexLoader.allocate=false;
+    f.get(1,handle,layer,helper);
+    assert(!handle&&!layer&&!helper&&f.texArrays.empty()&&f.freeTextures.empty()&&f.Cache.entries.empty());
+    f.TexLoader.allocate=true;f.TexLoader.upload=false;
+    f.get(1,handle,layer,helper);
+    assert(!handle&&!layer&&!helper&&f.texArrays.size()==1&&f.freeTextures.size()==2&&f.Cache.entries.empty());
+    f.TexLoader.upload=true;f.Cache.fail=true;
+    try{f.get(1,handle,layer,helper);assert(false);}catch(const std::bad_alloc&){}
+    assert(f.freeTextures.size()==2&&f.Cache.entries.empty());
+    f.Cache.fail=false;
+    f.get(1,handle,layer,helper);
+    assert(handle==7&&layer==1&&helper&&f.freeTextures.size()==1&&f.Cache.entries.size()==1);
+    f.get(2,handle,layer,helper);
+    assert(handle==7&&layer==0&&helper&&f.freeTextures.empty()&&f.Cache.entries.size()==2);
+    assert(f.TexLoader.allocations==2&&f.TexLoader.uploads==4);
+}
+""")
+            binary = root / "transaction"
             subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                             "-Wall", "-Wextra", "-Werror", str(fixture), "-o", str(binary)],
                            check=True)
