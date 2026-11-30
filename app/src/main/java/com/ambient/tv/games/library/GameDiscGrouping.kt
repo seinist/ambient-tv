@@ -160,3 +160,41 @@ internal object GameDiscGrouping {
         }
     }
 }
+
+/** A scanner may encounter the same item through overlapping backend listings.
+ * Equal observations coalesce; contradictory identities must not publish a
+ * truncated or arbitrarily chosen catalog snapshot. */
+internal class GameScanIdentity<T : Any>(
+    private val id: (T) -> String,
+    private val path: (T) -> String,
+) {
+    private val byId = LinkedHashMap<String, T>()
+    private val byPath = HashMap<String, String>()
+
+    fun add(value: T) {
+        val key = id(value)
+        val location = path(value)
+        val previous = byId[key]
+        val previousId = byPath[location]
+        if ((previous != null && previous != value) || (previousId != null && previousId != key))
+            throw IOException("Conflicting game scan identity: $location")
+        if (previous == null) {
+            byId[key] = value
+            byPath[location] = key
+        }
+    }
+
+    fun values(): ArrayList<T> = ArrayList(byId.values)
+}
+
+/** Empty references also constitute an observation (a malformed descriptor). */
+internal fun recordGameScanDescriptor(
+    target: MutableMap<String, Set<String>>,
+    path: String,
+    references: Set<String>,
+) {
+    val previous = target[path]
+    if (previous != null && previous != references)
+        throw IOException("Conflicting disc descriptor observations: $path")
+    if (previous == null) target[path] = references
+}
