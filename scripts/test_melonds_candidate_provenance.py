@@ -281,6 +281,15 @@ class CheckoutTests(unittest.TestCase):
                             "--allow-empty", "-m", "pinned"], check=True)
             pin = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
             checkout(root / "valid", str(upstream), pin)
+            # A host configured for SHA-256 must still fetch the SHA-1 catalog pin.
+            with patch.dict("os.environ", {"GIT_DEFAULT_HASH": "sha256"}):
+                checkout(root / "sha256-default", str(upstream), pin)
+            self.assertEqual(subprocess.check_output(
+                ["git", "-C", str(root / "sha256-default"), "rev-parse", "HEAD"],
+                text=True).strip(), pin)
+            self.assertEqual(subprocess.check_output(
+                ["git", "-C", str(root / "sha256-default"), "rev-parse", "--show-object-format"],
+                text=True).strip(), "sha1")
             self.assertEqual(subprocess.check_output(["git", "-C", str(root / "valid"),
                              "rev-parse", "HEAD"], text=True).strip(), pin)
             for invalid in ("HEAD", "main", pin[:12], "g" * 40, ""):
