@@ -184,6 +184,18 @@ binary size before restoring the channel ref. Historical assets whose signed
 compressed size is already over the installer limit become individual rebuild
 requirements during planning; other unchanged core/ABI entries remain reusable.
 
+The release snapshot gate and ref publisher now share the app-facing admission
+contract: version/profile/tag/UTC creation time, canonical core/ABI/asset
+identity, digest and archive size, duplicate detection, optional typed commit
+and repo fields, 16384 core entries, Unicode and JSON structure limits. The
+8 MiB limit includes base64 expansion and the exact envelope framing, checked
+before encoding or draft creation. The admitted signature bytes are also bound
+to the final staged inventory. The no-change index comparison checks admission
+even for identical authenticated digests; non-admissible historical snapshots
+cannot silently pass index repair. An authenticated predecessor still supplies
+the monotonic timestamp barrier even if its old core entries are not admissible.
+An invalid historical snapshot may require a new release or manual repair.
+
 The local roundtrip exercised all three public profiles with 260 synthetic
 core/ABI jobs each, null/delta/full selection, historical source reuse and actual
 Git/OpenSSL promotion. The snapshot tests used real fixture ZIPs and files,
