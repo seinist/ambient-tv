@@ -338,5 +338,21 @@ class ReleaseSnapshotTest(unittest.TestCase):
                 validate_snapshot(*args)
 
 
+    def test_signature_inventory_uses_admitted_bytes(self):
+        from unittest.mock import patch
+        import core_release_snapshot as snapshot
+        args = self.fixture("baseline", 1, total=1)
+        original = snapshot.installable_binary_digest
+
+        def replace_signature(*values):
+            result = original(*values)
+            (args[0] / "manifest.json.sig").write_bytes(b"changed signature")
+            return result
+
+        with patch.object(snapshot, "installable_binary_digest", side_effect=replace_signature):
+            with self.assertRaisesRegex(ValueError, "manifest.json.sig"):
+                validate_snapshot(*args)
+
+
 if __name__ == "__main__":
     unittest.main()
