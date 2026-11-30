@@ -171,6 +171,182 @@ SGX_NEW = """         // Sample both digital mouse-mapped buttons together if su
             button_state |= BIT(3);"""
 
 
+# SuperGrafx: packed VDC tile/sprite decode, preserving cache layout and modes.
+SGX_VDC_OLD = """static INLINE void FixTileCache(vdc_t *which_vdc, uint16 A)
+{
+   uint32 charname = (A >> 4);
+   uint32 y = (A & 0x7);
+   uint64 *tc = which_vdc->bg_tile_cache + (charname * 8) + y;
+
+   uint32 bitplane01 = which_vdc->VRAM[y + charname * 16];
+   uint32 bitplane23 = which_vdc->VRAM[y + 8 + charname * 16];
+
+   *tc = 0;
+
+   for (int x = 0; x < 8; x++)
+   {
+      uint32 raw_pixel = ((bitplane01 >> x) & 1);
+      raw_pixel |= ((bitplane01 >> (x + 8)) & 1) << 1;
+      raw_pixel |= ((bitplane23 >> x) & 1) << 2;
+      raw_pixel |= ((bitplane23 >> (x + 8)) & 1) << 3;
+
+#ifdef MSB_FIRST
+      *tc |= (uint64)raw_pixel << ((x)*8);
+#else
+      *tc |= (uint64)raw_pixel << ((7 - x) * 8);
+#endif
+   }
+}
+
+static INLINE void CheckFixSpriteTileCache(vdc_t *which_vdc, uint16 no, uint32 special)
+{
+   if (special != 0x4 && special != 0x5)
+      special = 0;
+
+   if ((special | 0x80) == which_vdc->spr_tile_clean[no])
+      return;
+
+   if ((no * 64) >= VRAM_Size)
+   {
+   }
+   else if (special)
+   {
+      for (int y = 0; y < 16; y++)
+      {
+         uint8 *tc = which_vdc->spr_tile_cache[no][y];
+
+         uint32 bitplane0 = which_vdc->VRAM[y + 0x00 + no * 0x40 + ((special & 1) << 5)];
+         uint32 bitplane1 = which_vdc->VRAM[y + 0x10 + no * 0x40 + ((special & 1) << 5)];
+
+         for (int x = 0; x < 16; x++)
+         {
+            uint32 raw_pixel;
+            raw_pixel = ((bitplane0 >> x) & 1) << 0;
+            raw_pixel |= ((bitplane1 >> x) & 1) << 1;
+            tc[x] = raw_pixel;
+         }
+      }
+   }
+   else
+   {
+      for (int y = 0; y < 16; y++)
+      {
+         uint8 *tc = which_vdc->spr_tile_cache[no][y];
+
+         uint32 bitplane0 = which_vdc->VRAM[y + 0x00 + no * 0x40];
+         uint32 bitplane1 = which_vdc->VRAM[y + 0x10 + no * 0x40];
+         uint32 bitplane2 = which_vdc->VRAM[y + 0x20 + no * 0x40];
+         uint32 bitplane3 = which_vdc->VRAM[y + 0x30 + no * 0x40];
+
+         for (int x = 0; x < 16; x++)
+         {
+            uint32 raw_pixel;
+            raw_pixel = ((bitplane0 >> x) & 1) << 0;
+            raw_pixel |= ((bitplane1 >> x) & 1) << 1;
+            raw_pixel |= ((bitplane2 >> x) & 1) << 2;
+            raw_pixel |= ((bitplane3 >> x) & 1) << 3;
+            tc[x] = raw_pixel;
+         }
+      }
+   }
+
+   which_vdc->spr_tile_clean[no] = special | 0x80;
+}
+
+"""
+SGX_VDC_NEW = """static INLINE uint64 ambient_sgx_spread8(uint8 plane)
+{
+   uint64 x = plane;
+   x = (x | (x << 28)) & 0x0000000F0000000FULL;
+   x = (x | (x << 14)) & 0x0003000300030003ULL;
+   return (x | (x << 7)) & 0x0101010101010101ULL;
+}
+
+static INLINE uint64 ambient_sgx_pack8(uint32 p0, uint32 p1, uint32 p2, uint32 p3)
+{
+   return ambient_sgx_spread8((uint8)p0)
+        | (ambient_sgx_spread8((uint8)p1) << 1)
+        | (ambient_sgx_spread8((uint8)p2) << 2)
+        | (ambient_sgx_spread8((uint8)p3) << 3);
+}
+
+static INLINE void ambient_sgx_store8(uint8 *dst, uint64 packed)
+{
+#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__
+   __builtin_memcpy(dst, &packed, sizeof(packed));
+#else
+   // Sprite cache is a byte array, independent of host integer endianness.
+   for (unsigned x = 0; x < 8; ++x)
+      dst[x] = (uint8)(packed >> (8 * x));
+#endif
+}
+
+static INLINE void FixTileCache(vdc_t *which_vdc, uint16 A)
+{
+   uint32 charname = (A >> 4);
+   uint32 y = (A & 0x7);
+   uint64 *tc = which_vdc->bg_tile_cache + (charname * 8) + y;
+
+   uint32 bitplane01 = which_vdc->VRAM[y + charname * 16];
+   uint32 bitplane23 = which_vdc->VRAM[y + 8 + charname * 16];
+
+   // Spread each bitplane into byte lanes, preserving the original tile layout.
+   const uint64 packed = ambient_sgx_pack8(bitplane01, bitplane01 >> 8,
+                                          bitplane23, bitplane23 >> 8);
+#ifdef MSB_FIRST
+   *tc = packed;
+#else
+   *tc = __builtin_bswap64(packed);
+#endif
+}
+
+static INLINE void CheckFixSpriteTileCache(vdc_t *which_vdc, uint16 no, uint32 special)
+{
+   if (special != 0x4 && special != 0x5)
+      special = 0;
+
+   if ((special | 0x80) == which_vdc->spr_tile_clean[no])
+      return;
+
+   if ((no * 64) >= VRAM_Size)
+   {
+   }
+   else if (special)
+   {
+      for (int y = 0; y < 16; y++)
+      {
+         uint8 *tc = which_vdc->spr_tile_cache[no][y];
+
+         uint32 bitplane0 = which_vdc->VRAM[y + 0x00 + no * 0x40 + ((special & 1) << 5)];
+         uint32 bitplane1 = which_vdc->VRAM[y + 0x10 + no * 0x40 + ((special & 1) << 5)];
+
+         ambient_sgx_store8(tc, ambient_sgx_pack8(bitplane0, bitplane1, 0, 0));
+         ambient_sgx_store8(tc + 8, ambient_sgx_pack8(bitplane0 >> 8, bitplane1 >> 8, 0, 0));
+      }
+   }
+   else
+   {
+      for (int y = 0; y < 16; y++)
+      {
+         uint8 *tc = which_vdc->spr_tile_cache[no][y];
+
+         uint32 bitplane0 = which_vdc->VRAM[y + 0x00 + no * 0x40];
+         uint32 bitplane1 = which_vdc->VRAM[y + 0x10 + no * 0x40];
+         uint32 bitplane2 = which_vdc->VRAM[y + 0x20 + no * 0x40];
+         uint32 bitplane3 = which_vdc->VRAM[y + 0x30 + no * 0x40];
+
+         ambient_sgx_store8(tc, ambient_sgx_pack8(bitplane0, bitplane1, bitplane2, bitplane3));
+         ambient_sgx_store8(tc + 8, ambient_sgx_pack8(bitplane0 >> 8, bitplane1 >> 8,
+                                                   bitplane2 >> 8, bitplane3 >> 8));
+      }
+   }
+
+   which_vdc->spr_tile_clean[no] = special | 0x80;
+}
+
+"""
+
+
 # The ordinary StateMem layout is deliberately unchanged. Existing dynamically
 # allocated state writers continue to use their existing ownership contract.
 # The fixed-buffer operation marks only its own StateMem on this API thread.
@@ -390,8 +566,10 @@ def patched_sources(core, abi, profile):
         return {"Libretro/libretro.cpp"}
     if core == "sameboy":
         return {"libretro/libretro.c"}
-    if core in {"mednafen_pce_fast", "mednafen_supergrafx"}:
-        return {"libretro.c" if core == "mednafen_pce_fast" else "libretro.cpp"}
+    if core == "mednafen_pce_fast":
+        return {"libretro.c"}
+    if core == "mednafen_supergrafx":
+        return {"libretro.cpp", "mednafen/pce_fast/vdc.cpp"}
     if core in {"mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"}:
         result = {"mednafen/state.h",
                   "mednafen/state.cpp" if core == "mednafen_lynx" else "mednafen/state.c",
@@ -424,8 +602,13 @@ def prepare_hotpaths(root, core):
             "mednafen_supergrafx": ("libretro.cpp", SGX_OLD, SGX_NEW),
         }[core]
         path = root / relative
-        source = path.read_bytes().decode("utf-8")
-        path.write_bytes(replace_once(source, old, new, core).encode("utf-8"))
+        source = replace_once(path.read_bytes().decode("utf-8"), old, new, core)
+        if core == "mednafen_supergrafx":
+            vdc = root / "mednafen/pce_fast/vdc.cpp"
+            vdc_source = replace_once(vdc.read_bytes().decode("utf-8"),
+                                      SGX_VDC_OLD, SGX_VDC_NEW, "SuperGrafx VDC cache")
+            vdc.write_bytes(vdc_source.encode("utf-8"))
+        path.write_bytes(source.encode("utf-8"))
     elif core not in {"mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"}:
         raise ValueError(f"No reviewed source-level hotpath patch for {core}")
     if core in {"mednafen_ngp", "mednafen_wswan", "mednafen_vb", "mednafen_lynx"}:

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW,
                                   BSNES_ARM_INIT_OLD, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, MESEN_OLD, MESEN_NEW, SAMEBOY_OLD, SAMEBOY_NEW,
-                                  PCE_OLD, PCE_NEW, SGX_OLD, SGX_NEW, NGP_OLD, NGP_NEW,
+                                  PCE_OLD, PCE_NEW, SGX_OLD, SGX_NEW, SGX_VDC_OLD, SGX_VDC_NEW, NGP_OLD, NGP_NEW,
                                   WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
                                   VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD, VB_LUT_NEW,
@@ -102,8 +102,14 @@ void co_switch(cothread_t handle) {
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("before\n" + old + "\nafter")
+                if core == "mednafen_supergrafx":
+                    vdc = root / "mednafen/pce_fast/vdc.cpp"
+                    vdc.parent.mkdir(parents=True)
+                    vdc.write_text("before\n" + SGX_VDC_OLD + "after")
                 prepare_hotpaths(root, core)
                 self.assertEqual(path.read_text(), "before\n" + new + "\nafter")
+                if core == "mednafen_supergrafx":
+                    self.assertEqual(vdc.read_text(), "before\n" + SGX_VDC_NEW + "after")
                 with self.assertRaises(ValueError):
                     prepare_hotpaths(root, core)
 
