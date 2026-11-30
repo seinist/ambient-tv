@@ -40,6 +40,49 @@ class GameLaunchHeaderTest {
             readGameLaunchHeader(Source("IWAD".toByteArray(), 1), "tiny.wad"))?.id)
     }
 
+    @Test fun malformedSizesAndOversizedReadsCannotProduceAHeader() {
+        for (size in listOf(Long.MIN_VALUE, -4294967264L, -1L, 0L, 3L)) {
+            assertThrows(IOException::class.java) {
+                readGameLaunchHeader(Source(ByteArray(32), 1, size), "game.wad")
+            }
+        }
+        for (fault in listOf(-2, -1, 0, 5, 32, Int.MAX_VALUE)) {
+            val media = object : SeekableMedia {
+                override val size = 4L
+                override fun read(position: Long, buffer: ByteArray, count: Int) = fault
+                override fun close() = Unit
+            }
+            assertThrows(IOException::class.java) { readGameLaunchHeader(media, "game.wad") }
+        }
+    }
+
+    @Test fun socketTimeoutsAllowFallbackButWrappedCancellationPropagates() {
+        rethrowDirectGameCancellation(java.net.SocketTimeoutException())
+        rethrowDirectGameCancellation(IOException(java.net.SocketTimeoutException()))
+        rethrowDirectGameCancellation(IOException("ordinary IO error"))
+        val cancelled = CancellationException()
+        assertSame(cancelled, assertThrows(CancellationException::class.java) {
+            rethrowDirectGameCancellation(IOException(cancelled))
+        })
+        val interrupted = java.io.InterruptedIOException()
+        assertSame(interrupted, assertThrows(java.io.InterruptedIOException::class.java) {
+            rethrowDirectGameCancellation(IOException(interrupted))
+        })
+        try {
+            val cause = InterruptedException()
+            assertSame(cause, assertThrows(InterruptedException::class.java) {
+                rethrowDirectGameCancellation(IOException(cause))
+            })
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally { Thread.interrupted() }
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                rethrowDirectGameCancellation(java.net.SocketTimeoutException())
+            }
+        } finally { Thread.interrupted() }
+    }
+
     @Test fun truncatedOrCancelledHeaderNeverBecomesAFolderGuess() {
         assertThrows(IOException::class.java) { readGameLaunchHeader(Source(ByteArray(31), 3), "game.iso") }
         assertThrows(IOException::class.java) { readGameLaunchHeader(Source(ByteArray(10), 3, 64), "game.iso") }
