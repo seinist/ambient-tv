@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ambient_ds_vram.h"
 #include <cassert>
+#include <algorithm>
 #include <cstdio>
 #include <vector>
 using namespace ambient::melonds;
@@ -65,5 +66,41 @@ int main(){
         bool active=i<32768||i>=98304;
         assert(vram[i]==(active?0x1f:0x55)&&vram[i+1]==(active?0x80:0x55));
     }
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size){
+        CaptureCoverage coverage;
+        assert(coverage.allocate(bank,start,size,false));
+        assert(coverage.rows(bank,start,size)->none());
+        const unsigned height=CaptureCoverage::height(size);
+        assert(coverage.record(bank,start,size,1,3));
+        assert(coverage.record(bank,start,size,height-2,height-1));
+        assert(!coverage.record(bank,start,size,height-1,height+1));
+        assert(coverage.allocate(bank,start,size,true));
+        assert(coverage.rows(bank,start,size)->count()==3);
+        VramSyncPlan plan;
+        assert(planVramSync(bank,start,size,plan));
+        std::vector<uint8_t> source(vramSyncBytes(plan),255);
+        std::fill(vram.begin(),vram.end(),0x55);
+        std::bitset<256> marked;
+        assert(applyVramSyncSelected(bank,start,size,*coverage.rows(bank,start,size),
+            source.data(),source.size(),vram.data(),vram.size(),
+            [&](unsigned first,unsigned n){for(unsigned j=first;j<first+n;++j)marked.set(j);}));
+        std::bitset<256> expectedDirty;
+        for(unsigned word=0;word<65536;++word){
+            const unsigned logicalWord=(word+65536-start*16384)%65536;
+            const unsigned row=logicalWord/plan.width;
+            const bool written=row<height&&(row==1||row==2||row==height-2);
+            assert(vram[word*2]==(written?255:0x55)&&vram[word*2+1]==(written?255:0x55));
+            if(written)expectedDirty.set(word/256);
+        }
+        assert(marked==expectedDirty);
+        assert(coverage.allocate(bank,start,size,false));
+        assert(coverage.rows(bank,start,size)->none());
+        assert(coverage.allocate(bank,start,(size+1)%4,true));
+        assert(!coverage.rows(bank,start,size));
+        assert(coverage.rows(bank,start,(size+1)%4)->none());
+        coverage.reset();
+        assert(!coverage.rows(bank,start,(size+1)%4));
+      }
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }

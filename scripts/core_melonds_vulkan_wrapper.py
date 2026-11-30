@@ -155,6 +155,21 @@ NATIVE_ENGINE_PATCHES = [
         "src/GPU.cpp",
         "    Rend->PostSavestate();",
         "    Rend->PostSavestate(file->Saving);"
+    ],
+    [
+        "src/GPU.h",
+        "    virtual void AllocCapture(u32 bank, u32 start, u32 len) = 0;",
+        "    virtual void AllocCapture(u32 bank, u32 start, u32 len) = 0;\n    virtual void AllocCapture(u32 bank, u32 start, u32 len, bool preserve) {\n        (void)preserve; AllocCapture(bank, start, len);\n    }"
+    ],
+    [
+        "src/GPU.cpp",
+        "    // mark involved VRAM blocks as being a new capture\n",
+        "    const u16 previous = cbflags[dstoff];\n    const bool preserve = (previous & CBFlag_IsCapture) && (previous & 3) == dstoff && ((previous >> 6) & 3) == size;\n\n    // mark involved VRAM blocks as being a new capture\n"
+    ],
+    [
+        "src/GPU.cpp",
+        "    Rend->AllocCapture(dstbank, dstoff, size);",
+        "    Rend->AllocCapture(dstbank, dstoff, size, preserve);"
     ]
 ]
 NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)

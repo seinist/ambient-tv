@@ -45,15 +45,22 @@ class CoreBuildPolicyTest(unittest.TestCase):
             root = Path(directory)
             (root / "src").mkdir()
             (root / "src/GPU.h").write_text(
-                "struct Renderer {\n    virtual void PostSavestate() {}\n};\n"
+                "using u32=unsigned;\nstruct Renderer {\n    virtual void PostSavestate() {}\n"
+                "    virtual void AllocCapture(u32 bank, u32 start, u32 len) = 0;\n};\n"
                 "struct Legacy : Renderer {\n"
-                "    int calls=0; void PostSavestate() override { ++calls; }\n};\n")
+                "    int calls=0; void PostSavestate() override { ++calls; }\n"
+                "    void AllocCapture(u32,u32,u32) override { ++calls; }\n};\n")
             (root / "src/GPU.cpp").write_text(
                 '#include "GPU.h"\n#include <cassert>\n'
                 "struct Save { bool Saving; };\n"
                 "void run(Renderer* Rend, Save* file) {\n    Rend->PostSavestate();\n}\n"
+                "void alloc(Renderer* Rend) {\n    unsigned dstbank=0,dstoff=0,size=0;\n"
+                "    unsigned short cbflags[4]{}; constexpr unsigned CBFlag_IsCapture=1u<<15;\n"
+                "    using u16=unsigned short;\n"
+                "    // mark involved VRAM blocks as being a new capture\n"
+                "    Rend->AllocCapture(dstbank, dstoff, size);\n}\n"
                 "int main() { Legacy old; Save save{true},load{false}; "
-                "run(&old,&save);run(&old,&load);assert(old.calls==2); }\n")
+                "run(&old,&save);run(&old,&load);alloc(&old);assert(old.calls==3); }\n")
             self.assertEqual(set(NATIVE_ENGINE_SOURCES), {"src/GPU.h", "src/GPU.cpp"})
             prepare_native_engine(root)
             output = root / "savestate"

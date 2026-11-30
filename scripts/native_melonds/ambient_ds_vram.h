@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <array>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
 
@@ -110,6 +111,72 @@ bool applyVramSync(unsigned bank,unsigned start,unsigned len,const uint8_t* rgba
             vram[offset]=uint8_t(word);vram[offset+1]=uint8_t(word>>8);
         }
         markDirty(span.dirtyFirst,span.dirtyCount);
+    }
+    return true;
+}
+// Track logical rows that actually exist in each high-resolution capture.
+class CaptureCoverage {
+public:
+    using Rows=std::bitset<192>;
+    static constexpr unsigned height(unsigned size) noexcept {
+        return size==0?128u:size<=3?size*64u:0u;
+    }
+    bool allocate(unsigned bank,unsigned start,unsigned size,bool preserve) noexcept {
+        if(bank>=4||start>=4||!height(size))return false;
+        auto& e=entries_[bank][start];
+        if(!preserve||e.size!=size)e.rows.reset();
+        e.size=size;return true;
+    }
+    bool record(unsigned bank,unsigned start,unsigned size,unsigned first,unsigned last) noexcept {
+        if(bank>=4||start>=4||first>=last||last>height(size))return false;
+        auto& e=entries_[bank][start];
+        if(e.size!=size)return false;
+        for(unsigned row=first;row<last;++row)e.rows.set(row);
+        return true;
+    }
+    const Rows* rows(unsigned bank,unsigned start,unsigned size) const noexcept {
+        if(bank>=4||start>=4||!height(size)||entries_[bank][start].size!=size)return nullptr;
+        return &entries_[bank][start].rows;
+    }
+    void reset() noexcept{entries_={};}
+private:
+    struct Entry { unsigned size=4; Rows rows{}; };
+    std::array<std::array<Entry,4>,4> entries_{};
+};
+
+// Preserve CPU VRAM for rows never written by the current/retained capture.
+// Readback follows the complete physical block layout, including wraparound.
+template<class Dirty>
+bool applyVramSyncSelected(unsigned bank,unsigned start,unsigned size,const CaptureCoverage::Rows& rows,
+                           const uint8_t* rgba,size_t rgbaBytes,uint8_t* vram,size_t vramBytes,
+                           Dirty&& markDirty) {
+    VramSyncPlan plan;
+    if(!CaptureCoverage::height(size)||!planVramSync(bank,start,size,plan)||!rgba||!vram||
+       rgbaBytes<vramSyncBytes(plan)||vramBytes<128*1024)return false;
+    size_t cursor=0;
+    std::bitset<256> dirty;
+    for(unsigned i=0;i<plan.count;++i){
+        const auto span=plan.spans[i];
+        for(unsigned row=span.first;row<span.last;++row){
+            const unsigned logical=size?(row+256-start*64)%256:row;
+            const size_t wordOffset=span.wordOffset+size_t(row-span.first)*plan.width;
+            if(logical<CaptureCoverage::height(size)&&rows.test(logical)){
+                for(unsigned x=0;x<plan.width;++x){
+                    const size_t pos=cursor+x*4;
+                    const auto word=dsRgba8To5551(rgba[pos],rgba[pos+1],rgba[pos+2],rgba[pos+3]);
+                    const size_t offset=(wordOffset+x)*2;
+                    vram[offset]=uint8_t(word);vram[offset+1]=uint8_t(word>>8);
+                }
+                dirty.set(wordOffset/256);
+            }
+            cursor+=plan.width*4;
+        }
+    }
+    for(unsigned i=0;i<256;){
+        if(!dirty.test(i)){++i;continue;}
+        const unsigned first=i++;
+        while(i<256&&dirty.test(i))++i;
+        markDirty(first,i-first);
     }
     return true;
 }
