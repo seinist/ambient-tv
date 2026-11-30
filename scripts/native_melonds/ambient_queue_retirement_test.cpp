@@ -206,6 +206,27 @@ int main(){
         for(unsigned n=0;n<4;++n)if(!(eligible&(1u<<n)))assert(slots[indices[n]]);
         ++selective;
       }
+    // The owner may report saturated remaining capacity until enough
+    // bytes are removed. Recalculate rather than subtracting a nominal
+    // estimate. A leased reservation or the acquired index is immutable.
+    for(unsigned acquired:{0u,3u,7u,31u,32u})
+      for(unsigned leased=0;leased<16;++leased)
+      for(unsigned debt:{0u,4u,16u}){
+        std::array<std::unique_ptr<Slot>,32> slots{};
+        unsigned eligible=0,freed=0;
+        for(unsigned n=0;n<4;++n){
+            slots[indices[n]]=std::make_unique<Slot>(Slot{n,true,bool(leased&(1u<<n))});
+            if(indices[n]!=acquired&&!(leased&(1u<<n)))eligible|=1u<<n;
+        }
+        const auto retired=reclaimProvisionalSyncSlots(slots,acquired,6,[&](Slot& slot){
+            assert(eligible&(1u<<slot.identity));freed+=4;
+        },[](const Slot&){return uint64_t(4);},[&]{return uint64_t(freed>debt?freed-debt:0);});
+        unsigned count=0;for(unsigned n=0;n<4;++n)if(eligible&(1u<<n))++count;
+        const unsigned needed=(debt+6+3)/4;
+        assert(retired==(count<needed?count:needed));
+        for(unsigned n=0;n<4;++n)if(!(eligible&(1u<<n)))assert(slots[indices[n]]);
+        ++selective;
+      }
     std::printf("PASS %u selective idle reservation eviction cases\n",selective);
     std::printf("PASS %u bounded allocation/reclaim cases\n",retries);
     std::printf("PASS %u shared device-loss and bounded queue retirement cases\n",cases);

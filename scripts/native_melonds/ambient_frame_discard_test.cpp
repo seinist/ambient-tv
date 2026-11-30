@@ -480,6 +480,51 @@ int main(){
         assert(ring.deviceLost()==(actual==VK_ERROR_DEVICE_LOST));
         ++pressure;
       }
+    // Multiple donors at the actual production call sites. For a known
+    // output-stage budget deficit release the smallest sufficient idle
+    // reservation, not every reservation. Protected or acquired slots
+    // must not be used, even if they alone could satisfy the deficit.
+    unsigned selectivePressure=0;
+    for(bool newSlot:{false,true})for(unsigned required:{8u,16u,32u,64u,96u})
+      for(unsigned room:{1u,8u,16u,32u})for(unsigned leased=0;leased<4;++leased)
+      for(unsigned provisional=0;provisional<4;++provisional){
+        driver={};driver.requiredOutput=required;
+        Interface interface;Ring ring{nullptr,false,false,false};ring.interface_=&interface;
+        if(!newSlot){
+            ring.slots_[0]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+            ring.slots_[0]->frontendLease=false;
+            ring.slots_[0]->frame.bytes=16;ring.slots_[0]->image.bytes=8;
+        }
+        for(unsigned n=0;n<2;++n){
+            auto donor=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+            donor->frontendLease=bool(leased&(1u<<n));
+            donor->provisional=bool(provisional&(1u<<n));
+            donor->frame.bytes=16;donor->image.bytes=n?48:8;
+            ring.slots_[n+1]=std::move(donor);
+        }
+        ring.budget_.ringBytes=24+64+16+room;
+        const auto free=room+(newSlot?16u:0u);
+        const auto need=required+(newSlot?16u:0u);
+        const unsigned eligible=provisional&~leased;
+        const unsigned weights[]{24,64};
+        unsigned expectedMask=0,available=free;
+        if(need>available){
+            // At most two donors: independently choose a sufficient
+            // single donor if possible, otherwise take both.
+            if((eligible&1)&&weights[0]>=need-available)expectedMask=1;
+            else if((eligible&2)&&weights[1]>=need-available)expectedMask=2;
+            else expectedMask=eligible;
+            for(unsigned n=0;n<2;++n)if(expectedMask&(1u<<n))available+=weights[n];
+        }
+        const auto actual=newSlot?ring.allocate(0,{512,768}):ring.resize(ring.slots_[0],{512,768});
+        assert(actual==(available>=need?VK_SUCCESS:VK_ERROR_OUT_OF_DEVICE_MEMORY));
+        for(unsigned n=0;n<2;++n)
+            assert(bool(ring.slots_[n+1])==!(expectedMask&(1u<<n)));
+        assert(driver.resets==unsigned(bool(expectedMask&1))+unsigned(bool(expectedMask&2)));
+        if(newSlot)assert(bool(ring.slots_[0])==(actual==VK_SUCCESS));
+        ++selectivePressure;
+      }
+    std::printf("PASS %u integrated selective budget reclaim cases\n",selectivePressure);
     std::printf("PASS %u extracted allocation and resize pressure cases\n",pressure);
     std::printf("PASS %u injected ring discard states, %u teardown states, %u engine queue states and %u resize states\n",count,teardown,engine,resize);
 }

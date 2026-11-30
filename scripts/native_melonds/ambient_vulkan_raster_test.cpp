@@ -1792,19 +1792,50 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(ring.begin({16,16}),"selective surviving slot");publish();
     frontend.index=2;
     check(ring.begin({16,16}),"selective small donor");
-    const auto preservedUpload=ring.frame()->uploads().buffer();
+    const auto smallDonorUpload=ring.frame()->uploads().buffer();
     publish();
     frontend.index=4;
-    check(ring.begin({512,512}),"selective large donor");publish();
+    check(ring.begin({512,512}),"selective large donor");
+    const auto largeDonorUpload=ring.frame()->uploads().buffer();
+    publish();
     check(vkQueueWaitIdle(frontend.queue),"idle for selective eviction");
     frontend.mask=11;frontend.index=0;
     check(ring.begin({512,512}),"resize with exact selective eviction");publish();
     // The large donor was provisionally assigned to index 1 (extent
-    // match); the other donor to index 3. Large is sufficient alone.
-    frontend.index=3;
-    check(ring.begin({16,16}),"acquire preserved small donor");
-    require(ring.frame()->uploads().buffer()==preservedUpload,
+    // match); the other donor to index 3. Respect the actual driver
+    // sizes: the smaller donor may itself cover the exact deficit.
+    const bool smallSuffices=upload+small>=large-small;
+    frontend.index=smallSuffices?1:3;
+    check(ring.begin(smallSuffices?VkExtent2D{512,512}:VkExtent2D{16,16}),
+        "acquire preserved donor after selective resize");
+    require(ring.frame()->uploads().buffer()==(smallSuffices?largeDonorUpload:smallDonorUpload),
         "exact budget resize evicted more reservations than required");
+    publish();ring.reset();
+
+    // A new slot can successfully allocate its upload arena, yet fail
+    // output-image budget admission. The exact combined requirements
+    // should evict only the smaller donor and keep the large one.
+    require(upload<UINT64_MAX/4&&small<=(UINT64_MAX-4*upload-1)/2&&
+        large<=UINT64_MAX-4*upload-2*small-1,"selective new slot budget overflow");
+    tight.ringBytes=4*upload+2*small+large+1;
+    frontend.mask=21;frontend.index=0;
+    check(ring.initialize(interface,tight),"selective new slot ring");
+    check(ring.begin({16,16}),"selective new slot survivor");publish();
+    frontend.index=2;
+    check(ring.begin({16,16}),"selective new slot small donor");publish();
+    frontend.index=4;
+    check(ring.begin({512,512}),"selective new slot large donor");
+    const auto retainedLarge=ring.frame()->uploads().buffer();
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for selective new-slot allocation");
+    frontend.mask=43;frontend.index=0;
+    check(ring.begin({16,16}),"retain index before selective new allocation");publish();
+    frontend.index=5;
+    check(ring.begin({16,16}),"new slot after selective reclaim");publish();
+    frontend.index=3;
+    check(ring.begin({512,512}),"acquire preserved large donor");
+    require(ring.frame()->uploads().buffer()==retainedLarge,
+        "known combined budget deficit discarded unnecessary large donor");
     publish();ring.reset();
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
