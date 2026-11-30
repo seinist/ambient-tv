@@ -251,4 +251,71 @@ class GameRomChecksumsTest {
             }
         }
     }
+
+    @Test fun openMediaChecksumRejectsStaleSizesWithoutExtraPayloadProbe() {
+        val raw = ByteArray(8193) { (it * 31).toByte() }
+        for (stage in listOf("stable", "initial", "final", "unknown")) {
+            val media = object : com.ambient.tv.data.files.SeekableMedia {
+                var observations = 0
+                var consumed = 0
+                override val size: Long
+                    get() {
+                        observations++
+                        return when {
+                            stage == "unknown" -> -1L
+                            stage == "initial" && observations == 1 -> raw.size + 1L
+                            stage == "final" && observations == 2 -> raw.size - 1L
+                            else -> raw.size.toLong()
+                        }
+                    }
+                override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                    assertEquals(consumed.toLong(), position)
+                    assertTrue(position + count <= raw.size)
+                    val n = minOf(count, 97)
+                    raw.copyInto(buffer, 0, position.toInt(), position.toInt() + n)
+                    consumed += n
+                    return n
+                }
+                override fun close() = Unit
+            }
+            if (stage == "stable") {
+                assertEquals(crc(raw), GameRomChecksums.read("gb", raw.size.toLong(), media).crc32)
+            } else assertThrows(IOException::class.java) {
+                GameRomChecksums.read("gb", raw.size.toLong(), media)
+            }
+            assertEquals(if (stage in listOf("initial", "unknown")) 0 else raw.size, media.consumed)
+            assertEquals(if (stage in listOf("initial", "unknown")) 1 else 2, media.observations)
+        }
+    }
+
+    @Test fun wrappedBackendInterruptRetainsChecksumScanExceptionContract() {
+        for (stage in listOf("initial", "read", "final")) {
+            val cause = java.nio.channels.ClosedByInterruptException()
+            val failure = IOException(cause)
+            val media = object : com.ambient.tv.data.files.SeekableMedia {
+                var observations = 0
+                override val size: Long
+                    get() {
+                        observations++
+                        if ((stage == "initial" && observations == 1) ||
+                            (stage == "final" && observations == 2)) throw failure
+                        return 1L
+                    }
+                override fun read(position: Long, buffer: ByteArray, count: Int): Int =
+                    if (stage == "read") throw failure else 1
+                override fun close() = Unit
+            }
+            try {
+                val error = assertThrows(InterruptedException::class.java) {
+                    GameRomChecksums.read("gb", 1, media)
+                }
+                assertSame(cause, error.cause?.cause)
+                assertTrue(Thread.interrupted())
+            } finally { Thread.interrupted() }
+        }
+        val timeout = java.net.SocketTimeoutException("ordinary timeout")
+        assertSame(timeout, assertThrows(java.net.SocketTimeoutException::class.java) {
+            GameRomChecksums.read("gb", 1) { _, _, _ -> throw timeout }
+        })
+    }
 }
