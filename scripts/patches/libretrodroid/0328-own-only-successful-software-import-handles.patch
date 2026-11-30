@@ -1,0 +1,32 @@
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -165,4 +165,8 @@
+         image.initialLayout = VK_IMAGE_LAYOUT_UNDEFINED;
+-        result = d_.createImage(device_, &image, nullptr, &image_);
++        // Error outputs from Vulkan creation calls do not transfer ownership.
++        VkImage candidateImage = VK_NULL_HANDLE;
++        result = d_.createImage(device_, &image, nullptr, &candidateImage);
+         if (result != VK_SUCCESS) return fail(result);
++        if (!candidateImage) return fail(VK_ERROR_INITIALIZATION_FAILED);
++        image_ = candidateImage;
+         VkImportAndroidHardwareBufferInfoANDROID imported{
+@@ -179,5 +183,8 @@
+         alloc.memoryTypeIndex = memoryType;
+-        result = d_.allocateMemory(device_, &alloc, nullptr, &memory_);
++        VkDeviceMemory candidateMemory = VK_NULL_HANDLE;
++        result = d_.allocateMemory(device_, &alloc, nullptr, &candidateMemory);
+         if (result != VK_SUCCESS) return fail(result);
++        if (!candidateMemory) return fail(VK_ERROR_INITIALIZATION_FAILED);
++        memory_ = candidateMemory;
+         result = d_.bindMemory(device_, image_, memory_, 0);
+         if (result != VK_SUCCESS) return fail(result);
+@@ -190,4 +197,7 @@
+         view.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+-        result = d_.createView(device_, &view, nullptr, &view_);
++        VkImageView candidateView = VK_NULL_HANDLE;
++        result = d_.createView(device_, &view, nullptr, &candidateView);
+         if (result != VK_SUCCESS) return fail(result);
++        if (!candidateView) return fail(VK_ERROR_INITIALIZATION_FAILED);
++        view_ = candidateView;
+         bytes_ = props.allocationSize;
