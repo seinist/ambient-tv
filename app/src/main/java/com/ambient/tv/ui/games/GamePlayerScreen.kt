@@ -323,7 +323,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val handheld = LocalHandheldUi.current
     val scope = rememberCoroutineScope()
     val activityLifecycle = LocalLifecycleOwner.current.lifecycle
-    val nativeOwner = remember(session) { GameNativeSessionOwner() }
+    val nativeOwner = remember(session) { GameNativeSessionOwner(cacheLease = session.game.cacheLease) }
     val nativeClosed = nativeOwner.closed
     if (nativeClosed == null) {
         LaunchedEffect(session) { model.previousSessionUnavailable() }
@@ -335,8 +335,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if ((model.state.value as? GameUiState.Ready)?.session === session) model.restart()
     }
     val game = session.game
-    // Separate ownership from the ViewModel: a native teardown callback can arrive later.
-    val nativeCacheLease = remember(session) { game.cacheLease?.retain() }
     val system = game.system
     val core = session.core
     LaunchedEffect(system.id, core.id, game.saveKey) {
@@ -744,12 +742,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 view.pauseEmulation()
                 runCatching {
                     view.destroyNative { error ->
-                        if (error == null) {
-                            nativeCacheLease?.close()
-                            nativeClosed.complete(Unit)
-                        } else nativeClosed.completeExceptionally(error)
+                        nativeOwner.complete(error)
                     }
-                }.onFailure(nativeClosed::completeExceptionally)
+                }.onFailure { nativeOwner.complete(it) }
                 owner.move(Lifecycle.State.DESTROYED)
                 game.close()
             }
@@ -929,12 +924,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         destroyed = true
         runCatching {
             retroView.destroyNative { error ->
-                if (error == null) {
-                    nativeCacheLease?.close()
-                    nativeClosed.complete(Unit)
-                } else nativeClosed.completeExceptionally(error)
+                nativeOwner.complete(error)
             }
-        }.onFailure(nativeClosed::completeExceptionally)
+        }.onFailure { nativeOwner.complete(it) }
         game.close()
     }
     nativeOwner.cleanup = { destroy() }
