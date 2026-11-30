@@ -211,8 +211,10 @@ public:
         submittedPrepared_=prepared;haveSubmitted_=true;return true;
     }
     bool hasSubmittedCheckpoint() const noexcept{return haveSubmitted_;}
-    // Caller must discard the unsubmitted buffer and successfully wait
-    // for the queue before restoring this known layout.
+    // Caller must permanently abandon the unsubmitted recording and
+    // successfully wait for the queue before restoring this known layout.
+    // The old buffer may remain recording until nested callbacks unwind;
+    // it must never be submitted after this restore.
     bool restoreSubmitted() noexcept {
         if(!haveSubmitted_)return false;
         small_.restoreSubmittedColorState(submittedPrepared_[0]);

@@ -151,7 +151,7 @@ public:
     // A successful submission is ordered with all earlier submissions
     // on the same queue. Save only CPU-side coverage/layout metadata.
     void captureSubmissionAccepted() noexcept {
-        if(captures_.checkpointSubmitted())submittedCoverage_=coverage_;
+        if(status_==VK_SUCCESS&&captures_.checkpointSubmitted())submittedCoverage_=coverage_;
     }
     // A discarded command buffer may contain transitions which never
     // executed. Recover only previously submitted rows while the device
@@ -210,7 +210,9 @@ public:
             boundary.capture|=GPU.CaptureEnable;
         }
         main().setPartialRender(boundary.render);sub().setPartialRender(boundary.render);
-        main().DrawScanline(line);sub().DrawScanline(line);
+        main().DrawScanline(line);
+        if(!checkChildren())return;
+        sub().DrawScanline(line);
         if(!checkChildren())return;
         if(boundary.render&&int(line)>lastLine_){
             auto r=recordDisplay(lastLine_,int(line),GPU.ScreensEnabled);
@@ -252,12 +254,16 @@ public:
     }
     void DrawSprites(uint32_t line) override {
         if(!active()||line>=192)return;
-        main().DrawSprites(line);sub().DrawSprites(line);
+        main().DrawSprites(line);
+        if(!checkChildren())return;
+        sub().DrawSprites(line);
         if(checkChildren())boundUploadPressure();
     }
     void VBlank() override {
         if(!active())return;
-        main().VBlank();sub().VBlank();
+        main().VBlank();
+        if(!checkChildren())return;
+        sub().VBlank();
         if(!checkChildren())return;
         auto r=recordDisplay(lastLine_,192,GPU.ScreensEnabled);
         if(r==VK_SUCCESS)lastLine_=192;
@@ -463,17 +469,23 @@ private:
         if(status_==VK_ERROR_DEVICE_LOST||!submittedCoverage_.anyPending()||
            !captures_.hasSubmittedCheckpoint())return;
         // A CPU read/write may trigger this before the wrapper's Abort.
-        // Discard the speculative command buffer, but keep child bindings
-        // until their callbacks unwind and the wrapper detaches them.
+        // Keep speculative frame resources alive until callbacks unwind.
         auto* interrupted=frame_;
-        if(interrupted&&interrupted->command()&&interrupted->discard()!=VK_SUCCESS)return;
-        if(queue_.idle()!=VK_SUCCESS||!captures_.restoreSubmitted())return;
+        // A nested CPU synchronization can fail inside a renderer callback
+        // which still holds the recording command buffer. Leave its pool
+        // intact until the outer wrapper aborts. The failed frame is never
+        // submitted, and the independent recovery slot only uses layouts
+        // from the last accepted submission.
+        const auto idle=queue_.idle();
+        if(idle!=VK_SUCCESS){fail(idle);return;}
+        if(!captures_.restoreSubmitted())return;
         coverage_=submittedCoverage_;
         const auto failure=status_;
         // The usual readback slot may itself have failed. Queue idle is
         // established before recycling any command/fence resources.
         syncFrame_.reset();
-        if(syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64})!=VK_SUCCESS)return;
+        const auto init=syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64});
+        if(init!=VK_SUCCESS){fail(init);return;}
         // Recovery uses the independent sync slot, never the aborted
         // frontend slot. The one-shot guard prevents recursive recovery.
         frame_=nullptr;
@@ -492,7 +504,7 @@ private:
                     SyncVRAMCapture(bank,start,size,false);
             }
         }
-        status_=failure;
+        if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
         frame_=interrupted;
     }
     bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
@@ -512,13 +524,15 @@ private:
     }
     bool checkChildren() noexcept {
         for(auto status:{main().status(),sub().status(),scene().status()})
-            if(status!=VK_SUCCESS){fail(status);return false;}
-        return true;
+            if(status!=VK_SUCCESS)fail(status);
+        return status_==VK_SUCCESS;
     }
     void fail(VkResult r) noexcept{
         // Device loss is terminal even if an earlier validation error was
         // recorded. Do not attempt a new recovery submission on that device.
-        if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r;
+        if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)
+            status_=r==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:r;
+        if(frame_)frame_->abandonRecording();
         outputView_=VK_NULL_HANDLE;
     }
     void clearRegisters() noexcept {
@@ -531,7 +545,8 @@ private:
     void boundUploadPressure() noexcept {
         // Normal frames remain asynchronous; bound pathological scanline
         // VRAM churn by retiring this slot before its staging budget ends.
-        if(!frame_||frame_->uploads().used()<16ull*1024*1024)return;
+        if(status_!=VK_SUCCESS||!frame_||!frame_->command()||
+           frame_->uploads().used()<16ull*1024*1024)return;
         auto r=queue_.submit(*frame_);
         if(frame_->submissionAccepted())captureSubmissionAccepted();
         if(r==VK_SUCCESS)r=frame_->wait();
@@ -545,9 +560,12 @@ private:
         return coverage_.hasLargeRow(inputs.bank,unsigned(owner)%4,inputs.wordOffset)?owner:-1;
     }
     VkResult flushDisplayThrough(int end) {
+        if(status_!=VK_SUCCESS)return status_;
         if(end<=lastLine_)return VK_SUCCESS;
         auto r=main().flushThrough(end);
+        if(status_!=VK_SUCCESS)return status_;
         if(r==VK_SUCCESS)r=sub().flushThrough(end);
+        if(status_!=VK_SUCCESS)return status_;
         if(r==VK_SUCCESS)r=recordDisplay(lastLine_,end,GPU.ScreensEnabled);
         if(r==VK_SUCCESS)lastLine_=end;
         return r;
@@ -568,6 +586,7 @@ private:
         return r;
     }
     VkResult recordDisplay(int first,int last,bool enabled) {
+        if(status_!=VK_SUCCESS)return status_;
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         auto r=updateAux();
         if(r!=VK_SUCCESS)return r;
@@ -584,6 +603,7 @@ private:
             frame_->uploads(),frame_->descriptors(),offset);
     }
     VkResult flushCaptureThrough(int end) {
+        if(status_!=VK_SUCCESS)return status_;
         if(end<=lastCapture_)return VK_SUCCESS;
         const int first=lastCapture_;
         // Advance before synchronization: SyncVRAMCapture must not

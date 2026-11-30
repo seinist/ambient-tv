@@ -797,12 +797,19 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     }
     // Abandon an overwrite of the same captured rows. Restore only the
     // accepted layout, then perform a real GPU readback of the old pixels.
-    NativeFrameSlot recovery;
+    NativeFrameSlot recovery,speculative;
     check(recovery.initialize(physical,device,family,{65536,8,8,16}),"capture recovery slot");
-    check(recovery.begin(),"begin speculative capture");
-    check(targets.record(recovery.command(),0,firstCap&~(3u<<29),32,100,false,config,
-          inputA.view(),inputB.view(),recovery.uploads(),recovery.descriptors()),"record speculative overwrite");
-    check(recovery.discard(),"discard speculative capture");
+    check(speculative.initialize(physical,device,family,{65536,8,8,16}),"interrupted frontend slot");
+    check(speculative.begin(),"begin speculative capture");
+    check(targets.record(speculative.command(),0,firstCap&~(3u<<29),32,100,false,config,
+          inputA.view(),inputB.view(),speculative.uploads(),speculative.descriptors()),"record speculative overwrite");
+    const auto interruptedCommand=speculative.command();
+    speculative.abandonRecording();
+    require(speculative.command()==interruptedCommand&&
+            speculative.submit(queue)==VK_ERROR_INITIALIZATION_FAILED,
+            "abandoned slot was reset or accepted by the queue");
+    // Recover in the independent slot without resetting resources still
+    // referenced by the interrupted callback.
     targets.invalidateRecording();
     require(targets.restoreSubmitted(),"restore accepted capture layout");
     check(recovery.begin(),"begin capture recovery");
@@ -813,6 +820,13 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
           recovery.descriptors(),buffer,2*pixels,bc.size,&selected),"recover accepted capture pixels");
     check(recovery.submit(queue),"submit recovery");
     check(recovery.wait(),"retire recovery");
+    require(speculative.command()==interruptedCommand&&!speculative.submissionAccepted(),
+        "nested recovery reset or submitted the interrupted frontend buffer");
+    check(speculative.discard(),"discard abandoned capture after callback unwind");
+    check(speculative.begin(),"reuse discarded frontend slot");
+    check(speculative.submit(queue),"submit fresh slot after abandoned recording");
+    check(speculative.wait(),"retire reused frontend slot");
+    speculative.reset();
     for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
         const auto* pixel=bytes+2*pixels+(y*256+x)*4;
         if(selected.test(y))require(std::abs(int(pixel[0])-132)<=1&&pixel[1]==0&&
