@@ -9,6 +9,20 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
 class GameExtrasTest {
+    @Test fun dolphinControllerSettingsAreIndependentForWiiAndGameCube() {
+        val core = GameSystems.byId("wii")!!.core
+        val old = GameSettingsState().withControllerType(core, 0, 769)
+        assertEquals(769, old.controllerType(core, 0, "wii"))
+        assertNull(old.controllerType(core, 0, "gamecube"))
+        val selected = old.withControllerType(core, 0, 1, "gamecube")
+            .withControllerType(core, 0, 2305, "wii")
+        assertEquals(1, selected.controllerType(core, 0, "gamecube"))
+        assertEquals(2305, selected.controllerType(core, 0, "wii"))
+        val reset = selected.withControllerType(core, 0, null, "wii")
+        assertNull(reset.controllerType(core, 0, "wii"))
+        assertEquals(1, reset.controllerType(core, 0, "gamecube"))
+    }
+
     @org.junit.Test fun signedIndexOnlyUsesSafeChannelTags() {
         org.junit.Assert.assertTrue(GameCoreChannel.validIndexedTag("cores-20261128-123-1", "baseline"))
         org.junit.Assert.assertTrue(GameCoreChannel.validIndexedTag("core-experiments-optimized--20261128-123-1", "optimized"))

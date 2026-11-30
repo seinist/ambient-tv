@@ -409,13 +409,35 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     fun withRumble(on: Boolean): GameSettingsState = set("rumble", "0".takeIf { !on })
 
-    /** The libretro device type of player [port] with [core] (e.g. analog pad, mouse), null = core default. */
-    fun controllerType(core: GameCore, port: Int): Int? =
-        values["device.${core.id}.$port"]?.toIntOrNull()
-            // RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 2): modern dual-stick profile.
-            ?: 773.takeIf { port == 0 && core.id in setOf("prboom", "tyrquake") }
+    /** Dolphin shares a binary across Wii and GameCube, but not its controller IDs. */
+    private fun controllerKey(core: GameCore, port: Int, systemId: String?): String =
+        if (core.id == "dolphin" && systemId in setOf("wii", "gamecube"))
+            "device.${core.id}.$systemId.$port"
+        else "device.${core.id}.$port"
 
-    fun withControllerType(core: GameCore, port: Int, type: Int?): GameSettingsState = set("device.${core.id}.$port", type?.toString())
+    /** The libretro device type of player [port]; null means the core's own default. */
+    fun controllerType(core: GameCore, port: Int, systemId: String? = null): Int? {
+        val key = controllerKey(core, port, systemId)
+        if (key in values) return values[key]?.toIntOrNull()
+        val legacy = values["device.${core.id}.$port"]?.toIntOrNull()
+        return when {
+            core.id == "dolphin" && systemId == "gamecube" -> legacy?.takeIf { it == 1 }
+            core.id == "dolphin" && systemId == "wii" -> legacy?.takeIf {
+                it == 1 || it == (6 shl 8) || (it and 255) == 1 && (it shr 8) in 2..11
+            }
+            legacy != null -> legacy
+            // RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 2): modern dual-stick profile.
+            port == 0 && core.id in setOf("prboom", "tyrquake") -> 773
+            else -> null
+        }
+    }
+
+    fun withControllerType(core: GameCore, port: Int, type: Int?, systemId: String? = null): GameSettingsState {
+        val key = controllerKey(core, port, systemId)
+        // Remember explicit Auto for a scoped key rather than falling back to an old
+        // shared preference that the user just cleared.
+        return set(key, type?.toString() ?: "auto".takeIf { key != "device.${core.id}.$port" })
+    }
 
     /** The core [system] plays with unless a game has its own: chosen in settings, else the default. */
     fun systemCore(system: GameSystem): GameCore = system.core(values["syscore.${system.id}"]) ?: system.core

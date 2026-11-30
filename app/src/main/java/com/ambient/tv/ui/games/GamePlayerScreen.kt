@@ -1477,7 +1477,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     coreOptionsSnapshot = parsed
                 }
                 (0 until RetroPorts.COUNT).forEach { port ->
-                    GameSettings.state.controllerType(core, port)?.let { type -> runCatching { retroView.setControllerType(port, type) } }
+                    GameSettings.state.controllerType(core, port, system.id)?.let { type ->
+                        runCatching {
+                            if (core.id != "dolphin" || retroView.getControllers().getOrNull(port).orEmpty().any { it.id == type })
+                                retroView.setControllerType(port, type)
+                        }
+                    }
                 }
                 applyCheats(cheats)
                 achievements.start(retroView, game, !game.direct && core.achievements && GameSettings.state.achievements, hardcoreRequested)
@@ -1613,8 +1618,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     val types = runCatching { retroView.getControllers().getOrNull(port).orEmpty() }
                         .getOrDefault(emptyArray())
                     val requested = com.ambient.tv.companion.companionCoreDeviceType(kind)
-                    val selection = if (kind == null) {
-                        GameSettings.state.controllerType(core, port)
+                    // Dolphin accepts pointer/IR alongside its JOYPAD extension. Closing a
+                    // companion pointer must not reset Nunchuk, Classic or MotionPlus.
+                    val selection = if (core.id == "dolphin") null else if (kind == null) {
+                        GameSettings.state.controllerType(core, port, system.id)
                             ?.let { wanted -> types.firstOrNull { it.id == wanted } }
                             ?: types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
                     } else types.firstOrNull { it.id >= 0 && (it.id and 255) == requested }
@@ -1663,7 +1670,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val showGamePointer = gamePointerVisible(
         menuVisible = gameInputMode == GameInputMode.MENU || gameInputMode == GameInputMode.DIALOG,
         directPointer = system.pointerInput,
-        controllerTypes = List(RetroPorts.COUNT) { settings.controllerType(core, it) },
+        controllerTypes = List(RetroPorts.COUNT) { settings.controllerType(core, it, system.id) },
     )
     val hiddenPointer = remember(context) {
         android.view.PointerIcon.getSystemIcon(context, android.view.PointerIcon.TYPE_NULL)
@@ -2721,11 +2728,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             GameControlsPanel()
                             GameDeviceTypesPanel(
                                 controllers = remember(open) { runCatching { retroView.getControllers() }.getOrDefault(emptyArray()) },
-                                current = { port -> settings.controllerType(core, port) },
+                                current = { port -> settings.controllerType(core, port, system.id) },
                                 enabled = !netplay.busy,
                                 onChoose = { port, type ->
                                     runCatching { retroView.setControllerType(port, type) }
-                                    GameSettings.update { it.withControllerType(core, port, type) }
+                                    GameSettings.update { it.withControllerType(core, port, type, system.id) }
                                 },
                             )
                             coreInputActions.forEachIndexed { port, actions ->

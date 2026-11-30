@@ -274,7 +274,7 @@ class GameTouchCustomizationTest {
                     "Shake W" -> if (variant == "remote") "Shake" else "Shake W"
                     else -> key.label
                 }
-                assertEquals("$variant/${key.id}", expected, touch.labels[key.target])
+                assertEquals("$variant/${key.id}", expected, touch.labels[key.target!!])
             }
         }
     }
