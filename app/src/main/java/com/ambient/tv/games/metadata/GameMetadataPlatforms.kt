@@ -26,6 +26,8 @@ internal object GameMetadataPlatforms {
     private val nds = platform("Nintendo - Nintendo DS", 15, "Nintendo DS")
     // DSiWare has a separate Libretro thumbnail namespace, not a separate confirmed API ID.
     private val dsi = platform("Nintendo - Nintendo DSi", null, "Nintendo DSi")
+    // Jaguar CD has a distinct provider identity; no confirmed Libretro artwork mirror.
+    private val jaguarCd = platform(null, 171, "Atari Jaguar CD", "Jaguar CD")
     private val systems = mapOf(
         "snes" to platform("Nintendo - Super Nintendo Entertainment System", 4, "Super Nintendo (SNES)", "Super Nintendo Entertainment System", "Super Nintendo"),
         "gba" to platform("Nintendo - Game Boy Advance", 12, "Nintendo Game Boy Advance", "Game Boy Advance"),
@@ -51,13 +53,13 @@ internal object GameMetadataPlatforms {
         "plus4" to platform("Commodore - Plus-4", 99, "Commodore Plus/4", "Commodore Plus 4"),
         "pet" to platform("Commodore - PET", 240, "Commodore PET"),
         "cbm2" to platform(null, null, "Commodore CBM-II"),
-        "doom" to platform("DOOM", null, "PC", "PC (Microsoft Windows)"),
-        "quake" to platform("Quake1", null, "PC", "PC (Microsoft Windows)"),
-        "quake2" to platform(null, null, "PC", "PC (Microsoft Windows)"),
-        "pokemini" to platform("Nintendo - Pokemon Mini", null, "Pokemon Mini", "Nintendo Pokemon Mini"),
-        "jaguar" to platform("Atari - Jaguar", null, "Atari Jaguar"),
-        "3do" to platform("The 3DO Company - 3DO", null, "3DO", "3DO Interactive Multiplayer"),
-        "intellivision" to platform("Mattel - Intellivision", null, "Intellivision", "Mattel Intellivision"),
+        "doom" to platform("DOOM", 290, "PC", "PC (Microsoft Windows)"),
+        "quake" to platform("Quake", null, "PC", "PC (Microsoft Windows)"),
+        "quake2" to platform("Quake II", null, "PC", "PC (Microsoft Windows)"),
+        "pokemini" to platform("Nintendo - Pokemon Mini", 211, "Pokemon Mini", "Nintendo Pokemon Mini"),
+        "jaguar" to platform("Atari - Jaguar", 27, "Atari Jaguar"),
+        "3do" to platform("The 3DO Company - 3DO", 29, "3DO", "3DO Interactive Multiplayer"),
+        "intellivision" to platform("Mattel - Intellivision", 115, "Intellivision", "Mattel Intellivision"),
         "sega32x" to platform("Sega - 32X", 19, "Sega 32X"),
     )
 
@@ -84,8 +86,11 @@ internal object GameMetadataPlatforms {
                 else -> listOf(pcEngine, superGrafx)
             }
             "ngp" -> if (extension == "ngc") listOf(ngpc) else if (extension == "ngp") listOf(ngp) else listOf(ngp, ngpc)
-            "jaguar" -> if (extension in setOf("cue", "cdi", "chd"))
-                listOf(platform("Atari - Jaguar CD", null, "Atari Jaguar CD")) else listOfNotNull(systems["jaguar"])
+            "jaguar" -> when (extension) {
+                "cue", "cdi", "chd" -> listOf(jaguarCd)
+                "zip", "7z", "rar", "gz" -> listOfNotNull(systems["jaguar"], jaguarCd)
+                else -> listOfNotNull(systems["jaguar"])
+            }
             "wswan" -> if (extension == "wsc") listOf(wonderSwanColor) else if (extension == "ws") listOf(wonderSwan) else listOf(wonderSwan, wonderSwanColor)
             else -> listOfNotNull(systems[query.systemId])
         }

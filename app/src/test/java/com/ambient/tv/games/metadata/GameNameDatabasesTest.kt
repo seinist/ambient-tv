@@ -14,15 +14,18 @@ class GameNameDatabasesTest {
         for (system in GameNameDatabases.systems) {
             assertTrue(system, GameSystems.byId(system) != null)
             for (path in GameNameDatabases.files(system)) {
-                assertTrue(path, path.startsWith("metadat/no-intro/") || path.startsWith("metadat/headered/") || path.startsWith("metadat/redump/") || path.startsWith("metadat/tosec/") || path == "dat/Nintendo - Wii U.dat")
+                assertTrue(path, path.startsWith("metadat/no-intro/") || path.startsWith("metadat/headered/") || path.startsWith("metadat/redump/") || path.startsWith("metadat/tosec/") || path in setOf("dat/Nintendo - Wii U.dat", "dat/DOOM.dat", "dat/Quake.dat", "dat/Quake II.dat"))
                 assertTrue(path, path.endsWith(".dat"))
             }
         }
         // Disc release catalogs supply title candidates, never full-image checksums.
-        for (disc in listOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "psp")) {
+        for (disc in listOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "psp", "3do", "doom", "quake", "quake2")) {
             assertTrue(disc, GameNameDatabases.files(disc).isNotEmpty())
             assertFalse(disc, GameNameDatabases.usesChecksums(disc))
         }
+        assertEquals(listOf("metadat/no-intro/Atari - Jaguar.dat", "metadat/redump/Atari - Jaguar CD.dat"),
+            GameNameDatabases.files("jaguar"))
+        assertTrue(GameNameDatabases.usesChecksums("jaguar"))
         assertEquals(2, GameNameDatabases.files("nds").size)
         assertTrue(GameNameDatabases.usesChecksums("nds"))
         // Combined systems take every console they play.
@@ -50,6 +53,13 @@ class GameNameDatabasesTest {
             "https://raw.githubusercontent.com/libretro/libretro-database/master/scripts/x.sh".toHttpUrl()))
         assertTrue(allowedGameProviderHost(GameMetadataProviderIds.LIBRETRO_DATABASE,
             "https://raw.githubusercontent.com/libretro/libretro-database/master/dat/Nintendo%20-%20Wii%20U.dat".toHttpUrl()))
+        for (engine in listOf("doom" to "DOOM", "quake" to "Quake", "quake2" to "Quake II")) {
+            assertEquals(listOf("dat/${engine.second}.dat"), GameNameDatabases.files(engine.first))
+            val engineUrl = HttpUrl.Builder().scheme("https").host(GameMetadataProviders.LIBRETRO_DATABASE_HOST)
+                .addPathSegments(GameMetadataProviders.LIBRETRO_DATABASE_ROOT).addPathSegment("dat")
+                .addPathSegment("${engine.second}.dat").build()
+            assertTrue(engine.first, allowedGameProviderHost(GameMetadataProviderIds.LIBRETRO_DATABASE, engineUrl))
+        }
         assertFalse(allowedGameProviderHost(GameMetadataProviderIds.LIBRETRO_DATABASE,
             "https://raw.githubusercontent.com/libretro/libretro-database/master/dat/unapproved.dat".toHttpUrl()))
         // Name databases are not artwork: an image URL there is never accepted for Libretro.

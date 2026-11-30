@@ -51,6 +51,27 @@ class GameMetadataProvidersTest {
         assertTrue(GameMetadataPlatforms.automaticProviders(query("psp"), "none", available).isEmpty())
     }
 
+    @Test fun extendedSystemsUseVerifiedProviderNamespaces() {
+        val expected = mapOf("doom" to ("DOOM" to 290), "quake" to ("Quake" to null),
+            "quake2" to ("Quake II" to null), "pokemini" to ("Nintendo - Pokemon Mini" to 211),
+            "intellivision" to ("Mattel - Intellivision" to 115), "3do" to ("The 3DO Company - 3DO" to 29))
+        for ((system, identity) in expected) {
+            val platform = GameMetadataPlatforms.forQuery(query(system)).single()
+            assertEquals(system, identity.first, platform.libretro)
+            assertEquals(system, identity.second, platform.screenScraper)
+            assertEquals(identity.first.replace(' ', '_'), GameMetadataPlatforms.libretroThumbnailRepositories[identity.first])
+        }
+        val cart = GameMetadataPlatforms.forQuery(query("jaguar", "Game.j64")).single()
+        assertEquals("Atari - Jaguar", cart.libretro)
+        assertEquals(27, cart.screenScraper)
+        for (suffix in listOf("cue", "chd", "cdi")) {
+            val cd = GameMetadataPlatforms.forQuery(query("jaguar", "Game.$suffix")).single()
+            assertNull(cd.libretro)
+            assertEquals(171, cd.screenScraper)
+        }
+        assertEquals(listOf(27, 171), GameMetadataPlatforms.forQuery(query("jaguar", "Game.zip")).map { it.screenScraper })
+    }
+
     @Test fun combinedSystemsUseTheRomExtensionAndNeverDefaultToUnrelatedPlatforms() {
         assertEquals(listOf(10), GameMetadataPlatforms.forQuery(query(filename = "Mario.gbc")).map { it.screenScraper })
         assertEquals(listOf(9), GameMetadataPlatforms.forQuery(query()).map { it.screenScraper })

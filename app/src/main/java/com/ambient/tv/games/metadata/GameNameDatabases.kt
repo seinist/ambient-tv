@@ -41,8 +41,11 @@ internal object GameNameDatabases {
         "lynx" to listOf(HEADERED + "Atari - Lynx", NO_INTRO + "Atari - Lynx"),
         "a2600" to listOf(NO_INTRO + "Atari - 2600"),
         "a5200" to listOf(NO_INTRO + "Atari - 5200"),
+        "doom" to listOf("dat/DOOM"),
+        "quake" to listOf("dat/Quake"),
+        "quake2" to listOf("dat/Quake II"),
         "pokemini" to listOf(NO_INTRO + "Nintendo - Pokemon Mini"),
-        "jaguar" to listOf(NO_INTRO + "Atari - Jaguar"),
+        "jaguar" to listOf(NO_INTRO + "Atari - Jaguar", REDUMP + "Atari - Jaguar CD"),
         "3do" to listOf(REDUMP + "The 3DO Company - 3DO"),
         "intellivision" to listOf(NO_INTRO + "Mattel - Intellivision"),
         "a7800" to listOf(HEADERED + "Atari - 7800", NO_INTRO + "Atari - 7800"),
@@ -53,6 +56,10 @@ internal object GameNameDatabases {
 
     /** Paths below libretro-database's root; empty for a system without one. */
     fun files(systemId: String): List<String> = files[systemId].orEmpty()
+
+    // The upstream root dat/ directory is not a general download endpoint. Permit only
+    // the exact registered catalogs, including the engine title catalogs.
+    val rootDatFiles: Set<String> = files.values.flatten().filter { it.startsWith("dat/") }.toSet()
 
     val systems: Set<String> get() = files.keys
 }

@@ -464,7 +464,8 @@ internal fun allowedGameProviderHost(provider: String, url: HttpUrl): Boolean =
         GameMetadataProviderIds.THEGAMESDB -> url.host in setOf("api.thegamesdb.net", "cdn.thegamesdb.net", "images.thegamesdb.net")
         GameMetadataProviderIds.LIBRETRO_DATABASE -> url.host == GameMetadataProviders.LIBRETRO_DATABASE_HOST &&
             (url.encodedPath.startsWith("/" + GameMetadataProviders.LIBRETRO_DATABASE_ROOT + "/metadat/") ||
-                url.pathSegments == listOf("libretro", "libretro-database", "master", "dat", "Nintendo - Wii U.dat"))
+                (url.pathSegments.take(3) == listOf("libretro", "libretro-database", "master") &&
+                    url.pathSegments.size == 5 && url.pathSegments.drop(3).joinToString("/") in GameNameDatabases.rootDatFiles))
         else -> false
     }
 
