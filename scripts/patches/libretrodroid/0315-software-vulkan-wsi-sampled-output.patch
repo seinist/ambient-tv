@@ -493,3 +493,17 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
      // This method is diagnostic only. The existing Vulkan->GLES compositor
      // remains the sole presenter until a separate window swapchain backend is
      // implemented and validated. Do not query the offscreen AImageReader!
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1480,5 +1480,9 @@
+-    const bool canSkip = video->presentsExternalFrames() && nativePictureCompatible() &&
++    // Software WSI publishes the same retained AHB to GLES after Vulkan
++    // completion. A confirmed fullscreen generation can skip its GLES draw,
++    // too; the existing forced draw restores that texture on demotion.
++    const bool canSkip = (video->presentsExternalFrames() || VulkanBackend::getInstance().softwareOutputActive()) &&
++        nativePictureCompatible() &&
+         !secondaryOutput.hasWindow() && !rewinding.load();
+     const auto draw = VulkanBackend::getInstance().primaryDraw(force, canSkip);
+     if (draw == NativePresentationGate::PrimaryDraw::Skip) return;
+     if (video->presentsExternalFrames() && !ensurePublishedVulkanBridge()) return;
