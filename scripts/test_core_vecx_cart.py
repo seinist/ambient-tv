@@ -76,7 +76,7 @@ class VecxCartTest(unittest.TestCase):
     def test_compatibility_routing(self):
         selected = [(path, old, new) for path, old, new in PATCHES["vecx"]
                     if remaining_compatibility_patch("vecx", path, old) and (
-                        path in {"vecx.c", "vecx.h"} or old.startswith((
+                        path == "vecx.h" or (path == "vecx.c" and old.startswith("void set_cart(")) or old.startswith((
                             "static unsigned char cart[65536];",
                             "   if (!info)\n      return false;\n\n   /* Frontends",
                             "   /* just memcpy buffer, ROMs are so tiny")))]
