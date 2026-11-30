@@ -8,6 +8,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.UUID
+import java.security.DigestOutputStream
+import java.security.MessageDigest
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption
@@ -21,7 +23,10 @@ class GameArtworkFile internal constructor(
     val width: Int,
     val height: Int,
     internal val stamp: ArtworkStageStamp,
-)
+    private val digest: ByteArray,
+) {
+    internal fun matchesDigest(candidate: ByteArray): Boolean = MessageDigest.isEqual(digest, candidate)
+}
 
 internal enum class GameArtworkFailure { FORMAT, BYTES, DIMENSIONS }
 
@@ -46,8 +51,10 @@ class GameArtworkFiles(context: Context) {
         ensureArtworkDirectory(staging)
         val file = Files.createTempFile(staging.toPath(), "artwork-", ".part").toFile()
         try {
+            val digest = MessageDigest.getInstance("SHA-256")
             val count = Files.newOutputStream(file.toPath(), StandardOpenOption.WRITE, NOFOLLOW_LINKS)
-                .buffered().use { copyGameArtwork(input, it) }
+                .buffered().use { copyGameArtwork(input, DigestOutputStream(it, digest)) }
+            val expectedDigest = digest.digest()
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val stamp = artworkStageStamp(staging, file)
             if (stamp.bytes != count) throw IOException("Artwork stage changed during copy")
@@ -64,9 +71,10 @@ class GameArtworkFiles(context: Context) {
             }
             val (width, height) = displayedDimensions(file, options)
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            if (artworkStageStamp(staging, file) != stamp) throw IOException("Artwork stage changed during decode")
+            if (!MessageDigest.isEqual(expectedDigest, artworkStageDigest(staging, file, stamp, MAX_IMAGE_BYTES)))
+                throw IOException("Artwork stage changed during decode")
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            return GameArtworkFile(file, count, extension, width, height, stamp)
+            return GameArtworkFile(file, count, extension, width, height, stamp, expectedDigest)
         } catch (failure: Throwable) {
             try { discardStage(file) } catch (cleanup: IOException) { failure.addSuppressed(cleanup) }
             throw failure
@@ -96,7 +104,8 @@ class GameArtworkFiles(context: Context) {
         val directory = File(root, directoryKey(fileId))
         ensureArtworkDirectory(directory)
         if (!ownedRomDirectory(directory) || !artworkOwnedFile(staging, staged.file) ||
-            staged.bytes !in 1..MAX_IMAGE_BYTES || artworkStageStamp(staging, staged.file) != staged.stamp)
+            staged.bytes !in 1..MAX_IMAGE_BYTES || staged.bytes != staged.stamp.bytes ||
+            !staged.matchesDigest(artworkStageDigest(staging, staged.file, staged.stamp, MAX_IMAGE_BYTES)))
             throw IOException("Unsafe or changed artwork stage")
         val target = File(directory, "${kind.key}-${UUID.randomUUID()}.${staged.extension}")
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
@@ -111,14 +120,20 @@ class GameArtworkFiles(context: Context) {
     internal fun dimensions(path: String): Pair<Int, Int>? {
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         val file = File(path)
-        if (!ownedImage(file) || file.length() !in 1..MAX_IMAGE_BYTES) return null
+        if (!ownedImage(file)) return null
+        val directory = file.parentFile ?: return null
+        val stamp = try { artworkStageStamp(directory, file) } catch (_: IOException) { return null }
+        if (stamp.bytes !in 1..MAX_IMAGE_BYTES) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(file.absolutePath, bounds)
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         val result = if (bounds.outMimeType in setOf("image/png", "image/jpeg", "image/webp") &&
             validDimensions(bounds.outWidth, bounds.outHeight)) displayedDimensions(file, bounds) else null
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
-        return result
+        val unchanged = try { artworkStageStamp(directory, file) == stamp && ownedImage(file) }
+            catch (_: IOException) { false }
+        if (Thread.currentThread().isInterrupted) throw InterruptedException()
+        return result.takeIf { unchanged }
     }
 
     private fun displayedDimensions(file: File, bounds: BitmapFactory.Options): Pair<Int, Int> {
