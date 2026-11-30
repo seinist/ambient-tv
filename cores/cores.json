@@ -197,7 +197,7 @@
       "repo": "https://github.com/JesseTG/melonds-ds",
       "commit": "f394adbacb5722ee97c1b37c8064da9a25818310",
       "build": "cmake",
-      "args": "-Wno-deprecated",
+      "args": "-Wno-deprecated -DMELONDS_REPOSITORY_TAG=16f127dbb587a73371827ce79689c5d237c4b59b",
       "abis": [
         "arm64-v8a",
         "armeabi-v7a",
