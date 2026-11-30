@@ -117,10 +117,14 @@ class GameCoreManager @Inject constructor(
                 }
             }
             // Only remove a legacy slot once the independent copy is complete.
-            if (newBinary.isFile && sourceMatches(GameCoreSource.BUILDBOT, newInfo) &&
-                (!legacyUsable || compatibleBinary(newBinary))) {
-                if (binary.delete()) info.delete()
+            if (!newBinary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, newInfo) ||
+                (legacyUsable && !compatibleBinary(newBinary))) {
+                throw IOException("Migrated core pair could not be verified")
             }
+            val previousSlot = binaryName.endsWith(".previous.so")
+            GameCoreSlotTransaction(directory, core.id).remove(
+                activeSlot = !previousSlot, previousSlot = previousSlot,
+            )
         }
     }
 
@@ -221,19 +225,22 @@ class GameCoreManager @Inject constructor(
         if (runCatching { recoverCoreSlots(core, source) }.isFailure) return
         // A legacy rollback may belong to a different source than the active file.
         if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return
+        // Migration above consolidates legacy Buildbot pairs. Resolve both removal
+        // targets in the selected origin's actual slot, not the active-file fallback.
+        val slot = directory(source)
+        val metadata = File(slot, "${core.id}.json")
+        val previousMetadata = File(slot, "${core.id}.previous.json")
         // Incompatible or damaged binaries must still be removable by their recorded source.
-        val active = file(core, source)
-        val metadata = infoFile(core, source)
-        val previous = rollbackFile(core, source)
-        val previousMetadata = rollbackInfoFile(core, source)
-        if (sourceMatches(source, metadata)) {
-            // Unlinking only needs directory permissions; never make executable code writable.
-            if (active.delete() || !active.exists()) metadata.delete()
+        val removeActive = sourceMatches(source, metadata)
+        val removePrevious = !keepPrevious && sourceMatches(source, previousMetadata)
+        try {
+            GameCoreSlotTransaction(slot, core.id).remove(removeActive, removePrevious)
+        } catch (_: IOException) {
+            // Preserve the existing best-effort public API; the journal protects both pairs
+            // and any remaining recovery is retried before the next trusted slot access.
+        } catch (_: SecurityException) {
+            // The slot is not accessible; never fall back to deleting another origin.
         }
-        if (!keepPrevious && sourceMatches(source, previousMetadata)) {
-            if (previous.delete() || !previous.exists()) previousMetadata.delete()
-        }
-
     }
 
     private fun regularOrAbsent(file: File): Boolean {
