@@ -102,7 +102,7 @@ extern "C" void blend32(uint32_t *a,uint32_t *b,uint32_t *c,uint32_t *d,size_t n
 """)
             for target, flags, expected in (
                 ("aarch64-none-elf", [], (".8h", ".4s")),
-                ("armv7a-none-eabi", ["-mfpu=neon"], ("vld1.16", "vld1.32")),
+                ("armv7a-none-eabi", ["-mfpu=neon", "-mfloat-abi=softfp"], ("vld1.16", "vld1.32")),
             ):
                 asm = path.with_suffix(".s")
                 subprocess.run([clang, "--target=" + target, *flags, "-ffreestanding", "-std=c++11",
