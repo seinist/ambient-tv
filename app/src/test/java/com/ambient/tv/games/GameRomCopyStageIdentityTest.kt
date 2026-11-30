@@ -48,7 +48,18 @@ class GameRomCopyStageIdentityTest {
                         assertArrayEquals(old, target.readBytes())
                     }
                     assertArrayEquals(bytes, outside.readBytes())
-                    assertTrue(root.listFiles()!!.none { it.name.endsWith(".partial") })
+                    val stages = root.listFiles()!!.filter { it.name.endsWith(".partial") }
+                    if (fault == 0 || (fault == 2 && !identityAvailable)) {
+                        assertTrue(stages.isEmpty())
+                    } else {
+                        val foreign = stages.single()
+                        when (fault) {
+                            1 -> assertTrue(Files.isSymbolicLink(foreign.toPath()))
+                            2 -> assertArrayEquals(bytes, foreign.readBytes())
+                            3 -> assertTrue(foreign.isDirectory)
+                        }
+                        Files.delete(foreign.toPath())
+                    }
                     if (moved.exists()) assertTrue(moved.delete())
                 }
             }
@@ -79,7 +90,9 @@ class GameRomCopyStageIdentityTest {
                 assertTrue(result.exceptionOrNull() is IOException)
                 assertArrayEquals(old, target.readBytes())
                 assertArrayEquals(bytes, outside.readBytes())
-                assertTrue(root.listFiles()!!.none { it.name.endsWith(".partial") })
+                val foreign = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                assertTrue(Files.isSymbolicLink(foreign.toPath()))
+                Files.delete(foreign.toPath())
             }
         } finally { root.deleteRecursively() }
     }
