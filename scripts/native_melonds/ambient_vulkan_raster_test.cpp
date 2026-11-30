@@ -1442,6 +1442,22 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     ring.reset();
     require(frontend.images==5&&frontend.waits==7&&frontend.locks==frontend.unlocks&&!frontend.locked,
         "frontend lifecycle callbacks unbalanced");
+    // Exercise the abort path after the queue accepted commands, but
+    // before publication. No reset of the pending buffer is permitted.
+    check(ring.initialize(interface,budget),"reinitialize accepted abort ring");
+    check(ring.begin({8,8}),"begin accepted abort frame");
+    require(ring.beginOutput(clear)&&ring.endOutput(),"record accepted abort output");
+    auto* accepted=ring.frame();
+    check(accepted->submit(frontend.queue,interface.handle,interface.lock_queue,interface.unlock_queue),
+          "accept engine commands without publication");
+    require(accepted->submissionAccepted()&&!accepted->command(),"accepted frame still recording");
+    check(ring.discard(),"retire accepted frame during abort");
+    require(!ring.frame()&&accepted->submissionAccepted()&&frontend.images==5,
+            "accepted abort reset commands or published output");
+    require(ring.begin({8,8})==VK_ERROR_INITIALIZATION_FAILED,"accepted abort reused output layout");
+    ring.reset();
+    require(frontend.images==5&&frontend.locks==frontend.unlocks&&!frontend.locked,
+            "accepted abort frontend callbacks unbalanced");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard and resize");
 }
 
