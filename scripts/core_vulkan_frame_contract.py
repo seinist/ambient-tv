@@ -497,7 +497,64 @@ def prepare_melonds_software_frame(root):
     implementation.write_text(c)
 
 
+def prepare_noods_software_frame(root):
+    # NDK root is src/libretro, not the top-level source checkout.
+    path = root / "libretro.cpp"
+    source = path.read_text()
+    source = replace(source, '#include <cstring>\n',
+        '#include <cstring>\n#include <limits>\n', "NooDS software frame headers")
+    start = "static void renderVideo()\n{"
+    end = "static void renderAudio()\n{"
+    require(source, (start, end), "NooDS video composition")
+    begin = source.index(start)
+    finish = source.index(end, begin)
+    render = source[begin:finish]
+    anchor = "  auto height = layout.minHeight << shift;\n"
+    render = replace(render, anchor, anchor + """
+  // The frontend owns this mapping until retro_run returns. Never store it
+  // in videoBuffer or touch it from a later frame.
+  uint32_t* output = videoBuffer.data();
+  int stride = width;
+  retro_framebuffer frame {};
+  frame.width = width;
+  frame.height = height;
+  frame.access_flags = RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE;
+  if (width > 0 && height > 0 && envCallback &&
+      envCallback(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &frame) &&
+      frame.data && frame.width == unsigned(width) && frame.height == unsigned(height) &&
+      frame.format == RETRO_PIXEL_FORMAT_XRGB8888 &&
+      (frame.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==
+          (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
+      reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
+      frame.pitch % sizeof(uint32_t) == 0 &&
+      size_t(width) <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
+      frame.pitch >= size_t(width) * sizeof(uint32_t) &&
+      frame.pitch / sizeof(uint32_t) <= size_t(std::numeric_limits<int>::max()) / size_t(height))
+  {
+    output = static_cast<uint32_t*>(frame.data);
+    stride = int(frame.pitch / sizeof(uint32_t));
+    // Fresh mappings need black gaps/background even if layout did not change.
+    for (int y = 0; y < height; ++y)
+      memset(output + y * stride, 0, size_t(width) * sizeof(uint32_t));
+  }
+""", "NooDS frame-local target")
+    if render.count(", videoBuffer.data(),") != 3:
+        raise ValueError("NooDS screen copy targets changed")
+    render = render.replace(", videoBuffer.data(),", ", output,")
+    if render.count("      width\n    );") != 3:
+        raise ValueError("NooDS screen copy stride anchors changed")
+    render = render.replace("      width\n    );", "      stride\n    );")
+    render = replace(render, "        videoBuffer.data(), touchX, touchY,",
+        "        output, touchX, touchY,", "NooDS cursor destination")
+    render = replace(render, "        layout.minWidth << shift, (layout.botWidth / 256) << shift",
+        "        stride, (layout.botWidth / 256) << shift", "NooDS cursor stride")
+    render = replace(render, "  videoCallback(videoBuffer.data(), width, height, width * 4);",
+        "  videoCallback(output, width, height, size_t(stride) * sizeof(uint32_t));", "NooDS video callback")
+    path.write_text(source[:begin] + render + source[finish:])
+
+
 CORE_SOURCES = {
+    "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
     "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
@@ -507,7 +564,9 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core == "melondsds":
+    if core == "noods":
+        prepare_noods_software_frame(root)
+    elif core == "melondsds":
         prepare_melonds_software_frame(root)
     elif core == "mupen64plus_next_gles3":
         prepare_mupen64plus(root)
