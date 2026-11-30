@@ -5,10 +5,7 @@ import com.ambient.tv.di.SharedOkHttp
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
@@ -66,9 +63,7 @@ class GameMetadataProviders @Inject constructor(
     private val apiSlots = Semaphore(1)
     private val artworkSlots = Semaphore(2)
     private val screenScraperSlots = Semaphore(1)
-    private val cooldowns = ConcurrentHashMap<String, Long>()
-    private val minimumIntervals = ConcurrentHashMap<String, Long>()
-    private val nextRequests = ConcurrentHashMap<String, Long>()
+    private val throttle = GameProviderThrottle()
     private val lookupMutex = Mutex()
     private data class LookupLabels(val entries: Map<String, String>, val modified: Long)
     private val lookups = mutableMapOf<String, LookupLabels>()
@@ -142,10 +137,10 @@ class GameMetadataProviders @Inject constructor(
 
     private suspend fun downloadArtworkAt(provider: String, url: HttpUrl, staging: GameArtworkDownloadTarget): Boolean =
         staging.download { output, checkActive ->
-            request(provider, url) { response ->
+            request(provider, url) { response, scope ->
                 checkActive()
                 if (response.code == 404) return@request false
-                checkStatus(provider, response)
+                checkStatus(provider, response, scope)
                 val body = response.body
                 validateArtworkResponse(response.code, response.header("Content-Range") != null,
                     body.contentType()?.type == "image")
@@ -167,9 +162,9 @@ class GameMetadataProviders @Inject constructor(
             .apply { path.split('/').forEach(::addPathSegment) }.build()
         val provider = GameMetadataProviderIds.LIBRETRO_DATABASE
         return stageNameDatabase(destination) { output ->
-            request(provider, url, databaseClient) { response ->
+            request(provider, url, databaseClient) { response, scope ->
                 if (response.code == 404) return@request false
-                checkStatus(provider, response)
+                checkStatus(provider, response, scope)
                 validateNameDatabaseResponse(response.code, response.header("Content-Range") != null)
                 response.body.byteStream().use { input ->
                     copyCompleteNameDatabase(input, output, response.body.contentLength(), MAX_DATABASE_BYTES)
@@ -303,10 +298,10 @@ class GameMetadataProviders @Inject constructor(
     private suspend fun getJson(provider: String, url: HttpUrl, missingIsEmpty: Boolean = false): JsonObject? =
         apiSlots.withPermit { withProviderSlot(provider) {
             val requestContext = currentCoroutineContext()
-            request(provider, url) { response ->
+            request(provider, url) { response, scope ->
                 if (response.code == 404 && missingIsEmpty) return@request null
                 val gamesDbRejected = provider == GameMetadataProviderIds.THEGAMESDB && response.code == 403
-                if (!gamesDbRejected) checkStatus(provider, response)
+                if (!gamesDbRejected) checkStatus(provider, response, scope)
                 if ((!gamesDbRejected && response.code != 200) || response.header("Content-Range") != null)
                     throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
                 val body = response.body
@@ -325,11 +320,11 @@ class GameMetadataProviders @Inject constructor(
                     catch (_: IllegalArgumentException) { null }
                 } ?: throw GameMetadataProviderException(if (gamesDbRejected) GameMetadataFailure.CREDENTIALS else GameMetadataFailure.INVALID_RESPONSE)
                 requestContext.ensureActive()
-                if (provider == GameMetadataProviderIds.SCREENSCRAPER) checkScreenScraperQuota(payload)
-                if (provider == GameMetadataProviderIds.THEGAMESDB) checkGamesDbQuota(payload, gamesDbRejected)
-                checkStatus(provider, response)
+                if (provider == GameMetadataProviderIds.SCREENSCRAPER) checkScreenScraperQuota(payload, scope)
+                if (provider == GameMetadataProviderIds.THEGAMESDB) checkGamesDbQuota(payload, gamesDbRejected, scope)
+                checkStatus(provider, response, scope)
                 val code = (payload["code"] as? JsonPrimitive)?.intOrNull
-                if (code in setOf(429, 430, 431)) rateLimited(provider, 60_000L)
+                if (code in setOf(429, 430, 431)) rateLimited(scope, 60_000L)
                 if (code != null && code != 200) throw GameMetadataProviderException(
                     if (code == 401 || code == 403) GameMetadataFailure.CREDENTIALS else GameMetadataFailure.INVALID_RESPONSE)
                 payload
@@ -339,62 +334,49 @@ class GameMetadataProviders @Inject constructor(
     private suspend fun <T> withProviderSlot(provider: String, action: suspend () -> T): T =
         if (provider == GameMetadataProviderIds.SCREENSCRAPER) screenScraperSlots.withPermit { action() } else action()
 
-    private fun checkScreenScraperQuota(payload: JsonObject) {
+    private fun checkScreenScraperQuota(payload: JsonObject, scope: String) {
         val user = payload.obj("response").obj("ssuser")
-        val scope = credentialScope(GameMetadataProviderIds.SCREENSCRAPER)
         val perMinute = (user.text("maxrequestspermin").toLongOrNull()
             ?: user.text("maxrequestsperdmin").toLongOrNull())?.takeIf { it > 0 }
         if (perMinute != null) {
             val interval = (60_000L / perMinute).coerceAtLeast(250L)
-            minimumIntervals[scope] = interval
-            nextRequests[scope] = maxOf(nextRequests[scope] ?: 0L, System.currentTimeMillis() + interval)
+            throttle.recordInterval(scope, interval)
         }
         val max = user.text("maxrequestsperday").toLongOrNull()?.takeIf { it > 0 }
         val used = user.text("requeststoday").toLongOrNull()
         val maxMissing = user.text("maxrequestskoperday").toLongOrNull()?.takeIf { it > 0 }
         val missing = user.text("requestskotoday").toLongOrNull()
         if (max != null && used != null && used >= max || maxMissing != null && missing != null && missing >= maxMissing)
-            cooldowns[scope] = System.currentTimeMillis() + screenScraperDayResetWait()
+            throttle.recordCooldown(scope, screenScraperDayResetWait())
     }
 
-    private fun checkGamesDbQuota(payload: JsonObject, rejected: Boolean) {
+    private fun checkGamesDbQuota(payload: JsonObject, rejected: Boolean, scope: String) {
         val remaining = payload.text("remaining_monthly_allowance").toLongOrNull()
         val extra = payload.text("extra_allowance").toLongOrNull() ?: 0L
         if (remaining != null && remaining <= 0 && extra <= 0) {
             val wait = payload.text("allowance_refresh_timer").toLongOrNull()?.coerceIn(1, 31L * 24L * 60L * 60L)?.times(1000L) ?: 60_000L
-            cooldowns[credentialScope(GameMetadataProviderIds.THEGAMESDB)] = System.currentTimeMillis() + wait
+            throttle.recordCooldown(scope, wait)
             if (rejected) throw GameMetadataProviderException(GameMetadataFailure.RATE_LIMIT, wait)
         }
     }
 
-    private fun credentialScope(provider: String): String {
-        val keys = settings.credentials()
-        val identity = when (provider) {
-            GameMetadataProviderIds.SCREENSCRAPER -> keys.screenScraperDevId.orEmpty() + "\u0000" + keys.screenScraperUser.orEmpty()
-            GameMetadataProviderIds.THEGAMESDB -> keys.theGamesDbApiKey.orEmpty()
-            else -> provider
-        }
-        return provider + ":" + MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).take(12).joinToString("") { "%02x".format(it) }
-    }
-
-    private fun checkStatus(provider: String, response: Response) {
+    private fun checkStatus(provider: String, response: Response, scope: String) {
         if (response.isSuccessful) return
         val kind = gameMetadataHttpFailure(provider, response.code)
         if (kind == GameMetadataFailure.RATE_LIMIT) {
             val defaultWait = if (provider == GameMetadataProviderIds.SCREENSCRAPER && response.code in setOf(430, 431)) screenScraperDayResetWait() else 60_000L
             val wait = response.header("Retry-After")?.toLongOrNull()?.coerceIn(1L, 86_400L)?.times(1000L) ?: defaultWait
-            rateLimited(provider, wait)
+            rateLimited(scope, wait)
         }
         throw GameMetadataProviderException(kind)
     }
 
-    private fun rateLimited(provider: String, wait: Long): Nothing {
-        cooldowns[credentialScope(provider)] = System.currentTimeMillis() + wait
+    private fun rateLimited(scope: String, wait: Long): Nothing {
+        throttle.recordCooldown(scope, wait)
         throw GameMetadataProviderException(GameMetadataFailure.RATE_LIMIT, wait)
     }
 
-    private fun authenticatedUrl(provider: String, input: HttpUrl): HttpUrl {
-        val keys = settings.credentials()
+    private fun authenticatedUrl(provider: String, input: HttpUrl, keys: GameMetadataCredentials): HttpUrl {
         // Redirects and stored URLs are untrusted. Strip supplied secrets before attaching the
         // current device identity, and never forward API credentials to an image CDN.
         val builder = credentialFreeGameUrl(input).newBuilder()
@@ -412,62 +394,71 @@ class GameMetadataProviders @Inject constructor(
         return builder.build()
     }
 
-    private suspend fun <T> request(provider: String, url: HttpUrl, http: OkHttpClient = client, consume: (Response) -> T): T {
-        if (url.host in setOf("api.screenscraper.fr", "api.thegamesdb.net")) {
-            val scope = credentialScope(provider)
-            val until = cooldowns[scope] ?: 0L
-            if (until > System.currentTimeMillis()) throw GameMetadataProviderException(GameMetadataFailure.RATE_LIMIT, until - System.currentTimeMillis())
-            val wait = (nextRequests[scope] ?: 0L) - System.currentTimeMillis()
-            if (wait > 0) delay(wait.coerceAtMost(60_000L))
-            nextRequests[scope] = System.currentTimeMillis() + (minimumIntervals[scope] ?: 250L)
-        }
-        return suspendCancellableCoroutine { continuation ->
-            val active = AtomicReference<Call?>()
-            continuation.invokeOnCancellation { active.get()?.cancel() }
-            fun failure(error: Throwable) {
-                if (!continuation.isActive) return
-                continuation.resumeWithException(if (error is GameMetadataProviderException || error is CancellationException) error
-                    else GameMetadataProviderException(GameMetadataFailure.NETWORK))
-            }
-            fun enqueue(target: HttpUrl, redirects: Int) {
-                if (!continuation.isActive) return
-                if (!allowedGameProviderHost(provider, target) || redirects > 3) {
-                    failure(GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)); return
+    private suspend fun <T> request(provider: String, url: HttpUrl, http: OkHttpClient = client,
+                                    consume: (Response, String) -> T): T {
+        val keys = settings.credentials()
+        val scope = gameProviderCredentialScope(provider, keys)
+        var target = url
+        repeat(4) {
+            currentCoroutineContext().ensureActive()
+            if (!allowedGameProviderHost(provider, target))
+                throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+            if (target.host in setOf("api.screenscraper.fr", "api.thegamesdb.net")) {
+                while (true) {
+                    currentCoroutineContext().ensureActive()
+                    when (val reservation = throttle.reserve(scope)) {
+                        GameProviderReservation.Granted -> break
+                        is GameProviderReservation.Wait -> delay(reservation.millis)
+                        is GameProviderReservation.Blocked ->
+                            throw GameMetadataProviderException(GameMetadataFailure.RATE_LIMIT, reservation.millis)
+                    }
                 }
-                val request = try { Request.Builder().url(authenticatedUrl(provider, target)).header("User-Agent", "Ambient-TV").build() }
-                    catch (error: Exception) { failure(error); return }
+            }
+            val request = try {
+                Request.Builder().url(authenticatedUrl(provider, target, keys)).header("User-Agent", "Ambient-TV").build()
+            } catch (error: Exception) {
+                if (error is GameMetadataProviderException || error is CancellationException) throw error
+                throw GameMetadataProviderException(GameMetadataFailure.NETWORK)
+            }
+            val hop = target
+            val step = suspendCancellableCoroutine<GameProviderResponseStep<T, HttpUrl>> { continuation ->
+                fun failure(error: Throwable) {
+                    if (!continuation.isActive) return
+                    continuation.resumeWithException(if (error is GameMetadataProviderException || error is CancellationException) error
+                        else GameMetadataProviderException(GameMetadataFailure.NETWORK))
+                }
                 try {
                     val call = http.newCall(request)
-                    active.set(call)
-                    if (!continuation.isActive) { call.cancel(); return }
+                    continuation.invokeOnCancellation { call.cancel() }
+                    if (!continuation.isActive) return@suspendCancellableCoroutine
                     call.enqueue(object : Callback {
                         override fun onFailure(call: Call, e: IOException) = failure(e)
                         override fun onResponse(call: Call, response: Response) {
-                            val step: GameProviderResponseStep<T, HttpUrl> = try {
+                            val result: GameProviderResponseStep<T, HttpUrl> = try {
                                 consumeClosedGameProviderResponse(response, {
                                     if (!continuation.isActive) throw CancellationException()
                                 }) { current ->
                                     if (current.code in setOf(301, 302, 303, 307, 308)) {
-                                        val next = current.header("Location")?.let { target.resolve(it) }
+                                        val next = current.header("Location")?.let { hop.resolve(it) }
                                             ?: throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
                                         GameProviderResponseStep.Redirect(next)
-                                    } else GameProviderResponseStep.Value(consume(current))
+                                    } else GameProviderResponseStep.Value(consume(current, scope))
                                 }
                             } catch (error: Exception) {
                                 failure(error)
                                 return
                             }
-                            if (!continuation.isActive) return
-                            when (step) {
-                                is GameProviderResponseStep.Redirect -> enqueue(step.target, redirects + 1)
-                                is GameProviderResponseStep.Value -> continuation.resume(step.value)
-                            }
+                            if (continuation.isActive) continuation.resume(result)
                         }
                     })
                 } catch (error: Exception) { failure(error) }
             }
-            enqueue(url, 0)
+            when (step) {
+                is GameProviderResponseStep.Value -> return step.value
+                is GameProviderResponseStep.Redirect -> target = step.target
+            }
         }
+        throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
     }
 
     companion object {
