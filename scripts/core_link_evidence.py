@@ -285,6 +285,13 @@ def update_archive(archives, objects, args, directory):
         return
     members = archives.get(output, {})
     additions = inputs(args[archive + 1:], directory)
+    if operation in "qr" and any(path.suffix == ".a" and path not in objects
+                                  for path in additions):
+        # A regular archive may contain a nested archive as opaque bytes;
+        # thin/archive-flattening implementations may instead copy its members.
+        # Neither is a proven direct object contribution to the outer archive.
+        archives.pop(output, None)
+        return
     if operation in "rd":
         # Regular ar replaces/deletes by member name. For ambiguous duplicate
         # names (including thin archives), omit all prior matching paths rather
