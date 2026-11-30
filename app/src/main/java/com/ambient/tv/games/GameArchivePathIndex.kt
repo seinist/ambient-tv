@@ -4,12 +4,15 @@ import java.io.InterruptedIOException
 import java.util.Locale
 
 /** Validate the same normalized file graph before probing, staging or writing any entry. */
-internal class GameArchivePathIndex {
+internal class GameArchivePathIndex(private val maxRetainedChars: Int = 8 * 1024 * 1024) {
+    init { require(maxRetainedChars > 0) }
     private class Node(val spelling: String, val directory: Boolean) {
         var children: HashMap<String, Node>? = null
     }
     private val root = Node("", true)
     private var nodes = 0
+    // Both the original spelling and the case-insensitive lookup key remain in the graph.
+    private var retainedChars = 0
 
     fun add(name: String): String {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
@@ -54,16 +57,31 @@ internal class GameArchivePathIndex {
                 // mutating the graph so a rejected entry cannot consume node budget.
                 val missing = parts.size - index
                 if (missing > 65_536 - nodes) throw GameArchiveException("Archive path graph exceeds limit")
+                // A node count alone permits hundreds of MiB of retained long names.
+                // Charge only the missing suffix, including Unicode lowercase expansion.
+                // Compute and validate every key before modifying the graph.
+                val keys = ArrayList<String>(missing)
+                var addedChars = 0
+                for (i in index..parts.lastIndex) {
+                    val component = parts[i]
+                    val folded = if (i == index) key else component.lowercase(Locale.ROOT)
+                    val cost = component.length + folded.length
+                    if (cost > maxRetainedChars - retainedChars - addedChars)
+                        throw GameArchiveException("Archive path graph exceeds retained name budget")
+                    addedChars += cost
+                    keys.add(folded)
+                }
                 if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
                 var target = parent
                 for (i in index..parts.lastIndex) {
                     val component = parts[i]
                     val child = Node(component, i != parts.lastIndex)
                     val children = target.children ?: HashMap<String, Node>().also { target.children = it }
-                    children[component.lowercase(Locale.ROOT)] = child
+                    children[keys[i - index]] = child
                     target = child
                 }
                 nodes += missing
+                retainedChars += addedChars
                 return relative
             }
         }
