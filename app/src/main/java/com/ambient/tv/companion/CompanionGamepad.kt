@@ -266,6 +266,8 @@ object CompanionGamepadSession {
         val sticks = CompanionDiscreteStickGate()
         val triggers = CompanionTriggerEdges()
         var latest = CompanionGamepadState()
+        var releaseTask: Runnable? = null
+        var releaseAt = 0L
 
         fun update(packet: CompanionGamepadState, now: Long): Int {
             latest = packet
@@ -293,7 +295,6 @@ object CompanionGamepadSession {
     }
 
     private val padEdges = mutableMapOf<String, PadEdges>()
-    private val delayedRelease = mutableMapOf<String, Runnable>()
     private var rewindDeadline = 0L
     private var rewindDeadman: Runnable? = null
 
@@ -369,28 +370,41 @@ object CompanionGamepadSession {
             padEdges.remove(session)?.let {
                 it.buttons.clear()
                 it.sticks.clear()
+                it.releaseTask?.let(handler::removeCallbacks)
+                it.releaseTask = null
             }
-            delayedRelease.remove(session)?.let(handler::removeCallbacks)
         }
     }
 
     private fun scheduleButtonRelease(session: String, game: Active, port: Int, revision: Long) {
-        if (!ownsInput(game, session, port, revision) || session in delayedRelease) return
+        if (!ownsInput(game, session, port, revision)) return
         val edges = padEdges[session] ?: return
-        val delay = edges.nextDelay(android.os.SystemClock.uptimeMillis()) ?: return
+        val now = android.os.SystemClock.uptimeMillis()
+        val delay = edges.nextDelay(now)
+        if (delay == null) {
+            edges.releaseTask?.let(handler::removeCallbacks)
+            edges.releaseTask = null
+            return
+        }
+        val due = now + delay
+        // Both button and stick transitions share the earliest wakeup. A newly
+        // queued stick release can be due sooner than an already armed button.
+        if (edges.releaseTask != null && edges.releaseAt <= due) return
+        edges.releaseTask?.let(handler::removeCallbacks)
         lateinit var task: Runnable
         task = Runnable {
-            if (delayedRelease[session] !== task) return@Runnable
-            delayedRelease.remove(session)
-            if (ownsInput(game, session, port, revision) && padEdges[session] === edges) {
-                val now = android.os.SystemClock.uptimeMillis()
-                val mask = edges.buttons.settle(now)
-                edges.sticks.settle(now)
+            if (padEdges[session] !== edges || edges.releaseTask !== task) return@Runnable
+            edges.releaseTask = null
+            if (ownsInput(game, session, port, revision)) {
+                val at = android.os.SystemClock.uptimeMillis()
+                val mask = edges.buttons.settle(at)
+                edges.sticks.settle(at)
                 edges.publish(game.input, port, mask)
-                scheduleButtonRelease(session, game, port, revision)
+                if (padEdges[session] === edges) scheduleButtonRelease(session, game, port, revision)
             }
         }
-        delayedRelease[session] = task
+        edges.releaseTask = task
+        edges.releaseAt = due
         handler.postDelayed(task, delay)
     }
 
