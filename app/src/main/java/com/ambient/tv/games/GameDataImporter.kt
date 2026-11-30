@@ -51,11 +51,14 @@ class GameDataImporter @Inject constructor(
     suspend fun importShaderPackIfPresent(fileId: String, name: String, size: Long): GameShaderPackManifest? =
         withContext(Dispatchers.IO) {
             if (!name.endsWith(".zip", ignoreCase = true)) return@withContext null
-            val namedPack = name.lowercase().startsWith("shader-pack")
+            val namedPack = name.equals("shader-pack.zip", ignoreCase = true)
             if (!namedPack && size > GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES) return@withContext null
             val (source, path) = resolve(fileId)
             access.prepare(source)
-            val detected = if (namedPack) true else access.open(source, path).use(GameArchives::looksLikeShaderPack)
+            val detected = if (namedPack) true else access.open(source, path).use { media ->
+                try { GameArchives.looksLikeShaderPack(media) }
+                catch (_: IOException) { false } // Let the ROM path report unreadable non-package ZIPs.
+            }
             if (!detected) return@withContext null
             mediaStream(source, path).use(shaderPacks::installLocal)
         }

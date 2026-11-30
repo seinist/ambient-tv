@@ -326,7 +326,7 @@ class FilesViewModel @Inject constructor(
         if (entry.game) {
             saved["focus"] = entry.id
             if (entry.name.endsWith(".zip", ignoreCase = true) &&
-                (entry.name.startsWith("shader-pack", ignoreCase = true) ||
+                (entry.name.equals("shader-pack.zip", ignoreCase = true) ||
                     entry.size <= com.ambient.tv.games.GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES)) {
                 openZipOrShader(entry, openGame)
             } else openGame(entry.id)
@@ -361,16 +361,11 @@ class FilesViewModel @Inject constructor(
                 val (sourceId, path) = FileKeys.parse(entry.id)
                 val source = store.sources().firstOrNull { it.id == sourceId } ?: return@launch
                 access.prepare(source)
-                if (entry.name.endsWith(".zip", ignoreCase = true) &&
-                    entry.size <= com.ambient.tv.games.GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES) {
-                    val shader = access.open(source, path).use(com.ambient.tv.games.GameArchives::looksLikeShaderPack)
-                    if (shader) {
-                        shaderArchives[entry.id] = true
-                        return@launch
-                    }
+                val metadata = access.open(source, path).use { media ->
+                    com.ambient.tv.games.GameArchives.probe(entry.name, media)
                 }
-                val system = access.open(source, path).use { media -> com.ambient.tv.games.GameArchives.system(entry.name, media) }
-                if (system != null) archiveSystems[entry.id] = system.shortName
+                if (metadata?.shaderPack == true) shaderArchives[entry.id] = true
+                metadata?.system?.let { archiveSystems[entry.id] = it.shortName }
             } catch (_: Exception) {
             } finally {
                 archiveLooks.release()

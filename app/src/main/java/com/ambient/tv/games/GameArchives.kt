@@ -39,15 +39,18 @@ object GameArchives {
         return ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
             val names = zip.entries.asSequence().filterNot { it.isDirectory }
                 .take(MAX_PROBE_ENTRIES + 1).map { it.name }.toList()
-            names.size <= MAX_PROBE_ENTRIES && "manifest.json" in names &&
-                ("manifest.sig" in names || names.any { it.startsWith("shaders/") })
+            names.size <= MAX_PROBE_ENTRIES && shaderPackNames(names)
         }
     }
+
+    private fun shaderPackNames(names: List<String>): Boolean =
+        "manifest.json" in names && names.any { it.startsWith("shaders/") }
 
     /** Metadata discovery needs no archive copy. CRC comes from ZIP central-directory entries. */
     data class Metadata(val innerName: String?, val system: GameSystem?,
                         val internalTitle: String? = null, val crc32: String? = null,
-                        val systemFromHeader: Boolean = false, val datCrc32: String? = null)
+                        val systemFromHeader: Boolean = false, val datCrc32: String? = null,
+                        val shaderPack: Boolean = false)
 
     /** Bound both decompressed header reads and the number of archive entries inspected. */
     internal const val MAX_PROBE_HEADER = 72 * 1024
@@ -108,6 +111,9 @@ object GameArchives {
             val candidates = zip.entries.asSequence().filter { !it.isDirectory }
                 .take(MAX_PROBE_ENTRIES + 1).toList()
             if (candidates.size > MAX_PROBE_ENTRIES) return@use null
+            if (media.size <= GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES &&
+                shaderPackNames(candidates.map { it.name }))
+                return@use Metadata(null, null, shaderPack = true)
             val readable = candidates.filter { zip.canReadGameEntry(it) }
             val entry = choose(readable, systemId) { it.name } ?: return@use null
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
