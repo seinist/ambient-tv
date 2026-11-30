@@ -2,6 +2,8 @@
 import argparse
 import json
 import re
+import stat
+import tempfile
 from pathlib import Path
 
 MAX_JOBS = 128
@@ -48,12 +50,24 @@ def write_shards(matrix, output):
     shards = partition(matrix)
     output.mkdir(parents=True, exist_ok=True)
     names = {f"shard-{index}.json" for index in range(len(shards))}
-    for index, batch in enumerate(shards):
-        (output / f"shard-{index}.json").write_text(encode(batch), encoding="utf-8")
     # The plan artifact also contains matrix.json, reuse.json and repair-index.json.
-    # Remove only obsolete files in the reserved, canonical shard namespace.
-    for path in output.glob("shard-*.json"):
-        if path.name not in names and re.fullmatch(r"shard-(?:0|[1-9][0-9]*)\.json", path.name):
+    # Inspect only the reserved canonical namespace before modifying any files.
+    existing = [path for path in output.glob("shard-*.json")
+                if re.fullmatch(r"shard-(?:0|[1-9][0-9]*)\.json", path.name)]
+    for path in existing:
+        if not stat.S_ISREG(path.lstat().st_mode):
+            raise ValueError(f"Non-regular core matrix shard: {path.name}")
+    # Stage all writes first. Replacing directory entries rather than truncating
+    # existing files also prevents hardlink aliases from modifying other plans.
+    with tempfile.TemporaryDirectory(prefix=".core-shards-", dir=output) as temp:
+        staging = Path(temp)
+        for index, batch in enumerate(shards):
+            (staging / f"shard-{index}.json").write_text(encode(batch), encoding="utf-8")
+        for index in range(len(shards)):
+            name = f"shard-{index}.json"
+            (staging / name).replace(output / name)
+    for path in existing:
+        if path.name not in names:
             path.unlink()
     return {"include": [{"shard": index} for index in range(len(shards))]}
 
