@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "vulkanslanggeometry.h"
 #include <cassert>
 #include <cstdio>
 
@@ -10,6 +11,7 @@ struct Fixture {
     bool renderBorrowed = true;
     unsigned activeTransfer = 0, historyCount = 0, feedbackMask = 0;
     bool hasPreviousFrameTime = false;
+    libretrodroid::SlangRejectedReflection rejectedReflection {2, 1};
     unsigned errors = 0, calls = 0, frees = 0;
     bool supported = false, fail = false;
     struct Query {
@@ -56,6 +58,7 @@ int main() {
         assert(!f.supports());
         f.release();
         assert(!f.chain && !f.sampledOnlyQueried && !f.sampledOnlySupported);
+        assert(f.rejectedReflection.history == 0 && f.rejectedReflection.feedback == 0);
         assert(f.frees == unsigned(bool(bits & 1u)));
         assert(!f.supports());
         f.chain = &handle;

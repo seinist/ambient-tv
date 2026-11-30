@@ -31,7 +31,8 @@ def main():
         binary = work / "sampled-source-test"
         command = shlex.split(os.environ.get("CXX", "c++")) + [
             "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror",
-            "-I", str(work), str(root / "scripts/native_game_vulkan_sampled_source_test.cpp"),
+            "-I", str(work), "-I", str(root / "scripts/native_libretro_vulkan"),
+            str(root / "scripts/native_game_vulkan_sampled_source_test.cpp"),
             "-o", str(binary),
         ]
         if args.sanitize:

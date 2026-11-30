@@ -114,7 +114,9 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     maxImageDimension = std::min(SlangGeometryPolicy::maxDimension, properties.limits.maxImageDimension2D);
     // Reject a known oversized or invalid frame before parsing, loading or
     // compiling its filter chain. Geometry rejection is not a preset failure.
-    if (geometry && !allowsGeometry(*geometry)) return false;
+    if (!rejectedReflection.allows(geometry, [&](const SlangFrameGeometry& g, uint32_t history, uint32_t feedback) {
+            return allowsGeometry(g, history, feedback);
+        })) return false;
     if (!isRegular(presetPath) || !loadLibrary()) {
         errorForThisPreset = true;
         return false;
@@ -196,9 +198,14 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         return false;
     }
     if ((historyCount || feedbackMask) && (!geometry || !allowsGeometry(*geometry))) {
+        // Release all GPU resources, but remember why the graph was rejected.
+        // Otherwise unchanged frames repeatedly compile and discard the chain.
+        const SlangRejectedReflection rejected {historyCount, feedbackMask};
         releaseGpu();
+        rejectedReflection = rejected;
         return false;
     }
+    rejectedReflection.reset();
     activeTransfer = transfer;
     return true;
 }
@@ -284,6 +291,7 @@ void VulkanSlangPipeline::releaseGpu() {
     activeTransfer = 0;
     historyCount = 0;
     feedbackMask = 0;
+    rejectedReflection.reset();
     sampledOnlyQueried = false;
     sampledOnlySupported = false;
     hasPreviousFrameTime = false;
