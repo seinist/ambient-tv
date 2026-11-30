@@ -380,6 +380,16 @@ def main():
                         str(HERE / "ambient_renderer_initialization_test.cpp"), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Exercise the actual wrapper admission and renderer replacement.
+        start = wrapper.index("    bool ContextReset(")
+        end = wrapper.index("    bool BeginFrame(", start)
+        (work / "ambient_context_admission_hook.inc").write_text(wrapper[start:end])
+        executable = work / "context-admission-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_context_admission_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
 
 if __name__ == "__main__":
     main()
