@@ -28,24 +28,36 @@ HARNESS = r"""static uint32_t seed=0x9e3779b9u;
 static uint32_t rnd(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;}
 static int16_t expected[2000],captured[2000];
 static int sample_calls,batch_calls,count,limit;
-static void sample_cb(int16_t l,int16_t r){assert(count+2<=2000);captured[count++]=l;captured[count++]=r;++sample_calls;}
-static size_t batch_cb(const int16_t *p,size_t n){assert(n<=735&&count==0);memcpy(captured,p,n*2*sizeof(*p));count=(int)n*2;++batch_calls;return n<(size_t)limit?n:(size_t)limit;}
-static void reset(void){sample_calls=batch_calls=count=psg_frames=voice_frames=0;audioBufferPos=ivoiceBufferPos=0.0;}
+static void sample_cb(int16_t l,int16_t r){assert(!batch_calls&&count+2<=2000);captured[count++]=l;captured[count++]=r;++sample_calls;}
+static size_t batch_cb(const int16_t *p,size_t n){
+    assert(n==(size_t)audioSamples&&n<=735&&count==0&&!sample_calls&&!batch_calls);
+    assert(!psg_frames&&!voice_frames);
+    assert(!memcmp(expected,p,n*2*sizeof(*p)));
+    const size_t accepted=n<(size_t)limit?n:(size_t)limit;
+    memcpy(captured,p,accepted*2*sizeof(*p));
+    count=(int)accepted*2;++batch_calls;
+    return accepted;
+}
+static void reset(void){sample_calls=batch_calls=count=psg_frames=voice_frames=0;audioBufferPos=ivoiceBufferPos=0.0;memset(captured,0x5a,sizeof captured);}
 int main(void){
+    const int limits[]={735,200,0};
     for(int t=0;t<2048;t++){
         audioSamples=t%7==0?736:(t%7==1?1:t%7==2?367:735);
         for(int i=0;i<7467;i++)PSGBuffer[i]=(int16_t)rnd();
         for(int i=0;i<1470;i++)ivoiceBuffer[i]=(int16_t)rnd();
         Audio=sample_cb;AudioBatch=NULL;reset();original();assert(count==2*audioSamples&&sample_calls==audioSamples&&psg_frames==1&&voice_frames==1);memcpy(expected,captured,count*sizeof(*expected));
-        for(int mode=0;mode<5;mode++){
-            reset();Audio=mode==4?NULL:sample_cb;AudioBatch=mode==0?NULL:batch_cb;limit=mode==1?735:mode==2?200:0;
+        for(int mode=0;mode<8;mode++){
+            reset();Audio=mode<4?sample_cb:NULL;AudioBatch=mode==0||mode==7?NULL:batch_cb;
+            limit=limits[(mode+2)%3];
             optimized();assert(psg_frames==1&&voice_frames==1&&audioBufferPos==0.0&&ivoiceBufferPos==0.0);
-            int batch=mode!=0&&audioSamples<=735;
+            int batch=AudioBatch&&audioSamples<=735;
+            int accepted=batch?(audioSamples<limit?audioSamples:limit):(Audio?audioSamples:0);
             assert(batch_calls==batch);assert(sample_calls==(!batch&&Audio?audioSamples:0));
-            assert(count==(batch||Audio?2*audioSamples:0));assert(!memcmp(expected,captured,count*sizeof(*expected)));
+            assert(count==2*accepted);assert(!memcmp(expected,captured,count*sizeof(*expected)));
+            for(int i=count;i<2000;i++)assert(captured[i]==0x5a5a);
         }
     }
-    puts("2048 frames x five callback modes passed; stereo sample streams identical");
+    puts("2048 frames x eight callback modes passed; offered and accepted stereo streams verified");
 }
 """
 
