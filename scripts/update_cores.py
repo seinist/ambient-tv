@@ -290,6 +290,33 @@ def resolve_melonds_pair(core: dict, wrapper_revision: str):
     return wrapper_revision, candidate, "UPDATE" if candidate != old[1] else "CURRENT", candidate
 
 
+def audit_core_pins(entries: list[dict]) -> int:
+    """Check pinned revisions, including unchanged pins and paired dependencies."""
+    def audit(core):
+        try:
+            if not core_candidate_compatible(core, core["commit"]):
+                return False
+            if core["core"] == "melondsds":
+                preflight_melonds_pair(core, core["commit"], core["melonds_engine"]["commit"])
+            return True
+        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+            print(f"  ERROR: {core['core']}: pinned source audit failed ({error}).")
+            return False
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(audit, entries))
+    print("Pinned Libretro core source audit:")
+    for core, passed in zip(entries, results):
+        profiles = ", ".join(public_profiles(core))
+        print(f"  {core['core']:24} {core['commit']} [{'PASS' if passed else 'FAIL'}] ({profiles})")
+        if core["core"] == "melondsds":
+            print(f"    engine: {core['melonds_engine']['commit']} (paired)")
+    failed = sum(not result for result in results)
+    print(f"Summary: {len(results)-failed}/{len(results)} pinned source recipes passed; {failed} failed.")
+    print("Source preflight only; no native build, device test or pin change performed.")
+    return int(bool(failed))
+
+
 def render_cores(data: dict, commits: dict[str, str], melonds_engine: str | None = None) -> bytes:
     data = json.loads(json.dumps(data))
     for core in data["cores"]:
@@ -304,6 +331,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--check", action="store_true")
     mode.add_argument("--apply", action="store_true")
+    mode.add_argument("--audit-pins", action="store_true", help="Audit current pinned source recipes without moving pins")
     parser.add_argument("cores", nargs="?", default="", help="Optional comma-separated core IDs")
     args = parser.parse_args()
     path = cores_path()
@@ -318,6 +346,8 @@ def main() -> int:
     # a VICE variant therefore also checks its sibling variants.
     sources = {(c["repo"], c.get("update_ref", "HEAD")) for c in entries if c["core"] in requested}
     selected = [c for c in entries if (c["repo"], c.get("update_ref", "HEAD")) in sources]
+    if args.audit_pins:
+        return audit_core_pins(selected)
     withheld = {}
     errors = {}
     latest = cores_latest(selected, withheld, errors)
