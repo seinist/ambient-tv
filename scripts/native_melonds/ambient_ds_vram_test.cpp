@@ -93,6 +93,7 @@ int main(){
         CaptureCoverage coverage;
         assert(coverage.allocate(bank,start,size,false));
         assert(!coverage.anyPending());
+        assert(!coverage.fullyCovered(bank,start,size));
         assert(coverage.rows(bank,start,size)->none());
         const unsigned height=CaptureCoverage::height(size);
         assert(coverage.record(bank,start,size,1,3));
@@ -177,7 +178,15 @@ int main(){
         assert(coverage.pending(bank,start,(size+1)%4));
         coverage.invalidate(bank,start,(size+1)%4);
         assert(!coverage.rows(bank,start,(size+1)%4));
+        assert(coverage.allocate(bank,start,size,false));
+        assert(coverage.record(bank,start,size,0,height-1));
+        assert(!coverage.fullyCovered(bank,start,size));
+        assert(coverage.record(bank,start,size,height-1,height));
+        assert(coverage.fullyCovered(bank,start,size));
+        coverage.synchronized(bank,start,size);
+        assert(coverage.fullyCovered(bank,start,size)&&!coverage.anyPending());
         coverage.reset();
+        assert(!coverage.fullyCovered(bank,start,size));
         assert(!coverage.rows(bank,start,(size+1)%4));
       }
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
