@@ -451,7 +451,7 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     // while the production Android swapchain requires opaque composition.
 }
 
-static void softwareOriginalHistory(Device& d, const char* stock, const char* temporal) {
+static void softwareOriginalHistory(Device& d, const char* stock, const char* temporal, bool feedback = false) {
     constexpr uint32_t width=16, height=12;
     const auto format=VK_FORMAT_R8G8B8A8_UNORM;
     const libretrodroid::SlangFrameGeometry geometry{width,height,width,height,0,0,width,height};
@@ -475,9 +475,12 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
             "normalizer chain creation");
     require(history.ensure(d.instance,d.physical,d.device,d.queue,vkGetInstanceProcAddr,&geometry,0),
             "history chain creation");
-    require(normalizer.supportsSampledOnlySource() && !history.supportsSampledOnlySource() &&
-            normalizer.originalHistoryCount() == 0 && history.originalHistoryCount() == 1,
-            "compiled original-history capability classification");
+    require(normalizer.supportsSampledOnlySource() &&
+            history.supportsSampledOnlySource() == feedback &&
+            normalizer.originalHistoryCount() == 0 &&
+            history.originalHistoryCount() == (feedback ? 0u : 1u) &&
+            history.passFeedbackMask() == (feedback ? 1u : 0u),
+            "compiled temporal capability classification");
     const uint8_t colors[][4]={{16,32,224,255},{48,208,64,255},{192,64,32,255}};
     for (unsigned frame=0;frame<3;++frame) {
         auto* input=static_cast<uint8_t*>(d.mapped);
@@ -494,17 +497,23 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
         vkCmdCopyBufferToImage(d.commands,d.staging,source.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
         d.barrier(source.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_ACCESS_TRANSFER_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
-        d.barrier(canonical.image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,0,
-            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-        require(normalizer.record(d.commands,frame,source.image,format,width,height,canonical.image,format,width,height,
-            0,0,width,height,4.0f/3.0f,60.0,view.imageView),"record XRGB normalization");
-        d.barrier(canonical.image,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
-            VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,
-            VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        if (!feedback) {
+            d.barrier(canonical.image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,0,
+                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+            require(normalizer.record(d.commands,frame,source.image,format,width,height,canonical.image,format,width,height,
+                0,0,width,height,4.0f/3.0f,60.0,view.imageView),"record XRGB normalization");
+            d.barrier(canonical.image,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_SHADER_READ_BIT,
+                VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
+        }
         d.barrier(output.image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,0,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-        require(history.record(d.commands,frame,canonical.image,format,width,height,output.image,format,width,height,
-            0,0,width,height,4.0f/3.0f,60.0),"record normalized original history");
+        // Pass feedback only retains intermediate textures, so it may
+        // sample the borrowed nonidentity source directly. Original history
+        // must read/copy the normalized transfer-capable image.
+        require(history.record(d.commands,frame,feedback ? source.image : canonical.image,format,width,height,
+            output.image,format,width,height,0,0,width,height,4.0f/3.0f,60.0,
+            feedback ? view.imageView : VK_NULL_HANDLE),"record temporal shader");
         d.barrier(output.image,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
@@ -529,7 +538,8 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
     }
     history.releaseGpu();
     normalizer.releaseGpu();
-    std::cout << "PASS software original-history normalization and previous-frame color reference\n";
+    std::cout << (feedback ? "PASS sampled-only software pass feedback previous-frame color reference\n"
+                           : "PASS software original-history normalization and previous-frame color reference\n");
 }
 
 static void allocationFailures(Device& device, const char* preset) {
@@ -563,13 +573,16 @@ int main(int argc, char** argv) {
     try {
         require(argc > 1, "usage: vulkan-slang-test ABSOLUTE_PRESET_PATH ...");
         Device device;
+        int standardPresets = 0;
         for (int i = 1; i < argc; ++i) {
-            if (std::string(argv[i]) == "--software-history") {
-                require(i+2 < argc, "software-history needs stock and temporal presets");
-                softwareOriginalHistory(device, argv[i+1], argv[i+2]);
+            const bool feedback = std::string(argv[i]) == "--software-feedback";
+            if (feedback || std::string(argv[i]) == "--software-history") {
+                require(i+2 < argc, "temporal fixture needs stock and temporal presets");
+                softwareOriginalHistory(device, argv[i+1], argv[i+2], feedback);
                 i += 2;
                 continue;
             }
+            ++standardPresets;
             std::cout << "Slang GPU: " << argv[i] << std::endl;
             VulkanSlangPipeline pipeline;
             pipeline.setPresetPath(argv[i]);
@@ -625,7 +638,6 @@ int main(int argc, char** argv) {
             }
             pipeline.releaseGpu(); // all submissions completed before chain/device destruction
         }
-        const int standardPresets = argc-1 - (argc>3 && std::string(argv[argc-3])=="--software-history" ? 3 : 0);
         std::cout << "PASS " << standardPresets << " real Slang presets / " << 4*standardPresets
                   << " SDR/packed GPU frames plus FP16 PQ fixtures; color-chart content, 16px black borders and shrinking source/target\n";
         allocationFailures(device, argv[1]);
