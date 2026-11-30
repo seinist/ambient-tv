@@ -334,4 +334,46 @@ class GameCheckpointQueueTest {
             assertEquals(null, error.get())
         } finally { unblock.countDown(); executor.shutdownNow() }
     }
+
+    @Test fun interruptedScopedBarrierDoesNotCancelCaptureOrPoisonNextStart() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 60_000, barrierTimeoutMs = 2000)
+            val capture = queue.capture<String> { }
+            val entered = CountDownLatch(1)
+            val result = AtomicReference<Throwable?>()
+            val reader = thread {
+                entered.countDown()
+                result.set(runCatching { queue.awaitPendingWrites(setOf(auto)) }.exceptionOrNull())
+            }
+            assertTrue(entered.await(2, TimeUnit.SECONDS))
+            reader.interrupt()
+            reader.join(2000)
+            assertFalse(reader.isAlive)
+            assertTrue(result.get() is InterruptedException)
+            assertTrue(capture.pending)
+            capture.complete("late")
+            queue.awaitPendingWrites(setOf(auto))
+        } finally { executor.shutdownNow() }
+    }
+
+    @Test fun boundedFailureRegistryReportsOverflowWithoutRemovingTrackedFailures() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = GameCheckpointQueue(executor, barrierTimeoutMs = 2000)
+            val errors = List(257) { IllegalStateException("failure-$it") }
+            errors.forEachIndexed { index, error ->
+                queue.execute(auto.copy(saveKey = "game-$index")) { throw error }
+            }
+            // Drain the writer without consuming the queue's error registry.
+            executor.submit {}.get(2, TimeUnit.SECONDS)
+            assertTrue(runCatching { queue.awaitPendingWrites(setOf(auto.copy(saveKey = "game-0"))) }
+                .exceptionOrNull()?.cause === errors[0])
+            assertTrue(runCatching { queue.awaitPendingWrites(setOf(auto.copy(saveKey = "game-256"))) }
+                .exceptionOrNull()?.cause === errors[256])
+            assertTrue(runCatching { queue.awaitPendingWrites(setOf(auto.copy(saveKey = "game-1"))) }
+                .exceptionOrNull()?.cause === errors[1])
+            queue.awaitPendingWrites(setOf(auto.copy(saveKey = "game-256")))
+        } finally { executor.shutdownNow() }
+    }
 }
