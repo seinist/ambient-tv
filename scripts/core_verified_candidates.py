@@ -7,7 +7,7 @@ import re
 import subprocess
 import tempfile
 
-from core_device_qualification import bind_catalog_builds, bind_runner_artifacts, decode_json, qualify, read_json
+from core_device_qualification import bind_catalog_builds, bind_runner_artifacts, decode_json, expected_matrix, profiles_for, qualify, read_json
 from run_core_benchmark import sha
 from validate_core_device_matrix import artifact_name
 
@@ -60,7 +60,8 @@ def trusted_runs(repo, source, workflow):
     path = f"repos/{repo}/actions/workflows/{workflow}/runs?head_sha={source}&status=success&per_page=100"
     pages = json.loads(gh("api", "--paginate", "--slurp", path))
     return {str(r["id"]): r["run_attempt"] for page in pages for r in page["workflow_runs"]
-            if r.get("event") == "workflow_dispatch" and r.get("head_branch") == "main"
+            if type(r.get("id")) is int and r["id"] > 0
+            and r.get("event") == "workflow_dispatch" and r.get("head_branch") == "main"
             and r.get("head_sha") == source and r.get("status") == "completed" and r.get("conclusion") == "success"
             and type(r.get("run_attempt")) is int and r["run_attempt"] > 0
             and r.get("head_repository", {}).get("full_name") == repo
@@ -75,6 +76,17 @@ def collect(repo, source, matrix, directory, catalog_path=None):
     catalog_bytes = (catalog_path or Path(__file__).resolve().parents[1] / "cores/cores.json").read_bytes()
     catalog = decode_json(catalog_bytes)
     catalog_sha = hashlib.sha256(catalog_bytes).hexdigest()
+    pins, cells = expected_matrix(catalog)
+    pages_by_pair = {}
+    for core, abi, page in cells:
+        pages_by_pair.setdefault((core, abi), set()).add(page)
+    names = set()
+    for job in jobs:
+        core, abi, profile, name = (job[k] for k in ("core", "abi", "profile", "artifact"))
+        if ((core, abi) not in pages_by_pair or profile not in PROFILES or profile not in profiles_for(abi)
+                or name != artifact_name(core, abi, profile) or name in names or job.get("commit") != pins[core]):
+            raise ValueError("Invalid or duplicate planned optimized artifact")
+        names.add(name)
     candidates = trusted_runs(repo, source, "core-catalog-validation.yml")
     runners = trusted_runs(repo, source, "core-benchmark-runner.yml")
     devices = trusted_runs(repo, source, "core-device-validation.yml")
@@ -86,6 +98,7 @@ def collect(repo, source, matrix, directory, catalog_path=None):
         runner_paths = set()
         for abi in sorted({job["abi"] for job in jobs}):
             needed = {job["artifact"]: job for job in jobs if job["abi"] == abi}
+            groups = {name: {} for name in needed}
             for run in sorted(devices, key=int, reverse=True):
                 folder = temp / (run+"-"+abi)
                 folder.mkdir()
@@ -120,10 +133,16 @@ def collect(repo, source, matrix, directory, catalog_path=None):
                                      catalog_build_evidence_sha256=evidence_sha)
                     except (KeyError, TypeError, ValueError):
                         continue
-                    if proof["catalog_run_id"] not in candidates:
+                    # Never combine page-size coverage for different builds or runner runs.
+                    identity = (catalog_run, runner_run, proof["binary_sha256"], proof["build_report_sha256"])
+                    pages = groups[name].setdefault(identity, {})
+                    pages.setdefault(proof["page_size"], proof)
+                    required = pages_by_pair[(job["core"], abi)]
+                    if not required <= pages.keys():
                         continue
-                    if name != artifact_name(job["core"], abi, job["profile"]):
-                        raise ValueError("Unexpected planned artifact")
+                    proof = dict(max((pages[page] for page in required), key=lambda p: int(p["device_run_id"])))
+                    proof["qualified_page_sizes"] = sorted(required)
+                    proof["device_page_evidence"] = [dict(pages[page]) for page in sorted(required)]
                     target = directory / name
                     target.mkdir()
                     gh("run", "download", proof["catalog_run_id"], "--repo", repo, "-n", name, "-D", str(target))
@@ -136,7 +155,7 @@ def collect(repo, source, matrix, directory, catalog_path=None):
                 if not needed:
                     break
             if needed:
-                raise ValueError("Missing successful same-commit optimized device evidence: "+", ".join(sorted(needed)))
+                raise ValueError("Missing successful same-commit optimized device evidence for all required page sizes: "+", ".join(sorted(needed)))
     return proofs
 
 
