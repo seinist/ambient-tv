@@ -503,30 +503,12 @@ object GameArchives {
                 throw GameArchiveException("Cannot prepare ROM cache directory")
             val partial = File(target.parentFile, target.name + ".partial")
             partial.delete()
-            var total = 0L
-            val digest = java.util.zip.CRC32()
             try {
                 input.use { source ->
                     partial.outputStream().buffered(256 * 1024).use { output ->
-                        val buffer = ByteArray(128 * 1024)
-                        while (true) {
-                            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-                            val n = source.read(buffer)
-                            if (n < 0) break
-                            if (n == 0) continue
-                            if (total + n > maxOutputBytes) throw GameArchiveException("Unpacked ROM exceeds cache budget")
-                            output.write(buffer, 0, n)
-                            digest.update(buffer, 0, n)
-                            total += n
-                            onProgress(if (expectedSize > 0) (total.toFloat() / expectedSize)
-                                .coerceIn(0f, 1f) else null)
-                        }
+                        copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
                     }
                 }
-                if (total == 0L || (expectedSize >= 0L && total != expectedSize))
-                    throw GameArchiveException("Truncated or empty ROM in archive")
-                if (expectedCrc != null && expectedCrc != digest.value)
-                    throw GameArchiveException("ZIP ROM checksum mismatch")
                 if (!partial.renameTo(target)) throw GameArchiveException("Cannot complete extracted ROM")
                 return target
             } finally {
@@ -561,9 +543,15 @@ object GameArchives {
                 if (files.any { !it.isDirectory && requiresFullExtraction(it.name) }) return@use null
                 val rom = singleLaunchCandidate(files.filterNot { it.isDirectory }, systemId, originalPath) { it.name }
                     ?.takeIf { eligible(it.name) } ?: return@use null
-                val first = seven.nextEntry ?: return@use null
-                if (first.name != rom.name || first.isDirectory || !first.hasStream())
-                    return@use null // avoid scanning huge solid predecessors
+                var first = seven.nextEntry
+                // Empty directory/file records have no compressed stream. Never
+                // advance past a preceding data stream in a solid archive.
+                while (first != null && !first.hasStream()) {
+                    if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+                    first = seven.nextEntry
+                }
+                if (first == null || first.name != rom.name || first.isDirectory)
+                    return@use null
                 val source = object : InputStream() {
                     override fun read(): Int {
                         val byte = ByteArray(1)
@@ -572,7 +560,8 @@ object GameArchives {
                     override fun read(bytes: ByteArray, off: Int, len: Int): Int =
                         seven.read(bytes, off, len)
                 }
-                write(rom.name, rom.size, source)
+                write(rom.name, rom.size, source,
+                    if (rom.hasCrc) rom.crcValue.takeIf { it in 0..0xffffffffL } else null)
             }
             "gz" -> {
                 val name = archiveName.substringBeforeLast('.')
@@ -625,7 +614,7 @@ object GameArchives {
 
     private fun rank(name: String): Int = when (GameSystems.extension(name)) {
         "m3u" -> 0
-        "cue" -> 1
+        "cue", "gdi" -> 1
         "chd", "pbp" -> 2
         "pak" -> if (name.substringAfterLast('/').substringAfterLast('\\').equals("pak0.pak", true)) 3 else 4
         else -> 3

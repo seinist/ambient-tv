@@ -351,6 +351,46 @@ class GameArchiveOptimizationsTest {
         assertTrue(!source.closed)
     }
 
+    @Test fun dreamcastGdiTakesPriorityOverItsRawTracks() {
+        val entries = arrayOf("a-track.bin" to ByteArray(512),
+            "disc/z-game.gdi" to "1\n1 0 4 2352 track.bin 0\n".toByteArray(),
+            "disc/track.bin" to ByteArray(512))
+        val data = zip(*entries)
+        for (system in listOf(null, "dreamcast")) {
+            assertEquals("disc/z-game.gdi", GameArchives.choose(entries.map { it.first }, system,
+                "/nas/Dreamcast/game.zip") { it })
+            assertEquals("disc/z-game.gdi", GameArchives.probe("game.zip", Bytes(data), system,
+                originalPath = "/nas/Dreamcast/game.zip")?.innerName)
+        }
+        assertEquals("game.m3u", GameArchives.choose(listOf("game.m3u", "game.gdi", "a.bin"), "dreamcast") { it })
+    }
+
+    @Test fun sevenZipStageSkipsOnlyRecordsWithoutStreams() {
+        val root = Files.createTempDirectory("ambient-seven-directory-stage").toFile()
+        try {
+            val rom = gba("TEST ROM", 4096)
+            fun archive(name: String, precedingData: Boolean): ByteArray {
+                val file = File(root, name)
+                SevenZOutputFile(file).use { output ->
+                    output.putArchiveEntry(SevenZArchiveEntry().apply { this.name = "docs/"; isDirectory = true })
+                    output.closeArchiveEntry()
+                    output.putArchiveEntry(SevenZArchiveEntry().apply { this.name = "readme.txt" })
+                    if (precedingData) output.write(byteArrayOf(1))
+                    output.closeArchiveEntry()
+                    output.putArchiveEntry(SevenZArchiveEntry().apply { this.name = "game.gba"; size = rom.size.toLong() })
+                    output.write(rom)
+                    output.closeArchiveEntry()
+                }
+                return file.readBytes()
+            }
+            val staged = GameArchives.stageSingle("no-stream.7z", Bytes(archive("no-stream.7z", false)),
+                File(root, "fast"), 8192) { }!!
+            assertArrayEquals(rom, staged.readBytes())
+            assertNull(GameArchives.stageSingle("has-stream.7z", Bytes(archive("has-stream.7z", true)),
+                File(root, "slow"), 8192) { })
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun archiveSelectionCountsBothPathSeparators() {
         assertEquals("z.gba", GameArchives.choose(listOf("A\\nested\\game.gba", "z.gba")) { it })
         assertEquals("A/game.gba", GameArchives.choose(listOf("Z\\game.gba", "A/game.gba")) { it })
