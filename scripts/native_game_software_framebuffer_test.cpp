@@ -10,6 +10,8 @@
 #include <stdexcept>
 #include <thread>
 #include <type_traits>
+#include <vector>
+#include <cstring>
 
 using libretrodroid::SoftwareFramebufferScope;
 using libretrodroid::SoftwareMappedFrame;
@@ -165,6 +167,48 @@ int main() {
         RETRO_PIXEL_FORMAT_XRGB8888, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) == -1);
     assert(SoftwareMappedFrame::classifyFormat(unrelated, bytes, 4, 4, 32, 4, 4, 32,
         RETRO_PIXEL_FORMAT_XRGB8888, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F) == 0);
+    using Copy = libretrodroid::SoftwareCopyFrame;
+    assert(!SoftwareFramebufferScope::active());
+    {
+        SoftwareFramebufferScope scope(&outer, Fixture::request, Fixture::finish);
+        assert(SoftwareFramebufferScope::active());
+        SoftwareFramebufferScope nestedScope(nullptr, Fixture::request, Fixture::finish);
+        assert(!SoftwareFramebufferScope::active());
+    }
+    // Every 1555 input (including ignored high bit) must map exactly to
+    // the existing GLES RGB565 expansion, with unaligned padded rows.
+    std::vector<uint8_t> in(256*514+2,0xa5), out(256*518+2,0x5a);
+    for (unsigned y=0;y<256;++y) for (unsigned x=0;x<256;++x) {
+        const uint16_t p=uint16_t(y*256+x);
+        std::memcpy(in.data()+1+y*514+x*2,&p,2);
+    }
+    assert(Copy::copy(in.data()+1,256,256,514,RETRO_PIXEL_FORMAT_0RGB1555,out.data()+1,518));
+    for (unsigned y=0;y<256;++y) {
+        for (unsigned x=0;x<256;++x) {
+            uint16_t p;
+            std::memcpy(&p,out.data()+1+y*518+x*2,2);
+            const unsigned v=y*256+x, r=(v>>10)&31,g=(v>>5)&31,b=v&31;
+            assert(p == ((r<<11)|(((g<<1)|(g>>4))<<5)|b));
+        }
+        for(unsigned x=512;x<518;++x) assert(out[1+y*518+x]==0x5a);
+    }
+    for (int format : {RETRO_PIXEL_FORMAT_RGB565,RETRO_PIXEL_FORMAT_XRGB8888,
+                      RETRO_PIXEL_FORMAT_HDR10_2101010,RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
+        const unsigned n=Format::bytesPerPixel(format);
+        unsigned char src[64], dst[64];
+        for(unsigned i=0;i<64;++i) src[i]=uint8_t(i*3);
+        std::memset(dst,0xcc,sizeof(dst));
+        assert(Copy::copy(src+1,2,2,2*n+1,format,dst+1,2*n+3));
+        assert(!std::memcmp(src+1,dst+1,2*n));
+        assert(!std::memcmp(src+2+2*n,dst+4+2*n,2*n));
+        assert(dst[1+2*n]==0xcc && dst[2+2*n]==0xcc && dst[3+2*n]==0xcc);
+        assert(!Copy::copy(src,2,2,n,format,dst,2*n));
+        assert(!Copy::copy(src,2,2,2*n,format,src+1,2*n));
+    }
+    assert(!Copy::sourceSpan(4097,1,8194,RETRO_PIXEL_FORMAT_RGB565));
+    assert(!Copy::sourceSpan(1,2,SIZE_MAX,RETRO_PIXEL_FORMAT_RGB565));
+    assert(!Copy::sourceSpan(1,1,4,RETRO_PIXEL_FORMAT_XRGB2101010));
+    assert(!Copy::copy(RETRO_HW_FRAME_BUFFER_VALID,1,1,2,RETRO_PIXEL_FORMAT_RGB565,bytes,2));
     using Fence = libretrodroid::SoftwareProducerFence;
     assert(Fence(-1).wait(0));
     assert(!Fence(-2).wait(0));
