@@ -4,6 +4,9 @@ import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -62,6 +65,22 @@ class GameArtworkThumbFlightsTest {
             assertEquals(7, flights.withFlight("a") { 7 })
         }
         Unit
+    }
+
+    @Test fun alreadyCancelledRequestNeverEntersAnUncontendedFlight() = runBlocking {
+        val flights = GameArtworkThumbFlights()
+        var checked = false
+        val job = launch(start = CoroutineStart.UNDISPATCHED) {
+            currentCoroutineContext()[Job]!!.cancel()
+            try {
+                flights.withFlight("a") { fail("Cancelled owner entered") }
+            } catch (_: CancellationException) {
+                checked = true
+            }
+        }
+        job.join()
+        assertTrue(checked)
+        assertEquals(0, flights.activeKeys())
     }
 
     @Test fun onlyOwnedRegularBoundedImagesShareCanonicalIdentity() {
