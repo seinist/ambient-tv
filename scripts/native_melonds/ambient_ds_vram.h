@@ -114,6 +114,23 @@ bool applyVramSync(unsigned bank,unsigned start,unsigned len,const uint8_t* rgba
     }
     return true;
 }
+// A CPU write invalidates one capture identity, not every capture in
+// the frame. Track bank, start block and size independently of blend mode.
+class CpuBackedCaptures {
+public:
+    bool mark(unsigned bank,unsigned start,unsigned size) noexcept {
+        if(bank>=4||start>=4||size>=4)return false;
+        keys_.set(bank|(start<<2)|(size<<4));return true;
+    }
+    bool contains(uint32_t capture) const noexcept{return keys_.test((capture>>16)&63u);}
+    void clear(unsigned bank,unsigned start,unsigned size) noexcept {
+        if(bank<4&&start<4&&size<4)keys_.reset(bank|(start<<2)|(size<<4));
+    }
+    void reset() noexcept{keys_.reset();}
+private:
+    std::bitset<64> keys_{};
+};
+
 // Track logical rows that actually exist in each high-resolution capture.
 class CaptureCoverage {
 public:

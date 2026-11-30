@@ -121,7 +121,7 @@ public:
         if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command())return false;
         frame_=&frame;used_=true;
         lastLine_=lastCapture_=lastDrawn_=0;auxUsage_=0;auxDirty_=0;auxCapture_=-1;
-        cpuBackedCapture_=false;
+        cpuBackedCaptures_.reset();
         if(!display_.beginFrame()||!captures_.prepare(frame.command())||
            !scene().bindFrame(frame,captures_.sampled128(),captures_.sampled256())||
            !main().bindFrame(frame,captures_,scene())||!sub().bindFrame(frame,captures_,scene())){
@@ -202,7 +202,7 @@ public:
             std::memcpy(auxWords_[1].data()+line*256,GPU.DispFIFOBuffer,512);
         }
         lastDrawn_=line+1;
-        if(cpuBackedCapture_&&GPU.CaptureEnable){
+        if(cpuBackedCaptures_.contains(registers_.capture)&&GPU.CaptureEnable){
             // CPU writes retired the high-resolution mapping. Keep later
             // capture rows visible to CPU reads without resurrecting it.
             auto r=main().flushThrough(lastDrawn_);
@@ -240,7 +240,7 @@ public:
     }
     void AllocCapture(uint32_t bank,uint32_t start,uint32_t size,bool preserve) override {
         if(!coverage_.allocate(bank,start,size,preserve)){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
-        cpuBackedCapture_=false;
+        cpuBackedCaptures_.clear(bank,start,size);
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();
@@ -249,7 +249,7 @@ public:
         // Called before CPU writes change the raw VRAM and before the
         // engine clears the old high-resolution mapping. Finish any
         // consumers of that mapping with the old inputs first.
-        if(status_==VK_SUCCESS&&frame_&&lastDrawn_>0){
+        if(status_==VK_SUCCESS&&frame_&&lastDrawn_>0&&lastLine_<192){
             auto r=main().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS)r=sub().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS&&lastDrawn_>lastLine_){
@@ -260,9 +260,8 @@ public:
             if(r!=VK_SUCCESS)fail(r);
         }
         coverage_.invalidate(bank,start,len);
-        const auto c=registers_.capture;
-        if(GPU.CaptureEnable&&((c>>16)&3u)==bank&&((c>>18)&3u)==start&&((c>>20)&3u)==len)
-            cpuBackedCapture_=true;
+        // Also covers writes before DrawScanline(0) has latched CaptureCnt.
+        if(GPU.CaptureEnable)cpuBackedCaptures_.mark(bank,start,len);
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();
@@ -340,7 +339,7 @@ private:
     }
     void fail(VkResult r) noexcept{if(status_==VK_SUCCESS)status_=r;outputView_=VK_NULL_HANDLE;}
     void clearRegisters() noexcept {
-        registers_={};displayConfig_={};captureConfig_={};coverage_.reset();cpuBackedCapture_=false;
+        registers_={};displayConfig_={};captureConfig_={};coverage_.reset();cpuBackedCaptures_.reset();
         for(auto& words:auxWords_)words.fill(0);
         lastLine_=lastCapture_=lastDrawn_=0;auxUsage_=auxDirty_=0;auxCapture_=-1;
         outputView_=VK_NULL_HANDLE;restart3D_=true;
@@ -395,7 +394,7 @@ private:
         lastCapture_=end;
         const auto r=recordCapture(first,end);
         if(r!=VK_SUCCESS)return r;
-        if(cpuBackedCapture_){
+        if(cpuBackedCaptures_.contains(registers_.capture)){
             const auto c=registers_.capture;
             const unsigned bank=(c>>16)&3u,start=(c>>18)&3u,size=(c>>20)&3u;
             if(coverage_.pending(bank,start,size)){
@@ -416,7 +415,7 @@ private:
         DsCapturePlan plan;
         if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
         if(!(GPU.VRAMMap_LCDC&(1u<<plan.dstBank)))return VK_SUCCESS;
-        if(cpuBackedCapture_&&!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
+        if(cpuBackedCaptures_.contains(registers_.capture)&&!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
             if(!coverage_.allocate(plan.dstBank,plan.dstOffset,plan.size,false))return VK_ERROR_INITIALIZATION_FAILED;
         r=captures_.record(frame_->command(),registers_.a,registers_.capture,first,last,
             auxCapture_!=-1,captureConfig_,a,aux_.view(),frame_->uploads(),frame_->descriptors());
@@ -457,7 +456,7 @@ private:
     EmulatorQueue queue_;
     unsigned scale_;bool better_;
     VkResult status_=VK_SUCCESS;
-    bool initialized_=false,used_=false,restart3D_=true,hadCaptureAtSave_=false,cpuBackedCapture_=false;
+    bool initialized_=false,used_=false,restart3D_=true,hadCaptureAtSave_=false;
     NativeFrameSlot* frame_=nullptr;
     NativeFrameSlot syncFrame_;
     VkPipelineCache pipelineCache_=VK_NULL_HANDLE;
@@ -469,6 +468,7 @@ private:
     DsDisplayConfig displayConfig_{};
     DsCaptureConfig captureConfig_{};
     CaptureCoverage coverage_;
+    CpuBackedCaptures cpuBackedCaptures_;
     std::array<std::array<uint16_t,256*256>,2> auxWords_{};
     int lastLine_=0,lastCapture_=0,lastDrawn_=0,auxCapture_=-1;
     unsigned auxUsage_=0,auxDirty_=0;

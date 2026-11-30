@@ -66,6 +66,17 @@ int main(){
         bool active=i<32768||i>=98304;
         assert(vram[i]==(active?0x1f:0x55)&&vram[i+1]==(active?0x80:0x55));
     }
+    CpuBackedCaptures cpu;
+    for(unsigned key=0;key<64;++key){
+        assert(cpu.mark(key&3,(key>>2)&3,key>>4));
+        for(unsigned other=0;other<64;++other)
+            assert(cpu.contains((other<<16)|0xa4001f1fu)==(key==other));
+        cpu.clear(key&3,(key>>2)&3,key>>4);
+        assert(!cpu.contains(key<<16));
+    }
+    assert(!cpu.mark(4,0,0)&&!cpu.mark(0,4,0)&&!cpu.mark(0,0,4));
+    assert(cpu.mark(0,0,0)&&cpu.mark(3,3,3));
+    cpu.reset();assert(!cpu.contains(0)&&!cpu.contains(63u<<16));
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
       for(unsigned size=0;size<4;++size){
         CaptureCoverage coverage;
