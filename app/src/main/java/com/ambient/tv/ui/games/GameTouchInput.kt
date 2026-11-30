@@ -291,10 +291,28 @@ internal fun n64IndependentTouchMapping(actions: Map<RetroPadButton, String>): B
     actions.values.any { it.equals("C-Left", ignoreCase = true) } &&
         actions.values.any { it.equals("L Shoulder", ignoreCase = true) }
 
+private val N64_C_SLOTS = setOf(RetroPadButton.X, RetroPadButton.A, RetroPadButton.L3, RetroPadButton.R3)
+
+internal fun gameTouchN64Buttons(buttons: Set<RetroPadButton>, independent: Boolean): Set<RetroPadButton> {
+    if (buttons.none { it in N64_C_SLOTS || (independent && (it == RetroPadButton.L || it == RetroPadButton.R)) })
+        return buttons
+    return buildSet {
+        for (button in buttons) {
+            if (button in N64_C_SLOTS) continue
+            add(if (!independent) button else when (button) {
+                RetroPadButton.L -> RetroPadButton.SELECT
+                RetroPadButton.R -> RetroPadButton.R2
+                else -> button
+            })
+        }
+    }
+}
+
 internal fun gameTouchOutputState(
     state: GameTouchInputState,
     presentation: GameTouchPresentation,
     independentN64: Boolean,
+    cachedN64Buttons: Set<RetroPadButton>? = null,
 ): GameTouchInputState {
     if (presentation.stickActions.isNotEmpty()) {
         fun keypad(axis: Offset, index: Int): Offset {
@@ -311,7 +329,6 @@ internal fun gameTouchOutputState(
         return state.copy(leftStick = keypad(state.leftStick, 0), rightStick = keypad(state.rightStick, 1))
     }
     if (!presentation.n64) return state
-    val slots = setOf(RetroPadButton.X, RetroPadButton.A, RetroPadButton.L3, RetroPadButton.R3)
     fun held(button: RetroPadButton) = if (button in state.buttons) 1f else 0f
     // The pinned N64 cores use the native BUTTONS bit layout; the X axis is conventional.
     val x = held(RetroPadButton.R3) - held(RetroPadButton.L3)
@@ -319,13 +336,7 @@ internal fun gameTouchOutputState(
     val horizontal = RetroPadButton.L3 in state.buttons || RetroPadButton.R3 in state.buttons
     val vertical = RetroPadButton.X in state.buttons || RetroPadButton.A in state.buttons
     return state.copy(
-        buttons = (state.buttons - slots).mapTo(linkedSetOf()) { button ->
-            if (!independentN64) button else when (button) {
-                RetroPadButton.L -> RetroPadButton.SELECT
-                RetroPadButton.R -> RetroPadButton.R2
-                else -> button
-            }
-        },
+        buttons = cachedN64Buttons ?: gameTouchN64Buttons(state.buttons, independentN64),
         rightStick = Offset(if (horizontal) x else state.rightStick.x,
             if (vertical) y else state.rightStick.y),
     )

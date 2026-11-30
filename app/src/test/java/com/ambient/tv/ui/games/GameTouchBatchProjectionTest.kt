@@ -92,6 +92,28 @@ class GameTouchBatchProjectionTest {
         }
     }
 
+    @Test fun n64ButtonProjectionIsReusedAcrossAnalogTravelAndCSlotChanges() {
+        val n64 = gameTouchPresentation("n64")
+        for (independent in listOf(false, true)) {
+            val raw = GameTouchInputState(setOf(RetroPadButton.B, RetroPadButton.L, RetroPadButton.L3))
+            val projection = GameTouchProjection(raw, n64, independent)
+            val mapped = projection.output.buttons
+            for (step in 0..100) {
+                val next = raw.copy(leftStick = Offset(step / 100f, 0f))
+                projection.update(next)
+                assertEquals(gameTouchOutputState(next, n64, independent), projection.output)
+                assertSame(mapped, projection.output.buttons)
+            }
+            projection.update(raw.copy(buttons = raw.buttons - RetroPadButton.L3 + RetroPadButton.R3))
+            assertSame(mapped, projection.output.buttons)
+            assertEquals(0x20, projection.frame.digitalDirections)
+            projection.update(raw.copy(buttons = raw.buttons - RetroPadButton.B))
+            assertNotSame(mapped, projection.output.buttons)
+            assertEquals(if (independent) setOf(RetroPadButton.SELECT) else setOf(RetroPadButton.L),
+                projection.output.buttons)
+        }
+    }
+
     @Test fun projectionCacheMatchesStatelessContractAndReusesFrames() {
         val presentation = GameTouchPresentation.Generic
         val neutral = GameTouchInputState()

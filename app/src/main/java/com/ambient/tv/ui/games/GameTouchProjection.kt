@@ -9,7 +9,9 @@ internal class GameTouchProjection(
     private val independentN64: Boolean,
 ) {
     private var raw = initial
-    var output = gameTouchOutputState(initial, presentation, independentN64)
+    private val mapN64 = presentation.n64 && presentation.stickActions.isEmpty()
+    private var mappedButtons = if (mapN64) gameTouchN64Buttons(initial.buttons, independentN64) else null
+    var output = gameTouchOutputState(initial, presentation, independentN64, mappedButtons)
         private set
     private var cachedFrame: RetroTouchFrame? = null
 
@@ -20,7 +22,11 @@ internal class GameTouchProjection(
     fun update(next: GameTouchInputState) {
         if (raw == next) return
         val previousRaw = raw
-        val projected = gameTouchOutputState(next, presentation, independentN64)
+        if (mapN64 && previousRaw.buttons != next.buttons) {
+            val mapped = gameTouchN64Buttons(next.buttons, independentN64)
+            if (mapped != mappedButtons) mappedButtons = mapped
+        }
+        val projected = gameTouchOutputState(next, presentation, independentN64, mappedButtons)
         // Held flags are UI-only. Keypad travel within the same projected direction
         // is also frame-equivalent. N64 raw buttons remain part of the wire contract.
         if (projected.buttons != output.buttons || projected.leftStick != output.leftStick ||
