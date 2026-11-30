@@ -53,6 +53,14 @@ internal fun copyGameMedia(
         if (eof != -1)
             throw IOException("ROM size changed while copying; rescan the source")
     }
+    // Some backends only learn the size at EOF. Retain the unknown-size contract,
+    // but never accept a contradictory observed length or a lost known length.
+    // This is a second size observation, not an extra payload/network EOF read.
+    val finalSize = media.size
+    ensureActive()
+    if ((sourceSize > 0L || (exactSize && sourceSize == 0L)) && finalSize != sourceSize ||
+        finalSize > 0L && finalSize != position)
+        throw IOException("ROM size changed while copying; rescan the source")
     if (!exactSize && position == 0L) throw IOException("Empty ROM copy")
     return position
 }
