@@ -212,21 +212,35 @@ class GameCoreRollbackTest {
         } finally { manager.remove(core) }
     }
 
-    @Test fun extendedCatalogCoresHaveIndependentInstallSlotsAndPublicProfiles() = runBlocking {
+@Test fun allCatalogCoresHaveIndependentInstallSlotsAndPublicProfiles() = runBlocking {
         val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
-        val newIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera")
-        val registered = GameSystems.all.flatMap { it.cores }.distinctBy { it.id }.filter { it.id in newIds }
-        assertTrue(registered.map { it.id }.toSet() == newIds)
+        val initialIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera")
+        val registered = GameSystems.cores
+        assertTrue(registered.map { it.id }.toSet().containsAll(initialIds))
         for (core in registered) {
-            for (targetAbi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
-                val expected = listOf(GameCoreSource.OPTIMIZED_A57, GameCoreSource.OPTIMIZED,
-                    GameCoreSource.AMBIENT, GameCoreSource.BUILDBOT).filter {
-                    it != GameCoreSource.OPTIMIZED_A57 || targetAbi == "arm64-v8a"
+            fun expectedSources(targetAbi: String, a57: Boolean): List<GameCoreSource> {
+                if (core.supportedAbis.isNotEmpty() && targetAbi !in core.supportedAbis) return emptyList()
+                return buildList {
+                    if (targetAbi == "arm64-v8a") {
+                        if (core.id == "citra2018") add(GameCoreSource.CITRA_ARM64_JIT)
+                        if (core.id == "yabause") add(GameCoreSource.YABAUSE_ARM64_JIT)
+                        if (a57) add(GameCoreSource.OPTIMIZED_A57)
+                    }
+                    add(GameCoreSource.OPTIMIZED)
+                    add(GameCoreSource.AMBIENT)
+                    add(GameCoreSource.BUILDBOT)
                 }
-                assertTrue(GameCoreResolver.builds(core, targetAbi, GameCoreStrategy.PERFORMANCE, true) == expected)
             }
-            val sources = listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED, GameCoreSource.BUILDBOT) +
-                listOf(GameCoreSource.OPTIMIZED_A57).filter { manager.abi == "arm64-v8a" }
+            for (targetAbi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {
+                for (a57 in listOf(false, true)) {
+                    assertTrue(core.id + " " + targetAbi,
+                        GameCoreResolver.builds(core, targetAbi, GameCoreStrategy.PERFORMANCE, a57) ==
+                            expectedSources(targetAbi, a57))
+                }
+            }
+            // On a JVM with no reported Android ABI, exercise the generic install slots.
+            val sources = manager.abi?.let { expectedSources(it, true) }
+                ?: listOf(GameCoreSource.AMBIENT, GameCoreSource.OPTIMIZED, GameCoreSource.BUILDBOT)
             try {
                 for ((index, source) in sources.withIndex()) {
                     val origin = when (source) {
@@ -247,6 +261,7 @@ class GameCoreRollbackTest {
             }
         }
     }
+
 
     @Test fun damagedInstalledCoreIsNotReusableButCanBeRemoved() = runBlocking {
         val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
