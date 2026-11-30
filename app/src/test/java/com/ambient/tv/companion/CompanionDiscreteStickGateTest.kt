@@ -90,6 +90,58 @@ class CompanionDiscreteStickGateTest {
         assertEquals(-.6f, gate.axis(3, -.6f), 0f)
     }
 
+    @Test fun allFourEventVectorSequencesReplayInOrderOnBothSticks() {
+        val zero = 0f to 0f
+        val vectors = (-1..1).flatMap { x -> (-1..1).map { y -> x.toFloat() to y.toFloat() } }
+        fun hint(v: Pair<Float, Float>): Int =
+            (if (v.first < 0f) 1 else if (v.first > 0f) 2 else 0) or
+                (if (v.second < 0f) 4 else if (v.second > 0f) 8 else 0)
+        fun compressed(samples: List<Pair<Float, Float>>) = buildList {
+            add(zero)
+            for (sample in samples) if (last() != sample) add(sample)
+        }
+
+        for (a in vectors) for (b in vectors) for (c in vectors) for (d in vectors) {
+            val left = listOf(a, b, c, d, zero)
+            val right = listOf(d, c, b, a, zero)
+            val gate = CompanionDiscreteStickGate()
+            val actual = Array(2) { mutableListOf(0L to zero) }
+            var now = 100L
+            var rawLeft = zero
+            var rawRight = zero
+            fun observe() {
+                val samples = listOf(
+                    gate.axis(0, rawLeft.first) to gate.axis(1, rawLeft.second),
+                    gate.axis(2, rawRight.first) to gate.axis(3, rawRight.second),
+                )
+                for (i in 0..1) if (actual[i].last().second != samples[i]) {
+                    val previous = actual[i].last()
+                    if (actual[i].size > 1) {
+                        assertTrue(now - previous.first >= if (previous.second == zero) 17L else 35L)
+                    }
+                    actual[i].add(now to samples[i])
+                }
+            }
+            for (i in left.indices) {
+                rawLeft = left[i]
+                rawRight = right[i]
+                gate.update(hint(rawLeft) or (hint(rawRight) shl 4),
+                    rawLeft.first, rawLeft.second, rawRight.first, rawRight.second, now)
+                observe()
+            }
+            repeat(10) {
+                val delay = gate.nextReleaseDelay(now) ?: return@repeat
+                assertTrue(delay in 1L..35L)
+                now += delay
+                gate.settle(now)
+                observe()
+            }
+            assertNull(gate.nextReleaseDelay(now))
+            assertEquals(compressed(left), actual[0].map { it.second })
+            assertEquals(compressed(right), actual[1].map { it.second })
+        }
+    }
+
     @Test fun backlogIsBoundedAndHardClearDropsEveryRetainedVector() {
         val gate = CompanionDiscreteStickGate()
         gate.right(1, -1f, 0f, 100)
