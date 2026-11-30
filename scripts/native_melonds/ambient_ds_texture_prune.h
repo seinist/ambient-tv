@@ -148,6 +148,7 @@ size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
 struct TextureDemand {uint64_t bytes=0,arrays=0;};
 template<class Cache,class Free>
 TextureDemand requiredTextureDemand(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
+    if(!count)return {};
     size_t missing[8][8]{};
     for(size_t i=0;i<count;++i)
         if(cache.find(keys[i])==cache.end())++missing[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
@@ -167,6 +168,17 @@ TextureDemand requiredTextureDemand(const Cache& cache,const Free& free,const ui
 template<class Cache,class Free>
 uint64_t requiredTextureBytes(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
     return requiredTextureDemand(cache,free,keys,count).bytes;
+}
+
+// Avoid collecting/sorting scene keys when even the worst legal texture
+// per polygon cannot cross either proactive pressure threshold. Each key
+// can require at most one new array and a 1024x1024 RGBA layer here;
+// this bounds the demand estimate, not the driver's real allocation.
+constexpr bool needsTexturePressurePlan(uint64_t possibleKeys,uint64_t remainingBytes,
+                                        uint64_t remainingArrays,bool pressured,bool critical) noexcept {
+    constexpr uint64_t largestLayer=1024ull*1024*4;
+    return pressured||critical||possibleKeys>(remainingBytes/2)/largestLayer||
+        possibleKeys>remainingArrays/2;
 }
 
 enum class TexturePressureAction {None,Unused,Scene};
