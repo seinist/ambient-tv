@@ -44,8 +44,16 @@ public:
         }
         interface_->wait_sync_index(interface_->handle);
         auto& slot=slots_[index];
-        if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height))
+        if(slot&&(slot->image.extent().width!=extent.width||slot->image.extent().height!=extent.height)){
+            // Frontend index retirement protects its image reads. A core
+            // submission may nevertheless not have been consumed by the
+            // frontend. Keep the old slot if its own fence wait fails;
+            // the wrapper will abort and perform terminal context cleanup.
+            const auto retirement=slot->frame.wait();
+            if(retirement!=VK_SUCCESS){poisoned_=true;return retirement;}
+            slot->frame.reset(retirement);
             slot.reset();
+        }
         if(!slot){
             auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
             if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
