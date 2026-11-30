@@ -635,6 +635,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         GameFrameTransportTelemetry.begin(owner)
         // Set the atomic transport preference before the new renderer can submit.
         LibretroDroid.setPreferDirectBridge(settings.directBridge)
+        // Mupen's v1 negotiated device can opt into both fence directions at
+        // creation. A live preference change cannot renegotiate core indices.
+        LibretroDroid.setPreferAsyncCoreBridge(
+            session.vulkan && core.id == "mupen64plus_next_gles3" && settings.frameTransportMode == "1"
+        )
         LibretroDroid.setSoftwareFramebufferEnabled(settings.softwareFramebufferEnabled)
         LibretroDroid.resetSoftwareFramebufferStatus()
         GLRetroView(context, GLRetroViewData(context).apply {
