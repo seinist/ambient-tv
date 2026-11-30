@@ -173,16 +173,25 @@ class CoreLinkEvidenceTests(unittest.TestCase):
                     'extern "C" int ' + name + '() { return 1; }')
                 run(compiler, "-fPIC", "-c", "src/" + name + ".cpp", "-o", output)
             compiled = log[:]
-            for mode in ("reset", "replace", "delete"):
+            for mode in ("reset", "reset-standalone", "reset-cmake", "replace", "delete"):
                 with self.subTest(mode=mode):
                     archive = root / "libcore.a"
                     archive.unlink(missing_ok=True)
                     log[:] = compiled
                     run(ar, "qc", "libcore.a", "old/member.o", "extra.o")
-                    if mode == "reset":
-                        archive.unlink()
+                    if mode.startswith("reset"):
+                        if mode == "reset":
+                            archive.unlink()
+                        elif mode == "reset-standalone":
+                            run(shutil.which("rm") or "rm", "-f", "libcore.a")
+                        else:
+                            cmake = shutil.which("cmake")
+                            if not cmake:
+                                continue
+                            run(cmake, "-E", "rm", "-f", "libcore.a")
                         run(ar, "qc", "libcore.a", "new/member.o")
-                        log[-1] = ": && rm -f libcore.a && " + log[-1] + " && :"
+                        if mode == "reset":
+                            log[-1] = ": && rm -f libcore.a && " + log[-1] + " && :"
                     elif mode == "replace":
                         run(ar, "r", "libcore.a", "new/member.o")
                         run(ar, "d", "libcore.a", "extra.o")
