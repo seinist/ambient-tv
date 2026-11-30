@@ -25,6 +25,7 @@ public:
         if(!overflow_)overflow_.emplace();
         overflow_->insert(handle);
     }
+    bool empty() const noexcept {return small_.none()&&(!overflow_||overflow_->empty());}
     bool count(Handle handle) const {
         if constexpr(std::is_integral_v<Handle>){
             const auto index=static_cast<uint64_t>(handle);
@@ -97,6 +98,48 @@ TextureLayerCensus missingTextureLayers(const Cache& cache,const uint64_t* keys,
     return missing;
 }
 
+// Native pool handles fit the fixed arrays; insertion order is already
+// the reverse free-list order. Common single-slab and exhausted-capacity
+// cases need no sort. Only a genuine multi-slab choice uses the existing
+// largest-first / smallest-sufficient-final policy.
+template<class Handle,class Membership>
+void protectNativeTextureSlabs(const std::array<size_t,257>& capacity,
+                               std::array<unsigned,257>& order,
+                               const std::array<unsigned,257>& priority,
+                               unsigned candidates,size_t remaining,Membership& live) {
+    if(!remaining)return;
+    unsigned best=unsigned(capacity.size());
+    size_t total=0;
+    for(unsigned i=0;i<candidates;++i){
+        const auto handle=order[i];
+        total+=capacity[handle];
+        if(capacity[handle]>=remaining&&
+           (best==capacity.size()||capacity[handle]<capacity[best]))best=handle;
+    }
+    if(best!=capacity.size()){
+        live.insert(static_cast<Handle>(best));
+        return;
+    }
+    if(total<=remaining){
+        for(unsigned i=0;i<candidates;++i)live.insert(static_cast<Handle>(order[i]));
+        return;
+    }
+    std::sort(order.begin(),order.begin()+candidates,[&](unsigned a,unsigned b){
+        return capacity[a]!=capacity[b]?capacity[a]>capacity[b]:priority[a]<priority[b];
+    });
+    for(unsigned i=0;remaining&&i<candidates;++i){
+        auto handle=order[i];
+        if(capacity[handle]>=remaining){
+            // Preserve the reverse-list tie break for the smallest
+            // sufficient final slab after the largest-first prefix.
+            for(unsigned j=i+1;j<candidates&&capacity[order[j]]>=remaining;++j)
+                if(capacity[order[j]]<capacity[handle])handle=order[j];
+        }
+        live.insert(static_cast<Handle>(handle));
+        remaining-=std::min(remaining,capacity[handle]);
+    }
+}
+
 // Preserve free layers that the upcoming scene will consume. Without
 // this, pruning a fully free array can discard the very capacity used
 // by the demand estimate. Protect existing live arrays first, then
@@ -107,11 +150,12 @@ void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* 
     if(!count)return;
     const auto missing=missingTextureLayers(cache,keys,count);
     const auto initiallyProtected=live;
+    const bool hasProtected=!initiallyProtected.empty();
     for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
         auto remaining=missing[x][y];
         if(!remaining)continue;
         const auto& slots=free[x][y];
-        for(const auto& slot:slots){
+        if(hasProtected)for(const auto& slot:slots){
             if(initiallyProtected.count(slot.TextureID)&&!--remaining)break;
         }
         if(!remaining)continue;
@@ -126,7 +170,7 @@ void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* 
             unsigned candidates=0;
             bool bounded=true;
             for(auto it=slots.rbegin();it!=slots.rend();++it){
-                if(initiallyProtected.count(it->TextureID))continue;
+                if(hasProtected&&initiallyProtected.count(it->TextureID))continue;
                 const auto handle=static_cast<uint64_t>(it->TextureID);
                 if(handle>=capacity.size()){bounded=false;break;}
                 if(!capacity[handle]){
@@ -136,29 +180,13 @@ void protectSceneFreeLayers(const Cache& cache,const Free& free,const uint64_t* 
                 ++capacity[handle];
             }
             if(bounded){
-                std::sort(order.begin(),order.begin()+candidates,[&](unsigned a,unsigned b){
-                    return capacity[a]!=capacity[b]?capacity[a]>capacity[b]:priority[a]<priority[b];
-                });
-                for(unsigned i=0;remaining&&i<candidates;++i){
-                    auto handle=order[i];
-                    if(capacity[handle]>=remaining){
-                        // One array suffices for the residual demand.
-                        // Prefer the smallest sufficient free slab rather
-                        // than pinning a large fully free allocation for
-                        // a few layers. The first equal-capacity handle
-                        // retains the decoder's reverse-list tie break.
-                        for(unsigned j=i+1;j<candidates&&capacity[order[j]]>=remaining;++j)
-                            if(capacity[order[j]]<capacity[handle])handle=order[j];
-                    }
-                    live.insert(static_cast<Handle>(handle));
-                    remaining-=std::min(remaining,capacity[handle]);
-                }
+                protectNativeTextureSlabs<Handle>(capacity,order,priority,candidates,remaining,live);
                 continue;
             }
         }
         // Arbitrary loader handles retain the former LIFO policy.
         for(auto it=slots.rbegin();remaining&&it!=slots.rend();++it){
-            if(initiallyProtected.count(it->TextureID))continue;
+            if(hasProtected&&initiallyProtected.count(it->TextureID))continue;
             live.insert(it->TextureID);--remaining;
         }
     }
