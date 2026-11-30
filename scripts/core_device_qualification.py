@@ -155,10 +155,11 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
             limitation = record.get("state_validation_limitation")
             require(state in ("verified", "limited"), "Unknown state coverage")
             if state == "verified":
-                verify_proofs(comparison["state_interchange"], public, True)
-                for profile in public[1:]:
-                    verify_proofs(comparison["reverse_state_interchange"][profile], ("baseline", profile), True)
-                require(all(type(comparison["output_correctness"][p].get("rewind_checked")) is int and comparison["output_correctness"][p]["rewind_checked"] >= 4 and type(comparison["output_correctness"][p].get("rewind_history_frames")) is int and comparison["output_correctness"][p]["rewind_history_frames"] >= 4 for p in public), "Missing rewind evidence")
+                verify_proofs(comparison["state_interchange"], selected, True)
+                for profile in selected:
+                    if profile != "baseline":
+                        verify_proofs(comparison["reverse_state_interchange"][profile], ("baseline", profile), True)
+                require(all(type(comparison["output_correctness"][p].get("rewind_checked")) is int and comparison["output_correctness"][p]["rewind_checked"] >= 4 and type(comparison["output_correctness"][p].get("rewind_history_frames")) is int and comparison["output_correctness"][p]["rewind_history_frames"] >= 4 for p in selected), "Missing rewind evidence")
             else:
                 require(isinstance(limitation, str) and limitation.strip(), "Missing explicit state limitation")
             # Multiple successful device runs for the same cell are permitted;
