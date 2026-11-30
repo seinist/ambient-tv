@@ -18,20 +18,53 @@ AUDITED = {"gpsp", "pcsx_rearmed", "mupen64plus_next_gles3", "picodrive", "paral
            "vice_xpet", "vice_xcbm2", "vice_xcbm5x0", "prosystem", "a5200", "prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco"}
 
 
+RESPONSE_FILE_LIMIT = 8 * 1024 * 1024
+RESPONSE_TOTAL_LIMIT = 32 * 1024 * 1024
+RESPONSE_TOKEN_LIMIT = 1_000_000
+
+
 def expand_response(tokens, cwd, root, depth=0):
-    if depth > 4:
-        raise ValueError("Compiler response-file nesting exceeds limit")
+    # Bound cumulative work, not just individual files: repeated references
+    # can otherwise amplify a small nested response file exponentially.
     result = []
-    for token in tokens:
-        if not token.startswith("@"):
-            result.append(token)
-            continue
-        path = (cwd / token[1:]).resolve()
-        if not path.is_relative_to(root) or not path.is_file():
-            raise ValueError(f"Cannot audit compiler response file: {path}")
-        if path.stat().st_size > 8 * 1024 * 1024:
-            raise ValueError("Compiler response file exceeds audit limit")
-        result.extend(expand_response(shlex.split(path.read_text()), cwd, root, depth + 1))
+    active = set()
+    remaining_bytes = RESPONSE_TOTAL_LIMIT
+    remaining_tokens = RESPONSE_TOKEN_LIMIT
+
+    def expand(items, level):
+        nonlocal remaining_bytes, remaining_tokens
+        if level > 4:
+            raise ValueError("Compiler response-file nesting exceeds limit")
+        for token in items:
+            remaining_tokens -= 1
+            if remaining_tokens < 0:
+                raise ValueError("Compiler response argument count exceeds audit limit")
+            if not token.startswith("@"):
+                result.append(token)
+                continue
+            path = (cwd / token[1:]).resolve()
+            if not path.is_relative_to(root) or not path.is_file():
+                raise ValueError(f"Cannot audit compiler response file: {path}")
+            if path in active:
+                raise ValueError("Compiler response-file cycle")
+            limit = min(RESPONSE_FILE_LIMIT, remaining_bytes)
+            if path.stat().st_size > limit:
+                raise ValueError("Compiler response file exceeds audit byte budget")
+            with path.open("rb") as stream:
+                data = stream.read(limit + 1)
+            if len(data) > limit:
+                raise ValueError("Compiler response file exceeds audit byte budget")
+            remaining_bytes -= len(data)
+            lexer = shlex.shlex(data.decode("utf-8"), posix=True)
+            lexer.whitespace_split = True
+            lexer.commenters = ""
+            active.add(path)
+            try:
+                expand(lexer, level + 1)
+            finally:
+                active.remove(path)
+
+    expand(tokens, depth)
     return result
 
 
