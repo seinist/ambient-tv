@@ -178,6 +178,7 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
             "shell_matrix_complete": not missing,
             "full_state_coverage": not missing and all(c["state_verified"] for c in cells.values()),
             "device_run_ids": sorted(seen_runs, key=int),
+            "runner_sha256_by_abi": {abi: value[0] for abi, value in sorted(runners.items())},
             "ndk_by_abi": {abi: value[1] for abi, value in sorted(runners.items())},
             "binaries": [{"core": k[0], "abi": k[1], "profile": k[2], "binary_sha256": v[0], "build_report_sha256": v[1]} for k, v in sorted(binaries.items())],
             "missing": [label(k) for k in sorted(missing)],
@@ -212,6 +213,22 @@ def bind_catalog_builds(report, catalog, evidence, catalog_sha, evidence_sha, at
     return report
 
 
+def bind_runner_artifacts(report, root, attempt):
+    """Authenticate the measured runner against the independent ABI artifacts."""
+    require(type(attempt) is int and attempt > 0, "Invalid runner attempt")
+    runners = report["runner_sha256_by_abi"]
+    require(isinstance(runners, dict) and set(runners) <= set(ABIS), "Invalid runner ABI set")
+    for abi, expected in runners.items():
+        binary = root / abi / "core-benchmark-runner"
+        require(digest(expected) and binary.is_file() and not binary.is_symlink(),
+                "Missing benchmark runner artifact")
+        with binary.open("rb") as stream:
+            actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        require(actual == expected, f"Benchmark runner artifact differs for {abi}")
+    report.update(runner_run_attempt=attempt, runner_artifacts_bound=True)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--catalog", type=Path, required=True)
@@ -219,6 +236,8 @@ def main():
     parser.add_argument("--catalog-run-id", required=True)
     parser.add_argument("--runner-run-id", required=True)
     parser.add_argument("--catalog-run-attempt", required=True, type=int)
+    parser.add_argument("--runner-artifacts", type=Path, required=True)
+    parser.add_argument("--runner-run-attempt", required=True, type=int)
     parser.add_argument("--build-evidence", required=True, type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("summaries", type=Path, nargs="+")
@@ -228,6 +247,7 @@ def main():
     catalog = decode_json(catalog_bytes)
     report = qualify(catalog, (read_json(p) for p in args.summaries), args.source_sha, args.catalog_run_id, args.runner_run_id)
     bind_catalog_builds(report, catalog, decode_json(evidence_bytes), hashlib.sha256(catalog_bytes).hexdigest(), hashlib.sha256(evidence_bytes).hexdigest(), args.catalog_run_attempt)
+    bind_runner_artifacts(report, args.runner_artifacts, args.runner_run_attempt)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
         stream.write("\n")
