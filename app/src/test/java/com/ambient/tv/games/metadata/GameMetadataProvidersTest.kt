@@ -13,6 +13,18 @@ class GameMetadataProvidersTest {
         GameMetadataQuery(system, "Tetris", filename, language = "de", region = "eu")
     private fun payload(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
 
+    @Test fun quakePrimaryDoesNotFallBackToGenericPakArtwork() {
+        val primary = query("quake", "pak0.pak.zip").copy(title = "Quake Mission Pack 1: Scourge of Armagon")
+        val candidates = GameMetadataPlatforms.libretroCandidates(primary, listOf("pak0", "pak0.pak"))
+        assertTrue(candidates.isNotEmpty())
+        assertTrue(candidates.all { it.metadata.canonicalTitle.contains("Armagon") })
+        assertTrue(GameMetadataPlatforms.libretroCandidates(primary.copy(title = "pak0")).isEmpty())
+        val pinned = GameMetadataPlatforms.libretroCandidates(primary.copy(providerGameId = "Quake|pak0"))
+        assertEquals("Quake|pak0", pinned.single().metadata.providerGameId)
+        val ordinary = GameMetadataPlatforms.libretroCandidates(query("snes", "pak0.sfc").copy(title = "pak0"))
+        assertTrue(ordinary.isNotEmpty())
+    }
+
     @Test fun dsAndDsiUseOfficialThumbnailNamespacesAndPspUsesCanonicalCatalogNames() {
         val ds = GameMetadataPlatforms.forQuery(query("nds", "Game.nds"))
         assertEquals(listOf("Nintendo - Nintendo DS", "Nintendo - Nintendo DSi"), ds.map { it.libretro })

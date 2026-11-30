@@ -140,15 +140,24 @@ internal object GameMetadataPlatforms {
         val systems = forQuery(query).mapNotNull { it.libretro }
         if (systems.isEmpty()) return emptyList()
         val pinned = query.providerGameId?.split('|', limit = 2)?.takeIf { it.size == 2 && it[0] in systems }
+        // A PAK root may carry a meaningful engine/mission title even though every
+        // physical primary file is named pak0.pak. Never reintroduce the old generic
+        // artwork candidate after a meaningful lookup fails.
+        val enginePrimary = query.systemId in setOf("quake", "quake2") &&
+            query.filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+                .removeSuffix(".zip").removeSuffix(".7z").removeSuffix(".rar").removeSuffix(".gz") == "pak0.pak"
+        fun meaningful(name: String): Boolean = !enginePrimary ||
+            name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak")
         val catalog = catalogTitles.asSequence().map { it.trim().take(256) }
-            .filter(String::isNotBlank).distinct().take(30).toSet()
+            .filter { it.isNotBlank() && meaningful(it) }.distinct().take(30).toSet()
         val names = if (pinned != null) listOf(pinned[1]) else (catalog + listOfNotNull(
             query.canonicalTitle?.takeIf(String::isNotBlank), query.title.takeIf(String::isNotBlank),
             query.filename.substringAfterLast('/').substringBeforeLast('.').takeIf(String::isNotBlank),
             gameCatalogFilename(query.systemId, query.filename).takeIf(String::isNotBlank),
             gameMetadataSearchName(query.title).takeIf(String::isNotBlank),
             gameMetadataSearchName(gameCatalogFilename(query.systemId, query.filename)).takeIf(String::isNotBlank),
-        )).map { it.trim().take(256) }.distinct().take(if (catalog.isEmpty()) 6 else 30)
+        )).map { it.trim().take(256) }.filter { it.isNotBlank() && meaningful(it) }
+            .distinct().take(if (catalog.isEmpty()) 6 else 30)
         return names.flatMap { name -> (pinned?.let { listOf(it[0]) } ?: systems).map { system ->
             val imageName = name.map { if (it in "&*/:`<>?\\|\"" || it.isISOControl()) '_' else it }.joinToString("") + ".png"
             fun image(type: String) = HttpUrl.Builder().scheme("https").host("thumbnails.libretro.com")
