@@ -194,4 +194,50 @@ class GameBiosInstallTest {
             assertEquals(1, root.listFiles()!!.size)
         }
     }
+
+    @Test fun stageReplacementCannotPublishUnverifiedFirmware() = inDirectory { root, target ->
+        val old = byteArrayOf(9, 8, 7)
+        val data = ByteArray(8193) { (it % 127).toByte() }
+        val foreign = File(root, "foreign").apply { writeBytes(ByteArray(data.size) { 99 }) }
+        val displaced = File(root, "displaced")
+        for (duringAllowlist in listOf(false, true)) for (kind in 0..3) {
+            target.writeBytes(old)
+            fun replaceStage() {
+                val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }.toPath()
+                if (kind == 2) {
+                    Files.newByteChannel(stage, java.nio.file.StandardOpenOption.WRITE).use { it.truncate(0) }
+                } else {
+                    Files.move(stage, displaced.toPath())
+                    when (kind) {
+                        0 -> Files.write(stage, foreign.readBytes())
+                        1 -> Files.createSymbolicLink(stage, foreign.toPath())
+                        else -> Files.createDirectory(stage)
+                    }
+                }
+            }
+            val allowlist = object : AbstractCollection<String>() {
+                override val size = 1
+                override fun iterator() = object : Iterator<String> {
+                    private var consumed = false
+                    override fun hasNext() = !consumed
+                    override fun next(): String {
+                        consumed = true
+                        if (duringAllowlist) replaceStage()
+                        return md5(data)
+                    }
+                }
+            }
+            val read = reader(data, 4096)
+            assertThrows(IOException::class.java) {
+                GameBiosInstall.install(target, data.size.toLong(), allowlist) { pos, buffer, count ->
+                    if (!duringAllowlist && pos == data.size.toLong()) replaceStage()
+                    read(pos, buffer, count)
+                }
+            }
+            assertArrayEquals(old, target.readBytes())
+            assertArrayEquals(ByteArray(data.size) { 99 }, foreign.readBytes())
+            assertTrue(root.listFiles()!!.none { it.name.endsWith(".partial") })
+            displaced.delete()
+        }
+    }
 }
