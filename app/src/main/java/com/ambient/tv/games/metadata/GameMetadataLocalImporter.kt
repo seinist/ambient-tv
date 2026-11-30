@@ -178,7 +178,10 @@ class GameMetadataLocalImporter @Inject constructor(
                     entry.name.substringAfterLast('.').lowercase(Locale.ROOT) in setOf("png", "jpg", "jpeg", "webp")
             }
             if (listing.more) throw IOException("The metadata media directory contains too many entries")
-            return uniqueGameSidecarEntries(listing.entries) { it.name }.also { directories[path] = it }
+            return uniqueGameSidecarEntries(listing.entries) {
+                // Gamelist discovery is case-insensitive; reject collisions under that same rule.
+                if (!it.directory && it.name.equals("gamelist.xml", true)) "gamelist.xml" else it.name
+            }.also { directories[path] = it }
         }
         suspend fun resolve(relative: String): FileEntry? {
             val parts = gameSidecarRelativePath(relative)?.split('/') ?: return null
