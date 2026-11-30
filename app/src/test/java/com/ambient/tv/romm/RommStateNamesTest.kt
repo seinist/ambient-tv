@@ -48,6 +48,14 @@ class RommStateNamesTest {
         assertNull(RommStateNames.parse(auto.replace("ambient-auto.", "ambient-undo."), stamp))
     }
 
+    @Test fun overflowingManualSlotIdsAreRejectedBeforeLocalMirrorImport() {
+        val entry = GameStateEntry("m1", GameStateKind.MANUAL, 1, "snes9x", stamp)
+        val valid = RommStateNames.fileName(entry)
+        assertNull(RommStateNames.parse(valid.replace("ambient-m1.", "ambient-m9999999999999999999."), stamp))
+        val highest = entry.copy(id = "m" + Long.MAX_VALUE)
+        assertEquals(highest, RommStateNames.parse(RommStateNames.fileName(highest), stamp))
+    }
+
     @Test fun serverFileNamesStayPlainNames() {
         assertEquals("scph5501.bin", RommFiles.safeName("scph5501.bin"))
         assertEquals("scph5501.bin", RommFiles.safeName("bios/scph5501.bin"))
