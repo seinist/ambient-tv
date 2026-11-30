@@ -55,6 +55,9 @@ def main():
         start = ring.index("    VkResult discard() noexcept {")
         end = ring.index("    // Call while the frontend Vulkan context", start)
         (work / "ambient_frame_discard_hook.inc").write_text(ring[start:end])
+        start = ring.index("    void reset() noexcept {", end)
+        end = ring.index("private:", start)
+        (work / "ambient_ring_reset_hook.inc").write_text(ring[start:end])
         executable = work / "frame-discard-test"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
