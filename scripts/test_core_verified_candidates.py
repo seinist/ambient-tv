@@ -5,7 +5,7 @@ from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
-from core_verified_candidates import collect, optimized_proof, trusted_runs
+from core_verified_candidates import collect, optimized_proof, trusted_runs, combine_page_proofs, select_independent_pages
 from test_core_device_qualification import CATALOG, SHA, catalog_evidence, summary
 
 class OptimizedProofTests(unittest.TestCase):
@@ -37,6 +37,29 @@ class OptimizedProofTests(unittest.TestCase):
         with patch("core_verified_candidates.gh", return_value=json.dumps([{"workflow_runs":rows}])):
             self.assertEqual(trusted_runs(repo, SHA, workflow), {"1":2})
 
+    def test_page_selection_falls_back_to_independent_older_run(self):
+        def proof(page, run, trace):
+            return {"page_size": page, "device_run_id": str(run),
+                    "state_validation": "verified",
+                    "qualification_evidence": {"profiles": {
+                        "baseline": {"runs": [{"trace_sha256": trace}]},
+                        "optimized": {"runs": [{"trace_sha256": f"candidate-{run}"}]}}}}
+        required = {4096, 16384}
+        newer = proof(16384, 5, "shared")
+        first = proof(4096, 4, "shared")
+        older = proof(16384, 3, "independent")
+        for order in ((newer, first, older), (first, newer, older)):
+            pages = {}
+            self.assertIsNone(select_independent_pages(pages, required, order[0]))
+            self.assertIsNone(select_independent_pages(pages, required, order[1]))
+            selected = select_independent_pages(pages, required, order[2])
+            self.assertEqual(selected, {4096: first, 16384: older})
+            combined = combine_page_proofs(selected, required)
+            self.assertEqual([p["device_run_id"] for p in combined["device_page_evidence"]], ["4", "3"])
+        with self.assertRaisesRegex(ValueError, "Repeated trace artifact"):
+            combine_page_proofs({4096: first, 16384: newer}, required)
+        self.assertEqual(select_independent_pages({}, {4096}, first), {4096: first})
+
     def test_collection_binds_real_evidence_before_downloading_candidate(self):
         abi = "arm64-v8a"
         artifact = "candidate-optimized-all-" + abi
@@ -57,6 +80,10 @@ class OptimizedProofTests(unittest.TestCase):
         device16 = deepcopy(device)
         device16.update(device_run_id="2", expected_page_size=16384)
         device16["results"]["all"]["comparison"]["page_size"] = 16384
+        independent = summary(2, abi, 16384, ["all"])["results"]["all"]["comparison"]
+        for profile, data in device16["results"]["all"]["comparison"]["profiles"].items():
+            for row, original in zip(data["runs"], independent["profiles"][profile]["runs"], strict=True):
+                row["trace_sha256"] = original["trace_sha256"]
         workflows = {"core-catalog-validation.yml":{"10":2},
                      "core-benchmark-runner.yml":{"20":2},
                      "core-device-validation.yml":{"1":2,"2":2}}
@@ -123,6 +150,11 @@ class OptimizedProofTests(unittest.TestCase):
                             collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
                         self.assertNotIn(("10",artifact), calls)
             run_case("valid", device, expected_state="verified")
+            repeated = deepcopy(device16)
+            for profile, data in repeated["results"]["all"]["comparison"]["profiles"].items():
+                for row, old in zip(data["runs"], comparison["profiles"][profile]["runs"], strict=True):
+                    row["trace_sha256"] = old["trace_sha256"]
+            run_case("repeated-page-traces", device, other=repeated)
             limited4 = deepcopy(device)
             limited4["results"]["all"].update(state_validation="limited", state_validation_limitation="4K fixture lacks states")
             limited16 = deepcopy(device16)

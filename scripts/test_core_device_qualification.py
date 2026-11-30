@@ -29,7 +29,12 @@ def record(core, abi, page):
 
 
 def summary(run, abi, page, cores):
-    return {"device_run_id": str(run), "device_run_attempt": 2, "expected_page_size": page, "source_sha": SHA, "catalog_run_id": "10", "runner_run_id": "20", "complete": True, "abi": abi, "requested_cores": cores, "results": {c: record(c, abi, page) for c in cores}}
+    results = {c: record(c, abi, page) for c in cores}
+    for core, entry in results.items():
+        for profile, data in entry["comparison"]["profiles"].items():
+            for i, row in enumerate(data["runs"]):
+                row["trace_sha256"] = hashlib.sha256(f"{run}/{abi}/{page}/{core}/{profile}/{i}".encode()).hexdigest()
+    return {"device_run_id": str(run), "device_run_attempt": 2, "expected_page_size": page, "source_sha": SHA, "catalog_run_id": "10", "runner_run_id": "20", "complete": True, "abi": abi, "requested_cores": cores, "results": results}
 
 
 def catalog_evidence(catalog, catalog_bytes, sha=SHA, attempt=2):
@@ -183,6 +188,24 @@ class QualificationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.qualify(full)
 
+    def test_repeated_trace_cannot_count_as_independent_evidence(self):
+        full = self.complete()
+        self.assertTrue(self.qualify(full)["shell_matrix_complete"])
+        for target in ((0, "all", "baseline", 1), (0, "all", "optimized", 0),
+                       (1, "arm", "baseline", 0), (2, "all", "baseline", 0),
+                       (3, "all", "optimized", 2)):
+            with self.subTest(target=target):
+                bad = copy.deepcopy(full)
+                run, core, profile, index = target
+                first = bad[0]["results"]["all"]["comparison"]["profiles"]["baseline"]["runs"][0]
+                row = bad[run]["results"][core]["comparison"]["profiles"][profile]["runs"][index]
+                row["trace_sha256"] = first["trace_sha256"]
+                # Changing thermal data must not make a copied trace independent.
+                row["thermal_sha256"] = "d"*64
+                for ordered in (bad, list(reversed(bad))):
+                    with self.assertRaisesRegex(ValueError, "Repeated trace artifact"):
+                        self.qualify(ordered)
+
     def test_incomplete_or_forged_evidence(self):
         mutations = [
             lambda r: r.update(status="failed"),
@@ -256,6 +279,8 @@ class QualificationTest(unittest.TestCase):
         jit = "citra-arm64-jit"
         entry["profiles"].append(jit)
         comparison["profiles"][jit] = copy.deepcopy(comparison["profiles"]["optimized"])
+        for i, row in enumerate(comparison["profiles"][jit]["runs"]):
+            row["trace_sha256"] = hashlib.sha256(f"jit/{i}".encode()).hexdigest()
         comparison["output_correctness"][jit] = proof(False)
         comparison["state_interchange"][jit] = proof(True)
         comparison["reverse_state_interchange"][jit] = {"baseline": proof(True), jit: proof(True)}

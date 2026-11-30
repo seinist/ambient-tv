@@ -52,9 +52,42 @@ def optimized_proof(summary, source, run, job, attempt):
                 performance_acceptance=comparison["performance_acceptance"])
 
 
+def proof_traces(proof):
+    """Trace identities of the baseline and candidate measurements for one page."""
+    return {row["trace_sha256"]
+            for profile in proof["qualification_evidence"]["profiles"].values()
+            for row in profile["runs"]}
+
+
+def select_independent_pages(pages, required, proof):
+    """Add one passing run and find disjoint evidence for the supported page set.
+
+    Runs arrive newest first. Keep alternatives for each page: a newer run
+    that reuses a trace must not hide an older independent measurement.
+    """
+    page = proof["page_size"]
+    if page not in required or len(required) not in (1, 2):
+        raise ValueError("Unexpected device page requirement")
+    if len(required) == 1:
+        return {page: proof}
+    other = next(iter(required - {page}))
+    traces = proof_traces(proof)
+    for candidate, candidate_traces in pages.get(other, ()):
+        if traces.isdisjoint(candidate_traces):
+            return {page: proof, other: candidate}
+    pages.setdefault(page, []).append((proof, traces))
+    return None
+
+
 def combine_page_proofs(pages, required):
     """Retain page-specific evidence and report only state coverage shared by all pages."""
     selected = [pages[page] for page in sorted(required)]
+    seen_traces = set()
+    for page in selected:
+        traces = proof_traces(page)
+        if not traces.isdisjoint(seen_traces):
+            raise ValueError("Repeated trace artifact across page sizes")
+        seen_traces.update(traces)
     proof = dict(max(selected, key=lambda p: int(p["device_run_id"])))
     # The newly retained workload is specific to its page; avoid duplicating it
     # at the aggregate level where state coverage has a different scope.
@@ -159,11 +192,11 @@ def collect(repo, source, matrix, directory, catalog_path=None):
                     # Never combine page-size coverage for different builds or runner runs.
                     identity = (catalog_run, runner_run, proof["binary_sha256"], proof["build_report_sha256"])
                     pages = groups[name].setdefault(identity, {})
-                    pages.setdefault(proof["page_size"], proof)
                     required = pages_by_pair[(job["core"], abi)]
-                    if not required <= pages.keys():
+                    selected_pages = select_independent_pages(pages, required, proof)
+                    if selected_pages is None:
                         continue
-                    proof = combine_page_proofs(pages, required)
+                    proof = combine_page_proofs(selected_pages, required)
                     target = directory / name
                     target.mkdir()
                     gh("run", "download", proof["catalog_run_id"], "--repo", repo, "-n", name, "-D", str(target))

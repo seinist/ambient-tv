@@ -160,6 +160,7 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
     require(digest(source_sha, 40) and run_id(catalog_run) and run_id(runner_run), "Invalid source or artifact run identity")
     pins, expected = expected_matrix(catalog)
     seen_runs, cells, binaries, runners = {}, {}, {}, {}
+    seen_traces = set()
     for summary in summaries:
         run = summary["device_run_id"]
         require(run_id(run) and run not in seen_runs and summary.get("source_sha") == source_sha and summary.get("catalog_run_id") == catalog_run and summary.get("runner_run_id") == runner_run and summary.get("complete") is True, "Untrusted, duplicate or incomplete summary identity")
@@ -205,6 +206,9 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
                 reports = set()
                 for row in runs:
                     require(all(digest(row.get(k)) for k in ("trace_sha256", "thermal_sha256", "build_report_sha256")), "Missing trace or build digest")
+                    trace = row["trace_sha256"]
+                    require(trace not in seen_traces, "Repeated trace artifact is not independent device evidence")
+                    seen_traces.add(trace)
                     reports.add(row["build_report_sha256"])
                     require(all(type(row.get(k)) in (int, float) and math.isfinite(row[k]) and row[k] > 0 for k in ("p50_ms", "p95_ms", "p99_ms")) and row["p50_ms"] <= row["p95_ms"] <= row["p99_ms"] and type(row.get("overruns")) is int and 0 <= row["overruns"] <= comparison["measured_frames"], "Invalid frame timing")
                 require(len(reports) == 1, "Inconsistent build reports")
