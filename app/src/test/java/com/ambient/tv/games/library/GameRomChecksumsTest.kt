@@ -185,4 +185,32 @@ class GameRomChecksumsTest {
             executor.shutdownNow()
         }
     }
+
+    @Test fun smallRomReadsUseRightSizedBuffersAndPreserveShortReadSemantics() {
+        for (system in listOf("gb", "doom", "nds", "snes")) {
+            for (size in listOf(1, 131, 132, 511, 512, 513, 32768, 33280, 131073)) {
+                val rom = ByteArray(size).also(Random(size.toLong())::nextBytes)
+                if (system == "nds" && size >= 512) {
+                    "ABCD".toByteArray().copyInto(rom, 0x0c)
+                    rom[0x12] = 0
+                    rom[0x14] = 2
+                    java.nio.ByteBuffer.wrap(rom).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(0x80, size)
+                }
+                val raw = crc(rom)
+                val expected = GameRomChecksums.forRom(system, size.toLong(), rom.copyOf(minOf(size, 512)), raw)
+                var consumed = 0L
+                val result = GameRomChecksums.read(system, size.toLong()) { offset, target, count ->
+                    assertEquals(minOf(size, 128 * 1024), target.size)
+                    assertEquals(consumed, offset)
+                    val read = minOf(count, 107)
+                    rom.copyInto(target, 0, offset.toInt(), offset.toInt() + read)
+                    consumed += read
+                    read
+                }
+                assertEquals(size.toLong(), consumed)
+                assertEquals(raw, result.crc32)
+                assertEquals(expected.datCrc32, result.datCrc32)
+            }
+        }
+    }
 }

@@ -34,15 +34,20 @@ internal object GameRomChecksums {
     fun read(systemId: String, size: Long, readAt: (Long, ByteArray, Int) -> Int): Result {
         require(size > 0)
         val crc = CRC32()
-        val chunk = ByteArray(128 * 1024)
-        val prefix = ByteArray(minOf(512L, size).toInt())
+        val chunk = ByteArray(minOf(128L * 1024, size).toInt())
+        // Only these two formats use an alternate header-derived DAT checksum.
+        val prefix = when {
+            systemId == "nds" && size >= 512 -> ByteArray(0x84)
+            systemId == "snes" && size >= 32 * 1024 + 512 && size % (32 * 1024) == 512L -> ByteArray(512)
+            else -> null
+        }
         var offset = 0L
         while (offset < size) {
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
             val length = minOf(chunk.size.toLong(), size - offset).toInt()
             val read = readAt(offset, chunk, length)
             if (read <= 0 || read > length) throw IOException("ROM read truncated")
-            if (offset < prefix.size) chunk.copyInto(prefix, offset.toInt(), 0,
+            if (prefix != null && offset < prefix.size) chunk.copyInto(prefix, offset.toInt(), 0,
                 minOf(read, prefix.size - offset.toInt()))
             crc.update(chunk, 0, read)
             offset += read
