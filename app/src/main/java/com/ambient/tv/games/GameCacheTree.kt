@@ -134,6 +134,25 @@ internal fun reclaimGameCacheSpace(cache: File, keep: File, required: Long, prot
     return available
 }
 
+/** Bound a transfer by both the caller's remaining logical budget and current usable disk space. */
+internal fun gameCacheWriteBudget(cache: File, keep: File, maximum: Long, required: Long,
+                                  protectedKeys: Set<String>, reserveBytes: Long, availableBytes: () -> Long,
+                                  checkActive: () -> Unit = {}): Long {
+    require(reserveBytes >= 0L)
+    checkActive()
+    if (maximum < 0L || required < 0L || required > maximum)
+        throw IOException("Game exceeds cache write budget")
+    val available = reclaimGameCacheSpace(cache, keep, required, protectedKeys,
+        freeBytes = {
+            val free = availableBytes()
+            if (free <= reserveBytes) 0L else free - reserveBytes
+        },
+        checkActive = checkActive)
+    val budget = minOf(maximum, available)
+    if (budget < required) throw IOException("Insufficient free space for the game")
+    return budget
+}
+
 /** Clear only unreserved cache entries; callers serialize this with all cache mutations. */
 internal fun clearGameCacheTree(cache: File, protectedKeys: Set<String>, checkActive: () -> Unit = {}) {
     checkActive()
