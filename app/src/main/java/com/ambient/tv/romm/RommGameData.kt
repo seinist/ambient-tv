@@ -322,15 +322,8 @@ class RommGameData @Inject constructor(
         // A corrupt or inaccessible ownership inventory is not an empty one.
         val text = readRommCoreRecord(manifestFile, check = ::checkManifest)
         checkManifest()
-        val manifest = if (text == null) RommFirmwareManifest() else try {
-            val root = client.json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
-                ?: throw IOException("Invalid firmware ownership manifest")
-            if (root.keys.any { it != "files" && it != "platforms" })
-                throw IOException("Unknown firmware ownership manifest fields")
-            client.json.decodeFromString(RommFirmwareManifest.serializer(), text)
-        } catch (error: kotlinx.serialization.SerializationException) {
-            throw IOException("Invalid firmware ownership manifest", error)
-        }
+        val manifest = if (text == null) RommFirmwareManifest()
+            else RommFirmwareManifestReader.decode(text, ::checkManifest)
         val platformKey = ref.platformId.toString()
         val previous = manifest.platforms[platformKey].orEmpty()
         val kept = mutableMapOf<String, String>()
@@ -398,6 +391,7 @@ class RommGameData @Inject constructor(
         }
         checkVerifiedFiles()
         val updated = RommFirmwareManifest(platforms = others + (platformKey to currentPlatform))
+        RommFirmwareManifestReader.validate(updated) { context.ensureActive() }
         transaction.writeManifest(manifestFile, originalManifest,
             client.json.encodeToString(RommFirmwareManifest.serializer(), updated).toByteArray(),
             ::checkManifest, ::checkVerifiedFiles)
