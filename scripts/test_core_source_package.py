@@ -679,7 +679,7 @@ class SourcePackageTests(unittest.TestCase):
                         self.assertEqual(report.read_bytes(), original)
 
     def test_nested_checkout_and_recipe_inventory_rechecked(self):
-        for changed in ("stable", "head", "new_checkout", "new_recipe", "new_build"):
+        for changed in ("stable", "head", "new_checkout", "missing_git", "new_recipe", "new_build"):
             with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
                 root = self.package_fixture(temp)
                 (root/"src/.git").mkdir()
@@ -698,13 +698,22 @@ class SourcePackageTests(unittest.TestCase):
                             (root/"build").mkdir()
                     return add(archive, name, arcname, recursive, filter=filter)
 
+                addfile = SourceSnapshotTar.addfile
+
+                def remove_git(archive, info, fileobj=None):
+                    result = addfile(archive, info, fileobj)
+                    if changed == "missing_git" and info.name == "recipe/source-inventory.json":
+                        (root/"src/.git").rmdir()
+                    return result
+
                 with patch("core_source_package.subprocess.check_output", side_effect=heads), \
-                     patch.object(SourceSnapshotTar, "add", mutate):
+                     patch.object(SourceSnapshotTar, "add", mutate), \
+                     patch.object(SourceSnapshotTar, "addfile", remove_git):
                     if changed == "stable":
                         package(root, output, report)
                         self.assertEqual(json.loads(report.read_text())["source_checkouts"], {"src": "a"*40})
                     else:
-                        with self.assertRaisesRegex(ValueError, "checkout|recipe root"):
+                        with self.assertRaisesRegex(ValueError, "checkout|recipe root|Git metadata"):
                             package(root, output, report)
                         self.assertFalse(output.exists())
                         self.assertEqual(report.read_bytes(), original)
