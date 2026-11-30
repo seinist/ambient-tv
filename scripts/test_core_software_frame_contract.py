@@ -1,0 +1,35 @@
+"""Frame-local software targets for new cores, including source-drift rejection."""
+from pathlib import Path
+import tempfile
+import unittest
+
+from core_vulkan_frame_contract import SOFTWARE_CORE_PATCHES, CORE_SOURCES, prepare_vulkan_frame_contract
+
+
+class DirectSoftwareCoreTest(unittest.TestCase):
+    def test_patches_are_atomic_and_applied_for_each_core(self):
+        for core, patches in SOFTWARE_CORE_PATCHES.items():
+            with self.subTest(core=core), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                path = root / next(iter(CORE_SOURCES[core]))
+                path.parent.mkdir(parents=True)
+                fixture = "\n".join(old for old, _ in patches)
+                path.write_bytes(fixture.encode())
+                prepare_vulkan_frame_contract(root, core)
+                actual = path.read_bytes().decode()
+                for _, new in patches:
+                    self.assertIn(new, actual)
+                invalid = fixture.replace(patches[-1][0], "drift")
+                path.write_bytes(invalid.encode())
+                with self.assertRaises(ValueError):
+                    prepare_vulkan_frame_contract(root, core)
+                self.assertEqual(path.read_bytes().decode(), invalid)
+
+    def test_pokemini_fallback_and_stride_are_explicit(self):
+        patch = "\n".join(new for _, new in SOFTWARE_CORE_PATCHES["pokemini"])
+        for contract in ("ambient_output = video_buffer", "!CommandLine.rumblelvl",
+                         "RETRO_PIXEL_FORMAT_RGB565", "RETRO_MEMORY_ACCESS_WRITE",
+                         "ambient_frame.pitch % sizeof(uint16_t)", "INT_MAX / video_height",
+                         "PokeMini_VideoBlit(ambient_output, ambient_pitch)",
+                         "video_cb(ambient_output, video_width, video_height"):
+            self.assertIn(contract, patch)

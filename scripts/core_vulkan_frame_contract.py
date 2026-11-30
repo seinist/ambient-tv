@@ -553,7 +553,42 @@ def prepare_noods_software_frame(root):
     path.write_text(source[:begin] + render + source[finish:])
 
 
+# Framebuffer leases are applied in every profile, before optional hotpath patches.
+SOFTWARE_CORE_PATCHES = {
+    "pokemini": [
+        [
+            "#include <stdint.h>\n",
+            "#include <stdint.h>\n#include <limits.h>\n"
+        ],
+        [
+            "\t// Fetch, process and output video\n\tPokeMini_VideoBlit((uint16_t *)video_buffer, pix_pitch);",
+            "\t// The normal LCD blit overwrites every pixel; use frontend memory for this frame only.\n\t// Screen rumble rotates a tightly packed persistent buffer, so keep its exact legacy path.\n\tuint16_t *ambient_output = video_buffer;\n\tint ambient_pitch = pix_pitch;\n\tstruct retro_framebuffer ambient_frame = {0};\n\tambient_frame.width = video_width;\n\tambient_frame.height = video_height;\n\tambient_frame.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n\tif ((!PokeMini_Rumbling || !CommandLine.rumblelvl) && video_width && video_height &&\n\t    environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &ambient_frame) &&\n\t    ambient_frame.data && ambient_frame.format == RETRO_PIXEL_FORMAT_RGB565 &&\n\t    ambient_frame.width == video_width && ambient_frame.height == video_height &&\n\t    (ambient_frame.access_flags & RETRO_MEMORY_ACCESS_WRITE) &&\n\t    (uintptr_t)ambient_frame.data % sizeof(uint16_t) == 0 &&\n\t    ambient_frame.pitch % sizeof(uint16_t) == 0 &&\n\t    ambient_frame.pitch >= (size_t)video_width * sizeof(uint16_t) &&\n\t    ambient_frame.pitch / sizeof(uint16_t) <= (size_t)INT_MAX / video_height)\n\t{\n\t\tambient_output = (uint16_t*)ambient_frame.data;\n\t\tambient_pitch = (int)(ambient_frame.pitch / sizeof(uint16_t));\n\t}\n\tPokeMini_VideoBlit(ambient_output, ambient_pitch);"
+        ],
+        [
+            "\tvideo_cb(video_buffer, video_width, video_height, video_width * 2/*Pitch*/);",
+            "\tvideo_cb(ambient_output, video_width, video_height, (size_t)ambient_pitch * sizeof(uint16_t));"
+        ]
+    ],
+    "tyrquake": [
+        [
+            "         && fb.pitch >= pitch)\n",
+            "         && (fb.access_flags & RETRO_MEMORY_ACCESS_WRITE)\n         && (uintptr_t)fb.data % sizeof(uint16_t) == 0\n         && fb.pitch % sizeof(uint16_t) == 0\n         && fb.pitch >= pitch && height > 0\n         && fb.pitch <= SIZE_MAX / (size_t)height)\n"
+        ]
+    ]
+}
+
+def prepare_direct_software_core(root, core):
+    relative = {"pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
+    path = root / relative
+    source = path.read_bytes().decode("utf-8")
+    for old, new in SOFTWARE_CORE_PATCHES[core]:
+        source = replace(source, old, new, f"{core} frame-local software target")
+    path.write_bytes(source.encode("utf-8"))
+
+
 CORE_SOURCES = {
+    "pokemini": {"libretro/libretro.c"},
+    "tyrquake": {"common/libretro.c"},
     "noods": {"src/libretro/libretro.cpp"},
     "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
@@ -564,7 +599,9 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core == "noods":
+    if core in SOFTWARE_CORE_PATCHES:
+        prepare_direct_software_core(root, core)
+    elif core == "noods":
         prepare_noods_software_frame(root)
     elif core == "melondsds":
         prepare_melonds_software_frame(root)
