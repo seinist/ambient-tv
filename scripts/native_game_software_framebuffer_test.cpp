@@ -35,6 +35,30 @@ struct Fixture {
     }
 };
 
+static void contiguousCopyContracts() {
+    using Copy = libretrodroid::SoftwareCopyFrame;
+    using Format = libretrodroid::SoftwareAhbPixelFormat;
+    for (int format : {RETRO_PIXEL_FORMAT_RGB565, RETRO_PIXEL_FORMAT_XRGB8888,
+            RETRO_PIXEL_FORMAT_HDR10_2101010, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
+        for (unsigned w : {1u, 3u, 16u, 64u}) for (unsigned h : {1u, 2u, 7u}) {
+            const size_t row = w * Format::bytesPerPixel(format);
+            const size_t size = row*h;
+            std::vector<uint8_t> in(size+2,0), out(size+2,0xa5);
+            for (size_t i=0;i<size;++i) in[1+i]=uint8_t(i*17+9);
+            assert(Copy::copy(in.data()+1,w,h,row,format,out.data()+1,row));
+            assert(std::memcmp(in.data()+1,out.data()+1,size)==0);
+            assert(out.front()==0xa5 && out.back()==0xa5);
+            const auto prior=out;
+            assert(!Copy::copy(out.data()+1,w,h,row,format,out.data()+1,row));
+            assert(out==prior);
+        }
+    }
+    const uint16_t legacy[]={0x7fff,0x7c00,0x03e0,0x001f};
+    uint16_t target[4]{};
+    assert(Copy::copy(legacy,2,2,4,RETRO_PIXEL_FORMAT_0RGB1555,target,4));
+    assert(target[0]==0xffff && target[1]==0xf800 && target[2]==0x07e0 && target[3]==0x001f);
+}
+
 static void privateStagingReuseContracts() {
     using Copy = libretrodroid::SoftwareCopyFrame;
     for (unsigned bits = 0; bits < 64; ++bits) {
@@ -104,6 +128,7 @@ static void copiedFrameContracts() {
 }
 
 int main() {
+    contiguousCopyContracts();
     privateStagingReuseContracts();
     copiedFrameContracts();
     using BlitRect = libretrodroid::GlesVulkanBlitRect;
