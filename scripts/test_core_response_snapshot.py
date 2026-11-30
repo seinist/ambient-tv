@@ -126,6 +126,11 @@ class ResponseSnapshotTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "changed"):
                     audit.expand_response(["@first.rsp", "@alias.rsp"], root, root)
 
+    def test_plain_compiler_arguments_do_not_resolve_paths(self):
+        args = ["-O3", "-c", "src/a.c", "-o", "a.o"]
+        with patch.object(Path, "resolve", side_effect=AssertionError("unexpected path resolution")):
+            self.assertEqual(audit.expand_response(args, Path("."), Path(".")), args)
+
 
 if __name__ == "__main__":
     unittest.main()
