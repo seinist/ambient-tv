@@ -225,7 +225,12 @@ PATCHES = [
         "core/core.cpp",
         "void MelonDsDs::CoreState::UnloadGame() noexcept {",
         "void MelonDsDs::CoreState::UnloadGame() noexcept {\n    _ambientResetPending = false;"
-    ]
+    ],
+    ["core/core.cpp","            melonDS::Savestate state;\n            Console->DoSavestate(&state);\n            size_t length = state.Length();","            // Measuring the state executes a real save. Never cache a\n            // size obtained from failed capture synchronization.\n            if (!Console->GetRenderer().PrepareAmbientSavestate(true)) return 0;\n            melonDS::Savestate state;\n            if (!(Console->DoSavestate(&state) && !state.Error)) return 0;\n            size_t length = state.Length();"],
+    ["core/core.cpp","    if (_savestateSize) {\n        // If we know how big the savestate for this game should be...","    // Reject before touching the supplied buffer or clearing GPU mappings.\n    if (!Console->GetRenderer().PrepareAmbientSavestate(true)) return false;\n    if (_savestateSize) {\n        // If we know how big the savestate for this game should be..."],
+    ["core/core.cpp","    melonDS::Savestate state;\n    Console->DoSavestate(&state);\n    size_t length = state.Length();","    melonDS::Savestate state;\n    if (!(Console->DoSavestate(&state) && !state.Error)) return false;\n    size_t length = state.Length();"],
+    ["core/core.cpp","        _savestateSize = SerializeSize();","        // A transient native capture failure must not cache zero as a\n        // permanent size or permit a zero-byte state to be loaded.\n        const auto size = SerializeSize();\n        if (!size) return false;\n        _savestateSize = size;"],
+    ["core/core.cpp","    if (!(Console->DoSavestate(&savestate) && !savestate.Error))\n        return false;","    // Before changing any emulated memory, prove that the old native\n    // renderer can retire. PostSavestate consumes that proof on reset.\n    if (!Console->GetRenderer().PrepareAmbientSavestate(false)) return false;\n    if (!(Console->DoSavestate(&savestate) && !savestate.Error))\n        return false;"]
 ]
 
 NATIVE_WRAPPER_SOURCES = tuple(sorted({"src/libretro/" + p[0] for p in PATCHES} |
@@ -256,7 +261,7 @@ NATIVE_ENGINE_PATCHES = [
     [
         "src/GPU.h",
         "    virtual void PostSavestate() {}",
-        "    virtual bool PrepareRendererRelease(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual bool PrepareCaptureTransfer(bool allowLostDevice, bool allowCaptureDiscard, bool& discarded) noexcept { (void)allowLostDevice; (void)allowCaptureDiscard; discarded = false; return true; }\n    virtual void PostSavestate() {}"
+        "    virtual bool PrepareRendererRelease(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual bool PrepareCaptureTransfer(bool allowLostDevice, bool allowCaptureDiscard, bool& discarded) noexcept { (void)allowLostDevice; (void)allowCaptureDiscard; discarded = false; return true; }\n    virtual bool PrepareAmbientSavestate(bool saving) noexcept { (void)saving; return true; }\n    virtual void PostSavestate() {}"
     ],
     [
         "src/GPU.cpp",

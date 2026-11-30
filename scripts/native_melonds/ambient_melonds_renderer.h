@@ -98,7 +98,9 @@ public:
         if(!initialized_||status()==VK_ERROR_DEVICE_LOST)return;
         if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         if(!used_){clearRegisters();return;}
-        const auto r=queue_.idle();
+        // A checked load has already retired the old renderer before
+        // changing CPU/GPU memory. No second fallible idle is necessary.
+        const auto r=releaseProof_==VK_SUCCESS?VK_SUCCESS:queue_.idle();
         if(r!=VK_SUCCESS){fail(r);return;}
         release(r);status_=VK_SUCCESS;
         if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
@@ -170,6 +172,15 @@ public:
             if(Rend3D)scene().captureChanged();
         }
         coverage_.reset();submittedCoverage_.reset();hadCaptureAtSave_=false;
+    }
+    // Wrapper entry points call this before any serialization or load.
+    // Legacy renderers use the default no-op hook.
+    bool PrepareAmbientSavestate(bool saving) noexcept override {
+        if(!initialized_||frame_||status()!=VK_SUCCESS)return false;
+        if(!saving)return PrepareRendererRelease(false);
+        bool discarded=false;
+        return PrepareCaptureTransfer(false,false,discarded)&&
+            !discarded&&status()==VK_SUCCESS;
     }
     // Stop can happen from inside NDS::RunFrame. The current frame's
     // resources must survive until the wrapper has submitted/retired it.
