@@ -1,6 +1,8 @@
 """Verify downloaded catalog and diagnostic ELF artifacts before Android execution."""
 import argparse
 import hashlib
+import json
+import re
 from pathlib import Path
 import struct
 
@@ -36,6 +38,33 @@ def elf(path, abi, executable=False):
     if not alignments or any(n < MIN_ALIGN or n & (n-1) for n in alignments):
         raise ValueError("Missing 16 KiB ELF load alignment")
     return alignments
+
+
+def runner_receipt(runner, abi, source, run, attempt):
+    if (not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source)
+            or not isinstance(run, str) or not re.fullmatch(r"[1-9][0-9]*", run)
+            or type(attempt) is not int or attempt < 1):
+        raise ValueError("Invalid benchmark runner build identity")
+    alignments = elf(runner, abi, executable=True)
+    return dict(schema=1, source_sha=source, run_id=run, run_attempt=attempt,
+                abi=abi, sha256=sha(runner), bytes=runner.stat().st_size,
+                pt_load_alignments=alignments)
+
+
+def verify_runner_receipt(runner, receipt, abi, source, run, current_attempt):
+    actual = decode_json(regular(receipt).read_bytes())
+    built_attempt = actual.get("run_attempt")
+    if (type(current_attempt) is not int or type(built_attempt) is not int
+            or not 1 <= built_attempt <= current_attempt):
+        raise ValueError("Invalid benchmark runner build attempt")
+    expected = runner_receipt(runner, abi, source, run, built_attempt)
+    # Strictly typed JSON integers: bool is an int subclass in Python.
+    if (type(actual.get("schema")) is not int or type(actual.get("bytes")) is not int
+            or not isinstance(actual.get("pt_load_alignments"), list)
+            or any(type(n) is not int for n in actual["pt_load_alignments"])
+            or actual != expected):
+        raise ValueError("Benchmark runner differs from its trusted build receipt")
+    return expected
 
 
 def verify_downloads(catalog_bytes, evidence_bytes, source, run, attempt, ndk, abi,
@@ -100,16 +129,31 @@ def main():
     parser.add_argument("--include-jit", action="store_true")
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--runner", type=Path)
+    parser.add_argument("--write-runner-receipt", type=Path)
+    parser.add_argument("--runner-receipt", type=Path)
+    parser.add_argument("--runner-run-id")
+    parser.add_argument("--runner-run-attempt", type=int)
     args = parser.parse_args()
     if args.elf_executable:
         elf(args.elf_executable, args.abi, executable=True)
         return
+    if args.write_runner_receipt:
+        if not args.runner:
+            parser.error("Runner binary required to generate receipt")
+        receipt = runner_receipt(args.runner, args.abi, args.source, args.run_id, args.attempt)
+        with args.write_runner_receipt.open("x", encoding="utf-8") as stream:
+            json.dump(receipt, stream, indent=2)
+            stream.write("\n")
+        return
     if not all((args.catalog, args.evidence, args.source, args.run_id, args.attempt,
-                args.directory, args.runner)):
+                args.directory, args.runner, args.runner_receipt, args.runner_run_id,
+                args.runner_run_attempt)):
         parser.error("Catalog evidence, run identity, downloads and runner required")
     count = verify_downloads(args.catalog.read_bytes(), args.evidence.read_bytes(),
                              args.source, args.run_id, args.attempt, args.ndk, args.abi,
                              args.cores, args.include_jit, args.directory, args.runner)
+    verify_runner_receipt(args.runner, args.runner_receipt, args.abi, args.source,
+                          args.runner_run_id, args.runner_run_attempt)
     print(f"Verified {count} downloaded core artifacts and benchmark runner before execution")
 
 
