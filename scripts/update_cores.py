@@ -181,10 +181,60 @@ def cores_latest(cores: list[dict], withheld: dict[str, str] | None = None,
             else heads[source(c)] for c in cores}
 
 
-def render_cores(data: dict, commits: dict[str, str]) -> bytes:
+def preflight_melonds_pair(core: dict, wrapper_revision: str, engine_revision: str) -> None:
+    """Check both moving revisions against the actual candidate port.
+
+    Fetch source text only; do not execute upstream CMake or build scripts.
+    The existing CI native builds remain the publication gate.
+    """
+    from core_melonds_gles import (ENGINE_SOURCES, WRAPPER_SOURCES,
+                                  prepare_engine_sources, prepare_core_wrapper_sources)
+    with tempfile.TemporaryDirectory(prefix="ambient-melonds-update-") as directory:
+        root = Path(directory)
+        for label, repo, revision, sources, prepare in (
+                ("wrapper", core["repo"], wrapper_revision, WRAPPER_SOURCES, prepare_core_wrapper_sources),
+                ("engine", core["melonds_engine"]["repo"], engine_revision, ENGINE_SOURCES, prepare_engine_sources)):
+            if not re.fullmatch(r"[0-9a-f]{40}", revision):
+                raise ValueError("Invalid melonDS dependency candidate")
+            upstream = github_repo(repo)
+            target = root / label
+            for relative in sources:
+                path = target / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                url = f"https://raw.githubusercontent.com/{upstream}/{revision}/{urllib.parse.quote(relative, safe='/')}"
+                path.write_bytes(get_bytes(url))
+            prepare(target)
+
+
+def resolve_melonds_pair(core: dict, wrapper_revision: str):
+    """Return candidate wrapper, engine and dependency status.
+
+    Either both candidate revisions pass the paired source preflight, or
+    neither is advanced. A remote failure must never silently select HEAD.
+    """
+    engine = core["melonds_engine"]
+    old = core["commit"], engine["commit"]
+    try:
+        candidate = remote_head(engine["repo"], engine["update_ref"])
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"  ERROR: melondsds engine ref unavailable ({error}); retaining pair.")
+        return old[0], old[1], "ERROR", None
+    if (wrapper_revision, candidate) == old:
+        return old[0], old[1], "CURRENT", candidate
+    try:
+        preflight_melonds_pair(core, wrapper_revision, candidate)
+    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError) as error:
+        print(f"  MANUAL: melondsds paired preflight failed ({error}); retaining pair.")
+        return old[0], old[1], "BLOCKED", candidate
+    return wrapper_revision, candidate, "UPDATE" if candidate != old[1] else "CURRENT", candidate
+
+
+def render_cores(data: dict, commits: dict[str, str], melonds_engine: str | None = None) -> bytes:
     data = json.loads(json.dumps(data))
     for core in data["cores"]:
         core["commit"] = commits.get(core["core"], core["commit"])
+        if core["core"] == "melondsds" and melonds_engine is not None:
+            core["melonds_engine"]["commit"] = melonds_engine
     return (json.dumps(data, indent=2, ensure_ascii=False) + "\n").encode()
 
 
@@ -210,26 +260,43 @@ def main() -> int:
     withheld = {}
     errors = {}
     latest = cores_latest(selected, withheld, errors)
+    engine_update = None
+    engine_status = None
+    engine_candidate = None
+    melonds = next((c for c in selected if c["core"] == "melondsds"), None)
+    if melonds is not None:
+        old_wrapper = latest["melondsds"]
+        wrapper, engine_update, engine_status, engine_candidate = resolve_melonds_pair(melonds, old_wrapper)
+        latest["melondsds"] = wrapper
+        if wrapper != old_wrapper:
+            if engine_status == "ERROR":
+                errors["melondsds"] = "engine ref unavailable"
+            else:
+                withheld["melondsds"] = old_wrapper
     changed = [c["core"] for c in selected if c["commit"] != latest[c["core"]]]
+    engine_changed = melonds is not None and engine_update != melonds["melonds_engine"]["commit"]
     print("Managed Libretro cores:")
     for c in selected:
         name, old = c["core"], c["commit"]
         new = latest[name]
         status = "ERROR" if name in errors else "UPDATE" if old != new else "BLOCKED" if name in withheld else "CURRENT"
         print(f"  {name:24} {old} -> {withheld.get(name, new)} [{status}]")
-    print(f"Summary: {len(changed)} compatible updates, {len(withheld)} blocked, "
+    if melonds is not None:
+        print(f"  {'melondsds.engine':24} {melonds['melonds_engine']['commit']} -> "
+              f"{engine_candidate or engine_update} [{engine_status}]")
+    print(f"Summary: {len(changed)} compatible core updates, {len(withheld)} blocked, "
           f"{len(errors)} unavailable, {len(selected)-len(changed)-len(withheld)-len(errors)} current.")
     if withheld:
         print("Manual review required (pins retained): " + ", ".join(sorted(withheld)))
-    if changed and args.apply:
-        apply_files({path: render_cores(catalog, latest)}, {path: original})
-        print("Updated core pins: " + ", ".join(changed))
+    if (changed or engine_changed) and args.apply:
+        apply_files({path: render_cores(catalog, latest, engine_update)}, {path: original})
+        print("Updated core pins: " + ", ".join(changed + (["melondsds.engine"] if engine_changed else [])))
         print("No native build performed. Review, commit and push to main for signed releases.")
-    elif changed:
+    elif changed or engine_changed:
         print("Updates available. Apply with: ./build.sh cores-update" + (f" {args.cores}" if args.cores else ""))
     else:
         print("No compatible core pin updates to apply.")
-    return 1 if errors else 0
+    return 1 if errors or engine_status == "ERROR" else 0
 
 
 if __name__ == "__main__":
