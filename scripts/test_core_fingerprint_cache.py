@@ -22,6 +22,8 @@ class FingerprintCacheTest(unittest.TestCase):
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
         (self.scripts / "core_hotpath_patches.py").write_text(
+            "from core_hotpath_remaining import PATCHES\n"
+            'SUPPORTED = {"bsnes"} | set(PATCHES)\n'
             "def replace_once(a, b, c): return a.replace(b, c)\n")
         self.patches = self.scripts / "core_hotpath_remaining.py"
         self.patches.write_text(
@@ -56,6 +58,37 @@ class FingerprintCacheTest(unittest.TestCase):
         self.assertEqual(baseline, release.hotpath_fingerprint("sameboy", self.root, True))
         self.patches.write_text(old)
         self.assertEqual(first, release.hotpath_fingerprint("sameboy", self.root))
+
+    def test_known_readonly_aliases_keep_scope_but_unknown_access_fails_closed(self):
+        primary = self.scripts / "core_hotpath_patches.py"
+        original = primary.read_text()
+        aliases = ('_, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW = PATCHES["sameboy"][0]\n'
+                   '_, SAMEBOY_OLD, SAMEBOY_NEW = PATCHES["sameboy"][1]\n')
+        recipe = self.patches.read_text()
+        names = ("sameboy", "other", "bsnes")
+        def fingerprints():
+            return {name: release.hotpath_fingerprint(name, self.root) for name in names}
+        before = fingerprints()
+        primary.write_text(original + aliases)
+        self.assertEqual(before, fingerprints())
+        baseline = release.hotpath_fingerprint("sameboy", self.root, True)
+        self.patches.write_text(recipe.replace('"fast"', '"slow"'))
+        after = fingerprints()
+        self.assertEqual({name for name in names if before[name] != after[name]}, {"sameboy"})
+        self.assertEqual(baseline, release.hotpath_fingerprint("sameboy", self.root, True))
+        self.patches.write_text(recipe)
+        for unsafe in (
+            aliases.replace('PATCHES["sameboy"][1]', 'PATCHES["other"][0]'),
+            aliases + 'PATCHES["sameboy"] = []\n',
+            aliases + 'def replace_once(a,b,c): return SAMEBOY_NEW\n',
+            aliases + 'another = PATCHES["sameboy"]\n',
+        ):
+            with self.subTest(unsafe=unsafe):
+                primary.write_text(original + unsafe)
+                self.assertNotEqual(before["other"], fingerprints()["other"])
+                self.patches.write_text(recipe.replace('"fast"', '"slow"'))
+                self.assertNotEqual(before["other"], fingerprints()["other"])
+                self.patches.write_text(recipe)
 
     def test_vulkan_cache_uses_content_not_path_and_does_not_mutate_tree(self):
         first = release.vulkan_fingerprint("sameboy", self.root)

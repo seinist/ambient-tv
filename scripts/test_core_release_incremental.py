@@ -452,7 +452,7 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             (root / "scripts").mkdir()
             source = Path(__file__).resolve().parents[1]
             from core_release_incremental import SHARED
-            for name in SHARED:
+            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
                 (root / "scripts" / name).write_bytes((source / "scripts" / name).read_bytes())
             workflow = root / ".github/workflows/cores-build-shard.yml"
             workflow.write_text((source / ".github/workflows/cores-build-shard.yml").read_text())

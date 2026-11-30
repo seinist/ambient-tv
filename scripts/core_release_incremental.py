@@ -213,8 +213,24 @@ def cached_hotpath_fingerprint(core, primary_tree, remaining_tree, compatibility
         return semantic(primary + remaining)
     if any(not isinstance(item, str) for item in extra):
         return semantic(primary + remaining)
+    # These two legacy test exports are read-only projections of the already
+    # fingerprinted SameBoy recipe. They do not mutate the registry. Accept
+    # only the exact known assignments, and only while no production expression
+    # consumes these aliases. Arbitrary registry reads/writes still fail closed.
+    alias_nodes = {
+        ast.dump(ast.parse(source).body[0])
+        for source in (
+            '_, SAMEBOY_AUDIO_OLD, SAMEBOY_AUDIO_NEW = PATCHES["sameboy"][0]',
+            '_, SAMEBOY_OLD, SAMEBOY_NEW = PATCHES["sameboy"][1]',
+        )
+    }
+    alias_names = {"SAMEBOY_AUDIO_OLD", "SAMEBOY_AUDIO_NEW", "SAMEBOY_OLD", "SAMEBOY_NEW"}
+    aliases_unused = not any(isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)
+                             and n.id in alias_names for n in ast.walk(primary_tree))
     for node in primary:
         if node is registry[0] or isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            continue
+        if aliases_unused and isinstance(node, ast.Assign) and ast.dump(node) in alias_nodes:
             continue
         if any(isinstance(n, ast.Name) and n.id in {"SUPPORTED", "PATCHES"}
                for n in ast.walk(node)):
