@@ -40,7 +40,10 @@ public:
         :Renderer(nds.GPU),queue_(queue),scale_(scale),better_(better){}
     ~EmulatorRenderer() override {
         // The wrapper must discard any active recording before destroying.
-        const auto retirement=queue_.valid()?queue_.idle():VK_NOT_READY;
+        // Do not query a lost device again, or idle a queue that this
+        // renderer has never submitted work to.
+        const auto retirement=status_==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:
+            used_&&queue_.valid()?queue_.idle():VK_NOT_READY;
         release(retirement);
     }
     bool Init() override {
@@ -82,7 +85,7 @@ public:
         initialized_=true;clearRegisters();return true;
     }
     void Reset() override {
-        if(!initialized_)return;
+        if(!initialized_||status_==VK_ERROR_DEVICE_LOST)return;
         if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         if(!used_){clearRegisters();return;}
         const auto r=queue_.idle();
@@ -113,6 +116,7 @@ public:
     // resources must survive until the wrapper has submitted/retired it.
     void Stop() override{}
     void SetRenderSettings(::melonDS::RendererSettings& settings) override {
+        if(status_==VK_ERROR_DEVICE_LOST)return;
         const auto scale=unsigned(settings.ScaleFactor);
         if(scale==scale_&&settings.BetterPolygons==better_)return;
         // Changing scale loses high-resolution capture history unless the
