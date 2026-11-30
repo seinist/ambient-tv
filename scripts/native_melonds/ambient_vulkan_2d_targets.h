@@ -159,8 +159,8 @@ public:
             return VK_ERROR_INITIALIZATION_FAILED;
         std::array<uint16_t,maxSpriteVertices*5> normal{},windows{};
         unsigned n=0,w=0;
-        if(!packSprites(config,count,false,window,first,last,normal.data(),normal.size(),n)||
-           !packSprites(config,count,true,window,first,last,windows.data(),windows.size(),w))
+        if(!packSpriteLists(config,count,window,first,last,normal.data(),normal.size(),n,
+                            windows.data(),windows.size(),w))
             return VK_ERROR_INITIALIZATION_FAILED;
         VkDeviceSize no=0,wo=0;
         VkDescriptorSet set{};
