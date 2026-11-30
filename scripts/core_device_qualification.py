@@ -1,0 +1,168 @@
+"""Consolidate trusted paired device summaries; not a gameplay/release attestation."""
+import argparse
+import json
+import math
+from pathlib import Path
+import re
+
+ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+PUBLIC = ("baseline", "optimized", "optimized-a57")
+JITS = {"citra2018": "citra-arm64-jit", "yabause": "yabause-arm64-jit"}
+
+
+def require(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def digest(value, length=64):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-f]{%d}" % length, value) is not None
+
+
+def run_id(value):
+    return isinstance(value, str) and re.fullmatch(r"[1-9][0-9]*", value) is not None
+
+
+def read_json(path):
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "Duplicate JSON key")
+            result[key] = value
+        return result
+    def invalid(value):
+        raise ValueError("Invalid JSON constant: " + value)
+    with path.open("r", encoding="utf-8") as stream:
+        return json.load(stream, object_pairs_hook=unique, parse_constant=invalid)
+
+
+def expected_matrix(catalog):
+    abis = catalog["abis"]
+    require(isinstance(abis, list) and len(abis) == len(ABIS) and set(abis) == set(ABIS), "Unexpected catalog ABI contract")
+    pins, expected = {}, set()
+    for entry in catalog["cores"]:
+        core, pin = entry["core"], entry["commit"]
+        require(isinstance(core, str) and re.fullmatch(r"[a-z0-9_]+", core) and core not in pins and digest(pin, 40), "Invalid catalog identity")
+        eligible = entry.get("abis", abis)
+        require(isinstance(eligible, list) and eligible and len(set(eligible)) == len(eligible) and set(eligible) <= set(ABIS), "Invalid core ABI list")
+        pins[core] = pin
+        for abi in eligible:
+            for page in ((4096, 16384) if abi == "arm64-v8a" else (4096,)):
+                expected.add((core, abi, page))
+    require(bool(expected), "Empty catalog")
+    return pins, expected
+
+
+def profiles_for(abi):
+    return PUBLIC if abi == "arm64-v8a" else PUBLIC[:2]
+
+
+def verify_proofs(proofs, profiles, state_loaded):
+    require(isinstance(proofs, dict) and set(profiles) <= proofs.keys(), "Missing output proof")
+    baseline = proofs["baseline"]
+    for profile in profiles:
+        proof = proofs[profile]
+        require(proof.get("state_loaded") is state_loaded and all(digest(proof.get(k), 16) and proof[k] == baseline[k] for k in ("audio_hash", "video_hash")), "Mismatching replay proof")
+
+
+def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
+    require(digest(source_sha, 40) and run_id(catalog_run) and run_id(runner_run), "Invalid source or artifact run identity")
+    pins, expected = expected_matrix(catalog)
+    seen_runs, cells, binaries, runners = set(), {}, {}, {}
+    for summary in summaries:
+        run = summary["device_run_id"]
+        require(run_id(run) and run not in seen_runs and summary.get("source_sha") == source_sha and summary.get("catalog_run_id") == catalog_run and summary.get("runner_run_id") == runner_run and summary.get("complete") is True, "Untrusted, duplicate or incomplete summary identity")
+        seen_runs.add(run)
+        abi = summary["abi"]
+        require(abi in ABIS, "Unknown summary ABI")
+        public = profiles_for(abi)
+        requested, results = summary["requested_cores"], summary["results"]
+        require(isinstance(requested, list) and requested and len(set(requested)) == len(requested) and isinstance(results, dict) and set(requested) == results.keys(), "Incomplete requested core set")
+        device = None
+        for core in requested:
+            record = results[core]
+            comparison = record["comparison"]
+            page = comparison["page_size"]
+            key = (core, abi, page)
+            require(type(page) is int and key in expected, "Unexpected core/ABI/page size")
+            identity = comparison["identity"]
+            require(identity.get("core") == core and identity.get("abi") == abi and identity.get("commit") == pins[core], "Mismatching core build identity")
+            require(all(digest(identity.get(k)) for k in ("content_sha256", "input_sha256", "settings_sha256", "app_commit")) and all(isinstance(identity.get(k), str) and identity[k] for k in ("device_fingerprint", "renderer", "ndk")), "Incomplete workload identity")
+            require(all(digest(comparison.get(k)) for k in ("fixture_sha256", "app_fixture_sha256")), "Missing fixture evidence")
+            device_identity = (page, identity["device_fingerprint"], identity["app_commit"], identity["ndk"])
+            if device is None:
+                device = device_identity
+            require(device == device_identity, "Mixed device identity within one run")
+            require(runners.setdefault(abi, (identity["app_commit"], identity["ndk"])) == (identity["app_commit"], identity["ndk"]), "Different benchmark runners for the same ABI")
+            require(record.get("status") == "pass" and comparison.get("runner_mode") is True and comparison.get("correctness_verified") is True and comparison.get("performance_acceptance", {}).get("verified") is True, "Missing functional or performance evidence")
+            selected, measured = record["profiles"], comparison["profiles"]
+            require(isinstance(selected, list) and len(set(selected)) == len(selected) and set(selected) == measured.keys() and set(public) <= set(selected), "Incomplete public profile set")
+            allowed = set(public) | ({JITS[core]} if abi == "arm64-v8a" and core in JITS else set())
+            require(set(selected) <= allowed, "Unexpected internal profile")
+            rounds = comparison["rounds"]
+            require(isinstance(rounds, list) and len(rounds) >= 3 and all(type(n) is int and n > 0 for n in rounds) and len(set(rounds)) == len(rounds), "Incomplete paired rounds")
+            require(type(comparison.get("measured_frames")) is int and comparison["measured_frames"] >= 60 and type(comparison.get("warmup_frames")) is int and comparison["warmup_frames"] >= 0, "Invalid measured window")
+            verify_proofs(comparison["output_correctness"], public, False)
+            for profile in public:
+                data = measured[profile]
+                binary, runs = data["binary_sha256"], data["runs"]
+                require(digest(binary) and isinstance(runs, list) and len(runs) == len(rounds), "Invalid binary or paired run evidence")
+                reports = set()
+                for row in runs:
+                    require(all(digest(row.get(k)) for k in ("trace_sha256", "thermal_sha256", "build_report_sha256")), "Missing trace or build digest")
+                    reports.add(row["build_report_sha256"])
+                    require(all(type(row.get(k)) in (int, float) and math.isfinite(row[k]) and row[k] > 0 for k in ("p50_ms", "p95_ms", "p99_ms")) and row["p50_ms"] <= row["p95_ms"] <= row["p99_ms"] and type(row.get("overruns")) is int and 0 <= row["overruns"] <= comparison["measured_frames"], "Invalid frame timing")
+                require(len(reports) == 1, "Inconsistent build reports")
+                artifact = (binary, next(iter(reports)))
+                require(binaries.setdefault((core, abi, profile), artifact) == artifact, "Different binaries/build reports across device runs")
+            state = record.get("state_validation")
+            limitation = record.get("state_validation_limitation")
+            require(state in ("verified", "limited"), "Unknown state coverage")
+            if state == "verified":
+                verify_proofs(comparison["state_interchange"], public, True)
+                for profile in public[1:]:
+                    verify_proofs(comparison["reverse_state_interchange"][profile], ("baseline", profile), True)
+                require(all(type(comparison["output_correctness"][p].get("rewind_checked")) is int and comparison["output_correctness"][p]["rewind_checked"] >= 4 and type(comparison["output_correctness"][p].get("rewind_history_frames")) is int and comparison["output_correctness"][p]["rewind_history_frames"] >= 4 for p in public), "Missing rewind evidence")
+            else:
+                require(isinstance(limitation, str) and limitation.strip(), "Missing explicit state limitation")
+            # Multiple successful device runs for the same cell are permitted;
+            # a verified state run may supersede a limited one, never the reverse.
+            cell = cells.setdefault(key, {"runs": [], "state_verified": False, "limitations": []})
+            cell["runs"].append(run)
+            cell["state_verified"] |= state == "verified"
+            if state == "limited" and limitation not in cell["limitations"]:
+                cell["limitations"].append(limitation)
+    def label(key):
+        return dict(zip(("core", "abi", "page_size"), key))
+    missing = expected - cells.keys()
+    return {"source_sha": source_sha, "catalog_run_id": catalog_run, "runner_run_id": runner_run,
+            "required_cells": len(expected), "covered_cells": len(cells),
+            "required_profile_cells": sum(len(profiles_for(abi)) for _, abi, _ in expected),
+            "covered_profile_cells": sum(len(profiles_for(abi)) for _, abi, _ in cells),
+            "shell_matrix_complete": not missing,
+            "full_state_coverage": not missing and all(c["state_verified"] for c in cells.values()),
+            "device_run_ids": sorted(seen_runs, key=int),
+            "binaries": [{"core": k[0], "abi": k[1], "profile": k[2], "binary_sha256": v[0], "build_report_sha256": v[1]} for k, v in sorted(binaries.items())],
+            "missing": [label(k) for k in sorted(missing)],
+            "coverage": [{**label(k), **cells[k]} for k in sorted(cells)],
+            "scope": "Paired shell runner only; not app, renderer, controller, NAS, hardware-model or release qualification."}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--catalog", type=Path, required=True)
+    parser.add_argument("--source-sha", required=True)
+    parser.add_argument("--catalog-run-id", required=True)
+    parser.add_argument("--runner-run-id", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("summaries", type=Path, nargs="+")
+    args = parser.parse_args()
+    report = qualify(read_json(args.catalog), (read_json(p) for p in args.summaries), args.source_sha, args.catalog_run_id, args.runner_run_id)
+    with args.output.open("x", encoding="utf-8") as stream:
+        json.dump(report, stream, indent=2, allow_nan=False)
+        stream.write("\n")
+    return 0 if report["shell_matrix_complete"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
