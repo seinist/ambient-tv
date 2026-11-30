@@ -33,7 +33,7 @@ class GameDiscGroupingTest {
     @Test fun onePlaylistRepresentsTwoDiscsWithoutHidingOtherGames() {
         val paths = setOf("PSX/game.m3u", "PSX/disc1.cue", "PSX/disc2.chd", "PSX/other.chd")
         val refs = GameDiscGrouping.referenced("PSX/game.m3u", "disc1.cue\ndisc2.chd\n")
-        val visible = GameDiscGrouping.visiblePaths(paths, mapOf("PSX/game.m3u" to refs))
+        val visible = GameDiscGrouping.visiblePaths(paths, mapOf("PSX/game.m3u" to refs, "PSX/disc1.cue" to setOf("PSX/track1.bin")))
         assertEquals(setOf("PSX/game.m3u", "PSX/other.chd"), visible)
     }
     @Test fun unsafeReferencesNeverHideCatalogItems() {
@@ -45,14 +45,14 @@ class GameDiscGroupingTest {
     @Test fun incompletePlaylistNeverHidesItsStillPlayableDiscs() {
         val paths = setOf("PSX/game.m3u", "PSX/disc1.cue", "PSX/other.chd")
         val refs = GameDiscGrouping.referenced("PSX/game.m3u", "disc1.cue\ndisc2.chd\n")
-        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, mapOf("PSX/game.m3u" to refs)))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, mapOf("PSX/game.m3u" to refs, "PSX/disc1.cue" to setOf("PSX/track1.bin"))))
     }
 
     @Test fun completePlaylistStillHidesEveryReferencedDisc() {
         val paths = setOf("PSX/game.m3u", "PSX/disc1.cue", "PSX/disc2.chd", "PSX/other.chd")
         val refs = GameDiscGrouping.referenced("PSX/game.m3u", "disc1.cue\ndisc2.chd\n")
         assertEquals(setOf("PSX/game.m3u", "PSX/other.chd"),
-            GameDiscGrouping.visiblePaths(paths, mapOf("PSX/game.m3u" to refs)))
+            GameDiscGrouping.visiblePaths(paths, mapOf("PSX/game.m3u" to refs, "PSX/disc1.cue" to setOf("PSX/track1.bin"))))
     }
 
     @Test fun standaloneCueRemainsAVisiblePlayableGame() {
@@ -69,5 +69,55 @@ class GameDiscGroupingTest {
             GameDiscGrouping.visiblePaths(paths, mapOf("PSX/game.cue" to refs)))
         assertEquals(paths - "PSX/game.cue",
             GameDiscGrouping.visiblePaths(paths - "PSX/game.cue", mapOf("PSX/game.cue" to refs)))
+    }
+
+    @Test fun cyclicAndSelfReferencingDescriptorsHideNothingRegardlessOfOrder() {
+        val paths = setOf("a.m3u", "b.m3u", "disc.chd", "self.cue", "track.bin")
+        val refs = linkedMapOf("a.m3u" to setOf("b.m3u", "disc.chd"),
+            "b.m3u" to setOf("a.m3u"), "self.cue" to setOf("self.cue", "track.bin"))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, refs))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, refs.entries.reversed().associate { it.toPair() }))
+    }
+
+    @Test fun invalidNestedDescriptorsDoNotHidePlayableDiscs() {
+        val paths = setOf("game.m3u", "nested.m3u", "disc.cue", "other.chd")
+        val refs = mapOf("game.m3u" to setOf("nested.m3u", "other.chd"),
+            "nested.m3u" to setOf("disc.cue"))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, refs))
+        val incomplete = refs + ("disc.cue" to setOf("missing.m3u"))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, incomplete))
+    }
+
+    @Test fun validNestedPlaylistsAndSharedTracksAreGrouped() {
+        val paths = setOf("game.m3u", "nested.m3u", "disc1.cue", "disc2.cue", "track.bin", "other.chd")
+        val refs = mapOf("game.m3u" to setOf("nested.m3u"), "nested.m3u" to setOf("disc1.cue", "disc2.cue"),
+            "disc1.cue" to setOf("track.bin"), "disc2.cue" to setOf("track.bin"))
+        assertEquals(setOf("game.m3u", "other.chd"), GameDiscGrouping.visiblePaths(paths, refs))
+    }
+
+    @Test fun modPlaylistsCannotBeHiddenByDiscPlaylists() {
+        val paths = setOf("game.m3u", "mods.m3u", "disc.chd")
+        val refs = mapOf("game.m3u" to setOf("mods.m3u", "disc.chd"))
+        assertEquals(paths, GameDiscGrouping.visiblePaths(paths, refs, modPlaylists = setOf("mods.m3u")))
+    }
+
+    @Test fun caseCollisionsAndFileDirectoryConflictsNeverHideTracks() {
+        for (tracks in listOf(setOf("TRACK.bin", "track.bin"), setOf("track", "track/part.bin"))) {
+            val paths = tracks + "disc.cue"
+            assertEquals(paths, GameDiscGrouping.visiblePaths(paths, mapOf("disc.cue" to tracks)))
+        }
+    }
+
+    @Test fun rootOverDepthLimitCannotHideItsImmediateChild() {
+        val refs = (0..8).associate { "$it.m3u" to setOf("${it + 1}.m3u") } +
+            ("9.m3u" to setOf("disc.chd"))
+        val paths = refs.keys + "disc.chd"
+        assertTrue("1.m3u" in GameDiscGrouping.visiblePaths(paths, refs))
+    }
+
+    @Test fun malformedGdiAndRootAbsoluteReferencesAreHandledConsistently() {
+        assertTrue(GameDiscGrouping.referenced("disc.gdi", "2\n1 0 4 2352 track.bin 0").isEmpty())
+        assertEquals(setOf("/track.bin"),
+            GameDiscGrouping.referenced("/disc.gdi", "1\n1 0 4 2352 track.bin 0"))
     }
 }

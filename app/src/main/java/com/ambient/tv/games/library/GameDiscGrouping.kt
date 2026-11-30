@@ -1,7 +1,10 @@
 package com.ambient.tv.games.library
 
+import com.ambient.tv.games.GameDiscCompanionTraversal
 import com.ambient.tv.games.GameRomPreparer
 import com.ambient.tv.games.GameSystems
+import com.ambient.tv.games.parseGdiTrackNames
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -24,16 +27,16 @@ internal object GameDiscGrouping {
         val relatives = when (ext) {
             "m3u" -> GameRomPreparer.m3uFiles(text)
             "cue" -> GameRomPreparer.cueFiles(text)
-            else -> GameRomPreparer.gdiFiles(text)
+            else -> try { parseGdiTrackNames(text) } catch (_: IOException) { return emptySet() }
         }
         if (relatives.size !in 1..128) return emptySet()
-        val parent = descriptor.substringBeforeLast('/', "")
+        val prefix = descriptor.substring(0, descriptor.lastIndexOf('/') + 1)
         val safe = relatives.map { GameRomPreparer.safeRelativePath(it) }
         // Reject the entire descriptor on any unsafe entry. Dropping only that
         // entry could incorrectly hide a playable disc under a broken playlist.
         if (safe.any { it == null }) return emptySet()
         return safe.filterNotNull()
-            .map { if (parent.isBlank()) it else "$parent/$it" }
+            .map { prefix + it }
             .toSet()
     }
 
@@ -50,19 +53,14 @@ internal object GameDiscGrouping {
                      engineSystems: Map<String, String> = emptyMap(),
                      modPlaylists: Set<String> = emptySet()): Set<String> {
         val hidden = hashSetOf<String>()
-        // Suppress only references whose parent descriptor is actually in the scan results.
-        // A broken missing playlist never deletes independent games from the library.
+        // Do not hide children under a cyclic or incomplete descriptor graph. Tracks of
+        // CUE/GDI files need not appear in the catalog (unlike direct M3U children).
+        // Validate independently of map iteration order; nested descriptors must have
+        // been parsed successfully and obey the same traversal bounds as launch.
         references.forEach { (descriptor, children) ->
-            // Explicitly assigned systems also accept raw .bin ROMs. A CUE/GDI owns its
-            // matching tracks; those are not separate game tiles beside the descriptor.
-            if (descriptor in paths && GameSystems.extension(descriptor) in setOf("cue", "gdi")) {
-                hidden += children.filter { it != descriptor }
-            }
-            // A partial playlist is not playable as a complete multi-disc title.
-            // Retain each standalone disc if any referenced disc is missing.
-            if (GameSystems.extension(descriptor) == "m3u" && descriptor in paths && descriptor !in modPlaylists &&
-                children.isNotEmpty() && children.all { it in paths }) {
-                hidden += children.filter { it != descriptor }
+            if (descriptor in paths && descriptor !in modPlaylists &&
+                validGroup(descriptor, paths, references, modPlaylists)) {
+                hidden.addAll(children)
             }
         }
         // Each Quake engine folder is one launch entry; separate mission-pack folders
@@ -75,5 +73,29 @@ internal object GameDiscGrouping {
                 hidden += path
         }
         return paths - hidden
+    }
+
+    private fun validGroup(root: String, paths: Set<String>, references: Map<String, Set<String>>,
+                           modPlaylists: Set<String>): Boolean {
+        if (GameSystems.extension(root) !in types) return false
+        val traversal = GameDiscCompanionTraversal()
+        val prefix = root.substring(0, root.lastIndexOf('/') + 1)
+        fun walk(path: String, depth: Int): Boolean {
+            if (!path.startsWith(prefix) || path in modPlaylists) return false
+            val relative = path.substring(prefix.length)
+            if (!traversal.begin(relative, depth)) return true
+            val ext = GameSystems.extension(path)
+            if (ext in types) {
+                val children = references[path] ?: return false
+                if (path !in paths || children.isEmpty() || children.size > 128) return false
+                for (child in children) {
+                    if (ext == "m3u" && child !in paths) return false
+                    if (!walk(child, depth + 1)) return false
+                }
+            }
+            traversal.finish(relative)
+            return true
+        }
+        return try { walk(root, 0) } catch (_: IOException) { false }
     }
 }
