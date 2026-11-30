@@ -17,6 +17,47 @@ struct CountingCache : std::unordered_map<uint64_t,Entry> {
     auto end() const {return std::unordered_map<uint64_t,Entry>::end();}
 };
 int main(){
+    {
+    unsigned membershipCases=0;
+    for(unsigned mask=0;mask<256;++mask){
+        TextureArrayMembership<uint32_t> members;
+        const uint32_t handles[]={0,1,63,64,255,256,257,UINT32_MAX};
+        for(unsigned i=0;i<8;++i)if(mask&(1u<<i)){
+            members.insert(handles[i]);members.insert(handles[i]);
+        }
+        for(unsigned i=0;i<8;++i){assert(members.count(handles[i])==bool(mask&(1u<<i)));++membershipCases;}
+        assert(!members.count(128)&&!members.count(258));
+    }
+    TextureArrayMembership<int32_t> signedHandles;
+    signedHandles.insert(-1);signedHandles.insert(256);
+    assert(signedHandles.count(-1)&&signedHandles.count(256)&&!signedHandles.count(-2));
+    TextureArrayMembership<const void*> pointers;
+    int a=0,b=0;pointers.insert(&a);assert(pointers.count(&a)&&!pointers.count(&b));
+    unsigned reclaimCases=0;
+    for(unsigned mask=0;mask<256;++mask)for(unsigned severe=0;severe<2;++severe){
+        const uint32_t handles[]={1,63,64,128,255,256,257,UINT32_MAX};
+        std::unordered_map<uint64_t,Entry> cache;
+        std::vector<uint32_t> arrays[8][8];std::vector<Slot> free[8][8];
+        std::vector<uint32_t> retired;
+        for(unsigned i=0;i<8;++i){
+            arrays[0][i%2].push_back(handles[i]);
+            free[0][i%2].push_back({handles[i],1});
+            if(severe||(mask&(1u<<i)))cache.emplace(i,Entry{{handles[i],0}});
+        }
+        auto retire=[&](uint32_t h){retired.push_back(h);};
+        auto n=severe?pruneUnneededTextureArrays(cache,arrays,free,[&](uint64_t k){return bool(mask&(1u<<k));},retire):pruneUnusedTextureArrays(cache,arrays,free,retire);
+        unsigned expected=0;
+        for(unsigned i=0;i<8;++i){
+            bool live=bool(mask&(1u<<i));const auto h=handles[i];
+            assert(cache.count(i)==unsigned(live));
+            assert(std::count(arrays[0][i%2].begin(),arrays[0][i%2].end(),h)==unsigned(live));
+            assert(std::count_if(free[0][i%2].begin(),free[0][i%2].end(),[&](Slot s){return s.TextureID==h;})==unsigned(live));
+            assert(std::count(retired.begin(),retired.end(),h)==unsigned(!live));expected+=!live;
+        }
+        assert(n==expected);++reclaimCases;
+    }
+    std::printf("PASS %u membership checks, %u reclamation cases, signed/pointer controls\n",membershipCases,reclaimCases);
+    }
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
         std::unordered_map<uint64_t,Entry> cache;
