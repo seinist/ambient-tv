@@ -32,8 +32,14 @@ internal JIT candidate profiles do not count as extra public profiles.
    catalog and runner run IDs and the catalog-build-evidence artifact.
 2. On trusted Android runners, dispatch **Core device validation (trusted Android
    runner)** with those same run IDs and the appropriate ABI and local legal
-   fixtures. Run ARM64 on both 4 KiB and 16 KiB devices; cover the remaining
-   ABIs on 4 KiB devices. A run may cover all cores for an ABI or a subset.
+   fixtures. Set `page_size` explicitly: run ARM64 on both 4096 and 16384-byte
+   devices; cover the remaining ABIs on 4096-byte devices. The workflow selects
+   exactly one authorized ADB device matching the requested ABI and page size.
+   If more than one device matches, configure `ANDROID_SERIAL` on the trusted
+   runner to identify the intended target. Every shell benchmark and optional
+   JIT app-process test uses that selected serial; measured page sizes must
+   match the request. The default is 4096, so explicitly select 16384 for JIT
+   publication evidence. A run may cover all cores for an ABI or a subset.
    Use multiple subset runs if fixture provisioning or runtime requires it.
 3. Before the device-summary artifacts expire, dispatch **Core device
    qualification (aggregate trusted runs)** on main with the exact source SHA,
@@ -48,9 +54,11 @@ internal JIT candidate profiles do not count as extra public profiles.
    the next subset run. Invalid provenance or contradictory evidence fails
    before a coverage report is accepted.
 
-Device summaries must include `runner_run_id` in addition to
-`source_sha`, `catalog_run_id`, and `device_run_id`. Earlier artifacts
-without this binding cannot be combined. Generate new device summaries with the
+Device summaries must include `runner_run_id`, `device_run_attempt` and
+`expected_page_size` in addition to `source_sha`, `catalog_run_id`, and
+`device_run_id`. The aggregate workflow rejects stale summaries from earlier
+attempts of a rerun and checks that every measured page size matches the
+requested target. Earlier artifacts without these bindings cannot be combined. Generate new device summaries with the
 updated trusted workflow rather than retroactively relabeling old evidence.
 
 The workflow uses only read permissions and a GitHub-hosted runner. It checks
@@ -65,7 +73,9 @@ any selected internal JIT candidates. It also downloads the trusted `catalog-bui
 checks its exact run attempt and catalog byte digest, requires all 510 (current
 catalog) public build proofs and matches every observed device binary and
 build-report digest to that independent build evidence, including upstream pins,
-NDK and 16 KiB ELF load alignment. It relies on the trusted device workflow for
+NDK and 16 KiB ELF load alignment. It independently downloads the benchmark
+runner artifact for each covered ABI and matches its SHA-256 against the
+reported runner identity. It relies on the trusted device workflow for
 the actual measurements and does not independently replay the underlying trace
 files.
 
@@ -79,10 +89,13 @@ python3 scripts/core_device_qualification.py \
   --runner-run-id "$RUNNER_RUN" \
   --catalog-run-attempt "$CATALOG_ATTEMPT" \
   --build-evidence downloaded/catalog-build-evidence.json \
+  --runner-run-attempt "$RUNNER_ATTEMPT" \
+  --runner-artifacts downloaded/runners \
   --output qualification.json \
-  downloaded/*/summary.json
+  downloaded/device-runs/*/summary.json
 ```
 
+Place each downloaded runner binary at `downloaded/runners/<ABI>/core-benchmark-runner`.
 Use the catalog from the selected source. This local command does not query
 GitHub and therefore does not independently establish run authenticity.
 
@@ -99,6 +112,9 @@ GitHub and therefore does not independently establish run authenticity.
   the complete reconciled build evidence; the report records the exact catalog
   bytes and build-evidence SHA-256, catalog run ID and attempt. This does not
   certify the untested device cells.
+- `runner_artifacts_bound`: each covered ABI's reported benchmark runner matches
+  the independently downloaded artifact. `runner_sha256_by_abi`,
+  `runner_run_attempt` and `device_run_attempts` retain the corresponding evidence.
 - `binaries`: each unique public core/ABI/profile's binary SHA-256 and
   build-report SHA-256. Different hashes for the same combination cannot be
   silently combined.
