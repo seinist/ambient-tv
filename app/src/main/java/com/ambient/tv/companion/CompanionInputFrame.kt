@@ -20,10 +20,11 @@ internal class CompanionInputFrame {
         val previous = value.pointer
         val edge = companionPointerEdge(previous, next)
         if (!edge && hasMouseDelta(next)) {
-            val x = (previous?.dx ?: 0f) + next!!.dx
-            val y = (previous?.dy ?: 0f) + next.dy
+            val movement = requireNotNull(next)
+            val x = (previous?.dx ?: 0f) + movement.dx
+            val y = (previous?.dy ?: 0f) + movement.dy
             if (x in -1f..1f && y in -1f..1f) {
-                value = value.copy(pointer = next.copy(dx = x, dy = y))
+                value = value.copy(pointer = movement.copy(dx = x, dy = y))
                 return
             }
             // A normalized packet cannot encode the sum. Flush the old segment
@@ -40,6 +41,11 @@ internal class CompanionInputFrame {
         }
     }
 }
+
+/** Equal relative samples describe distinct motion, unlike equal absolute snapshots. */
+internal fun companionNeedsInputSample(
+    sample: CompanionGamepadState, last: CompanionGamepadState?, heartbeat: Boolean,
+): Boolean = heartbeat || sample != last || hasMouseDelta(sample.pointer)
 
 private fun hasMouseDelta(pointer: CompanionPointerState?): Boolean =
     pointer?.kind == "mouse" && (pointer.dx != 0f || pointer.dy != 0f)
