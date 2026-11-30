@@ -191,6 +191,8 @@ private:
         ::melonDS::NonStupidBitField<1024> bgBits;
         ::melonDS::NonStupidBitField<64> bgPalBits;
         ::melonDS::NonStupidBitField<16> objPalBits;
+        unsigned objPaletteRows=0;
+        unsigned bgPaletteRows=0;
         if(screenon){
             if(!GPU2D.Num){
                 bgBits=GPU.VRAMDirty_ABG.DeriveState(GPU.VRAMMap_ABG,GPU);
@@ -208,6 +210,8 @@ private:
                 objPalBits=GPU.VRAMDirty_BOBJExtPal.DeriveState(&GPU.VRAMMap_BOBJExtPal,GPU);
                 GPU.MakeVRAMFlat_BOBJExtPalCoherent(objPalBits);
             }
+            bgPaletteRows=backgroundPaletteUploadRows(bgPaletteUploaded_,screenNeeded_,
+                bool(GPU.PaletteDirty&paletteMask),dirtyLinear(bgPalBits.Data,64,0,64));
             if(!bgUploaded_||!bgPaletteUploaded_)dirtyLayers|=15;
             for(unsigned layer=0;layer<4;++layer){
                 for(unsigned range=0;range<4;range+=2)
@@ -219,8 +223,9 @@ private:
                     if(dirtyLinear(bgPalBits.Data,64,cfg.PalOffset-1,16))dirtyLayers|=1u<<layer;
                 }else if(cfg.Type<=4&&(GPU.PaletteDirty&paletteMask))dirtyLayers|=1u<<layer;
             }
-            if(!objPaletteUploaded_||(GPU.PaletteDirty&objPaletteMask)||dirtyLinear(objPalBits.Data,16,0,16))
-                spriteDirty_=true;
+            objPaletteRows=spritePaletteUploadRows(objPaletteUploaded_,screenNeeded_,
+                bool(GPU.PaletteDirty&objPaletteMask),dirtyLinear(objPalBits.Data,16,0,16));
+            if(objPaletteRows)spriteDirty_=true;
         }
         if(screenon&&dirtyLayers)compositeDirty=true;
         // Flush the old screen and OBJ atlas before overwriting either.
@@ -254,11 +259,13 @@ private:
         r=inputs_.updateVram(frame_->command(),frame_->uploads(),false,vram,bytes,bgBits.Data);
         if(r!=VK_SUCCESS)return r;
         bgUploaded_=true;
-        if(!bgPaletteUploaded_||(GPU.PaletteDirty&paletteMask)||dirtyLinear(bgPalBits.Data,64,0,64)){
+        if(bgPaletteRows){
             std::memcpy(palette_.data(),palette,512);
-            for(unsigned slot=0;slot<4;++slot)for(unsigned p=0;p<16;++p)
-                std::memcpy(palette_.data()+(1+slot*16+p)*256,GPU2D.GetBGExtPal(slot,p),512);
-            r=inputs_.updatePalette(frame_->command(),frame_->uploads(),false,palette_.data(),palette_.size());
+            if(bgPaletteRows==65)
+                for(unsigned slot=0;slot<4;++slot)for(unsigned p=0;p<16;++p)
+                    std::memcpy(palette_.data()+(1+slot*16+p)*256,GPU2D.GetBGExtPal(slot,p),512);
+            r=inputs_.updatePalettePrefix(frame_->command(),frame_->uploads(),false,
+                palette_.data(),size_t(bgPaletteRows)*256,bgPaletteRows);
             if(r!=VK_SUCCESS)return r;
             bgPaletteUploaded_=true;
         }
@@ -285,11 +292,14 @@ private:
             count_=0;mosaic_=false;
             if(!extractOam(sprites_,GPU2D,oam_.data(),0,192,count_,mosaic_))
                 return VK_ERROR_INITIALIZATION_FAILED;
-            std::memcpy(palette_.data(),&GPU.Palette[GPU2D.Num?0x600:0x200],512);
-            std::memcpy(palette_.data()+256,GPU2D.GetOBJExtPal(),16*512);
-            r=inputs_.updatePalette(frame_->command(),frame_->uploads(),true,palette_.data(),17*256);
-            if(r!=VK_SUCCESS)return r;
-            objPaletteUploaded_=true;GPU.PaletteDirty&=~objPaletteMask;
+            if(objPaletteRows){
+                std::memcpy(palette_.data(),&GPU.Palette[GPU2D.Num?0x600:0x200],512);
+                if(objPaletteRows==17)std::memcpy(palette_.data()+256,GPU2D.GetOBJExtPal(),16*512);
+                r=inputs_.updatePalettePrefix(frame_->command(),frame_->uploads(),true,
+                    palette_.data(),size_t(objPaletteRows)*256,objPaletteRows);
+                if(r!=VK_SUCCESS)return r;
+                objPaletteUploaded_=true;GPU.PaletteDirty&=~objPaletteMask;
+            }
             r=targets_.recordSpritePre(frame_->command(),sprites_,count_,
                 inputs_.objVram(),inputs_.objPalette(),frame_->uploads(),frame_->descriptors());
             if(r!=VK_SUCCESS)return r;

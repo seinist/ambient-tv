@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
-#include <vulkan/vulkan.h>
+#include "ambient_vulkan_target.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -67,7 +67,7 @@ public:
         descriptors.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         descriptors.bindingCount = spec.bindingCount;
         descriptors.pBindings = spec.bindings;
-        auto result = vkCreateDescriptorSetLayout(device_, &descriptors, nullptr, &descriptors_);
+        auto result = acquireHandle(descriptors_,[&](auto* out){return vkCreateDescriptorSetLayout(device_, &descriptors, nullptr, out);});
         if (result != VK_SUCCESS) return fail(result);
         VkPipelineLayoutCreateInfo layout{};
         layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -75,7 +75,7 @@ public:
         layout.pSetLayouts = &descriptors_;
         layout.pushConstantRangeCount = spec.push.size ? 1u : 0u;
         layout.pPushConstantRanges = spec.push.size ? &spec.push : nullptr;
-        result = vkCreatePipelineLayout(device_, &layout, nullptr, &layout_);
+        result = acquireHandle(layout_,[&](auto* out){return vkCreatePipelineLayout(device_, &layout, nullptr, out);});
         if (result != VK_SUCCESS) return fail(result);
         result = makeShader(spec.vertex, vertex_);
         if (result != VK_SUCCESS) return fail(result);
@@ -208,7 +208,7 @@ private:
         info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
         info.codeSize = words.bytes;
         info.pCode = words.data;
-        return vkCreateShaderModule(device_, &info, nullptr, &module);
+        return acquireHandle(module,[&](auto* out){return vkCreateShaderModule(device_, &info, nullptr, out);});
     }
     VkDevice device_ = VK_NULL_HANDLE;
     const RasterSpec* spec_ = nullptr; // generated static lifetime

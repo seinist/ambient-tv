@@ -30,6 +30,27 @@ static void check(VkResult r, const char* label) {
 static void require(bool b, const char* label) {
     if (!b) { std::fprintf(stderr, "%s\n", label); std::exit(1); }
 }
+// Fault injection: a failed Vulkan operation can leave its output undefined.
+static void testAcquireHandle() {
+    const VkResult failures[]{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,
+        VK_ERROR_DEVICE_LOST,VK_ERROR_MEMORY_MAP_FAILED,VK_ERROR_INITIALIZATION_FAILED,
+        VK_ERROR_OUT_OF_POOL_MEMORY};
+    int oldObject=1,newObject=2;
+    for(const auto error:failures)for(unsigned i=0;i<256;++i){
+        uint64_t owned=i,created=0x10000u+i;
+        require(acquireHandle(owned,[&](auto* out){*out=created;return error;})==error&&owned==i,
+                "failed integer handle acquisition changed ownership");
+        require(acquireHandle(owned,[&](auto* out){*out=created;return VK_SUCCESS;})==VK_SUCCESS&&owned==created,
+                "successful integer handle acquisition did not commit");
+        void* mapped=(i&1)?static_cast<void*>(&oldObject):nullptr;
+        const auto before=mapped;
+        require(acquireHandle(mapped,[&](auto* out){*out=&newObject;return error;})==error&&mapped==before,
+                "failed pointer acquisition changed ownership");
+        require(acquireHandle(mapped,[&](auto* out){*out=&newObject;return VK_SUCCESS;})==VK_SUCCESS&&mapped==&newObject,
+                "successful pointer acquisition did not commit");
+    }
+    std::puts("PASS 6144 Vulkan handle acquisition fault-injection assertions");
+}
 // Execute the actual translated clear shader, not a stand-in. Verify both
 // DS color and attribute attachments by transfer readback after the fence.
 static void executeClear(VkPhysicalDevice physical, VkDevice device, uint32_t family, unsigned effect=0) {
@@ -988,8 +1009,28 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     check(inputs.prepareMosaic(cmd,upload),"real mosaic table");
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"initial BG VRAM");
     check(inputs.updateVram(cmd,upload,true,vram.data(),vram.size(),dirty),"initial OBJ VRAM");
+    const auto beforePalette=upload.used();
+    require(inputs.updatePalettePrefix(cmd,upload,false,bgPalette.data(),256,1)==VK_ERROR_INITIALIZATION_FAILED&&
+            upload.used()==beforePalette&&!inputs.bgPalette(),"partial BG palette before initialization");
     check(inputs.updatePalette(cmd,upload,false,bgPalette.data(),bgPalette.size()),"actual BG palette");
+    const auto fullPaletteBytes=upload.used()-beforePalette;
+    const auto beforePrefix=upload.used();
+    std::fill_n(bgPalette.data(),256,uint16_t(0x7c00));
+    check(inputs.updatePalettePrefix(cmd,upload,false,bgPalette.data(),256,1),"standard BG palette update");
+    const auto prefixBytes=upload.used()-beforePrefix;
+    require((prefixBytes==512||prefixBytes==2048)&&fullPaletteBytes==65*prefixBytes,
+            "standard palette update did not use exactly one row");
+    const auto beforeObj=upload.used();
+    require(inputs.updatePalettePrefix(cmd,upload,true,objPalette.data(),256,1)==VK_ERROR_INITIALIZATION_FAILED&&
+            upload.used()==beforeObj&&!inputs.objPalette(),"partial OBJ palette before initialization");
     check(inputs.updatePalette(cmd,upload,true,objPalette.data(),objPalette.size()),"actual OBJ palette");
+    const auto fullObjBytes=upload.used()-beforeObj;
+    const auto beforeObjPrefix=upload.used();
+    for(unsigned i=0;i<256;++i)objPalette[i]=0x03e0;
+    check(inputs.updatePalettePrefix(cmd,upload,true,objPalette.data(),256,1),"standard OBJ palette update");
+    const auto objPrefixBytes=upload.used()-beforeObjPrefix;
+    require((objPrefixBytes==512||objPrefixBytes==2048)&&fullObjBytes==17*objPrefixBytes,
+            "standard OBJ palette update did not use exactly one row");
     const auto beforeDirty=upload.used();
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"clean BG VRAM");
     require(upload.used()==beforeDirty,"clean VRAM was redundantly uploaded");
@@ -1045,8 +1086,8 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     const auto* bytes=static_cast<const uint8_t*>(mapped);
     for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
         const auto* p=bytes+(y*256+x)*4;
-        const bool blank=y>=96,red=x<8&&y<8;
-        const int expected[]{blank?255:(red?248:0),blank?255:(red?0:248),blank?255:0,255};
+        const bool blank=y>=96,sprite=x<8&&y<8;
+        const int expected[]{blank?255:0,blank?255:(sprite?248:0),blank?255:(sprite?0:248),255};
         for(unsigned c=0;c<4;++c)require(std::abs(int(p[c])-expected[c])<=1,"2D BG/OBJ/forced blank mismatch");
     }
     check(upload.begin(),"2D retired upload");require(upload.discard(),"2D discard retired upload");
@@ -1405,6 +1446,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
 }
 
 int main() {
+    testAcquireHandle();
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
     app.apiVersion = VK_API_VERSION_1_1;

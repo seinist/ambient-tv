@@ -54,7 +54,7 @@ public:
         ai.descriptorPool = pool_;
         ai.descriptorSetCount = 1;
         ai.pSetLayouts = &layout;
-        const auto status=vkAllocateDescriptorSets(device_, &ai, &result);
+        const auto status=acquireHandle(result,[&](auto* out){return vkAllocateDescriptorSets(device_, &ai, out);});
         if(status==VK_SUCCESS)(void)budget_.record(request);
         return status;
     }

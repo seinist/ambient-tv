@@ -651,6 +651,24 @@ int main(int argc, char** argv) {
             require(pipeline.ensure(device.instance, device.physical, device.device, device.queue,
                                      vkGetInstanceProcAddr, &valid, transfer) &&
                     !pipeline.retryableGeometryRejection(), "ensure failed for " + std::string(argv[i]));
+            // No fake non-null VkDevice is ever passed to the driver. A live
+            // chain must reject missing handles or another dispatch before
+            // reaching Vulkan, then remain usable on its original identity.
+            require(!pipeline.ensure(device.instance, device.physical, device.device, VK_NULL_HANDLE,
+                                     vkGetInstanceProcAddr, &valid, transfer) &&
+                    pipeline.ready() && !pipeline.failed() && !pipeline.retryableGeometryRejection(),
+                    "ready chain accepted missing graphics queue");
+            require(!pipeline.ensure(device.instance, device.physical, VK_NULL_HANDLE, device.queue,
+                                     vkGetInstanceProcAddr, &valid, transfer) &&
+                    pipeline.ready() && !pipeline.failed() && !pipeline.retryableGeometryRejection(),
+                    "ready chain accepted missing logical device");
+            require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
+                                     faultInstanceProc, &valid, transfer) &&
+                    pipeline.ready() && !pipeline.failed() && !pipeline.retryableGeometryRejection(),
+                    "ready chain accepted different dispatch");
+            require(pipeline.ensure(device.instance, device.physical, device.device, device.queue,
+                                    vkGetInstanceProcAddr, &valid, transfer),
+                    "original chain identity no longer usable");
             require(!pipeline.ensure(device.instance, device.physical, device.device, device.queue,
                                      vkGetInstanceProcAddr, &invalid, transfer) && pipeline.ready() && !pipeline.failed() &&
                     pipeline.retryableGeometryRejection(),

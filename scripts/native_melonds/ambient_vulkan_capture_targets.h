@@ -250,7 +250,7 @@ private:
         ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
         ci.addressModeU=ci.addressModeV=ci.addressModeW=wrap;
         ci.borderColor=VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
-        return vkCreateSampler(device_,&ci,nullptr,&sampler);
+        return acquireHandle(sampler,[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});
     }
     VkDevice device_=VK_NULL_HANDLE;
     unsigned scale_=0,syncWidth_=0;

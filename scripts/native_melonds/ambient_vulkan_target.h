@@ -6,6 +6,17 @@
 
 namespace ambient::melonds::vk {
 
+// Vulkan output parameters are not generally defined on failure. Publish
+// ownership only after a successful creation, allocation or mapping call.
+// This also keeps reset() safe after a partially initialized object.
+template<class Handle,class Create>
+inline VkResult acquireHandle(Handle& owned,Create&& create) noexcept {
+    Handle candidate{};
+    const auto r=create(&candidate);
+    if(r==VK_SUCCESS)owned=candidate;
+    return r;
+}
+
 inline bool memoryType(VkPhysicalDevice physical, uint32_t allowed,
                        VkMemoryPropertyFlags required, uint32_t& result) noexcept {
     VkPhysicalDeviceMemoryProperties props{};
@@ -73,7 +84,7 @@ public:
         layers_ = layers;
         extent_ = extent;
         const auto ci=imageInfo(format,extent,layers,usage,flags);
-        result = vkCreateImage(device_, &ci, nullptr, &image_);
+        result = acquireHandle(image_,[&](auto* out){return vkCreateImage(device_, &ci, nullptr, out);});
         if (result != VK_SUCCESS) return fail(result);
         VkMemoryRequirements requirements{};
         vkGetImageMemoryRequirements(device_, image_, &requirements);
@@ -84,7 +95,7 @@ public:
         allocationBytes_ = requirements.size;
         if (!memoryType(physical, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
                         ai.memoryTypeIndex)) return fail(VK_ERROR_FEATURE_NOT_PRESENT);
-        result = vkAllocateMemory(device_, &ai, nullptr, &memory_);
+        result = acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_, &ai, nullptr, out);});
         if (result != VK_SUCCESS) return fail(result);
         result = vkBindImageMemory(device_, image_, memory_, 0);
         if (result != VK_SUCCESS) return fail(result);
@@ -151,7 +162,7 @@ private:
     VkResult makeView(VkImageAspectFlags aspect,uint32_t base,uint32_t count,
                       VkImageViewType type,VkImageView& result) const noexcept {
         const auto ci=viewInfo(aspect,base,count,type);
-        return vkCreateImageView(device_,&ci,nullptr,&result);
+        return acquireHandle(result,[&](auto* out){return vkCreateImageView(device_,&ci,nullptr,out);});
     }
     VkDevice device_ = VK_NULL_HANDLE;
     VkImage image_ = VK_NULL_HANDLE;
@@ -225,7 +236,7 @@ public:
         rp.pAttachments = descriptions.data();
         rp.subpassCount = 1;
         rp.pSubpasses = &sub;
-        auto r = vkCreateRenderPass(device_, &rp, nullptr, &pass_);
+        auto r = acquireHandle(pass_,[&](auto* out){return vkCreateRenderPass(device_, &rp, nullptr, out);});
         if (r != VK_SUCCESS) return fail(r);
         VkFramebufferCreateInfo fb{};
         fb.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
@@ -235,7 +246,7 @@ public:
         fb.width = extent.width;
         fb.height = extent.height;
         fb.layers = 1;
-        r = vkCreateFramebuffer(device_, &fb, nullptr, &framebuffer_);
+        r = acquireHandle(framebuffer_,[&](auto* out){return vkCreateFramebuffer(device_, &fb, nullptr, out);});
         if (r != VK_SUCCESS) return fail(r);
         return VK_SUCCESS;
     }

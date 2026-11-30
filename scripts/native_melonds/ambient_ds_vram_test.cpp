@@ -264,6 +264,52 @@ int main(){
         assert(captureRawRowNeedsSync(coverage,bank,flags,start*16384));
     }
     std::printf("PASS %u sparse raw capture row readback admission cases\n",rawRowCases);
+    // Recovery admission: only exact GPU owners or explicitly marked
+    // CPU-backed owners with entirely cleared physical flags are legal.
+    unsigned recoveryCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size)for(unsigned mask=0;mask<256;++mask)
+      for(bool marked:{false,true}){
+        CpuBackedCaptures cpu;
+        if(marked)assert(cpu.mark(bank,start,size));
+        const unsigned owner=0x8000u|(bank*4+start)|((size?size:1u)<<4)|(size<<6);
+        unsigned flags[4]{};
+        for(unsigned i=0;i<4;++i){
+            const unsigned state=(mask>>(2*i))&3u;
+            flags[i]=state==0?0:state==1?owner:state==2?owner^4u:0x2000u;
+        }
+        bool live=true,empty=true;
+        for(unsigned i=0;i<(size?size:1u);++i){
+            const unsigned state=(mask>>(2*((start+i)&3u)))&3u;
+            live&=state==1;empty&=state==0;
+        }
+        assert(recoverableCaptureOwner(cpu,flags,bank,start,size)==(live||(empty&&marked)));
+        ++recoveryCases;
+      }
+    std::printf("PASS %u submitted capture recovery ownership cases\n",recoveryCases);
+    unsigned disjointCases=0;
+    for(unsigned candidates=0;candidates<65536;++candidates){
+        unsigned expected=0;
+        unsigned owners[4]{};
+        for(unsigned i=0;i<16;++i)if(candidates&(1u<<i))
+            for(unsigned b=0;b<(i%4?i%4:1u);++b)++owners[(i/4+b)%4];
+        for(unsigned i=0;i<16;++i)if(candidates&(1u<<i)){
+            bool unique=true;
+            for(unsigned b=0;b<(i%4?i%4:1u);++b)unique&=owners[(i/4+b)%4]==1;
+            if(unique)expected|=1u<<i;
+        }
+        const unsigned actual=disjointRecoveryOwners(candidates);
+        assert(actual==expected&&(actual&~candidates)==0);
+        unsigned blocks=0;
+        for(unsigned i=0;i<16;++i)if(actual&(1u<<i)){
+            const auto occupied=capturePhysicalBlocks(i/4,i%4);
+            assert(!(blocks&occupied));
+            blocks|=occupied;
+        }
+        ++disjointCases;
+    }
+    assert(capturePhysicalBlocks(4,0)==0&&capturePhysicalBlocks(0,4)==0);
+    std::printf("PASS %u disjoint recovery owner sets\n",disjointCases);
     // Match the exact pinned capture flag ABI, including wrapped owner
     // starts and length. Synced/complete flags do not alter identity.
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
@@ -399,5 +445,19 @@ int main(){
           }
     }
     std::printf("PASS %u palette vector offset/tail cases\n",paletteTailCases);
+    // Geometry-only changes must not consume an upload slice, but
+    // either dirty palette source and initial/resumed rendering must.
+    for(unsigned flags=0;flags<16;++flags){
+        const bool uploaded=flags&1,visible=flags&2,standard=flags&4,extended=flags&8;
+        const unsigned expected=flags==3?0u:flags==7?1u:17u;
+        assert(spritePaletteUploadRows(uploaded,visible,standard,extended)==expected);
+    }
+    std::puts("PASS 16 sprite palette upload admission states");
+    for(unsigned flags=0;flags<16;++flags){
+        const bool uploaded=flags&1,visible=flags&2,standard=flags&4,extended=flags&8;
+        const unsigned expected=flags==3?0u:flags==7?1u:65u;
+        assert(backgroundPaletteUploadRows(uploaded,visible,standard,extended)==expected);
+    }
+    std::puts("PASS 16 background palette upload admission states");
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }

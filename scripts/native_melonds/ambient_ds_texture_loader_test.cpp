@@ -24,6 +24,13 @@ struct Legacy {
     void UploadTexture(unsigned handle,unsigned,unsigned,unsigned,void*){assert(handle==9);++uploads;}
     void DeleteTexture(unsigned){assert(false);}
 };
+struct InvalidLayerCount {
+    unsigned reported,deleted=0;
+    bool TryAllocateTexture(unsigned,unsigned,unsigned& layers,unsigned& handle){
+        layers=reported;handle=7;return true;
+    }
+    void DeleteTexture(unsigned handle){assert(handle==7);++deleted;}
+};
 int main(){
     unsigned count=0;
     for(unsigned requested=1;requested<=64;++requested)for(unsigned limit=0;limit<=64;++limit){
@@ -46,6 +53,21 @@ int main(){
         assert(loader.uploads==actual*2);
         ++count;
     }
+    // A loader that reports an impossible result must retire its handle
+    // without publishing an array or disturbing existing free slots.
+    unsigned invalidCases=0;
+    for(unsigned requested=1;requested<=64;++requested)
+        for(unsigned reported=0;reported<=65;++reported){
+            if(reported && reported<=requested)continue;
+            InvalidLayerCount loader{reported};
+            std::vector<unsigned> arrays{4};
+            std::vector<Slot> slots{{4,3}};
+            assert(!allocateTextureArray(loader,8,8,requested,arrays,slots));
+            assert(loader.deleted==1&&arrays.size()==1&&arrays[0]==4);
+            assert(slots.size()==1&&slots[0].handle==4&&slots[0].layer==3);
+            ++invalidCases;
+        }
+    std::printf("PASS %u invalid loader results retired without publication\n",invalidCases);
     Legacy legacy;std::vector<unsigned> arrays;std::vector<Slot> slots;
     assert(allocateTextureArray(legacy,8,8,64,arrays,slots)&&arrays.size()==1&&slots.size()==64);
     assert(uploadTextureChecked(legacy,9,8,8,63,nullptr,0)&&legacy.uploads==1);

@@ -30,7 +30,7 @@ public:
         ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|extraUsage;
         ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
-        auto r=vkCreateBuffer(device_,&ci,nullptr,&buffer_);
+        auto r=acquireHandle(buffer_,[&](auto* out){return vkCreateBuffer(device_,&ci,nullptr,out);});
         if(r!=VK_SUCCESS)return fail(r);
         VkMemoryRequirements req{};
         vkGetBufferMemoryRequirements(device_,buffer_,&req);
@@ -48,11 +48,11 @@ public:
             atom_=props.limits.nonCoherentAtomSize;
             if(!mappedPrefixSize(bytes,allocationBytes_,atom_))return fail(VK_ERROR_INITIALIZATION_FAILED);
         }
-        r=vkAllocateMemory(device_,&ai,nullptr,&memory_);
+        r=acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_,&ai,nullptr,out);});
         if(r!=VK_SUCCESS)return fail(r);
         r=vkBindBufferMemory(device_,buffer_,memory_,0);
         if(r!=VK_SUCCESS)return fail(r);
-        r=vkMapMemory(device_,memory_,0,VK_WHOLE_SIZE,0,&mapped_);
+        r=acquireHandle(mapped_,[&](auto* out){return vkMapMemory(device_,memory_,0,VK_WHOLE_SIZE,0,out);});
         if(r!=VK_SUCCESS)return fail(r);
         return VK_SUCCESS;
     }

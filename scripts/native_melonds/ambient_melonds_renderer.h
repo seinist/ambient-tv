@@ -50,7 +50,7 @@ public:
         }
         VkPipelineCacheCreateInfo cache{};
         cache.sType=VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
-        status_=vkCreatePipelineCache(device,&cache,nullptr,&pipelineCache_);
+        status_=acquireHandle(pipelineCache_,[&](auto* out){return vkCreatePipelineCache(device,&cache,nullptr,out);});
         if(status_==VK_SUCCESS)status_=captures_.initialize(physical,device,pipelineCache_,scale_,
             generated::capture,generated::capture_downscale);
         if(status_==VK_SUCCESS)status_=display_.initialize(physical,device,pipelineCache_,scale_,generated::display);
@@ -60,7 +60,7 @@ public:
             ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            status_=vkCreateSampler(device,&ci,nullptr,&sampler_);
+            status_=acquireHandle(sampler_,[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});
         }
         if(status_==VK_SUCCESS)status_=syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64});
         if(status_==VK_SUCCESS)status_=initializeReadback();
@@ -408,7 +408,8 @@ public:
             if(result!=VK_SUCCESS){fail(result);recoverSubmittedCaptures();return;}
         }
         CaptureReadbackBatch batch;
-        if(!batch.append(bank,start,len,coverage_)){
+        if((coverage_.pending(bank,start,len)&&!recoverableOwner(bank,start,len))||
+           !batch.append(bank,start,len,coverage_)){
             fail(VK_ERROR_INITIALIZATION_FAILED);recoverSubmittedCaptures();return;
         }
         if(batch.count)syncCaptureBatch(batch);
@@ -420,6 +421,27 @@ private:
         for(unsigned i=0;i<(size?size:1u);++i)
             if(!captureFlagsMatch(GPU.GetAmbientCaptureFlags(bank,(start+i)&3u),bank,start,size))
                 return false;
+        return true;
+    }
+    bool recoverableOwner(unsigned bank,unsigned start,unsigned size) const noexcept {
+        if(bank>=4)return false;
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(bank,block);
+        return recoverableCaptureOwner(cpuBackedCaptures_,flags,bank,start,size);
+    }
+    bool buildRecoveryBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
+        if(bank>=4)return false;
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(bank,block);
+        unsigned candidates=0;
+        for(unsigned start=0;start<4;++start)
+            for(unsigned size=0;size<4;++size)
+                if(coverage_.pending(bank,start,size)&&
+                   recoverableCaptureOwner(cpuBackedCaptures_,flags,bank,start,size))
+                    candidates|=1u<<(start*4+size);
+        const auto selected=disjointRecoveryOwners(candidates);
+        for(unsigned i=0;i<16;++i)
+            if((selected&(1u<<i))&&!batch.append(bank,i/4,i%4,coverage_))return false;
         return true;
     }
     bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
@@ -513,17 +535,9 @@ private:
         status_=VK_SUCCESS;
         for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank){
             CaptureReadbackBatch batch;
-            if(buildCaptureBankBatch(bank,batch)){
-                if(batch.count)syncCaptureBatch(batch);
-                continue;
-            }
-            // One inconsistent mapping must not suppress recovery of
-            // unrelated owners whose complete block identities still match.
-            for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start){
-                const unsigned size=(GPU.GetAmbientCaptureFlags(bank,start)>>6)&3u;
-                if(liveCaptureOwner(bank,start,size)&&coverage_.pending(bank,start,size))
-                    SyncVRAMCapture(bank,start,size,false);
-            }
+            // Ambiguous physical owners are excluded before admission;
+            // other non-overlapping owners remain independently recoverable.
+            if(buildRecoveryBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
         }
         if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
         frame_=interrupted;
@@ -686,7 +700,7 @@ private:
     VkResult initializeReadback() noexcept {
         VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         ci.size=readbackBytes_;ci.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
-        auto r=vkCreateBuffer(queue_.device,&ci,nullptr,&readback_);
+        auto r=acquireHandle(readback_,[&](auto* out){return vkCreateBuffer(queue_.device,&ci,nullptr,out);});
         if(r!=VK_SUCCESS)return r;
         VkMemoryRequirements req{};vkGetBufferMemoryRequirements(queue_.device,readback_,&req);
         VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
@@ -702,9 +716,9 @@ private:
             if(!mappedPrefixSize(readbackBytes_,readbackAllocationBytes_,readbackAtom_))
                 return VK_ERROR_INITIALIZATION_FAILED;
         }
-        r=vkAllocateMemory(queue_.device,&ai,nullptr,&readbackMemory_);
+        r=acquireHandle(readbackMemory_,[&](auto* out){return vkAllocateMemory(queue_.device,&ai,nullptr,out);});
         if(r==VK_SUCCESS)r=vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);
-        if(r==VK_SUCCESS)r=vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,&readbackMap_);
+        if(r==VK_SUCCESS)r=acquireHandle(readbackMap_,[&](auto* out){return vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,out);});
         return r;
     }
     void release() noexcept {

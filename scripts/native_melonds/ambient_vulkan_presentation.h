@@ -34,7 +34,7 @@ public:
             ci.magFilter=ci.minFilter=i?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
             ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            r=vkCreateSampler(device,&ci,nullptr,&samplers_[i]);
+            r=acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});
         }
         if(r!=VK_SUCCESS)reset();
         return r;

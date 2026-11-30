@@ -43,6 +43,20 @@ bool dirtyVramRows(const Word* words,unsigned height,Emit&& emit) {
     }
     return true;
 }
+// Sprite geometry or texture dirtiness alone does not invalidate its
+// palette. Refresh after screen reactivation to preserve conservative
+// initialization and any changes accumulated while rendering was skipped.
+constexpr unsigned spritePaletteUploadRows(bool uploaded,bool previouslyVisible,
+                                             bool standardDirty,bool extendedDirty) noexcept {
+    return !uploaded||!previouslyVisible||extendedDirty?17u:standardDirty?1u:0u;
+}
+// Row zero holds the standard BG palette; the other 64 rows hold
+// extended palettes. Retain the full refresh for initialization,
+// reactivation and any extended palette dirtiness.
+constexpr unsigned backgroundPaletteUploadRows(bool uploaded,bool previouslyVisible,
+                                                bool standardDirty,bool extendedDirty) noexcept {
+    return !uploaded||!previouslyVisible||extendedDirty?65u:standardDirty?1u:0u;
+}
 constexpr uint16_t dsR5G5B5A1(uint16_t word) noexcept {
     return uint16_t(((word&31u)<<11)|((word&0x3e0u)<<1)|((word&0x7c00u)>>9)|(word>>15));
 }
@@ -178,6 +192,9 @@ public:
         keys_.set(bank|(start<<2)|(size<<4));return true;
     }
     bool contains(uint32_t capture) const noexcept{return keys_.test((capture>>16)&63u);}
+    bool contains(unsigned bank,unsigned start,unsigned size) const noexcept {
+        return bank<4&&start<4&&size<4&&keys_.test(bank|(start<<2)|(size<<4));
+    }
     void clear(unsigned bank,unsigned start,unsigned size) noexcept {
         if(bank<4&&start<4&&size<4)keys_.reset(bank|(start<<2)|(size<<4));
     }
@@ -263,6 +280,24 @@ constexpr bool captureFlagsMatch(unsigned flags,unsigned bank,unsigned start,uns
         ((flags>>4)&3u)==(size?size:1u);
 }
 
+// CPU-backed captures are written back immediately after recording but
+// may have been accepted by the queue before their readback failed.
+// Recover them only if explicitly marked CPU-backed and no live GPU
+// owner occupies any of their physical blocks. The submitted ledger
+// is independently invalidated before every CPU write/remap.
+inline bool recoverableCaptureOwner(const CpuBackedCaptures& cpuBacked,
+                                    const unsigned (&flags)[4],unsigned bank,
+                                    unsigned start,unsigned size) noexcept {
+    if(bank>=4||start>=4||size>=4)return false;
+    bool live=true,unowned=true;
+    for(unsigned i=0;i<(size?size:1u);++i){
+        const unsigned f=flags[(start+i)&3u];
+        live&=captureFlagsMatch(f,bank,start,size);
+        unowned&=(f==0);
+    }
+    return live||(unowned&&cpuBacked.contains(bank,start,size));
+}
+
 // Resolve one physical 256-word row only if its current flags and
 // coverage agree. Return -1 for a native VRAM snapshot otherwise.
 inline int resolveLargeCaptureRow(const CaptureCoverage& coverage,unsigned bank,
@@ -294,6 +329,30 @@ inline bool captureRawRowNeedsSync(const CaptureCoverage& coverage,unsigned bank
     return false;
 }
 
+// Four 32KiB physical blocks per bank, with circular capture ranges.
+constexpr unsigned capturePhysicalBlocks(unsigned start,unsigned size) noexcept {
+    if(start>=4||size>=4)return 0;
+    unsigned mask=0;
+    for(unsigned i=0;i<(size?size:1u);++i)mask|=1u<<((start+i)&3u);
+    return mask;
+}
+
+// Preserve independently recoverable owners even if other candidates
+// overlap. No ordering of ambiguous owners is assumed. The input bit
+// index is start*4+size, not a physical block number.
+constexpr unsigned disjointRecoveryOwners(unsigned candidates) noexcept {
+    unsigned used=0,ambiguous=0;
+    for(unsigned i=0;i<16;++i)if(candidates&(1u<<i)){
+        const auto blocks=capturePhysicalBlocks(i/4,i%4);
+        ambiguous|=used&blocks;used|=blocks;
+    }
+    unsigned selected=0;
+    for(unsigned i=0;i<16;++i)
+        if((candidates&(1u<<i))&&!(capturePhysicalBlocks(i/4,i%4)&ambiguous))
+            selected|=1u<<i;
+    return selected;
+}
+
 // A readback of one physical VRAM bank can contain up to four owners.
 // Keep their full-layout offsets disjoint even for sparse row transfers.
 struct CaptureReadbackBatch {
@@ -314,9 +373,8 @@ struct CaptureReadbackBatch {
         VramSyncPlan plan;
         if(!planVramSync(b,start,size,plan))return false;
         const size_t n=vramSyncBytes(plan);
-        unsigned mask=0;
-        for(unsigned i=0;i<(size?size:1u);++i)mask|=1u<<((start+i)&3u);
-        if(!n||count>=requests.size()||(occupied&mask)||n>capacity-bytes)return false;
+        const unsigned mask=capturePhysicalBlocks(start,size);
+        if(!n||!mask||count>=requests.size()||(occupied&mask)||n>capacity-bytes)return false;
         requests[count++]={b,start,size,bytes,n,*rows};
         bytes+=n;occupied|=mask;bank=b;
         return true;
