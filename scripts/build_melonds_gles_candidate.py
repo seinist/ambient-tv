@@ -98,7 +98,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     checkout(source, engine["repo"], engine["commit"])
     # Compile original engine shaders before GLES modifies any source.
     # This candidate compiles the native renderer and its 2D/3D callbacks against the real
-    # upstream GPU/Texcache ABI, but does not advertise a Vulkan renderer.
+    # upstream GPU/Texcache ABI and exposes only the unpublished candidate mode.
     if validate_vulkan:
         vulkan = work / "vulkan-shaders"
         compile_raster(source, vulkan)
@@ -175,7 +175,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     for symbol in ("retro_init", "retro_load_game", "retro_run", "retro_unload_game"):
         if not any(line.split()[-1:] == [symbol] for line in symbols.splitlines()):
             raise RuntimeError(f"Missing libretro ABI export: {symbol}")
-    print("PASS experimental GLES candidate compiled and linked:", outputs[0])
+    print("PASS experimental GPU candidate compiled and linked:", outputs[0])
     # Never publish this candidate as a regular core; device validation is separate.
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)

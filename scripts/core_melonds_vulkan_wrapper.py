@@ -6,6 +6,7 @@ No regular catalog core is modified or published by this recipe.
 """
 from pathlib import Path
 from core_melonds_gles import replace
+from core_melonds_vulkan import translate_wrapper_screen
 
 PATCHES = [
     [
@@ -105,8 +106,14 @@ PATCHES = [
     ]
 ]
 
+NATIVE_WRAPPER_SOURCES = tuple(sorted({"src/libretro/" + p[0] for p in PATCHES} |
+    {"src/libretro/glsl/melondsds.vert", "src/libretro/glsl/melondsds.frag"}))
+
+
 def prepare_native_wrapper(root):
     root = Path(root) / "src/libretro"
+    for stage in ("vert", "frag"):
+        translate_wrapper_screen(stage, (root / "glsl" / f"melondsds.{stage}").read_text())
     changes = {}
     for relative, old, new in PATCHES:
         path = root / relative

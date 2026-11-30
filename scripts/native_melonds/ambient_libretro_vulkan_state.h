@@ -10,6 +10,7 @@
 #include <ambient_vulkan_candidate/ambient_vulkan_presentation.h>
 #include <ambient_vulkan_candidate/ambient_vulkan_retro_negotiation.h>
 #include <algorithm>
+#include <glm/common.hpp>
 
 namespace MelonDsDs {
 namespace avk=ambient::melonds::vk;

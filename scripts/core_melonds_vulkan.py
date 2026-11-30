@@ -306,6 +306,36 @@ def compile_raster(engine, output):
 
 
 
+def translate_wrapper_screen(stage, original):
+    if stage not in ("vert", "frag"):
+        raise ValueError("Unknown wrapper shader stage")
+    name = f"melondsds.{stage}"
+    source = replace_once(original, "#version 140", "#version 450", name)
+    source = replace_once(source, "layout(std140) uniform uConfig",
+                          "layout(std140,set=0,binding=0) uniform uConfig", name)
+    bindings = {0: "uniform-buffer:uConfig"}
+    interfaces = {"in": {}, "out": {}}
+    locations = {"vPosition": 0, "vTexcoord": 1, "fTexcoord": 0, "oColor": 0}
+    def io(m):
+        indent, qualifier, direction, kind, identifier = m.groups()
+        location = locations[identifier]
+        if location in interfaces[direction]:
+            raise ValueError("Duplicate wrapper shader location")
+        interfaces[direction][location] = {"name": identifier, "type": kind,
+                                           "interpolation": (qualifier or "").strip()}
+        return f"{indent}layout(location={location}) {qualifier or ''}{direction} {kind} {identifier};"
+    source = IO_DECL.sub(io, source)
+    if stage == "vert":
+        source = replace_once(source, "    fpos.y *= -1;", "", name)
+    else:
+        source = replace_once(source, "uniform sampler2DArray ScreenTex;",
+                              "layout(set=0,binding=1) uniform sampler2DArray ScreenTex;", name)
+        source = replace_once(source, "vec2(gl_FragCoord.x, uScreenSize.y - gl_FragCoord.y)",
+                              "gl_FragCoord.xy", name)
+        bindings[1] = "combined-image-sampler:ScreenTex:sampler2DArray"
+    return source, bindings, interfaces
+
+
 def compile_wrapper_screen(wrapper, output):
     """Preserve the actual libretro layout and cursor shader on Vulkan."""
     entry = catalog_entry()
@@ -317,29 +347,7 @@ def compile_wrapper_screen(wrapper, output):
     for stage in ("vert", "frag"):
         path = wrapper / "src/libretro/glsl" / f"melondsds.{stage}"
         original = path.read_text()
-        source = replace_once(original, "#version 140", "#version 450", path.name)
-        source = replace_once(source, "layout(std140) uniform uConfig",
-                              "layout(std140,set=0,binding=0) uniform uConfig", path.name)
-        bindings = {0: "uniform-buffer:uConfig"}
-        interfaces = {"in": {}, "out": {}}
-        locations = {"vPosition": 0, "vTexcoord": 1, "fTexcoord": 0, "oColor": 0}
-        def io(m):
-            indent, qualifier, direction, kind, identifier = m.groups()
-            location = locations[identifier]
-            if location in interfaces[direction]:
-                raise ValueError("Duplicate wrapper shader location")
-            interfaces[direction][location] = {"name": identifier, "type": kind,
-                                               "interpolation": (qualifier or "").strip()}
-            return f"{indent}layout(location={location}) {qualifier or ''}{direction} {kind} {identifier};"
-        source = IO_DECL.sub(io, source)
-        if stage == "vert":
-            source = replace_once(source, "    fpos.y *= -1;", "", path.name)
-        else:
-            source = replace_once(source, "uniform sampler2DArray ScreenTex;",
-                                  "layout(set=0,binding=1) uniform sampler2DArray ScreenTex;", path.name)
-            source = replace_once(source, "vec2(gl_FragCoord.x, uScreenSize.y - gl_FragCoord.y)",
-                                  "gl_FragCoord.xy", path.name)
-            bindings[1] = "combined-image-sampler:ScreenTex:sampler2DArray"
+        source, bindings, interfaces = translate_wrapper_screen(stage, original)
         target = output / f"wrapper-screen.{stage}"
         binary = output / f"wrapper-screen.{stage}.spv"
         target.write_text(source)
@@ -373,11 +381,14 @@ def main():
     if args.engine:
         compile_raster(args.engine.resolve(), args.output.resolve())
     else:
-        entry = catalog_entry()["melonds_engine"]
+        entry = catalog_entry()
         with tempfile.TemporaryDirectory(prefix="ambient-melonds-vulkan-") as directory:
             engine = Path(directory) / "engine"
-            checkout(engine, entry["repo"], entry["commit"])
+            checkout(engine, entry["melonds_engine"]["repo"], entry["melonds_engine"]["commit"])
             compile_raster(engine, args.output.resolve())
+            wrapper = Path(directory) / "wrapper"
+            checkout(wrapper, entry["repo"], entry["commit"])
+            compile_wrapper_screen(wrapper, args.output.resolve())
 
 
 if __name__ == "__main__":
