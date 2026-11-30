@@ -2140,3 +2140,22 @@ PATCHES["flycast"] += [
         "ambient_texture_vq_rgb32<Unpacker4444_32<BGRAPacker>>"
     ]
 ]
+
+# FreeIntv STIC: batch ordinary background tile pixels and preserve collision lanes.
+PATCHES["freeintv"] += [
+    [
+        "src/stic.c",
+        "void drawBackgroundFGBG(int scanline)\r\n{\r\n\tint i; \r\n",
+        "#if defined(__ARM_NEON) || defined(__ARM_NEON__)\r\n#include <arm_neon.h>\r\n#define AMBIENT_STIC_TILE_NEON 1\r\n#endif\r\n\r\n/* A card row contains eight source pixels, each doubled in both directions.\r\n * Collision flags belong only to the even samples, and existing flags survive. */\r\nstatic inline void ambient_stic_tile(unsigned int *scan, unsigned int *coll,\r\n    unsigned int bits, unsigned int fg, unsigned int bg, unsigned int cbit)\r\n{\r\n#ifdef AMBIENT_STIC_TILE_NEON\r\n    const uint32x4_t pattern = {128u, 64u, 32u, 16u};\r\n    const uint32x4_t foreground = vdupq_n_u32(fg), background = vdupq_n_u32(bg);\r\n    const uint32x4_t flag = vdupq_n_u32(cbit), zero = vdupq_n_u32(0);\r\n    for (unsigned int group = 0; group < 2; ++group)\r\n    {\r\n        const uint32x4_t mask = vtstq_u32(vdupq_n_u32(bits << (4 * group)), pattern);\r\n        const uint32x4_t pixels = vbslq_u32(mask, foreground, background);\r\n        const uint32x4x2_t pairs = vzipq_u32(pixels, pixels);\r\n        const uint32x4x2_t flags = vzipq_u32(vandq_u32(mask, flag), zero);\r\n        const unsigned int x = group * 8;\r\n        for (unsigned int half = 0; half < 2; ++half)\r\n        {\r\n            const unsigned int offset = x + 4 * half;\r\n            const uint32x4_t color = pairs.val[half], hit = flags.val[half];\r\n            vst1q_u32(scan + offset, color);\r\n            vst1q_u32(scan + 384 + offset, color);\r\n            vst1q_u32(coll + offset, vorrq_u32(vld1q_u32(coll + offset), hit));\r\n            vst1q_u32(coll + 384 + offset, vorrq_u32(vld1q_u32(coll + 384 + offset), hit));\r\n        }\r\n    }\r\n#else\r\n    for (unsigned int i = 0; i < 8; ++i)\r\n    {\r\n        const unsigned int mask = 0u - ((bits >> (7 - i)) & 1u);\r\n        const unsigned int color = bg ^ ((fg ^ bg) & mask);\r\n        const unsigned int x = i * 2;\r\n        scan[x] = scan[x + 1] = scan[x + 384] = scan[x + 385] = color;\r\n        coll[x] |= cbit & mask;\r\n        coll[x + 384] |= cbit & mask;\r\n    }\r\n#endif\r\n}\r\n\r\nvoid drawBackgroundFGBG(int scanline)\r\n{\r\n"
+    ],
+    [
+        "src/stic.c",
+        "\t\tfor(i=7; i>=0; i--) // draw one line of card graphic\r\n\t\t{\r\n\t\t\tif(((gdata>>i)&1)==1)\r\n\t\t\t{\r\n\t\t\t\t// draw pixel\r\n\t\t\t\tscanBuffer[x] = fgcolor;\r\n\t\t\t\tscanBuffer[x+1] = fgcolor;\r\n\t\t\t\tscanBuffer[x+384] = fgcolor;\r\n\t\t\t\tscanBuffer[x+384+1] = fgcolor;\r\n\t\t\t\t// write to collision buffer \r\n\t\t\t\tcollBuffer[x] |= cbit;\r\n\t\t\t\tcollBuffer[x+384] |= cbit;\r\n\t\t\t}\r\n\t\t\telse\r\n\t\t\t{\r\n\t\t\t\t// draw background\r\n\t\t\t\tscanBuffer[x] = bgcolor;\r\n\t\t\t\tscanBuffer[x+1] = bgcolor;\r\n\t\t\t\tscanBuffer[x+384] = bgcolor;\r\n\t\t\t\tscanBuffer[x+384+1] = bgcolor;\r\n\t\t\t}\t\t\r\n\t\t\tx+=2;\r\n\t\t}",
+        "\t\tambient_stic_tile(scanBuffer + x, collBuffer + x, gdata, fgcolor, bgcolor, cbit);\r\n\t\tx += 16;"
+    ],
+    [
+        "src/stic.c",
+        "            for(i=7; i>=0; i--) // draw one line of card graphic\r\n            {\r\n                if(((gdata>>i)&1)==1)\r\n                {\r\n                    // draw pixel\r\n                    scanBuffer[x] = fgcolor;\r\n                    scanBuffer[x+1] = fgcolor;\r\n                    scanBuffer[x+384] = fgcolor;\r\n                    scanBuffer[x+384+1] = fgcolor;\r\n                    // write to collision buffer \r\n                    collBuffer[x] |= cbit;\r\n                    collBuffer[x+384] |= cbit;\r\n                }\r\n                else\r\n                {\r\n                    // draw background\r\n                    scanBuffer[x] = bgcolor;\r\n                    scanBuffer[x+1] = bgcolor;\r\n                    scanBuffer[x+384] = bgcolor;\r\n                    scanBuffer[x+384+1] = bgcolor;\r\n                }\r\n                x+=2;\r\n            }",
+        "            ambient_stic_tile(scanBuffer + x, collBuffer + x, gdata, fgcolor, bgcolor, cbit);\r\n            x += 16;"
+    ]
+]

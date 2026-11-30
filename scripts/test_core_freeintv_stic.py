@@ -39,7 +39,7 @@ int main(void) {
 class FreeIntvSticTest(unittest.TestCase):
     def test_native(self):
         patches = [(old,new) for path,old,new in PATCHES["freeintv"]
-                   if path == "src/stic.c"]
+                   if path == "src/stic.c" and "ambient_stic_collisions" in new]
         self.assertEqual(len(patches), 2)
         helper = patches[0][1].split("void STICDrawFrame",1)[0]
         old, new = patches[1]
