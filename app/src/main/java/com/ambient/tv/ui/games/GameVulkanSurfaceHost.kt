@@ -50,7 +50,7 @@ internal class GameVulkanSurfaceHost(
     // A re-enabled diagnostic must attach even if a previous detach never ran.
     @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
-    @Volatile private var sourceRetirementRevision = 0L
+    @Volatile private var windowRetirementRevision = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     private val fullscreenRequests = GameVulkanFullscreenRequests()
     @Volatile private var disposed = false
@@ -113,6 +113,7 @@ internal class GameVulkanSurfaceHost(
             override fun surfaceCreated(holder: SurfaceHolder) {
                 if (disposed) return
                 windowRevision++
+                windowRetirementRevision++
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -128,7 +129,10 @@ internal class GameVulkanSurfaceHost(
                 if (disposed) return
                 // Resize revokes the old presentation before another frame may
                 // skip GLES. The tiny capability probe never qualifies.
-                if (activeSurface !== holder.surface) windowRevision++
+                if (activeSurface !== holder.surface) {
+                    windowRevision++
+                    windowRetirementRevision++
+                }
                 surfaceRevision++
                 generation++
                 surfaceMatchesMode = GameVulkanSurfaceWatchdog.matchesMode(fullscreenVisible, width, height)
@@ -143,6 +147,7 @@ internal class GameVulkanSurfaceHost(
             override fun surfaceDestroyed(holder: SurfaceHolder) {
                 if (disposed) return
                 windowRevision++
+                windowRetirementRevision++
                 surfaceRevision++
                 generation++
                 fullscreenSurfaceReady = false
@@ -253,7 +258,7 @@ internal class GameVulkanSurfaceHost(
                 fullscreenRequested = false
                 // Retire on the GL thread before the next probe attaches.
                 // Keep the request pending if the native detach is rejected.
-                sourceRetirementRevision++
+                windowRetirementRevision++
                 demoteToProbe()
                 if (wasRequested) onFullscreenLost()
                 lastStatus = GameVulkanSdrStatus(1)
@@ -276,6 +281,7 @@ internal class GameVulkanSurfaceHost(
         diagnosticRevision++
         nativeSdrDiagnostic = enabled
         if (!enabled) {
+            windowRetirementRevision++
             setFullscreenRequested(false)
             detachNativeSdrSurface()
             onNativeStatus(GameVulkanSdrStatus())
@@ -441,7 +447,7 @@ internal class GameVulkanSurfaceHost(
         val revision = surfaceRevision
         val window = windowRevision
         val diagnostic = diagnosticRevision
-        val sourceRetirement = sourceRetirementRevision
+        val retirement = windowRetirementRevision
         val serial = ++probeSerial
         val caps = displayHdr
         val shaderRevision = presetRevision
@@ -457,8 +463,8 @@ internal class GameVulkanSurfaceHost(
                 if (!current()) return@queueEvent
                 // A failed native detach may still own the old WSI
                 // surface. Do not query or attach it as the new source.
-                if (nativeSdrDiagnostic && !surfaceWork.retireForSourceRevision(
-                        sourceRetirement, nativeAttached, ::retireNativeAttachment)) {
+                if (!surfaceWork.retireForSourceRevision(
+                        retirement, nativeAttached, ::retireNativeAttachment)) {
                     if (current() && evidenceKey() == key) presentationEvidence.record(key, false)
                     main.post {
                         if (current()) {
