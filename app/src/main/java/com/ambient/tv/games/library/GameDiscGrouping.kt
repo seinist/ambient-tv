@@ -104,6 +104,12 @@ internal object GameDiscGrouping {
             traversal.finish(relative)
             return true
         }
-        return try { walk(root, 0) } catch (_: IOException) { false }
+        return try {
+            walk(root, 0)
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: IOException) {
+            false
+        }
     }
 }

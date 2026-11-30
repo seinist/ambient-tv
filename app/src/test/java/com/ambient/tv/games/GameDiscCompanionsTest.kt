@@ -57,6 +57,27 @@ class GameDiscCompanionsTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun sharedTracksReuseTheirValidatedPathsWithoutBypassingLimits() {
+        val traversal = GameDiscCompanionTraversal()
+        val paths = (0 until GameDiscCompanionTraversal.MAX_FILES).map { "Disc/Tracks/track$it.bin" }
+        for (path in paths) {
+            assertTrue(traversal.begin(path, 0))
+            traversal.finish(path)
+        }
+        repeat(8) {
+            for (path in paths) assertFalse(traversal.begin(path, 1))
+        }
+        assertThrows(IOException::class.java) { traversal.begin(paths.first(), 9) }
+        assertThrows(IOException::class.java) { traversal.begin("extra.bin", 0) }
+        for (path in listOf("x".repeat(4097), List(33) { "x" }.joinToString("/"), "Disc\\track.bin")) {
+            assertThrows(IOException::class.java) { GameDiscCompanionTraversal().begin(path, 0) }
+        }
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(java.io.InterruptedIOException::class.java) { traversal.begin(paths.first(), 0) }
+        } finally { Thread.interrupted() }
+    }
+
     @Test fun traversalRejectsCyclesCollisionsAndExcessiveFileCount() {
         val traversal = GameDiscCompanionTraversal()
         assertTrue(traversal.begin("game.m3u", 0))

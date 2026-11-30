@@ -5,30 +5,22 @@ import java.io.IOException
 import java.util.Locale
 
 internal class GameDiscCompanionTraversal {
-    private data class PathKind(val spelling: String, val file: Boolean)
-    private val paths = HashMap<String, PathKind>()
+    private val paths = GameArchivePathIndex()
     private val active = HashSet<String>()
     private val complete = HashSet<String>()
-    private var files = 0
 
     /** Returns false for an already completed shared track; cycles and collisions are errors. */
     fun begin(relative: String, depth: Int): Boolean {
-        if (depth !in 0..8 || GameRomPreparer.safeRelativePath(relative) != relative)
-            throw IOException("Unsafe or excessively nested disc companion: $relative")
-        val parts = relative.split('/')
-        if (parts.size > 32) throw IOException("Disc companion path is too deeply nested")
-        var prefix = ""
-        for ((index, part) in parts.withIndex()) {
-            prefix = if (prefix.isEmpty()) part else "$prefix/$part"
-            val key = prefix.lowercase(Locale.ROOT)
-            val kind = PathKind(prefix, index == parts.lastIndex)
-            val previous = paths.putIfAbsent(key, kind)
-            if (previous != null && previous != kind) throw IOException("Colliding disc path: $prefix")
-            if (previous == null && kind.file && ++files > MAX_FILES)
-                throw IOException("Too many disc companions")
-        }
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        if (depth !in 0..8) throw IOException("Excessively nested disc companion: $relative")
+        // Exact completed paths were already validated; avoid rebuilding their prefix graph.
         if (relative in complete) return false
-        if (!active.add(relative)) throw IOException("Cyclic disc descriptor: $relative")
+        if (relative in active) throw IOException("Cyclic disc descriptor: $relative")
+        if (active.size + complete.size >= MAX_FILES) throw IOException("Too many disc companions")
+        if ('\\' in relative || relative.count { it == '/' } >= 32)
+            throw IOException("Unsafe or excessively nested disc companion: $relative")
+        paths.add(relative)
+        active.add(relative)
         return true
     }
 

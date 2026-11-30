@@ -125,6 +125,16 @@ class GameDiscGroupingTest {
         assertEquals(paths, GameDiscGrouping.visiblePaths(paths, refs, modPlaylists = setOf("mods.m3u")))
     }
 
+    @Test fun interruptedGroupingPropagatesCancellation() {
+        try {
+            Thread.currentThread().interrupt()
+            org.junit.Assert.assertThrows(java.io.InterruptedIOException::class.java) {
+                GameDiscGrouping.visiblePaths(setOf("game.cue", "track.bin"),
+                    mapOf("game.cue" to setOf("track.bin")))
+            }
+        } finally { Thread.interrupted() }
+    }
+
     @Test fun caseCollisionsAndFileDirectoryConflictsNeverHideTracks() {
         for (tracks in listOf(setOf("TRACK.bin", "track.bin"), setOf("track", "track/part.bin"))) {
             val paths = tracks + "disc.cue"
