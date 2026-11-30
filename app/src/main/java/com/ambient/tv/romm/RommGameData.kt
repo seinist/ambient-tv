@@ -484,21 +484,28 @@ class RommGameData @Inject constructor(
 
     /** Ends the recorded session: what changed in the save folder since it began is that game's. */
     private suspend fun finishCoreSession(serverKey: String): String? = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        val check = { context.ensureActive(); checkRommDataInterrupted() }
+        check()
         val sessionFile = coreSessionFile(serverKey)
         val session = read(sessionFile, RommCoreSession.serializer()) ?: return@withContext null
         val root = storage.remoteSavesDirectory(serverKey)
         val mirror = readCore(serverKey, session.saveKey)
         if (mirror != null) {
-            val changed = RommCoreData.changed(session.files, RommCoreData.scan(root))
+            val changed = RommCoreData.changed(session.files, RommCoreData.scan(root, check))
             val next = mirror.copy(files = mirror.files + changed)
             if (next != mirror) writeCore(serverKey, session.saveKey, next)
         }
-        sessionFile.delete()
+        check()
+        if (!sessionFile.delete()) throw IOException("Cannot finalize core data session")
         session.saveKey.takeIf { mirror != null }
     }
 
     /** Records the save folder as [game] starts. */
     private suspend fun beginCoreSession(game: PreparedGame, coreId: String) = withContext(Dispatchers.IO) {
+        val context = currentCoroutineContext()
+        val check = { context.ensureActive(); checkRommDataInterrupted() }
+        check()
         val ref = game.remote ?: return@withContext
         val mirror = readCore(ref.serverKey, game.saveKey) ?: RommCoreMirror(ref.romId, coreId)
         if (mirror.coreId != coreId || mirror.romId != ref.romId) {
@@ -506,7 +513,7 @@ class RommGameData @Inject constructor(
         } else if (!coreMirrorFile(ref.serverKey, game.saveKey).isFile) {
             writeCore(ref.serverKey, game.saveKey, mirror)
         }
-        val files = RommCoreData.scan(storage.remoteSavesDirectory(ref.serverKey))
+        val files = RommCoreData.scan(storage.remoteSavesDirectory(ref.serverKey), check)
         write(coreSessionFile(ref.serverKey), RommCoreSession.serializer(), RommCoreSession(game.saveKey, files))
     }
 
@@ -521,13 +528,16 @@ class RommGameData @Inject constructor(
             RommCoreData.MAX_BUNDLE_BYTES)
         coreLock.withLock {
             withContext(Dispatchers.IO) {
+                val context = currentCoroutineContext()
+                val check = { context.ensureActive(); checkRommDataInterrupted() }
+                check()
                 val root = storage.remoteSavesDirectory(ref.serverKey)
-                val unpacked = RommCoreData.unpack(bytes, root, client.json)
+                val unpacked = RommCoreData.unpack(bytes, root, client.json, check)
                 val mirror = readCore(ref.serverKey, game.saveKey) ?: RommCoreMirror(ref.romId, coreId)
                 val files = mirror.files + unpacked.paths
                 // Files only this device has, or has newer, still have to go up.
-                val localOnly = RommCoreData.present(root, files - unpacked.paths).isNotEmpty()
-                val local = if (unpacked.keptNewer || localOnly) "" else RommCoreData.digest(root, files)
+                val localOnly = RommCoreData.present(root, files - unpacked.paths, check).isNotEmpty()
+                val local = if (unpacked.keptNewer || localOnly) "" else RommCoreData.digest(root, files, check)
                 writeCore(ref.serverKey, game.saveKey, mirror.copy(files = files,
                     entry = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, local)))
             }
@@ -539,22 +549,27 @@ class RommGameData @Inject constructor(
         class Packed(val romId: Long, val coreId: String, val bytes: ByteArray, val digest: String)
         val packed = coreLock.withLock {
             withContext(Dispatchers.IO) {
+                val context = currentCoroutineContext()
+                val check = { context.ensureActive(); checkRommDataInterrupted() }
+                check()
                 var mirror = readCore(serverKey, saveKey) ?: return@withContext null
                 val root = storage.remoteSavesDirectory(serverKey)
                 val session = read(coreSessionFile(serverKey), RommCoreSession.serializer())
                 if (session?.saveKey == saveKey) {
-                    mirror = mirror.copy(files = mirror.files + RommCoreData.changed(session.files, RommCoreData.scan(root)))
+                    mirror = mirror.copy(files = mirror.files + RommCoreData.changed(session.files, RommCoreData.scan(root, check)))
                 }
-                val present = RommCoreData.present(root, mirror.files)
+                val present = RommCoreData.present(root, mirror.files, check)
                 mirror = mirror.copy(files = present)
                 writeCore(serverKey, saveKey, mirror)
                 if (present.isEmpty()) return@withContext null
-                val digest = RommCoreData.digest(root, present)
+                val digest = RommCoreData.digest(root, present, check)
                 if (mirror.entry?.local == digest) return@withContext null
-                val bytes = RommCoreData.pack(root, present, client.json) ?: run {
+                val bytes = RommCoreData.pack(root, present, client.json, check) ?: run {
                     com.ambient.tv.diagnostics.DiagnosticLog.warn("romm", "core data of $saveKey is too large to send")
                     return@withContext null
                 }
+                if (RommCoreData.digest(root, present, check) != digest)
+                    throw IOException("Core data changed during upload preparation")
                 Packed(mirror.romId, mirror.coreId, bytes, digest)
             }
         } ?: return
@@ -562,6 +577,9 @@ class RommGameData @Inject constructor(
         val uploaded = client.uploadSave(account, packed.romId, emulator, RommCoreData.FILE_NAME, packed.bytes)
         coreLock.withLock {
             withContext(Dispatchers.IO) {
+                val context = currentCoroutineContext()
+                val check = { context.ensureActive(); checkRommDataInterrupted() }
+                check()
                 val mirror = readCore(serverKey, saveKey) ?: return@withContext
                 writeCore(serverKey, saveKey, mirror.copy(
                     entry = RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, packed.digest)))
