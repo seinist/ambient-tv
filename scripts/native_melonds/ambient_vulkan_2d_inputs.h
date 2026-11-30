@@ -194,6 +194,31 @@ public:
         packDsPalette(words,packed,count,packing);
         return target.uploadRows(cmd,upload,first,last,packed);
     }
+    // The caller supplies a full-addressed snapshot of just the rows
+    // selected by the plan. Stage the converted spans once, preserving
+    // each source row's identity and the unmodified image regions.
+    template<unsigned ExtendedRows>
+    VkResult updatePalettePlan(VkCommandBuffer cmd,TextureUploadArena& upload,
+                                const PaletteUploadPlan<ExtendedRows>& plan,
+                                const uint16_t* words) noexcept {
+        constexpr bool sprite=ExtendedRows==16;
+        static_assert(sprite||ExtendedRows==64);
+        if(!device_||failed_||!cmd||!words||!paletteScratch_)return VK_ERROR_INITIALIZATION_FAILED;
+        if(!plan.any())return VK_SUCCESS;
+        auto& target=sprite?objPal_:bgPal_;
+        std::array<DsInputTexture::RowUpload,(ExtendedRows+2)/2> rows;
+        unsigned count=0;
+        const auto packing=paletteFormat_==VK_FORMAT_R5G5B5A1_UNORM_PACK16?DsPalettePacking::R5G5B5A1:
+            paletteFormat_==VK_FORMAT_A1R5G5B5_UNORM_PACK16?DsPalettePacking::A1R5G5B5:DsPalettePacking::RGBA16;
+        const bool ok=plan.visit([&](unsigned first,unsigned last){
+            if(count==rows.size())return false;
+            auto* dst=paletteScratch_.get()+size_t(first)*256*paletteBytes_/2;
+            packDsPalette(words+size_t(first)*256,dst,size_t(last-first)*256,packing);
+            rows[count++]={first,last,dst};
+            return true;
+        });
+        return ok?target.uploadRowBatch(cmd,upload,0,rows,count):VK_ERROR_INITIALIZATION_FAILED;
+    }
     void invalidateRecording() noexcept {
         failed_=true;
         bg_.invalidateRecording();obj_.invalidateRecording();bgPal_.invalidateRecording();
