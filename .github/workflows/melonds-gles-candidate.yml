@@ -41,6 +41,8 @@ jobs:
           /tmp/melonds-capture
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_vram_test.cpp -o /tmp/melonds-vram
           /tmp/melonds-vram
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_capture_pixels_test.cpp -o /tmp/melonds-capture-pixels
+          /tmp/melonds-capture-pixels
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
           /tmp/melonds-display
           python3 scripts/native_melonds/test_capture_remap.py
