@@ -3,7 +3,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from core_link_evidence import dependency_file, output_file
+from core_link_evidence import dependency_file, inputs, library_inputs, output_file
 
 
 class CoreLinkDriverOutputsTest(unittest.TestCase):
@@ -44,3 +44,33 @@ class CoreLinkDriverOutputsTest(unittest.TestCase):
                 with self.subTest(option=option, parse=parse.__name__):
                     with self.assertRaisesRegex(ValueError, "Missing compiler argument"):
                         parse(["-o", "real.o", "-MD", option], cwd)
+
+    def test_driver_metadata_is_not_linked_object_input(self):
+        cwd = Path.cwd()
+        for option in ("-MT", "-MQ", "-include", "-I", "-D", "-U", "-Xclang",
+                       "-Xassembler", "-Xpreprocessor", "-mllvm", "-o", "-MF"):
+            for fake in ("fake.o", "fake.a", "fake.obj", "-Wl,fake.o", "-Xlinker"):
+                with self.subTest(option=option, fake=fake):
+                    self.assertEqual(inputs([option, fake, "real.o"], cwd), {cwd / "real.o"})
+        self.assertEqual(inputs(["-Wl,first.o", "-Xlinker", "second.a", "third.obj"], cwd),
+                         {cwd / "first.o", cwd / "second.a", cwd / "third.obj"})
+        self.assertEqual(inputs(["-Wl,-Map,report.o", "real.o"], cwd), {cwd / "real.o"})
+        self.assertEqual(inputs(["--", "-named.o", "-Wl,literal.a"], cwd),
+                         {cwd / "-named.o", cwd / "-Wl,literal.a"})
+
+    def test_static_archive_requests_use_real_linker_options(self):
+        with tempfile.TemporaryDirectory() as temp:
+            cwd = Path(temp)
+            archive = cwd / "libfoo.a"
+            archive.touch()
+            (cwd / "libfoo.so").touch()
+            for option in ("-MT", "-MQ", "-include", "-I", "-Xclang", "-Xpreprocessor"):
+                for fake in ("-static", "-Wl,-Bstatic", "-Lfake", "-lfoo"):
+                    with self.subTest(option=option, fake=fake):
+                        self.assertEqual(library_inputs([option, fake, "-L.", "-lfoo"], cwd, {}, {}), set())
+            for args in (["-static", "-L.", "-lfoo"],
+                         ["-L", ".", "-Wl,-Bstatic,-lfoo,-Bdynamic"],
+                         ["-Xlinker", "-L", "-Xlinker", ".", "-Xlinker", "-l:libfoo.a"],
+                         ["-L.", "-Wl,--push-state,-Bstatic,-lfoo,--pop-state"]):
+                self.assertEqual(library_inputs(args, cwd, {}, {}), {archive})
+            self.assertEqual(library_inputs(["-L.", "-Wl,--push-state,-Bstatic,--pop-state", "-lfoo"], cwd, {}, {}), set())
