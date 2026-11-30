@@ -4,6 +4,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class GameVulkanSurfaceWorkTest {
+    @Test fun gateRequestsCoalesceOnlyWhilePositiveRequestIsQueued() {
+        val requests = GameVulkanFullscreenRequests()
+        val first = checkNotNull(requests.request(1, true))
+        repeat(1000) { assertNull(requests.request(1, true)) }
+        assertTrue(requests.begin(first))
+        // Native may revoke on its own: a later poll must reassert the gate.
+        val next = checkNotNull(requests.request(1, true))
+        assertTrue(requests.begin(next))
+        val failed = checkNotNull(requests.request(1, true))
+        requests.enqueueFailed(failed)
+        assertTrue(requests.begin(checkNotNull(requests.request(1, true))))
+    }
+
+    @Test fun negativeGateBarriersAndNewGenerationsSupersedeQueuedEnables() {
+        val requests = GameVulkanFullscreenRequests()
+        val old = checkNotNull(requests.request(1, true))
+        val off = checkNotNull(requests.request(1, false))
+        val secondOff = checkNotNull(requests.request(1, false))
+        val next = checkNotNull(requests.request(2, true))
+        assertFalse(requests.begin(old))
+        assertTrue(requests.begin(off))
+        assertTrue(requests.begin(secondOff))
+        requests.enqueueFailed(old)
+        assertNull(requests.request(2, true))
+        assertTrue(requests.begin(next))
+        val oldGeneration = checkNotNull(requests.request(2, true))
+        val newGeneration = checkNotNull(requests.request(3, true))
+        assertFalse(requests.begin(oldGeneration))
+        assertTrue(requests.begin(newGeneration))
+    }
+
     @Test fun metadataChangesDoNotRetireAnUnchangedWindow() {
         val work = GameVulkanSurfaceWork<String>()
         assertTrue(work.needsAttachment(1))

@@ -51,6 +51,7 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
+    private val fullscreenRequests = GameVulkanFullscreenRequests()
     @Volatile private var disposed = false
     // A rejected retirement may retain a live native window.
     @Volatile private var nativeAttached = false
@@ -387,16 +388,17 @@ internal class GameVulkanSurfaceHost(
 
     private fun setNativeFullscreenGate(enabled: Boolean) {
         if (!canProbe) return
-        val token = generation
+        val ticket = fullscreenRequests.request(generation, enabled) ?: return
         runCatching { retro.queueEvent {
+            if (!fullscreenRequests.begin(ticket)) return@queueEvent
             // The native backend additionally checks success of the exact frame
             // being rendered. A delayed UI status never suppresses a failed frame.
             LibretroDroid.setNativeVulkanFullscreenActive(
-                enabled && !disposed && token == generation && nativeSdrDiagnostic &&
+                ticket.enable && !disposed && ticket.generation == generation && nativeSdrDiagnostic &&
                     fullscreenRequested && fullscreenVisible && fullscreenSurfaceReady &&
                     confirmed(readNativeStatus()),
             )
-        } }
+        } }.onFailure { fullscreenRequests.enqueueFailed(ticket) }
     }
 
     private fun tryProbe() {
