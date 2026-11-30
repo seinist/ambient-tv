@@ -19,7 +19,7 @@ using ambient::melonds::vk::releaseProvisionalSyncSlots;
 using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
     VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct Driver {
-    unsigned locks=0,unlocks=0,waits=0,failures=0,resets=0,frameWaits=0;
+    unsigned locks=0,unlocks=0,waits=0,failures=0,resets=0,frameWaits=0,probes=0;
     bool locked=false;
     unsigned allocationCalls=0;
     uint64_t allocationLimit=0,requiredOutput=0;
@@ -50,7 +50,15 @@ struct Frame {
     VkDeviceSize bytes=0;
     VkDeviceSize allocationBytes() const{return bytes;}
     bool submissionAccepted() const{return accepted;}
-    VkResult wait(){++waits;++driver.frameWaits;return result;}
+    bool idleProof=false;
+    void noteDeviceIdle(){if(accepted)idleProof=true;}
+    bool retirementKnown() const{return !accepted||idleProof;}
+    VkResult wait(uint64_t timeout=UINT64_MAX){
+        if(idleProof)return VK_SUCCESS;
+        ++waits;++driver.frameWaits;driver.probes+=timeout==0;
+        if(result==VK_SUCCESS&&accepted)idleProof=true;
+        return result;
+    }
     VkResult discard(){++discards;return result;}
     void reset(VkResult proof){assert(!driver.locked);++driver.resets;driver.proof=proof;}
 };
@@ -175,7 +183,8 @@ int main(){
             driver.failures=0;driver.final=VK_SUCCESS;
             assert(ring.tryReset()==VK_SUCCESS&&driver.proof==VK_SUCCESS);
         }else assert(resetResult==VK_SUCCESS&&driver.proof==proof);
-        assert(driver.resets==2&&!driver.locked&&!driver.frameWaits);
+        assert(driver.resets==2&&!driver.locked&&driver.frameWaits==unsigned(unknown&&submitted));
+        assert(driver.probes==driver.frameWaits);
         assert(!ring.interface_&&!ring.active_&&!ring.mask_&&!ring.inside_&&!ring.finished_&&!ring.poisoned_);
         for(const auto& slot:ring.slots_)assert(!slot);
         ++teardown;
@@ -190,12 +199,14 @@ int main(){
         driver={};driver.final=idle;Interface interface;
         Ring ring{nullptr,false,false,false};ring.interface_=&interface;ring.mask_=1;
         ring.slots_[0]=std::make_unique<Slot>(Slot{{submitted,result},{},leased});
-        const auto expected=leased?idle:submitted&&result!=VK_SUCCESS&&result!=VK_ERROR_DEVICE_LOST?result:VK_SUCCESS;
+        const bool terminal=submitted&&result==VK_ERROR_DEVICE_LOST;
+        const auto expected=terminal?VK_SUCCESS:leased?idle:submitted?result:VK_SUCCESS;
         assert(ring.tryReset()==expected);
-        assert(driver.frameWaits==unsigned(!leased&&submitted));
+        assert(driver.frameWaits==unsigned(submitted)&&driver.probes==unsigned(leased&&submitted));
+        assert(driver.locks==unsigned(leased||submitted));
         if(expected==VK_SUCCESS){
             assert(!ring.slots_[0]&&!ring.interface_&&!ring.health_&&driver.resets==1);
-            assert(driver.proof==(!leased&&submitted&&result==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:VK_SUCCESS));
+            assert(driver.proof==(terminal?VK_ERROR_DEVICE_LOST:VK_SUCCESS));
         }else{
             assert(ring.slots_[0]&&ring.interface_==&interface&&ring.poisoned_&&!driver.resets);
             driver.final=VK_SUCCESS;
@@ -222,20 +233,20 @@ int main(){
                                                        {},bool(leased&(1u<<i))});
             ++occupied;
         }
-        VkResult expected=VK_SUCCESS,proof=idle;unsigned waits=0;
-        if(idle!=VK_SUCCESS&&idle!=VK_ERROR_DEVICE_LOST){
-            if(present&leased)expected=idle;
-            else{
-                proof=VK_SUCCESS;
-                for(unsigned i=0;i<3;++i)if(present&submitted&(1u<<i)){
-                    ++waits;
-                    if(fences[i]==VK_ERROR_DEVICE_LOST){proof=fences[i];break;}
-                    if(fences[i]!=VK_SUCCESS){expected=fences[i];break;}
-                }
+        const bool queueNeeded=(present&(leased|submitted))!=0;
+        VkResult expected=VK_SUCCESS,proof=queueNeeded?idle:VK_SUCCESS;
+        unsigned waits=0,probes=0;
+        if(queueNeeded&&idle!=VK_SUCCESS&&idle!=VK_ERROR_DEVICE_LOST){
+            expected=(present&leased)?idle:VK_SUCCESS;
+            proof=VK_SUCCESS;
+            for(unsigned i=0;i<3;++i)if(present&submitted&(1u<<i)){
+                ++waits;probes+=expected!=VK_SUCCESS;
+                if(fences[i]==VK_ERROR_DEVICE_LOST){proof=fences[i];expected=VK_SUCCESS;break;}
+                if(expected==VK_SUCCESS&&fences[i]!=VK_SUCCESS)expected=fences[i];
             }
         }
-        assert(ring.tryReset()==expected&&driver.frameWaits==waits);
-        assert(driver.locks==1&&driver.unlocks==1&&!driver.locked);
+        assert(ring.tryReset()==expected&&driver.frameWaits==waits&&driver.probes==probes);
+        assert(driver.locks==unsigned(queueNeeded)&&driver.unlocks==driver.locks&&!driver.locked);
         if(expected==VK_SUCCESS){
             assert(!ring.interface_&&!ring.health_&&driver.resets==occupied);
             if(occupied)assert(driver.proof==proof);
@@ -302,6 +313,7 @@ int main(){
             if(slot){
                 assert(slot->frontendLease==(previous==next&&bool(leased&(1u<<n))));
                 assert(slot->provisional==(slot!=original[n]));
+                assert(slot->frame.idleProof==(previous!=next));
             }
         }
         ++masks;
@@ -313,7 +325,7 @@ int main(){
         const auto* before=ring.slots_[0].get();
         ring.reconfigure(0x80000000u,31);
         assert(ring.slots_[31].get()==before&&!ring.slots_[0]&&!driver.resets);
-        assert(!ring.slots_[31]->frontendLease&&ring.slots_[31]->provisional);
+        assert(!ring.slots_[31]->frontendLease&&ring.slots_[31]->provisional&&ring.slots_[31]->frame.idleProof);
         ++masks;
     }
     std::printf("PASS %u sparse sync-mask resource reuse cases\n",masks);
@@ -337,14 +349,14 @@ int main(){
         auto& current=ring.slots_[acquired];current->frontendLease=false;current->provisional=false;
         auto* identity=current.get();
         assert(ring.resize(current,{512,768},acquired)==VK_SUCCESS);
-        assert(current.get()==identity&&driver.resets==removable);
-        for(unsigned n=0;n<3;++n)
-            assert(bool(ring.slots_[n])==(n==acquired||!(provisional&(1u<<n))||bool(leased&(1u<<n))));
+        assert(current.get()==identity&&!driver.resets);
+        for(unsigned n=0;n<3;++n)assert(ring.slots_[n]);
         driver.final=idle;
         const bool outstanding=(leased&~(1u<<acquired))!=0;
         const auto expected=idle==VK_ERROR_OUT_OF_HOST_MEMORY&&outstanding?idle:VK_SUCCESS;
         assert(ring.tryReset()==expected);
         if(expected!=VK_SUCCESS){
+            assert(driver.resets==removable);
             assert(ring.interface_==&interface&&ring.poisoned_);
             driver.final=VK_SUCCESS;assert(ring.tryReset()==VK_SUCCESS);
         }

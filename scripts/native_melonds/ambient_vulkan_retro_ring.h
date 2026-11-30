@@ -43,7 +43,9 @@ public:
         if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!interface_||poisoned_||active_||!extent.width||!extent.height)return VK_ERROR_INITIALIZATION_FAILED;
         const uint32_t mask=interface_->get_sync_index_mask(interface_->handle);
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         const uint32_t index=interface_->get_sync_index(interface_->handle);
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!mask||index>=32||!(mask&(uint32_t(1)<<index)))return VK_ERROR_INITIALIZATION_FAILED;
         if(mask_!=mask){
             // Libretro v5 guarantees device idle on a mask change.
@@ -199,7 +201,7 @@ public:
         // DEVICE_LOST), and disallow reusing its speculative output layout.
         const bool submitted=active_->frame.submissionAccepted();
         const auto r=deviceLost()?VK_ERROR_DEVICE_LOST:
-            noteResult(submitted?active_->frame.wait():active_->frame.discard());
+            noteResult(health_->run([&]{return submitted?active_->frame.wait():active_->frame.discard();}));
         if(submitted||r!=VK_SUCCESS)poisoned_=true;
         active_=nullptr;inside_=finished_=false;
         return r;
@@ -229,15 +231,27 @@ public:
             // When no image remains leased, however, independent core
             // fences can prove safe teardown despite a failed queue wait.
             if(retirement!=VK_SUCCESS&&retirement!=VK_ERROR_DEVICE_LOST){
-                for(const auto& slot:slots_)
-                    if(slot&&slot->frontendLease){poisoned_=true;return retirement;}
+                bool leased=false;
+                for(const auto& slot:slots_)leased|=slot&&slot->frontendLease;
+                // A failed idle wait can conceal a terminal device loss
+                // reported by a different fence. Probe even with leases,
+                // but never block indefinitely just to discover that loss.
+                // Neither a signaled core fence nor a failed probe retires
+                // a frontend reader. Preserve the first nonterminal error.
+                auto unresolved=leased?retirement:VK_SUCCESS;
                 for(const auto& slot:slots_){
                     if(!slot||slot->frame.retirementKnown())continue;
-                    const auto proof=noteResult(health_->run([&]{return slot->frame.wait();}));
+                    const uint64_t timeout=unresolved==VK_SUCCESS?UINT64_MAX:0;
+                    const auto proof=noteResult(health_->run([&]{return slot->frame.wait(timeout);}));
                     if(proof==VK_ERROR_DEVICE_LOST){retirement=proof;break;}
-                    if(proof!=VK_SUCCESS){poisoned_=true;return proof;}
+                    if(proof!=VK_SUCCESS&&unresolved==VK_SUCCESS)unresolved=proof;
                 }
-                if(retirement!=VK_ERROR_DEVICE_LOST)retirement=VK_SUCCESS;
+                if(retirement!=VK_ERROR_DEVICE_LOST){
+                    retirement=noteResult(unresolved);
+                    if(retirement!=VK_SUCCESS&&retirement!=VK_ERROR_DEVICE_LOST){
+                        poisoned_=true;return retirement;
+                    }
+                }
             }
         }
         for(auto& slot:slots_){
