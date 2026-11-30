@@ -178,7 +178,7 @@ public:
     // Called after NDS::RunFrame. Handles the emulator's blank-frame path
     // without publishing an incomplete image from the previous frame.
     bool finishFrame() {
-        if(!initialized_||!checkChildren()||!frame_)return false;
+        if(!initialized_||!checkChildren()||!active())return false;
         if(!display_.view()){
             const auto r=recordDisplay(lastLine_,192,false);
             if(r!=VK_SUCCESS){fail(r);return false;}
@@ -506,7 +506,7 @@ private:
         releaseProof_=VK_NOT_READY;used_=true;
         auto* slot=frame_?frame_:&syncFrame_;
         const bool standalone=!frame_;
-        auto r=standalone?slot->begin():VK_SUCCESS;
+        auto r=standalone?slot->begin():slot->recordingStatus();
         constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
         VkDeviceSize offset{};
         const bool rawNative=scale_==1;
@@ -521,13 +521,15 @@ private:
             r=queue_.submit(*slot);
             if(slot->submissionAccepted())captureSubmissionAccepted();
         }
-        if(r==VK_SUCCESS)r=slot->wait();
+        if(r==VK_SUCCESS)r=queue_.observe(slot->wait());
         if(r==VK_SUCCESS&&!readbackCoherent_){
             VkMappedMemoryRange range{};
             range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;
             range.size=mappedPrefixSize(batch.bytes,readbackAllocationBytes_,readbackAtom_);
             r=range.size?vkInvalidateMappedMemoryRanges(queue_.device,1,&range):VK_ERROR_INITIALIZATION_FAILED;
         }
+        // Observe shared loss before exposing mapped readback to emulated VRAM.
+        r=queue_.observe(r);
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
             if(!applyVramSyncSelected(q.bank,q.start,q.size,q.rows,
