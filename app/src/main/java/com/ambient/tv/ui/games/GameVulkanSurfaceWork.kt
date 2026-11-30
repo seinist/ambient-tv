@@ -12,13 +12,18 @@ internal class GameVulkanSurfaceWork<C> {
     private data class Attachment(val revision: Long, val diagnostic: Long, val window: Long)
     private var attachment: Attachment? = null
     private var retiredSourceRevision = 0L
+    private var retirementPending = false
 
-    /** GL-thread only. A source change may require actual WSI retirement
-     * even if the Android Surface revision is unchanged. Record the new
-     * revision only on confirmed retirement (or when no window is owned). */
+    /** GL-thread only. A rejected detach remains a retirement barrier even
+     * if the source revision did not change. Never probe or attach a new
+     * window while native ownership may still belong to an obsolete one. */
     fun retireForSourceRevision(revision: Long, nativeAttached: Boolean, retire: () -> Boolean): Boolean {
-        if (retiredSourceRevision == revision) return true
-        if (nativeAttached && !retire()) return false
+        if (retiredSourceRevision == revision && !retirementPending) return true
+        if ((nativeAttached || retirementPending) && !retire()) {
+            retirementPending = true
+            return false
+        }
+        retirementPending = false
         retiredSourceRevision = revision
         return true
     }
@@ -58,6 +63,7 @@ internal class GameVulkanSurfaceWork<C> {
     fun retireAttachment(disableFullscreen: () -> Unit, detach: () -> Boolean): Boolean {
         runCatching(disableFullscreen)
         val retired = runCatching(detach).getOrDefault(false)
+        retirementPending = !retired
         detached()
         return retired
     }
