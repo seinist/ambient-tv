@@ -59,6 +59,7 @@ class GameEngineTraversalTest {
             val failures = listOf(
                 mapOf("id1" to page(selected.copy(size = 4))),
                 mapOf("id1" to page(selected.copy(modified = 2))),
+                mapOf("id1" to page(selected.copy(name = "renamed.pak"))),
                 mapOf("id1" to page(selected, selected.copy(name = "PAK0.PAK"))),
                 mapOf("id1" to page(selected, selected.copy(name = "pak1.pak"))),
                 mapOf("id1" to page(selected, file("id1/pak1.pak", -1))),
