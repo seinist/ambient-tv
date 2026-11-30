@@ -38,7 +38,7 @@ class GameCoreLegacyDistributionTest {
         }
 
     @Test fun historicalSlotIsPreservedButNeverDownloadedOrRelabeled() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("legacy_profile_fixture", "Legacy profile fixture", "MIT")
         val legacy = GameCoreSource.HOTPATHS
         val current = GameCoreSource.OPTIMIZED
