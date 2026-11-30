@@ -7,6 +7,7 @@ import okhttp3.Callback
 import okhttp3.Response
 import java.io.ByteArrayOutputStream
 import java.io.IOException
+import java.io.InputStream
 
 internal class CoreMetadataLimitException : IOException("Core channel metadata exceeds limit")
 internal class CoreIndexNotFoundException : IOException("Core channel index not found")
@@ -46,17 +47,23 @@ internal suspend fun awaitCoreMetadata(call: Call, maxBytes: Long, optional: Boo
         if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
         val body = response.body
         if (body.contentLength() > maxBytes) throw CoreMetadataLimitException()
-        val output = ByteArrayOutputStream()
-        body.byteStream().use { input ->
-            val buffer = ByteArray(16 * 1024)
-            while (true) {
-                checkActive()
-                val n = input.read(buffer)
-                checkActive()
-                if (n < 0) break
-                if (n.toLong() > maxBytes - output.size()) throw CoreMetadataLimitException()
-                output.write(buffer, 0, n)
-            }
-        }
-        output.toByteArray()
+        body.byteStream().use { input -> readBoundedCoreMetadata(input, maxBytes, checkActive) }
     }
+
+/** Read at most one byte past the budget and reject streams that cannot make progress. */
+internal fun readBoundedCoreMetadata(input: InputStream, maxBytes: Long, checkActive: () -> Unit): ByteArray {
+    require(maxBytes in 0..Int.MAX_VALUE.toLong())
+    val output = ByteArrayOutputStream()
+    val buffer = ByteArray((minOf(maxBytes, 16L * 1024 - 1) + 1).toInt())
+    while (true) {
+        checkActive()
+        val remaining = maxBytes - output.size()
+        val wanted = minOf(buffer.size.toLong(), remaining + 1).toInt()
+        val n = input.read(buffer, 0, wanted)
+        checkActive()
+        if (n == -1) return output.toByteArray()
+        if (n !in 1..wanted) throw IOException("Invalid or stalled core metadata read")
+        if (n.toLong() > remaining) throw CoreMetadataLimitException()
+        output.write(buffer, 0, n)
+    }
+}
