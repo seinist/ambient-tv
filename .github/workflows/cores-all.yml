@@ -35,6 +35,11 @@ on:
       - scripts/test_core_hotpath_remaining.py
       - scripts/test_core_hotpath_patches.py
       - scripts/test_core_build_policy.py
+      - scripts/core_citra_arm64.py
+      - scripts/core_yabause_arm64.py
+      - scripts/native_core_candidates/**
+      - scripts/check_core_policy.sh
+      - scripts/release_titles.sh
 
 permissions:
   contents: read
@@ -44,9 +49,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Automatic main pushes publish baseline only. Optimized release promotion
-        # is explicit after trusted manual catalog/device runs on that commit.
-        profile: ${{ fromJSON(github.event_name == 'push' && '["baseline"]' || '["baseline","optimized","optimized-a57"]') }}
+        # All public channels follow the same incremental release policy.
+        profile: [baseline, optimized, optimized-a57]
     name: ${{ matrix.profile }}
     permissions:
       contents: write

@@ -133,6 +133,31 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         self.assertEqual(latest, {key(entry)})
         verify.assert_called_once()
 
+    def test_public_optimized_history_accepts_signed_build_without_device_proof(self):
+        for profile in ("optimized", "optimized-a57", "citra-arm64-jit"):
+            tag = f"core-experiments-{profile}--20261130-1-1"
+            entry = {"core": "mgba", "abi": "arm64-v8a",
+                     "asset": "arm64-v8a--mgba_libretro_android.so.zip",
+                     "sha256": "a" * 64, "size": 20,
+                     "source_asset": "source-" + "b" * 64 + ".tar.gz",
+                     "source_sha256": "b" * 64, "source_size": 30,
+                     "source_tag": tag, "device_proof_sha256": None}
+            releases = [{"tag_name": tag, "id": 1, "draft": False, "prerelease": True,
+                         "published_at": "2026-11-30T00:00:00Z",
+                         "assets": [{"name": entry["asset"], "size": 20},
+                                    {"name": entry["source_asset"], "size": 30}]}]
+            def fake_gh(*args):
+                if args[0] == "api":
+                    return json.dumps([releases])
+                directory = Path(args[args.index("--dir") + 1])
+                (directory / "manifest.json").write_text(json.dumps({
+                    "version": 1, "tag": tag, "profile": profile, "cores": [entry]}))
+                return ""
+            with patch("core_release_incremental.gh", side_effect=fake_gh), \
+                    patch("core_release_incremental.subprocess.run"):
+                records, _ = signed_history("owner/repo", profile, {key(entry)})
+            self.assertEqual(records[key(entry)] is not None, profile != "citra-arm64-jit")
+
     def test_fingerprint_ignores_catalog_order_and_release_metadata(self):
         matrix = plan(self.catalog, "push", "refs/heads/main", False)
         job = matrix["include"][0]
@@ -273,8 +298,13 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         self.assertNotIn("\n  pull_request:", all_profiles)
         self.assertNotIn("mupen-validation", all_profiles)
         self.assertNotIn("cores: mupen64plus_next_gles3", all_profiles)
-        self.assertIn('["baseline","optimized","optimized-a57"]', all_profiles)
-        self.assertIn('github.event_name == \'push\' && \'["baseline"]\'', all_profiles)
+        self.assertIn("profile: [baseline, optimized, optimized-a57]", all_profiles)
+        self.assertNotIn("github.event_name == 'push' &&", all_profiles)
+        self.assertIn("release-plan/matrix.json", single)
+        self.assertIn("release-plan/reuse.json", single)
+        self.assertIn('--matrix-file "$EXPECTED_MATRIX"', single)
+        self.assertIn('--records-file "$REUSE"', single)
+        self.assertNotIn("if: needs.plan.outputs.count != '0' && !inputs.publish_experimental", single)
         self.assertIn("pattern: ${{ needs.plan.outputs.artifact_pattern }}", single)
         self.assertNotIn("format('candidate-{0}-*'", single)
         self.assertIn("force_rebuild: ${{ inputs.force_rebuild || false }}", all_profiles)

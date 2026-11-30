@@ -260,7 +260,7 @@ def signed_history(repo, profile, desired, root=ROOT):
                          source["size"] == e["source_size"])
             if source_ok:
                 e = dict(e, source_tag=source_tag)
-            device_ok = profile == "baseline" or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
+            device_ok = profile not in {"citra-arm64-jit", "yabause-arm64-jit"} or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
             records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break
@@ -314,8 +314,8 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
         expected["ndk"] = ndk
         proof = (device_proof if device_proof and "profile" in device_proof else
                  (device_proof or {}).get(artifact))
-        if require_source and job["profile"] in {"optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"} and not proof:
-            raise ValueError("Missing trusted device proof for optimized release")
+        if require_source and job["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"} and not proof:
+            raise ValueError("Missing trusted device proof for JIT release")
         if proof:
             if (proof.get("core"), proof.get("abi"), proof.get("profile"),
                     proof.get("release_fingerprint"), proof.get("build_report_sha256")) != (
@@ -423,9 +423,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     p = sub.add_parser("plan")
-    for flag in ("repo", "profile", "ndk", "matrix"):
+    for flag in ("repo", "profile", "ndk"):
         p.add_argument("--" + flag, required=True)
     p.add_argument("--force", action="store_true")
+    matrix_input = p.add_mutually_exclusive_group(required=True)
+    matrix_input.add_argument("--matrix")
+    matrix_input.add_argument("--matrix-file", type=Path)
     p = sub.add_parser("cache-key")
     p.add_argument("--job", required=True)
     p.add_argument("--ndk", required=True)
@@ -435,7 +438,9 @@ def main():
     p.add_argument("--ndk", required=True)
     p.add_argument("--current-root", type=Path, required=True)
     p = sub.add_parser("verify-artifacts")
-    p.add_argument("--matrix", required=True)
+    matrix_input = p.add_mutually_exclusive_group(required=True)
+    matrix_input.add_argument("--matrix")
+    matrix_input.add_argument("--matrix-file", type=Path)
     p.add_argument("--directory", type=Path, required=True)
     p.add_argument("--ndk", required=True)
     p.add_argument("--nm", required=True)
@@ -443,11 +448,13 @@ def main():
     p.add_argument("--device-proof", type=Path, required=True)
     p = sub.add_parser("reuse")
     p.add_argument("--repo", required=True)
-    p.add_argument("--records", required=True)
+    records_input = p.add_mutually_exclusive_group(required=True)
+    records_input.add_argument("--records")
+    records_input.add_argument("--records-file", type=Path)
     p.add_argument("--destination", type=Path, required=True)
     args = parser.parse_args()
     if args.action == "verify-artifacts":
-        print(json.dumps(verify_build_artifacts(json.loads(args.matrix), args.directory, args.ndk,
+        print(json.dumps(verify_build_artifacts(json.loads(args.matrix_file.read_text() if args.matrix_file else args.matrix), args.directory, args.ndk,
                                                args.nm, args.readelf, json.loads(args.device_proof.read_text()), require_source=True),
                          separators=(",", ":"), sort_keys=True))
         return
@@ -465,12 +472,12 @@ def main():
         print("Current profile build fingerprints and release trust rules match.")
         return
     if args.action == "plan":
-        matrix = json.loads(args.matrix)
+        matrix = json.loads(args.matrix_file.read_text() if args.matrix_file else args.matrix)
         desired = {key(j) for j in matrix["include"]}
         records, latest = ({}, None) if args.force else signed_history(args.repo, args.profile, desired)
         result = select(matrix, records, latest, args.profile, args.ndk, args.force)
     else:
-        result = stage_reuse(args.repo, json.loads(args.records), args.destination)
+        result = stage_reuse(args.repo, json.loads(args.records_file.read_text() if args.records_file else args.records), args.destination)
     print(json.dumps(result, separators=(",", ":")))
 
 

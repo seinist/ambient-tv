@@ -114,7 +114,6 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
-      reuse: ${{ steps.plan.outputs.reuse }}
       publish: ${{ steps.plan.outputs.publish }}
       count: ${{ steps.plan.outputs.count }}
       total: ${{ steps.plan.outputs.total }}
@@ -177,8 +176,9 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push || "$PUBLISH" == true || "$PUBLISH_EXPERIMENTAL" == true ]]; then
             force=()
             if [[ "$FORCE_REBUILD" == true || "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then force+=(--force); fi
+            printf '%s\n' "$matrix" > "$RUNNER_TEMP/core-input-matrix.json"
             result=$(python3 scripts/core_release_incremental.py plan --repo "$GITHUB_REPOSITORY" \
-              --profile "$PROFILE" --ndk "$NDK_VERSION" --matrix "$matrix" "${force[@]}")
+              --profile "$PROFILE" --ndk "$NDK_VERSION" --matrix-file "$RUNNER_TEMP/core-input-matrix.json" "${force[@]}")
             matrix=$(jq -c '.matrix' <<< "$result")
             reuse=$(jq -c '.reuse' <<< "$result")
             publish=$(jq -r '.publish' <<< "$result")
@@ -188,7 +188,6 @@ jobs:
           artifact_pattern=$(jq -r '[.include[].artifact] | if length == 0 then "" elif length == 1 then .[0] else "{" + join(",") + "}" end' <<< "$matrix")
           {
             echo "matrix=$matrix"
-            echo "reuse=$reuse"
             echo "publish=$publish"
             echo "count=$count"
             echo "total=$total"
@@ -196,6 +195,17 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Building $count of $total core/ABI combinations."
           echo "$matrix" | jq -r '.include[] | "\(.core) \(.abi) \(.profile)"'
+          # Transfer large publication inputs as files, not environment variables.
+          mkdir -p release-plan
+          printf '%s\n' "$matrix" > release-plan/matrix.json
+          printf '%s\n' "$reuse" > release-plan/reuse.json
+      - uses: actions/upload-artifact@v7
+        if: steps.plan.outputs.publish == 'true'
+        with:
+          name: release-plan-${{ inputs.profile || 'baseline' }}
+          path: release-plan/
+          if-no-files-found: error
+          retention-days: 14
       # Check the secret BEFORE spending 104 core-build jobs on a release that cannot
       # be signed. Never generate a new key or publish unsigned native libraries.
       - name: Check core-release signing key
@@ -221,8 +231,8 @@ jobs:
 
   build:
     needs: plan
-    # JIT releases reuse the exact device-tested candidate, as do the optimized profiles.
-    if: needs.plan.outputs.count != '0' && !inputs.publish_experimental
+    # JIT releases reuse the exact device-tested candidate; public profiles build changed jobs.
+    if: needs.plan.outputs.count != '0' && !(inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))
     permissions:
       contents: read
       actions: read
@@ -532,7 +542,7 @@ jobs:
       needs.plan.outputs.publish == 'true' &&
       (needs.build.result == 'success' ||
        (needs.build.result == 'skipped' && (needs.plan.outputs.count == '0' ||
-        inputs.publish_experimental))) &&
+        (inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))))) &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.publish && inputs.profile == 'baseline') ||
        ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && inputs.publish_experimental && !inputs.publish && (inputs.profile == 'optimized' || inputs.profile == 'optimized-a57' || (github.event_name == 'workflow_dispatch' && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))) && inputs.comparison == 'none') ||
@@ -542,7 +552,11 @@ jobs:
       - uses: actions/checkout@v5
 
       - uses: actions/download-artifact@v7
-        if: needs.plan.outputs.count != '0' && !inputs.publish_experimental
+        with:
+          name: release-plan-${{ inputs.profile || 'baseline' }}
+          path: release-plan
+      - uses: actions/download-artifact@v7
+        if: needs.plan.outputs.count != '0' && !(inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))
         with:
           pattern: ${{ needs.plan.outputs.artifact_pattern }}
           path: artifacts
@@ -560,8 +574,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
-          EXPECTED_MATRIX: ${{ needs.plan.outputs.matrix }}
-          REUSE: ${{ needs.plan.outputs.reuse }}
           TOTAL: ${{ needs.plan.outputs.total }}
           EXPERIMENT: ${{ inputs.publish_experimental }}
           PROFILE: ${{ inputs.profile || 'baseline' }}
@@ -569,6 +581,8 @@ jobs:
           set -euo pipefail
           [ -n "$SIGNING_KEY" ] || { echo "::error::CORES_SIGNING_KEY is not set (scripts/cores_signing_key.sh)"; exit 1; }
           [ -f cores/signing-public.pem ] || { echo "::error::cores/signing-public.pem is missing (scripts/cores_signing_key.sh)"; exit 1; }
+          EXPECTED_MATRIX=release-plan/matrix.json
+          REUSE=release-plan/reuse.json
           # Compare the real profile build inputs rather than whole workflow files.
           # A scheduling-only change must not discard successfully built cores.
           assert_current_recipe() {
@@ -578,7 +592,7 @@ jobs:
               return
             fi
             # A device proof is source-commit-specific, including its workflow.
-            if [[ "$EXPERIMENT" == true ]]; then
+            if [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
               echo "::error::main changed since the device validation; dispatch a fresh validation"
               exit 1
             fi
@@ -599,10 +613,7 @@ jobs:
           assert_current_recipe
           proof_file="$RUNNER_TEMP/core-device-proof.json"
           printf 'null\n' > "$proof_file"
-          if [[ "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ]]; then
-            python3 scripts/core_verified_candidates.py --repo "$GITHUB_REPOSITORY" --source "$GITHUB_SHA" \
-              --matrix "$EXPECTED_MATRIX" --directory artifacts --proof "$proof_file"
-          elif [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
+          if [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
             # Find a trusted successful same-commit device run with complete proof.
             # Sign its exact tested binary, not a separately compiled approximation.
             work=$(mktemp -d "$RUNNER_TEMP/core-jit-proof.XXXXXX")
@@ -641,7 +652,7 @@ jobs:
               jq -e --arg sha "$expected_sha" '.binary_sha256==$sha' "$report" >/dev/null || continue
               expected_report=$(jq -r '.build_report_sha256' "$proof_file")
               [[ "$(sha256sum "$report" | cut -d' ' -f1)" == "$expected_report" ]] || continue
-              fp=$(jq -er --arg a "$artifact" '.include[] | select(.artifact==$a) | .fingerprint' <<< "$EXPECTED_MATRIX")
+              fp=$(jq -er --arg a "$artifact" '.include[] | select(.artifact==$a) | .fingerprint' "$EXPECTED_MATRIX")
               # The validated artifact was built on the identical source SHA.
               # Bind it to the release recipe, then run the ordinary ELF/report gate.
               mkdir -p "artifacts/$artifact"
@@ -668,8 +679,8 @@ jobs:
             prefix="core-"
             tag="cores-$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           fi
-          jq -e --arg p "$PROFILE" 'all(.include[]; .profile == $p)' <<< "$EXPECTED_MATRIX" >/dev/null
-          mapfile -t expected < <(jq -r '.include[] | "\(.artifact)/\(.core)_libretro_android.so"' <<< "$EXPECTED_MATRIX")
+          jq -e --arg p "$PROFILE" 'all(.include[]; .profile == $p)' "$EXPECTED_MATRIX" >/dev/null
+          mapfile -t expected < <(jq -r '.include[] | "\(.artifact)/\(.core)_libretro_android.so"' "$EXPECTED_MATRIX")
           mkdir -p artifacts release
           for path in "${expected[@]}"; do
             test -s "artifacts/$path" || { echo "::error::Missing built core artifact: $path"; exit 1; }
@@ -681,11 +692,11 @@ jobs:
           }
           # Recheck the downloaded binary rather than trusting its filename.
           # The evidence bundle remains available even after CI artifacts expire.
-          python3 scripts/core_release_incremental.py verify-artifacts --matrix "$EXPECTED_MATRIX" \
+          python3 scripts/core_release_incremental.py verify-artifacts --matrix-file "$EXPECTED_MATRIX" \
             --directory artifacts --ndk "$NDK_VERSION" --nm llvm-nm --readelf llvm-readelf --device-proof "$proof_file" > "$RUNNER_TEMP/core-build-evidence.json"
-          jq -n --slurpfile builds "$RUNNER_TEMP/core-build-evidence.json" --argjson reuse "$REUSE" --slurpfile device "$proof_file" \
-            '{version:1, builds:$builds[0], reused:[$reuse[] | {tag,entry}], device_validation:$device[0]}' > release/build-evidence.json
-          entries=$(python3 scripts/core_release_incremental.py reuse --repo "$GITHUB_REPOSITORY" --records "$REUSE" --destination release)
+          jq -n --slurpfile builds "$RUNNER_TEMP/core-build-evidence.json" --slurpfile reuse "$REUSE" --slurpfile device "$proof_file" \
+            '{version:1, builds:$builds[0], reused:[$reuse[0][] | {tag,entry}], device_validation:$device[0]}' > release/build-evidence.json
+          entries=$(python3 scripts/core_release_incremental.py reuse --repo "$GITHUB_REPOSITORY" --records-file "$REUSE" --destination release)
           for dir in artifacts/"$prefix"*; do
             name=${dir#artifacts/"$prefix"}
             abi=$(jq -r '.abis[]' cores/cores.json | while read -r a; do case "$name" in *-"$a") echo "$a";; esac; done | awk '{ print length, $0 }' | sort -rn | head -n1 | cut -d' ' -f2)
@@ -704,7 +715,7 @@ jobs:
             fi
             entries=$(jq -c --arg core "$core" --arg abi "$abi" --arg asset "$asset" \
               --arg sha "$(sha256sum "release/$asset" | cut -d' ' -f1)" --argjson size "$(stat -c %s "release/$asset")" \
-              --arg source_asset "$source_asset" --arg source_tag "$tag" --argjson matrix "$EXPECTED_MATRIX" --arg build "${dir#artifacts/}" \
+              --arg source_asset "$source_asset" --arg source_tag "$tag" --slurpfile matrix "$EXPECTED_MATRIX" --arg build "${dir#artifacts/}" \
               --slurpfile evidence "$RUNNER_TEMP/core-build-evidence.json" \
               '. + [{ core: $core, abi: $abi, asset: $asset, sha256: $sha, size: $size,
                       binary_sha256: $evidence[0][$build].binary_sha256,
@@ -712,9 +723,9 @@ jobs:
                       source_asset: $source_asset, source_tag: $source_tag, source_sha256: $evidence[0][$build].source_sha256,
                       source_size: $evidence[0][$build].source_size,
                       device_proof_sha256: $evidence[0][$build].device_proof_sha256,
-                      commit: ($matrix.include[] | select(.core == $core and .abi == $abi) | .commit),
-                      repo: ($matrix.include[] | select(.core == $core and .abi == $abi) | .repo),
-                      fingerprint: ($matrix.include[] | select(.core == $core and .abi == $abi) | .fingerprint) }]' <<< "$entries")
+                      commit: ($matrix[0].include[] | select(.core == $core and .abi == $abi) | .commit),
+                      repo: ($matrix[0].include[] | select(.core == $core and .abi == $abi) | .repo),
+                      fingerprint: ($matrix[0].include[] | select(.core == $core and .abi == $abi) | .fingerprint) }]' <<< "$entries")
           done
           count="$TOTAL"
           jq -e --argjson count "$count" 'length == $count and ([.[] | [.core,.abi]] | unique | length) == $count and all(.[]; (.fingerprint | test("^[0-9a-f]{64}$")) and (.source_sha256 | test("^[0-9a-f]{64}$")) and .source_size > 0 and (.source_tag | type == "string"))' <<< "$entries" >/dev/null
