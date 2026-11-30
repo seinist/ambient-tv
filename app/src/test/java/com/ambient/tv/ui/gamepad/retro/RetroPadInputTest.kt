@@ -1022,4 +1022,30 @@ class RetroPadInputTest {
         assertEquals(3, publications.size)
         assertEquals(listOf(physical, 0, 0, 0, 0, 0, 0), publications.last())
     }
+
+    @Test fun nativePortCallbackReadsCompleteSampleAndUnchangedFramesDoNotPublish() {
+        val samples = mutableListOf<Pair<Int, RetroPortSnapshot>>()
+        var changed = 0
+        input.onPortChanged = { port ->
+            val snapshot = input.snapshot(port)
+            check(snapshot.buttons == input.buttons(port))
+            check(snapshot.leftX == input.analog(port, 0, 0))
+            check(snapshot.rightY == input.analog(port, 1, 1))
+            check(snapshot.leftTrigger == input.trigger(port, 0))
+            samples += port to snapshot
+        }
+        input.onChanged = { changed++ }
+        val touch = RetroTouchFrame(RetroPadButton.A.mask, .25f, -.5f, .75f, -1f)
+        input.touchState(touch)
+        val first = input.snapshot(0)
+        check(samples.size == 1 && samples.single().first == 0 && samples.single().second === first)
+        check(changed == 1 && first.buttons == RetroPadButton.A.mask)
+        check(first.leftX > 0 && first.leftY < 0 && first.rightX > 0 && first.rightY == -32767)
+        repeat(10) { input.touchState(touch) }
+        check(samples.size == 1 && changed == 1 && input.snapshot(0) === first)
+        input.releaseAll()
+        check(samples.size == 2 && changed == 2)
+        check(samples.last().second === RetroPortSnapshot.NEUTRAL)
+        check(first.buttons == RetroPadButton.A.mask && first.rightY == -32767)
+    }
 }
