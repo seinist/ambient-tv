@@ -32,13 +32,59 @@ struct Fixture {
     }
 };
 
+static void copiedFrameContracts() {
+    using Copy = libretrodroid::SoftwareCopyFrame;
+    constexpr unsigned width=3, height=2;
+    constexpr size_t sourcePitch=19, destPitch=24;
+    std::array<uint8_t,sourcePitch*height> source{};
+    std::array<uint8_t,destPitch*height> dest{};
+    const int formats[] = {RETRO_PIXEL_FORMAT_RGB565, RETRO_PIXEL_FORMAT_XRGB8888,
+        RETRO_PIXEL_FORMAT_HDR10_2101010, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F};
+    // An FP16 row needs 24 bytes; use a larger pitch for the direct byte-copy cases.
+    std::array<uint8_t,65> raw{}, mapped{};
+    for (unsigned i=0;i<raw.size();++i) raw[i]=uint8_t(i*7+1);
+    for (int format : formats) {
+        const auto row = width*libretrodroid::SoftwareAhbPixelFormat::bytesPerPixel(format);
+        mapped.fill(0x5a);
+        assert(Copy::targetFormat(format)==format);
+        assert(Copy::copy(raw.data()+1,width,height,31,format,mapped.data()+1,32));
+        assert(mapped[0]==0x5a);
+        for(unsigned y=0;y<height;++y) {
+            assert(std::memcmp(raw.data()+1+31*y,mapped.data()+1+32*y,row)==0);
+            for(unsigned x=row;x<32;++x) assert(mapped[1+32*y+x]==0x5a);
+        }
+    }
+    const uint16_t legacy[]={0x0000,0x7fff,0x7c00,0x03e0,0x001f,0xffff};
+    const uint16_t converted[]={0x0000,0xffff,0xf800,0x07e0,0x001f,0xffff};
+    for(unsigned y=0;y<height;++y)
+        std::memcpy(source.data()+1+y*sourcePitch,legacy+y*width,width*2);
+    dest.fill(0x5a);
+    assert(Copy::copy(source.data()+1,width,height,sourcePitch,RETRO_PIXEL_FORMAT_0RGB1555,
+                      dest.data()+1,destPitch));
+    assert(Copy::targetFormat(RETRO_PIXEL_FORMAT_0RGB1555)==RETRO_PIXEL_FORMAT_RGB565);
+    for(unsigned y=0;y<height;++y)
+        assert(std::memcmp(dest.data()+1+y*destPitch,converted+y*width,width*2)==0);
+    const auto previous=dest;
+    assert(!Copy::copy(source.data(),0,height,sourcePitch,RETRO_PIXEL_FORMAT_0RGB1555,dest.data(),destPitch));
+    assert(!Copy::copy(source.data(),width,height,5,RETRO_PIXEL_FORMAT_0RGB1555,dest.data(),destPitch));
+    assert(!Copy::copy(source.data(),width,height,sourcePitch,RETRO_PIXEL_FORMAT_XRGB2101010,dest.data(),destPitch));
+    assert(!Copy::copy(source.data(),4097,height,sourcePitch,RETRO_PIXEL_FORMAT_RGB565,dest.data(),destPitch));
+    assert(!Copy::copy(source.data(),width,height,SIZE_MAX,RETRO_PIXEL_FORMAT_RGB565,dest.data(),destPitch));
+    assert(!Copy::copy(RETRO_HW_FRAME_BUFFER_VALID,width,height,sourcePitch,RETRO_PIXEL_FORMAT_RGB565,dest.data(),destPitch));
+    assert(!Copy::copy(source.data(),width,height,sourcePitch,RETRO_PIXEL_FORMAT_RGB565,source.data()+1,destPitch));
+    assert(dest==previous);
+}
+
 int main() {
+    copiedFrameContracts();
     static_assert(!std::is_copy_constructible_v<SoftwareFramebufferScope>);
     retro_framebuffer frame{};
     Fixture outer, nested, deep;
+    assert(!SoftwareFramebufferScope::active());
     assert(!SoftwareFramebufferScope::provide(&frame));
     {
         SoftwareFramebufferScope scope(&outer, Fixture::request, Fixture::finish);
+        assert(SoftwareFramebufferScope::active());
         assert(!SoftwareFramebufferScope::provide(nullptr));
         assert(SoftwareFramebufferScope::provide(&frame) && frame.width == 320);
         std::thread other([] {
@@ -48,6 +94,7 @@ int main() {
         other.join();
         {
             SoftwareFramebufferScope inner(&nested, Fixture::request, Fixture::finish);
+            assert(!SoftwareFramebufferScope::active());
             assert(!SoftwareFramebufferScope::provide(&frame));
             {
                 SoftwareFramebufferScope third(&deep, Fixture::request, Fixture::finish);
