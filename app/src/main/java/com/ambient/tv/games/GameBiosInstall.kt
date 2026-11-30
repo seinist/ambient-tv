@@ -14,26 +14,30 @@ internal object GameBiosInstall {
     fun install(target: File, size: Long, expectedMd5: Collection<String>,
                 readAt: (Long, ByteArray, Int) -> Int) {
         if (size > MAX_BYTES) throw IOException("BIOS file exceeds limit")
+        val limit = if (size > 0) size else MAX_BYTES
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
         val parent = target.absoluteFile.parentFile ?: throw IOException("Missing BIOS directory")
         val stage = Files.createTempFile(parent.toPath(), ".bios-", ".partial").toFile()
         try {
             val digest = MessageDigest.getInstance("MD5")
-            val buffer = ByteArray(64 * 1024)
+            val buffer = ByteArray(minOf(64L * 1024, limit).toInt())
             var position = 0L
             stage.outputStream().use { out ->
                 while (true) {
                     if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
-                    val request = minOf(buffer.size.toLong(), MAX_BYTES - position + 1).toInt()
+                    val request = minOf(buffer.size.toLong(), limit - position + 1).toInt()
                     val count = readAt(position, buffer, request)
-                    if (count < -1 || count > request) throw IOException("Invalid BIOS read")
-                    if (count <= 0) break
-                    if (count.toLong() > MAX_BYTES - position) throw IOException("BIOS file exceeds limit")
-                    if (size > 0 && count.toLong() > size - position) throw IOException("BIOS size changed")
+                    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+                    if (count == -1) break
+                    if (count !in 1..request) throw IOException("Invalid or stalled BIOS read")
+                    if (count.toLong() > limit - position)
+                        throw IOException(if (size > 0) "BIOS size changed" else "BIOS file exceeds limit")
                     out.write(buffer, 0, count)
                     digest.update(buffer, 0, count)
                     position += count
                 }
                 if (position == 0L || size > 0 && position != size) throw IOException("Incomplete BIOS file")
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
                 out.fd.sync()
             }
             val actual = digest.digest().joinToString("") { "%02x".format(it) }
