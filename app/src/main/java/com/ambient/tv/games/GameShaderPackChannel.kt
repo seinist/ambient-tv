@@ -6,6 +6,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.ByteArrayInputStream
@@ -49,15 +50,11 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
     private fun candidate(): Candidate {
         if (!available) throw IOException("Signed shader pack channel unavailable")
         val repo = BuildConfig.CORES_REPO
-        val release = json.decodeFromString(Release.serializer(),
-            fetch("https://api.github.com/repos/" + repo + "/releases/tags/" + RELEASE_TAG, 2 * 1024 * 1024)
-                .decodeToString())
-        if (release.draft || release.prerelease || release.tag != RELEASE_TAG)
-            throw IOException("No published shader packs")
+        val release = latestRelease(repo)
         val name = ARCHIVE_NAME
         val version = PACK_FORMAT
         val max = GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES
-        val prefix = "https://github.com/" + repo + "/releases/download/" + RELEASE_TAG + "/"
+        val prefix = "https://github.com/" + repo + "/releases/download/" + release.tag + "/"
         fun asset(name: String): Asset {
             val result = release.assets.singleOrNull { it.name == name }
                 ?: throw IOException("Missing or duplicate shader release asset")
@@ -74,6 +71,27 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
                 throw IOException("Unexpected shader pack metadata")
         }
         return Candidate(ReleaseInfo(version, archive.size, revision), archive.url, max)
+    }
+
+    private fun latestRelease(repo: String): Release {
+        // Core and APK releases share this repository. Do not use the global latest endpoint.
+        // Small pages bound the metadata of core releases with hundreds of assets.
+        var latest: Release? = null
+        for (page in 1..200) {
+            val batch = json.decodeFromString(ListSerializer(Release.serializer()),
+                fetch("https://api.github.com/repos/$repo/releases?per_page=10&page=$page",
+                    16 * 1024 * 1024).decodeToString())
+            for (release in batch) {
+                val published = release.publishedAt ?: continue
+                if (release.draft || release.prerelease ||
+                    (release.tag != LEGACY_TAG && !VERSION_TAG.matches(release.tag))) continue
+                val current = latest
+                if (current == null || published > current.publishedAt.orEmpty() ||
+                    (published == current.publishedAt && release.tag > current.tag)) latest = release
+            }
+            if (batch.size < 10) return latest ?: throw IOException("No published shader packs")
+        }
+        throw IOException("Shader release history exceeds limit")
     }
 
     private fun fetch(url: String, maxBytes: Int): ByteArray {
@@ -100,7 +118,8 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
         const val ARCHIVE_NAME = "shader-pack.zip"
         const val PACK_FORMAT = 4
         const val PACK_ID = "ambient-extras"
-        const val RELEASE_TAG = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
+        val VERSION_TAG = Regex("shader-packs-[0-9]{8}-[0-9]+-[0-9]+")
+        const val LEGACY_TAG = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
     }
 
     @Serializable
@@ -110,6 +129,7 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
         @SerialName("tag_name") val tag: String,
         val draft: Boolean = false,
         val prerelease: Boolean = false,
+        @SerialName("published_at") val publishedAt: String? = null,
         val assets: List<Asset> = emptyList(),
     )
 }
