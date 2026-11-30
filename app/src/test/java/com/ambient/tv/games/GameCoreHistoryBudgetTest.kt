@@ -146,4 +146,32 @@ class GameCoreHistoryBudgetTest {
             assertThrows(IOException::class.java) { requireCoreReleasePublished(invalid) }
         }
     }
+
+    @Test fun legacyManifestInventoryMustMatchEverySignedBuildNotOnlyRequestedOne() {
+        val other = "arm64-v8a--opera_libretro_android.so.zip"
+        val metadata = setOf("manifest.json", "manifest.json.sig")
+        val builds = listOf(core to 1, other to 2)
+        assertEquals(builds.toMap(), indexCoreReleaseAssets(builds, metadata + core + other, { it.first }))
+        assertTrue(indexCoreReleaseAssets(emptyList<String>(), metadata, { it }).isEmpty())
+        for ((entries, assets) in listOf(
+            builds to (metadata + core),
+            builds to (metadata + core + "arm64-v8a--unknown_libretro_android.so.zip"),
+            builds.take(1) to (metadata + core + other),
+            listOf(core to 1, core to 2) to (metadata + core + other),
+            builds to (setOf("manifest.json") + core + other),
+            listOf("manifest.json" to 1) to (metadata + core),
+        )) {
+            assertThrows(GameCoreSignatureException::class.java) {
+                indexCoreReleaseAssets(entries, assets, { it.first })
+            }
+        }
+        for (cancelAt in 1..4) {
+            var checks = 0
+            assertThrows(java.util.concurrent.CancellationException::class.java) {
+                indexCoreReleaseAssets(builds, metadata + core + other, { it.first }) {
+                    if (++checks == cancelAt) throw java.util.concurrent.CancellationException()
+                }
+            }
+        }
+    }
 }
