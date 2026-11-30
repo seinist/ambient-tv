@@ -288,11 +288,29 @@ public:
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();
     }
+    // LCDC mappings can change between scanlines, including to ARM7
+    // memory which does not invoke the normal capture synchronization.
+    bool PrepareCaptureBankRemap(uint32_t bank) noexcept override {
+        if(status_==VK_SUCCESS&&frame_&&lastDrawn_>0&&lastDrawn_<192){
+            const auto c=registers_.capture;
+            if((captureMapped_&&((c>>16)&3u)==bank)||((registers_.a>>18)&3u)==bank){
+                auto r=flushDisplayThrough(lastDrawn_);
+                if(r==VK_SUCCESS)r=flushCaptureThrough(lastDrawn_);
+                if(r!=VK_SUCCESS)fail(r);
+            }
+        }
+        if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
+        return true;
+    }
+    bool CaptureFullyCovered(uint32_t bank,uint32_t start,uint32_t size) const noexcept override {
+        return status_==VK_SUCCESS&&coverage_.fullyCovered(bank,start,size);
+    }
     // Replacement by another capture is not a CPU write. The engine
     // has already synchronized the old rows and is retiring its flags.
     void RetireCapture(uint32_t bank,uint32_t start,uint32_t len) noexcept override {
         if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
         coverage_.invalidate(bank,start,len);submittedCoverage_.invalidate(bank,start,len);
+        if(allocatedCaptureKey_==(bank|(start<<2)|(len<<4)))allocatedCaptureKey_=64;
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();

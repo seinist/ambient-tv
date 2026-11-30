@@ -174,6 +174,10 @@ public:
         const auto* dirty=dirtyRows(bank,start,size);
         return dirty&&dirty->any();
     }
+    bool fullyCovered(unsigned bank,unsigned start,unsigned size) const noexcept {
+        const auto* valid=rows(bank,start,size);
+        return valid&&valid->count()==height(size);
+    }
     bool anyPending() const noexcept {
         for(const auto& bank:entries_)for(const auto& entry:bank)
             if(entry.dirty.any())return true;

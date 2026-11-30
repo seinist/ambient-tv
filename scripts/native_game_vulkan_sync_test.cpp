@@ -2742,7 +2742,10 @@ void softwareCanonicalHistoryContracts() {
         assert(info->format == expected && info->extent.depth == 1 && info->mipLevels == 1);
         assert(info->usage == (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT |
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT));
-        if (failure == 1) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if (failure == 1 || failure == 4) {
+            *image = object<VkImage>(799); // failure output is not owned
+            return failure == 4 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
         *image = object<VkImage>(701); ++creates; return VK_SUCCESS;
     };
     d.destroy = [](VkDevice, VkImage image, const VkAllocationCallbacks*) {
@@ -2762,7 +2765,10 @@ void softwareCanonicalHistoryContracts() {
     };
     d.allocate = [](VkDevice, const VkMemoryAllocateInfo* alloc, const VkAllocationCallbacks*, VkDeviceMemory* memory) {
         assert(alloc->allocationSize == allocationSize && alloc->memoryTypeIndex == 1);
-        if (failure == 2) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if (failure == 2 || failure == 5) {
+            *memory = object<VkDeviceMemory>(799); // failure output is not owned
+            return failure == 5 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        }
         *memory = object<VkDeviceMemory>(702); ++allocates; return VK_SUCCESS;
     };
     d.free = [](VkDevice, VkDeviceMemory memory, const VkAllocationCallbacks*) {
@@ -2787,6 +2793,7 @@ void softwareCanonicalHistoryContracts() {
         assert(!image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,false));
         assert(image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,true));
         assert(image.image() && image.bytes()==allocationSize && image.format()==format);
+        assert(image.lastResult() == VK_SUCCESS);
         assert(image.ensure(physical,device,d,256,384,format,Canonical::maxBytes,true) && creates==1);
         assert(!image.ensure(physical,device,d,128,192,format,Canonical::maxBytes,false));
         assert(!image.close(false) && destroys==0 && frees==0);
@@ -2795,11 +2802,16 @@ void softwareCanonicalHistoryContracts() {
         assert(image.close(true) && image.close(true));
         assert(creates==destroys && allocates==frees && !image.image());
     }
-    for (unsigned fail=1;fail<=3;++fail) {
+    for (unsigned fail=1;fail<=5;++fail) {
         reset(VK_FORMAT_R8G8B8A8_UNORM); failure=fail;
         Canonical image;
         assert(!image.ensure(physical,device,d,256,384,expected,Canonical::maxBytes,true));
+        assert(image.lastResult() == (fail >= 3 ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DEVICE_MEMORY));
         assert(!image.image() && creates==destroys && allocates==frees);
+        failure = 0;
+        assert(image.ensure(physical,device,d,256,384,expected,Canonical::maxBytes,true));
+        assert(image.lastResult() == VK_SUCCESS);
+        assert(image.close(true) && creates==destroys && allocates==frees);
     }
     for (unsigned reject=0;reject<4;++reject) {
         reset(VK_FORMAT_R8G8B8A8_UNORM);
