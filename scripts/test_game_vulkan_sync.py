@@ -87,6 +87,7 @@ def main():
             "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT = 0x16;\n"
             "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM = 1;\n"
             "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM = 4;\n"
+            "constexpr uint32_t AHARDWAREBUFFER_FORMAT_R10G10B10A2_UNORM = 0x2b;\n"
             "constexpr uint64_t AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT = 1ull << 14;\n"
             "constexpr uint64_t AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE = 1ull << 8;\n"
             "constexpr uint64_t AHARDWAREBUFFER_USAGE_GPU_COLOR_OUTPUT = 1ull << 9;\n"
