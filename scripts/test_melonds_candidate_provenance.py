@@ -198,6 +198,10 @@ class CompileEvidenceTests(unittest.TestCase):
             native_command = {"directory": str(source), "file": str(native.relative_to(source)),
                               "arguments": ["clang++", "-c", str(native)]}
             verify_compile_evidence(commands + [native_command], source, wrapper, True)
+            for file in (native_command["file"], str(native)):
+                with self.subTest(unexpected_native=file), self.assertRaisesRegex(RuntimeError, "GLES-only"):
+                    verify_compile_evidence(commands + [dict(native_command, file=file)],
+                                            source, wrapper, False)
             with self.assertRaisesRegex(RuntimeError, "Native Vulkan"):
                 verify_compile_evidence(commands + [dict(native_command, file="other/ambient_vulkan_candidate/renderer.cpp")],
                                         source, wrapper, True)
