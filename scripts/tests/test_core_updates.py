@@ -342,6 +342,41 @@ class CoreUpdateTest(unittest.TestCase):
         self.assertTrue(reads)
         self.assertEqual(reads, set(ENGINE_SOURCES))
 
+    def test_melonds_pair_fetches_all_raster_sources(self):
+        from core_melonds_gles import ENGINE_SOURCES, WRAPPER_SOURCES
+        from core_melonds_vulkan import RASTER_SOURCES
+        from core_melonds_vulkan_wrapper import NATIVE_ENGINE_SOURCES, NATIVE_WRAPPER_SOURCES
+        core = {"repo": "https://github.com/example/wrapper", "commit": "a" * 40,
+                "melonds_engine": {"repo": "https://github.com/example/engine", "commit": "b" * 40}}
+        wrapper_rev, engine_rev = "c" * 40, "d" * 40
+        wrapper = set(WRAPPER_SOURCES) | set(NATIVE_WRAPPER_SOURCES)
+        engine = set(ENGINE_SOURCES) | set(NATIVE_ENGINE_SOURCES) | set(RASTER_SOURCES)
+        urls = {f"https://raw.githubusercontent.com/example/wrapper/{wrapper_rev}/{p}" for p in wrapper}
+        urls |= {f"https://raw.githubusercontent.com/example/engine/{engine_rev}/{p}" for p in engine}
+        events = []
+
+        def observe(label, expected):
+            def check(root):
+                actual = {str(p.relative_to(root)) for p in root.rglob("*") if p.is_file()}
+                self.assertEqual(actual, expected)
+                events.append(label)
+            return check
+
+        with contextlib.ExitStack() as stack:
+            fetch = stack.enter_context(mock.patch.object(updater, "get_bytes", return_value=b"source"))
+            for name, label, expected in (
+                    ("core_melonds_gles.prepare_core_wrapper_sources", "wrapper-gles", wrapper),
+                    ("core_melonds_vulkan_wrapper.prepare_native_wrapper", "wrapper-vulkan", wrapper),
+                    ("core_melonds_vulkan.preflight_raster_sources", "engine-shaders", engine),
+                    ("core_melonds_gles.prepare_engine_sources", "engine-gles", engine),
+                    ("core_melonds_vulkan_wrapper.prepare_native_engine", "engine-vulkan", engine)):
+                stack.enter_context(mock.patch(name, side_effect=observe(label, expected)))
+            updater.preflight_melonds_pair(core, wrapper_rev, engine_rev)
+            self.assertEqual(events, ["wrapper-gles", "wrapper-vulkan", "engine-shaders",
+                                      "engine-gles", "engine-vulkan"])
+            self.assertEqual({call.args[0] for call in fetch.call_args_list}, urls)
+            self.assertEqual(fetch.call_count, len(urls))
+
     def test_melonds_preflight_translates_every_raster_variant(self):
         from core_melonds_vulkan import PROGRAMS, RASTER_SOURCES, preflight_raster_sources
         with tempfile.TemporaryDirectory() as work:
