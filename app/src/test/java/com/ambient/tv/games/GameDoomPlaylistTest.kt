@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import com.ambient.tv.data.files.SeekableMedia
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.File
@@ -9,6 +10,39 @@ import java.nio.ByteOrder
 import java.nio.file.Files
 
 class GameDoomPlaylistTest {
+    @Test fun scannerUsesRawUtf8AndSeparatesFormatErrorsFromTransportFailures() {
+        val raw = "# comment\r\nbase.wad\nmod.pk3".toByteArray()
+        class Source(val bytes: ByteArray, val chunk: Int, override val size: Long = bytes.size.toLong()) : SeekableMedia {
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                if (position >= bytes.size) return -1
+                val n = minOf(chunk, count, bytes.size - position.toInt())
+                bytes.copyInto(buffer, 0, position.toInt(), position.toInt() + n)
+                return n
+            }
+            override fun close() = Unit
+        }
+        for (chunk in 1..raw.size) {
+            assertEquals(listOf("base.wad", "mod.pk3"), readDoomPlaylistReferences(Source(raw, chunk)))
+        }
+        for (bad in listOf("\uFEFFbase.wad".toByteArray(), "mod.pk3".toByteArray(),
+            "base.wad\n../bad.wad".toByteArray(), byteArrayOf(0xc3.toByte(), 0x28))) {
+            assertThrows(DoomPlaylistFormatException::class.java) {
+                readDoomPlaylistReferences(Source(bad, 2))
+            }
+        }
+        assertThrows(DoomPlaylistFormatException::class.java) {
+            readDoomPlaylistReferences(Source(raw, 2, 256L * 1024 + 1))
+        }
+        val error = assertThrows(IOException::class.java) {
+            readDoomPlaylistReferences(Source(raw, 2, raw.size.toLong() + 1))
+        }
+        assertFalse(error is DoomPlaylistFormatException)
+        val stall = assertThrows(IOException::class.java) {
+            readDoomPlaylistReferences(Source(raw, 0))
+        }
+        assertFalse(stall is DoomPlaylistFormatException)
+    }
+
     @Test fun rejectsLinesThatNativeParserWouldInterpretDifferently() {
         val root = Files.createTempDirectory("ambient-doom-lines").toFile()
         try {

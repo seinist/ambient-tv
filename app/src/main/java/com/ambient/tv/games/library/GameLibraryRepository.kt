@@ -1770,7 +1770,19 @@ class GameLibraryRepository @Inject constructor(
                                     // Cached ROMs need no file open and no extra login; create
                                     // the worker's session only on the first actual metadata read.
                                     val ext = GameSystems.extension(entry.name)
-                                    if (ext in setOf("cue", "gdi", "m3u")) {
+                                    val targetId = manualSystems[entry.path] ?: folder.systemId
+                                    val doomPlaylist = ext == "m3u" && GameSystems.forAssignedFile(
+                                        entry.name, targetId, GameSystems.forSourceFile(entry.name, entry.path)
+                                    )?.id == "doom"
+                                    if (doomPlaylist) {
+                                        // Only validate descriptor syntax here. Opening each WAD for a
+                                        // full launch check would turn a NAS scan into a mod download.
+                                        try {
+                                            reader().open(entry.path).use { com.ambient.tv.games.readDoomPlaylistReferences(it) }
+                                        } catch (_: com.ambient.tv.games.DoomPlaylistFormatException) {
+                                            return@runInterruptible
+                                        }
+                                    } else if (ext in setOf("cue", "gdi", "m3u")) {
                                         val refs = runCatching {
                                             val text = reader().readText(entry.path, 256 * 1024)
                                             GameDiscGrouping.referenced(entry.path, text)
@@ -1780,7 +1792,6 @@ class GameLibraryRepository @Inject constructor(
                                         }
                                         if (refs.isNotEmpty()) descriptors[entry.path] = refs
                                     }
-                                    val targetId = manualSystems[entry.path] ?: folder.systemId
                                     val last = previous[entry.id]
                                     val unchanged = last != null && last.size == entry.size &&
                                         last.modified == entry.modified && entry.modified != 0L

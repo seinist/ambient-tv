@@ -1,5 +1,6 @@
 package com.ambient.tv.games
 
+import com.ambient.tv.data.files.SeekableMedia
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
@@ -10,32 +11,70 @@ import java.util.zip.ZipFile
 
 private const val DOOM_MAX_ENTRIES = 32
 private const val DOOM_MAX_LUMPS = 262_144
-private val doomPlaylistExtensions = setOf("wad", "iwad", "pwad", "pk3", "zip", "deh", "bex")
+private val doomWadExtensions = setOf("wad", "iwad", "pwad")
+private val doomPlaylistExtensions = doomWadExtensions + setOf("pk3", "zip", "deh", "bex")
+
+internal class DoomPlaylistFormatException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+private fun doomPlaylistSize(size: Long): Int {
+    if (size !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
+        throw DoomPlaylistFormatException("Invalid Doom playlist size")
+    return size.toInt()
+}
+
+/** Scan the same raw UTF-8 bytes that the native core will receive, not decoded config text. */
+internal fun readDoomPlaylistReferences(media: SeekableMedia): List<String> {
+    val size = doomPlaylistSize(media.size)
+    val bytes = ByteArray(size)
+    val scratch = ByteArray(minOf(size, 8192))
+    var position = 0
+    while (position < size) {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        val wanted = minOf(scratch.size, size - position)
+        val count = media.read(position.toLong(), scratch, wanted)
+        if (count !in 1..wanted) throw IOException("Incomplete Doom playlist read")
+        scratch.copyInto(bytes, position, 0, count)
+        position += count
+    }
+    return doomPlaylistReferences(bytes)
+}
 
 /** The pinned PrBoom parser consumes a flat list of at most 32 entries. */
 internal fun doomPlaylistReferences(file: File): List<String> {
-    if (file.length() !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
-        throw IOException("Invalid Doom playlist size")
+    val size = doomPlaylistSize(file.length())
+    val bytes = ByteArray(size)
+    java.io.DataInputStream(file.inputStream().buffered()).use { input ->
+        input.readFully(bytes)
+        if (input.read() != -1) throw IOException("Doom playlist changed while reading")
+    }
+    return doomPlaylistReferences(bytes)
+}
+
+internal fun doomPlaylistReferences(bytes: ByteArray): List<String> {
     // Match rfgets/strlen in the pinned core: LF delimits records, CR is only
     // allowed as a CRLF terminator. Reject truncated lines (including comments),
     // NUL and malformed UTF-8 rather than validating a different path from PrBoom.
-    val bytes = file.readBytes()
-    if (bytes.size !in 1..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES)
-        throw IOException("Invalid Doom playlist size")
-    val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+    doomPlaylistSize(bytes.size.toLong())
+    val text = try {
+        Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+    } catch (error: java.nio.charset.CharacterCodingException) {
+        throw DoomPlaylistFormatException("Invalid Doom playlist UTF-8", error)
+    }
     val names = text.split('\n').map { line ->
         val raw = line.removeSuffix("\r")
         if (raw.any { it == '\u0000' || it == '\r' } ||
             raw.toByteArray(Charsets.UTF_8).size > 1024 || raw.startsWith('\uFEFF'))
-            throw IOException("Invalid Doom playlist line")
+            throw DoomPlaylistFormatException("Invalid Doom playlist line")
         raw.trim(' ', '\t')
     }.filter { it.isNotEmpty() && !it.startsWith('#') }
-    if (names.size !in 1..DOOM_MAX_ENTRIES) throw IOException("Doom playlists require 1 to 32 entries")
+    if (names.size !in 1..DOOM_MAX_ENTRIES) throw DoomPlaylistFormatException("Doom playlists require 1 to 32 entries")
     for (name in names) {
         if (GameRomPreparer.safeRelativePath(name) != name || name.toByteArray(Charsets.UTF_8).size > 1024 ||
             name.substringAfterLast('.', "").lowercase(Locale.ROOT) !in doomPlaylistExtensions)
-            throw IOException("Unsupported Doom playlist entry: $name")
+            throw DoomPlaylistFormatException("Unsupported Doom playlist entry: $name")
     }
+    if (names.none { it.substringAfterLast('.', "").lowercase(Locale.ROOT) in doomWadExtensions })
+        throw DoomPlaylistFormatException("Doom playlist requires a WAD entry")
     return names
 }
 
