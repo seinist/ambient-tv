@@ -525,6 +525,18 @@ fallback contract.
 Qualify memory pressure, fallback and performance on real devices before
 changing the ceiling or making a production performance claim.
 
+Native 2D background updates share one immutable descriptor set and layer
+uniform across the dirty drawable backgrounds of a scanline update. Target
+admission is completed before drawing; duplicate output targets are rejected.
+Capture-only layers and clear-only compositor chunks do not allocate unused
+rectangle geometry. Normal and OBJ-window sprite lists use one ordered OAM
+traversal; only the written vertex prefixes are uploaded. These changes do
+not combine or reorder render passes. Host regressions compare the original
+sprite geometry, resource admission and allocation failures; the GPU raster
+test checks descriptor counts and distinct background colors in separate
+scanline chunks. Physical device timing and full emulator qualification
+remain necessary before claiming a performance improvement.
+
 To build and retain a candidate locally (use a new or empty output directory):
 
 ```sh
