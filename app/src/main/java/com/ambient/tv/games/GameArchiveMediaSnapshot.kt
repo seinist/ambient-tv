@@ -2,7 +2,6 @@ package com.ambient.tv.games
 
 import com.ambient.tv.data.files.SeekableMedia
 import java.io.InterruptedIOException
-import java.net.SocketTimeoutException
 import java.nio.channels.ClosedByInterruptException
 import java.util.concurrent.CancellationException
 
@@ -52,12 +51,21 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
         } catch (error: ClosedByInterruptException) {
             interrupted = true
             throw InterruptedIOException("Archive read interrupted").apply { initCause(error) }
-        } catch (error: InterruptedIOException) {
-            // A socket timeout without an interrupt is an ordinary best-effort probe failure.
-            if (error !is SocketTimeoutException || Thread.currentThread().isInterrupted) interrupted = true
-            throw error
         } catch (error: Exception) {
-            if (Thread.currentThread().isInterrupted) interrupted = true
+            // Ordinary timeouts remain recoverable, but wrapped/suppressed cancellation
+            // must survive decoder fallback and clearing of the thread interrupt flag.
+            try {
+                rethrowDirectGameCancellation(error)
+            } catch (cancel: CancellationException) {
+                cancelled = true
+                throw cancel
+            } catch (interrupt: InterruptedException) {
+                interrupted = true
+                throw interrupt
+            } catch (interrupt: InterruptedIOException) {
+                interrupted = true
+                throw interrupt
+            }
             throw error
         }
         checkActive()
