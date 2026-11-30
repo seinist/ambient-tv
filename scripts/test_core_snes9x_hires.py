@@ -61,7 +61,7 @@ class Snes9xHiresTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("ext","ld2")),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("vext.16","vld2.16"))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("vext.16","vld2.16"))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path=Path(temp)/"hires.cpp"
                 path.write_text(kernels())
