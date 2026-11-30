@@ -17,6 +17,7 @@ CHUNK = 64 * 1024
 class NoSourceRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         # A pinned path must not silently become a different revision or host.
+        fp.close()
         raise ValueError("Pinned core source redirect refused")
 
 
@@ -24,7 +25,7 @@ def fetch_core_source(url, *, opener=None):
     """Fetch one complete identity-encoded response, never an unbounded body."""
     parts = urllib.parse.urlsplit(url)
     if (parts.scheme != "https" or parts.netloc != RAW_HOST or parts.query or parts.fragment
-            or not parts.path.startswith("/")):
+            or not re.fullmatch(r"/[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*/[0-9a-f]{40}/.+", parts.path)):
         raise ValueError("Invalid pinned core source URL")
     request = urllib.request.Request(url, headers={
         "User-Agent": "ambient-tv-core-updater/1.0", "Accept-Encoding": "identity",
@@ -38,11 +39,11 @@ def fetch_core_source(url, *, opener=None):
             if response.headers.get_all("Content-Range"):
                 raise ValueError("Partial core source response")
             encoding = response.headers.get_all("Content-Encoding") or []
-            if encoding and encoding != ["identity"]:
+            if encoding and [value.strip().lower() for value in encoding] != ["identity"]:
                 raise ValueError("Encoded core source response")
             lengths = response.headers.get_all("Content-Length") or []
             transfers = response.headers.get_all("Transfer-Encoding") or []
-            if transfers and (lengths or transfers != ["chunked"]):
+            if transfers and (lengths or [value.strip().lower() for value in transfers] != ["chunked"]):
                 raise ValueError("Ambiguous core source response framing")
             expected = None
             if lengths:
