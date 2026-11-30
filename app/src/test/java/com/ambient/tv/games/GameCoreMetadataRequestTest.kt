@@ -188,4 +188,65 @@ class GameCoreMetadataRequestTest {
         }
     }
 
+
+    @Test fun metadataChunkAllocationIsBoundedByReceivedBytes() {
+        for (size in listOf(0, 1, 16383, 16384, 16385, 32768, 65539)) {
+            for (limit in listOf(size.toLong(), Int.MAX_VALUE.toLong()).distinct()) {
+                val expected = ByteArray(size) { (it * 31).toByte() }
+                var consumed = 0
+                var first: ByteArray? = null
+                var previous: ByteArray? = null
+                var probes = 0
+                val stream = object : java.io.InputStream() {
+                    override fun read(): Int = error("Expected bounded bulk read")
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        assertTrue(b.size in 1..16384)
+                        assertTrue(len in 1..16384)
+                        assertTrue(len.toLong() <= limit - consumed + 1)
+                        if (consumed.toLong() == limit) {
+                            assertEquals(1, b.size)
+                            assertEquals(0, off)
+                            assertEquals(1, len)
+                            probes++
+                        } else {
+                            if (first == null) first = b
+                            if (previous !== b) {
+                                assertEquals(0, off)
+                                previous = b
+                            }
+                        }
+                        if (consumed == size) return -1
+                        val count = minOf(len, 137, size - consumed)
+                        expected.copyInto(b, off, consumed, consumed + count)
+                        consumed += count
+                        return count
+                    }
+                }
+                val result = readBoundedCoreMetadata(stream, limit, {})
+                assertArrayEquals(expected, result)
+                assertEquals(size, consumed)
+                assertEquals(if (limit == size.toLong()) 1 else 0, probes)
+                if (size == 16384 || (size in 1..16384 && limit == size.toLong()))
+                    assertSame(first, result)
+            }
+        }
+    }
+
+    @Test fun cancellationAfterEofPreventsMetadataAssembly() {
+        val payload = ByteArray(32769)
+        val delegate = payload.inputStream()
+        var afterEof = false
+        var checksAfterEof = 0
+        val stream = object : java.io.InputStream() {
+            override fun read(): Int = error("Expected bounded bulk read")
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                delegate.read(b, off, len).also { if (it == -1) afterEof = true }
+        }
+        assertThrows(CancellationException::class.java) {
+            readBoundedCoreMetadata(stream, 65536) {
+                if (afterEof && ++checksAfterEof == 3) throw CancellationException()
+            }
+        }
+        assertEquals(3, checksAfterEof)
+    }
 }
