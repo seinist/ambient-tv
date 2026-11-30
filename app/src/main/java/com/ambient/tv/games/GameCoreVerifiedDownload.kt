@@ -15,15 +15,19 @@ internal fun copyVerifiedCoreArchive(
 ) {
     require(expectedSize > 0)
     val digest = MessageDigest.getInstance("SHA-256")
-    val buffer = ByteArray(256 * 1024)
+    val buffer = ByteArray(minOf(256L * 1024, expectedSize).toInt())
     var count = 0L
     while (true) {
         checkActive()
-        val read = input.read(buffer)
+        // Request at most one extra byte to detect trailing unsigned content.
+        val remaining = expectedSize - count
+        val wanted = if (remaining < buffer.size) (remaining + 1).toInt() else buffer.size
+        val read = input.read(buffer, 0, wanted)
         checkActive()
-        if (read < 0) break
-        if (read == 0) continue
-        if (read.toLong() > expectedSize - count)
+        if (read == -1) break
+        if (read !in 1..wanted)
+            throw GameCoreSignatureException("Invalid or stalled core ZIP read")
+        if (read.toLong() > remaining)
             throw GameCoreSignatureException("Core ZIP exceeds signed size")
         output.write(buffer, 0, read)
         digest.update(buffer, 0, read)
@@ -31,7 +35,15 @@ internal fun copyVerifiedCoreArchive(
         onProgress((count.toDouble() / expectedSize).toFloat())
     }
     if (count != expectedSize) throw GameCoreSignatureException("Core ZIP size does not match signed manifest")
-    val actual = digest.digest().joinToString("") { "%02x".format(it) }
+    val raw = digest.digest()
+    val hex = "0123456789abcdef"
+    val actual = CharArray(raw.size * 2).also { chars ->
+        raw.forEachIndexed { index, byte ->
+            val value = byte.toInt() and 255
+            chars[index * 2] = hex[value ushr 4]
+            chars[index * 2 + 1] = hex[value and 15]
+        }
+    }.concatToString()
     if (!actual.equals(expectedSha, ignoreCase = true))
         throw GameCoreSignatureException("Core ZIP checksum does not match signed manifest")
     checkActive()
