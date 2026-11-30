@@ -1,6 +1,5 @@
 package com.ambient.tv.games
 
-import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
@@ -46,20 +45,21 @@ internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
 internal fun readCoreLocalMetadataBytes(input: InputStream, size: Int): ByteArray {
     require(size >= 0)
     ensureCoreMetadataActive()
-    val buffer = ByteArray(minOf(8192, maxOf(1, size)))
-    val output = ByteArrayOutputStream(buffer.size)
-    while (true) {
+    val bytes = ByteArray(size)
+    var offset = 0
+    while (offset < size) {
         ensureCoreMetadataActive()
-        val remaining = size - output.size()
-        val requested = if (remaining < buffer.size) remaining + 1 else buffer.size
-        val n = input.read(buffer, 0, requested)
+        val requested = minOf(8192, size - offset)
+        val n = input.read(bytes, offset, requested)
         ensureCoreMetadataActive()
-        if (n == -1) break
-        if (n !in 1..requested || n > remaining) throw IOException("Invalid or changed core metadata")
-        output.write(buffer, 0, n)
+        if (n !in 1..requested) throw IOException("Invalid or changed core metadata")
+        offset += n
     }
-    if (output.size() != size) throw IOException("Core metadata changed while reading")
-    return output.toByteArray()
+    ensureCoreMetadataActive()
+    val extra = input.read(ByteArray(1), 0, 1)
+    ensureCoreMetadataActive()
+    if (extra != -1) throw IOException("Invalid or changed core metadata")
+    return bytes
 }
 
 /** The staged origin and the options cache use the same byte-budget contract as readers. */
