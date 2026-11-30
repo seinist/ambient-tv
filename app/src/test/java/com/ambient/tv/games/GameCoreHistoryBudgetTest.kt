@@ -7,6 +7,22 @@ import org.junit.Test
 class GameCoreHistoryBudgetTest {
     private val core = "arm64-v8a--vecx_libretro_android.so.zip"
 
+    @Test fun releasePageCardinalityMustRespectRequestedSize() {
+        for (requested in 1..100) {
+            for (received in 0..requested) requireCoreHistoryPageSize(requested, received)
+            for (received in listOf(-1, requested + 1, Int.MAX_VALUE)) {
+                assertThrows(IOException::class.java) {
+                    requireCoreHistoryPageSize(requested, received)
+                }
+            }
+        }
+        for (requested in listOf(Int.MIN_VALUE, -1, 0)) {
+            assertThrows(IllegalArgumentException::class.java) {
+                requireCoreHistoryPageSize(requested, 0)
+            }
+        }
+    }
+
     @Test fun unrelatedSourceAndEvidenceAssetsDoNotConsumeHistoryBudget() {
         val budget = CoreReleaseHistoryBudget(3, 100)
         assertEquals(setOf("manifest.json", core, "manifest.json.sig"),
