@@ -147,10 +147,49 @@ def app_fixture_digest(files, bios, identity, serial, directories=(), bios_direc
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 
+def parse_app_process_evidence(stdout, binary_sha, renderer, comparison):
+    """Use only the final successful instrumentation result, not live status logs."""
+    lines = stdout.splitlines()
+    success = "INSTRUMENTATION_RESULT: stream=CORE APP PROCESS AUDIT PASSED"
+    ends = [i for i, line in enumerate(lines) if line.startswith("INSTRUMENTATION_CODE:")]
+    starts = [i for i, line in enumerate(lines) if line == success]
+    if (len(starts) != 1 or len(ends) != 1 or starts[0] >= ends[0]
+            or lines[ends[0]] != "INSTRUMENTATION_CODE: -1"
+            or any(line.strip() for line in lines[ends[0] + 1:])
+            or any("FAIL:" in line for line in lines)):
+        raise ValueError("Missing successful final app instrumentation result")
+    # log() publishes a live status and repeats it in the final result.
+    # Require exactly one final proof and reject conflicting live copies.
+    final = lines[starts[0] + 1:ends[0]]
+    candidates = [line for line in final if "CORE APP EVIDENCE" in line]
+    if len(candidates) != 1:
+        raise ValueError("Missing or ambiguous final app-process evidence")
+    evidence = candidates[0]
+    for line in lines[:starts[0]]:
+        if "CORE APP EVIDENCE" in line and line not in (
+                evidence, "INSTRUMENTATION_STATUS: stream=" + evidence):
+            raise ValueError("Conflicting live app-process evidence")
+    pattern = (r"CORE APP EVIDENCE sha=" + re.escape(binary_sha)
+               + r" page_size=([0-9]+) renderer=" + re.escape(renderer)
+               + r" frames=([0-9]+) rewind=true state=true input_frames=([0-9]+)"
+               + r" audio_frames=([0-9]+) nonzero_audio_frames=([0-9]+)")
+    match = re.fullmatch(pattern, evidence)
+    if not match:
+        raise ValueError("Malformed final app-process evidence")
+    page, frames, inputs, audio, nonzero = map(int, match.groups())
+    if (page != comparison["page_size"] or frames < 10
+            or inputs != comparison["warmup_frames"] + comparison["measured_frames"]
+            or not 0 < nonzero <= audio):
+        raise ValueError("Incompatible final app-process evidence")
+    return dict(page_size=page, frames=frames, input_frames=inputs,
+                audio_frames=audio, nonzero_audio_frames=nonzero)
+
+
 def validate_app_process(args):
     """Run the same tested JIT binary in the isolated app UID and bind its proof."""
     summary_path = args.output / "summary.json"
-    summary = json.loads(summary_path.read_text())
+    from core_device_qualification import read_json
+    summary = read_json(summary_path)
     if summary.get("abi") != args.abi or summary.get("complete") is not True:
         raise ValueError("Incomplete shell-runner validation")
     if summary.get("source_sha") != os.environ.get("GITHUB_SHA"):
@@ -206,21 +245,13 @@ def validate_app_process(args):
         result = subprocess.run(["bash",str(ROOT/"scripts/test_core_app_device.sh"),serial,str(binary),
                                  str(directory),config["rom"],renderer,"citra" if core=="citra2018" else "yabause"],
                                 env=env,check=True,text=True,capture_output=True,timeout=900)
-        pattern = (r"CORE APP EVIDENCE sha="+binary_sha+
-                   r" page_size=(\d+) renderer="+re.escape(renderer)+r" frames=([0-9]+) rewind=true state=true input_frames=([0-9]+) audio_frames=([0-9]+) nonzero_audio_frames=([0-9]+)")
-        match = re.search(pattern,result.stdout)
-        if (not match or int(match[1]) != comparison["page_size"] or int(match[2]) < 10 or
-                int(match[3]) != comparison["warmup_frames"] + comparison["measured_frames"] or
-                not 0 < int(match[5]) <= int(match[4])):
-            raise ValueError("Missing or incompatible app-process proof")
+        evidence = parse_app_process_evidence(result.stdout, binary_sha, renderer, comparison)
         if fixture_digest()!=expected_fixture or sha(binary)!=binary_sha or sha(app)!=apk_sha or sha(test)!=test_sha:
             raise ValueError("App or candidate changed during test")
-        app_evidence[core] = {"verified":True,"binary_sha256":binary_sha,
-                              "page_size":int(match[1]),"renderer":renderer,"frames":int(match[2]),
-                              "source_sha":summary["source_sha"],"apk_sha256":apk_sha,
-                              "test_apk_sha256":test_sha,"fixture_sha256":expected_fixture,
-                              "input_frames":int(match[3]),"audio_frames":int(match[4]),"nonzero_audio_frames":int(match[5]),
-                              "non_debuggable":True}
+        app_evidence[core] = {**evidence, "verified":True, "binary_sha256":binary_sha,
+                              "renderer":renderer, "source_sha":summary["source_sha"],
+                              "apk_sha256":apk_sha, "test_apk_sha256":test_sha,
+                              "fixture_sha256":expected_fixture, "non_debuggable":True}
         print(f"{core}: app-process state, rewind and rendered frame validation passed",flush=True)
     summary["app_process"] = app_evidence
     summary_path.write_text(json.dumps(summary,indent=2)+"\n")
@@ -231,13 +262,20 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
     """Fail closed unless a trusted device run validated the exact JIT candidate."""
     if profile not in JITS.values():
         raise ValueError("Unknown JIT profile")
+    from core_device_qualification import digest, qualify, read_json, run_id
+    if not digest(source_sha, 40) or not run_id(device_run_id):
+        raise ValueError("Invalid JIT source or device run identity")
     core = next(core for core, candidate in JITS.items() if candidate == profile)
     if (summary.get("source_sha") != source_sha or summary.get("device_run_id") != device_run_id
             or summary.get("abi") != "arm64-v8a" or summary.get("complete") is not True):
         raise ValueError("Device run identity or completion mismatch")
     jit_run_id = summary.get("jit_run_id", "")
-    if not re.fullmatch(r"[0-9]+", jit_run_id):
+    if not run_id(jit_run_id):
         raise ValueError("Missing validated JIT artifact run")
+    # Recompute the same catalog, paired timing, output, rewind and state
+    # gates as public qualification; a boolean in a summary is not evidence.
+    qualify(read_json(ROOT / "cores/cores.json"), [summary], source_sha,
+            summary.get("catalog_run_id"), summary.get("runner_run_id"))
     record = summary["results"][core]
     comparison = record["comparison"]
     identity = comparison["identity"]
@@ -260,6 +298,7 @@ def jit_release_proof(summary, source_sha, device_run_id, profile):
             app.get("binary_sha256") != binary or app.get("page_size") != comparison["page_size"] or
             not re.fullmatch(r"[0-9a-f]{64}", app.get("fixture_sha256", "")) or
             app.get("fixture_sha256") != comparison.get("app_fixture_sha256") or
+            app.get("renderer") not in ("auto", "gles", "vulkan") or
             app.get("non_debuggable") is not True or
             type(app.get("input_frames")) is not int or app["input_frames"] != comparison.get("warmup_frames",0)+comparison.get("measured_frames",0) or
             type(app.get("nonzero_audio_frames")) is not int or type(app.get("audio_frames")) is not int or
