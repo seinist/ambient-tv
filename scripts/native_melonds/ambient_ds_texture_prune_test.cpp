@@ -181,6 +181,48 @@ int main(){
         ++reliefCases;
     }
     std::printf("PASS %u scene-aware texture relief cases\n",reliefCases);
+    // Mixed dimensions and interleaved free lists: protect enough
+    // capacity for every required dimension, not just the aggregate.
+    unsigned freeProtectionCases=0;
+    for(unsigned mask=0;mask<4096;++mask)for(unsigned severe=0;severe<2;++severe){
+        PressureCache c;
+        std::vector<uint64_t> required;
+        unsigned available[2]{},missing[2]{};
+        for(unsigned x=0;x<2;++x){
+            const uint64_t base=uint64_t(x)<<20;
+            const unsigned h=1+x*3;
+            c.arrays[x][0]={h,h+1,h+2};
+            c.cache.emplace(base,Entry{{h,0}});
+            required.push_back(base);
+            // A free layer on an already-protected array counts first;
+            // two other arrays have alternating entries in the free list.
+            const unsigned bits=(mask>>(6*x))&63u;
+            if(bits&1u)c.free[x][0].push_back({h,1});
+            if(bits&2u)c.free[x][0].push_back({h+1,0});
+            if(bits&4u)c.free[x][0].push_back({h+2,0});
+            if(bits&8u)c.free[x][0].push_back({h+1,1});
+            missing[x]=(bits>>4)&3u;
+            available[x]=unsigned(c.free[x][0].size());
+            for(unsigned i=0;i<missing[x];++i)required.push_back(base+64+i);
+        }
+        const auto initial=c.RequiredTextureDemand(required.data(),required.size());
+        const auto retired=severe?c.PruneUnneededArrays(required.data(),required.size()):
+            c.PruneUnusedArrays(required.data(),required.size());
+        assert(retired==c.retired);
+        const auto after=c.RequiredTextureDemand(required.data(),required.size());
+        assert(after.bytes==initial.bytes&&after.arrays==initial.arrays);
+        for(unsigned x=0;x<2;++x){
+            const unsigned h=1+x*3;
+            assert(c.cache.count(uint64_t(x)<<20));
+            assert(c.free[x][0].size()>=std::min(available[x],missing[x]));
+            assert(std::find(c.arrays[x][0].begin(),c.arrays[x][0].end(),h)!=c.arrays[x][0].end());
+            if(!missing[x])assert(c.arrays[x][0].size()==1);
+            for(const auto& slot:c.free[x][0])
+                assert(std::find(c.arrays[x][0].begin(),c.arrays[x][0].end(),slot.TextureID)!=c.arrays[x][0].end());
+        }
+        ++freeProtectionCases;
+    }
+    std::printf("PASS %u mixed-dimension free protection cases\n",freeProtectionCases);
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
         std::unordered_map<uint64_t,Entry> cache;
