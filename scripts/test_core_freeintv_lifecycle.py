@@ -64,7 +64,7 @@ class FreeIntvLifecycleTest(unittest.TestCase):
     def test_native(self):
         patches = [(old,new) for path,old,new in PATCHES["freeintv"]
                    if path == "src/libretro.c" and remaining_compatibility_patch("freeintv",path,old)]
-        self.assertEqual(len(patches), 8)
+        self.assertEqual(len(patches), 10)
         helper = next(new for old,new in patches
                       if old.startswith("static void load_controller_base")).split("static void load_controller_base")[0]
         cleanup = next(new for old,new in patches if old.startswith("void quit(int state)"))
@@ -98,7 +98,23 @@ class FreeIntvLifecycleTest(unittest.TestCase):
 #include <string.h>
 struct retro_game_info { const char *path; };
 static int multi_screen_enabled, configured, loads, base, banner, overlay, hotspots, reject;
-static const char *SystemPath="system";
+#include <stdio.h>
+#define PATH_MAX_LENGTH 128
+#define RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY 1
+static const char *SystemPath;
+static const char *configured_path="system";
+static int bios_calls, bios_ok=1;
+static bool Environ(unsigned command,void *out){
+    assert(command==RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY);
+    *(const char **)out=configured_path;return configured_path!=NULL;
+}
+static void fill_pathname_join(char *out,const char *dir,const char *name,size_t n){
+    assert(snprintf(out,n,"%s/%s",dir,name)>0);
+}
+static int loadBios(const char *exec,const char *grom){
+    assert(!strcmp(exec,"system/exec.bin")&&!strcmp(grom,"system/grom.bin"));
+    ++bios_calls;return bios_ok;
+}
 static void check_variables(bool first){assert(first);multi_screen_enabled=configured;}
 static int LoadGame(const char *path){assert(!strcmp(path,"rom"));++loads;return !reject;}
 static void load_controller_base(void){++base;}
@@ -123,7 +139,17 @@ int main(void){
     assert(!retro_load_game(NULL));
     game.path=NULL;
     assert(!retro_load_game(&game));
-    assert(loads==1025);
+    assert(loads==1025 && bios_calls==1025);
+    game.path="rom";reject=0;bios_ok=0;
+    assert(!retro_load_game(&game));
+    assert(loads==1025 && bios_calls==1026);
+    bios_ok=1;configured_path=NULL;
+    assert(!retro_load_game(&game));
+    configured_path="";
+    assert(!retro_load_game(&game));
+    char huge[256];memset(huge,'x',sizeof huge);huge[255]=0;configured_path=huge;
+    assert(!retro_load_game(&game));
+    assert(loads==1025 && bios_calls==1026);
 }
 """
         compiler=shutil.which("cc")

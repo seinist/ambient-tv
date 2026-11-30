@@ -1609,6 +1609,8 @@ def remaining_compatibility_patch(core, relative, old):
                              "bool retro_load_game(const struct retro_game_info *info)",
                              "bool retro_serialize(void *data",
                              "bool retro_unserialize(const void *data",
+                             "\tchar execPath[PATH_MAX_LENGTH];",
+                             "\t// get paths\r\n\tEnviron(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY",
                              "    if (!rom_path || !overlay_path || overlay_path_size"))) or
             (core == "noods" and noods_compatibility_patch(relative, old)) or
             (core == "nestopia" and relative == "libretro/libretro.cpp" and
@@ -1995,7 +1997,7 @@ PATCHES["freeintv"] += [
     [
         "src/libretro.c",
         "bool retro_load_game(const struct retro_game_info *info)\r\n\t{\r\n\t\tcheck_variables(true);\r\n\t\tLoadGame(info->path);\r\n\t\t\r\n\t\t// Load embedded asset images (controller base, banner, overlay)\r\n\t\tload_controller_base();\r\n\t\tload_banner();\r\n\t\tload_overlay_for_rom(info->path, SystemPath);\r\n\t\tinit_overlay_hotspots();\treturn true;\r\n}",
-        "bool retro_load_game(const struct retro_game_info *info)\r\n{\r\n    if (!info || !info->path)\r\n        return false;\r\n    check_variables(true);\r\n    if (!LoadGame(info->path))\r\n        return false;\r\n\r\n    /* This option is restart-only. Single-screen input uses the mini keypad\r\n     * and never consumes the decoded dual-screen assets. */\r\n    if (multi_screen_enabled) {\r\n        load_controller_base();\r\n        load_banner();\r\n        load_overlay_for_rom(info->path, SystemPath);\r\n        init_overlay_hotspots();\r\n    }\r\n    return true;\r\n}"
+        "bool retro_load_game(const struct retro_game_info *info)\r\n{\r\n    if (!info || !info->path)\r\n        return false;\r\n    char execPath[PATH_MAX_LENGTH], gromPath[PATH_MAX_LENGTH];\r\n    SystemPath = NULL;\r\n    if (!Environ(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &SystemPath) ||\r\n        !SystemPath || !*SystemPath ||\r\n        strlen(SystemPath) > sizeof(execPath) - sizeof(\"/exec.bin\"))\r\n        return false;\r\n    fill_pathname_join(execPath, SystemPath, \"exec.bin\", sizeof(execPath));\r\n    fill_pathname_join(gromPath, SystemPath, \"grom.bin\", sizeof(gromPath));\r\n    /* Unloading clears Memory, including BIOS. Restore firmware for every game. */\r\n    if (!loadBios(execPath, gromPath))\r\n        return false;\r\n    check_variables(true);\r\n    if (!LoadGame(info->path))\r\n        return false;\r\n\r\n    /* This option is restart-only. Single-screen input uses the mini keypad\r\n     * and never consumes the decoded dual-screen assets. */\r\n    if (multi_screen_enabled) {\r\n        load_controller_base();\r\n        load_banner();\r\n        load_overlay_for_rom(info->path, SystemPath);\r\n        init_overlay_hotspots();\r\n    }\r\n    return true;\r\n}"
     ]
 ]
 
@@ -2025,5 +2027,34 @@ PATCHES["freeintv"] += [
         "src/intv.h",
         "void LoadGame(const char *path);",
         "int LoadGame(const char *path);"
+    ]
+]
+
+# FreeIntv firmware: atomic exact-size load per content, including core reuse.
+PATCHES["freeintv"] += [
+    [
+        "src/intv.c",
+        "#include <stdlib.h>\r\n",
+        "#include <stdlib.h>\r\n#include <stdint.h>\r\n"
+    ],
+    [
+        "src/intv.c",
+        "void loadExec(const char* path)\r\n{\r\n\t// EXEC lives at 0x1000-0x1FFF\r\n\tint i;\r\n\tunsigned char word[2];\r\n\r\n#ifdef __LIBRETRO__\r\n    RFILE *fp;\r\n#else\r\n    FILE *fp;\r\n#endif\r\n\r\n#ifdef __LIBRETRO__\r\n\tif((fp = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE)) != NULL)\r\n\t{\r\n\t\tfor(i=0x1000; i<=0x1FFF; i++)\r\n\t\t{\r\n\t\t\tfilestream_read(fp, word, sizeof(word));\r\n\t\t\tMemory[i] = (word[0]<<8) | word[1];\r\n\t\t}\r\n\r\n\t\tfilestream_close(fp);\r\n\t\tOSD_drawText(3, 1, \"LOAD EXEC: OKAY\");\r\n\t\tprintf(\"[INFO] [FREEINTV] Succeeded loading Executive BIOS from: %s\\n\", path);\r\n\t}\r\n#else\r\n\tif((fp = fopen(path,\"rb\"))!=NULL)\r\n\t{\r\n\t\tfor(i=0x1000; i<=0x1FFF; i++)\r\n\t\t{\r\n\t\t\tfread(word,sizeof(word),1,fp);\r\n\t\t\tMemory[i] = (word[0]<<8) | word[1];\r\n\t\t}\r\n\r\n\t\tfclose(fp);\r\n\t\tOSD_drawText(3, 1, \"LOAD EXEC: OKAY\");\r\n\t\tprintf(\"[INFO] [FREEINTV] Succeeded loading Executive BIOS from: %s\\n\", path);\t\t\r\n\t}\r\n#endif\r\n\telse\r\n\t{\r\n\t\tOSD_drawText(3, 1, \"LOAD EXEC: FAIL\");\r\n        OSD_drawTextBG(3, 6, \"PUT GROM/EXEC IN SYSTEM DIRECTORY\");\r\n\t\tprintf(\"[ERROR] [FREEINTV] Failed loading Executive BIOS from: %s\\n\", path);\r\n\t}\r\n}\r\n\r\nvoid loadGrom(const char* path)\r\n{\r\n\t// GROM lives at 0x3000-0x37FF\r\n\tint i;\r\n\tunsigned char word[1];\r\n\r\n#ifdef __LIBRETRO__\r\n    RFILE *fp;\r\n#else\r\n    FILE *fp;\r\n#endif\r\n\r\n#ifdef __LIBRETRO__\r\n\tif((fp = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE)) != NULL)\r\n\t{\r\n\t\tfor(i=0x3000; i<=0x37FF; i++)\r\n\t\t{\r\n\t\t\tfilestream_read(fp, word, sizeof(word));\r\n\t\t\tMemory[i] = word[0];\r\n\t\t}\r\n\r\n\t\tfilestream_close(fp);\r\n\t\tOSD_drawText(3, 2, \"LOAD GROM: OKAY\");\r\n\t\tprintf(\"[INFO] [FREEINTV] Succeeded loading Graphics BIOS from: %s\\n\", path);\r\n\t}\r\n#else\r\n\tif((fp = fopen(path,\"rb\"))!=NULL)\r\n\t{\r\n\t\tfor(i=0x3000; i<=0x37FF; i++)\r\n\t\t{\r\n\t\t\tfread(word,sizeof(word),1,fp);\r\n\t\t\tMemory[i] = word[0];\r\n\t\t}\r\n\r\n\t\tfclose(fp);\r\n\t\tOSD_drawText(3, 2, \"LOAD GROM: OKAY\");\r\n\t\tprintf(\"[INFO] [FREEINTV] Succeeded loading Graphics BIOS from: %s\\n\", path);\r\n\t\t\r\n\t}\r\n#endif\r\n\telse\r\n\t{\r\n\t\tOSD_drawText(3, 2, \"LOAD GROM: FAIL\");\r\n        OSD_drawTextBG(3, 6, \"PUT GROM/EXEC IN SYSTEM DIRECTORY\");\r\n\t\tprintf(\"[ERROR] [FREEINTV] Failed loading Graphics BIOS from: %s\\n\", path);\r\n\t}\r\n}",
+        "/* Read both firmware images in full before publishing either to Memory. */\r\nstatic int ambient_freeintv_read_bios(const char *path, unsigned char *bytes, size_t count)\r\n{\r\n    size_t done = 0;\r\n    int ok = 0;\r\n#ifdef __LIBRETRO__\r\n    RFILE *fp;\r\n#else\r\n    FILE *fp;\r\n#endif\r\n    if (!path || !*path)\r\n        return 0;\r\n#ifdef __LIBRETRO__\r\n    fp = filestream_open(path, RETRO_VFS_FILE_ACCESS_READ, RETRO_VFS_FILE_ACCESS_HINT_NONE);\r\n#else\r\n    fp = fopen(path, \"rb\");\r\n#endif\r\n    if (!fp)\r\n        return 0;\r\n    while (done < count) {\r\n#ifdef __LIBRETRO__\r\n        const int64_t n = filestream_read(fp, bytes + done, (int64_t)(count - done));\r\n        if (n <= 0 || (uint64_t)n > count - done || filestream_error(fp))\r\n            break;\r\n#else\r\n        const size_t n = fread(bytes + done, 1, count - done, fp);\r\n        if (!n || ferror(fp))\r\n            break;\r\n#endif\r\n        done += (size_t)n;\r\n    }\r\n    if (done == count) {\r\n        unsigned char extra;\r\n#ifdef __LIBRETRO__\r\n        ok = filestream_read(fp, &extra, 1) == 0 && !filestream_error(fp);\r\n#else\r\n        ok = fread(&extra, 1, 1, fp) == 0 && feof(fp) && !ferror(fp);\r\n#endif\r\n    }\r\n#ifdef __LIBRETRO__\r\n    if (filestream_close(fp) != 0)\r\n        ok = 0;\r\n#else\r\n    if (fclose(fp) != 0)\r\n        ok = 0;\r\n#endif\r\n    return ok;\r\n}\r\n\r\nint loadBios(const char *exec_path, const char *grom_path)\r\n{\r\n    unsigned char exec_bytes[0x2000], grom_bytes[0x800];\r\n    if (!ambient_freeintv_read_bios(exec_path, exec_bytes, sizeof(exec_bytes))) {\r\n        OSD_drawText(3, 1, \"LOAD EXEC: FAIL\");\r\n        printf(\"[ERROR] [FREEINTV] Missing, unreadable or wrong-size Executive BIOS\\n\");\r\n        return 0;\r\n    }\r\n    if (!ambient_freeintv_read_bios(grom_path, grom_bytes, sizeof(grom_bytes))) {\r\n        OSD_drawText(3, 2, \"LOAD GROM: FAIL\");\r\n        printf(\"[ERROR] [FREEINTV] Missing, unreadable or wrong-size Graphics BIOS\\n\");\r\n        return 0;\r\n    }\r\n    for (unsigned int i = 0; i < 0x1000; ++i)\r\n        Memory[0x1000 + i] = ((unsigned int)exec_bytes[2 * i] << 8) | exec_bytes[2 * i + 1];\r\n    for (unsigned int i = 0; i < 0x800; ++i)\r\n        Memory[0x3000 + i] = grom_bytes[i];\r\n    OSD_drawText(3, 1, \"LOAD EXEC: OKAY\");\r\n    OSD_drawText(3, 2, \"LOAD GROM: OKAY\");\r\n    return 1;\r\n}"
+    ],
+    [
+        "src/intv.h",
+        "void loadExec(const char *path);\r\n\r\nvoid loadGrom(const char *path);\r\n\r\n",
+        "int loadBios(const char *exec_path, const char *grom_path);\r\n"
+    ],
+    [
+        "src/libretro.c",
+        "\tchar execPath[PATH_MAX_LENGTH];\r\n\tchar gromPath[PATH_MAX_LENGTH];\r\n",
+        ""
+    ],
+    [
+        "src/libretro.c",
+        "\t// get paths\r\n\tEnviron(RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY, &SystemPath);\r\n\r\n\t// load exec\r\n\tfill_pathname_join(execPath, SystemPath, \"exec.bin\", PATH_MAX_LENGTH);\r\n\tloadExec(execPath);\r\n\r\n\t// load grom\r\n\tfill_pathname_join(gromPath, SystemPath, \"grom.bin\", PATH_MAX_LENGTH);\r\n\tloadGrom(gromPath);\r\n\r\n",
+        ""
     ]
 ]

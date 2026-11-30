@@ -63,7 +63,7 @@ int main(void){
 class FreeIntvCartTest(unittest.TestCase):
     def test_native(self):
         patches = [(path,old,new) for path,old,new in PATCHES["freeintv"]
-                   if path in {"src/cart.c","src/intv.c","src/intv.h"}]
+                   if path == "src/cart.c" or old.startswith("void LoadGame(")]
         self.assertEqual(len(patches),5)
         for path,old,new in patches:
             self.assertTrue(remaining_compatibility_patch("freeintv",path,old))
