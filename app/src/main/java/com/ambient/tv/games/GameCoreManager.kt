@@ -16,7 +16,6 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.nio.file.StandardCopyOption
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.util.concurrent.TimeUnit
@@ -108,8 +107,9 @@ class GameCoreManager @Inject constructor(
                     // Migration only preserves an existing slot; validate the ELF when
                     // selecting or rolling back, not against the current process ABI here.
                     if (!stagedBinary.setReadOnly()) throw IOException("Cannot protect migrated core")
-                    Files.move(stagedBinary.toPath(), newBinary.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-                    Files.move(stagedInfo.toPath(), newInfo.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+                    GameCoreSlotTransaction(target, core.id).importLegacy(
+                        stagedBinary, stagedInfo, previousSlot = binaryName.endsWith(".previous.so"),
+                    )
                 } finally {
                     stagedBinary.delete()
                     stagedInfo.delete()
@@ -273,7 +273,6 @@ class GameCoreManager @Inject constructor(
         // through variantDirectory(), which follows the active binary's legacy fallback.
         val slot = directory(source)
         val old = File(slot, "${core.id}_libretro_android.previous.so")
-        val current = File(slot, "${core.id}_libretro_android.so")
         val oldInfo = File(slot, "${core.id}.previous.json")
         val currentInfo = File(slot, "${core.id}.json")
         if (!rollbackMetadataMatches(source, oldInfo) || !regularOrAbsent(currentInfo) ||
