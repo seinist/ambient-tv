@@ -36,6 +36,13 @@ int main(){
     gpu.captures[6]|=0x40; // width mismatch
     extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
     assert(layer.uBGConfig[2].Type==5);
+    // The existing GLES engine reports owner-only capture metadata.
+    // Opting into that ABI keeps the old high-resolution BG path.
+    gpu.captures[6]=gpu.captures[7]=3;
+    extractLayers(layer,gpu,gpu.DispCnt,ranges,select,false);
+    assert(layer.uBGConfig[2].Type==7&&layer.uBGConfig[2].TileOffset==3);
+    extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
+    assert(layer.uBGConfig[2].Type==5);
     gpu.DispCnt=6;gpu.BGCnt[2]=0;
     extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
     assert(layer.uBGConfig[2].Size[0]==512&&ranges[2][2]==0);
@@ -77,5 +84,14 @@ int main(){
     oam[1]=0;oam[2]=0xf001;count=0;
     assert(extractOam(sprites,gpu,oam,0,192,count,mosaic));
     assert(count==1&&sprites.uOAM[0].Type==4&&sprites.uOAM[0].TileOffset==16);
+    // Owner-only GLES sprites remain GPU sampled, without admitting
+    // incomplete metadata into the native Vulkan capture path.
+    gpu.captures[0]=gpu.captures[1]=0;
+    count=0;
+    assert(extractOam(sprites,gpu,oam,0,192,count,mosaic,false));
+    assert(count==1&&sprites.uOAM[0].Type==4&&sprites.uOAM[0].TileStride==0);
+    count=0;
+    assert(extractOam(sprites,gpu,oam,0,192,count,mosaic));
+    assert(count==1&&sprites.uOAM[0].Type==2&&sprites.uOAM[0].TileStride==512);
     std::puts("PASS DS background target selection, capture VRAM ranges, OAM and sprite vertex packing");
 }

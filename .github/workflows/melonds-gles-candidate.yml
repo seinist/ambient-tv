@@ -4,6 +4,7 @@ on:
     paths:
       - cores/cores.json
       - scripts/core_melonds_gles.py
+      - scripts/test_melonds_shared_headers.py
       - scripts/core_melonds_vulkan.py
       - scripts/core_melonds_vulkan_wrapper.py
       - scripts/native_melonds/**

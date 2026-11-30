@@ -115,6 +115,15 @@ int main(){
     capture[2]=0x8000|0x50|6;
     assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
     assert(selected.handle==7&&cache.reads==4);
+    // Changing metadata ABI must invalidate the resolver's cached
+    // selection even when the DS texture registers remain identical.
+    capture[2]=6;
+    assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected,false));
+    assert(selected.handle==dsCapture128&&(selected.layer&0xffffu)==6&&cache.reads==4);
+    assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected,false));
+    assert(selected.handle==dsCapture128&&cache.reads==4);
+    assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
+    assert(selected.handle==7&&cache.reads==5);
     gpu.RenderPolygonRAM[1]=nullptr;
     assert(!frame->prepare(gpu,cache,capture,1,false)&&!frame->valid);
     std::puts("PASS DS packed polygons, center fan, wireframe, line deduplication, capacity, render keys and emulator frame data");
