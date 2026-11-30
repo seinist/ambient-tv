@@ -1,6 +1,7 @@
 """Plan incremental signed core releases against verified publication history."""
 import argparse
 import ast
+import base64
 import copy
 import hashlib
 import json
@@ -384,7 +385,7 @@ def release_asset_matches(asset, size, sha):
                 (not asset.get("digest") or asset["digest"] == "sha256:" + sha))
 
 
-def signed_history(repo, profile, desired, root=ROOT):
+def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
     pages = json.loads(gh("api", "--paginate", "--slurp",
                           f"repos/{repo}/releases?per_page=100"))
     all_releases = {r["tag_name"]: r for page in pages for r in page if not r["draft"]}
@@ -407,7 +408,11 @@ def signed_history(repo, profile, desired, root=ROOT):
             subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(root / "cores/signing-public.pem"),
                             "-signature", str(directory / "manifest.json.sig"),
                             str(directory / "manifest.json")], check=True, stdout=subprocess.DEVNULL)
-            manifest = json.loads((directory / "manifest.json").read_text())
+            raw = (directory / "manifest.json").read_bytes()
+            manifest = json.loads(raw)
+            if latest_keys is None and latest_identity is not None:
+                latest_identity.update(tag=tag, manifest_sha256=digest(raw),
+                                       signature_sha256=digest((directory / "manifest.json.sig").read_bytes()))
         if manifest.get("version") != 1 or manifest.get("tag") != tag or manifest.get("profile", "baseline") != profile:
             raise ValueError(f"{tag}: signed manifest channel mismatch")
         entries = manifest["cores"]
@@ -443,6 +448,72 @@ def signed_history(repo, profile, desired, root=ROOT):
         if profile == "baseline" or desired <= records.keys():
             break
     return records, latest_keys
+
+
+def index_matches_release(repo, profile, identity):
+    # Matching-refs returns an empty list for an absent branch, unlike a
+    # failed network/auth request. Never treat a transport error as absence.
+    ref = "refs/heads/core-index-" + profile
+    refs = json.loads(gh("api", f"repos/{repo}/git/matching-refs/heads/core-index-{profile}"))
+    exact = [row for row in refs if row["ref"] == ref]
+    if not exact:
+        return False
+    if len(exact) != 1:
+        raise ValueError("Ambiguous core channel index ref")
+    sha = exact[0]["object"]["sha"]
+    if not re.fullmatch(r"[0-9a-f]{40}", sha):
+        raise ValueError("Invalid core channel index ref")
+    response = json.loads(gh("api", f"repos/{repo}/contents/index.json?ref={sha}"))
+    try:
+        # GitHub's contents API wraps base64 lines; strip only whitespace.
+        payload = json.loads(base64.b64decode("".join(response["content"].split()), validate=True))
+        manifest = base64.b64decode(payload["manifest"], validate=True)
+        signature = base64.b64decode(payload["signature"], validate=True)
+    except (ValueError, KeyError, TypeError):
+        return False
+    return (digest(manifest) == identity["manifest_sha256"] and
+            digest(signature) == identity["signature_sha256"])
+
+
+def plan_index_repair(repo, profile, result, identity):
+    """Repair an interrupted index promotion without another build or release."""
+    from core_channel_index import PROFILES as PUBLIC_PROFILES
+    if result["publish"] or profile not in PUBLIC_PROFILES or not identity:
+        return result
+    if not index_matches_release(repo, profile, identity):
+        if (result["matrix"]["include"] or len(result["reuse"]) != result["total"] or
+                any(record["tag"] != identity["tag"] for record in result["reuse"])):
+            raise ValueError("Index repair requires one complete unchanged signed release")
+        return dict(result, publish=True, repair_index=dict(identity))
+    return result
+
+
+def prepare_index_repair(repo, profile, identity, reuse, destination, root=ROOT):
+    """Revalidate the latest signed snapshot and assets before restoring its index."""
+    from core_channel_index import PROFILES as PUBLIC_PROFILES
+    if profile not in PUBLIC_PROFILES or not reuse:
+        raise ValueError("Invalid index repair profile or empty snapshot")
+    desired = {key(record["entry"]) for record in reuse}
+    if len(desired) != len(reuse):
+        raise ValueError("Duplicate index repair entry")
+    current = {}
+    records, latest = signed_history(repo, profile, desired, root, latest_identity=current)
+    if (identity != current or latest != desired or len(records) != len(reuse) or
+            any(records.get(key(record["entry"])) != record or record["tag"] != identity["tag"]
+                for record in reuse)):
+        raise ValueError("Signed release changed since index repair planning")
+    # Verify exact binary bytes, including historical GitHub assets that do
+    # not expose server digests, and validate referenced source packages.
+    with tempfile.TemporaryDirectory(prefix="core-index-repair-") as temp:
+        stage_reuse(repo, reuse, Path(temp))
+    destination.mkdir(parents=True, exist_ok=True)
+    gh("release", "download", identity["tag"], "--repo", repo, "--dir", str(destination),
+       "--pattern", "manifest.json", "--pattern", "manifest.json.sig")
+    if (digest((destination / "manifest.json").read_bytes()) != identity["manifest_sha256"] or
+            digest((destination / "manifest.json.sig").read_bytes()) != identity["signature_sha256"]):
+        raise ValueError("Signed index payload changed since planning")
+    # The publisher independently verifies the signature again and enforces
+    # the monotonic Git ref update. No asset or release is created here.
 
 
 def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
@@ -634,6 +705,11 @@ def main():
     p.add_argument("--nm", required=True)
     p.add_argument("--readelf", required=True)
     p.add_argument("--device-proof", type=Path, required=True)
+    p = sub.add_parser("prepare-index-repair")
+    for flag in ("repo", "profile"):
+        p.add_argument("--" + flag, required=True)
+    for flag in ("repair-file", "records-file", "destination"):
+        p.add_argument("--" + flag, required=True, type=Path)
     p = sub.add_parser("reuse")
     p.add_argument("--repo", required=True)
     records_input = p.add_mutually_exclusive_group(required=True)
@@ -659,11 +735,18 @@ def main():
         assert_current_recipe(ROOT, args.current_root.resolve(), args.profile, args.ndk)
         print("Current profile build fingerprints and release trust rules match.")
         return
+    if args.action == "prepare-index-repair":
+        prepare_index_repair(args.repo, args.profile, json.loads(args.repair_file.read_text()),
+                             json.loads(args.records_file.read_text()), args.destination)
+        return
     if args.action == "plan":
         matrix = json.loads(args.matrix_file.read_text() if args.matrix_file else args.matrix)
         desired = {key(j) for j in matrix["include"]}
-        records, latest = ({}, None) if args.force else signed_history(args.repo, args.profile, desired)
+        identity = {}
+        records, latest = ({}, None) if args.force else signed_history(
+            args.repo, args.profile, desired, latest_identity=identity)
         result = select(matrix, records, latest, args.profile, args.ndk, args.force)
+        result = plan_index_repair(args.repo, args.profile, result, identity)
     else:
         result = stage_reuse(args.repo, json.loads(args.records_file.read_text() if args.records_file else args.records), args.destination)
     print(json.dumps(result, separators=(",", ":")))
