@@ -61,6 +61,30 @@ class GameDiscGroupingTest {
         assertEquals(paths, GameDiscGrouping.visiblePaths(paths, refs))
     }
 
+    @Test fun malformedCueFileDirectivesNeverHidePlayableTracksOrDiscs() {
+        val cue = "PSX/game.cue"
+        val paths = setOf(cue, "PSX/track.bin", "PSX/other.chd")
+        val valid = "FILE \"track.bin\" BINARY"
+        val references = GameDiscGrouping.referenced(cue, valid)
+        assertEquals(setOf("PSX/track.bin"), references)
+        assertEquals(paths - "PSX/track.bin", GameDiscGrouping.visiblePaths(paths, mapOf(cue to references)))
+        for (bad in listOf("FILE", "FILE \"missing.bin", "FILE missing.bin",
+            "FILE \"missing.bin\" BINARY extra", "FILE \"missing.bin\"BINARY", "FILE ../bad.bin BINARY")) {
+            val broken = GameDiscGrouping.referenced(cue, "$valid\n$bad")
+            assertTrue(broken.isEmpty())
+            assertEquals(paths, GameDiscGrouping.visiblePaths(paths, mapOf(cue to broken)))
+            val playlist = "PSX/game.m3u"
+            assertEquals(paths + playlist, GameDiscGrouping.visiblePaths(paths + playlist,
+                mapOf(cue to broken, playlist to setOf(cue, "PSX/other.chd"))))
+        }
+        try {
+            Thread.currentThread().interrupt()
+            org.junit.Assert.assertThrows(java.io.InterruptedIOException::class.java) {
+                GameDiscGrouping.referenced(cue, valid)
+            }
+        } finally { Thread.interrupted() }
+    }
+
     @Test fun explicitRawDiscTracksAreHiddenUnderTheirDescriptorOnly() {
         val paths = setOf("PSX/game.cue", "PSX/track1.bin", "PSX/track2.bin", "PSX/standalone.bin")
         val refs = GameDiscGrouping.referenced("PSX/game.cue",
