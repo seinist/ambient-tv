@@ -261,7 +261,7 @@ public:
     void DrawScanline(uint32_t line) override {
         if(!active()||line>=192)return;
         const DisplayRegisters next{GPU.GPU2D_A.DispCnt,GPU.GPU2D_B.DispCnt,GPU.CaptureCnt,
-                                    GPU.MasterBrightnessA,GPU.MasterBrightnessB};
+                                    GPU.MasterBrightnessA,GPU.MasterBrightnessB,bool(GPU.ScreensEnabled)};
         const bool nextMapped=captureDestinationMapped(next.capture,GPU.CaptureEnable,GPU.VRAMMap_LCDC);
         const auto mapping=captureMappingTransition(line,captureMapped_,allocatedCaptureKey_,nextMapped,next.capture);
         // Flush the old destination and its consumers before the engine
@@ -300,7 +300,7 @@ public:
         sub().DrawScanline(line);
         if(!checkChildren())return;
         if(boundary.render&&int(line)>lastLine_){
-            auto r=recordDisplay(lastLine_,int(line),GPU.ScreensEnabled);
+            auto r=recordDisplay(lastLine_,int(line),registers_.screensEnabled);
             if(r!=VK_SUCCESS){fail(r);return;}
             lastLine_=line;
         }
@@ -358,7 +358,7 @@ public:
         if(!checkChildren())return;
         sub().VBlank();
         if(!checkChildren())return;
-        auto r=recordDisplay(lastLine_,192,GPU.ScreensEnabled);
+        auto r=recordDisplay(lastLine_,192,registers_.screensEnabled);
         if(r==VK_SUCCESS)lastLine_=192;
         if(r==VK_SUCCESS&&GPU.CaptureEnable)r=flushCaptureThrough(192);
         if(r!=VK_SUCCESS){fail(r);return;}
@@ -450,7 +450,7 @@ public:
             auto r=main().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS)r=sub().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS&&lastDrawn_>lastLine_){
-                r=recordDisplay(lastLine_,lastDrawn_,GPU.ScreensEnabled);
+                r=recordDisplay(lastLine_,lastDrawn_,registers_.screensEnabled);
                 if(r==VK_SUCCESS)lastLine_=lastDrawn_;
             }
             if(r==VK_SUCCESS&&GPU.CaptureEnable)r=flushCaptureThrough(lastDrawn_);
@@ -722,7 +722,7 @@ private:
         if(status_!=VK_SUCCESS)return status_;
         if(r==VK_SUCCESS)r=sub().flushThrough(end);
         if(status_!=VK_SUCCESS)return status_;
-        if(r==VK_SUCCESS)r=recordDisplay(lastLine_,end,GPU.ScreensEnabled);
+        if(r==VK_SUCCESS)r=recordDisplay(lastLine_,end,registers_.screensEnabled);
         if(r==VK_SUCCESS)lastLine_=end;
         return r;
     }
