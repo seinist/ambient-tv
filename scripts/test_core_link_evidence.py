@@ -1,3 +1,6 @@
+import shlex
+import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -52,6 +55,41 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             self.assertEqual(result["patched_source_evidence"], {"a.c": True, "b.c": True, "shared.h": True})
             with self.assertRaisesRegex(ValueError, "Missing linked patched-source evidence"):
                 target_commands(log, root, root, root / "libretro.so", ("unused.h",))
+
+
+    def test_real_compiler_include_is_required_in_selected_link(self):
+        compiler = shutil.which("clang++")
+        if compiler is None:
+            self.skipTest("clang++ unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            base = "mednafen/pce_fast/"
+            inner = base + "vpc_mix_inner.inc"
+            vdc = base + "vdc.cpp"
+            other = base + "unrelated.cpp"
+            (root / "src" / base).mkdir(parents=True)
+            (root / "src" / inner).write_text("return 7;\n")
+            (root / "src" / vdc).write_text(
+                '#define MIX() 0\nint pixel() {\n#include "vpc_mix_inner.inc"\n}\n')
+            (root / "src" / other).write_text("int other_pixel() { return 3; }\n")
+            log = []
+            def run(*args):
+                command = [compiler, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+            run("-fPIC", "-MMD", "-MF", "vdc.d", "-c", "src/" + vdc, "-o", "vdc.o")
+            run("-fPIC", "-MMD", "-MF", "other.d", "-c", "src/" + other, "-o", "other.o")
+            run("-shared", "vdc.o", "-o", "core.so")
+            _, evidence = target_commands("\n".join(log), root, root, root / "core.so", (vdc, inner))
+            self.assertEqual(evidence["patched_source_evidence"], {vdc: True, inner: True})
+            self.assertIn("src/" + inner, evidence["linked_source_files"])
+            self.assertNotIn("src/" + other, evidence["linked_source_files"])
+            # The patched include still exists on disk and was compiled,
+            # but a different link must not inherit that source evidence.
+            log.pop()
+            run("-shared", "other.o", "-o", "core.so")
+            with self.assertRaisesRegex(ValueError, "vpc_mix_inner.inc"):
+                target_commands("\n".join(log), root, root, root / "core.so", (inner,))
 
 
 if __name__ == "__main__":
