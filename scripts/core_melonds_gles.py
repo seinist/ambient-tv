@@ -94,6 +94,44 @@ def prepare_shader_compiler(source):
     # avoid continuing after failed shader/program allocation.
     source = replace(source, "        glDeleteShader(id);\n\n        return false;",
         "        glDeleteShader(id);\n        id = 0;\n\n        return false;", "shader failure retirement")
+    # A failed compile must not leave the caller with a deleted program
+    # name (which can subsequently be reused for another GL object).
+    source = replace(source, """    if (!linkingSucess)
+        glDeleteProgram(result);
+
+    return linkingSucess;""", """    if (!linkingSucess)
+    {
+        if (result) glDeleteProgram(result);
+        result = 0;
+    }
+
+    return linkingSucess;""", "raster program failure retirement")
+    source = replace(source, """    bool linkingSucess = false;
+
+    if (!CompilerShader(shaders[0], vertexSource""", """    bool linkingSucess = false;
+
+    if (!result || !shaders[0] || !shaders[1])
+        goto error;
+    if (!CompilerShader(shaders[0], vertexSource""", "raster allocation failure")
+    source = replace(source, """    GLuint shader;
+    bool linkingSucess = false;""", """    GLuint shader = 0;
+    bool linkingSucess = false;""", "compute shader initialization")
+    source = replace(source, """    shader = glCreateShader(GL_COMPUTE_SHADER);
+
+    if (!CompilerShader""", """    shader = glCreateShader(GL_COMPUTE_SHADER);
+    if (!result || !shader) goto error;
+
+    if (!CompilerShader""", "compute allocation failure")
+    source = replace(source, """    if (!linkingSucess)
+    {
+        glDeleteProgram(result);
+    }
+    /*else""", """    if (!linkingSucess)
+    {
+        if (result) glDeleteProgram(result);
+        result = 0;
+    }
+    /*else""", "compute program failure retirement")
     return source
 
 
