@@ -54,12 +54,9 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
                 .decodeToString())
         if (release.draft || release.prerelease || release.tag != RELEASE_TAG)
             throw IOException("No published shader packs")
-        val names = listOf("shader-pack.zip", "shader-pack-v2.zip", "shader-pack-v3.zip", "shader-pack-v4.zip")
-        val name = names.lastOrNull { candidate -> release.assets.any { it.name == candidate } }
-            ?: throw IOException("Signed shader pack archive missing")
-        val version = names.indexOf(name) + 1
-        val max = if (version == 4) GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES
-            else GameShaderPackArchive.MAX_ARCHIVE_BYTES
+        val name = ARCHIVE_NAME
+        val version = PACK_FORMAT
+        val max = GameShaderPackArchive.MAX_ADVANCED_ARCHIVE_BYTES
         val prefix = "https://github.com/" + repo + "/releases/download/" + RELEASE_TAG + "/"
         fun asset(name: String): Asset {
             val result = release.assets.singleOrNull { it.name == name }
@@ -71,18 +68,10 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
         if (archive.size !in 1..max.toLong()) throw IOException("Invalid shader archive size")
         val manifestName = "$name.manifest.json"
         val signatureName = "$name.manifest.sig"
-        val hasMetadata = release.assets.any { it.name == manifestName || it.name == signatureName }
-        val revision = if (hasMetadata) {
-            store.remoteRevision(fetch(asset(manifestName).url, 262144),
-                fetch(asset(signatureName).url, 512)).also {
-                if (it.id != PACK_ID || it.version != version)
-                    throw IOException("Unexpected shader pack metadata")
-            }
-        } else {
-            // The original V1 release predates detached metadata. It remains
-            // installable explicitly, but cannot claim to be up to date.
-            if (version != 1) throw IOException("Signed shader update metadata missing")
-            null
+        val revision = store.remoteRevision(fetch(asset(manifestName).url, 262144),
+            fetch(asset(signatureName).url, 512)).also {
+            if (it.id != PACK_ID || it.version != version)
+                throw IOException("Unexpected shader pack metadata")
         }
         return Candidate(ReleaseInfo(version, archive.size, revision), archive.url, max)
     }
@@ -108,6 +97,8 @@ class GameShaderPackChannel @Inject constructor(private val store: GameShaderPac
     }
 
     private companion object {
+        const val ARCHIVE_NAME = "shader-pack.zip"
+        const val PACK_FORMAT = 4
         const val PACK_ID = "ambient-extras"
         const val RELEASE_TAG = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
     }

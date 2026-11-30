@@ -1136,7 +1136,7 @@ Versioning lives in `version.properties`:
 
 ### Settings, downloads and releases
 - Current settings backup schema is **84**. Statistics card placement, activation, levels, metrics, options and profiles have explicit backup fields. Older imports leave absent values unchanged. Downloaded shader/core binaries and caches are local resources, not settings payloads; check availability after restoring. A separate end-to-end backup/Companion coverage audit is needed for any newly added preferences.
-- Signed standard and experimental core releases are separate; workflows can build the registered catalog and validate profiles. Release titles include dates. The shader workflow updates one stable release in place, publishing compatible V1–V4 archives and signed manifest metadata for inexpensive update checks. Installation is explicit, not performed during game launch.
+- Signed standard and experimental core releases are separate; workflows can build the registered catalog and validate profiles. Release titles include dates. The shader workflow updates one stable release in place, publishing one complete V4 archive (`shader-pack.zip`) and its signed manifest metadata for inexpensive update checks. Installation is explicit, not performed during game launch.
 - Moonlight/Sunshine streaming and the Full/Modular APK system-library loader are still pending in separate PRs ([#494](https://github.com/seinist/ambient-tv/pull/494), [#532](https://github.com/seinist/ambient-tv/pull/532)); they are not advertised as shipped main-branch features. Further SmartTube initial Media3 selection work is tracked in [#579](https://github.com/seinist/ambient-tv/pull/579).
 
 ## See also
