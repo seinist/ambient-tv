@@ -1,0 +1,77 @@
+package com.ambient.tv.romm
+
+import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.Path
+import java.nio.file.attribute.BasicFileAttributes
+
+internal fun checkRommDataInterrupted() {
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Core data interrupted")
+}
+
+/** Do not follow links below the app-owned save root, even if they point inside that root. */
+internal fun rommDataRoot(root: File): Path {
+    val path = root.toPath()
+    if (!Files.isDirectory(path, NOFOLLOW_LINKS)) throw IOException("Invalid core data root")
+    return root.canonicalFile.toPath()
+}
+
+/** Resolve a validated relative path without following an existing link or non-directory parent. */
+internal fun rommDataPath(root: Path, relative: String): Path {
+    val parts = relative.split('/')
+    if (parts.any { it.isEmpty() || it == "." || it == ".." || '\\' in it } ||
+        relative.indexOf('\u0000') >= 0) throw IOException("Invalid core data path")
+    var current = root
+    for ((index, part) in parts.withIndex()) {
+        checkRommDataInterrupted()
+        current = current.resolve(part)
+        if (!current.startsWith(root) || Files.isSymbolicLink(current))
+            throw IOException("Unsafe core data path")
+        if (Files.exists(current, NOFOLLOW_LINKS)) {
+            val valid = if (index == parts.lastIndex) Files.isRegularFile(current, NOFOLLOW_LINKS)
+                else Files.isDirectory(current, NOFOLLOW_LINKS)
+            if (!valid) throw IOException("Conflicting core data path")
+        }
+    }
+    return current
+}
+
+internal fun rommDataAttributes(path: Path): BasicFileAttributes =
+    Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS).also {
+        if (!it.isRegularFile) throw IOException("Invalid core data file")
+    }
+
+/** A scan must be complete or fail: a partial inventory can misattribute saves or delete ownership. */
+internal fun scanRommData(root: File, maxFiles: Int, maxVisited: Int,
+    descend: (String) -> Boolean, tracked: (String) -> Boolean,
+): Map<String, String> {
+    checkRommDataInterrupted()
+    val base = rommDataRoot(root)
+    val result = linkedMapOf<String, String>()
+    var visited = 0
+    fun walk(directory: Path, prefix: String, depth: Int) {
+        if (depth > 64) throw IOException("Core data directory depth exceeds limit")
+        Files.newDirectoryStream(directory).use { children ->
+            for (child in children) {
+                checkRommDataInterrupted()
+                if (++visited > maxVisited) throw IOException("Core data scan exceeds limit")
+                val name = child.fileName.toString()
+                if (name.startsWith(".") || Files.isSymbolicLink(child)) continue
+                val relative = prefix + name
+                if (Files.isDirectory(child, NOFOLLOW_LINKS)) {
+                    if (descend(name)) walk(child, "$relative/", depth + 1)
+                } else if (Files.isRegularFile(child, NOFOLLOW_LINKS) && tracked(relative)) {
+                    if (result.size >= maxFiles) throw IOException("Too many core data files")
+                    val info = rommDataAttributes(child)
+                    result[relative] = "${info.size()}:${info.lastModifiedTime().toMillis()}"
+                }
+            }
+        }
+    }
+    walk(base, "", 0)
+    checkRommDataInterrupted()
+    return result
+}
