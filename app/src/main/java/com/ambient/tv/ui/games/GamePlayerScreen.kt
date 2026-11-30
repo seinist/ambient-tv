@@ -335,6 +335,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if ((model.state.value as? GameUiState.Ready)?.session === session) model.restart()
     }
     val game = session.game
+    // Separate ownership from the ViewModel: a native teardown callback can arrive later.
+    val nativeCacheLease = remember(session) { game.cacheLease?.retain() }
     val system = game.system
     val core = session.core
     LaunchedEffect(system.id, core.id, game.saveKey) {
@@ -742,8 +744,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 view.pauseEmulation()
                 runCatching {
                     view.destroyNative { error ->
-                        if (error == null) nativeClosed.complete(Unit)
-                        else nativeClosed.completeExceptionally(error)
+                        if (error == null) {
+                            nativeCacheLease?.close()
+                            nativeClosed.complete(Unit)
+                        } else nativeClosed.completeExceptionally(error)
                     }
                 }.onFailure(nativeClosed::completeExceptionally)
                 owner.move(Lifecycle.State.DESTROYED)
@@ -925,8 +929,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         destroyed = true
         runCatching {
             retroView.destroyNative { error ->
-                if (error == null) nativeClosed.complete(Unit)
-                else nativeClosed.completeExceptionally(error)
+                if (error == null) {
+                    nativeCacheLease?.close()
+                    nativeClosed.complete(Unit)
+                } else nativeClosed.completeExceptionally(error)
             }
         }.onFailure(nativeClosed::completeExceptionally)
         game.close()
