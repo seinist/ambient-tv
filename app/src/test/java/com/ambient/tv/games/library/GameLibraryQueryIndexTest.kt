@@ -164,6 +164,36 @@ class GameLibraryQueryIndexTest {
         assertEquals(listOf("Unchanged"), names(GameLibraryQuery(section = "favorites")))
     }
 
+    @Test fun nullableMetadataChangesRefreshProjectionInBothDirections() {
+        val original = game("1", "Unchanged")
+        insert(original)
+        val columns = "metadata_title,cover_path,backdrop_path,metadata_region,metadata_platform"
+        fun verify(expected: String?) {
+            db.rawQuery("SELECT $columns FROM game_query WHERE file_id='1'", null).use { row ->
+                assertTrue(row.moveToFirst())
+                for (column in 0 until row.columnCount) {
+                    if (expected == null) assertTrue(row.isNull(column))
+                    else assertEquals(expected, row.getString(column))
+                }
+            }
+        }
+        fun changes() = db.rawQuery("SELECT total_changes()", null).use { it.moveToFirst(); it.getLong(0) }
+        verify(null)
+        val before = changes()
+        val empty = original.copy(metadataTitle = "", coverPath = "", backdropPath = "",
+            metadataRegion = "", metadataPlatform = "")
+        GameLibraryQueryIndex.put(db, empty, "snes")
+        verify("")
+        assertEquals(before + 1, changes())
+        GameLibraryQueryIndex.put(db, empty, "snes")
+        assertEquals(before + 1, changes())
+        GameLibraryQueryIndex.put(db, original, "snes")
+        verify(null)
+        assertEquals(before + 2, changes())
+        GameLibraryQueryIndex.put(db, original, "snes")
+        assertEquals(before + 2, changes())
+    }
+
     @Test fun recentTiesKeepThePreviousDeepFolderOrderWhileTheRecentSortUsesTitles() {
         val shallow = game("a", "Alpha", played = 10)
         val deep = game("z", "Zulu", played = 10)
