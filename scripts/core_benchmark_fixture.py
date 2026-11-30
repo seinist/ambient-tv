@@ -2,12 +2,15 @@
 import hashlib
 import os
 from pathlib import Path
+import shlex
 import stat
 
 MAX_ENTRIES = 100_000
 MAX_DEPTH = 64
 MAX_BYTES = 256 * 1024**3
 MAX_PATH_BYTES = 32 * 1024**2
+MAX_HASH_BATCH_BYTES = 32 * 1024
+MAX_HASH_BATCH_FILES = 64
 
 
 def identity(st):
@@ -97,13 +100,49 @@ def validate_output_location(output, *roots):
     return output
 
 
-def remote_paths(output):
+def remote_paths(output, expected_count=None):
     if not output.endswith('\0'):
         raise ValueError('Malformed remote fixture inventory')
+    if expected_count is not None and output.count('\0') != expected_count:
+        raise ValueError('Transferred fixture inventory count differs')
     paths = output[:-1].split('\0')
     if any(not p for p in paths) or len(set(paths)) != len(paths):
         raise ValueError('Duplicate or malformed remote fixture inventory')
     return set(paths)
+
+
+def hash_batches(root, files):
+    """Bound each ADB shell command by quoted UTF-8 bytes and argument count."""
+    batch, size = [], len('sha256sum')
+    for name, digest in files.items():
+        path = root + '/' + name
+        cost = 1 + len(shlex.quote(path).encode('utf-8'))
+        if cost + len('sha256sum') > MAX_HASH_BATCH_BYTES:
+            raise ValueError('Fixture hash command exceeds byte budget')
+        if batch and (len(batch) == MAX_HASH_BATCH_FILES or
+                      size + cost > MAX_HASH_BATCH_BYTES):
+            yield batch
+            batch, size = [], len('sha256sum')
+        batch.append((path, digest))
+        size += cost
+    if batch:
+        yield batch
+
+
+def verify_remote_hashes(shell, root, files):
+    for batch in hash_batches(root, files):
+        output = shell('sha256sum', *(path for path, _ in batch), capture=True)
+        # Only LF separates records; Unicode line separators can occur in names.
+        lines = output.split('\n')
+        if len(lines) != len(batch):
+            raise ValueError('Transferred fixture digest count differs')
+        for index, (line, (path, digest)) in enumerate(zip(lines, batch)):
+            fields = line.split(maxsplit=1)
+            # The existing shell wrapper strips outer whitespace. Only the
+            # final filename can consequently lose trailing whitespace.
+            allowed_paths = (path, path.rstrip()) if index == len(batch) - 1 else (path,)
+            if len(fields) != 2 or fields[0] != digest or fields[1] not in allowed_paths:
+                raise ValueError('Transferred content/BIOS digest mismatch: ' + path)
 
 
 def verify_remote_tree(shell, root, files, directories):
@@ -112,14 +151,11 @@ def verify_remote_tree(shell, root, files, directories):
     expected_dirs = {root} | {root + '/' + name for name in directories}
     for kind, expected in ((None, expected_files | expected_dirs), ('d', expected_dirs)):
         args = ['find', root] + (['-type', kind] if kind else []) + ['-print0']
-        actual = remote_paths(shell(*args, capture=True))
+        actual = remote_paths(shell(*args, capture=True), len(expected))
         if actual != expected:
             raise ValueError('Transferred fixture inventory differs: ' + root)
     # find with -type f produces an empty stream for a valid empty tree.
     output = shell('find', root, '-type', 'f', '-print0', capture=True)
-    if (remote_paths(output) if output else set()) != expected_files:
+    if (remote_paths(output, len(expected_files)) if output else set()) != expected_files:
         raise ValueError('Transferred fixture contains non-regular files: ' + root)
-    for name, digest in files.items():
-        result = shell('sha256sum', root + '/' + name, capture=True).split()
-        if not result or result[0] != digest:
-            raise ValueError('Transferred content/BIOS digest mismatch: ' + name)
+    verify_remote_hashes(shell, root, files)
