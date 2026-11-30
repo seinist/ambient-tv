@@ -4,6 +4,9 @@ import com.ambient.tv.data.files.SeekableMedia
 import java.io.File
 import java.io.IOException
 import java.io.InterruptedIOException
+import java.nio.file.Files
+import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 
 /** Keep format errors distinct from incomplete reads, and give cancellation precedence. */
 internal fun checkDiscDescriptorActive(checkActive: () -> Unit = {}) {
@@ -40,7 +43,18 @@ internal fun readSeekableDiscSnapshot(
     return bytes
 }
 
-/** Local readers also prove EOF and recheck length after closing and parsing the snapshot. */
+private data class LocalDiscStamp(val size: Long, val modified: FileTime, val key: Any?)
+
+private fun localDiscStamp(file: File): LocalDiscStamp {
+    checkDiscDescriptorActive()
+    // Follow existing legitimate filesystem aliases; compare the target's observed identity.
+    val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+    checkDiscDescriptorActive()
+    if (!attrs.isRegularFile) throw IOException("Disc descriptor is not a regular file")
+    return LocalDiscStamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
+}
+
+/** Local readers also prove EOF and recheck observed identity after closing and parsing. */
 internal fun <T> readLocalDiscSnapshot(
     file: File, validateSize: (Long) -> Int, parse: (ByteArray) -> T,
 ): T {
@@ -49,6 +63,8 @@ internal fun <T> readLocalDiscSnapshot(
     checkDiscDescriptorActive()
     val size = validateSize(observed)
     require(size in 1..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES && size.toLong() == observed)
+    val stamp = localDiscStamp(file)
+    if (stamp.size != observed) throw IOException("Disc descriptor changed before reading")
     val bytes = ByteArray(size)
     file.inputStream().use { input ->
         var position = 0
@@ -70,6 +86,7 @@ internal fun <T> readLocalDiscSnapshot(
     checkDiscDescriptorActive()
     val finalSize = file.length()
     checkDiscDescriptorActive()
-    if (finalSize != observed) throw IOException("Disc descriptor changed while reading")
+    if (finalSize != observed || localDiscStamp(file) != stamp)
+        throw IOException("Disc descriptor changed while reading")
     return result
 }
