@@ -169,7 +169,7 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
     private val json = Json { ignoreUnknownKeys = true }
     private val lock = Mutex()
     private data class VerifiedRelease(val manifest: GameCoreManifest, val assets: Set<String>)
-    private data class CachedRelease(val tag: String, val prerelease: Boolean, val published: String?, val assets: Set<String>)
+    private data class CachedRelease(val tag: String, val prerelease: Boolean, val published: java.time.Instant, val assets: Set<String>)
     private var cachedReleases = emptyList<CachedRelease>()
     private var cachedAt = 0L
     private val verified = CoreVerifiedManifestCache<VerifiedRelease>()
@@ -228,6 +228,7 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
             val expectedAsset = "$abi--${core.id}_libretro_android.so.zip"
             // History is already sorted at cache publication; filtering preserves tie order.
             for (release in cachedReleases) {
+                currentCoroutineContext().ensureActive()
                 if (!matchesChannel(release.tag, release.prerelease, profile)) continue
                 // Only the signed manifest may establish that a core is absent.
                 val entry = verified[release.tag] ?: run {
@@ -318,6 +319,7 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
     private suspend fun fetchReleaseHistory(pageSize: Int): List<CachedRelease> {
         val releases = mutableListOf<CachedRelease>()
         val budget = CoreReleaseHistoryBudget()
+        val pageGuard = CoreReleaseHistoryPageGuard()
         val context = currentCoroutineContext()
         for (page in 1..100) {
             context.ensureActive()
@@ -326,18 +328,19 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                     get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page"),
                     CoreChannelJsonKind.RELEASE_HISTORY) { context.ensureActive() })
             context.ensureActive()
-            requireCoreHistoryPageSize(pageSize, batch.size)
+            pageGuard.observePage(pageSize, batch.map { it.tag }) { context.ensureActive() }
             for (release in batch) {
                 context.ensureActive()
                 if (release.draft || indexedProfiles.none { matchesChannel(release.tag, release.prerelease, it) }) continue
+                val published = requireCoreReleasePublished(release.published)
                 val assets = budget.compactAssets(release.tag, release.assets.asSequence().map { it.name }, release.published) {
                     context.ensureActive()
                 }
-                releases += CachedRelease(release.tag, release.prerelease, release.published, assets)
+                releases += CachedRelease(release.tag, release.prerelease, published, assets)
             }
             context.ensureActive()
             if (batch.size < pageSize) {
-                val sorted = releases.sortedByDescending { it.published.orEmpty() }
+                val sorted = releases.sortedByDescending { it.published }
                 context.ensureActive()
                 return sorted
             }
