@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <array>
 #include <memory>
+#include <new>
 #include "ambient_queue_retirement.h"
 
 enum VkResult {
@@ -20,6 +21,9 @@ using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_E
 struct Driver {
     unsigned locks=0,unlocks=0,waits=0,failures=0,resets=0,frameWaits=0;
     bool locked=false;
+    unsigned allocationCalls=0;
+    uint64_t allocationLimit=0,requiredOutput=0;
+    VkResult allocationResult=VK_SUCCESS;
     VkResult failure=VK_SUCCESS,final=VK_SUCCESS,proof=VK_NOT_READY;
 } driver;
 void lock(void*){assert(!driver.locked);driver.locked=true;++driver.locks;}
@@ -38,7 +42,7 @@ struct EmulatorQueue {
 #include "ambient_emulator_queue_idle_hook.inc"
 };
 using VkDeviceSize=uint64_t;
-struct FrameBudget {VkDeviceSize ringBytes=256ull*1024*1024;};
+struct FrameBudget {VkDeviceSize ringBytes=256ull*1024*1024,uploadBytes=16;};
 struct Frame {
     bool accepted;
     VkResult result;
@@ -61,8 +65,19 @@ struct Slot {
     VkResult resizeOutput(const Interface&,VkExtent2D extent,VkDeviceSize limit){
         resizeLimit=limit;
         assert(!frontendLease);++resizes;
-        if(resizeResult==VK_SUCCESS)image.size=extent;
-        return resizeResult;
+        if(resizeResult!=VK_SUCCESS)return resizeResult;
+        if(driver.requiredOutput>limit)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        image.size=extent;image.bytes=driver.requiredOutput;
+        return VK_SUCCESS;
+    }
+    VkResult initialize(const Interface&,VkExtent2D extent,const FrameBudget& budget,VkDeviceSize limit){
+        ++driver.allocationCalls;driver.allocationLimit=limit;
+        if(driver.allocationResult!=VK_SUCCESS)return driver.allocationResult;
+        if(budget.uploadBytes>limit||driver.requiredOutput>limit-budget.uploadBytes)
+            return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        frame={false,VK_SUCCESS};frame.bytes=budget.uploadBytes;
+        image.size=extent;image.bytes=driver.requiredOutput;frontendLease=false;
+        return VK_SUCCESS;
     }
 };
 struct Ring {
@@ -87,6 +102,11 @@ struct Ring {
     }
     VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent,unsigned index=0){
 #include "ambient_ring_resize_hook.inc"
+        return VK_SUCCESS;
+    }
+    VkResult allocate(unsigned index,VkExtent2D extent){
+        auto& slot=slots_[index];
+#include "ambient_ring_new_slot_hook.inc"
         return VK_SUCCESS;
     }
 };
@@ -393,5 +413,51 @@ int main(){
         assert(ring.poisoned_&&ring.deviceLost()==(failure==VK_ERROR_DEVICE_LOST));
         ++resize;
     }
+    // Use the exact extracted production methods with independent
+    // accounting. No eviction on success, host OOM or device loss;
+    // on device OOM only never-acquired unleased reservations may go.
+    unsigned pressure=0;
+    for(bool newSlot:{false,true})for(bool provisional:{false,true})for(bool leased:{false,true})
+      for(unsigned limit:{0u,16u,32u,48u,64u,80u,96u,112u})
+      for(auto result:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_DEVICE_MEMORY}){
+        driver={};driver.requiredOutput=32;driver.allocationResult=result;
+        Interface interface;Ring ring{nullptr,false,false,false};ring.interface_=&interface;
+        ring.budget_.ringBytes=limit;
+        if(!newSlot){
+            ring.slots_[0]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+            ring.slots_[0]->frontendLease=false;
+            ring.slots_[0]->frame.bytes=16;ring.slots_[0]->image.bytes=8;
+            ring.slots_[0]->resizeResult=result;
+        }
+        ring.slots_[3]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+        ring.slots_[3]->frontendLease=leased;ring.slots_[3]->provisional=provisional;
+        ring.slots_[3]->frame.bytes=16;ring.slots_[3]->image.bytes=16;
+        const auto* old=ring.slots_[0].get();
+        const auto* donor=ring.slots_[3].get();
+        const auto required=newSlot?48u:32u;
+        const auto occupied=newSlot?32u:48u;
+        const auto available=limit>=occupied?limit-occupied:0u;
+        const auto status=[&](unsigned free){
+            if(newSlot&&free<=16)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+            return result!=VK_SUCCESS?result:free<required?VK_ERROR_OUT_OF_DEVICE_MEMORY:VK_SUCCESS;
+        };
+        const auto first=status(available);
+        const bool reclaim=first==VK_ERROR_OUT_OF_DEVICE_MEMORY&&provisional&&!leased;
+        const auto nextAvailable=limit>=(occupied-32)?limit-(occupied-32):0u;
+        const auto expected=reclaim?status(nextAvailable):first;
+        const auto actual=newSlot?ring.allocate(0,{512,768}):ring.resize(ring.slots_[0],{512,768});
+        assert(actual==expected&&driver.resets==unsigned(reclaim));
+        assert(bool(ring.slots_[3])==!reclaim);
+        if(!reclaim)assert(ring.slots_[3].get()==donor);
+        if(newSlot){
+            assert(bool(ring.slots_[0])==(actual==VK_SUCCESS));
+            assert(driver.allocationCalls==unsigned(available>16)+unsigned(reclaim&&nextAvailable>16));
+        }else{
+            assert(ring.slots_[0].get()==old&&old->resizes==1+unsigned(reclaim)&&driver.frameWaits==1);
+        }
+        assert(ring.deviceLost()==(actual==VK_ERROR_DEVICE_LOST));
+        ++pressure;
+      }
+    std::printf("PASS %u extracted allocation and resize pressure cases\n",pressure);
     std::printf("PASS %u injected ring discard states, %u teardown states, %u engine queue states and %u resize states\n",count,teardown,engine,resize);
 }

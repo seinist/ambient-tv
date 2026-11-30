@@ -64,6 +64,9 @@ def main():
         start = ring.index("        if(slot&&(slot->image.extent().width")
         end = ring.index("        if(!slot){", start)
         (work / "ambient_ring_resize_hook.inc").write_text(ring[start:end])
+        start = end
+        end = ring.index("        const auto r=noteResult(health_->run([&]{return slot->frame.begin();}));", start)
+        (work / "ambient_ring_new_slot_hook.inc").write_text(ring[start:end])
         start = ring.index("    VkDeviceSize remainingAllocation(")
         end = ring.index("    VkResult submit() noexcept", start)
         (work / "ambient_ring_allocation_hook.inc").write_text(ring[start:end])
