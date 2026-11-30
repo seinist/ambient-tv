@@ -1,6 +1,8 @@
 package com.ambient.tv.games
 
+import android.content.Context
 import com.ambient.tv.BuildConfig
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -13,6 +15,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.io.File
 import java.io.IOException
 import java.security.KeyFactory
 import java.security.MessageDigest
@@ -163,7 +166,7 @@ class GameCoreSignatureException(message: String) : IOException(message)
  * checked against the manifest's SHA-256 before it is installed.
  */
 @Singleton
-class GameCoreChannel @Inject constructor() {
+class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) {
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS)
         .followSslRedirects(false).build()
     private val json = Json { ignoreUnknownKeys = true }
@@ -175,7 +178,12 @@ class GameCoreChannel @Inject constructor() {
     private val verified = CoreVerifiedManifestCache<VerifiedRelease>()
     private data class CachedIndex(val checkedAt: Long, val manifest: GameCoreManifest?)
     private val channelIndices = mutableMapOf<String, CachedIndex>()
-    private val indexRevisions = CoreIndexRevisionGuard()
+    // Scope the ledger to the exact repository and pinned trust key. Do not restore it
+    // from a device backup or silently reset it after a process restart.
+    private val indexRevisions = CoreIndexRevisionGuard(store = FileCoreIndexRevisionStore(
+        File(context.noBackupFilesDir, "core-index-revisions-" + sha256(
+            (BuildConfig.CORES_REPO + "\n" + BuildConfig.CORES_PUBLIC_KEY).toByteArray(Charsets.UTF_8))),
+    ))
 
     /** False in builds without the public key: the channel then never answers. */
     val available: Boolean get() = BuildConfig.CORES_PUBLIC_KEY.isNotBlank()
