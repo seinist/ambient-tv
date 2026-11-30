@@ -24,10 +24,11 @@ PYTHONPATH="$PWD/scripts" python3 - "$content" "$bios" "$options" "$input" "$bin
 from pathlib import Path
 import shutil
 import sys
-from core_benchmark_fixture import snapshot_tree
+from core_benchmark_fixture import snapshot_tree, validate_output_location
 from run_core_benchmark import sha
 
 content,bios,options,inputs,binary,work=map(Path,sys.argv[1:])
+validate_output_location(work, content, bios)
 trees = [(content, work/"content"), (bios, work/"bios")]
 files = [(binary, work/"core.so"), (options, work/"options.txt"), (inputs, work/"input.txt")]
 before = [snapshot_tree(source) for source, _ in trees]
