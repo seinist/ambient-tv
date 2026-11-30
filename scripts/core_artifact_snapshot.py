@@ -3,6 +3,12 @@ import os
 import stat
 from contextlib import contextmanager
 
+# Match the existing proof ZIP's uncompressed metadata budget. Native binaries
+# use snapshot() directly and remain streaming, without this metadata limit.
+MAX_METADATA_BYTES = 128 * 1024 * 1024
+MAX_CATALOG_BYTES = 8 * 1024 * 1024
+MAX_RUNNER_RECEIPT_BYTES = 64 * 1024
+
 
 def artifact_stat(path):
     try:
@@ -60,8 +66,13 @@ def snapshot(path, *, allow_empty=False):
         os.close(fd)
 
 
-def read_snapshot(path):
+def read_snapshot(path, *, max_bytes=MAX_METADATA_BYTES):
+    """Read nonempty metadata only, rejecting oversized files before allocation."""
+    if type(max_bytes) is not int or not 1 <= max_bytes <= MAX_METADATA_BYTES:
+        raise ValueError("Invalid artifact metadata budget")
     with snapshot(path) as (stream, size):
+        if size > max_bytes:
+            raise ValueError(f"Artifact exceeds metadata budget: {path.name}")
         data = stream.read(size + 1)
         if len(data) != size:
             raise ValueError(f"Artifact size changed during preflight: {path.name}")
