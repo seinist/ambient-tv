@@ -125,6 +125,101 @@ class QualificationTest(unittest.TestCase):
             path.write_text(json.dumps({"a":1}))
             self.assertEqual(read_json(path), {"a":1})
 
+class WorkflowTest(unittest.TestCase):
+    def test_trusted_workflow_with_local_git_and_mock_github(self):
+        import os
+        import shutil
+        import subprocess
+        import textwrap
+
+        workflow = Path(__file__).resolve().parents[1] / ".github/workflows/core-device-qualification.yml"
+        source = workflow.read_text()
+        self.assertIn("if: github.ref == 'refs/heads/main'", source)
+        self.assertIn("runs-on: ubuntu-latest", source)
+        self.assertNotIn("self-hosted", source)
+        command = textwrap.dedent(source.split("        run: |\n", 1)[1].split("      - uses:", 1)[0])
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            repo, fixtures, bin_dir, temp = [root / name for name in ("repo", "fixtures", "bin", "temp")]
+            for path in (repo, fixtures, bin_dir, temp):
+                path.mkdir()
+            (repo / "cores").mkdir()
+            (repo / "scripts").mkdir()
+            (repo / "cores/cores.json").write_text(json.dumps(CATALOG))
+            shutil.copyfile(Path(__file__).with_name("core_device_qualification.py"), repo / "scripts/core_device_qualification.py")
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            subprocess.run(["git", "-C", str(repo), "add", "cores/cores.json"], check=True)
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"], check=True)
+            sha = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"], text=True).strip()
+            gh = bin_dir / "gh"
+            gh.write_text(textwrap.dedent('''\
+                #!/usr/bin/env bash
+                set -euo pipefail
+                if [[ "$1" == api && "$2" == --paginate ]]; then
+                    run="${3%/artifacts}"
+                    cat "$FIXTURES/${run##*/}.names"
+                elif [[ "$1" == api ]]; then
+                    cat "$FIXTURES/${2##*/}.meta"
+                elif [[ "$1" == run && "$2" == download ]]; then
+                    mkdir "$7"
+                    cp "$FIXTURES/$3.json" "$7/summary.json"
+                else
+                    exit 2
+                fi
+                '''))
+            gh.chmod(0o755)
+            summaries = QualificationTest().complete()
+            def metadata(workflow_name):
+                return {"head_branch": "main", "status": "completed", "conclusion": "success", "event": "workflow_dispatch", "head_sha": sha, "head_repository": {"full_name": "owner/repo"}, "repository": {"full_name": "owner/repo"}, "path": ".github/workflows/" + workflow_name}
+            for run, workflow_name in (("10", "core-catalog-validation.yml"), ("20", "core-benchmark-runner.yml")):
+                (fixtures / (run + ".meta")).write_text(json.dumps(metadata(workflow_name)))
+            for item in summaries:
+                run = item["device_run_id"]
+                item["source_sha"] = sha
+                (fixtures / (run + ".meta")).write_text(json.dumps(metadata("core-device-validation.yml")))
+                (fixtures / (run + ".json")).write_text(json.dumps(item))
+                (fixtures / (run + ".names")).write_text("core-device-validation-summary-" + item["abi"] + "\n")
+            base_env = dict(os.environ, PATH=str(bin_dir) + os.pathsep + os.environ["PATH"], FIXTURES=str(fixtures), RUNNER_TEMP=str(temp), SOURCE_SHA=sha, CATALOG_RUN="10", RUNNER_RUN="20", GITHUB_REPOSITORY="owner/repo", GITHUB_RUN_ID="99", DEVICE_RUNS="1,2,3,4,5,6")
+            def execute(attempt, **changes):
+                env = dict(base_env, GITHUB_RUN_ATTEMPT=str(attempt), **changes)
+                result = subprocess.run(["bash", "-c", command], cwd=repo, env=env, text=True, capture_output=True, timeout=30)
+                report = temp / ("core-qualification-99-" + str(attempt)) / "qualification.json"
+                return result, json.loads(report.read_text()) if report.exists() else None
+            result, report = execute(1)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(report["full_state_coverage"])
+            result, report = execute(2, DEVICE_RUNS="1,2,3,4,5")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse(report["shell_matrix_complete"])
+            result, report = execute(3, DEVICE_RUNS="1,1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(report)
+            for attempt, (field, invalid) in enumerate((("head_sha", "d"*40), ("head_branch", "feature"), ("path", ".github/workflows/untrusted.yml"), ("conclusion", "failure"), ("event", "pull_request")), start=4):
+                path = fixtures / "1.meta"
+                valid = metadata("core-device-validation.yml")
+                path.write_text(json.dumps(dict(valid, **{field: invalid})))
+                result, report = execute(attempt)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIsNone(report)
+                path.write_text(json.dumps(valid))
+            result, report = execute(9, SOURCE_SHA="d"*40)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(report)
+            names = fixtures / "1.names"
+            valid_names = names.read_text()
+            names.write_text(valid_names + valid_names)
+            result, report = execute(10)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(report)
+            names.write_text(valid_names)
+            path = fixtures / "1.json"
+            invalid = json.loads(path.read_text())
+            invalid["device_run_id"] = "99"
+            path.write_text(json.dumps(invalid))
+            result, report = execute(11)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(report)
+
 
 if __name__ == "__main__":
     unittest.main()
