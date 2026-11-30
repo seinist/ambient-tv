@@ -163,7 +163,7 @@ class GameCoreChannelTest {
         assertEquals(GameCoreSource.AUTO, explicit.withGameCoreSource("game", GameCoreSource.AUTO).gameCoreSource(system, "game"))
         assertEquals(GameCoreSource.OPTIMIZED_A57, explicit.withGameCoreSource("game", null).gameCoreSource(system, "game"))
         assertEquals(GameCoreSource.OPTIMIZED, scoped.withSystemCoreSource(system, null).systemCoreSource(system))
-        assertEquals(GameCoreSource.OPTIMIZED_A57, scoped.withGameCoreSource("game", GameCoreSource.HOTPATHS).gameCoreSource(system, "game"))
+        assertEquals(GameCoreSource.OPTIMIZED, scoped.withGameCoreSource("game", GameCoreSource.HOTPATHS).gameCoreSource(system, "game"))
         assertEquals(explicit, GameSettingsState(explicit.values).migrateCoreSource())
     }
 
@@ -176,6 +176,18 @@ class GameCoreChannelTest {
         assertEquals(listOf(GameCoreSource.OPTIMIZED, GameCoreSource.AMBIENT),
             GameCoreSource.OPTIMIZED.preferredSources(core, "x86_64"))
         assertEquals(listOf(GameCoreSource.AMBIENT), GameCoreSource.AMBIENT.preferredSources(core, "arm64-v8a"))
+    }
+
+    @Test fun explicitPublicPreferencesAllowAbiFallbackWithoutOfferingUnsupportedCores() {
+        val supported = GameCore("fixture", "Fixture", "MIT")
+        val armOnly = GameCore("fixture_arm", "Fixture ARM", "MIT", supportedAbis = setOf("arm64-v8a"))
+        val a57 = GameCoreSource.OPTIMIZED_A57
+        org.junit.Assert.assertFalse(a57.supportsCore(supported, "x86_64"))
+        org.junit.Assert.assertTrue(a57.supportsPlaybackPreference(supported, "x86_64"))
+        org.junit.Assert.assertFalse(a57.supportsPlaybackPreference(armOnly, "x86_64"))
+        assertEquals(emptyList<GameCoreSource>(), a57.preferredSources(armOnly, "x86_64", true))
+        assertEquals(listOf(GameCoreSource.OPTIMIZED, GameCoreSource.AMBIENT),
+            a57.preferredSources(supported, "x86_64"))
     }
 
     @Test fun installedBuildbotIsLastResortForNormalOptimizedPlayback() = kotlinx.coroutines.runBlocking {
@@ -233,19 +245,19 @@ class GameCoreChannelTest {
         org.junit.Assert.assertTrue(GameCoreChannel.matchesManifest(manifest, tag, "core-hotpaths"))
         org.junit.Assert.assertFalse(GameCoreChannel.matchesManifest(manifest, tag, "baseline"))
         org.junit.Assert.assertFalse(GameCoreChannel.matchesManifest(manifest, "other", "core-hotpaths"))
-        assertEquals(GameCoreSource.AUTO, GameSettingsState().withCoreSource(GameCoreSource.HOTPATHS).coreSource)
+        assertEquals(GameCoreSource.OPTIMIZED, GameSettingsState().withCoreSource(GameCoreSource.HOTPATHS).coreSource)
         assertEquals(listOf(GameCoreSource.OPTIMIZED, GameCoreSource.OPTIMIZED_A57), GameCoreSource.publicExperiments)
         org.junit.Assert.assertFalse(GameCoreChannel.matchesChannel(tag, true, "optimized"))
         org.junit.Assert.assertTrue(GameCoreChannel.matchesChannel("core-experiments-optimized--20261127-1-1", true, "optimized"))
     }
 
-    @Test fun aLegacyGlobalTestProfileMigratesToAutomaticAndKeepsTestAccess() {
+    @Test fun aLegacyGlobalTestProfileMigratesToSignedOptimized() {
         val legacy = GameSettingsState(mapOf("core_source" to GameCoreSource.HOTPATHS.key, "rumble" to "0"))
-        assertEquals(GameCoreSource.AUTO, legacy.coreSource)
+        assertEquals(GameCoreSource.OPTIMIZED, legacy.coreSource)
         val migrated = legacy.migrateCoreSource()
-        assertEquals(GameCoreSource.AUTO, migrated.coreSource)
-        org.junit.Assert.assertTrue(migrated.coreExperimentsEnabled)
-        assertNull(migrated.values["core_source"])
+        assertEquals(GameCoreSource.OPTIMIZED, migrated.coreSource)
+        org.junit.Assert.assertFalse(migrated.coreExperimentsEnabled)
+        assertEquals(GameCoreSource.OPTIMIZED.key, migrated.values["core_source"])
         assertEquals("0", migrated.values["rumble"])
         assertEquals(migrated, migrated.migrateCoreSource())
         org.junit.Assert.assertFalse(GameSettingsState().coreExperimentsEnabled)
@@ -296,9 +308,11 @@ class GameCoreChannelTest {
         assertNull(GameCoreExperiment.fromKey("snes9x2010:ambient"))
     }
 
-    @Test fun retiredPublicJitSelectionsMigrateAtAllScopesWithoutDroppingCoreChoices() {
+    @Test fun retiredSelectionsMigrateAtAllScopesWithoutDroppingCoreChoices() {
         val system = GameSystems.byId("snes")!!
-        for (retired in listOf(GameCoreSource.CITRA_ARM64_JIT, GameCoreSource.YABAUSE_ARM64_JIT)) {
+        for (retired in GameCoreSource.entries.filter { it !in GameCoreSource.regular }) {
+            val expected = if (retired == GameCoreSource.TUNE_A57)
+                GameCoreSource.OPTIMIZED_A57 else GameCoreSource.OPTIMIZED
             val original = GameSettingsState(mapOf(
                 "core_source" to retired.key,
                 "syscoresource.${system.id}" to retired.key,
@@ -310,13 +324,13 @@ class GameCoreChannelTest {
                 "gamecoresource.unknown" to "unrecognized",
                 "rumble" to "0",
             ))
-            assertEquals(GameCoreSource.OPTIMIZED, original.coreSource)
-            assertEquals(GameCoreSource.OPTIMIZED, original.systemCoreSource(system))
-            assertEquals(GameCoreSource.OPTIMIZED, original.gameCoreSource(system, "game"))
+            assertEquals(expected, original.coreSource)
+            assertEquals(expected, original.systemCoreSource(system))
+            assertEquals(expected, original.gameCoreSource(system, "game"))
             val migrated = original.migrateCoreSource()
-            assertEquals(GameCoreSource.OPTIMIZED.key, migrated.values["core_source"])
-            assertEquals(GameCoreSource.OPTIMIZED.key, migrated.values["syscoresource.${system.id}"])
-            assertEquals(GameCoreSource.OPTIMIZED.key, migrated.values["gamecoresource.game"])
+            assertEquals(expected.key, migrated.values["core_source"])
+            assertEquals(expected.key, migrated.values["syscoresource.${system.id}"])
+            assertEquals(expected.key, migrated.values["gamecoresource.game"])
             assertEquals(system.core, migrated.ownSystemCore(system))
             assertEquals(system.core, migrated.ownGameCore(system, "game"))
             org.junit.Assert.assertFalse(migrated.exactGameCoreSource(system, "game"))
@@ -324,7 +338,7 @@ class GameCoreChannelTest {
             assertEquals("unrecognized", migrated.values["gamecoresource.unknown"])
             assertEquals("0", migrated.values["rumble"])
             assertEquals(migrated, migrated.migrateCoreSource())
-            assertEquals(GameCoreSource.OPTIMIZED,
+            assertEquals(expected,
                 GameCoreExperiment.fromSelectionKey("citra2018:${retired.key}")?.source)
         }
     }

@@ -56,10 +56,17 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
     }
 
     /** Retain legacy enum keys for binary origins/rollback, not public selection. */
-    fun publicReplacement(): GameCoreSource? = when (this) {
-        CITRA_ARM64_JIT, YABAUSE_ARM64_JIT -> OPTIMIZED
-        else -> takeIf { it in regular }
+    fun publicReplacement(): GameCoreSource = when (this) {
+        CITRA_ARM64_JIT, YABAUSE_ARM64_JIT, HOTPATHS, O3, THINLTO, O3_THINLTO,
+        PICODRIVE_SH2, SNES_THREADED -> OPTIMIZED
+        TUNE_A57 -> OPTIMIZED_A57
+        else -> this
     }
+
+    /** Playback preference can fall back to another public type, not another emulator. */
+    fun supportsPlaybackPreference(core: GameCore, abi: String): Boolean =
+        if (publicReplacement() in publicExperiments) preferredSources(core, abi).isNotEmpty()
+        else supportsCore(core, abi)
 
     /** Selectable concrete variants share one capability check regardless of release channel. */
     fun supportsCore(core: GameCore, abi: String): Boolean =
@@ -68,14 +75,15 @@ enum class GameCoreSource(val key: String, val experimentalProfile: String? = nu
 
     /** Ordered signed preferences; optionally consider an already installed buildbot as the last resort. */
     fun preferredSources(core: GameCore, abi: String, includeInstalledBuildbot: Boolean = false): List<GameCoreSource> {
-        val candidates = when (this) {
+        val preference = publicReplacement()
+        val candidates = when (preference) {
             OPTIMIZED_A57 -> listOf(OPTIMIZED_A57, OPTIMIZED, AMBIENT)
             OPTIMIZED -> listOf(OPTIMIZED, AMBIENT)
-            CITRA_ARM64_JIT, YABAUSE_ARM64_JIT -> listOf(OPTIMIZED, AMBIENT)
-            else -> listOf(this)
+            else -> listOf(preference)
         }
-        val signed = candidates.filter { it.experimentalProfile == null || it.supportsExperiment(core, abi) }
-        return if (includeInstalledBuildbot && this in publicExperiments) signed + BUILDBOT else signed
+        val signed = candidates.filter { it.supportsCore(core, abi) }
+        return if (includeInstalledBuildbot && preference in publicExperiments && BUILDBOT.supportsCore(core, abi))
+            signed + BUILDBOT else signed
     }
 
     /** Settings must not advertise an ARM64-only profile on a 32-bit process. */
@@ -117,7 +125,7 @@ data class GameCoreExperiment(val coreId: String, val source: GameCoreSource) {
         fun fromSelectionKey(key: String): GameCoreExperiment? {
             val coreId = key.substringBefore(':', "").takeIf(String::isNotEmpty) ?: return null
             val source = GameCoreSource.entries.firstOrNull { it.key == key.substringAfter(':', "") } ?: return null
-            return GameCoreExperiment(coreId, source.publicReplacement() ?: source)
+            return GameCoreExperiment(coreId, source.publicReplacement())
         }
 
         fun fromKey(key: String): GameCoreExperiment? {

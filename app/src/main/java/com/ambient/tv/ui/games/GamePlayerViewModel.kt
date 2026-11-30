@@ -193,7 +193,7 @@ class GamePlayerViewModel @Inject constructor(
             val selectedCore = selection?.let { game.system.core(it.coreId) }
             if (testingCore && (selection == null || selectedCore == null ||
                     (selection.source !in GameCoreSource.regular && !settings.coreExperimentsEnabled) ||
-                    !selection.source.supportsCore(selectedCore, abi))) {
+                    !selection.source.supportsPlaybackPreference(selectedCore, abi))) {
                 mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE)
                 return@launch
             }
@@ -219,7 +219,10 @@ class GamePlayerViewModel @Inject constructor(
                 return@launch
             }
             val source = selection?.source ?: settings.gameCoreSource(game.system, game.saveKey)
-            val exactSource = source != GameCoreSource.AUTO && (selection != null || settings.exactGameCoreSource(game.system, game.saveKey))
+            // A public performance type is a preference even when the emulator
+            // itself is pinned. Keep exact Default/external-origin selections.
+            val exactSource = source != GameCoreSource.AUTO && source !in GameCoreSource.publicExperiments &&
+                (selection != null || settings.exactGameCoreSource(game.system, game.saveKey))
             if (exactSource && !source.supportsCore(chosen, abi)) {
                 mutable.value = GameUiState.Failed(GameFailure.CORE_INCOMPATIBLE, chosen.name)
                 return@launch
@@ -228,7 +231,8 @@ class GamePlayerViewModel @Inject constructor(
                 storage.systemDirectory(game), settings.effectiveCoreOptions(chosen, game.saveKey))?.let { missing ->
                 mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, missing.file); return@launch
             }
-            // Exact selections never silently fall back to another binary.
+            // Performance preferences fall back only on absence. Other exact
+            // origin selections never silently switch to another binary.
             val resolvedSource = try {
                 when {
                     exactSource -> source

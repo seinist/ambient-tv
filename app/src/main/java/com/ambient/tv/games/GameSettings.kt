@@ -449,7 +449,6 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withSystemCoreSelection(system: GameSystem, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
         val publicSource = source?.publicReplacement()
-        if (source != null && publicSource == null) return this
         return set("syscore.${system.id}", core?.id)
             .withSystemCoreSource(system, publicSource)
             .set("syscoreexact.${system.id}", "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO })
@@ -474,7 +473,6 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withGameCoreSelection(system: GameSystem, gameKey: String, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
         val publicSource = source?.publicReplacement()
-        if (source != null && publicSource == null) return this
         return withGameCore(system, gameKey, core).withGameCoreSource(gameKey, publicSource)
             .set("gamecoreexact.$gameKey", "1".takeIf { core != null && publicSource != null && publicSource != GameCoreSource.AUTO })
             .set("gamecoreauto.$gameKey", "1".takeIf { core == null && publicSource == GameCoreSource.AUTO })
@@ -503,7 +501,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     val coreSource: GameCoreSource get() = GameCoreSource.storedSelection(values["core_source"]) ?: GameCoreSource.AUTO
 
     fun withCoreSource(source: GameCoreSource): GameSettingsState =
-        set("core_source", source.publicReplacement()?.takeUnless { it == GameCoreSource.AUTO }?.key)
+        set("core_source", source.publicReplacement().takeUnless { it == GameCoreSource.AUTO }?.key)
 
     private fun ownCoreSource(key: String): GameCoreSource? =
         GameCoreSource.storedSelection(values[key])
@@ -523,23 +521,20 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     internal fun migrateCoreSource(): GameSettingsState {
         // Keep emulator IDs, saves, unrelated settings and inheritance intact.
-        // Old public JIT selections become Optimized at every scope; old binaries
-        // stay in their own origin slots and are not relabeled or deleted.
+        // Legacy performance selections map to Optimized/A57 at every scope;
+        // old binaries stay in their own origin slots and are not relabeled.
         var migrated = this
         for ((key, value) in values) {
             if (key != "core_source" && !key.startsWith("syscoresource.") &&
                 !key.startsWith("gamecoresource.")) continue
             val previous = GameCoreSource.entries.firstOrNull { it.key == value } ?: continue
             val replacement = previous.publicReplacement()
-            if (replacement != null && previous != replacement) {
+            if (previous != replacement) {
                 migrated = migrated.set(key, replacement.key)
                 if (key.startsWith("syscoresource."))
                     migrated = migrated.set("syscoreexact." + key.removePrefix("syscoresource."), null)
                 if (key.startsWith("gamecoresource."))
                     migrated = migrated.set("gamecoreexact." + key.removePrefix("gamecoresource."), null)
-            } else if (key == "core_source" && replacement == null) {
-                // Older diagnostic settings historically migrated to AUTO.
-                migrated = migrated.withCoreSource(GameCoreSource.AUTO).withCoreExperimentsEnabled(true)
             }
         }
         return migrated
