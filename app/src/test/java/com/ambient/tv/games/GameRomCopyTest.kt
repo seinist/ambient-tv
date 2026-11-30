@@ -191,4 +191,34 @@ class GameRomCopyTest {
             }
         } finally { Thread.interrupted() }
     }
+    @Test fun wrappedCancellationAtEveryCopyBoundaryPropagates() {
+        for (phase in 0..5) {
+            val cancel = CancellationException("stop")
+            val failure = IOException("backend", cancel)
+            var sizes = 0
+            val media = object : SeekableMedia {
+                override val size: Long get() {
+                    if (++sizes == 1 && phase == 0 || sizes == 2 && phase == 5) throw failure
+                    return 1L
+                }
+                override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                    if (position == 0L && phase == 1 || position == 1L && phase == 4) throw failure
+                    if (position == 1L) return -1
+                    buffer[0] = 7
+                    return 1
+                }
+                override fun close() = Unit
+            }
+            val output = object : ByteArrayOutputStream() {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    if (phase == 2) throw failure
+                    super.write(b, off, len)
+                }
+            }
+            assertSame(cancel, assertThrows(CancellationException::class.java) {
+                copyGameMedia(media, 1, 1, true, output, {}, { if (phase == 3) throw failure })
+            })
+            assertEquals(if (phase < 3) 0 else 1, output.size())
+        }
+    }
 }
