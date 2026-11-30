@@ -385,20 +385,31 @@ class CoreUpdateTest(unittest.TestCase):
             build_paths = {(root / "jni/Android.mk").as_posix(),
                            (root / "jni/Application.mk").as_posix(),
                            (root / "Makefile.common").as_posix()}
-            source_paths = {path for path, _, _ in PATCHES.get(name, ())} | CORE_SOURCES.get(name, set())
-            sources = dict.fromkeys(build_paths | source_paths, b"source")
+            sources = dict.fromkeys(build_paths | CORE_SOURCES.get(name, set()), b"source")
+            for path, old, _ in PATCHES[name]:
+                sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            drift = list({path: old for path, old, new in PATCHES[name] if old != new}.items())
+            self.assertTrue(drift)
             def fetch(url):
                 path = url.split(NEW + "/", 1)[1]
                 if path not in sources:
                     raise OSError("missing " + path)
                 return sources[path]
+            # Real hotpath and NDK policy; future frame contracts have
+            # their own standalone fixtures and registry coverage.
             with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get, \
-                    mock.patch("core_hotpath_patches.prepare_hotpaths"), \
-                    mock.patch("core_build_policy.prepare_ndk") as prepare:
+                    mock.patch("core_build_policy.prepare_vulkan_frame_contract") as prepare:
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
                 self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
                                  set(sources))
-                self.assertEqual(prepare.call_args.args[1:], (name, "optimized"))
+                self.assertEqual(prepare.call_args.args[1], name)
+                if jni != ".":
+                    self.assertEqual(prepare.call_args.args[0].parts[-len(root.parts):], root.parts)
+                for path, old in drift:
+                    original = sources[path]
+                    sources[path] = original.replace(old.encode(), b"changed hotpath anchor")
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                    sources[path] = original
                 for missing in build_paths:
                     old = sources.pop(missing)
                     self.assertFalse(updater.core_candidate_compatible(core, NEW))

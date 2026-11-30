@@ -323,6 +323,15 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             patches.write_text(patches.read_text() + '\nPATCHES["opera"] += []\n')
             self.assertEqual(old_opera, hotpath_fingerprint("opera", root))
             patches.write_text(original_patches)
+            for core, marker in (
+                    ("vecx", "const uint16_t ambient_pad0 = ambient_masks"),
+                    ("o2em", "#define AMBIENT_O2EM_NEON 1"),
+                    ("gearcoleco", "The usual no-overscan path is a contiguous palette lookup")):
+                self.assertIn(marker, original_patches)
+                patches.write_text(original_patches.replace(marker, marker + "_changed"))
+                self.assertEqual({name for name, j in jobs.items() if fingerprint(j, self.ndk, root) != before[name]},
+                                 {core})
+            patches.write_text(original_patches)
             audit = root / "scripts/core_acceleration_audit.py"
             original = audit.read_text()
             audit.write_text(original.replace('"src/core/cpu_core.cpp"', '"src/core/cpu_core_revised.cpp"'))
