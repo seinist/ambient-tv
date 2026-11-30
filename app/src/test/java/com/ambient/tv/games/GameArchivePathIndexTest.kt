@@ -91,4 +91,21 @@ class GameArchivePathIndexTest {
         assertThrows(GameArchiveException::class.java) { index.add("another") }
     }
 
+    @Test fun archivePreflightAndProbeShareCumulativeGraphLimit() {
+        val names = (0 until 1024).map { it.toString().padStart(4, '0') + "a".repeat(4092) }
+        validateArchivePaths(names) { it }
+        assertThrows(GameArchiveException::class.java) {
+            validateArchivePaths(names + "extra") { it }
+        }
+
+        // Leave four retained characters and one entry/byte available. A rejected
+        // suffix must consume neither graph capacity nor preflight counters.
+        val preflight = GameArchivePreflight(1025, 1025)
+        names.dropLast(1).forEach { preflight.entry(it, 1, true) }
+        preflight.entry(names.last().dropLast(2), 1, true)
+        assertThrows(GameArchiveException::class.java) { preflight.entry("xyz", 1, true) }
+        preflight.entry("xy", 1, true)
+        assertThrows(GameArchiveException::class.java) { preflight.entry("extra", 0, true) }
+    }
+
 }
