@@ -26,6 +26,7 @@ internal class GameArtworkPreviewCache(
     private val imageName = Regex("[a-f0-9]{64}\\.image")
     private val stageName = Regex("preview-stage-[0-9]+")
     private val legacyStageName = Regex("preview-[0-9]+\\.tmp")
+    private val transferPartName = Regex("\\.artwork-[0-9]+\\.part")
     internal data class Directory(val path: Path, val key: Any?, val created: FileTime)
     internal class Stage internal constructor(
         internal val root: Directory, internal val owner: Directory, internal val directory: Directory,
@@ -155,10 +156,16 @@ internal class GameArtworkPreviewCache(
 
     private fun cleanStage(stage: Directory) {
         if (!same(stage)) return
-        val payload = stage.path.resolve("payload")
-        val attrs = attributes(payload)
-        // Never follow a link, and never recurse into unexpected directory entries.
-        if (attrs != null && !attrs.isDirectory) Files.deleteIfExists(payload)
+        Files.newDirectoryStream(stage.path).use { entries ->
+            for (path in entries) {
+                if (!same(stage)) return
+                val name = path.fileName.toString()
+                if (name != "payload" && !transferPartName.matches(name)) continue
+                val attrs = attributes(path) ?: continue
+                // Never follow a link, and never recurse into unexpected directory entries.
+                if (!attrs.isDirectory) Files.deleteIfExists(path)
+            }
+        }
         if (same(stage)) deleteEmpty(stage.path)
     }
 
@@ -224,7 +231,10 @@ internal class GameArtworkPreviewCache(
         val rootIdentity = directory(root) ?: return
         forEachOwner(rootIdentity) { owner ->
             if (!keepOwner(owner.path.fileName.toString())) remove(rootIdentity, owner)
-            else cleanOwner(rootIdentity, owner, removeImages = false)
+            else {
+                cleanOwner(rootIdentity, owner, removeImages = false)
+                if (same(rootIdentity) && same(owner)) deleteEmpty(owner.path)
+            }
         }
         trim(rootIdentity, null)
     }

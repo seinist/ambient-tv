@@ -54,22 +54,45 @@ class GameArtworkDownloadTest {
         }
     }
 
+    @Test fun cancellationWinsAfterReadWriteAndEof() {
+        for (where in listOf("read", "write", "eof")) {
+            var cancelled = false
+            val input = object : ByteArrayInputStream(byteArrayOf(1)) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    val n = super.read(b, off, len)
+                    if (where == "read" && n > 0 || where == "eof" && n == -1) cancelled = true
+                    return n
+                }
+            }
+            val output = object : ByteArrayOutputStream() {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    super.write(b, off, len)
+                    if (where == "write") cancelled = true
+                }
+            }
+            check(runCatching { copyCompleteArtwork(input, output, 1, 4) {
+                if (cancelled) throw kotlinx.coroutines.CancellationException("cancelled")
+            } }.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+            if (where == "read") check(output.size() == 0)
+        }
+    }
+
     @Test fun stagedDownloadLifecycle() = runBlocking {
         val dir = Files.createTempDirectory("art-download-test").toFile()
         try {
             val dest = File(dir, "art").apply { writeText("old") }
-            val target = GameArtworkDownloadTarget(dest)
+            val target = GameArtworkDownloadTarget(dest, 16)
             check(!target.download { out, _ -> out.write(1); false })
             check(dest.readText() == "old")
             check(target.download { out, _ -> out.write("new".toByteArray()); true })
             check(dest.readText() == "new")
             target.discardDestination()
             check(dest.readText() == "new")
-            val fail = GameArtworkDownloadTarget(dest)
+            val fail = GameArtworkDownloadTarget(dest, 16)
             check(!fail.download { _, _ -> false })
             fail.discardDestination()
             check(!dest.exists())
-            val cancel = GameArtworkDownloadTarget(dest)
+            val cancel = GameArtworkDownloadTarget(dest, 16)
             val started = CompletableDeferred<OutputStream>()
             val job = launch { cancel.download { out, _ -> started.complete(out); awaitCancellation() } }
             val stream = started.await()
@@ -77,18 +100,22 @@ class GameArtworkDownloadTest {
             check(runCatching { stream.write(1) }.isFailure)
             check(!dest.exists())
             check(dir.listFiles()!!.isEmpty())
-            val changed = GameArtworkDownloadTarget(dest)
+            val oversized = GameArtworkDownloadTarget(dest, 2)
+            check(runCatching { oversized.download { out, _ -> out.write(ByteArray(3)); true } }.isFailure)
+            check(!dest.exists())
+            check(dir.listFiles()!!.isEmpty())
+            val changed = GameArtworkDownloadTarget(dest, 16)
             dest.writeText("replacement")
             check(runCatching { changed.download { _, _ -> true } }.isFailure)
             changed.discardDestination()
             check(dest.readText() == "replacement")
             val link = File(dir, "link")
             Files.createSymbolicLink(link.toPath(), dest.toPath())
-            check(runCatching { GameArtworkDownloadTarget(link) }.isFailure)
+            check(runCatching { GameArtworkDownloadTarget(link, 16) }.isFailure)
             val nested = File(dir, "nested").apply { mkdir() }
             val moved = File(dir, "moved")
             val p = File(nested, "art")
-            val rename = GameArtworkDownloadTarget(p)
+            val rename = GameArtworkDownloadTarget(p, 16)
             check(runCatching {
                 rename.download { out, _ ->
                     out.write(1)
