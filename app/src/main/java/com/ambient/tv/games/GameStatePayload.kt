@@ -19,9 +19,21 @@ internal class GameStatePreviewOutput(private val maxBytes: Int) : OutputStream(
     private val chunks = ArrayList<ByteArray>()
     private var size = 0
     private var failed = false
+    private var interrupted: InterruptedIOException? = null
+
+    private fun checkActive() {
+        interrupted?.let { throw it }
+        try {
+            checkGameStateInterrupted()
+        } catch (error: InterruptedIOException) {
+            // A native encoder may catch an OutputStream exception. Never return its partial data.
+            interrupted = error
+            throw error
+        }
+    }
 
     private fun reserve(count: Int) {
-        checkGameStateInterrupted()
+        checkActive()
         if (failed || count > maxBytes - size) {
             failed = true
             throw IOException("Save preview exceeds limit")
@@ -44,7 +56,7 @@ internal class GameStatePreviewOutput(private val maxBytes: Int) : OutputStream(
         reserve(length)
         var copied = 0
         while (copied < length) {
-            checkGameStateInterrupted()
+            checkActive()
             val block = chunk()
             val position = size % CHUNK_BYTES
             val count = minOf(length - copied, block.size - position)
@@ -55,18 +67,19 @@ internal class GameStatePreviewOutput(private val maxBytes: Int) : OutputStream(
     }
 
     fun finish(): ByteArray? {
-        checkGameStateInterrupted()
+        checkActive()
         if (failed || size == 0) return null
-        if (chunks.size == 1 && chunks[0].size == size) return chunks[0].copyOf()
+        if (chunks.size == 1 && chunks[0].size == size)
+            return chunks[0].copyOf().also { checkActive() }
         val result = ByteArray(size)
         var offset = 0
         for (block in chunks) {
-            checkGameStateInterrupted()
+            checkActive()
             val count = minOf(block.size, size - offset)
             block.copyInto(result, offset, 0, count)
             offset += count
         }
-        checkGameStateInterrupted()
+        checkActive()
         return result
     }
 
@@ -74,9 +87,13 @@ internal class GameStatePreviewOutput(private val maxBytes: Int) : OutputStream(
 }
 
 /** Core provenance uses the observed, bounded regular file rather than an unbounded stream. */
-internal fun gameStateCoreStamp(file: File, maxBytes: Long = 128L * 1024 * 1024): String {
+internal fun gameStateCoreStamp(
+    file: File,
+    maxBytes: Long = 128L * 1024 * 1024,
+    checkActive: () -> Unit = ::checkGameStateInterrupted,
+): String {
     require(maxBytes > 0)
-    checkGameStateInterrupted()
+    checkActive()
     val path = file.toPath()
     fun stat() = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
     val before = stat()
@@ -91,27 +108,30 @@ internal fun gameStateCoreStamp(file: File, maxBytes: Long = 128L * 1024 * 1024)
             val buffer = ByteBuffer.wrap(bytes)
             var remaining = size
             while (remaining > 0) {
-                checkGameStateInterrupted()
+                checkActive()
                 buffer.clear()
                 buffer.limit(minOf(bytes.size.toLong(), remaining).toInt())
                 val count = channel.read(buffer)
-                checkGameStateInterrupted()
+                checkActive()
                 if (count <= 0) throw IOException("Incomplete core hash read")
                 digest.update(bytes, 0, count)
                 remaining -= count
             }
+            checkActive()
             buffer.clear()
             buffer.limit(1)
-            if (channel.read(buffer) != -1 || channel.size() != size)
+            val eof = channel.read(buffer)
+            checkActive()
+            if (eof != -1 || channel.size() != size)
                 throw IOException("Core size changed during hashing")
         }
     } catch (error: ClosedByInterruptException) {
         Thread.currentThread().interrupt()
         throw InterruptedIOException("Core hash interrupted").apply { initCause(error) }
     }
-    checkGameStateInterrupted()
+    checkActive()
     if (!sameFirmwareFileSnapshot(before, stat())) throw IOException("Core changed during hashing")
-    checkGameStateInterrupted()
+    checkActive()
     val hex = "0123456789abcdef"
     return "sha256:" + digest.digest().joinToString("") {
         val value = it.toInt() and 255
