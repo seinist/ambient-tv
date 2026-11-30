@@ -207,18 +207,30 @@ public:
         const uint64_t allocation = ((row * g.sourceHeight + 65535) / 65536) * 65536;
         return allocation * (2 * count + 1);
     }
-    bool allows(const SlangFrameGeometry& g, uint32_t deviceLimit, uint32_t historyCount = 0) const {
+    bool allows(const SlangFrameGeometry& g, uint32_t deviceLimit, uint32_t historyCount = 0,
+                uint32_t feedbackMask = 0) const {
         const uint64_t history = historyBytes(g, historyCount);
         if (history > 32ull * 1024 * 1024) return false;
-        if (!external) return true;
+        if (!external) return feedbackMask == 0;
         if (!valid || !SlangGeometryPolicy::allows(SlangGeometryPolicy::Budget::Ordinary, g, deviceLimit)) return false;
+        // Only intermediate pass indices are admitted. A third retained
+        // image or a final-pass feedback request cannot bypass the budget.
+        const uint32_t intermediateMask = (1u << (count-1)) - 1u;
+        if (feedbackMask & ~intermediateMask) return false;
+        unsigned feedbackCount = 0;
+        for (auto mask = feedbackMask; mask; mask &= mask-1) ++feedbackCount;
+        if (feedbackCount > 2) return false;
         const uint64_t limit = std::min(deviceLimit, SlangGeometryPolicy::maxDimension);
         uint64_t w = g.sourceWidth, h = g.sourceHeight, total = history;
         // LUTs are capped at four 1024x1024 textures; reserve 16 MiB even if absent.
         constexpr uint64_t budget = SlangGeometryPolicy::maxIntermediateBytes - 16ull * 1024 * 1024;
         for (unsigned i = 0; i < count; ++i) {
-            w = extent(passes[i].x, w, g.viewportWidth);
-            h = extent(passes[i].y, h, g.viewportHeight);
+            // Runtime feedback scaling may use full output dimensions;
+            // budget that conservative case for all intermediate passes
+            // in a temporal graph, including dependencies on prior passes.
+            const bool final = i + 1 == count;
+            w = extent(passes[i].x, w, feedbackMask && !final ? g.targetWidth : g.viewportWidth);
+            h = extent(passes[i].y, h, feedbackMask && !final ? g.targetHeight : g.viewportHeight);
             if (!w || !h || w > limit || h > limit) return false;
             if (i + 1 == count) {
                 // The last pass is drawn into the existing output target.
@@ -231,7 +243,9 @@ public:
                 const uint64_t texel = pass.srgbTarget ? 4 : pass.floatTarget ? 8 : pass.texelBytes;
                 const uint64_t row = ((w * texel + 255) / 256) * 256;
                 const uint64_t allocation = ((row * h + 65535) / 65536) * 65536;
-                const uint64_t bytes = allocation * 2;
+                // The normal output and retained previous-pass output
+                // can both have old/new allocations during resize.
+                const uint64_t bytes = allocation * ((feedbackMask & (1u << i)) ? 4u : 2u);
                 if (bytes > budget - total) return false;
                 total += bytes;
             }
