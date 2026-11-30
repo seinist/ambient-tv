@@ -67,7 +67,7 @@ class FceummDelayTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for target,pattern in [
             (["--target=aarch64-none-elf"],"ushll"),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],"vmovn.i32")]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],"vmovn.i32")]:
             for endian in ([],["-DMSB_FIRST"]):
                 with self.subTest(target=target,endian=endian), tempfile.TemporaryDirectory() as temp:
                     path=Path(temp)/"delay.c"
