@@ -183,8 +183,10 @@ class GameRomPreparer @Inject constructor(
         val companionStamp = discCacheStamp(stamp, doomPlaylist)
         val rootReferences: ((File) -> List<String>)? = if (doomPlaylist) ::doomPlaylistReferences else null
         val archiveCached = main.isFile && (entry.size <= 0L || main.length() == entry.size) &&
-            if (descriptor) discCacheManifestMatches(marker, main, companionStamp, rootReferences)
-            else copiedGameCacheMatches(marker, main, stamp, entry.size)
+            if (descriptor) remoteDiscCacheMatches(marker, main, companionStamp, rootReferences) { relative ->
+                if (relative == mainName) entry
+                else access.stat(source, discSourceRequestPath(path, relative))
+            } else copiedGameCacheMatches(marker, main, stamp, entry.size)
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
             val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId, entry.name)
@@ -234,10 +236,12 @@ class GameRomPreparer @Inject constructor(
             val mainBudget = if (ext in setOf("cue", "gdi", "m3u"))
                 minOf(copyBudget, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else copyBudget
             copy(source, path, entry.size, main, onProgress, mainBudget)
-            copyDiscCompanions(source, path, entry, main, folder, doomPlaylist)
-            if (doomPlaylist) requireDoomPlaylist(main)
-            if (descriptor) writeDiscCacheManifest(marker, main, companionStamp, rootReferences)
-            else publishCopiedGameCache(marker, main, stamp)
+            if (descriptor) {
+                val sourceStamp = copyDiscCompanions(source, path, entry, main, folder, companionStamp, doomPlaylist)
+                if (doomPlaylist) requireDoomPlaylist(main)
+                currentCoroutineContext().ensureActive()
+                writeDiscCacheManifest(marker, main, sourceStamp, rootReferences)
+            } else publishCopiedGameCache(marker, main, stamp)
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
@@ -331,9 +335,8 @@ class GameRomPreparer @Inject constructor(
 
     /** Stage the complete bounded descriptor graph, including nested M3U, CUE and GDI. */
     private suspend fun copyDiscCompanions(source: FileSource, path: String, entry: FileEntry, main: File,
-                                           folder: File, doomPlaylist: Boolean = false) {
-        if (GameSystems.extension(main.name) !in setOf("cue", "gdi", "m3u")) return
-        val parent = path.substringBeforeLast('/', "")
+                                           folder: File, rootStamp: String, doomPlaylist: Boolean = false): String {
+        require(GameSystems.extension(main.name) in setOf("cue", "gdi", "m3u"))
         val traversal = GameDiscCompanionTraversal()
         val staged = mutableListOf(Triple(path, entry, main))
         var used = gameCacheTreeBytes(folder)
@@ -342,7 +345,7 @@ class GameRomPreparer @Inject constructor(
             if (!traversal.begin(relative, depth)) return
             val target = File(folder, relative)
             if (depth > 0) {
-                val childPath = FilePaths.relative(listOf(parent, relative).filter(String::isNotEmpty).joinToString("/"))
+                val childPath = discSourceRequestPath(path, relative)
                 val child = access.stat(source, childPath)
                 if (child.directory || target.exists()) throw IOException("Invalid disc companion: $relative")
                 if (GameSystems.extension(relative) in setOf("cue", "gdi", "m3u") &&
@@ -374,8 +377,16 @@ class GameRomPreparer @Inject constructor(
             currentCoroutineContext().ensureActive()
             requireDiscSourceSnapshot(expected, actual, target.length())
         }
-        currentCoroutineContext().ensureActive()
+        val snapshotContext = currentCoroutineContext()
+        snapshotContext.ensureActive()
+        return discSourceStamp(rootStamp, staged.map { (_, expected, target) ->
+            target.relativeTo(folder).invariantSeparatorsPath to expected
+        }) { snapshotContext.ensureActive() }
     }
+
+    private fun discSourceRequestPath(path: String, relative: String): String =
+        FilePaths.relative(listOf(path.substringBeforeLast('/', ""), relative)
+            .filter(String::isNotEmpty).joinToString("/"))
 
     /**
      * Unpacks [archive] completely into "content" next to it (once per archive version; a disc needs
