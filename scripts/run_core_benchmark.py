@@ -67,11 +67,12 @@ def run(args):
     if not serial or serial == "unknown":
         raise ValueError("No unique ADB device")
     adb = ["adb", "-s", serial]
-    def cmd(*items, capture=False):
+    def cmd(*items, capture=False, preserve_output=False):
         result = subprocess.run([*adb,*map(str,items)],check=True,text=True,capture_output=capture)
-        return result.stdout.strip() if capture else None
+        return (result.stdout if preserve_output else result.stdout.strip()) if capture else None
     def shell(*items,capture=False):
-        return cmd("shell",shlex.join(map(str,items)),capture=capture)
+        return cmd("shell",shlex.join(map(str,items)),capture=capture,
+                   preserve_output=items[0] == "sha256sum")
     remote = "/data/local/tmp/ambient-core-"+uuid.uuid4().hex
     fingerprint = shell("getprop","ro.build.fingerprint",capture=True)
     actual_abi = shell("getprop","ro.product.cpu.abilist",capture=True).split(",")
