@@ -53,8 +53,28 @@ public:
         if(r!=VK_SUCCESS)reset();
         return r;
     }
+    // Dual-screen display has two color attachments, no depth. Both
+    // preserve previous scanline chunks and return to sampled layout.
+    VkResult initializeDisplay(VkPhysicalDevice physical,VkDevice device,VkExtent2D extent) noexcept {
+        if(device_)return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=initialize(physical,device,extent,2);
+        if(r!=VK_SUCCESS)return r;
+        TargetAttachment colors[2]{};
+        for(unsigned i=0;i<2;++i){colors[i].view=views_[i];colors[i].format=VK_FORMAT_R8G8B8A8_UNORM;}
+        r=mrt_.initialize(device,extent,colors,2);
+        if(r!=VK_SUCCESS)reset();
+        return r;
+    }
+    bool beginDisplay(VkCommandBuffer cmd) noexcept {
+        if(depth_.image()||!mrt_.pass()||layers_!=2||!prepare(cmd))return false;
+        transition(cmd,0,2,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
+        VkClearValue unused[2]{};
+        if(!mrt_.begin(cmd,unused,2)){failed_=true;return false;}
+        active_=int(layers_);command_=cmd;return true;
+    }
     const RasterImage& image() const noexcept{return image_;}
     VkRenderPass spritePass() const noexcept{return mrt_.pass();}
+    VkRenderPass displayPass() const noexcept{return mrt_.pass();}
     VkDeviceSize allocationBytes() const noexcept{return image_.allocationBytes()+depth_.allocationBytes();}
     VkRenderPass pass() const noexcept{return targets_[0].pass();}
     uint32_t layers() const noexcept{return layers_;}
@@ -78,7 +98,7 @@ public:
         active_=int(layer);command_=cmd;return true;
     }
     bool beginSprite(VkCommandBuffer cmd) noexcept {
-        if(!mrt_.pass()||layers_!=2||!prepare(cmd))return false;
+        if(!depth_.image()||!mrt_.pass()||layers_!=2||!prepare(cmd))return false;
         transition(cmd,0,2,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL);
         VkImageMemoryBarrier depth{};
         depth.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
