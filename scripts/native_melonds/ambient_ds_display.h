@@ -63,10 +63,15 @@ constexpr DisplayLineInputs displayLineInputs(DisplayRegisters r,unsigned line,b
     if(line>=192)return {};
     const auto mode=(r.a>>16)&3u,sel=(r.capture>>29)&3u;
     const bool srcA=(r.capture&(1u<<24))!=0,srcB=(r.capture&(1u<<25))!=0;
-    const bool b=captureEnabled&&sel!=0;
+    // Match the actual capture raster plan: small captures end before
+    // VBlank, and blend modes with EVB=0 cannot use source B. Avoid
+    // snapshotting or synchronizing those unused auxiliary rows.
+    const unsigned size=(r.capture>>20)&3u;
+    const bool capturing=captureEnabled&&line<(size?size*64u:128u);
+    const bool b=capturing&&(sel==1||(sel>=2&&((r.capture>>8)&31u)));
     const unsigned raw=unsigned(renderX)&511u;
     const int x=int(raw)-((raw&256u)?512:0);
-    return {mode==2||(b&&!srcB),mode==3||(b&&srcB),captureEnabled&&sel!=1,
+    return {mode==2||(b&&!srcB),mode==3||(b&&srcB),capturing&&sel!=1,
         (r.a>>18)&3u,(line*256u+(mode==2?0u:((r.capture>>26)&3u)*16384u))&65535u,
         srcA?float(x)/256.f:0.f};
 }

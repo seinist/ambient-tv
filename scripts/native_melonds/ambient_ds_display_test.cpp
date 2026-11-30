@@ -47,15 +47,24 @@ int main(){
         assert(config.uAuxLayer==(mode==2&&block>=0?unsigned(block)/4:mode>=2?mode-2:0));
         assert(config.uAuxColorFactor==(mode==2&&block>=0?63.75f:62.f));
     }
+    unsigned inputCases=0;
     for(unsigned mode=0;mode<4;++mode)for(unsigned cap=0;cap<4;++cap)
-      for(unsigned sel=0;sel<4;++sel)for(unsigned line=0;line<192;++line){
-        DisplayRegisters r{(mode<<16)|(2u<<18),0,(cap<<29)|(sel<<24)|(3u<<26),0,0};
-        const auto p=displayLineInputs(r,line,true,0x1ff);
+      for(unsigned sel=0;sel<4;++sel)for(unsigned size=0;size<4;++size)
+      for(unsigned evb:{0u,1u,16u,31u})for(bool enabled:{false,true})
+      for(unsigned line=0;line<192;++line){
+        DisplayRegisters r{(mode<<16)|(2u<<18),0,
+            (cap<<29)|(sel<<24)|(3u<<26)|(size<<20)|(evb<<8),0,0};
+        const auto p=displayLineInputs(r,line,enabled,0x1ff);
+        constexpr unsigned heights[]{128,64,128,192};
+        const bool active=enabled&&line<heights[size];
+        const bool useB=active&&(cap==1||(cap>1&&evb!=0));
         assert(p.bank==2&&p.wordOffset==((line*256+(mode==2?0:49152))&65535));
-        assert(p.vram==(mode==2||(cap!=0&&!(sel&2))));
-        assert(p.fifo==(mode==3||(cap!=0&&(sel&2))));
-        assert(p.captureA==(cap!=1)&&p.captureX==((sel&1)?-1.f/256:0));
+        assert(p.vram==(mode==2||(useB&&!(sel&2))));
+        assert(p.fifo==(mode==3||(useB&&(sel&2))));
+        assert(p.captureA==(active&&cap!=1)&&p.captureX==((sel&1)?-1.f/256:0));
+        ++inputCases;
       }
+    std::printf("PASS %u display/capture auxiliary input admission cases\n",inputCases);
     // Compare the circular interval dependency test against explicit
     // source/destination word membership, including 128px packing,
     // wrapped captures and display reads wider than the capture itself.
@@ -69,7 +78,7 @@ int main(){
             const unsigned last=line<height?line:height;
             for(unsigned x=0;x<(mode==2?256u:width);++x){
                 const unsigned logical=(input.wordOffset+x+65536u-dst*16384u)&65535u;
-                expected|=first<last&&logical>=first*width&&logical<last*width;
+                expected|=input.vram&&first<last&&logical>=first*width&&logical<last*width;
             }
             assert(captureReadDependsOnPendingRows(r,input,first,line,mode==2?256u:width)==expected);
             auto other=input;other.bank=1;
