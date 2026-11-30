@@ -413,9 +413,9 @@ inline bool planLiveCaptureBank(unsigned bank,const unsigned (&flags)[4],
         const unsigned start=f&3u,size=(f>>6)&3u;
         const unsigned mask=capturePhysicalBlocks(start,size);
         if(!captureFlagsMatch(f,bank,start,size)||!(mask&(1u<<block)))return false;
-        if(owners&(1u<<start))continue;
         for(unsigned i=0;i<4;++i)
             if((mask&(1u<<i))&&!captureFlagsMatch(flags[i],bank,start,size))return false;
+        if(owners&(1u<<start))continue;
         if(!next.append(bank,start,size,coverage))return false;
         owners|=1u<<start;
     }
