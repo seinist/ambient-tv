@@ -435,6 +435,35 @@ class CoreUpdateTest(unittest.TestCase):
                 prepare.side_effect = None
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
 
+    def test_fixed_state_graphics_preflight_uses_link_evidence(self):
+        from core_hotpath_patches import patched_sources
+        catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
+        for name, graphics in (("mednafen_ngp", "mednafen/ngp/gfx.c"),
+                               ("mednafen_vb", "mednafen/vb/vip.c")):
+            core = catalog[name]
+            required = patched_sources(name, "arm64-v8a", "optimized")
+            self.assertIn(graphics, required)
+            sources = dict.fromkeys(required | {"jni/Android.mk"}, b"fixture")
+            def fetch(url):
+                path = url.split(NEW + "/", 1)[1]
+                if path not in sources:
+                    raise OSError("missing source: " + path)
+                return sources[path]
+            def patch_sources(root, candidate):
+                self.assertEqual(candidate, name)
+                self.assertTrue(all((root / path).is_file() for path in required))
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get, \
+                    mock.patch("core_hotpath_patches.prepare_hotpaths", side_effect=patch_sources) as hotpaths, \
+                    mock.patch("core_build_policy.prepare_ndk") as prepare:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list}, set(sources))
+                hotpaths.assert_called_once()
+                prepare.assert_called_once()
+                del sources[graphics]
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual(hotpaths.call_count, 1)
+                self.assertEqual(prepare.call_count, 1)
+
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
         # Use a currently shipped, single-anchor source recipe.
