@@ -80,6 +80,7 @@ public:
     // compiled history-copy chain cannot consume it directly.
     bool supportsSampledOnlySource();
     uint32_t originalHistoryCount() const noexcept { return historyCount; }
+    uint32_t passFeedbackMask() const noexcept { return feedbackMask; }
 
     // Called only after a real Vulkan VkDevice and presentation queue exist, outside recording.
     bool ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
@@ -106,6 +107,7 @@ private:
     uint32_t maxImageDimension = 0;
     uint32_t activeTransfer = 0;
     uint32_t historyCount = 0;
+    uint32_t feedbackMask = 0;
     std::chrono::steady_clock::time_point previousFrameTime {};
     bool hasPreviousFrameTime = false;
 
@@ -125,6 +127,7 @@ private:
     QuerySampledOnly querySampledOnly = nullptr;
     using QueryHistoryCount = libra_error_t (*)(const libra_vk_filter_chain_t*, uint32_t*);
     QueryHistoryCount queryHistoryCount = nullptr;
+    QueryHistoryCount queryFeedbackMask = nullptr;
     PFN_libra_vk_filter_chain_free freeChain = nullptr;
     PFN_libra_error_free freeError = nullptr;
     PFN_libra_error_write writeError = nullptr;
