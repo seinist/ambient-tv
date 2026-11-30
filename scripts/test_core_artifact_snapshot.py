@@ -1,3 +1,5 @@
+import hashlib
+import io
 import os
 from pathlib import Path
 import tempfile
@@ -5,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from core_artifact_snapshot import (MAX_METADATA_BYTES, MAX_CATALOG_BYTES,
-                                    MAX_RUNNER_RECEIPT_BYTES, read_snapshot, snapshot)
+                                    MAX_RUNNER_RECEIPT_BYTES, read_snapshot, sha256_snapshot, snapshot)
 
 
 class ArtifactSnapshotBudgetTest(unittest.TestCase):
@@ -65,6 +67,36 @@ class ArtifactSnapshotBudgetTest(unittest.TestCase):
             with snapshot(empty, allow_empty=True) as (stream, size):
                 self.assertEqual(size, 0)
                 self.assertEqual(stream.read(), b"")
+
+    def test_digest_matches_reference_and_bounds_every_read(self):
+        class ShortStream(io.BytesIO):
+            def read(self, size=-1):
+                if not 0 < size <= 1024 * 1024:
+                    raise AssertionError("Unbounded digest read")
+                return super().read(min(size, 977))
+
+        for size in (0, 1, 977, 978, 1024 * 1024 + 17):
+            payload = bytes(range(256)) * (size // 256) + bytes(range(size % 256))
+            with self.subTest(size=size):
+                self.assertEqual(sha256_snapshot(ShortStream(payload), size), hashlib.sha256(payload).hexdigest())
+                with self.assertRaisesRegex(ValueError, "size changed"):
+                    sha256_snapshot(ShortStream(payload + b"x"), size)
+                if size:
+                    with self.assertRaisesRegex(ValueError, "size changed"):
+                        sha256_snapshot(ShortStream(payload[:-1]), size)
+        for size in (True, -1, None, 1.5):
+            with self.assertRaisesRegex(ValueError, "Invalid artifact size"):
+                sha256_snapshot(ShortStream(b""), size)
+
+    def test_digest_rejects_growth_without_reading_new_extent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "core.so"
+            path.write_bytes(b"abc")
+            with self.assertRaisesRegex(ValueError, "size changed"):
+                with snapshot(path) as (stream, size):
+                    with path.open("ab") as writer:
+                        writer.truncate(128 * 1024 * 1024)
+                    sha256_snapshot(stream, size)
 
 
 if __name__ == "__main__":
