@@ -97,7 +97,7 @@ def validate_checkout_links(root, staged):
             raise ValueError("Tracked source link escapes source tree")
 
 
-def copy_source_tree(pristine, target):
+def copy_source_tree(pristine, target, expected=None):
     """Copy the small raw-source preflight tree without importing links or aliases."""
     total = count = 0
     observed = {}
@@ -137,6 +137,9 @@ def copy_source_tree(pristine, target):
     visit(pristine, target, 0)
     if any(source_identity(path.lstat()) != identity for path, identity in observed.items()):
         raise ValueError("Preflight source tree changed during copy")
+    if expected is not None and observed != expected:
+        raise ValueError("Preflight source tree changed between profiles")
+    return observed
 
 
 def prepare_public_source(root, core, profile):
@@ -179,12 +182,17 @@ def preflight_public_profiles(pristine, scratch, core):
     if scratch.resolve().is_relative_to(pristine.resolve()):
         raise ValueError("Profile scratch must be outside pristine sources")
     scratch.mkdir(parents=True, exist_ok=True)
+    if not stat.S_ISDIR(scratch.lstat().st_mode):
+        raise ValueError("Invalid profile scratch directory")
+    expected = None
     for profile in public_profiles(core):
         try:
             # Own a private directory even if another preflight uses this scratch root.
             with tempfile.TemporaryDirectory(prefix=profile + "-", dir=scratch) as temporary:
                 target = Path(temporary) / "source"
-                copy_source_tree(pristine, target)
+                expected = copy_source_tree(pristine, target, expected)
                 prepare_public_source(target, core, profile)
+                if any(source_identity(path.lstat()) != identity for path, identity in expected.items()):
+                    raise ValueError("Preflight source tree changed during profile preparation")
         except (OSError, ValueError) as error:
             raise ValueError(f"{profile}: {error}") from error
