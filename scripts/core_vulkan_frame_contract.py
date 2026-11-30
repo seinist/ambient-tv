@@ -710,7 +710,78 @@ def prepare_freeintv_software_frame(root):
     path.write_bytes(source.encode("utf-8"))
 
 
+
+MGBA_POSTPROCESS_TARGET = """static mColor* ppOutputBuffer = NULL;
+
+static void (*videoPostProcess)(unsigned width, unsigned height, mColor* dst, size_t dstStride) = NULL;
+
+/* Only the completed postprocessing result is loaned. The emulator's
+ * render buffer and all temporal history remain owned by mGBA. */
+static void ambient_present_postprocessed_frame(unsigned width, unsigned height) {
+    mColor* target = ppOutputBuffer;
+    size_t pitch = VIDEO_WIDTH_MAX * sizeof(mColor);
+    struct retro_framebuffer fb = {0};
+    fb.width = width;
+    fb.height = height;
+    fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;
+    if (width > 0 && width <= VIDEO_WIDTH_MAX && height > 0 && height <= VIDEO_HEIGHT_MAX &&
+        environCallback && environCallback(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) &&
+        fb.data && fb.data != outputBuffer && fb.format == RETRO_PIXEL_FORMAT_RGB565 &&
+        fb.width == width && fb.height == height && (fb.access_flags & RETRO_MEMORY_ACCESS_WRITE) &&
+        (uintptr_t)fb.data % sizeof(mColor) == 0 && fb.pitch % sizeof(mColor) == 0 &&
+        fb.pitch >= (size_t)width * sizeof(mColor) && fb.pitch <= (size_t)PTRDIFF_MAX / height) {
+        target = (mColor*)fb.data;
+        pitch = fb.pitch;
+    }
+    videoPostProcess(width, height, target, pitch / sizeof(mColor));
+    videoCallback(target, width, height, pitch);
+}
+"""
+
+
+def prepare_mgba_software_frame(root):
+    path = root / "src/platform/libretro/libretro.c"
+    source = path.read_bytes().decode("utf-8")
+    source = replace(source, '#include "libretro.h"\n',
+                     '#include "libretro.h"\n#include <stdint.h>\n', "mGBA framebuffer integer bounds")
+    source = replace(source, "static mColor* ppOutputBuffer = NULL;\n\n"
+                     "static void (*videoPostProcess)(unsigned width, unsigned height) = NULL;\n",
+                     MGBA_POSTPROCESS_TARGET, "mGBA postprocessing target")
+    # All five postprocessors overwrite every destination pixel. Keep the
+    # fixed source/history strides and give only their output a dynamic pitch.
+    for name, declaration, advance in (
+            ("Cc", "\tmColor *dst = ppOutputBuffer;\n", "\t\tdst += VIDEO_WIDTH_MAX;"),
+            ("Mix", "\tmColor *dst     = ppOutputBuffer;\n", "\t\tdst     += VIDEO_WIDTH_MAX;"),
+            ("MixSmart", "\tmColor *dst      = ppOutputBuffer;\n", "\t\tdst      += VIDEO_WIDTH_MAX;"),
+            ("LcdGhost", "\tmColor *dst      = ppOutputBuffer;\n", "\t\tdst      += VIDEO_WIDTH_MAX;"),
+            ("LcdGhostFast", "\tmColor *dst     = ppOutputBuffer;\n", "\t\tdst      += VIDEO_WIDTH_MAX;")):
+        signature = f"static void videoPostProcess{name}(unsigned width, unsigned height) {{"
+        if source.count(signature) != 1:
+            raise ValueError(f"mGBA postprocessing function {name} changed")
+        begin = source.index(signature)
+        end = source.index("\nstatic void ", begin + len(signature))
+        body = source[begin:end]
+        body = replace(body, signature, signature[:-3] + ", mColor* dst, size_t dstStride) {",
+                       f"mGBA {name} destination signature")
+        body = replace(body, declaration, "", f"mGBA {name} destination")
+        body = replace(body, advance, "\t\tdst += dstStride;", f"mGBA {name} row pitch")
+        # The optimized no-LUT path has its own destination row increment;
+        # it was applied by prepare-hotpaths before this CMake source recipe.
+        if name == "Mix" and "Separate the invariant no-colour-correction" in body:
+            body = replace(body, "\t\t\tdst += VIDEO_WIDTH_MAX;", "\t\t\tdst += dstStride;",
+                           "mGBA optimized Mix row pitch")
+        if "dst += VIDEO_WIDTH_MAX" in body or "ppOutputBuffer" in body:
+            raise ValueError(f"mGBA {name} still uses the fixed destination")
+        source = source[:begin] + body + source[end:]
+    source = replace(source, "\t\t\tvideoPostProcess(width, height);\n"
+                     "\t\t\tvideoCallback(ppOutputBuffer, width, height, VIDEO_WIDTH_MAX * sizeof(mColor));",
+                     "\t\t\tambient_present_postprocessed_frame(width, height);",
+                     "mGBA video callback")
+    path.write_bytes(source.encode("utf-8"))
+
+
 CORE_SOURCES = {
+    "mgba": {"src/platform/libretro/libretro.c"},
     "prboom": {"libretro/libretro.c"},
     "freeintv": {"src/libretro.c"},
     "vitaquake2": set(VITAQUAKE2_FRAME_PATCHES),
@@ -726,7 +797,9 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core == "freeintv":
+    if core == "mgba":
+        prepare_mgba_software_frame(root)
+    elif core == "freeintv":
         prepare_freeintv_software_frame(root)
     elif core == "vitaquake2":
         prepare_vitaquake2_software_frame(root)
