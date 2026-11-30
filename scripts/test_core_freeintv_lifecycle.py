@@ -196,7 +196,7 @@ int main(void){
                         sources.add(path)
                 self.assertEqual(patched_sources("freeintv","arm64-v8a",profile), sources)
                 self.assertEqual("src/stic.c" in sources, profile != "baseline")
-                self.assertTrue({"src/cart.c","src/intv.c","src/intv.h","src/libretro.c","src/psg.c","src/ivoice.c"} <= sources)
+                self.assertTrue({"src/cart.c","src/intv.c","src/intv.h","src/libretro.c","src/psg.c","src/ivoice.c","src/cp1610.c"} <= sources)
                 for path,source in files.items():
                     target = root / path
                     target.parent.mkdir(parents=True,exist_ok=True)
