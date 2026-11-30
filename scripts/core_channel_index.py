@@ -49,7 +49,7 @@ def encode(release, profile):
 def git(*args, input=None):
     return subprocess.check_output(["git",*args],input=input).decode().strip()
 
-def verified_payload(payload, profile):
+def verified_payload(payload, profile, public_key=Path("cores/signing-public.pem")):
     """Authenticate exact index bytes before trusting their tag or timestamp."""
     data = strict_json(payload)
     if not all(isinstance(data.get(field), str) and data[field] for field in ("manifest", "signature")):
@@ -60,7 +60,7 @@ def verified_payload(payload, profile):
         root = Path(directory)
         (root / "manifest.json").write_bytes(manifest)
         (root / "manifest.json.sig").write_bytes(signature)
-        subprocess.run(["openssl", "dgst", "-sha256", "-verify", "cores/signing-public.pem",
+        subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public_key),
                         "-signature", str(root / "manifest.json.sig"), str(root / "manifest.json")],
                        check=True, stdout=subprocess.DEVNULL)
     parsed = strict_json(manifest)
