@@ -3,27 +3,16 @@ package com.ambient.tv.games
 import com.ambient.tv.data.files.SeekableMedia
 import java.io.File
 import java.io.IOException
-import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileTime
 
 /** Keep format errors distinct from incomplete reads, and give cancellation precedence. */
-internal fun checkDiscDescriptorActive(checkActive: () -> Unit = {}) {
-    checkActive()
-    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Disc descriptor read interrupted")
-}
+internal fun checkDiscDescriptorActive(checkActive: () -> Unit = {}) =
+    checkGameMediaActive(checkActive)
 
-internal fun <T> discDescriptorIo(checkActive: () -> Unit = {}, block: () -> T): T {
-    checkDiscDescriptorActive(checkActive)
-    val result = try { block() } catch (failure: Exception) {
-        rethrowDirectGameCancellation(failure)
-        checkDiscDescriptorActive(checkActive)
-        throw failure
-    }
-    checkDiscDescriptorActive(checkActive)
-    return result
-}
+internal inline fun <T> discDescriptorIo(checkActive: () -> Unit = {}, block: () -> T): T =
+    gameMediaIo(checkActive, block)
 
 internal fun observeDiscDescriptorSize(media: SeekableMedia, checkActive: () -> Unit = {}): Long =
     discDescriptorIo(checkActive) { media.size }
