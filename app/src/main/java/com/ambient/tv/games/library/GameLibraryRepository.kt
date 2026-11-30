@@ -673,7 +673,7 @@ class GameLibraryRepository @Inject constructor(
         // Never read a large remote ROM end-to-end merely to populate library artwork.
         if (!GameRomChecksums.canHashDuringScan(entry.name, entry.size, remote)) return GameRomChecksums.Result(null)
         return session().open(entry.path).use { media ->
-            GameRomChecksums.read(systemId, entry.size, media::read)
+            GameRomChecksums.read(systemId, entry.size, media)
         }
     }
 
@@ -2207,7 +2207,7 @@ class GameLibraryRepository @Inject constructor(
                             } else null
                             if (Thread.currentThread().isInterrupted) throw InterruptedException()
                             readFailure?.let { throw it }
-                            val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media::read)
+                            val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media)
                                 else GameRomChecksums.Result(null)
                             title to crc
                         }
