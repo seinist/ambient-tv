@@ -20,6 +20,8 @@ internal class GameArchiveExtractionBudget(private val maximum: Long) {
         checkInterrupted()
         if (size < -1L || size > maximum - total)
             throw GameArchiveException("Invalid or oversized archive entry: $name")
+        if (crc != null && crc !in 0L..0xffffffffL)
+            throw GameArchiveException("Invalid archive entry checksum: $name")
         this.name = name
         entrySize = 0L
         expectedSize = size
@@ -46,6 +48,7 @@ internal class GameArchiveExtractionBudget(private val maximum: Long) {
         if (expectedCrc != null) digest.update(bytes, offset, length)
         entrySize += length
         total += length
+        checkInterrupted()
     }
 
     fun writeByte(output: OutputStream, value: Int) {
@@ -54,6 +57,7 @@ internal class GameArchiveExtractionBudget(private val maximum: Long) {
         if (expectedCrc != null) digest.update(value)
         entrySize++
         total++
+        checkInterrupted()
     }
 
     fun finishEntry() {
