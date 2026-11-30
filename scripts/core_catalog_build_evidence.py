@@ -9,7 +9,10 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import struct
 import sys
+
+from check_elf_pages import MIN_ALIGN, load_alignments
 
 ABIS = {"arm64-v8a": (64, 183), "armeabi-v7a": (32, 40),
         "x86_64": (64, 62), "x86": (32, 3)}
@@ -132,6 +135,12 @@ def verify_report(report, job, ndk):
             raise ValueError("Build report effective optimization evidence mismatch")
 
 
+def valid_alignments(alignments):
+    return (isinstance(alignments, list) and bool(alignments)
+            and all(type(value) is int and value >= MIN_ALIGN
+                    and not value & (value - 1) for value in alignments))
+
+
 def make_proof(catalog_bytes, identity, artifact, report_path, binary):
     jobs = expected_jobs(strict_json(catalog_bytes.decode("utf-8")))
     if artifact not in jobs:
@@ -142,9 +151,19 @@ def make_proof(catalog_bytes, identity, artifact, report_path, binary):
     verify_report(report, jobs[artifact], identity["ndk"])
     with binary.open("rb") as stream:
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        stream.seek(0)
+        header = stream.read(64)
     if actual != report["binary_sha256"] or binary.stat().st_size != report["binary_bytes"]:
         raise ValueError("Actual build binary does not match report")
-    return dict(schema=1, **identity, artifact=artifact,
+    elf_class, elf_machine = ABIS[jobs[artifact]["abi"]]
+    if (len(header) < (64 if elf_class == 64 else 52)
+            or header[:7] != b"\x7fELF" + bytes((elf_class // 32, 1, 1))
+            or struct.unpack_from("<HHI", header, 16) != (3, elf_machine, 1)):
+        raise ValueError("Actual build binary ELF identity mismatch")
+    alignments = load_alignments(binary)
+    if not valid_alignments(alignments):
+        raise ValueError("Actual build binary lacks 16 KiB PT_LOAD alignment")
+    return dict(schema=1, **identity, artifact=artifact, pt_load_alignments=alignments,
                 report_sha256=digest(report_bytes), report_json=report_text)
 
 
@@ -174,7 +193,10 @@ def reconcile(catalog_bytes, identity, directory):
             raise ValueError(f"Build report digest mismatch: {artifact}")
         report = strict_json(raw)
         verify_report(report, jobs[artifact], identity["ndk"])
-        found[artifact] = dict(jobs[artifact], run_attempt=attempt,
+        alignments = proof.get("pt_load_alignments")
+        if not valid_alignments(alignments):
+            raise ValueError(f"Missing or invalid 16 KiB ELF evidence: {artifact}")
+        found[artifact] = dict(jobs[artifact], run_attempt=attempt, pt_load_alignments=alignments,
                                report_sha256=proof["report_sha256"],
                                binary_sha256=report["binary_sha256"], binary_bytes=report["binary_bytes"])
     missing = sorted(jobs.keys() - found.keys())
