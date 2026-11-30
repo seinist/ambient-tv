@@ -1780,10 +1780,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         input.onPortChanged = changed@{ port ->
             if (destroyed) return@changed
             val range = RetroPadInput.ANALOG_MAX.toFloat()
-            LibretroDroid.onInputSnapshot(port, input.buttons(port),
-                input.analog(port, 0, 0) / range, input.analog(port, 0, 1) / range,
-                input.analog(port, 1, 0) / range, input.analog(port, 1, 1) / range,
-                input.trigger(port, 0) / range, input.trigger(port, 1) / range)
+            val sample = input.snapshot(port)
+            LibretroDroid.onInputSnapshot(port, sample.buttons,
+                sample.leftX / range, sample.leftY / range,
+                sample.rightX / range, sample.rightY / range,
+                sample.leftTrigger / range, sample.rightTrigger / range)
         }
         val onRemoved: (Int) -> Unit = { id ->
             input.deviceRemoved(id)
