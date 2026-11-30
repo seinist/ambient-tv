@@ -12,7 +12,6 @@ import android.system.OsConstants
 import android.util.Log
 import com.ambient.tv.data.files.FileAccess
 import com.ambient.tv.data.files.FileSource
-import com.ambient.tv.data.files.SeekableMedia
 import com.swordfish.libretrodroid.VirtualFile
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.Closeable
@@ -38,32 +37,6 @@ class GameDirectContent internal constructor(
     }
 }
 
-/** One file's immutable advertised size and identity in the shared mount cache. */
-internal class GameReadWindows(
-    private val media: SeekableMedia,
-    private val cache: GameDirectReadCache,
-) : Closeable {
-    constructor(media: SeekableMedia, blockBytes: Int = 256 * 1024, maxBlocks: Int = 4) :
-        this(media, GameDirectReadCache(blockBytes, maxBlocks))
-
-    val size: Long = media.size.also { require(it >= 0L) }
-    private val owner = Any()
-    private var closed = false
-
-    @Synchronized
-    fun read(offset: Long, into: ByteArray, requested: Int): Int {
-        if (closed) throw IOException("ROM read window closed")
-        return cache.read(owner, media, size, offset, into, requested)
-    }
-
-    @Synchronized
-    override fun close() {
-        if (closed) return
-        closed = true
-        cache.release(owner)
-    }
-}
-
 internal data class GameDirectRequest(val path: String, val virtualPath: String, val expectedBytes: Long? = null)
 
 @Singleton
@@ -80,7 +53,8 @@ class GameDirectAccess @Inject constructor(
         requests: List<GameDirectRequest>,
         checkActive: () -> Unit = {},
     ): GameDirectContent {
-        checkActive()
+        fun active() = checkGameDirectOpenActive(checkActive)
+        active()
         require(requests.isNotEmpty() && requests.size <= 9)
         require(requests.map { it.virtualPath }.distinct().size == requests.size)
         val parts = ArrayList<GameDirectContent>(requests.size)
@@ -88,21 +62,23 @@ class GameDirectAccess @Inject constructor(
         val lifetime = worker?.let { thread -> GameDirectMountLifetime { thread.quitSafely() } }
         try {
             worker?.start()
+            active()
             val handler = worker?.let { Handler(it.looper) }
+            active()
             val cache = GameDirectReadCache()
             var bytes = 0L
             for (request in requests) {
-                checkActive()
-                val part = if (handler == null) openLocal(source, request) else
-                    openRemote(source, request, handler, cache, checkNotNull(lifetime))
+                active()
+                val part = if (handler == null) openLocal(source, request, ::active) else
+                    openRemote(source, request, handler, cache, checkNotNull(lifetime), ::active)
                 parts += part
-                checkActive()
+                active()
                 if (request.expectedBytes != null && part.bytes != request.expectedBytes)
                     throw IOException("Game source size changed during direct launch")
                 if (part.bytes > Long.MAX_VALUE - bytes) throw IOException("Direct ROM size overflow")
                 bytes += part.bytes
             }
-            checkActive()
+            active()
             return GameDirectContent(parts.flatMap { it.virtualFiles }, bytes)
         } catch (error: Throwable) {
             parts.forEach { part -> runCatching { part.close() } }
@@ -112,32 +88,46 @@ class GameDirectAccess @Inject constructor(
         }
     }
 
-    private fun openLocal(source: FileSource, request: GameDirectRequest): GameDirectContent {
-        val descriptor = context.contentResolver.openFileDescriptor(files.uri(source, request.path), "r")
-            ?: throw IOException("Document provider did not return a descriptor")
+    private fun openLocal(
+        source: FileSource, request: GameDirectRequest, active: () -> Unit,
+    ): GameDirectContent {
+        var descriptor: ParcelFileDescriptor? = null
         try {
-            Os.lseek(descriptor.fileDescriptor, 0L, OsConstants.SEEK_CUR)
-            val length = Os.fstat(descriptor.fileDescriptor).st_size
+            active()
+            val uri = files.uri(source, request.path)
+            active()
+            val opened = context.contentResolver.openFileDescriptor(uri, "r")
+            descriptor = opened
+            active()
+            if (opened == null) throw IOException("Document provider did not return a descriptor")
+            Os.lseek(opened.fileDescriptor, 0L, OsConstants.SEEK_CUR)
+            active()
+            val length = Os.fstat(opened.fileDescriptor).st_size
+            active()
             if (length <= 0L) throw IOException("Document has no seekable length")
-            return GameDirectContent(VirtualFile(request.virtualPath, descriptor), length)
+            return GameDirectContent(VirtualFile(request.virtualPath, opened), length)
         } catch (error: Throwable) {
-            runCatching { descriptor.close() }
-            if (error !is Exception) throw error
-            throw IOException("Original document is not seekable", error)
+            runCatching { descriptor?.close() }
+            throwGameDirectOpenFailure("Original document is not seekable", error)
         }
     }
 
     private fun openRemote(
         source: FileSource, request: GameDirectRequest, handler: Handler,
-        cache: GameDirectReadCache, lifetime: GameDirectMountLifetime,
+        cache: GameDirectReadCache, lifetime: GameDirectMountLifetime, active: () -> Unit,
     ): GameDirectContent {
-        val media = files.open(source, request.path)
+        active()
+        val media = try { files.open(source, request.path) } catch (error: Throwable) {
+            throwGameDirectOpenFailure("Cannot open a seekable ROM source", error)
+        }
         var lease: Closeable? = null
         var release: Closeable? = null
         var descriptor: ParcelFileDescriptor? = null
         try {
+            active()
             lease = lifetime.retain()
             val reader = GameReadWindows(media, cache)
+            active()
             if (reader.size <= 0L) throw IOException("Remote ROM has no known size")
             val ownedLease = lease
             val ownedRelease = GameDirectCloseOnce {
@@ -162,10 +152,13 @@ class GameDirectAccess @Inject constructor(
                     }
                 }
             }
+            active()
             val storage = context.getSystemService(StorageManager::class.java)
-                ?: throw IOException("StorageManager unavailable")
+            active()
+            if (storage == null) throw IOException("StorageManager unavailable")
             val opened = storage.openProxyFileDescriptor(ParcelFileDescriptor.MODE_READ_ONLY, callback, handler)
             descriptor = opened
+            active()
             return GameDirectContent(VirtualFile(request.virtualPath, opened), reader.size)
         } catch (error: Throwable) {
             runCatching { descriptor?.close() }
@@ -174,8 +167,7 @@ class GameDirectAccess @Inject constructor(
                 runCatching { media.close() }
                 runCatching { lease?.close() }
             }
-            if (error !is Exception) throw error
-            throw IOException("Cannot open a seekable ROM proxy", error)
+            throwGameDirectOpenFailure("Cannot open a seekable ROM proxy", error)
         }
     }
 }
