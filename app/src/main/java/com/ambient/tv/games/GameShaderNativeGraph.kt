@@ -51,9 +51,14 @@ internal object GameShaderGraphPolicy {
         s.lowercase() !in setOf("shaders", "textures", "parameters", "feedback_pass")
     // librashader also registers both <alias>Feedback and
     // <pragma-name>Feedback, plus the corresponding size uniforms.
-    // No temporal images are budgeted in this pack format.
+    // Legacy/simple pack manifests still reject all temporal images.
+    // V4 graphs permit only explicitly bounded OriginalHistory0..2; the
+    // compiled Vulkan reflection independently enforces the same limit.
     private val historyReference = Regex("\\b(?:(?:OriginalHistory|PassFeedback)[A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*Feedback(?:Size)?)\\b")
     fun referencesHistory(source: String) = historyReference.containsMatchIn(source)
+    private val allowedOriginalHistory = Regex("OriginalHistory(?:Size)?[012]")
+    private fun unbudgetedHistory(source: String) =
+        historyReference.findAll(source).any { !allowedOriginalHistory.matches(it.value) }
 
     private val wraps = setOf("clamp_to_edge", "clamp_to_border", "repeat", "mirrored_repeat")
     private val formats = setOf(
@@ -121,7 +126,7 @@ internal object GameShaderGraphPolicy {
             s.split("#pragma stage fragment").size != 2 ||
             s.indexOf("#pragma stage vertex") >= s.indexOf("#pragma stage fragment") ||
             Regex("(?m)^\\s*#\\s*(include|reference)\\b").containsMatchIn(s) ||
-            referencesHistory(s)) return false
+            unbudgetedHistory(s)) return false
         // Format pragmas are explicitly bounded; integer/metric surfaces retain their format.
         return Regex("(?m)^\\s*#\\s*pragma\\s+format\\s+(\\S+)").findAll(s)
             .all { it.groupValues[1] in formats }
