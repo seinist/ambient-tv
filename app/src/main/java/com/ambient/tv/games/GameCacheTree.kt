@@ -62,8 +62,13 @@ internal fun trimGameCacheTree(cache: File, keep: File, limit: Long) {
     require(limit >= 0L)
     val folders = cache.listFiles()?.filter { Files.isDirectory(it.toPath(), LinkOption.NOFOLLOW_LINKS) } ?: return
     val sizes = folders.map { it to gameCacheTreeBytes(it) }
-    var total = sizes.sumOf { it.second }
-    for ((folder, size) in sizes.filter { it.first != keep }.sortedBy { it.first.lastModified() }) {
+    var total = sizes.fold(0L) { sum, entry -> Math.addExact(sum, entry.second) }
+    if (total <= limit) return
+    // Snapshot timestamps once; filesystem calls inside a comparator scale as O(n log n).
+    val candidates = sizes.asSequence().filter { it.first != keep }
+        .map { (folder, size) -> Triple(folder, size, folder.lastModified()) }
+        .sortedBy { it.third }
+    for ((folder, size) in candidates) {
         if (total <= limit) return
         if (deleteGameCacheTree(folder)) total -= size
     }

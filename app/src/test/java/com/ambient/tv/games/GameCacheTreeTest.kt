@@ -66,4 +66,43 @@ class GameCacheTreeTest {
             assertEquals("keep", save.readText())
         } finally { deleteGameCacheTree(base) }
     }
+    @Test fun trimMatchesOldestFirstReferenceAcrossCacheBudgets() {
+        val base = Files.createTempDirectory("game-cache-budgets").toFile()
+        val random = kotlin.random.Random(594)
+        try {
+            repeat(80) { scenario ->
+                val cache = File(base, "cache").apply { mkdir() }
+                val n = 1 + random.nextInt(32)
+                val sizes = LongArray(n) { random.nextInt(100).toLong() }
+                for (i in (0 until n).shuffled(random)) {
+                    val folder = File(cache, "game$i").apply { mkdir() }
+                    File(folder, "rom").writeBytes(ByteArray(sizes[i].toInt()))
+                    assertTrue(folder.setLastModified(100000L + i * 2000L))
+                }
+                val keepIndex = random.nextInt(n)
+                val keep = File(cache, "game$keepIndex")
+                val limit = when (scenario % 4) {
+                    0 -> sizes.sum()
+                    1 -> 0L
+                    2 -> sizes.sum() + 1
+                    else -> random.nextLong(sizes.sum() + 1)
+                }
+                var remaining = sizes.sum()
+                val removed = mutableSetOf<Int>()
+                for (i in 0 until n) {
+                    if (remaining <= limit) break
+                    if (i != keepIndex) {
+                        removed.add(i)
+                        remaining -= sizes[i]
+                    }
+                }
+                trimGameCacheTree(cache, keep, limit)
+                for (i in 0 until n) assertEquals(i !in removed, File(cache, "game$i").exists())
+                assertTrue(keep.exists())
+                assertEquals(remaining, gameCacheTreeBytes(cache))
+                assertTrue(deleteGameCacheTree(cache))
+            }
+        } finally { deleteGameCacheTree(base) }
+    }
+
 }
