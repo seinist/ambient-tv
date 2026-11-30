@@ -6,7 +6,7 @@ import tempfile
 import struct
 import unittest
 
-from build_melonds_gles_candidate import candidate_recipe, digest, verify_candidate
+from build_melonds_gles_candidate import candidate_recipe, digest, require_empty_output, verify_candidate
 
 
 class CandidateTests(unittest.TestCase):
@@ -18,7 +18,7 @@ class CandidateTests(unittest.TestCase):
             native.mkdir(parents=True)
             for name in ("build_melonds_gles_candidate.py", "core_build_policy.py",
                          "core_melonds_gles.py", "core_melonds_vulkan.py",
-                         "core_melonds_vulkan_wrapper.py"):
+                         "core_melonds_vulkan_wrapper.py", "check_elf_pages.py"):
                 (scripts / name).write_text(name)
             (native / "translate_gles_shader.cpp").write_text("translator")
             (native / "ambient_test.h").write_text("header")
@@ -32,9 +32,20 @@ class CandidateTests(unittest.TestCase):
             for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
                 machine, elfclass = {"arm64-v8a": (183, 2), "armeabi-v7a": (40, 1),
                                      "x86_64": (62, 2)}[abi]
-                header = bytearray(64 if elfclass == 2 else 52)
+                ehsize, phsize = (64, 56) if elfclass == 2 else (52, 32)
+                header = bytearray(ehsize + phsize)
                 header[:7] = b"\x7fELF" + bytes((elfclass, 1, 1))
                 struct.pack_into("<HHI", header, 16, 3, machine, 1)
+                if elfclass == 2:
+                    struct.pack_into("<Q", header, 0x20, ehsize)
+                    struct.pack_into("<HH", header, 0x36, phsize, 1)
+                    struct.pack_into("<IIQQQQQQ", header, ehsize, 1, 5, 0, 0, 0,
+                                     len(header), len(header), 16384)
+                else:
+                    struct.pack_into("<I", header, 0x1C, ehsize)
+                    struct.pack_into("<HH", header, 0x2A, phsize, 1)
+                    struct.pack_into("<IIIIIIII", header, ehsize, 1, 0, 0, 0,
+                                     len(header), len(header), 5, 16384)
                 library.write_bytes(header)
                 for vulkan in (False, True):
                     manifest = {"candidate": "melonds-vulkan-raster" if vulkan else "melonds-gles32-raster",
@@ -42,7 +53,7 @@ class CandidateTests(unittest.TestCase):
                                 "wrapper": {"repo": core["repo"], "commit": core["commit"]},
                                 "engine": core["melonds_engine"], "library": library.name,
                                 "sha256": digest(library), "elf": {"elf_class": elfclass * 32,
-                                    "elf_machine": machine}, **candidate_recipe(root, core, abi)}
+                                    "elf_machine": machine, "load_alignments": [16384]}, **candidate_recipe(root, core, abi)}
                     descriptor.write_text(json.dumps(manifest))
                     self.assertEqual(verify_candidate(output, abi, vulkan, core, root), manifest)
                     for key, value in (("publishable", True), ("publishable", 0), ("abi", "wrong"),
@@ -74,6 +85,37 @@ class CandidateTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         verify_candidate(output, abi, vulkan, core, root)
                     library.write_bytes(header)
+                    descriptor.write_text(json.dumps(manifest))
+                    for alignment in (4096, 12288, 0):
+                        bad = bytearray(header)
+                        struct.pack_into("<Q" if elfclass == 2 else "<I", bad,
+                                         ehsize + phsize - (8 if elfclass == 2 else 4), alignment)
+                        library.write_bytes(bad)
+                        descriptor.write_text(json.dumps(dict(manifest, sha256=digest(library))))
+                        with self.assertRaises(ValueError):
+                            verify_candidate(output, abi, vulkan, core, root)
+                    library.write_bytes(header)
+                    descriptor.write_text(json.dumps(manifest))
+                    for name in ("build.json", "source.tar.gz"):
+                        extra = output / name
+                        extra.write_text("stale release evidence")
+                        with self.assertRaises(ValueError):
+                            verify_candidate(output, abi, vulkan, core, root)
+                        with self.assertRaises(ValueError):
+                            require_empty_output(output)
+                        extra.unlink()
+                    self.assertEqual(verify_candidate(output, abi, vulkan, core, root), manifest)
+
+    def test_output_must_be_empty(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            require_empty_output(root / "new")
+            require_empty_output(root)
+            path = root / "file"
+            path.write_text("existing")
+            for output in (path, root):
+                with self.assertRaises(ValueError):
+                    require_empty_output(output)
 
 
 if __name__ == "__main__":

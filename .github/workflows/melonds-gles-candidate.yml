@@ -11,6 +11,7 @@ on:
       - scripts/native_melonds/**
       - scripts/build_melonds_gles_candidate.py
       - scripts/core_build_policy.py
+      - scripts/check_elf_pages.py
       - .github/workflows/melonds-gles-candidate.yml
   workflow_dispatch:
 permissions:
