@@ -415,15 +415,23 @@ object GameArchives {
                 partial.delete()
             }
         }
-        fun eligible(name: String): Boolean = GameSystems.forAssignedFile(name, systemId,
-            GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name))) != null &&
-            GameSystems.extension(name) !in setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak")
+        val fullExtractionFormats = setOf("cue", "gdi", "m3u", "iso", "wad", "iwad", "pwad", "pk3", "ipk3", "pak")
+        fun requiresFullExtraction(name: String): Boolean = GameSystems.extension(name) in fullExtractionFormats
+        fun eligible(name: String): Boolean {
+            if (requiresFullExtraction(name)) return false
+            if (GameSystems.forAssignedFile(name, systemId) != null) return true
+            // Only independent raw cartridges from the new cohort gain automatic
+            // folder-based staging. Ambiguous disc/engine data retain full extraction.
+            val detected = GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name))
+            return detected?.id in setOf("vectrex", "odyssey2", "colecovision") &&
+                GameSystems.forAssignedFile(name, systemId, detected) != null
+        }
         return when (GameSystems.extension(archiveName)) {
             "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
                 val files = zip.entries.asSequence().filterNot { it.isDirectory }
                     .take(MAX_PROBE_ENTRIES + 1).toList()
                 if (files.size > MAX_PROBE_ENTRIES) return@use null
-                if (files.any { GameSystems.extension(it.name) in setOf("cue", "gdi", "m3u") }) return@use null
+                if (files.any { requiresFullExtraction(it.name) }) return@use null
                 val roms = files.filter { eligible(it.name) }
                 val rom = roms.singleOrNull() ?: return@use null
                 if (!zip.canReadGameEntry(rom)) return@use null
@@ -434,7 +442,7 @@ object GameArchives {
                 .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
                 val files = seven.entries.take(MAX_PROBE_ENTRIES + 1)
                 if (files.size > MAX_PROBE_ENTRIES) return@use null
-                if (files.any { !it.isDirectory && GameSystems.extension(it.name) in setOf("cue", "gdi", "m3u") }) return@use null
+                if (files.any { !it.isDirectory && requiresFullExtraction(it.name) }) return@use null
                 val roms = files.filter { !it.isDirectory && eligible(it.name) }
                 if (roms.size != 1) return@use null
                 val rom = roms.single()

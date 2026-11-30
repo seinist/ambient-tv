@@ -109,6 +109,40 @@ class GameArchiveOptimizationsTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun contextualStagePreservesDiscAndEngineBundlesAndSupportsSevenZipCartridges() {
+        val rom = ByteArray(4096).also(Random(37)::nextBytes)
+        val root = Files.createTempDirectory("ambient-context-stage").toFile()
+        try {
+            val raw = zip("game.bin" to rom)
+            val unused = File(root, "unused")
+            assertNull(GameArchives.stageSingle("game.zip", Bytes(raw), unused, 8192,
+                originalPath = "/nas/PSX/game.zip") { })
+            assertNull(GameArchives.stageSingle("game.zip", Bytes(raw), unused, 8192,
+                systemId = "snes", originalPath = "/nas/Vectrex/game.zip") { })
+            for (companion in listOf("disc.iso", "disc.cue", "base.pak", "doom.wad")) {
+                assertNull(GameArchives.stageSingle("game.zip",
+                    Bytes(zip("game.bin" to rom, companion to byteArrayOf(1))), unused,
+                    8192, originalPath = "/nas/Vectrex/game.zip") { })
+            }
+            assertTrue(unused.walkTopDown().none(File::isFile))
+            val archive = File(root, "game.7z")
+            SevenZOutputFile(archive).use { output ->
+                output.putArchiveEntry(SevenZArchiveEntry().apply { name = "game.bin"; size = rom.size.toLong() })
+                output.write(rom)
+                output.closeArchiveEntry()
+            }
+            val path = "/nas/Vectrex/game.7z"
+            val content = File(root, "content")
+            val data = archive.readBytes()
+            val staged = GameArchives.stageSingle("game.7z", Bytes(data), content, 8192,
+                originalPath = path) { }!!
+            assertArrayEquals(rom, staged.readBytes())
+            assertEquals("vectrex", GameArchives.probe("game.7z", Bytes(data), originalPath = path)?.system?.id)
+            assertEquals("vectrex", GameSystems.forPreparedFile(staged,
+                GameArchives.preparedSourcePath(path, content, staged))?.id)
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun renamedShaderZipIsDetectedWithoutClassifyingOrdinaryRomsAsPacks() {
         val pack = zip("manifest.json" to "{}".toByteArray(),
             "manifest.sig" to byteArrayOf(1), "shaders/example.frag" to byteArrayOf(2))
