@@ -471,8 +471,8 @@ class RommGameData @Inject constructor(
                     val screenshot = asset.screenshot?.downloadPath?.let { path ->
                         runCatching { client.assetBytes(account, path, MAX_SCREENSHOT_BYTES) }.getOrNull()
                     }
-                    states.put(game, entry, bytes, screenshot)
-                    next[id] = RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, states.stamp(game, entry))
+                    val imported = states.putImported(game, entry, bytes, screenshot)
+                    next[id] = RommMirrorEntry(asset.id, asset.fileName, asset.updatedAt, states.stamp(game, imported))
                 }
             }
         }
