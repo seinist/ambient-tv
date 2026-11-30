@@ -238,6 +238,42 @@ class PreflightTest(unittest.TestCase):
                     with self.assertRaises((ValueError, OSError)):
                         self.check(fixture, "arm64-v8a")
 
+    def test_final_recheck_rejects_late_in_place_changes(self):
+        for changed in ("build.json", "citra2018_libretro_android.so"):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as folder:
+                fixture = self.fixture(Path(folder), "arm64-v8a")
+                _, _, directory, _ = fixture
+                victim = directory/"core-citra2018-arm64-v8a"/changed
+                original = preflight.elf
+
+                def change(path, abi, executable=False):
+                    result = original(path, abi, executable)
+                    with victim.open("ab") as output:
+                        output.write(b"x")
+                    return result
+
+                with patch.object(preflight, "elf", side_effect=change):
+                    with self.assertRaises(ValueError):
+                        self.check(fixture, "arm64-v8a")
+
+    def test_receipt_rechecked_after_runner_hash(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            runner, receipt = root/"runner", root/"receipt.json"
+            runner.write_bytes(elf_bytes("arm64-v8a", kind=2))
+            receipt.write_text(json.dumps(runner_receipt(runner, "arm64-v8a", SHA, "20", 1)))
+            original = preflight.runner_receipt
+
+            def change(*args):
+                result = original(*args)
+                with receipt.open("ab") as output:
+                    output.write(b" ")
+                return result
+
+            with patch.object(preflight, "runner_receipt", side_effect=change):
+                with self.assertRaises(ValueError):
+                    verify_runner_receipt(runner, receipt, "arm64-v8a", SHA, "20", 1)
+
     def test_snapshot_rejects_nonregular_metadata(self):
         import os
         with tempfile.TemporaryDirectory() as folder:
