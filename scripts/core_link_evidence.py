@@ -1,6 +1,8 @@
 """Trace the selected ELF back to the compiler invocations that contributed to it."""
 from pathlib import Path
+import os
 import re
+import stat
 from core_acceleration_audit import DRIVER, ASSEMBLER, assembler_source, build_commands, compile_source, DRIVER_VALUE_OPTIONS
 
 
@@ -142,12 +144,13 @@ def library_inputs(args, cwd, archives, links):
     return result
 
 
-def depfile_prerequisites(content, file):
+def depfile_rule(content, file):
     """Parse the first compiler-generated Make rule, not shell syntax."""
     rule = content.replace("\\\n", " ").partition("\n")[0]
     words = []
     word = []
     target = True
+    targets = []
     i = 0
     while i < len(rule):
         char = rule[i]
@@ -175,8 +178,11 @@ def depfile_prerequisites(content, file):
             word.append("$")
             i += 1
         elif char == ":" and target:
-            word.clear()
-            words.clear()
+            if word:
+                words.append("".join(word))
+            targets = words
+            word = []
+            words = []
             target = False
         elif char == "#":
             break
@@ -186,11 +192,15 @@ def depfile_prerequisites(content, file):
                 word.clear()
         else:
             word.append(char)
-    if target:
+    if target or not targets:
         raise ValueError(f"Invalid compiler dependency rule: {file}")
     if word:
         words.append("".join(word))
-    return words
+    return targets, words
+
+
+def depfile_prerequisites(content, file):
+    return depfile_rule(content, file)[1]
 
 
 def dependency_file(args, cwd):
@@ -223,16 +233,55 @@ def dependency_file(args, cwd):
     return (cwd / dep).resolve() if dep is not None else None
 
 
+DEPFILE_BYTE_LIMIT = 16 * 1024 * 1024
+
+
+def read_depfile(file):
+    # A generated Make rule can be large, but it is never an unbounded
+    # input. Open nonblocking so an unexpected FIFO cannot hang the audit.
+    fd = os.open(file, os.O_RDONLY | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        before = os.fstat(stream.fileno())
+        if not stat.S_ISREG(before.st_mode) or before.st_size > DEPFILE_BYTE_LIMIT:
+            raise ValueError(f"Invalid compiler dependency file size/type: {file}")
+        data = stream.read(DEPFILE_BYTE_LIMIT + 1)
+        after = os.fstat(stream.fileno())
+        if (len(data) != before.st_size or len(data) > DEPFILE_BYTE_LIMIT
+                or before.st_size != after.st_size
+                or before.st_mtime_ns != after.st_mtime_ns
+                or before.st_ctime_ns != after.st_ctime_ns):
+            raise ValueError(f"Compiler dependency file changed during read: {file}")
+    return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def custom_dependency_target(args):
+    # -MT/-MQ may deliberately name a target other than the object.
+    # Preserve that compiler feature; still require the primary source.
+    for token, _ in driver_options(args):
+        if token.startswith(("-MT", "-MQ")):
+            return True
+        if token.startswith("-Wp,") and any(
+                part.startswith(("-MT", "-MQ")) for part in token[4:].split(",")):
+            return True
+    return False
+
+
 def source_dependencies(args, cwd):
-    """Read the compiler-generated Make depfile for this exact linked object.
-    Include only the primary rule, not -MP's empty phony rules.
-    """
+    """Read the compiler-generated Make depfile for this exact linked object."""
     source = compile_source(args)
-    found = {(cwd / source).resolve()} if source else set()
+    primary = (cwd / source).resolve() if source else None
+    found = {primary} if primary is not None else set()
     file = dependency_file(args, cwd)
-    if file is not None and file.is_file():
-        found.update((cwd / value).resolve()
-                     for value in depfile_prerequisites(file.read_text(errors="strict"), file))
+    if file is not None and file.exists():
+        targets, prerequisites = depfile_rule(read_depfile(file), file)
+        dependencies = {(cwd / value).resolve() for value in prerequisites}
+        if primary is None or primary not in dependencies:
+            raise ValueError(f"Compiler dependency rule does not name its primary source: {file}")
+        output = output_file(args, cwd)
+        if (output is not None and not custom_dependency_target(args)
+                and output not in {(cwd / value).resolve() for value in targets}):
+            raise ValueError(f"Compiler dependency rule does not name its object output: {file}")
+        found.update(dependencies)
     return found
 
 
