@@ -264,6 +264,29 @@ int main(){
         assert(captureRawRowNeedsSync(coverage,bank,flags,start*16384));
     }
     std::printf("PASS %u sparse raw capture row readback admission cases\n",rawRowCases);
+    // Recovery admission: only exact GPU owners or explicitly marked
+    // CPU-backed owners with entirely cleared physical flags are legal.
+    unsigned recoveryCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size)for(unsigned mask=0;mask<256;++mask)
+      for(bool marked:{false,true}){
+        CpuBackedCaptures cpu;
+        if(marked)assert(cpu.mark(bank,start,size));
+        const unsigned owner=0x8000u|(bank*4+start)|((size?size:1u)<<4)|(size<<6);
+        unsigned flags[4]{};
+        for(unsigned i=0;i<4;++i){
+            const unsigned state=(mask>>(2*i))&3u;
+            flags[i]=state==0?0:state==1?owner:state==2?owner^4u:0x2000u;
+        }
+        bool live=true,empty=true;
+        for(unsigned i=0;i<(size?size:1u);++i){
+            const unsigned state=(mask>>(2*((start+i)&3u)))&3u;
+            live&=state==1;empty&=state==0;
+        }
+        assert(recoverableCaptureOwner(cpu,flags,bank,start,size)==(live||(empty&&marked)));
+        ++recoveryCases;
+      }
+    std::printf("PASS %u submitted capture recovery ownership cases\n",recoveryCases);
     // Match the exact pinned capture flag ABI, including wrapped owner
     // starts and length. Synced/complete flags do not alter identity.
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)

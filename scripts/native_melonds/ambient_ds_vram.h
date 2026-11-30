@@ -185,6 +185,9 @@ public:
         keys_.set(bank|(start<<2)|(size<<4));return true;
     }
     bool contains(uint32_t capture) const noexcept{return keys_.test((capture>>16)&63u);}
+    bool contains(unsigned bank,unsigned start,unsigned size) const noexcept {
+        return bank<4&&start<4&&size<4&&keys_.test(bank|(start<<2)|(size<<4));
+    }
     void clear(unsigned bank,unsigned start,unsigned size) noexcept {
         if(bank<4&&start<4&&size<4)keys_.reset(bank|(start<<2)|(size<<4));
     }
@@ -268,6 +271,24 @@ constexpr bool captureFlagsMatch(unsigned flags,unsigned bank,unsigned start,uns
     return bank<4&&start<4&&size<4&&(flags&0x8000u)&&
         (flags&15u)==(bank*4+start)&&((flags>>6)&3u)==size&&
         ((flags>>4)&3u)==(size?size:1u);
+}
+
+// CPU-backed captures are written back immediately after recording but
+// may have been accepted by the queue before their readback failed.
+// Recover them only if explicitly marked CPU-backed and no live GPU
+// owner occupies any of their physical blocks. The submitted ledger
+// is independently invalidated before every CPU write/remap.
+inline bool recoverableCaptureOwner(const CpuBackedCaptures& cpuBacked,
+                                    const unsigned (&flags)[4],unsigned bank,
+                                    unsigned start,unsigned size) noexcept {
+    if(bank>=4||start>=4||size>=4)return false;
+    bool live=true,unowned=true;
+    for(unsigned i=0;i<(size?size:1u);++i){
+        const unsigned f=flags[(start+i)&3u];
+        live&=captureFlagsMatch(f,bank,start,size);
+        unowned&=(f==0);
+    }
+    return live||(unowned&&cpuBacked.contains(bank,start,size));
 }
 
 // Resolve one physical 256-word row only if its current flags and

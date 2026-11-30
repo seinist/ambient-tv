@@ -157,7 +157,10 @@ public:
         // the subsequent wait reported an error. Preserve that distinction.
         if(r&&frame&&frame->submissionAccepted()&&cause!=VK_ERROR_DEVICE_LOST)
             r->captureSubmissionAccepted();
-        if(discarded)(void)ring_.discard();
+        if(discarded){
+            const auto retirement=ring_.discard();
+            if(retirement==VK_ERROR_DEVICE_LOST)cause=retirement;
+        }
         if(r){
             if(discarded||cause==VK_ERROR_DEVICE_LOST)
                 r->abortFrame(cause==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:cause);

@@ -422,6 +422,21 @@ private:
                 return false;
         return true;
     }
+    bool recoverableOwner(unsigned bank,unsigned start,unsigned size) const noexcept {
+        if(bank>=4)return false;
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(bank,block);
+        return recoverableCaptureOwner(cpuBackedCaptures_,flags,bank,start,size);
+    }
+    bool buildRecoveryBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
+        if(bank>=4)return false;
+        for(unsigned start=0;start<4;++start)
+            for(unsigned size=0;size<4;++size)
+                if(coverage_.pending(bank,start,size)&&
+                   recoverableOwner(bank,start,size)&&!batch.append(bank,start,size,coverage_))
+                    return false;
+        return true;
+    }
     bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
         if(bank>=4)return false;
         for(unsigned start=0;start<4;++start){
@@ -513,17 +528,14 @@ private:
         status_=VK_SUCCESS;
         for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank){
             CaptureReadbackBatch batch;
-            if(buildCaptureBankBatch(bank,batch)){
+            if(buildRecoveryBankBatch(bank,batch)){
                 if(batch.count)syncCaptureBatch(batch);
                 continue;
             }
-            // One inconsistent mapping must not suppress recovery of
-            // unrelated owners whose complete block identities still match.
-            for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start){
-                const unsigned size=(GPU.GetAmbientCaptureFlags(bank,start)>>6)&3u;
-                if(liveCaptureOwner(bank,start,size)&&coverage_.pending(bank,start,size))
-                    SyncVRAMCapture(bank,start,size,false);
-            }
+            // Overlapping dirty owners are ambiguous. Never replay a
+            // conflicting bank in arbitrary order: continue with other
+            // independent banks instead of overwriting newer CPU bytes.
+            continue;
         }
         if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
         frame_=interrupted;
