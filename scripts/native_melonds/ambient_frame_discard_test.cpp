@@ -44,7 +44,15 @@ struct Frame {
 };
 struct VkExtent2D {unsigned width,height;};
 struct Image {VkExtent2D size{256,384};VkExtent2D extent() const{return size;}};
-struct Slot {Frame frame;Image image{};bool frontendLease=true;};
+struct Slot {
+    Frame frame;Image image{};bool frontendLease=true;
+    unsigned resizes=0;VkResult resizeResult=VK_SUCCESS;
+    VkResult resizeOutput(const Interface&,VkExtent2D extent){
+        assert(!frontendLease);++resizes;
+        if(resizeResult==VK_SUCCESS)image.size=extent;
+        return resizeResult;
+    }
+};
 struct Ring {
     Slot* active_;
     bool inside_,finished_,poisoned_;
@@ -222,17 +230,34 @@ int main(){
     for(bool present:{false,true})for(bool width:{false,true})for(bool height:{false,true})
       for(bool poisoned:{false,true})
       for(auto status:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_TIMEOUT}){
-        driver={};Ring ring{nullptr,false,false,poisoned};
+        driver={};Ring ring{nullptr,false,false,poisoned};Interface interface;
+        ring.interface_=&interface;
         auto slot=present?std::make_unique<Slot>(Slot{{true,status}}):nullptr;
+        if(slot)slot->frontendLease=false;
         const auto* previous=slot.get();
         const bool changed=present&&(width||height);
         assert(ring.resize(slot,{256u+unsigned(width),384u+unsigned(height)})==(changed?status:VK_SUCCESS));
         assert(driver.frameWaits==unsigned(changed));
-        assert(driver.resets==unsigned(changed&&status==VK_SUCCESS));
-        if(changed&&status==VK_SUCCESS)assert(!slot&&driver.proof==VK_SUCCESS);
-        else assert(slot.get()==previous);
+        assert(!driver.resets&&slot.get()==previous);
+        if(slot){
+            assert(slot->resizes==unsigned(changed&&status==VK_SUCCESS));
+            assert(slot->image.extent().width==256u+unsigned(changed&&status==VK_SUCCESS&&width));
+            assert(slot->image.extent().height==384u+unsigned(changed&&status==VK_SUCCESS&&height));
+        }
         assert(ring.poisoned_==(poisoned||(changed&&status!=VK_SUCCESS)));
         ++resize;
       }
+    // Failed output allocation must not destroy the still-owned frame arena.
+    for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST}){
+        driver={};Ring ring{nullptr,false,false,false};Interface interface;
+        ring.interface_=&interface;
+        auto slot=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+        slot->frontendLease=false;slot->resizeResult=failure;
+        auto* before=slot.get();
+        assert(ring.resize(slot,{512,768})==failure);
+        assert(slot.get()==before&&slot->resizes==1&&!driver.resets&&driver.frameWaits==1);
+        assert(ring.poisoned_&&ring.deviceLost()==(failure==VK_ERROR_DEVICE_LOST));
+        ++resize;
+    }
     std::printf("PASS %u injected ring discard states, %u teardown states, %u engine queue states and %u resize states\n",count,teardown,engine,resize);
 }
