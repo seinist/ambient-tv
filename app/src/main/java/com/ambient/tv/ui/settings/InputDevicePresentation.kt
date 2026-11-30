@@ -79,7 +79,9 @@ internal fun consoleArtworkVariants(systemId: String): List<Pair<String, String>
         "md3" to "Mega Drive · 3 Tasten",
     )
     "pce" -> listOf("pce2" to "PC Engine · 2 Tasten", "pce6" to "PC Engine · 6 Tasten")
-    "wii" -> listOf("remote" to "Wii Remote", "nunchuk" to "Wii Remote + Nunchuk")
+    "wii" -> listOf("remote" to "Wii Remote", "nunchuk" to "Wii Remote + Nunchuk",
+        "sideways" to "Wii Remote (sideways)", "classic" to "Classic Controller",
+        "classicpro" to "Classic Controller Pro", "gamecube" to "GameCube Controller")
     else -> emptyList()
 }
 
@@ -259,21 +261,49 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
                 key("r2", "Z", .87f, .18f, RetroPadButton.R2),
                 key("start", "Start", .50f, .48f, RetroPadButton.START, true),
             ))
-        "wii" -> InputArtwork(if (variant == "nunchuk") "$title · Nunchuk" else "$title · Remote",
-            InputArtworkShape.WII_REMOTE, listOf(
-                key("up", "▲", .50f, .265f, RetroPadButton.UP),
-                key("left", "◀", .25f, .34f, RetroPadButton.LEFT),
-                key("right", "▶", .75f, .34f, RetroPadButton.RIGHT),
-                key("down", "▼", .50f, .415f, RetroPadButton.DOWN),
-                key("a", "A", .50f, .53f, RetroPadButton.A),
-                key("b", "B", .50f, .63f, RetroPadButton.B).copy(auxiliary = true),
-                key("start", "+", .70f, .68f, RetroPadButton.START),
-                key("select", "−", .30f, .68f, RetroPadButton.SELECT),
-                key("l", if (variant == "nunchuk") "C" else "1", .50f, .79f, RetroPadButton.L)
-                    .copy(auxiliary = variant == "nunchuk"),
-                key("r", if (variant == "nunchuk") "Z" else "2", .50f, .89f, RetroPadButton.R)
-                    .copy(auxiliary = variant == "nunchuk"),
-            ).map { it.copy(widthFraction = .18f, heightFraction = .18f) })
+        "wii" -> when (variant) {
+            "gamecube" -> originalConsoleArtwork("gamecube").copy(title = "$title · GameCube Controller")
+            "classic", "classicpro" -> InputArtwork(
+                if (variant == "classicpro") "$title · Classic Controller Pro" else "$title · Classic Controller",
+                if (variant == "classicpro") InputArtworkShape.PAD else InputArtworkShape.OVAL,
+                direction() + fourFace() + shoulderPair(
+                    if (variant == "classicpro") "L" else "ZL",
+                    if (variant == "classicpro") "R" else "ZR") +
+                    listOf(
+                        key("l2", if (variant == "classicpro") "ZL" else "L", .21f, .12f, RetroPadButton.L2),
+                        key("r2", if (variant == "classicpro") "ZR" else "R", .79f, .12f, RetroPadButton.R2),
+                        key("r3", "Home", .5f, .48f, RetroPadButton.R3, true)
+                    ) + startSelect("+", "−"))
+            "sideways" -> InputArtwork("$title · Remote (sideways)", InputArtworkShape.OVAL,
+                direction() + retroPair("1", "2") + listOf(
+                    key("x", "A", .68f, .27f, RetroPadButton.X).copy(auxiliary = true),
+                    key("y", "B", .82f, .27f, RetroPadButton.Y).copy(auxiliary = true),
+                    key("r2", "Shake", .80f, .12f, RetroPadButton.R2).copy(auxiliary = true),
+                    key("r3", "Home", .5f, .48f, RetroPadButton.R3, true)
+                ) + startSelect("+", "−"))
+            else -> {
+                val nunchuk = variant == "nunchuk"
+                InputArtwork(if (nunchuk) "$title · Nunchuk" else "$title · Remote",
+                    InputArtworkShape.WII_REMOTE, (listOf(
+                        key("up", "▲", .50f, .265f, RetroPadButton.UP),
+                        key("left", "◀", .25f, .34f, RetroPadButton.LEFT),
+                        key("right", "▶", .75f, .34f, RetroPadButton.RIGHT),
+                        key("down", "▼", .50f, .415f, RetroPadButton.DOWN),
+                        key("a", "A", .50f, .53f, RetroPadButton.A),
+                        key("b", "B", .50f, .63f, RetroPadButton.B).copy(auxiliary = true),
+                        key("start", if (nunchuk) "1" else "+", if (nunchuk) .50f else .70f, if (nunchuk) .79f else .68f, RetroPadButton.START),
+                        key("select", if (nunchuk) "2" else "−", if (nunchuk) .50f else .30f, if (nunchuk) .89f else .68f, RetroPadButton.SELECT),
+                        key("x", if (nunchuk) "C" else "1", .50f, .79f, RetroPadButton.X).copy(auxiliary = nunchuk),
+                        key("y", if (nunchuk) "Z" else "2", .50f, .89f, RetroPadButton.Y).copy(auxiliary = nunchuk),
+                        key("r2", if (nunchuk) "Shake W" else "Shake", .50f, .95f, RetroPadButton.R2).copy(auxiliary = true),
+                        key("r3", "Home", .50f, .68f, RetroPadButton.R3).copy(auxiliary = true)
+                    ) + if (nunchuk) listOf(
+                        key("l", "−", .30f, .68f, RetroPadButton.L).copy(auxiliary = true),
+                        key("r", "+", .70f, .68f, RetroPadButton.R).copy(auxiliary = true),
+                        key("l2", "Shake N", .25f, .95f, RetroPadButton.L2).copy(auxiliary = true)
+                    ) else emptyList()).map { it.copy(widthFraction = .18f, heightFraction = .18f) })
+            }
+        }
         "wiiu" -> InputArtwork(title, InputArtworkShape.SCREEN_PAD,
             direction() + fourFace() + shoulderPair() + startSelect())
         "psp" -> InputArtwork(title, InputArtworkShape.HANDHELD,

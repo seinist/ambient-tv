@@ -43,8 +43,7 @@ internal fun gameTouchVariants(systemId: String): List<Pair<String, String>> = w
     "psx" -> listOf("dualshock" to "DualShock", "digital" to "Digital Controller")
     "n3ds" -> listOf("old3ds" to "Nintendo 3DS", "new3ds" to "New Nintendo 3DS")
     "saturn" -> listOf("digital" to "Saturn Control Pad", "analog" to "Saturn 3D Control Pad")
-    "wii" -> consoleArtworkVariants(systemId) + listOf("sideways" to "Wii Remote (sideways)",
-        "classic" to "Classic Controller", "classicpro" to "Classic Controller Pro")
+    "wii" -> consoleArtworkVariants(systemId)
     else -> consoleArtworkVariants(systemId)
 }
 
@@ -63,7 +62,12 @@ internal fun gameTouchVariant(systemId: String?, variant: String, filename: Stri
         "psx" -> if (actions.isNotEmpty() && !has("l3") && !has("r3")) "digital" else "dualshock"
         "wii" -> when {
             has("c") && has("z") -> "nunchuk"
-            has("zl") && has("zr") -> "classic"
+            // Classic and Pro expose the same names at DIFFERENT RetroPad slots.
+            actions[RetroPadButton.L2].equals("ZL", true) &&
+                actions[RetroPadButton.R2].equals("ZR", true) -> "classicpro"
+            actions[RetroPadButton.L].equals("ZL", true) &&
+                actions[RetroPadButton.R].equals("ZR", true) -> "classic"
+            has("l-analog") && has("r-analog") -> "gamecube"
             actions[RetroPadButton.B] == "1" -> "sideways"
             else -> "remote"
         }
@@ -77,6 +81,7 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
     val variants = gameTouchVariants(systemId)
     val automatic = gameTouchVariant(systemId, variant)
     val selected = variants.firstOrNull { it.first == automatic }?.first ?: variants.firstOrNull()?.first.orEmpty()
+    if (systemId == "wii" && selected == "gamecube") return gameTouchPresentation("gamecube")
     val labels = consoleArtwork(systemId, selected).keys.mapNotNull { key ->
         key.target?.takeIf { key.label.isNotBlank() }?.let { it to key.label }
     }.toMap().toMutableMap()
@@ -221,10 +226,16 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
             systemId == "n3ds" && selected == "new3ds" -> GameTouchMode.DUAL
             systemId == "wii" && selected in setOf("classic", "classicpro") -> GameTouchMode.DUAL
             systemId == "wii" && selected == "nunchuk" -> GameTouchMode.HYBRID
+            systemId == "wii" -> GameTouchMode.DPAD
             else -> null
         },
         digitalJoystick = systemId in setOf("ngp", "a2600", "a7800"),
-        stickLabels = if (systemId == "n3ds") listOf("○", "C") else listOf("L", "R"))
+        stickLabels = when (systemId) {
+            "n3ds" -> listOf("○", "C")
+            "intellivision" -> listOf("Disc", "1–9")
+            "doom", "quake", "quake2" -> listOf("Move", "Look")
+            else -> listOf("L", "R")
+        })
 }
 
 /** Four directional keys and two action keys with explicit positions, rather than a generic diamond. */
