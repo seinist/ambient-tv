@@ -5,7 +5,9 @@ import json
 from pathlib import Path
 import re
 import sys
+import struct
 import zipfile
+import zlib
 
 from core_channel_index import PROFILES, strict_json
 
@@ -62,31 +64,73 @@ def file_record(path):
 
 
 def installable_binary_digest(path, core, signed_size):
-    """Check all staged core ZIPs, including historical reuse, before publication."""
+    """Check the same single local ZIP entry that Android's ZipInputStream will read."""
     require(valid_size(signed_size) and signed_size <= MAX_CORE_ZIP_BYTES,
             f"Core ZIP exceeds Android installation limit: {path.name}")
     require(regular(path).stat().st_size == signed_size,
             f"Staged core ZIP hash/size mismatch: {path.name}")
     member = f"{core}_libretro_android.so"
-    with zipfile.ZipFile(path) as archive:
-        require(archive.namelist() == [member], f"Invalid release ZIP contents: {path.name}")
-        info = archive.getinfo(member)
-        require(0 < info.file_size <= MAX_CORE_BINARY_BYTES,
-                f"Core binary exceeds Android installation limit or is empty: {path.name}")
-        digest = hashlib.sha256()
-        total = 0
-        with archive.open(info) as stream:
-            while True:
-                # A forged central-directory size cannot authorize unbounded inflation.
-                block = stream.read(min(64 * 1024, MAX_CORE_BINARY_BYTES - total + 1))
-                if not block:
-                    break
+    try:
+        with path.open("rb") as stream, zipfile.ZipFile(stream) as archive:
+            require(archive.namelist() == [member], f"Invalid release ZIP contents: {path.name}")
+            info = archive.getinfo(member)
+            require(0 < info.file_size <= MAX_CORE_BINARY_BYTES,
+                    f"Core binary exceeds Android installation limit or is empty: {path.name}")
+            # Published ZIPs are seekable, single-member zip -X archives. Do not
+            # trust the central directory alone: Android reads local headers.
+            require(info.header_offset == 0 and info.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                    and info.flag_bits & ~0x806 == 0,
+                    f"Unsupported release ZIP layout: {path.name}")
+            stream.seek(0)
+            header = stream.read(30)
+            require(len(header) == 30, f"Incomplete release ZIP header: {path.name}")
+            magic, _, flags, method, _, _, crc, compressed, expanded, name_len, extra_len = struct.unpack(
+                "<4s5H3I2H", header)
+            require(magic == b"PK\\x03\\x04" and flags == info.flag_bits and method == info.compress_type
+                    and crc == info.CRC and compressed == info.compress_size and expanded == info.file_size
+                    and stream.read(name_len) == member.encode("ascii"),
+                    f"Local and central ZIP headers differ: {path.name}")
+            stream.seek(extra_len, 1)
+            require(stream.tell() + compressed == archive.start_dir,
+                    f"Invalid release ZIP local entry extent: {path.name}")
+            digest = hashlib.sha256()
+            total = 0
+            actual_crc = 0
+
+            def consume(block):
+                nonlocal total, actual_crc
                 total += len(block)
-                require(total <= MAX_CORE_BINARY_BYTES and total <= info.file_size,
+                require(total <= MAX_CORE_BINARY_BYTES and total <= expanded,
                         f"Core binary exceeds Android installation limit: {path.name}")
                 digest.update(block)
-        require(total == info.file_size, f"Core binary size mismatch: {path.name}")
-        return digest.hexdigest()
+                actual_crc = zlib.crc32(block, actual_crc)
+
+            decoder = zlib.decompressobj(-15) if method == zipfile.ZIP_DEFLATED else None
+            remaining = compressed
+            while remaining:
+                raw = stream.read(min(64 * 1024, remaining))
+                require(bool(raw), f"Incomplete release ZIP data: {path.name}")
+                remaining -= len(raw)
+                if decoder is None:
+                    consume(raw)
+                    continue
+                while raw:
+                    # Bound actual output, not merely the declared central-directory size.
+                    consume(decoder.decompress(raw, min(64 * 1024, MAX_CORE_BINARY_BYTES - total + 1)))
+                    require(not decoder.unused_data, f"Trailing compressed core data: {path.name}")
+                    raw = decoder.unconsumed_tail
+            if decoder is not None:
+                # A max_length-limited call may have pending output even after
+                # consuming its last input byte. Drain without an unbounded flush.
+                while not decoder.eof:
+                    block = decoder.decompress(b"", min(64 * 1024, MAX_CORE_BINARY_BYTES - total + 1))
+                    require(bool(block) or decoder.eof, f"Incomplete deflate stream: {path.name}")
+                    consume(block)
+                require(not decoder.unused_data, f"Trailing compressed core data: {path.name}")
+            require(total == expanded and actual_crc == crc, f"Core binary size or CRC mismatch: {path.name}")
+            return digest.hexdigest()
+    except (zipfile.BadZipFile, zlib.error, struct.error) as error:
+        raise ValueError(f"Invalid release ZIP contents: {path.name}") from error
 
 
 def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
