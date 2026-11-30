@@ -8,11 +8,7 @@ import java.security.MessageDigest
 import java.util.Locale
 
 // Immutable compiled patterns shared across all library scan and metadata workers.
-private val DS_RELEASE_NUMBER = Regex("""^((?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)*)\d{4,5}\s*[-_.]\s*(?=\S)""")
-private val LEADING_RELEASE_TAGS = Regex("""^(?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)+""")
 private val OPAQUE_GAME_NAME = Regex("""(?i)(?:[A-Z]{2,6}[-_ ]?\d{3,}(?:[. _-]\d+)?|[0-9a-f]{8,}|(?:rom|game|dump|unknown|untitled|disc|disk|track|opaque|file)(?:[ _-]*\d*)?)""")
-private val SEARCH_PREFIX = Regex("""^(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*""")
-private val SEARCH_SUFFIX = Regex("""\s*(?:\([^()\[\]]*\)|\[[^()\[\]]*\])$""")
 private val TECHNICAL_RELEASE_TAG = Regex("""(?i)^(?:rev(?:ision)?[ ._-]*[\w.-]+|v(?:er(?:sion)?)?[ ._-]*\d[\w.-]*|(?:disc|disk|side|tape|part)[ ._-]*[0-9]+(?:\s+of\s+\d+)?|beta(?:\s+\d+)?|proto(?:type)?(?:\s+\d+)?|demo|sample|unl|pirate|hack|[!]|[abhot]\d+)$""")
 private val CATALOG_SUFFIX = Regex("""\s*(?:\(([^()\[\]]*)\)|\[([^()\[\]]*)\])$""")
 private val LOCALE_TAGS = Regex("""\([^()\[\]]*\)|\[[^()\[\]]*\]""")
@@ -67,13 +63,13 @@ internal fun gameMetadataQuery(
 /** DS scene numbering is not part of a game title, even after leading release tags. */
 private fun stripGameReleaseNumber(systemId: String, value: String): String {
     if (systemId != "nds") return value
-    return value.replace(DS_RELEASE_NUMBER, "$1")
+    return GameMetadataTitleEdges.stripDsNumber(value)
 }
 
 /** Shared search suggestion; retain genuine subtitles in authoritative catalog names. */
 internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical: Boolean): String {
     val numbered = stripGameReleaseNumber(systemId, value.trim())
-    val clean = numbered.replace(LEADING_RELEASE_TAGS, "").trim().ifBlank { numbered }
+    val clean = GameMetadataTitleEdges.stripLeading(numbered).trim().ifBlank { numbered }
     return if (canonical) gameMetadataCatalogBase(clean) else gameMetadataSearchName(clean)
 }
 
@@ -169,15 +165,7 @@ internal fun uniqueGameNameCandidate(query: GameMetadataQuery, candidates: List<
 
 /** Search-only fallback: strip edge release annotations without altering the ROM, DAT name
  * or pinned provider identity. Preserve parentheses inside the actual title. */
-internal fun gameMetadataSearchName(value: String): String {
-    var name = value.trim()
-    while (true) {
-        val next = name.replace(SEARCH_PREFIX, "").replace(SEARCH_SUFFIX, "").trim()
-        if (next == name) break
-        name = next
-    }
-    return name.ifBlank { value.trim() }
-}
+internal fun gameMetadataSearchName(value: String): String = GameMetadataTitleEdges.searchName(value)
 
 /** Strip recognized technical annotations while retaining genuine parenthetical subtitles. */
 internal fun gameMetadataCatalogBase(value: String): String {
