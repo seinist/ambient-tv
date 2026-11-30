@@ -325,5 +325,23 @@ def main():
         subprocess.run([str(executable)], check=True)
 
 
+        # Compile the exact production background batch method and target
+        # extent mapping against deterministic resource/recording failures.
+        targets = (HERE / "ambient_vulkan_2d_targets.h").read_text()
+        for prefix, suffix, name in (
+            ("    VkResult recordBackgrounds(", "    VkResult recordSpritePre(", "ambient_background_batch_hook.inc"),
+            ("    static VkExtent2D backgroundExtent(", "    template<class T>", "ambient_background_extent_hook.inc"),
+        ):
+            start = targets.index(prefix)
+            end = targets.index(suffix, start)
+            (work / name).write_text(targets[start:end])
+        executable = work / "2d-batch-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_2d_batch_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+
 if __name__ == "__main__":
     main()
