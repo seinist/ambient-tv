@@ -87,6 +87,45 @@ class RommGameCacheRecordTest {
         } finally { deleteGameCacheTree(base) }
     }
 
+    @Test fun malformedIdentityCannotAliasAValidStampOrInvalidateExistingCache() {
+        val root = Files.createTempDirectory("ambient-romm-identity").toFile()
+        try {
+            val main = File(root, "game.iso").apply { writeBytes(ByteArray(32)) }
+            val marker = File(root, ".complete")
+            publishRommGameCacheRecord(root, "?", main)
+            val previous = marker.readBytes()
+            for (codeUnit in 0xd800..0xdfff) {
+                val malformed = codeUnit.toChar().toString()
+                assertThrows(java.io.IOException::class.java) {
+                    readRommGameCacheRecord(root, malformed, false)
+                }
+                assertThrows(java.io.IOException::class.java) {
+                    readRommGameCacheRecord(File(root, "absent"), malformed, false)
+                }
+                assertThrows(java.io.IOException::class.java) {
+                    publishRommGameCacheRecord(root, malformed, main)
+                }
+                assertArrayEquals(previous, marker.readBytes())
+                assertEquals(main, readRommGameCacheRecord(root, malformed, true))
+                assertThrows(java.io.IOException::class.java) {
+                    encodeRommGameCacheRecord("?", File(root, malformed + ".iso"))
+                }
+            }
+            for (stamp in listOf("", "server\nname", "中文", "\ud83d\udd79", "é", "e\u0301")) {
+                publishRommGameCacheRecord(root, stamp, main)
+                assertEquals(main, readRommGameCacheRecord(root, stamp, false))
+                assertNull(readRommGameCacheRecord(root, stamp + "x", false))
+            }
+            marker.writeText("old\n" + main.name)
+            assertThrows(java.io.IOException::class.java) {
+                readRommGameCacheRecord(root, "\ud800", false)
+            }
+            assertEquals(main, readRommGameCacheRecord(root, "old", false))
+            assertEquals(main, readRommGameCacheRecord(root, "\ud800", true))
+            assertEquals(setOf("game.iso", ".complete"), root.list()!!.toSet())
+        } finally { deleteGameCacheTree(root) }
+    }
+
     @Test fun legacyLineEndingsAndReadCancellation() {
         val root = Files.createTempDirectory("ambient-romm-marker-read").toFile()
         try {
