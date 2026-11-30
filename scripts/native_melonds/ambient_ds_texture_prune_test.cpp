@@ -291,6 +291,54 @@ int main(){
     assert((arrays[7][7]==std::vector<uint32_t>{2,4}));
     assert((retired==std::vector<uint32_t>{1,3,5}));
     assert(free[7][7].size()==2&&free[7][7][0].TextureID==2&&free[7][7][1].TextureID==4);
+    // Interleaved lists and uneven slabs: retain the minimum number of
+    // extra arrays while preserving capacity and decoder layer order.
+    unsigned slabCases=0;
+    for(unsigned a=1;a<=5;++a)for(unsigned b=1;b<=5;++b)
+    for(unsigned d=1;d<=5;++d)for(unsigned liveMask=0;liveMask<8;++liveMask)
+    for(unsigned demand=0;demand<=16;++demand){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<uint32_t> arrays[8][8];std::vector<Slot> free[8][8];
+        const unsigned caps[]={a,b,d};
+        unsigned already=0,total=0;
+        for(unsigned i=0;i<3;++i){
+            arrays[0][0].push_back(i+1);total+=caps[i];
+            if(liveMask&(1u<<i)){c.emplace(i,Entry{{i+1,63}});already+=caps[i];}
+        }
+        for(unsigned layer=0;layer<5;++layer)
+            for(unsigned i=0;i<3;++i)if(layer<caps[i])free[0][0].push_back({i+1,layer});
+        const auto original=free[0][0];
+        std::vector<uint64_t> keys;
+        for(unsigned i=0;i<demand;++i)keys.push_back(128+i);
+        unsigned retired=0;
+        pruneUnusedTextureArrays(c,arrays,free,[&](uint32_t h){retired|=1u<<(h-1);},keys.data(),keys.size());
+        const auto target=std::min(demand,total);
+        unsigned minimum=3;
+        for(unsigned subset=0;subset<8;++subset){
+            if((subset&liveMask)!=liveMask)continue;
+            unsigned capacity=0,extra=0;
+            for(unsigned i=0;i<3;++i)if(subset&(1u<<i)){
+                capacity+=caps[i];extra+=!(liveMask&(1u<<i));
+            }
+            if(capacity>=target)minimum=std::min(minimum,extra);
+        }
+        unsigned retained=0;
+        for(unsigned i=0;i<3;++i){
+            if(liveMask&(1u<<i))assert(!(retired&(1u<<i)));
+            else retained+=!(retired&(1u<<i));
+        }
+        assert(retained==minimum&&free[0][0].size()>=target);
+        size_t pos=0;
+        for(const auto& slot:original)if(!(retired&(1u<<(slot.TextureID-1)))){
+            assert(pos<free[0][0].size());
+            assert(free[0][0][pos].TextureID==slot.TextureID&&free[0][0][pos].Layer==slot.Layer);
+            ++pos;
+        }
+        assert(pos==free[0][0].size());
+        if(demand<=already)assert(retained==0);
+        ++slabCases;
+    }
+    std::printf("PASS %u capacity-aware free slab selection cases\n",slabCases);
     // Every subset of four four-layer arrays, including shared and
     // disjoint dimensions. Protect the entire array for any required layer.
     unsigned pressureCases=0;
