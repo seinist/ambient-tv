@@ -25,6 +25,7 @@
 #include "utils/libretrodroidexception.h"
 #include "ambientgametrace.h"
 #include "vulkan/softwarevulkanimport.h"
+#include "vulkan/softwaretransfercontract.h"
 #include "vulkan/softwarevulkancanonicalimage.h"
 
 using libretrodroid::VulkanBackend;
@@ -2813,6 +2814,34 @@ void softwareCanonicalHistoryContracts() {
     std::puts("PASS canonical history image usage, format, actual allocation budget and retired resizing");
 }
 
+void softwareVulkanTransferContracts() {
+    using C = libretrodroid::SoftwareVulkanTransferContract;
+    constexpr int packed = RETRO_PIXEL_FORMAT_HDR10_2101010;
+    constexpr int hlg = RETRO_PIXEL_FORMAT_HLG_2101010;
+    constexpr int fp16 = RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
+    constexpr int rgba8 = RETRO_PIXEL_FORMAT_XRGB8888;
+    constexpr int rgb565 = RETRO_PIXEL_FORMAT_RGB565;
+    for (unsigned bits = 0; bits < 64; ++bits) {
+        const unsigned accepted = bits & 42u;
+        assert(C::verify(1,packed,packed,bits,false) ==
+            (accepted == 2u && (bits & 1u) ? 1u : C::invalid));
+        assert(C::verify(2,packed,hlg,bits,false) ==
+            (accepted == 32u && (bits & 16u) ? 2u : C::invalid));
+        assert(C::verify(3,fp16,fp16,bits,false) ==
+            (accepted == 8u && (bits & 4u) ? 3u : C::invalid));
+        assert(C::verify(0,rgba8,rgba8,bits,false) == (!accepted ? 0u : C::invalid));
+        assert(C::verify(0,rgb565,RETRO_PIXEL_FORMAT_0RGB1555,bits,false) ==
+            (!accepted ? 0u : C::invalid));
+        assert(C::verify(0,-100,rgba8,bits,true) == (!accepted ? 0u : C::invalid));
+        assert(C::verify(1,packed,hlg,bits,false) == C::invalid);
+        assert(C::verify(2,packed,packed,bits,false) == C::invalid);
+        assert(C::verify(3,rgba8,fp16,bits,false) == C::invalid);
+        assert(C::verify(0,rgba8,rgb565,bits,false) == C::invalid);
+        assert(C::verify(1,packed,packed,bits,true) == C::invalid);
+    }
+    std::puts("PASS software Vulkan transfer ABI and exclusive current HDR acceptance");
+}
+
 void softwareVulkanImportContracts() {
     using namespace libretrodroid;
     static_assert(!std::is_copy_constructible_v<SoftwareVulkanImportedImage>);
@@ -3029,6 +3058,7 @@ void traceScopeContracts() {
 
 int main() {
     traceScopeContracts();
+    softwareVulkanTransferContracts();
     softwareVulkanImportContracts();
     softwareCanonicalHistoryContracts();
     frameSlotAllocationContracts();

@@ -1,0 +1,75 @@
+diff --git a/src/main/cpp/vulkan/softwaretransfercontract.h b/src/main/cpp/vulkan/softwaretransfercontract.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/vulkan/softwaretransfercontract.h
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <libretro.h>
++
++namespace libretrodroid {
++// A software callback has explicit pixel-format semantics, unlike a hardware
++// VkImage. The packed PQ and HLG storage is identical but their ABI is not.
++struct SoftwareVulkanTransferContract {
++    static constexpr unsigned invalid = 4u;
++    static constexpr unsigned verify(unsigned transfer, int storage, int declared,
++                                     unsigned handshake, bool gles) noexcept {
++        const unsigned accepted = handshake & (2u | 8u | 32u);
++        if (transfer == 0u && accepted == 0u) {
++            if (gles) return 0u;
++            if ((storage == RETRO_PIXEL_FORMAT_XRGB8888 && declared == storage) ||
++                (storage == RETRO_PIXEL_FORMAT_RGB565 &&
++                 (declared == storage || declared == RETRO_PIXEL_FORMAT_0RGB1555))) return 0u;
++        }
++        if (gles) return invalid;
++        if (transfer == 1u && accepted == 2u && (handshake & 3u) == 3u &&
++            storage == RETRO_PIXEL_FORMAT_HDR10_2101010 && declared == storage) return 1u;
++        if (transfer == 2u && accepted == 32u && (handshake & 48u) == 48u &&
++            storage == RETRO_PIXEL_FORMAT_HDR10_2101010 &&
++            declared == RETRO_PIXEL_FORMAT_HLG_2101010) return 2u;
++        if (transfer == 3u && accepted == 8u && (handshake & 12u) == 12u &&
++            storage == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && declared == storage) return 3u;
++        return invalid;
++    }
++};
++} // namespace libretrodroid
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -18,3 +18,4 @@
+ #if defined(__ANDROID__)
+ #include "softwarevulkanimport.h"
++#include "softwaretransfercontract.h"
+ #endif
+@@ -2040,19 +2041,15 @@
+     if (hasFatalError() || shutdownReady) return false;
+-    // Software transfer evidence comes from the current callback's accepted
+-    // pixel-format ABI, not from the UI or from an old imported image.
+-    const auto handshake = Environment::getInstance().getHdrSourceStatus();
+-    const bool linear = transfer == 3u && pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F &&
+-        (handshake & 12u) == 12u;
+-    const bool pq = transfer == 1u && pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 &&
+-        (handshake & 3u) == 3u;
+-    const bool hlg = transfer == 2u && pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 &&
+-        (handshake & 48u) == 48u;
+-    const bool sdr = transfer == 0u && (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
+-        pixelFormat == RETRO_PIXEL_FORMAT_RGB565 ||
+-        pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8);
+-    setFrameTransferEvidence(linear ? 3u : pq ? 1u : hlg ? 2u : 0u);
+-    if (hasFatalError() || shutdownReady) return false;
+-    if (!pictureCompatible || (!linear && !pq && !hlg && !sdr) || nativeOutputTransfer != transfer ||
+-            !nativeSlang.requested() || !buffer || !width || !height ||
++    // The software ABI supplies its own provenance; do not rely on a
++    // delayed UI poll to reauthorize a valid source after a transient SDR
++    // frame. Actual WSI proof still requires import and successful present.
++    auto& environment = Environment::getInstance();
++    const auto verified = SoftwareVulkanTransferContract::verify(transfer, pixelFormat,
++        environment.getDeclaredPixelFormat(), environment.getHdrSourceStatus(),
++        pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8);
++    setNativeCoreSourceTransfer(verified == SoftwareVulkanTransferContract::invalid ? 0u : verified);
++    if (hasFatalError() || shutdownReady) return false;
++    if (!pictureCompatible || verified == SoftwareVulkanTransferContract::invalid || nativeOutputTransfer != transfer ||
++            !nativeSlang.requested() || !buffer || !width || !height ||
+         Environment::getInstance().getScreenRotation() != 0.0F)
+         return true;
++    const bool linear = verified == 3u, pq = verified == 1u, hlg = verified == 2u;
