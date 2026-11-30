@@ -466,12 +466,13 @@ class CoreUpdateTest(unittest.TestCase):
                     mock.patch("core_build_policy.prepare_ndk") as prepare:
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
                 self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list}, set(sources))
-                hotpaths.assert_called_once()
-                prepare.assert_called_once()
+                profiles = ["optimized", "baseline", "optimized-a57"] if "arm64-v8a" in core.get("abis", ["arm64-v8a"]) else ["optimized", "baseline"]
+                self.assertEqual(hotpaths.call_count, len(profiles) - 1)
+                self.assertEqual([call.args[2] for call in prepare.call_args_list], profiles)
                 del sources[graphics]
                 self.assertFalse(updater.core_candidate_compatible(core, NEW))
-                self.assertEqual(hotpaths.call_count, 1)
-                self.assertEqual(prepare.call_count, 1)
+                self.assertEqual(hotpaths.call_count, len(profiles) - 1)
+                self.assertEqual(prepare.call_count, len(profiles))
 
     def test_public_default_frame_preflight_uses_pristine_sources(self):
         catalog = {c["core"]: c for c in json.loads(self.cores.read_text())["cores"]}
@@ -500,7 +501,7 @@ class CoreUpdateTest(unittest.TestCase):
                         self.assertEqual(candidate, name)
                         profiles.append(profile)
                         path = root / relative
-                        expected = (b"optimized" if profile == "optimized" else
+                        expected = (b"optimized" if profile != "baseline" else
                                     b"compatible" if name == "pokemini" else b"original")
                         self.assertEqual(path.read_bytes(), expected)
                         if profile == "baseline" and baseline_drift:
@@ -511,7 +512,8 @@ class CoreUpdateTest(unittest.TestCase):
                             mock.patch("core_build_policy.prepare_remaining", side_effect=compatibility) as compat, \
                             mock.patch("core_build_policy." + helper, side_effect=build):
                         self.assertEqual(updater.core_candidate_compatible(core, NEW), not baseline_drift)
-                        self.assertEqual(profiles, ["optimized", "baseline"])
+                        self.assertEqual(profiles, ["optimized", "baseline"] +
+                                         ([] if baseline_drift else ["optimized-a57"]))
                         self.assertEqual(compat.call_count, int(name == "pokemini"))
                         urls = [call.args[0] for call in fetch.call_args_list]
                         self.assertEqual(len(urls), len(set(urls)))
