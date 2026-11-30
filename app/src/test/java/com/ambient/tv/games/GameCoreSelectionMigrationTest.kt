@@ -66,4 +66,33 @@ class GameCoreSelectionMigrationTest {
         assertEquals(values.size - 10_000, migrated.size)
         assertSame(migrated, migrateGameCoreSourceSelections(migrated, replacements))
     }
+
+    @Test fun scopedUpdatesMatchReferenceAndReuseUnchangedMap() {
+        val random = kotlin.random.Random(594)
+        repeat(2000) {
+            val values = (0 until 40).associate { "key$it" to "value${random.nextInt(8)}" }
+            val changes = (0 until 8).associate { "key${random.nextInt(48)}" to
+                if (random.nextBoolean()) null else "value${random.nextInt(8)}" }
+            val expected = values.toMutableMap()
+            changes.forEach { (key, value) -> if (value == null) expected.remove(key) else expected[key] = value }
+            val actual = updateGameCoreSelection(values, changes)
+            assertEquals(expected, actual)
+            assertSame(actual, updateGameCoreSelection(actual, changes))
+            if (expected == values) assertSame(values, actual)
+        }
+    }
+
+    @Test fun flagContractRejectsUnknownLegacyOrMissingSelections() {
+        val public = setOf("ambient", "experiment-optimized", "experiment-optimized-a57", "buildbot")
+        for (marker in listOf(null, "0", "1", "true")) {
+            for (core in listOf(false, true)) {
+                for (source in listOf(null, "auto", "experiment-o3", "unknown") + public) {
+                    assertEquals(marker == "1" && core && source in public,
+                        isExactCoreSelection(marker, core, source, public))
+                    assertEquals(marker == "1" && source == "auto",
+                        isExplicitAutomaticCoreSelection(marker, source, "auto"))
+                }
+            }
+        }
+    }
 }
