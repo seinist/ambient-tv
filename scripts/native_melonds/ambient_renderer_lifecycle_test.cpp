@@ -12,6 +12,7 @@ struct RendererSettings {int ScaleFactor;bool BetterPolygons;};
 struct Renderer {
     virtual ~Renderer()=default;
     virtual void Reset()=0;
+    virtual bool PrepareRendererRelease(bool)=0;
     virtual void SetRenderSettings(RendererSettings&)=0;
 };
 }
@@ -22,22 +23,24 @@ struct Evidence {
 struct Queue {
     bool available=true;
     bool valid() const{return available;}
-    VkResult idle() const{assert(available);++evidence.waits;return evidence.idleResult;}
+    VkResult idle() const{if(!valid())return VK_ERROR_INITIALIZATION_FAILED;++evidence.waits;return evidence.idleResult;}
 };
 struct EmulatorRenderer final : melonDS::Renderer {
     Queue queue_;
     unsigned scale_=1;bool better_=false;
-    VkResult status_=VK_SUCCESS;
+    VkResult status_=VK_SUCCESS,releaseProof_=VK_NOT_READY;
     bool initialized_=true,used_=false;
     void* frame_=nullptr;
     void release(VkResult proof=VK_NOT_READY){
         ++evidence.releases;evidence.proof=proof;initialized_=used_=false;frame_=nullptr;
+        releaseProof_=VK_NOT_READY;
     }
     bool Init(){++evidence.inits;initialized_=true;return true;}
     void clearRegisters(){++evidence.clears;}
     void fail(VkResult r){++evidence.failures;if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r;}
 #include "ambient_renderer_destructor_hook.inc"
 #include "ambient_renderer_reset_hook.inc"
+#include "ambient_renderer_prepare_release_hook.inc"
 #include "ambient_renderer_settings_hook.inc"
 };
 struct Child {
@@ -113,6 +116,35 @@ int main(){
         assert(group.status_==expected);
         for(unsigned i=0;i<3;++i)
             assert(group.children[i].calls==unsigned(initial==VK_SUCCESS&&i<=failed));
+        ++count;
+      }
+    // Normal replacement is transactional: no release on a failed queue
+    // wait, terminal loss is accepted only for non-Vulkan replacement.
+    for(bool allowLost:{false,true})for(bool used:{false,true})
+      for(bool valid:{false,true})for(bool recording:{false,true})
+      for(auto status:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY})
+      for(auto idle:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY}){
+        evidence={};evidence.idleResult=idle;
+        {
+            EmulatorRenderer r;r.used_=used;r.queue_.available=valid;
+            r.status_=status;r.frame_=recording?&r:nullptr;
+            const auto outcome=valid?idle:VK_ERROR_INITIALIZATION_FAILED;
+            const bool expected=!recording&&(status==VK_ERROR_DEVICE_LOST?allowLost:
+                !used||outcome==VK_SUCCESS||(allowLost&&outcome==VK_ERROR_DEVICE_LOST));
+            assert(r.PrepareRendererRelease(allowLost)==expected);
+            const unsigned waits=unsigned(!recording&&status!=VK_ERROR_DEVICE_LOST&&used&&valid);
+            assert(evidence.waits==waits&&!evidence.releases&&!evidence.inits);
+            if(!recording&&status!=VK_ERROR_DEVICE_LOST&&used&&outcome==VK_SUCCESS)
+                assert(r.releaseProof_==VK_SUCCESS);
+            // Recover from a nonterminal failure at a later frame boundary;
+            // the old renderer remains owned throughout.
+            r.frame_=nullptr;r.queue_.available=true;evidence.idleResult=VK_SUCCESS;
+            assert(r.PrepareRendererRelease(true));
+            const auto preparedWaits=evidence.waits;
+            for(unsigned retry=0;retry<8;++retry)assert(r.PrepareRendererRelease(true));
+            assert(evidence.waits==preparedWaits&&!evidence.releases);
+        }
+        assert(evidence.releases==1);
         ++count;
       }
     std::printf("PASS %u renderer lifecycle cases\n",count);
