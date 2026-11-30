@@ -6,6 +6,30 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class GameFormatRecognitionTest {
+    @Test fun cachedCatalogLookupsPreserveAllRegisteredIdentitiesAndSharedFirmware() {
+        val expectedCores = GameSystems.all.flatMap { it.cores }.distinctBy { it.id }
+        assertEquals(expectedCores, GameSystems.cores)
+        for (system in GameSystems.all) {
+            assertSame(system, GameSystems.byId(system.id))
+            for (core in system.cores) {
+                val canonical = expectedCores.first { it.id == core.id }
+                assertSame(canonical, GameSystems.coreForFile("ARM64-V8A--${core.id}_libretro_android.so.zip"))
+            }
+            for (bios in system.bios) {
+                val expected = GameSystems.all.flatMap { owner ->
+                    owner.bios.filter { it.file.equals(bios.file, ignoreCase = true) }.map { owner to it }
+                }
+                assertEquals(expected, GameSystems.bios(bios.file.uppercase(java.util.Locale.ROOT)))
+                assertTrue(GameSystems.isBios("firmware/${bios.file}"))
+                assertFalse(GameSystems.isGame(bios.file))
+                assertFalse(GameSystems.acceptsFile(system, bios.file))
+            }
+        }
+        assertNull(GameSystems.byId("unknown"))
+        assertTrue(GameSystems.bios("unknown.bin").isEmpty())
+        assertFalse(GameSystems.isGame("movie.mkv"))
+    }
+
     @Test fun smallConsoleRawFormatsRequireRecognizedDirectoryOrExplicitAssignment() {
         for ((id, dir) in listOf("vectrex" to "GCE - Vectrex", "odyssey2" to "Videopac+",
             "colecovision" to "ColecoVision", "intellivision" to "Intellivision")) {

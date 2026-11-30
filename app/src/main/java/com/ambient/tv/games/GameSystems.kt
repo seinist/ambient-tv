@@ -388,9 +388,9 @@ object GameSystems {
 
     /** A concrete ROM/descriptor, never an uninspected archive or a firmware/core file. */
     fun acceptsFile(system: GameSystem, name: String): Boolean =
-        !isBios(name.substringAfterLast('/').substringAfterLast('\\')) && !isEngineData(name) && !isCore(name) &&
-            extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
-                system.id in assignedOnlyFormats[it].orEmpty() }
+        extension(name).let { it in system.extensions || system.id in sharedFormats[it].orEmpty() ||
+            system.id in assignedOnlyFormats[it].orEmpty() } &&
+            !isBios(name) && !isEngineData(name) && !isCore(name)
 
     /**
      * Explicit library assignments are a filter, not a fallback to another console. Shared
@@ -472,41 +472,53 @@ object GameSystems {
         if (ext in ambiguousExtensions || ext in assignedOnlyFormats) {
             val folders = originalPath.replace('\\', '/').lowercase(Locale.ROOT)
                 .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
-            val folderIds = mapOf(
-                "jaguar" to "jaguar", "atari jaguar" to "jaguar", "jaguar cd" to "jaguar",
-                "atari jaguar cd" to "jaguar", "atari - jaguar" to "jaguar", "atari - jaguar cd" to "jaguar",
-                "3do" to "3do", "3do interactive multiplayer" to "3do", "the 3do company - 3do" to "3do",
-                "vectrex" to "vectrex", "gce vectrex" to "vectrex", "gce - vectrex" to "vectrex",
-                "odyssey2" to "odyssey2", "odyssey 2" to "odyssey2", "odyssey-2" to "odyssey2", "odyssey²" to "odyssey2",
-                "magnavox - odyssey2" to "odyssey2", "magnavox odyssey2" to "odyssey2",
-                "videopac" to "odyssey2", "videopac+" to "odyssey2", "philips - videopac+" to "odyssey2",
-                "videopac-g7400" to "odyssey2", "videopac-g7000" to "odyssey2",
-                "colecovision" to "colecovision", "coleco vision" to "colecovision", "coleco - colecovision" to "colecovision",
-                "intellivision" to "intellivision", "mattel - intellivision" to "intellivision",
-                "doom" to "doom", "doom2" to "doom", "quake" to "quake", "id1" to "quake",
-                "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake", "quoth" to "quake",
-                "quake1" to "quake", "quake 1" to "quake",
-                "quake2" to "quake2", "quake ii" to "quake2", "quake 2" to "quake2", "baseq2" to "quake2",
-                "c64" to "c64", "commodore 64" to "c64",
-                "c128" to "c128", "commodore 128" to "c128",
-                "vic20" to "vic20", "vic-20" to "vic20",
-                "plus4" to "plus4", "plus-4" to "plus4", "plus 4" to "plus4",
-                "pet" to "pet", "commodore pet" to "pet",
-                "cbm2" to "cbm2", "cbm-ii" to "cbm2",
-                "gamecube" to "gamecube", "game cube" to "gamecube",
-                "wii" to "wii", "wiiu" to "wiiu", "wii u" to "wiiu",
-                "psp" to "psp", "playstation portable" to "psp",
-                "ps2" to "ps2", "playstation 2" to "ps2",
-                "saturn" to "saturn", "sega saturn" to "saturn",
-                "dreamcast" to "dreamcast", "sega dreamcast" to "dreamcast",
-                "psx" to "psx", "ps1" to "psx", "playstation" to "psx",
-            )
             folders.asReversed().firstNotNullOfOrNull { folder ->
                 folderIds[folder]?.let(::byId)?.takeIf { acceptsFile(it, name) }
             }?.let { return it }
         }
         return forFile(name)
     }
+
+    private val folderIds = mapOf(
+        "jaguar" to "jaguar", "atari jaguar" to "jaguar", "jaguar cd" to "jaguar",
+        "atari jaguar cd" to "jaguar", "atari - jaguar" to "jaguar", "atari - jaguar cd" to "jaguar",
+        "3do" to "3do", "3do interactive multiplayer" to "3do", "the 3do company - 3do" to "3do",
+        "vectrex" to "vectrex", "gce vectrex" to "vectrex", "gce - vectrex" to "vectrex",
+        "odyssey2" to "odyssey2", "odyssey 2" to "odyssey2", "odyssey-2" to "odyssey2", "odyssey²" to "odyssey2",
+        "magnavox - odyssey2" to "odyssey2", "magnavox odyssey2" to "odyssey2",
+        "videopac" to "odyssey2", "videopac+" to "odyssey2", "philips - videopac+" to "odyssey2",
+        "videopac-g7400" to "odyssey2", "videopac-g7000" to "odyssey2",
+        "colecovision" to "colecovision", "coleco vision" to "colecovision", "coleco - colecovision" to "colecovision",
+        "intellivision" to "intellivision", "mattel - intellivision" to "intellivision",
+        "doom" to "doom", "doom2" to "doom", "quake" to "quake", "id1" to "quake",
+        "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake", "quoth" to "quake",
+        "quake1" to "quake", "quake 1" to "quake",
+        "quake2" to "quake2", "quake ii" to "quake2", "quake 2" to "quake2", "baseq2" to "quake2",
+        "c64" to "c64", "commodore 64" to "c64",
+        "c128" to "c128", "commodore 128" to "c128",
+        "vic20" to "vic20", "vic-20" to "vic20",
+        "plus4" to "plus4", "plus-4" to "plus4", "plus 4" to "plus4",
+        "pet" to "pet", "commodore pet" to "pet",
+        "cbm2" to "cbm2", "cbm-ii" to "cbm2",
+        "gamecube" to "gamecube", "game cube" to "gamecube",
+        "wii" to "wii", "wiiu" to "wiiu", "wii u" to "wiiu",
+        "psp" to "psp", "playstation portable" to "psp",
+        "ps2" to "ps2", "playstation 2" to "ps2",
+        "saturn" to "saturn", "sega saturn" to "saturn",
+        "dreamcast" to "dreamcast", "sega dreamcast" to "dreamcast",
+        "psx" to "psx", "ps1" to "psx", "playstation" to "psx",
+    )
+
+    // Static catalog indices are constructed once. ROM browsing and NAS scans should
+    // not rebuild collections proportional to the number of registered cores per file.
+    private val systemsById: Map<String, GameSystem> = all.associateBy { it.id }
+    private val biosByName: Map<String, List<Pair<GameSystem, GameBios>>> =
+        all.flatMap { system -> system.bios.map { system to it } }
+            .groupBy { it.second.file.lowercase(Locale.ROOT) }
+    val cores: List<GameCore> = all.flatMap { it.cores }.distinctBy { it.id }
+    private val coresById: Map<String, GameCore> = cores.associateBy { it.id }
+    private val coreReleaseAbis = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+    private val engineDataNames = setOf("prboom.wad", "gzdoom.pk3", "zdoom.pk3", "eos.rom", "writer.rom")
 
     private val byExtension: Map<String, GameSystem> =
         all.flatMap { system -> system.extensions.map { it to system } }.toMap()
@@ -516,7 +528,9 @@ object GameSystems {
     fun forFile(name: String): GameSystem? = byExtension[extension(name)]
 
     /** Files the browser offers as games (archives included). */
-    fun isGame(name: String): Boolean = !isBios(name) && !isEngineData(name) && !isCore(name) && extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions }
+    fun isGame(name: String): Boolean =
+        extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions } &&
+            !isBios(name) && !isEngineData(name) && !isCore(name)
 
     /** A recognized directory can disambiguate raw dumps without creating a global default. */
     fun isGame(name: String, originalPath: String): Boolean = isGame(name) ||
@@ -524,20 +538,16 @@ object GameSystems {
 
     // Engine resources can be staged alongside content, but are never standalone games.
     private fun isEngineData(name: String): Boolean =
-        name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in
-            setOf("prboom.wad", "gzdoom.pk3", "zdoom.pk3", "eos.rom", "writer.rom")
+        name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in engineDataNames
 
-    fun byId(id: String): GameSystem? = all.firstOrNull { it.id == id }
+    fun byId(id: String): GameSystem? = systemsById[id]
 
     /** Firmware files by name (case-insensitive), for the file browser and imports. */
-    fun bios(name: String): List<Pair<GameSystem, GameBios>> = all.flatMap { system ->
-        system.bios.filter { it.file.equals(name, ignoreCase = true) }.map { system to it }
-    }
+    fun bios(name: String): List<Pair<GameSystem, GameBios>> =
+        biosByName[name.lowercase(Locale.ROOT)].orEmpty()
 
-    fun isBios(name: String): Boolean = bios(name.substringAfterLast('/').substringAfterLast('\\')).isNotEmpty()
-
-    /** Every core, once. */
-    val cores: List<GameCore> get() = all.flatMap { it.cores }.distinctBy { it.id }
+    fun isBios(name: String): Boolean =
+        name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in biosByName
 
     /**
      * The core a libretro core file belongs to: "<core>_libretro_android.so" as the buildbot names
@@ -548,13 +558,13 @@ object GameSystems {
         val base = name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
         val qualified = "--" in base
         if (qualified && (!base.endsWith("_libretro_android.so.zip") ||
-            base.substringBefore("--") !in setOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86"))) return null
+            base.substringBefore("--") !in coreReleaseAbis)) return null
         val lower = (if (qualified) base.substringAfter("--") else base).removeSuffix(".zip")
         if (!lower.endsWith(".so")) return null
         val stem = lower.removeSuffix(".so").removeSuffix("_android")
         if (!stem.endsWith("_libretro")) return null
         val id = stem.removeSuffix("_libretro")
-        return cores.firstOrNull { it.id == id }
+        return coresById[id]
     }
 
     fun isCore(name: String): Boolean = coreForFile(name) != null
