@@ -66,9 +66,27 @@ def validate_update_ref(ref):
         raise ValueError(f"Invalid core update ref: {ref}")
 
 
+CATALOG_FIELDS = frozenset({"abis", "cores", "comment"})
+RECIPE_FIELDS = frozenset({"core", "repo", "commit", "build", "jni", "args",
+                           "env", "cppflags", "melonds_engine", "abis",
+                           "abi_args", "extended", "update_ref"})
+MATRIX_RECIPE_FIELDS = RECIPE_FIELDS - {"abis", "abi_args", "extended", "update_ref", "melonds_engine"}
+
+
+def unique_catalog_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate core catalog JSON field: {key}")
+        result[key] = value
+    return result
+
+
 def validate_catalog(catalog):
     if not isinstance(catalog, dict) or not isinstance(catalog.get("abis"), list) or not isinstance(catalog.get("cores"), list):
         raise ValueError("Invalid core catalog structure")
+    if set(catalog) - CATALOG_FIELDS or ("comment" in catalog and not isinstance(catalog["comment"], str)):
+        raise ValueError("Unknown or invalid core catalog field")
     declared_abis = catalog["abis"]
     if (not declared_abis or any(not isinstance(abi, str) for abi in declared_abis)
             or len(set(declared_abis)) != len(declared_abis) or not set(declared_abis) <= ABIS):
@@ -80,6 +98,8 @@ def validate_catalog(catalog):
     if not ids or any(not isinstance(core, str) for core in ids) or len(set(ids)) != len(ids):
         raise ValueError("Empty or duplicate core catalog")
     for entry in entries:
+        if set(entry) - RECIPE_FIELDS:
+            raise ValueError(f"Unknown core recipe field: {entry['core']}")
         if not re.fullmatch(r"[a-z0-9_]+", entry["core"]):
             raise ValueError("Unsafe core id")
         if (not isinstance(entry["repo"], str) or not re.fullmatch(
@@ -90,7 +110,7 @@ def validate_catalog(catalog):
         update_ref = entry.get("update_ref", "HEAD")
         validate_update_ref(update_ref)
         engine = entry.get("melonds_engine")
-        if engine is not None or entry["core"] == "melondsds":
+        if "melonds_engine" in entry or entry["core"] == "melondsds":
             if (entry["core"] != "melondsds" or not isinstance(engine, dict)
                     or set(engine) != {"repo", "update_ref", "commit"}
                     or not isinstance(engine["repo"], str)
@@ -129,6 +149,7 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
     if profile not in PROFILES:
         raise ValueError("Unknown build profile")
     declared_abis, entries, ids = validate_catalog(catalog)
+    by_id = {entry["core"]: entry for entry in entries}
     if event not in {"push", "pull_request", "workflow_dispatch"}:
         raise ValueError("Unsupported build event")
     if comparison not in {"none", "baseline-thinlto", "o3-o3-thinlto"}:
@@ -204,7 +225,7 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         # The two dedicated candidates already apply the same source patches;
         # avoid duplicate source-only builds at the 256-job Actions limit.
         jobs += [(core, "arm64-v8a", variant) for core in sorted(HOTPATH_CORES - {"picodrive", "snes9x2010"})
-                 if not next(entry for entry in entries if entry["core"] == core).get("extended")
+                 if core not in by_id or not by_id[core].get("extended")
                  for variant in ("baseline", "core-hotpaths")]
         jobs += [("pcsx_rearmed", "x86_64", "baseline"),
                  ("gpsp", "x86", "baseline"),
@@ -229,7 +250,6 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         jobs = [(core, abi, profile) for core in chosen_cores for abi in chosen_abis]
     # A baseline may already be included in the targeted smoke matrix.
     jobs = list(dict.fromkeys(jobs))
-    by_id = {entry["core"]: entry for entry in entries}
     matrix = []
     for core, abi, variant in jobs:
         if core not in by_id or abi not in declared_abis:
@@ -238,7 +258,7 @@ def plan(catalog, event, ref, publish, cores="", abis="", profile="baseline", co
         if abi not in entry.get("abis", declared_abis):
             continue
         cflags, ldflags = PROFILES[variant]
-        recipe = {k: v for k, v in entry.items() if k not in {"abis", "abi_args", "extended", "update_ref", "melonds_engine"}}
+        recipe = {k: v for k, v in entry.items() if k in MATRIX_RECIPE_FIELDS}
         if entry.get("melonds_engine"):
             engine = entry["melonds_engine"]
             recipe["args"] = " ".join(filter(None, (recipe.get("args", ""),
@@ -943,7 +963,7 @@ def main():
     p.add_argument("--source-recipe", default="")
     args = parser.parse_args()
     if args.action == "plan":
-        print(json.dumps(plan(json.loads(args.catalog.read_text()), args.event, args.ref,
+        print(json.dumps(plan(json.loads(args.catalog.read_text(encoding="utf-8"), object_pairs_hook=unique_catalog_object), args.event, args.ref,
                               args.publish == "true", args.cores, args.abis, args.profile, args.comparison, args.pr_diagnostics_only),
                          separators=(",", ":")))
     elif args.action == "prepare-cmake":
