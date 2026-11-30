@@ -428,12 +428,12 @@ class SourcePackageTests(unittest.TestCase):
     def test_archive_excludes_links_through_filtered_or_unarchived_links(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            for directory in ("src/dir", "src/.git", "src/cache.o", "build", "cores",
+            for directory in ("src/dir", "src/.ccache", "src/cache.o", "build", "cores",
                               ".github/workflows", "scripts/native_core_candidates"):
                 (root / directory).mkdir(parents=True)
             for name in ("cores/cores.json", ".github/workflows/cores.yml",
                          ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py",
-                         "src/LICENSE", "src/core.c", "src/ignored.o", "src/.git/hidden.c",
+                         "src/LICENSE", "src/core.c", "src/ignored.o", "src/.ccache/hidden.c",
                          "src/cache.o/hidden.c", "build/generated.h",
                          "scripts/native_core_candidates/patch.txt"):
                 (root / name).write_text("data")
@@ -445,9 +445,9 @@ class SourcePackageTests(unittest.TestCase):
                 "src/abs": str(root / "src/core.c"),
                 "src/abs-chain": "abs",
                 "src/filtered": "ignored.o",
-                "src/filtered-dir": ".git/hidden.c",
+                "src/filtered-dir": ".ccache/hidden.c",
                 "src/filtered-suffix-dir": "cache.o/hidden.c",
-                "src/filtered-dotdot": ".git/../core.c",
+                "src/filtered-dotdot": ".ccache/../core.c",
                 "src/cycle": "cycle",
                 "src/bad-parent": "dir/anchor/../outside.txt",
                 "src/safe-parent": "dir/anchor/core.c",
@@ -536,3 +536,32 @@ class SourcePackageTests(unittest.TestCase):
                         archive.add(source, arcname="src/core.c")
             self.assertEqual(outside.read_bytes(), b"private")
 
+    def test_materialized_hardlink_cannot_capture_two_versions(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, alias = root / "first.c", root / "LICENSE"
+            source.write_bytes(b"old")
+            os.link(source, alias)
+            from core_source_package import repair_filtered_hardlink
+            with SourceSnapshotTar.open(fileobj=io.BytesIO(), mode="w|", dereference=False) as archive:
+                archive.add(source, arcname="first.c")
+                source.write_bytes(b"new")
+                def materialize(info):
+                    repair_filtered_hardlink(info, root, {"first.c"})
+                    return info
+                with self.assertRaisesRegex(ValueError, "Source hardlink changed"):
+                    archive.add(alias, arcname="LICENSE", filter=materialize)
+
+    def test_dependency_scan_prunes_binary_suffix_directories(self):
+        from core_source_package import scan_dependency_tree, checkout_inventory
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            hidden = root / "src/cache.o"
+            (hidden / ".git").mkdir(parents=True)
+            (hidden / "fake.c").write_text("source")
+            (hidden / "LICENSE").write_text("license")
+            self.assertEqual(scan_dependency_tree(root / "src"), (False, []))
+            self.assertEqual(checkout_inventory(root), {})
+            (root / "src/real.c").write_text("source")
+            (root / "src/LICENSE").write_text("license")
+            self.assertEqual(scan_dependency_tree(root / "src"), (True, [root / "src/LICENSE"]))
