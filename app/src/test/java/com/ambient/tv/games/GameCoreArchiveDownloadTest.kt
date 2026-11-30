@@ -15,10 +15,11 @@ class GameCoreArchiveDownloadTest {
     private val data = ByteArray(600_000) { (it % 251).toByte() }
     private val integrity = CoreArchiveIntegrity(GameCoreChannel.sha256(data), data.size.toLong())
 
-    private fun response(bytes: ByteArray, code: Int = 200): okhttp3.Call =
+    private fun response(bytes: ByteArray, code: Int = 200, contentRange: String? = null): okhttp3.Call =
         OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(code).message("fixture").body(bytes.toResponseBody()).build()
+                .code(code).message("fixture").body(bytes.toResponseBody())
+                .apply { if (contentRange != null) header("Content-Range", contentRange) }.build()
         }.build().newCall(Request.Builder().url("https://example.invalid/core.zip").build())
 
     @Test fun signedAndUnsignedTransfersUseBoundedStreaming() = runBlocking {
@@ -41,6 +42,21 @@ class GameCoreArchiveDownloadTest {
         assertTrue(failure(data, 1, null) is IOException)
         assertTrue(failure(byteArrayOf(), 1, null) is IOException)
         assertTrue(failure(data, data.size.toLong(), null, 206) is IOException)
+    }
+
+    @Test fun partialResponseHeaderIsRejectedBeforeAnyWriteOrProgress() = runBlocking {
+        for (expected in listOf(integrity, null)) {
+            for (range in listOf("", "bytes 0-599999/1200000", "bytes 0-599999/600000", "invalid")) {
+                val out = ByteArrayOutputStream()
+                var progress = 0
+                val error = runCatching {
+                    awaitCoreArchiveDownload(response(data, 200, range), out, data.size.toLong(), expected) { progress++ }
+                }.exceptionOrNull()
+                assertTrue(error is IOException)
+                assertEquals(0, out.size())
+                assertEquals(0, progress)
+            }
+        }
     }
 
     @Test fun unsignedStreamEnforcesLimitAndRejectsBrokenReads() {
