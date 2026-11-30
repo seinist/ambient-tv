@@ -100,6 +100,7 @@ class PlaybackItemControlsTest {
             CompanionQueuePlayback.pending = false
             videoImagePreferences(rule.activity).pauseRewindSeconds = 0
             setSmartTubeMinimal(false)
+            videoImagePreferences(rule.activity).nextUpMinimalEnabled = false
             BackgroundPlaybackSession.stop()
             BackgroundPlaybackSession.takeCompleted()
         }
