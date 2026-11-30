@@ -122,16 +122,20 @@ private:
         int capture[16]{};
         GPU.GetCaptureInfo_Texture(capture);
         // Even a moderately occupied pool may not fit the next scene.
-        // On the initial empty pool nothing can be reclaimed; skip lookup.
-        if(textures_.allocatedBytes()){
-            size_t retired=0;
-            std::array<uint64_t,DsFrameGeometry::maxPolygons> required{};
+        // Skip key collection when no reclaimable pool exists or the
+        // polygon count bounds demand below both pressure thresholds.
+        const bool pressured=textures_.pressured(),critical=textures_.criticallyPressured();
+        const auto remainingBytes=textures_.remainingBytes();
+        const auto remainingArrays=textures_.remainingArrays();
+        const uint64_t possibleKeys=(GPU3D.RenderDispCnt&1u)?GPU3D.RenderNumPolygons:0u;
+        if(textures_.allocatedBytes()&&needsTexturePressurePlan(possibleKeys,remainingBytes,
+            remainingArrays,pressured,critical)){
+            std::array<uint64_t,DsFrameGeometry::maxPolygons> required;
             size_t count=0;
             if(!DsFrameGeometry::requiredTextures(GPU3D,capture,required,count))
                 return VK_ERROR_INITIALIZATION_FAILED;
-            retired=relieveTexturePressure(texcache_,required.data(),count,
-                textures_.remainingBytes(),textures_.remainingArrays(),
-                textures_.pressured(),textures_.criticallyPressured());
+            const auto retired=relieveTexturePressure(texcache_,required.data(),count,
+                remainingBytes,remainingArrays,pressured,critical);
             if(retired){
                 const auto result=rollover_(rolloverContext_);
                 if(result!=VK_SUCCESS)return result;
