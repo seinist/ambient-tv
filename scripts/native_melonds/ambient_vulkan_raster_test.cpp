@@ -1288,7 +1288,51 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
             frame.uploads().used()==768&&!frame.submissionAccepted(),
             "failed rollover wrote or submitted an extra upload");
     pool.endFrame();check(frame.discard(),"discard failed rollover");
-    frame.reset();pool.reset();
+    pool.reset();
+
+    // Inject a lost recording admission independently of the real Vulkan
+    // device. No extra allocation, staging upload or final layout barrier
+    // may be recorded after the nested callback poisons the frame.
+    struct AdmissionContext {NativeFrameSlot* slot;VkResult forced=VK_SUCCESS;};
+    auto admit=[](void* opaque) noexcept ->VkResult {
+        auto& c=*static_cast<AdmissionContext*>(opaque);
+        return c.forced!=VK_SUCCESS?c.forced:c.slot->recordingStatus();
+    };
+    for(auto error:{VK_ERROR_INITIALIZATION_FAILED,VK_ERROR_DEVICE_LOST})
+      for(unsigned stage=0;stage<4;++stage){
+        check(frame.begin(),"begin admission failure fixture");
+        require(pool.initialize(physical,device),"initialize admission failure pool");
+        AdmissionContext admission{&frame};
+        require(!pool.beginFrame(frame.command(),frame.uploads(),nullptr,nullptr,0,admit,nullptr),
+                "accepted missing admission context");
+        require(!pool.beginFrame(frame.command(),frame.uploads(),nullptr,nullptr,0,nullptr,&admission),
+                "accepted missing admission callback");
+        if(stage==0){
+            admission.forced=error;
+            require(!pool.beginFrame(frame.command(),frame.uploads(),nullptr,nullptr,0,admit,&admission)&&
+                    pool.status()==error&&!pool.allocatedBytes(),"failed initial admission");
+        }else{
+            require(pool.beginFrame(frame.command(),frame.uploads(),nullptr,nullptr,0,admit,&admission),
+                    "bind admission failure fixture");
+            const auto admittedHandle=pool.generate(8,8,2);
+            require(admittedHandle&&!pool.view(admittedHandle),"initial admission texture");
+            const auto bytes=pool.allocatedBytes();
+            if(error==VK_ERROR_INITIALIZATION_FAILED)frame.abandonRecording();
+            else admission.forced=error;
+            require(frame.command(),"abandoned command needed for unwind was destroyed");
+            if(stage==1)require(!pool.generate(8,8,1),"allocation after failed admission");
+            if(stage==2)pool.upload(admittedHandle,8,8,0,pixels.data());
+            if(stage==3)pool.endFrame();
+            require(pool.status()==error&&pool.allocatedBytes()==bytes&&!frame.uploads().used()&&
+                    !pool.view(admittedHandle),"failed admission recorded GPU work");
+            admission.forced=VK_SUCCESS;
+            require(!pool.generate(8,8,1),"failed admission was not latched");
+        }
+        pool.endFrame();
+        check(frame.discard(),"discard admission failure fixture");
+        pool.reset();
+      }
+    frame.reset();
     std::puts("PASS texture upload rollover, four persistent array layers and failure controls");
 }
 
