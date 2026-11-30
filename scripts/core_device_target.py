@@ -8,31 +8,43 @@ ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 SERIAL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:\[\]-]*\Z")
 ABI_TOKEN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*\Z")
 PAGE_TOKEN = re.compile(r"[1-9][0-9]{0,8}\Z")
+TRANSPORT_TOKEN = re.compile(r"[1-9][0-9]{0,19}\Z")
 
 
 def adb_output(*args):
-    return subprocess.check_output(["adb", *args], text=True, timeout=15).strip()
+    return subprocess.check_output(["adb", *args], text=True, timeout=15).removesuffix("\n")
 
 
 def device_inventory(query):
-    lines = query("devices").splitlines()
+    lines = query("devices", "-l").splitlines()
     if not lines or lines[0].strip() != "List of devices attached":
         raise ValueError("Unexpected ADB device inventory")
     devices = {}
+    transports = set()
     for line in lines[1:]:
         if not line.strip():
             continue
         fields = line.split()
         if len(fields) < 2 or not SERIAL.fullmatch(fields[0]) or fields[0] in devices:
             raise ValueError("Malformed or duplicate ADB device")
-        if fields[1] == "device" and len(fields) != 2:
-            raise ValueError("Malformed authorized ADB device")
-        devices[fields[0]] = fields[1]
+        state = fields[1]
+        transport = None
+        if state == "device":
+            tokens = [field.partition(":")[2] for field in fields[2:]
+                      if field.partition(":")[0] == "transport_id"]
+            if (len(tokens) != 1 or not TRANSPORT_TOKEN.fullmatch(tokens[0])
+                    or int(tokens[0]) > (1 << 64) - 1 or tokens[0] in transports):
+                raise ValueError("Missing, malformed or duplicate ADB transport ID")
+            transport = tokens[0]
+            transports.add(transport)
+        devices[fields[0]] = (state, transport)
     return devices
 
 
-def observe_target(candidate, abi, query):
-    prefix = ("-s", candidate)
+def observe_target(candidate, transport, abi, query):
+    # A serial can be reused after disconnect; the server's transport ID cannot
+    # be silently redirected to a replacement connection during these queries.
+    prefix = ("-t", transport)
     if query(*prefix, "get-serialno") != candidate:
         raise ValueError("ADB target identity changed")
     abis = query(*prefix, "shell", "getprop", "ro.product.cpu.abilist").split(",")
@@ -62,11 +74,13 @@ def select_target(abi, page_size, serial=None, query=adb_output):
     def authorized():
         devices = device_inventory(query)
         candidates = [serial] if serial is not None else sorted(devices)
-        return tuple(candidate for candidate in candidates if devices.get(candidate) == "device")
+        return tuple((candidate, devices[candidate][1]) for candidate in candidates
+                     if devices.get(candidate, (None, None))[0] == "device")
 
     candidates = authorized()
-    observed = {candidate: observe_target(candidate, abi, query) for candidate in candidates}
-    matches = [candidate for candidate, (abis, page) in observed.items()
+    observed = {(candidate, transport): observe_target(candidate, transport, abi, query)
+                for candidate, transport in candidates}
+    matches = [candidate for (candidate, _), (abis, page) in observed.items()
                if abi in abis and page == page_size]
     if len(matches) != 1:
         raise ValueError("Expected exactly one authorized device matching ABI and page size; configure ANDROID_SERIAL when ambiguous")
@@ -74,7 +88,8 @@ def select_target(abi, page_size, serial=None, query=adb_output):
     # Re-observe them, not only the selected serial, and bracket with inventories.
     if authorized() != candidates:
         raise ValueError("ADB authorized device inventory changed during selection")
-    if any(observe_target(candidate, abi, query) != observed[candidate] for candidate in candidates):
+    if any(observe_target(candidate, transport, abi, query) != observed[candidate, transport]
+           for candidate, transport in candidates):
         raise ValueError("ADB target properties changed during selection")
     if authorized() != candidates:
         raise ValueError("ADB authorized device inventory changed during selection")
