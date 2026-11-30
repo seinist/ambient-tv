@@ -250,7 +250,7 @@ class RaceClipTest(unittest.TestCase):
     def test_exact_clip(self):
         patches = [(old, new) for path, old, new in PATCHES["race"]
                    if remaining_compatibility_patch("race", path, old)]
-        self.assertEqual(len(patches), 5)
+        self.assertEqual(len(patches), 6)
         for profile in ("default", "optimized", "optimized-a57"):
             self.assertIn("graphics.c", patched_sources("race", "arm64-v8a", profile))
         anchor, replacement = patches[1]
