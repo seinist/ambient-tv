@@ -189,7 +189,8 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     fun publishPad(send: Boolean = true) {
         val next = padFrame.value.copy(buttons = padInputs.buttons, leftX = padInputs.axis(0),
             leftY = padInputs.axis(1), rightX = padInputs.axis(2), rightY = padInputs.axis(3),
-            leftTrigger = padInputs.trigger(0), rightTrigger = padInputs.trigger(1))
+            leftTrigger = padInputs.trigger(0), rightTrigger = padInputs.trigger(1),
+            touchDirections = padInputs.touchDirections)
         if (next != padFrame.value) {
             padFrame.value = next
             if (send) manager.gamepadInput(next)
@@ -545,15 +546,8 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
                             coreActions = coreActions,
                             portrait = !landscape,
                             onButton = setButton,
-                            onButtonsChanged = { buttons ->
-                                val previous = padInputs.touchButtons
-                                val mask = buttons.fold(0) { bits, button -> bits or button.mask }
-                                if (mask != previous) {
-                                    padInputs.touchButtons = mask
-                                    // A complete snapshot avoids intermediate releases during face-button rolls.
-                                    publishPad()
-                                }
-                            },
+                            // Publish buttons and both sticks together; preserve short keypad/C-button edges.
+                            onFrame = { frame -> publishPad(send = padInputs.touchFrame(frame)) },
                             onStick = { index, x, y ->
                                 padInputs.touchStick(index, x, y)
                                 publishPad(send = x == 0f && y == 0f)
