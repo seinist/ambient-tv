@@ -14,6 +14,7 @@ internal fun copyVerifiedCoreArchive(
     checkActive: () -> Unit = {},
 ) {
     require(expectedSize > 0)
+    checkActive()
     val digest = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(minOf(256L * 1024, expectedSize).toInt())
     var count = 0L
@@ -32,6 +33,7 @@ internal fun copyVerifiedCoreArchive(
         output.write(buffer, 0, read)
         digest.update(buffer, 0, read)
         count += read
+        checkActive()
         onProgress((count.toDouble() / expectedSize).toFloat())
     }
     if (count != expectedSize) throw GameCoreSignatureException("Core ZIP size does not match signed manifest")
