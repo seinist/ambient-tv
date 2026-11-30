@@ -1677,6 +1677,16 @@ void nativeWsiAcknowledgementContracts() {
         assert(backend.nativeSdrWindow == object<ANativeWindow*>(18));
         assert(driver.windowReleases == releases);
         backend.nativeSdrWindow = nullptr;
+        // A residual Vulkan handle is also an ownership barrier even
+        // without the Android window pointer. Never touch those handles.
+        backend.nativeSdrSurface = object<VkSurfaceKHR>(19);
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrSurface == object<VkSurfaceKHR>(19));
+        backend.nativeSdrSurface = VK_NULL_HANDLE;
+        backend.nativeSdrSwapchain = object<VkSwapchainKHR>(20);
+        assert(!backend.setNativeSdrSurface(nullptr));
+        assert(backend.nativeSdrSwapchain == object<VkSwapchainKHR>(20));
+        backend.nativeSdrSwapchain = VK_NULL_HANDLE;
         assert(backend.setNativeSdrSurface(nullptr));
     }
     for (bool changePreset : {false, true})
