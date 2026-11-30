@@ -136,6 +136,42 @@ exit 17
         unit_job = pr.split("\n  unit-tests:\n", 1)[1].split("\n    steps:", 1)[0]
         self.assertNotIn("needs:", unit_job)
 
+    def test_native_arm64_gate_requires_every_shard_and_auxiliary_job(self):
+        workflow = (WORKFLOWS / "core-jit-candidates.yml").read_text()
+        shards = workflow.split("\n  differential-arm64-shards:\n", 1)[1].split(
+            "\n  differential-arm64-aux:\n", 1)[0]
+        auxiliary = workflow.split("\n  differential-arm64-aux:\n", 1)[1].split(
+            "\n  differential-arm64:\n", 1)[0]
+        gate = workflow.split("\n  differential-arm64:\n", 1)[1].split(
+            "\n  candidates:\n", 1)[0]
+        self.assertIn("fail-fast: false", shards)
+        self.assertIn("shard: [0, 1, 2, 3]", shards)
+        self.assertIn('AMBIENT_ARM64_SHARD_COUNT: "4"', shards)
+        self.assertIn("AMBIENT_ARM64_SHARD_INDEX: $" + "{{ matrix.shard }}", shards)
+        for job in (shards, auxiliary):
+            self.assertIn("runs-on: ubuntu-24.04-arm", job)
+            self.assertIn('AMBIENT_REQUIRE_NATIVE_NEON: "1"', job)
+        self.assertIn("NativeArm64Hotpaths.test_existing_core_arm64_differentials", shards)
+        for name in ("test_o2em_real_neon_blend", "test_o2em_real_neon_audio",
+                     "test_opera_real_neon_scanline"):
+            self.assertIn("NativeArm64Hotpaths." + name, auxiliary)
+        self.assertIn("/tmp/sh2-arm64-test", auxiliary)
+        self.assertIn("needs: [differential-arm64-shards, differential-arm64-aux]", gate)
+        self.assertIn("always()", gate)
+        self.assertIn("needs.differential-arm64-shards.result", gate)
+        self.assertIn("needs.differential-arm64-aux.result", gate)
+        script = textwrap.dedent(gate.split("        run: |\n", 1)[1])
+        states = ("success", "failure", "cancelled", "skipped", "")
+        for shard_status in states:
+            for aux_status in states:
+                with self.subTest(shards=shard_status, aux=aux_status):
+                    result = subprocess.run(
+                        ["bash", "-c", script],
+                        env=dict(os.environ, SHARDS=shard_status, AUX=aux_status),
+                        capture_output=True, timeout=5)
+                    self.assertEqual(result.returncode == 0,
+                                     shard_status == aux_status == "success")
+
     def test_citra_test_artifact_is_executed_only_on_trusted_device(self):
         single = (WORKFLOWS / "cores.yml").read_text()
         device = (WORKFLOWS / "core-device-validation.yml").read_text()
