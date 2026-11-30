@@ -29,7 +29,7 @@ internal JIT candidate profiles do not count as extra public profiles.
 
 1. Build the full catalog and the benchmark runner at the exact same trusted
    main commit using their manual artifact workflows. Retain the successful
-   catalog and runner run IDs.
+   catalog and runner run IDs and the catalog-build-evidence artifact.
 2. On trusted Android runners, dispatch **Core device validation (trusted Android
    runner)** with those same run IDs and the appropriate ABI and local legal
    fixtures. Run ARM64 on both 4 KiB and 16 KiB devices; cover the remaining
@@ -59,8 +59,13 @@ main branch, exact source SHA and artifact name/run identity before accepting
 the summary. The consolidator also checks pinned upstream core commits, complete
 public profile sets, at least three paired rounds, output hashes, performance
 acceptance, timing structure and consistent binary/build-report/runner digests
-across runs. It relies on the trusted device workflow for the actual measurements
-and does not independently replay the underlying trace files.
+across runs. It also downloads the trusted `catalog-build-evidence` artifact,
+checks its exact run attempt and catalog byte digest, requires all 510 (current
+catalog) public build proofs and matches every observed device binary and
+build-report digest to that independent build evidence, including upstream pins,
+NDK and 16 KiB ELF load alignment. It relies on the trusted device workflow for
+the actual measurements and does not independently replay the underlying trace
+files.
 
 For a local, offline inspection of already downloaded summaries:
 
@@ -70,6 +75,8 @@ python3 scripts/core_device_qualification.py \
   --source-sha "$SOURCE_SHA" \
   --catalog-run-id "$CATALOG_RUN" \
   --runner-run-id "$RUNNER_RUN" \
+  --catalog-run-attempt "$CATALOG_ATTEMPT" \
+  --build-evidence downloaded/catalog-build-evidence.json \
   --output qualification.json \
   downloaded/*/summary.json
 ```
@@ -86,6 +93,10 @@ GitHub and therefore does not independently establish run authenticity.
   bidirectional state-interchange and rewind proof. An explicit state limitation
   remains visible and does not count as full state coverage. A later successful
   verified run for the same cell may satisfy that missing evidence.
+- `catalog_builds_bound`: all observed device binaries and build reports match
+  the complete reconciled build evidence; the report records the exact catalog
+  bytes and build-evidence SHA-256, catalog run ID and attempt. This does not
+  certify the untested device cells.
 - `binaries`: each unique public core/ABI/profile's binary SHA-256 and
   build-report SHA-256. Different hashes for the same combination cannot be
   silently combined.
