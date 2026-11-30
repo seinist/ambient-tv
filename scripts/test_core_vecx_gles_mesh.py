@@ -23,7 +23,7 @@ CASES = r"""static uint32_t rng=42;
 static uint32_t next(void){rng=rng*1664525u+1013904223u;return rng;}
 static GLVERTEX original_vertex(long x,long y,float dx,float dy,unsigned color,unsigned tc){
    GLVERTEX v;
-   v.pos=x | (y<<16);
+   v.pos=(uint32_t)x | ((uint32_t)y<<16);
    v.rest=((int8_t)(dx*64.0f+0.5f)&255) | (((int8_t)(dy*64.0f+0.5f)&255)<<8) | (color<<16) | (tc<<24);
    return v;
 }
@@ -59,7 +59,7 @@ static size_t checked(vector_t *list,long count,GLVERTEX *out,size_t capacity){
    validate_vertices(out,n);return n;
 }
 int main(void){
-   GLVERTEX out[577],ref[18];size_t comparisons=0,vertices=0,rounding=0;
+   GLVERTEX out[577],ref[18];size_t comparisons=0,vertices=0,rounding=0,joins=0;
    vector_t a={10,10,20,10,1},b={20,10,20,20,2},c={20,10,30,10,3};
    vector_t list[32]={a,b};
    assert(checked(list,2,out,36)==24);
@@ -91,6 +91,32 @@ int main(void){
          ++comparisons;
       }
    }
+   for(unsigned i=0;i<100000;i++){
+      long ax=(long)(next()%1001)-500,ay=(long)(next()%1001)-500;
+      long bx=(long)(next()%1001)-500,by=(long)(next()%1001)-500;
+      if((!ax&&!ay)||(!bx&&!by))continue;
+      double al=hypot((double)ax,(double)ay),bl=hypot((double)bx,(double)by);
+      double dx=ax/al,dy=ay/al,nx=bx/bl,ny=by/bl;
+      double dot=dx*nx+dy*ny;
+      /* Exclude branch boundaries where float rounding can change the decision. */
+      if(fabs(dot)<1e-5 || fabs(dot-0.99)<1e-5)continue;
+      list[0]=(vector_t){16000-ax,20000-ay,16000,20000,11};
+      list[1]=(vector_t){16000,20000,16000+bx,20000+by,22};
+      size_t n=checked(list,2,out,36);
+      if(dot<0){assert(n==36);continue;}
+      assert(n==24);
+      double fx=(dx+nx)*(dot>0.99?0.5:1/(1+dot));
+      double fy=(dy+ny)*(dot>0.99?0.5:1/(1+dot));
+      assert(out[10].pos==(16000u|(20000u<<16)) && out[11].pos==out[10].pos);
+      assert(out[10].pos==out[12].pos && out[10].offsets==out[12].offsets);
+      assert(out[11].pos==out[13].pos && out[11].offsets==out[13].offsets);
+      assert(out[10].colour==11&&out[11].colour==11&&out[12].colour==22&&out[13].colour==22);
+      assert(abs((int)(int8_t)(out[10].rest&255)-(int)(-fy*64+0.5))<=1);
+      assert(abs((int)(int8_t)((out[10].rest>>8)&255)-(int)(fx*64+0.5))<=1);
+      assert(abs((int)(int8_t)(out[11].rest&255)-(int)(fy*64+0.5))<=1);
+      assert(abs((int)(int8_t)((out[11].rest>>8)&255)-(int)(-fx*64+0.5))<=1);
+      ++joins;
+   }
    for(unsigned round=0;round<10000;round++){
       long x=16500,y=20500;
       for(unsigned i=0;i<32;i++){
@@ -103,7 +129,7 @@ int main(void){
       vertices+=checked(list,32,out,576);
       vertices+=checked(list,32,out,next()%577);
    }
-   printf("%zu standalone vertices; %zu randomized chain vertices validated; %zu fast-math rounding differences\n",comparisons,vertices,rounding);return 0;
+   printf("%zu standalone vertices; %zu randomized chain vertices validated; %zu fast-math rounding differences; %zu analytic joins checked\n",comparisons,vertices,rounding,joins);return 0;
 }
 """
 
