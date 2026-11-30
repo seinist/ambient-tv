@@ -1679,6 +1679,15 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         generated::sprite,generated::compositor,128ull*1024*1024,sharedHealth.get()),"shared health 2D scene");
     VkDeviceSize lossQuad{};
     check(lossFrame->uploads().appendUnitQuad(lossQuad),"shared health unit quad");
+    SampledColorLayers lossCopy;
+    check(lossCopy.initialize(physical,device,{8,8},2,true,sharedHealth.get()),"shared health copy layers");
+    const VkRect2D invalidCopy{{0,0},{9,8}},validCopy{{0,0},{8,8}};
+    bool preparedCopy=true;
+    require(!lossLayers.copyRows(lossFrame->command(),0,lossCopy,0,&invalidCopy,1)&&
+        lossCopy.checkpointColorState(preparedCopy)&&!preparedCopy&&!lossCopy.ready(),
+        "invalid color copy initialized its destination");
+    require(lossLayers.copyRows(lossFrame->command(),0,lossCopy,0,&validCopy,1)&&lossCopy.ready(),
+        "valid color copy after rejected request failed");
     const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
     lossQuad=UINT64_MAX;
@@ -1688,6 +1697,9 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(!lossLayers.ready()&&!lossLayers.prepare(lossFrame->command())&&
         !lossLayers.begin(lossFrame->command(),0)&&!lossLayers.checkpointColorState(lostCheckpoint),
         "color layers admitted work after shared loss");
+    require(!lossLayers.copyRows(lossFrame->command(),0,lossCopy,0,&validCopy,1)&&
+        !lossCopy.ready()&&!ring.beginOutput(clear)&&!ring.endOutput(),
+        "color copy or output ring admitted work after shared loss");
     require(!lossCapture.hasSubmittedCheckpoint()&&!lossCapture.restoreSubmitted()&&
         !lossCapture.checkpointSubmitted()&&!lossCapture.prepare(lossFrame->command())&&
         !lossDisplay.beginFrame()&&!lossScene.prepare(lossFrame->command()),"capture/display admitted work after loss");
@@ -1720,7 +1732,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
             "ring did not latch renderer device loss");
     check(ring.tryReset(),"lost-device teardown");
     // Discard the unsubmitted command buffer before releasing its images.
-    lossTextures.reset();lossAux.reset();lossInputs.reset();lossLayers.reset();
+    lossCopy.reset();lossTextures.reset();lossAux.reset();lossInputs.reset();lossLayers.reset();
     lossScene.reset();lossDisplay.reset();lossCapture.reset();
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
             "lost ring called frontend or queue after device loss");
