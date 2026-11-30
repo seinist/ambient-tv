@@ -181,5 +181,36 @@ class ChannelIndexGitTest(unittest.TestCase):
             self.assertNotEqual(self.head(profile), old)
 
 
+    def test_signed_json_root_and_required_fields(self):
+        from core_channel_index import verified_payload
+
+        for profile in PROFILES:
+            data = self.signed_release(profile, 1, "2026-11-30T12:00:00Z")
+            publish(self.release, profile)
+            old = self.head(profile)
+            for value in (None, [], 1, True, "manifest", {"profile": profile},
+                          dict(data, tag=None), dict(data, tag=1), dict(data, tag=[])):
+                with self.subTest(profile=profile, value=value):
+                    raw = json.dumps(value).encode()
+                    (self.release / "manifest.json").write_bytes(raw)
+                    self.run_command("openssl", "dgst", "-sha256", "-sign", str(self.key),
+                                     "-out", str(self.release / "manifest.json.sig"), str(self.release / "manifest.json"))
+                    envelope = {"manifest": base64.b64encode(raw).decode(),
+                                "signature": base64.b64encode((self.release / "manifest.json.sig").read_bytes()).decode()}
+                    with self.assertRaises(ValueError):
+                        verified_payload(json.dumps(envelope), profile)
+                    with self.assertRaises(ValueError):
+                        publish(self.release, profile)
+                    self.assertEqual(self.head(profile), old)
+            for value in (None, [], 1, True, "index", {},
+                          {"manifest": None, "signature": "abc"},
+                          {"manifest": "abc", "signature": []},
+                          {"manifest": "", "signature": "abc"},
+                          {"manifest": "abc", "signature": ""}):
+                with self.subTest(profile=profile, envelope=value):
+                    with self.assertRaises(ValueError):
+                        verified_payload(json.dumps(value), profile)
+
+
 if __name__ == "__main__":
     unittest.main()
