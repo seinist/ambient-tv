@@ -7,6 +7,11 @@ on:
         type: choice
         options: [arm64-v8a, armeabi-v7a, x86_64, x86]
         default: arm64-v8a
+      page_size:
+        description: Required Android kernel page size in bytes
+        type: choice
+        options: ['4096', '16384']
+        default: '4096'
       cores:
         description: Comma-separated core IDs (empty means entire ABI catalog)
         type: string
@@ -34,6 +39,14 @@ jobs:
     timeout-minutes: 720
     steps:
       - uses: actions/checkout@v5
+      - name: Select the authorized ABI and page-size target
+        env:
+          ABI: ${{ inputs.abi }}
+          PAGE_SIZE: ${{ inputs.page_size }}
+        run: |
+          set -euo pipefail
+          serial=$(python3 scripts/core_device_target.py --abi "$ABI" --page-size "$PAGE_SIZE")
+          echo "CORE_DEVICE_SERIAL=$serial" >> "$GITHUB_ENV"
       - name: Validate artifact provenance and download selected binaries
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,7 +105,7 @@ jobs:
           binary="$CORE_DEVICE_WORK/citra-tests/tests"
           test -s "$binary"
           python3 scripts/check_elf_pages.py "$binary"
-          serial=$(adb get-serialno)
+          serial="${CORE_DEVICE_SERIAL:?}"
           [[ -n "$serial" && "$serial" != unknown ]]
           device_abis=$(adb -s "$serial" shell getprop ro.product.cpu.abilist | tr -d '\r')
           [[ ",$device_abis," == *,arm64-v8a,* ]]
@@ -106,6 +119,7 @@ jobs:
           adb -s "$serial" shell "cd '$remote' && chmod 700 tests && ./tests --reporter compact"
       - name: Execute paired performance and functional validation
         env:
+          PAGE_SIZE: ${{ inputs.page_size }}
           CATALOG_RUN: ${{ inputs.catalog_run_id }}
           RUNNER_RUN: ${{ inputs.runner_run_id }}
           ABI: ${{ inputs.abi }}
@@ -128,11 +142,12 @@ jobs:
           python3 scripts/validate_core_device_matrix.py --abi "$ABI" --cores "$CORES" "${extra[@]}" \
             --fixture-root "$fixture_root" --artifacts "$CORE_DEVICE_WORK/builds" \
             --runner "$CORE_DEVICE_WORK/runner/core-benchmark-runner" --runtime "$runtime" \
+            --serial "${CORE_DEVICE_SERIAL:?}" --expected-page-size "$PAGE_SIZE" \
             --output "$CORE_DEVICE_WORK/results"
           # Bind the successful summary to the exact candidate artifact run and source.
           summary="$CORE_DEVICE_WORK/results/summary.json"
-          jq --arg sha "$GITHUB_SHA" --arg jit "$JIT_RUN" --arg run "$GITHUB_RUN_ID" --arg catalog "$CATALOG_RUN" --arg runner "$RUNNER_RUN" \
-            '. + {source_sha:$sha,jit_run_id:$jit,device_run_id:$run,catalog_run_id:$catalog,runner_run_id:$runner}' "$summary" > "$summary.tmp"
+          jq --arg sha "$GITHUB_SHA" --arg jit "$JIT_RUN" --arg run "$GITHUB_RUN_ID" --arg catalog "$CATALOG_RUN" --arg runner "$RUNNER_RUN" --argjson attempt "$GITHUB_RUN_ATTEMPT" \
+            '. + {source_sha:$sha,jit_run_id:$jit,device_run_id:$run,catalog_run_id:$catalog,runner_run_id:$runner,device_run_attempt:$attempt}' "$summary" > "$summary.tmp"
           mv "$summary.tmp" "$summary"
       - name: Validate JIT candidates in the actual Android app process
         if: inputs.jit_run_id != ''
@@ -146,7 +161,7 @@ jobs:
           if ! jq -e 'any(.results[]; any(.profiles[]; endswith("-arm64-jit")))' "$summary" >/dev/null; then
             exit 0
           fi
-          serial=$(adb get-serialno)
+          serial="${CORE_DEVICE_SERIAL:?}"
           [[ "$ABI" == arm64-v8a && "$(adb -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')" == "$ABI" ]]
           # Prepare all pinned native dependencies using the normal app build.
           # The audit APK has its own UID and never touches a user's production data.
@@ -163,6 +178,7 @@ jobs:
           name: core-device-validation-summary-${{ inputs.abi }}
           path: ${{ env.CORE_DEVICE_WORK }}/results/summary.json
           if-no-files-found: warn
+          overwrite: true
           retention-days: 14
       - name: Remove local fixture-derived artifacts
         if: always() && env.CORE_DEVICE_WORK != ''
