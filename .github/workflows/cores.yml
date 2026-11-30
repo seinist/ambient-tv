@@ -462,6 +462,8 @@ jobs:
                jq -r '.assets[].name' "$RUNNER_TEMP/published-core-release.json" | LC_ALL=C sort | cmp - "$RUNNER_TEMP/expected-assets"; then
               # A single atomic Git ref update publishes a signed, compact channel
               # index only after the actual downloadable release is visible.
+              # Revalidate after the release becomes visible, before advancing the app channel.
+              assert_current_recipe
               python3 scripts/core_channel_index.py publish --profile "$PROFILE" --release release
               exit 0
             fi
