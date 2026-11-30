@@ -106,4 +106,51 @@ class GameBiosInstallTest {
             }
         } finally { pool.shutdownNow() }
     }
+    @Test fun stalledReadAfterValidPrefixIsNotEof() = inDirectory { root, target ->
+        val old = byteArrayOf(9, 8, 7)
+        val data = byteArrayOf(1, 2, 3)
+        for (size in listOf(-1L, 0L, 3L)) for (invalid in listOf(0, -2, Int.MAX_VALUE)) {
+            target.writeBytes(old)
+            val read = reader(data, 2)
+            assertThrows(IOException::class.java) {
+                GameBiosInstall.install(target, size, listOf(md5(data))) { pos, buffer, count ->
+                    if (pos == data.size.toLong()) invalid else read(pos, buffer, count)
+                }
+            }
+            assertArrayEquals(old, target.readBytes())
+            assertEquals(1, root.listFiles()!!.size)
+        }
+    }
+
+    @Test fun knownSizeBoundsReadsAndInterruptDuringReadPreservesOldFirmware() = inDirectory { root, target ->
+        val old = byteArrayOf(9, 8, 7)
+        for (size in listOf(1, 7, 65535, 65536, 65537)) {
+            target.writeBytes(old)
+            val data = ByteArray(size + 1)
+            val read = reader(data, 257)
+            var consumed = 0L
+            assertThrows(IOException::class.java) {
+                GameBiosInstall.install(target, size.toLong(), listOf(md5(data))) { pos, buffer, count ->
+                    assertTrue(buffer.size <= minOf(size, 65536))
+                    assertTrue(count > 0 && count <= size - pos + 1)
+                    read(pos, buffer, count).also { consumed = pos + it }
+                }
+            }
+            assertEquals(size + 1L, consumed)
+            assertArrayEquals(old, target.readBytes())
+            assertEquals(1, root.listFiles()!!.size)
+        }
+        try {
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                GameBiosInstall.install(target, old.size.toLong(), listOf(md5(old))) { _, buffer, count ->
+                    old.copyInto(buffer, 0, 0, count)
+                    Thread.currentThread().interrupt()
+                    count
+                }
+            }
+        } finally { Thread.interrupted() }
+        assertArrayEquals(old, target.readBytes())
+        assertEquals(1, root.listFiles()!!.size)
+    }
+
 }
