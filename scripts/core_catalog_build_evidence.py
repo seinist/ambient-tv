@@ -16,7 +16,7 @@ import struct
 import sys
 
 from check_elf_pages import MIN_ALIGN, stream_load_alignments
-from core_artifact_snapshot import (directory_identity, read_snapshot, remember_path,
+from core_artifact_snapshot import (MAX_CATALOG_BYTES, directory_identity, read_snapshot, remember_path,
                                     recheck_paths, snapshot, stat_identity)
 from core_catalog_artifacts import (artifact_reference, bind_inventory, inventory_entries,
                                     proof_ids, read_proof_zip)
@@ -333,7 +333,7 @@ def main():
     args = parser.parse_args()
     observed = {}
     remember_path(observed, args.catalog)
-    catalog = read_snapshot(args.catalog)
+    catalog = read_snapshot(args.catalog, max_bytes=MAX_CATALOG_BYTES)
     identity = context(catalog, args.head, args.run_id, args.attempt, args.ndk)
     if args.action == "proof-ids":
         if args.inventory is None:
