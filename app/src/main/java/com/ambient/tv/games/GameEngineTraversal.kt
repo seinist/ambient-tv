@@ -44,7 +44,11 @@ internal suspend fun collectEngineContent(
                 ?: throw IOException("Unsafe engine content path")
             val dest = if (relative.isEmpty()) name else "$relative/$name"
             if (child.directory) {
-                if (engineContentDirectoryAllowed(systemId, name, depth)) collect(child.path, dest, depth + 1)
+                if (engineContentDirectoryAllowed(systemId, name, depth)) {
+                    if (!folded.add(dest.lowercase(Locale.ROOT)))
+                        throw IOException("Colliding engine content path: $dest")
+                    collect(child.path, dest, depth + 1)
+                }
             } else {
                 if (!engineContentFileAllowed(systemId, name) && child.path != entry.path) continue
                 if (!folded.add(dest.lowercase(Locale.ROOT)) || !files.add(child.path))
