@@ -67,6 +67,10 @@ internal object GameVulkanHdrSourceEvidence {
         observedFormat: GameVulkanCoreSourceFormat,
         handshake: GameCoreHdrPixelHandshake = GameCoreHdrPixelHandshake(),
     ): GameVulkanHdrSourceContract {
+        // Reject inconsistent acceptance bits before interpreting any image format.
+        // Rejected requests may coexist with the one accepted format.
+        if (listOf(handshake.hdr10Accepted, handshake.scrgbAccepted, handshake.hlgAccepted).count { it } > 1)
+            return GameVulkanHdrSourceContract()
         if (vulkan && observedFormat.code == 97 && handshake.scrgbAccepted)
             return GameVulkanHdrSourceContract(
                 transfer = GameVulkanTransferMode.SCRGB_LINEAR,

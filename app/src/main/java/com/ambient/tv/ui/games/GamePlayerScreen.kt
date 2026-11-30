@@ -805,6 +805,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             onFullscreenLost = { nativeSdrFullscreenRequested = false },
             onDiagnosticLost = {
                 nativeSdrDiagnostic = false
+                nativeSdrFullscreenRequested = false
                 nativeOutputPromotionPending = false
             },
         ) else null

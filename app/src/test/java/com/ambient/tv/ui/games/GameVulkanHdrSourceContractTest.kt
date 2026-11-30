@@ -122,6 +122,21 @@ class GameVulkanHdrSourceContractTest {
         }
     }
 
+    @Test fun conflictingAcceptedHardwareTransfersNeverProveHdr() {
+        for (bits in listOf(15, 51, 60, 63)) {
+            for (format in listOf(58, 64, 97)) {
+                val source = GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true,
+                    beetleHdr, GameVulkanCoreSourceFormat(format), GameCoreHdrPixelHandshake(bits))
+                assertNull(source.transfer)
+                assertTrue(source.supports(GameVulkanTransferMode.SDR))
+            }
+        }
+        // A rejected HLG request must not revoke the valid PQ acceptance.
+        assertEquals(GameVulkanTransferMode.PQ_BT2020,
+            GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true, beetleHdr,
+                GameVulkanCoreSourceFormat(64), GameCoreHdrPixelHandshake(19)).transfer)
+    }
+
     @Test fun noSpeculativeHlgOrMasteringMetadata() {
         val source = GameVulkanHdrSourceEvidence.observe(
             "mednafen_psx_hw", true, beetleHdr, GameVulkanCoreSourceFormat(58), accepted)
