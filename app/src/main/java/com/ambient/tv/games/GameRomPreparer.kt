@@ -347,6 +347,13 @@ class GameRomPreparer @Inject constructor(
                 copied += actual
             }
             requireEngineContentSize(total, copied)
+            // Backends can freeze a handle's reported size when opening it. Re-stat every
+            // staged source after all copies, so a change during a later companion copy
+            // cannot publish a manifest for the original listing.
+            for (asset in assets.values) {
+                currentCoroutineContext().ensureActive()
+                requireEngineAssetUnchanged(asset, access.stat(source, asset.path))
+            }
             currentCoroutineContext().ensureActive()
             snapshot.publish(marker, content)
         }
@@ -586,4 +593,11 @@ internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
 }
 internal fun requireEngineContentSize(expected: Long, actual: Long) {
     if (expected < 0 || actual != expected) throw IOException("Engine content changed while copying; rescan the source")
+}
+
+internal fun requireEngineAssetUnchanged(expected: FileEntry, actual: FileEntry) {
+    if (expected.directory || actual.directory || expected.size < 0 ||
+        expected.sourceId != actual.sourceId || expected.path != actual.path ||
+        expected.size != actual.size || expected.modified != actual.modified)
+        throw IOException("Engine content changed while copying; rescan the source")
 }
