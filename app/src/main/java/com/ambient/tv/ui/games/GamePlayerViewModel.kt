@@ -135,8 +135,14 @@ class GamePlayerViewModel @Inject constructor(
         // Do not close the prepared mount under a running IO operation.
         val owned = prepared
         prepared = null
-        if (active == null) owned?.close()
-        else active.invokeOnCompletion { owned?.close() }
+        val release = {
+            runCatching { owned?.close() }.onFailure {
+                timber.log.Timber.w(it, "Could not release cleared game preparation")
+            }
+            Unit
+        }
+        if (active == null) release()
+        else active.invokeOnCompletion { release() }
         super.onCleared()
     }
 
@@ -153,6 +159,7 @@ class GamePlayerViewModel @Inject constructor(
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
+                    currentCoroutineContext().ensureActive()
                     if (job === operation) mutable.value = GameUiState.Failed(GameFailure.START, error.message)
                 } finally {
                     activeOperation = null
