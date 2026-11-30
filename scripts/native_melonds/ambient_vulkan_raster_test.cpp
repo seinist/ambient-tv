@@ -1126,6 +1126,22 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     for(unsigned i=0;i<256;++i)require(words[i]==(0x1f000000u|(i/64+1u)),"rollover texture pixel");
     for(unsigned i=256;i<320;++i)require(words[i]==0,"unused texture layer lost its zero initialization");
     vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
+    // Retire one array after queue completion; its hole can be reused
+    // without disturbing a different live array or the allocation ledger.
+    const auto previousBytes=pool.allocatedBytes();
+    pool.retire(handle);
+    require(!pool.view(handle)&&pool.view(dummy),"retired texture remained visible");
+    require(pool.releaseRetired()==1&&pool.allocatedBytes()<previousBytes&&pool.view(dummy),
+            "retired texture allocation was not reclaimed");
+    check(frame.begin(),"begin reuse of retired array slot");
+    require(pool.beginFrame(frame.command(),frame.uploads()),"bind reused array slot");
+    const auto recycled=pool.generate(8,8,2);
+    require(recycled==handle,"retired slot was not recycled");
+    pool.retire(recycled);
+    require(pool.releaseRetired()==0,"bound decode released a referenced image");
+    pool.endFrame();
+    check(frame.submit(queue),"submit recycled array");check(frame.wait(),"retire recycled array");
+    require(pool.releaseRetired()==1&&pool.view(dummy),"recycled array did not retire independently");
     frame.reset();pool.reset();
 
     // Reset must permit reinitializing the same pool. An upload which

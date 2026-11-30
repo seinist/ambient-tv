@@ -785,6 +785,12 @@ def prepare_engine(root, revision=None):
 
 
 def prepare_texcache(source):
+    source = replace(source, "    void Reset()\n    {",
+        "    size_t PruneUnusedArrays()\n    {\n"
+        "        return ambient::melonds::pruneUnusedTextureArrays(Cache, TexArrays, FreeTextures,\n"
+        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); });\n"
+        "    }\n\n    void Reset()\n    {",
+        "texture cache unused array retirement")
     source = replace(source, "            u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);",
         "            u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);\n            layers = PreferredArrayLayers(TexLoader, width, height,\n                u32(texArrays.size()-1), layers, 0);",
         "texture array layer budget")
@@ -792,7 +798,7 @@ def prepare_texcache(source):
         "private:\n    // The native Vulkan loader can request smaller initial slabs.\n    // Other loaders (GLES, desktop GL) keep the pinned upstream policy.\n    template<class Loader>\n    static auto PreferredArrayLayers(const Loader& loader, u32 width, u32 height,\n                                    u32 ordinal, u32 upstream, int)\n        -> decltype(loader.PreferredArrayLayers(width, height, ordinal, upstream))\n    {\n        const u32 chosen = loader.PreferredArrayLayers(width, height, ordinal, upstream);\n        return chosen && chosen <= upstream ? chosen : upstream;\n    }\n    template<class Loader>\n    static u32 PreferredArrayLayers(const Loader&, u32, u32, u32, u32 upstream, long)\n    {\n        return upstream;\n    }\n\n    melonDS::GPU& GPU;",
         "optional texture loader layer policy")
     source = replace(source, '#include "GPU.h"\n',
-        '#include "GPU.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_vram.h"\n#endif\n',
+        '#include "GPU.h"\n#include "ambient_ds_texture_prune.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_vram.h"\n#endif\n',
         "texture cache dirty range header")
     start = source.index("    bool CheckInvalid(")
     begin = source.index("        u32 startBit =", start)
