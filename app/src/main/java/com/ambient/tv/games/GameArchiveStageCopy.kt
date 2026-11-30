@@ -7,6 +7,7 @@ import java.io.OutputStream
 import java.util.zip.CRC32
 import java.nio.file.Files
 import java.nio.file.LinkOption
+import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.BasicFileAttributes
 
 /** Copy one decoded stream without allowing a stalled decoder or oversized output to publish a ROM. */
@@ -67,21 +68,26 @@ internal fun publishStagedGameRom(
 ): File {
     var partial: File? = null
     try {
-        val (target, copied) = input.use { source ->
+        val (target, copied, original) = input.use { source ->
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
             validateStagedGameRomMetadata(expectedSize, maxOutputBytes, expectedCrc)
             val target = targetFile()
             val staged = File.createTempFile(".rom-stage-", ".partial", target.parentFile).also { partial = it }
-            val copied = staged.outputStream().buffered(256 * 1024).use { output ->
+            val original = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            if (!original.isRegularFile) throw GameArchiveException("Unsafe staged ROM")
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            val copied = Files.newOutputStream(staged.toPath(), StandardOpenOption.WRITE,
+                StandardOpenOption.TRUNCATE_EXISTING, LinkOption.NOFOLLOW_LINKS).buffered(256 * 1024).use { output ->
                 copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
             }
-            target to copied
+            Triple(target, copied, original)
         }
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val staged = checkNotNull(partial)
         val attributes = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-        if (!attributes.isRegularFile || attributes.size() != copied)
+        if (!attributes.isRegularFile || (original.fileKey() != null && original.fileKey() != attributes.fileKey()) ||
+            attributes.size() != copied)
             throw GameArchiveException("Staged ROM changed before publication")
         if (!staged.renameTo(target))
             throw GameArchiveException("Cannot complete extracted ROM")
