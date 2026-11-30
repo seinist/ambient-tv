@@ -119,7 +119,10 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                 path = root / relative
                 path.parent.mkdir(parents=True, exist_ok=True)
                 url = f"https://raw.githubusercontent.com/{upstream}/{revision}/{urllib.parse.quote(relative, safe='/')}"
-                path.write_bytes(get_bytes(url))
+                contents = get_bytes(url)
+                if not contents.strip():
+                    raise ValueError(f"Empty required upstream file: {relative}")
+                path.write_bytes(contents)
             if name in SUPPORTED:
                 prepare_hotpaths(root, name)
             if name in ndk_recipes:

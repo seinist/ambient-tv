@@ -53,6 +53,8 @@ class CoreUpdateTest(unittest.TestCase):
                 "import json, sys; from pathlib import Path; print(json.dumps([Path(__file__).name, *sys.argv[1:]]))\n")
         cases = [
             (["cores-check"], ["update_cores.py", "--check"]),
+            (["cores-update"], ["update_cores.py", "--apply"]),
+            (["cores-update", "dolphin,prboom,freeintv"], ["update_cores.py", "--apply", "dolphin,prboom,freeintv"]),
             (["cores-update", "ppsspp,citra2018"], ["update_cores.py", "--apply", "ppsspp,citra2018"]),
             (["libs-check"], ["update_external_libraries.py", "--check"]),
             (["libs-update", "libretro"], ["update_external_libraries.py", "--apply", "--only", "libretro"]),
@@ -313,7 +315,7 @@ class CoreUpdateTest(unittest.TestCase):
                 self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
                                  set(sources))
                 sources["jni/Android.mk"] = b""
-                del sources["jni/Android.mk"]
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
                 with mock.patch.object(updater, "get_bytes", side_effect=OSError("missing Android recipe")):
                     self.assertFalse(updater.core_candidate_compatible(core, NEW))
 

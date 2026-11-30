@@ -151,7 +151,7 @@ Ambient TV is built in spare time, out of love for a good couch evening. If it m
 <td valign="top">
 
 ### 🎮 Games
-- **libretro game player** for 31 consoles — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable
+- **libretro game player** for 36 systems — NES to PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn and the Commodore family; cores load on demand (own signed builds or the libretro build server), several per system, previous core restorable
 - **Game library** from local, USB and NAS folders: own Games menu, consoles, favorites, recently played, A–Z and Home rows; metadata and artwork (Libretro, optional ScreenScraper/TheGamesDB)
 - **RomM** as its own system — library, firmware, saves, states, memory cards and favorites managed by the server, sign-in by code, playable offline from the last copy
 - **Save states like chapters**, rewind, fast forward, cheats, RetroAchievements, LAN play with a second Ambient TV
@@ -226,6 +226,8 @@ PRIVATE_KEYS=1 ./build.sh release
 ./build.sh cores-update
 ./build.sh cores-update ppsspp
 ```
+
+All registered cores are managed by `cores/cores.json`. `cores-update` resolves their configured upstream refs, validates reviewed hotpath/Vulkan/build anchors and retains incompatible pins. It does not publish binaries; signed core release builds are handled by CI. Wii uses Dolphin with independent Wii/GameCube controller settings and system-specific phone/companion layouts for Wiimote, sideways, Nunchuk, Classic, Classic Pro and GameCube-compatible games. MotionPlus uses the corresponding layout and requires actual sensor/device validation.
 
 Local `build.sh` APK builds reserve one build number per invocation and update `version.properties` and both README version markers only after all requested APKs and release packaging succeed. Failed builds do not advance the counter.
 

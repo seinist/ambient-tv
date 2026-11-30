@@ -256,9 +256,11 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
                 key("a", "A", .81f, .56f, RetroPadButton.A),
                 key("x", "X", .88f, .46f, RetroPadButton.X),
                 key("y", "Y", .75f, .40f, RetroPadButton.Y),
-                key("l", "L", .20f, .22f, RetroPadButton.L),
-                key("r", "R", .80f, .22f, RetroPadButton.R),
-                key("r2", "Z", .87f, .18f, RetroPadButton.R2),
+                key("l2", "L", .20f, .22f, RetroPadButton.L2),
+                key("r2", "R", .80f, .22f, RetroPadButton.R2),
+                key("r", "Z", .87f, .18f, RetroPadButton.R),
+                key("l3", "L½", .35f, .78f, RetroPadButton.L3).copy(auxiliary = true),
+                key("r3", "R½", .65f, .78f, RetroPadButton.R3).copy(auxiliary = true),
                 key("start", "Start", .50f, .48f, RetroPadButton.START, true),
             ))
         "wii" -> when (variant) {
