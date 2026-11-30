@@ -40,6 +40,69 @@ class RommFirmwareListingTest {
         }
     }
 
+    @Test fun unpagedSnapshotsWithExplicitTotalMustBeConsistent() = runBlocking {
+        for (count in 0..64) {
+            val files = (0 until count).map(::file)
+            for (total in 0L..65L) {
+                try {
+                    val snapshot = RommFirmwareListing.collect(7) {
+                        RommFirmwareListing.Page(files, total = total, unpaged = true)
+                    }
+                    assertEquals(count.toLong(), total)
+                    assertTrue(snapshot.complete)
+                    assertEquals(files.filter { it.platformId == 7L }, snapshot.files)
+                } catch (_: IOException) {
+                    assertNotEquals(count.toLong(), total)
+                }
+            }
+        }
+    }
+
+    @Test fun cancelledListingsNeverReturnAnAuthoritativeSnapshot() = runBlocking {
+        for (count in 0..32) {
+            for (unpaged in listOf(false, true)) {
+                val job = kotlinx.coroutines.Job()
+                var returned = false
+                try {
+                    kotlinx.coroutines.withContext(job) {
+                        RommFirmwareListing.collect(7) {
+                            job.cancel()
+                            RommFirmwareListing.Page((0 until count).map(::file), count.toLong(), unpaged)
+                        }
+                        returned = true
+                    }
+                    fail("Cancelled firmware listing returned")
+                } catch (_: java.util.concurrent.CancellationException) {
+                    assertFalse(returned)
+                }
+            }
+        }
+        for (count in 1..16) {
+            for (cancelAt in 0 until count) {
+                val job = kotlinx.coroutines.Job()
+                val files = object : AbstractList<RommFirmware>() {
+                    override val size = count
+                    override fun get(index: Int): RommFirmware {
+                        if (index == cancelAt) job.cancel()
+                        return file(index)
+                    }
+                }
+                var returned = false
+                try {
+                    kotlinx.coroutines.withContext(job) {
+                        RommFirmwareListing.collect(7) {
+                            RommFirmwareListing.Page(files, count.toLong(), unpaged = true)
+                        }
+                        returned = true
+                    }
+                    fail("Cancelled firmware listing returned")
+                } catch (_: java.util.concurrent.CancellationException) {
+                    assertFalse(returned)
+                }
+            }
+        }
+    }
+
     @Test fun inconsistentPagesAndMalformedRecordsFailRatherThanReturnPartialSuccess() = runBlocking {
         suspend fun rejects(block: suspend () -> Unit) {
             try { block(); fail("Invalid firmware listing accepted") } catch (_: IOException) { }
