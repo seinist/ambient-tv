@@ -17,6 +17,13 @@ public:
         mask_|=uint64_t(1)<<layer;
         return true;
     }
+    // Consume a pending initialization/write bit without affecting any
+    // other layer. Used to skip a clear when a full upload replaces it.
+    bool remove(unsigned layer) noexcept {
+        if(!contains(layer))return false;
+        mask_&=~(uint64_t(1)<<layer);
+        return true;
+    }
     bool markAll(unsigned layers) noexcept {
         if(!layers||layers>64)return false;
         mask_|=layers==64?UINT64_MAX:(uint64_t(1)<<layers)-1;
