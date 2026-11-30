@@ -373,6 +373,17 @@ def gh(*args):
     return subprocess.check_output(["gh", *args], text=True)
 
 
+def release_asset_matches(asset, size, sha):
+    """Treat a missing or inconsistent server asset as a required rebuild.
+
+    Older releases may have no server digest; their bytes are independently
+    checked during stage_reuse. A present contradictory digest is never reused.
+    """
+    return bool(asset and type(size) is int and size > 0 and
+                type(asset.get("size")) is int and asset["size"] == size and
+                (not asset.get("digest") or asset["digest"] == "sha256:" + sha))
+
+
 def signed_history(repo, profile, desired, root=ROOT):
     pages = json.loads(gh("api", "--paginate", "--slurp",
                           f"repos/{repo}/releases?per_page=100"))
@@ -414,7 +425,7 @@ def signed_history(repo, profile, desired, root=ROOT):
             expected = f"{k[1]}--{k[0]}_libretro_android.so.zip"
             asset = assets.get(expected)
             if (e.get("asset") != expected or not HEX.fullmatch(e.get("sha256", ""))
-                    or not isinstance(e.get("size"), int) or e["size"] <= 0):
+                    or type(e.get("size")) is not int or e["size"] <= 0):
                 raise ValueError(f"{tag}: invalid signed asset")
             source_name = e.get("source_asset", "")
             source_tag = e.get("source_tag", tag)
@@ -423,13 +434,12 @@ def signed_history(repo, profile, desired, root=ROOT):
             # Legacy binary-only releases must be rebuilt once; never downgrade.
             source_ok = (source and HEX.fullmatch(e.get("source_sha256", "")) and
                          source_name in {f"{k[1]}--{k[0]}-source.tar.gz", f"source-{e.get('source_sha256')}.tar.gz"} and
-                         (not source.get("digest") or source["digest"] == "sha256:"+e["source_sha256"]) and
-                         type(e.get("source_size")) is int and e["source_size"] > 0 and
-                         source["size"] == e["source_size"])
+                         release_asset_matches(source, e.get("source_size"), e["source_sha256"]))
             if source_ok:
                 e = dict(e, source_tag=source_tag)
             device_ok = profile in {"baseline", "optimized", "optimized-a57"} or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
-            records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok and device_ok else None)
+            records[k] = ({"tag": tag, "entry": e}
+                          if release_asset_matches(asset, e["size"], e["sha256"]) and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break
     return records, latest_keys

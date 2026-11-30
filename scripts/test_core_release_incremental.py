@@ -204,6 +204,56 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         self.assertEqual(latest, {key(entry)})
         verify.assert_called_once()
 
+    def test_signed_history_rebuilds_corrupt_binary_or_source_without_downgrade(self):
+        profile = "optimized"
+        tag = "core-experiments-optimized--20261130-2-1"
+        older = "core-experiments-optimized--20261130-1-1"
+        entry = {"core": "mgba", "abi": "arm64-v8a",
+                 "asset": "arm64-v8a--mgba_libretro_android.so.zip",
+                 "sha256": "a"*64, "size": 20,
+                 "source_asset": "source-" + "b"*64 + ".tar.gz",
+                 "source_sha256": "b"*64, "source_size": 30, "source_tag": tag}
+        good_binary = {"name": entry["asset"], "size": 20, "digest": "sha256:" + "a"*64}
+        good_source = {"name": entry["source_asset"], "size": 30, "digest": "sha256:" + "b"*64}
+        bad_digest = "sha256:" + "c"*64
+        cases = [
+            (good_binary, good_source, True),
+            (dict(good_binary, digest=None), good_source, True),
+            (good_binary, dict(good_source, digest=None), True),
+            (dict(good_binary, digest=bad_digest), good_source, False),
+            (good_binary, dict(good_source, digest=bad_digest), False),
+            (dict(good_binary, size=21), good_source, False),
+            (good_binary, dict(good_source, size=31), False),
+            (None, good_source, False),
+            (good_binary, None, False),
+        ]
+        for binary, source, expected in cases:
+            with self.subTest(binary=binary, source=source):
+                releases = [
+                    {"tag_name": tag, "id": 2, "draft": False, "prerelease": True,
+                     "published_at": "2026-11-30T20:00:00Z",
+                     "assets": [a for a in (binary, source) if a is not None]},
+                    {"tag_name": older, "id": 1, "draft": False, "prerelease": True,
+                     "published_at": "2026-11-30T19:00:00Z",
+                     "assets": [good_binary, good_source]},
+                ]
+                def fake_gh(*args):
+                    if args[0] == "api":
+                        return json.dumps([releases])
+                    # A missing/damaged latest asset must never cause fallback
+                    # to the previously signed binary for that same core/ABI.
+                    self.assertEqual(args[2], tag)
+                    directory = Path(args[args.index("--dir") + 1])
+                    (directory / "manifest.json").write_text(json.dumps({
+                        "version": 1, "tag": tag, "profile": profile, "cores": [entry]}))
+                    return ""
+                with patch("core_release_incremental.gh", side_effect=fake_gh), \
+                        patch("core_release_incremental.subprocess.run") as verify:
+                    records, latest = signed_history("owner/repo", profile, {key(entry)})
+                self.assertEqual(records[key(entry)] is not None, expected)
+                self.assertEqual(latest, {key(entry)})
+                verify.assert_called_once()
+
     def test_public_optimized_history_accepts_signed_build_without_device_proof(self):
         for profile in ("optimized", "optimized-a57", "citra-arm64-jit"):
             tag = f"core-experiments-{profile}--20261130-1-1"
