@@ -138,16 +138,18 @@ def compiler_commands(log, cwd=None, root=None, strict=False):
             yield ["-c", source, *args]
 
 
+DRIVER_VALUE_OPTIONS = {"-o", "-x", "-I", "-isystem", "-iquote", "-idirafter",
+                        "-include", "-imacros", "-include-pch", "-isysroot",
+                        "--sysroot", "-resource-dir", "-MF", "-MT", "-MQ", "-MJ",
+                        "-D", "-U", "-Xclang", "-Xassembler", "-Xlinker",
+                        "-Xpreprocessor", "-Xanalyzer", "-mllvm", "-arch",
+                        "-target", "--target", "-B", "-L", "-l", "-f"}
+
+
 def compile_source(args):
     # Clang accepts -c before or after the input. Skip operands of options
     # that can themselves name C/C++/assembly files (forced includes,
     # dependency targets, output names, include paths, and driver forwarding).
-    value_options = {"-o", "-x", "-I", "-isystem", "-iquote", "-idirafter",
-                     "-include", "-imacros", "-include-pch", "-isysroot",
-                     "--sysroot", "-resource-dir", "-MF", "-MT", "-MQ", "-MJ",
-                     "-D", "-U", "-Xclang", "-Xassembler", "-Xlinker",
-                     "-Xpreprocessor", "-Xanalyzer", "-mllvm", "-arch",
-                     "-target", "--target", "-B", "-L", "-l", "-f"}
     # These actions do not emit a compiled object, even alongside -c.
     non_object_actions = {"-E", "-S", "-M", "-MM", "-fsyntax-only", "-###",
                           "--analyze", "-analyze", "-emit-ast", "-rewrite-objc",
@@ -161,7 +163,7 @@ def compile_source(args):
             if token == "--":
                 operands_only = True
                 continue
-            if token in value_options:
+            if token in DRIVER_VALUE_OPTIONS:
                 if next(tokens, None) is None:
                     return None
                 continue
@@ -179,16 +181,29 @@ def compile_source(args):
 
 
 def defines(args):
+    """Read direct driver macro flags, not filenames or forwarded operands."""
     result = {}
-    index = 0
-    while index < len(args):
-        token = args[index]
-        index += 1
+    tokens = iter(args)
+    for token in tokens:
+        if token == "--":
+            break
         if token in {"-D", "-U"}:
-            if index >= len(args):
+            value = next(tokens, None)
+            if value is None:
                 break
-            token += args[index]
-            index += 1
+            token += value
+        elif token in DRIVER_VALUE_OPTIONS:
+            value = next(tokens, None)
+            if value is None:
+                break
+            # Forwarded macro switches can override direct flags in a
+            # driver-dependent order. Do not credit ambiguous evidence.
+            if token in {"-Xclang", "-Xpreprocessor"} and value.startswith(("-D", "-U")):
+                return {}
+            continue
+        elif token.startswith("-Wp,") and any(
+                value.startswith(("-D", "-U")) for value in token[4:].split(",")):
+            return {}
         if token.startswith("-D"):
             key, _, value = token[2:].partition("=")
             result[key] = value if _ else "1"
