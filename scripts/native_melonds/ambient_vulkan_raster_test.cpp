@@ -1761,6 +1761,28 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         }
         ring.reset();
     }
+    // The acquired new index should get the donor whose output already
+    // matches the requested extent, not the first obsolete numeric index.
+    tight.ringBytes=2*upload+small+large;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"extent-matched migration ring");
+    check(ring.begin({16,16}),"small obsolete output");publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"large obsolete output");
+    auto* const matching=ring.frame();
+    const auto matchingUpload=matching->uploads().buffer();
+    publish();
+    const auto matchingImage=frontend.image->create_info.image;
+    check(vkQueueWaitIdle(frontend.queue),"idle for exact-extent migration");
+    frontend.mask=10;frontend.index=1;
+    check(ring.begin({512,512}),"acquire exact-extent donor");
+    require(ring.frame()==matching&&ring.frame()->uploads().buffer()==matchingUpload,
+        "migration ignored exact-extent donor");
+    publish();
+    require(frontend.image->create_info.image==matchingImage,"matching output was unnecessarily replaced");
+    frontend.index=3;
+    check(ring.begin({16,16}),"acquire remaining small donor");publish();
+    ring.reset();
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }

@@ -121,6 +121,46 @@ int main(){
         assert(retired==6&&slots[0]&&!slots[7]&&!slots[31]);
         ++migrations;
     }
+    // Exhaust a sparse four-index donor pool. Independent oracle
+    // consumes exact-extent donors first, then the first remaining donor.
+    unsigned preferred=0;
+    for(unsigned occupied=0;occupied<16;++occupied)
+      for(unsigned maskBits=1;maskBits<16;++maskBits)
+      for(unsigned matches=0;matches<16;++matches)
+      for(unsigned a=0;a<4;++a){
+        if(!(maskBits&(1u<<a)))continue;
+        std::array<std::unique_ptr<Slot>,32> slots{};
+        uint32_t mask=0;unsigned donors=occupied&~maskBits;
+        unsigned expected[4]{4,4,4,4};
+        for(unsigned n=0;n<4;++n){
+            if(occupied&(1u<<n))slots[indices[n]]=std::make_unique<Slot>(Slot{n});
+            if(maskBits&(1u<<n)){
+                mask|=uint32_t(1)<<indices[n];
+                if(occupied&(1u<<n))expected[n]=n;
+            }
+        }
+        auto choose=[&](unsigned n){
+            if(expected[n]<4||!donors)return;
+            const auto eligible=(donors&matches)?donors&matches:donors;
+            unsigned d=0;while(!(eligible&(1u<<d)))++d;
+            expected[n]=d;donors&=~(1u<<d);
+        };
+        choose(a);
+        for(unsigned n=0;n<4;++n)if(maskBits&(1u<<n))choose(n);
+        unsigned retired=0;
+        reassignIdleSyncSlots(slots,mask,indices[a],[&](Slot& slot){
+            assert(!(retired&(1u<<slot.identity)));retired|=1u<<slot.identity;
+        },[&](const Slot& slot){return bool(matches&(1u<<slot.identity));});
+        assert(retired==donors);
+        for(unsigned n=0;n<4;++n){
+            const auto& slot=slots[indices[n]];
+            assert(bool(slot)==(expected[n]<4));
+            if(slot)assert(slot->identity==expected[n]&&!slot->frontendLease&&
+                slot->provisional==(expected[n]!=n));
+        }
+        ++preferred;
+      }
+    std::printf("PASS %u extent-preferred sparse slot migration cases\n",preferred);
     std::printf("PASS %u sparse slot migration and provisional eviction cases\n",migrations);
     unsigned retries=0;
     for(auto first:values)for(auto second:values)for(unsigned released=0;released<4;++released){

@@ -105,7 +105,7 @@ struct Ring {
     FrameBudget budget_{};
 #include "ambient_ring_allocation_hook.inc"
 #include "ambient_ring_reset_hook.inc"
-    void reconfigure(uint32_t mask,unsigned index){
+    void reconfigure(uint32_t mask,unsigned index,VkExtent2D extent={256,384}){
 #include "ambient_ring_mask_hook.inc"
     }
     VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent,unsigned index=0){

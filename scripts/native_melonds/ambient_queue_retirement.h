@@ -47,18 +47,23 @@ private:
 // indices and reuse obsolete arenas for new indices even when the first
 // acquired index survives. Unacquired transplants are provisional: they
 // may be dropped to make room for an actual allocation or resize.
-template<class Slot,class Retire>
+template<class Slot,class Retire,class Prefer>
 void reassignIdleSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
-                           uint32_t mask,unsigned acquired,Retire&& retire) noexcept {
+                           uint32_t mask,unsigned acquired,Retire&& retire,Prefer&& prefer) noexcept {
     if(acquired>=32||!(mask&(uint32_t(1)<<acquired)))return;
     auto moveTo=[&](unsigned index){
         if(slots[index])return;
+        unsigned donor=32;
         for(unsigned n=0;n<32;++n){
-            if(slots[n]&&!(mask&(uint32_t(1)<<n))){
-                slots[index]=std::move(slots[n]);
-                slots[index]->provisional=true;
-                return;
-            }
+            if(!slots[n]||(mask&(uint32_t(1)<<n)))continue;
+            if(donor==32)donor=n;
+            // Exact extent is free to reuse without replacing its output.
+            // Retain numeric-order fallback and never steal a survivor.
+            if(prefer(*slots[n])){donor=n;break;}
+        }
+        if(donor<32){
+            slots[index]=std::move(slots[donor]);
+            slots[index]->provisional=true;
         }
     };
     moveTo(acquired);
@@ -70,6 +75,13 @@ void reassignIdleSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
         if(mask&(uint32_t(1)<<n))slot->frontendLease=false;
         else{retire(*slot);slot.reset();}
     }
+}
+
+template<class Slot,class Retire>
+void reassignIdleSyncSlots(std::array<std::unique_ptr<Slot>,32>& slots,
+                           uint32_t mask,unsigned acquired,Retire&& retire) noexcept {
+    reassignIdleSyncSlots(slots,mask,acquired,std::forward<Retire>(retire),
+        [](const Slot&){return false;});
 }
 
 // A provisional slot has had no recording or publication since device

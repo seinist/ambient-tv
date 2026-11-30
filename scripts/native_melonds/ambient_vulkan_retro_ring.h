@@ -51,7 +51,11 @@ public:
             // Libretro v5 guarantees device idle on a mask change.
             // Retain surviving slots and provisionally migrate obsolete
             // arenas to new indices without allocating or moving GPU data.
-            reassignIdleSyncSlots(slots_,mask,index,[](Slot& slot){slot.frame.reset(VK_SUCCESS);});
+            reassignIdleSyncSlots(slots_,mask,index,[](Slot& slot){slot.frame.reset(VK_SUCCESS);},
+                [&](const Slot& slot){
+                    const auto previous=slot.image.extent();
+                    return previous.width==extent.width&&previous.height==extent.height;
+                });
             // The same idle guarantee that retired all frontend readers
             // also retired accepted core submissions in surviving slots.
             // Retain that proof across migration and subsequent teardown.
