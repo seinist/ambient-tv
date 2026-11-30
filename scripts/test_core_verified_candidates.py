@@ -92,7 +92,13 @@ class OptimizedProofTests(unittest.TestCase):
             root = Path(folder)
             catalog = root / "catalog.json"
             catalog.write_bytes(catalog_bytes)
-            def run_case(case, record, runner_data=runner, proof=evidence, other=device16, expected_state=None):
+            def run_case(case, record, runner_data=runner, proof=evidence, other=device16,
+                         expected_state=None, extra=None, expected_runs=("1", "2")):
+                device_summaries = {"1": record, "2": other}
+                if extra is not None:
+                    device_summaries[extra["device_run_id"]] = extra
+                case_workflows = dict(workflows, **{
+                    "core-device-validation.yml": {run: 2 for run in device_summaries}})
                 calls = []
                 def download(*args):
                     self.assertEqual(args[:2], ("run", "download"))
@@ -100,7 +106,7 @@ class OptimizedProofTests(unittest.TestCase):
                     calls.append((run, name))
                     target.mkdir(parents=True, exist_ok=True)
                     if name == "core-device-validation-summary-" + abi:
-                        item = record if run == "1" else other
+                        item = device_summaries[run]
                         if item is None:
                             raise FileNotFoundError("missing device summary")
                         (target/"summary.json").write_text(json.dumps(item))
@@ -114,19 +120,20 @@ class OptimizedProofTests(unittest.TestCase):
                         (target/"source.tar.gz").write_bytes(b"source")
                     else:
                         self.fail("Unexpected artifact " + name)
-                with patch("core_verified_candidates.trusted_runs", side_effect=lambda r,s,w:workflows[w]), patch("core_verified_candidates.gh", side_effect=download):
+                with patch("core_verified_candidates.trusted_runs", side_effect=lambda r,s,w:case_workflows[w]), patch("core_verified_candidates.gh", side_effect=download):
                     if expected_state is not None:
                         result = collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
                         self.assertEqual(result[artifact]["runner_sha256"], sha(runner))
                         self.assertEqual(result[artifact]["device_run_attempt"], 2)
                         self.assertEqual(result[artifact]["qualified_page_sizes"], [4096, 16384])
-                        self.assertEqual([p["device_run_id"] for p in result[artifact]["device_page_evidence"]], ["1", "2"])
+                        self.assertEqual([p["device_run_id"] for p in result[artifact]["device_page_evidence"]], list(expected_runs))
                         combined = result[artifact]
                         self.assertEqual(combined["state_validation"], expected_state)
                         self.assertNotIn("qualification_evidence", combined)
                         pages = combined["device_page_evidence"]
                         reasons = []
-                        for page, source in zip(pages, (record, other), strict=True):
+                        for page, run in zip(pages, expected_runs, strict=True):
+                            source = device_summaries[run]
                             original = source["results"]["all"]
                             workload = page["qualification_evidence"]
                             self.assertEqual(page["state_validation"], original["state_validation"])
@@ -155,6 +162,19 @@ class OptimizedProofTests(unittest.TestCase):
                 for row, old in zip(data["runs"], comparison["profiles"][profile]["runs"], strict=True):
                     row["trace_sha256"] = old["trace_sha256"]
             run_case("repeated-page-traces", device, other=repeated)
+            # Newest 16 KiB evidence is a copy of the 4 KiB measurement.
+            # The collector must continue to the independent older 16 KiB run.
+            newest = deepcopy(repeated)
+            newest["device_run_id"] = "3"
+            run_case("older-independent-page", device, extra=newest, expected_state="verified")
+            # Also exercise a conflicting newest 4 KiB run; an older 4 KiB
+            # run remains usable with the independent 16 KiB measurement.
+            newest4 = deepcopy(device)
+            newest4["device_run_id"] = "3"
+            for profile, data in newest4["results"]["all"]["comparison"]["profiles"].items():
+                for row, original in zip(data["runs"], independent["profiles"][profile]["runs"], strict=True):
+                    row["trace_sha256"] = original["trace_sha256"]
+            run_case("older-independent-4k", device, extra=newest4, expected_state="verified")
             limited4 = deepcopy(device)
             limited4["results"]["all"].update(state_validation="limited", state_validation_limitation="4K fixture lacks states")
             limited16 = deepcopy(device16)
