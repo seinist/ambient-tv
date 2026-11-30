@@ -313,7 +313,12 @@ class GamePlayerViewModel @Inject constructor(
         try {
             withContext(Dispatchers.IO) {
                 gameNativeSessions.awaitClosed()
-                GameCheckpointIo.awaitPendingWrites()
+                kotlinx.coroutines.runInterruptible {
+                    GameCheckpointIo.awaitPendingWrites(setOf(
+                        checkpointTarget(game, GameCheckpointTarget.Part.SRAM),
+                        checkpointTarget(game, GameCheckpointTarget.Part.AUTO),
+                    ))
+                }
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
