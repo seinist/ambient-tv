@@ -47,6 +47,7 @@ public:
     }
     VkResult begin(uint64_t timeout=UINT64_MAX) noexcept {
         if(deviceLost_)return VK_ERROR_DEVICE_LOST;
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(!device_||state_==State::Recording||state_==State::Failed)
             return VK_ERROR_INITIALIZATION_FAILED;
         const bool submitted=state_==State::Submitted;
@@ -57,6 +58,7 @@ public:
             // signaled fence again in both resource arenas.
             r=descriptors_.discardUnsubmitted();
             // A retired fence does not make a subsequently lost device usable.
+            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
             if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
             if(r!=VK_SUCCESS)return r;
         }
@@ -83,18 +85,19 @@ public:
     DescriptorArena& descriptors() noexcept{return descriptors_;}
     VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,
                     QueueLock unlock=nullptr) noexcept {
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(state_!=State::Recording||abandoned_||!queue||bool(lock)!=bool(unlock))
             return VK_ERROR_INITIALIZATION_FAILED;
         auto r=uploads_.flush();
         if(r==VK_SUCCESS)r=vkEndCommandBuffer(cmd_);
         if(r==VK_SUCCESS)r=vkResetFences(device_,1,&fence_);
-        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        if(r!=VK_SUCCESS){if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;state_=State::Failed;return r;}
         VkSubmitInfo info{};info.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
         info.commandBufferCount=1;info.pCommandBuffers=&cmd_;
         if(lock)lock(handle);
         r=vkQueueSubmit(queue,1,&info,fence_);
         if(unlock)unlock(handle);
-        if(r!=VK_SUCCESS){state_=State::Failed;return r;}
+        if(r!=VK_SUCCESS){if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;state_=State::Failed;return r;}
         retired_=false;state_=State::Submitted;
         return uploads_.submitted(fence_)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
     }
@@ -122,10 +125,12 @@ public:
     }
     // Discarding must also invalidate the caller's image layout ledger.
     VkResult discard() noexcept {
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(state_!=State::Recording)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=vkResetCommandPool(device_,pool_,0);
         if(r==VK_SUCCESS&&!uploads_.discard())r=VK_ERROR_INITIALIZATION_FAILED;
         if(r==VK_SUCCESS)r=descriptors_.discardUnsubmitted();
+        if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
         state_=r==VK_SUCCESS?State::Idle:State::Failed;
         abandoned_=false;return r;
     }
