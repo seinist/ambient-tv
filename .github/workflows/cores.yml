@@ -202,7 +202,7 @@ jobs:
           printf '%s\n' "$reuse" > release-plan/reuse.json
           printf '%s\n' "$repair_index" > release-plan/repair-index.json
           shards=$(python3 scripts/core_matrix_shards.py --matrix-file release-plan/matrix.json --output release-plan)
-          plan_artifact="release-plan-$PROFILE-$GITHUB_RUN_ATTEMPT-$(sha256sum release-plan/matrix.json release-plan/reuse.json release-plan/repair-index.json | sha256sum | cut -c1-32)"
+          plan_artifact=$(python3 scripts/core_matrix_shards.py --output release-plan --name-plan "$PROFILE" "$GITHUB_RUN_ATTEMPT")
           {
             echo "shards=$shards"
             echo "plan_artifact=$plan_artifact"
@@ -285,6 +285,10 @@ jobs:
         with:
           name: ${{ needs.plan.outputs.plan_artifact }}
           path: release-plan
+      - name: Verify complete release plan
+        env:
+          PLAN_ARTIFACT: ${{ needs.plan.outputs.plan_artifact }}
+        run: python3 scripts/core_matrix_shards.py --output release-plan --verify-plan "$PLAN_ARTIFACT"
       - name: Download exact planned core artifacts
         if: needs.plan.outputs.count != '0'
         env:
