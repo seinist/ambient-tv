@@ -7,6 +7,7 @@ import re
 import time
 from types import SimpleNamespace
 from run_core_benchmark import run
+from core_benchmark_fixture import validate_output_location
 from compare_core_profiles import compare, PUBLIC
 
 def validate_workload(results, warmup=None, measured=None):
@@ -139,7 +140,7 @@ def matrix_once(args):
     measured=int(config.get("frames",1800))
     if warmup<0 or measured<60:
         raise ValueError("Invalid measurement window")
-    out=args.output.resolve()
+    out=validate_output_location(args.output, resolve(config["content"]), resolve(config["system"]))
     out.mkdir(parents=True,exist_ok=False)
     identity=None
     runs=[]
