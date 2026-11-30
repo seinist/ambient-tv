@@ -6,12 +6,14 @@ No production release or Android binaries are created by this test.
 """
 import base64
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 import core_release_incremental as release
@@ -104,9 +106,13 @@ class ReleaseRoundtripTest(unittest.TestCase):
         for job in jobs:
             name = f"{job['abi']}--{job['core']}_libretro_android.so.zip"
             binary = job["core"].encode()
-            files[name] = binary
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zipped:
+                zipped.writestr(f"{job['core']}_libretro_android.so", binary)
+            files[name] = archive.getvalue()
             entries.append({"core": job["core"], "abi": job["abi"], "asset": name,
-                            "size": len(binary), "sha256": release.digest(binary),
+                            "size": len(files[name]), "sha256": release.digest(files[name]),
+                            "binary_sha256": release.digest(binary),
                             "fingerprint": job["commit"], "source_tag": old,
                             "source_asset": self.source_name, "source_size": len(self.source),
                             "source_sha256": self.source_sha})
@@ -196,6 +202,54 @@ class ReleaseRoundtripTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         release.signed_history("owner/repo", profile, set(), self.root, identity)
                     self.assertEqual(identity, {})
+
+
+    def test_public_history_oversize_rebuilds_only_the_affected_core(self):
+        from core_release_snapshot import MAX_CORE_ZIP_BYTES
+
+        with patch.object(release, "gh", side_effect=self.gh), \
+                patch.object(release, "fingerprint", side_effect=lambda job, *a, **k: job["commit"]):
+            for profile in sorted(PROFILES):
+                jobs = self.jobs(profile)[:2]
+                tag, _, entries = self.snapshot(profile, jobs)
+                files = dict(self.files[tag])
+                files.pop("manifest.json")
+                files.pop("manifest.json.sig")
+                entries[0]["size"] = MAX_CORE_ZIP_BYTES + 1
+                self.add_release(profile, tag, 2, entries, files)
+                for asset in self.releases[tag]["assets"]:
+                    if asset["name"] == entries[0]["asset"]:
+                        asset["size"] = entries[0]["size"]
+                desired = {release.key(j) for j in jobs}
+                records, latest = release.signed_history("owner/repo", profile, desired, self.root)
+                self.assertIsNone(records[release.key(jobs[0])])
+                result = release.select({"include": jobs}, records, latest, profile, "test")
+                self.assertEqual([release.key(j) for j in result["matrix"]["include"]], [release.key(jobs[0])])
+                self.assertEqual(len(result["reuse"]), 1)
+
+    def test_index_repair_cannot_promote_noninstallable_signed_zip(self):
+        with patch.object(release, "gh", side_effect=self.gh), \
+                patch.object(release, "fingerprint", side_effect=lambda job, *a, **k: job["commit"]):
+            for profile in sorted(PROFILES):
+                jobs = self.jobs(profile)[:2]
+                tag, _, entries = self.snapshot(profile, jobs)
+                files = dict(self.files[tag])
+                files.pop("manifest.json")
+                files.pop("manifest.json.sig")
+                # The outer signed digest is correct, but the file is not an installable ZIP.
+                raw = b"not a zip"
+                files[entries[0]["asset"]] = raw
+                entries[0].update(size=len(raw), sha256=release.digest(raw))
+                self.add_release(profile, tag, 2, entries, files)
+                desired = {release.key(j) for j in jobs}
+                identity = {}
+                records, latest = release.signed_history("owner/repo", profile, desired, self.root, identity)
+                result = release.select({"include": jobs}, records, latest, profile, "test")
+                self.assertFalse(result["publish"])
+                target = self.root / (profile + "-invalid-repair")
+                with self.assertRaisesRegex(ValueError, "Invalid release ZIP contents"):
+                    release.prepare_index_repair("owner/repo", profile, identity, result["reuse"], target, self.root)
+                self.assertFalse(target.exists())
 
 
 if __name__ == "__main__":
