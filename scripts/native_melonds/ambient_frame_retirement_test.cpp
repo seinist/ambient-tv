@@ -334,5 +334,31 @@ int main(){
         assert(slot.state_==Slot::State::Idle&&slot.wait()==VK_ERROR_INITIALIZATION_FAILED);
         ++count;
       }
+    // The slot's bound owner health must apply to implicit reset, even
+    // when the caller provides no explicit health pointer or queue proof.
+    unsigned teardownCases=0;
+    for(auto proof:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_NOT_READY,VK_TIMEOUT})
+      for(bool initial:{false,true})for(unsigned loss:{0u,1u,2u})
+      for(bool retired:{false,true})
+      for(auto result:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT}){
+        driver={};VulkanQueueHealth health;driver.health=&health;driver.lossAt=loss;
+        driver.recoveredResult=result;driver.statusResult=VK_SUCCESS;
+        Slot slot;slot.owner=&health;slot.retired_=retired;
+        if(initial)health.observe(VK_ERROR_DEVICE_LOST);
+        const bool wait=!initial&&!retired&&proof!=VK_SUCCESS&&proof!=VK_ERROR_DEVICE_LOST;
+        const bool query=wait&&loss!=1&&result==VK_ERROR_OUT_OF_HOST_MEMORY;
+        const bool lost=initial||(wait&&(loss==1||result==VK_ERROR_DEVICE_LOST||(query&&loss==2)));
+        const bool unresolved=wait&&!lost&&result==VK_TIMEOUT;
+        assert(slot.tryReset(proof)==(unresolved?VK_TIMEOUT:VK_SUCCESS));
+        assert(driver.waits==unsigned(wait)&&driver.statusQueries==unsigned(query)&&health.lost()==lost);
+        if(unresolved){
+            assert(slot.device_&&slot.owner==&health&&!driver.poolsDestroyed);
+            health.observe(VK_ERROR_DEVICE_LOST);
+            assert(slot.tryReset()==VK_SUCCESS&&driver.waits==1);
+        }
+        assert(driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
+        ++teardownCases;
+      }
+    std::printf("PASS %u negotiated device health teardown cases\n",teardownCases);
     std::printf("PASS %u frame retirement and upload fence identity cases\n",count);
 }
