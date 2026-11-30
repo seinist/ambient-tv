@@ -27,7 +27,13 @@ internal fun parseGdiTrackNames(text: String, maxTracks: Int = GameDiscCompanion
         val line = lines.next()
         if (line.isBlank()) continue
         if (tracks.size == count || '\u0000' in line) throw IOException("Malformed GDI track list")
-        tracks.add(gdiTrackName(line) ?: throw IOException("Malformed GDI track list"))
+        val token = gdiTrackPattern.matchEntire(line.trim())?.groupValues?.get(1)
+            ?: throw IOException("Malformed GDI track list")
+        val name = if (token.length >= 2 && token.startsWith('"') && token.endsWith('"'))
+            token.substring(1, token.length - 1) else token
+        if (name.isBlank() || '"' in name || name.any { it.code < 32 || it.code == 127 })
+            throw IOException("Malformed GDI track filename")
+        tracks.add(name)
     }
     if (tracks.size != count) throw IOException("Incomplete GDI track list")
     return tracks
