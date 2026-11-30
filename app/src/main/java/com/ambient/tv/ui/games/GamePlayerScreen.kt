@@ -2199,6 +2199,10 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         GameSettings.update { it.withFrameTransportMode(mode) }
                                         LibretroDroid.setPreferDirectBridge(mode != "0")
                                         LibretroDroid.setSoftwareFramebufferEnabled(mode == "1")
+                                        if (softwareNativeOutput && mode != "1") {
+                                            nativeSdrDiagnostic = false
+                                            nativeSdrFullscreenRequested = false
+                                        }
                                     },
                                 )
                             }
