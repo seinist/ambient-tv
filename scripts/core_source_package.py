@@ -15,6 +15,7 @@ import posixpath
 import re
 import stat
 import tarfile
+import tempfile
 
 EXCLUDED = {".git", ".ccache", ".gradle", "__pycache__", "CMakeScratch"}
 BINARY_SUFFIX = {".o", ".obj", ".a", ".so", ".dll", ".dylib", ".profraw", ".profdata", ".pdb"}
@@ -149,6 +150,22 @@ def repair_filtered_hardlink(info, root, members):
     info.size = source_stat.st_size
 
 
+def publish_report(report, data):
+    """Replace provenance only after a complete report has been written."""
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
+                                         dir=report.parent, prefix=".core-report-",
+                                         delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(json.dumps(data, indent=2)+"\n")
+        os.replace(temporary, report)
+        temporary = None
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def package(root, destination, report):
     root, destination, report = root.resolve(), destination.resolve(), report.resolve()
     # Do not archive an output that is growing during traversal, or overwrite
@@ -222,7 +239,7 @@ def package(root, destination, report):
         data.update(source_sha256=writer.sha256.hexdigest(), source_size=size,
                     source_license_files=sorted(set(licenses)), source_inventory=inventory,
                     source_checkouts=checkouts, linked_source_count=len(data.get("linked_source_files",[])))
-        report.write_text(json.dumps(data, indent=2)+"\n")
+        publish_report(report, data)
     except BaseException:
         destination.unlink(missing_ok=True)
         raise
