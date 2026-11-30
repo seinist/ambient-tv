@@ -31,8 +31,10 @@ internal fun parseScreenScraper(
         throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
     }
     val seen = HashSet<String>()
+    val pinned = query.providerGameId?.takeIf { it.matches(providerGameIdPattern) }
     return boundedGameMetadataResults(records, MAX_PROVIDER_RECORDS, providerResultLimit(artworkKind)) gameLoop@{ game ->
         val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@gameLoop emptyList()
+        if (pinned != null && id != pinned) return@gameLoop emptyList()
         val platform = game.obj("systeme").text("id").toIntOrNull()
         if (platform == null || platform !in platforms) return@gameLoop emptyList()
         if (game.text("notgame") in setOf("true", "1")) return@gameLoop emptyList()
@@ -107,6 +109,24 @@ private fun regionalText(raw: JsonElement?, preferred: String, fallback: List<St
     return raw.scalarText()
 }
 
+/**
+ * The HTTP image request and parser must select exactly the same valid, distinct game IDs.
+ * Cap the batch at MAX_MATCHES even for artwork: one response can contain several images per ID.
+ */
+internal fun selectTheGamesDbRecords(payload: JsonObject, platforms: Set<String>, providerGameId: String?): List<JsonObject> {
+    val data = payload.obj("data")
+    if (data["games"] !is JsonArray && data["games"] !is JsonObject)
+        throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+    val pinned = providerGameId?.takeIf { it.matches(providerGameIdPattern) }
+    val seen = HashSet<String>()
+    return boundedGameMetadataResults(data.objectRecords("games"), MAX_PROVIDER_RECORDS, GameMetadataProviders.MAX_MATCHES) record@{ game ->
+        val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@record emptyList()
+        if (pinned != null && id != pinned || game.text("platform") !in platforms ||
+            game.text("game_title").isBlank() || !seen.add(id)) return@record emptyList()
+        listOf(game)
+    }
+}
+
 /** Resolves provider IDs and image paths; pagination links (which contain API keys) are ignored. */
 internal fun parseTheGamesDb(
     payload: JsonObject,
@@ -119,8 +139,7 @@ internal fun parseTheGamesDb(
     exact: Boolean,
     artworkKind: GameArtworkKind? = null,
 ): List<GameMetadataCandidate> {
-    val data = payload.obj("data")
-    if (data["games"] !is JsonArray && data["games"] !is JsonObject) throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
+    val games = selectTheGamesDbRecords(payload, platforms, query.providerGameId)
     val included = payload.obj("include").obj("boxart")
     val imageData = images?.obj("data")
     fun imageBase(container: JsonObject): String? = container.obj("base_url").let { base ->
@@ -128,12 +147,9 @@ internal fun parseTheGamesDb(
     }
     val remoteBase = imageData?.let(::imageBase)?.toHttpUrlOrNull()
     val includedBase = imageBase(included)?.toHttpUrlOrNull()
-    val seen = HashSet<String>()
-    return boundedGameMetadataResults(data.objectRecords("games"), MAX_PROVIDER_RECORDS, providerResultLimit(artworkKind)) gameLoop@{ game ->
-        val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@gameLoop emptyList()
-        if (game.text("platform") !in platforms) return@gameLoop emptyList()
-        val title = game.text("game_title").takeIf(String::isNotBlank) ?: return@gameLoop emptyList()
-        if (id in seen) return@gameLoop emptyList()
+    return boundedGameMetadataResults(games.asSequence(), games.size, providerResultLimit(artworkKind)) { game ->
+        val id = game.text("id")
+        val title = game.text("game_title")
         fun names(key: String, lookup: Map<String, String>): List<String> =
             (game[key] as? JsonArray).orEmpty().mapNotNull { value ->
                 val text = value.scalarText()
@@ -176,7 +192,6 @@ internal fun parseTheGamesDb(
             GameArtworkKind.BACKDROP -> backdropChoices
             GameArtworkKind.TITLE -> titleChoices
         }, exact)
-        if (candidates.isNotEmpty()) seen.add(id)
         candidates
     }
 }
