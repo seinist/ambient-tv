@@ -12,18 +12,9 @@ import re
 from pathlib import Path
 import statistics
 from analyze_libretro_trace import percentile
-from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, frame_window, validate_thermal
+from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, frame_window, validate_thermal, unique_object
 
 PUBLIC = ("baseline", "optimized", "optimized-a57")
-
-
-def unique_object(pairs):
-    result = {}
-    for key, value in pairs:
-        if key in result:
-            raise ValueError(f"Duplicate JSON key: {key}")
-        result[key] = value
-    return result
 
 
 def valid_digest(value):

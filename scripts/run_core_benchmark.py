@@ -6,13 +6,17 @@ Never install a core into the production app or modify its save data.
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import shlex
 import subprocess
+import tempfile
 import uuid
-from core_benchmark_fixture import snapshot_tree, validate_output_location, verify_remote_tree, pull_verified_captures
-from core_benchmark_capture import MAX_CAPTURE_BYTES, MAX_REPORT_BYTES, snapshot, snapshot_digest, parse_jit_counters
+from core_benchmark_fixture import (snapshot_tree, validate_output_location, verify_remote_tree,
+                                    verify_remote_hashes, pull_verified_captures)
+from core_benchmark_capture import (MAX_CAPTURE_BYTES, MAX_REPORT_BYTES, snapshot, snapshot_digest,
+                                    parse_jit_counters, unique_object)
 
 def sha(path):
     with path.open("rb") as stream:
@@ -30,9 +34,20 @@ def fixture_identity(args, content, system, rom):
             "fixture_files":files, "fixture_directories":directories,
             "bios_files":bios, "bios_directories":bios_directories}
 
+def publish_metadata(out, metadata):
+    fd, temporary = tempfile.mkstemp(prefix=".metadata-", dir=out)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(metadata, stream, indent=2)
+            stream.write("\n")
+        os.replace(temporary, out/"metadata.json")
+    finally:
+        Path(temporary).unlink(missing_ok=True)
+
+
 def run(args):
     report_bytes, report_digest = snapshot(args.report.parent, args.report.name, MAX_REPORT_BYTES)
-    build = json.loads(report_bytes.decode('utf-8'))
+    build = json.loads(report_bytes.decode('utf-8'), object_pairs_hook=unique_object)
     if not isinstance(build, dict):
         raise ValueError("Invalid build report")
     if sha(args.binary) != build["binary_sha256"]:
@@ -90,17 +105,12 @@ def run(args):
         cmd("push",str(content)+"/.",remote+"/content")
         cmd("push",str(system)+"/.",remote+"/system")
         shell("chmod","700",remote+"/runner")
-        actual=shell("sha256sum",remote+"/core.so",capture=True).split()[0]
-        if actual!=build["binary_sha256"]:
-            raise ValueError("Transferred core digest mismatch")
+        staged = {"core.so": build["binary_sha256"], "runner": identity["runner_sha256"],
+                  "input.txt": identity["input_sha256"], "options.txt": identity["settings_sha256"]}
         if args.runtime:
             cmd("push",args.runtime,remote+"/libc++_shared.so")
-        for name, digest in (("runner", identity["runner_sha256"]),
-                             ("input.txt", identity["input_sha256"]),
-                             ("options.txt", identity["settings_sha256"]),
-                             ("libc++_shared.so", identity["runtime_sha256"])):
-            if digest is not None and shell("sha256sum", remote+"/"+name, capture=True).split()[0] != digest:
-                raise ValueError("Transferred fixture digest mismatch: "+name)
+            staged["libc++_shared.so"] = identity["runtime_sha256"]
+        verify_remote_hashes(shell, remote, staged)
         # Verify the actual transferred ROM, all sidecar tracks and BIOS files,
         # not just the host snapshot. Each argument is individually quoted.
         for folder, files, directories in (
@@ -121,8 +131,7 @@ def run(args):
                           "AMBIENT_BENCHMARK_REWIND_BUDGET_MIB="+str(rewind_budget)))
         if state_input:
             cmd("push",state_input,remote+"/state.bin")
-            if shell("sha256sum",remote+"/state.bin",capture=True).split()[0]!=state_digest:
-                raise ValueError("Transferred state digest mismatch")
+            verify_remote_hashes(shell, remote, {"state.bin": state_digest})
             extra.append("AMBIENT_BENCHMARK_STATE_INPUT="+remote+"/state.bin")
         shell("env",*extra,"AMBIENT_BENCHMARK_RENDERER="+getattr(args,"renderer","auto"),"LD_LIBRARY_PATH="+remote,"LLVM_PROFILE_FILE="+remote+"/training-%p-%m.profraw",
               remote+"/runner",remote+"/core.so",remote+"/content/"+str(rom.relative_to(content)),
@@ -169,12 +178,19 @@ def run(args):
                   "verify_output":verify_output,"verify_rewind":verify_rewind,
                   "state_input_sha256":state_digest,**identity}
         metadata["capture_sha256"] = {name: digest for name, (_, digest) in capture_inventory.items()}
-    finally:
+        metadata["build_report_sha256"] = report_digest
+    except BaseException as error:
+        try:
+            shell("rm","-rf",remote)
+        except Exception as cleanup_error:
+            error.add_note("Remote benchmark cleanup also failed: " + str(cleanup_error))
+        raise
+    else:
         shell("rm","-rf",remote)
     # Metadata is the completion record: publish it only after successful
     # transfer, local revalidation and remote cleanup.
     (out/"build.json").write_bytes(report_bytes)
-    (out/"metadata.json").write_text(json.dumps(metadata,indent=2)+"\n")
+    publish_metadata(out, metadata)
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)

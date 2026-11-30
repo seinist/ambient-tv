@@ -11,7 +11,7 @@ import unittest
 from unittest.mock import patch
 
 import core_benchmark_fixture as fixture
-from run_core_benchmark import fixture_identity, run, sha
+from run_core_benchmark import fixture_identity, run, sha, publish_metadata
 
 
 class FixtureTest(unittest.TestCase):
@@ -257,13 +257,24 @@ class FixtureTest(unittest.TestCase):
 
 
 class RunnerIntegrationTest(unittest.TestCase):
+    def test_metadata_completion_is_atomic_on_write_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            with self.assertRaises(TypeError):
+                publish_metadata(out, {"bad": object()})
+            self.assertEqual(list(out.iterdir()), [])
+            publish_metadata(out, {"verified": True})
+            self.assertEqual(json.loads((out/"metadata.json").read_text()), {"verified": True})
+            self.assertEqual([path.name for path in out.iterdir()], ["metadata.json"])
+
     def test_runner_full_preflight_capture_and_revalidation(self):
         # Only ADB and the emulator process are simulated. File transfer, find,
         # SHA-256, local fixture scan and report publication use real files.
         real_run = subprocess.run
         for mode in ('ok', 'extra-file', 'missing-dir', 'wrong-type', 'digest',
                      'device', 'abi', 'serial', 'local-dir', 'report', 'nested-output',
-                     'capture-symlink', 'empty-capture', 'oversized-capture', 'bad-pull', 'remote-change'):
+                     'capture-symlink', 'empty-capture', 'oversized-capture', 'bad-pull', 'remote-change',
+                     'wrong-input-hash-path', 'duplicate-report'):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
                 args = SimpleNamespace(**{key: root/key for key in ('runner', 'binary', 'report', 'content', 'system', 'input', 'options', 'output', 'runtime')},
@@ -277,6 +288,8 @@ class RunnerIntegrationTest(unittest.TestCase):
                     path.write_bytes(b'file')
                 args.input.write_text('0\n'*60)
                 raw_report = json.dumps(dict(binary_sha256=sha(args.binary), profile='baseline', abi='arm64-v8a'), indent=2).replace('\n', '\r\n').encode()+b'\r\n'
+                if mode == 'duplicate-report':
+                    raw_report = raw_report.replace(b'{', b'{"profile":"baseline",', 1)
                 args.report.write_bytes(raw_report)
                 initial = fixture_identity(args, args.content, args.system, args.content/args.rom)
                 self.assertEqual(initial['fixture_directories'], ['empty'])
@@ -343,6 +356,8 @@ class RunnerIntegrationTest(unittest.TestCase):
                     stdout = result.stdout
                     if op in ('find', 'sha256sum'):
                         stdout = stdout.replace(str(remote)+'/', '/data/local/tmp/')
+                    if mode == 'wrong-input-hash-path' and op == 'sha256sum' and any(v.endswith('/core.so') for v in values):
+                        stdout = stdout.replace('/core.so', '/foreign.so')
                     return response(stdout)
                 if mode == 'nested-output': args.output = args.content/'output'
                 with patch('run_core_benchmark.subprocess.run', side_effect=adb):
@@ -351,6 +366,7 @@ class RunnerIntegrationTest(unittest.TestCase):
                         self.assertEqual((args.output/'build.json').read_bytes(), raw_report)
                         meta = json.loads((args.output/'metadata.json').read_text())
                         self.assertEqual(meta['fixture_directories'], ['empty'])
+                        self.assertEqual(meta['build_report_sha256'], hashlib.sha256(raw_report).hexdigest())
                         self.assertEqual(meta['capture_sha256'], {
                             name: hashlib.sha256(b'capture').hexdigest() for name in
                             ('capture.csv','capture-thermal.csv','capture-summary.json')})
@@ -358,9 +374,10 @@ class RunnerIntegrationTest(unittest.TestCase):
                     else:
                         with self.assertRaises(ValueError): run(args)
                         self.assertFalse((args.output/'metadata.json').exists())
-                        if mode in ('extra-file', 'missing-dir', 'wrong-type', 'digest', 'nested-output'):
+                        if mode in ('extra-file', 'missing-dir', 'wrong-type', 'digest', 'nested-output',
+                                    'wrong-input-hash-path', 'duplicate-report'):
                             self.assertFalse(executed)
-                        if mode == 'nested-output': self.assertEqual(calls, [])
+                        if mode in ('nested-output', 'duplicate-report'): self.assertEqual(calls, [])
                         if mode in ('capture-symlink','empty-capture','oversized-capture'):
                             self.assertFalse(any('pull' in command for command in calls))
                 self.assertEqual(list(remote.iterdir()), [])
