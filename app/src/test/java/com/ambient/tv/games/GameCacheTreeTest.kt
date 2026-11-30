@@ -289,4 +289,57 @@ class GameCacheTreeTest {
         } finally { deleteGameCacheTree(base) }
     }
 
+    @Test fun rootReplacementAbortsMaintenance() {
+        for (operation in listOf("trim", "reclaim", "clear")) {
+            for (symlink in listOf(false, true)) {
+                val base = Files.createTempDirectory("game-cache-root-replacement").toFile()
+                try {
+                    val cache = File(base, "cache").apply { mkdir() }
+                    File(cache, "old").writeText("original")
+                    val moved = File(base, "moved")
+                    val replacement = File(base, "replacement").apply { mkdir() }
+                    val sentinel = File(replacement, "old").apply { writeText("keep") }
+                    var replaced = false
+                    fun swap() {
+                        if (replaced) return
+                        Files.move(cache.toPath(), moved.toPath())
+                        if (symlink) Files.createSymbolicLink(cache.toPath(), replacement.toPath())
+                        else Files.move(replacement.toPath(), cache.toPath())
+                        replaced = true
+                    }
+                    var checks = 0
+                    val guard = { if (++checks == 2) swap() }
+                    assertThrows(IOException::class.java) {
+                        when (operation) {
+                            "trim" -> trimGameCacheTree(cache, File(cache, "active"), 0L, checkActive = guard)
+                            "reclaim" -> reclaimGameCacheSpace(cache, File(cache, "active"), 1L,
+                                freeBytes = { swap(); 0L })
+                            else -> clearGameCacheTree(cache, emptySet(), guard)
+                        }
+                    }
+                    assertTrue(replaced)
+                    assertEquals("original", File(moved, "old").readText())
+                    assertEquals("keep", (if (symlink) sentinel else File(cache, "old")).readText())
+                } finally { deleteGameCacheTree(base) }
+            }
+        }
+    }
+
+    @Test fun emptyCachePathsStillObserveCancellation() {
+        val base = Files.createTempDirectory("game-cache-empty-cancel").toFile()
+        try {
+            for (operation in listOf<(File, () -> Unit) -> Unit>(
+                { path, check -> gameCacheTreeBytes(path, check) },
+                { path, check -> trimGameCacheTree(path, File(path, "active"), 0L, checkActive = check) },
+                { path, check -> clearGameCacheTree(path, emptySet(), check) },
+            )) {
+                var checks = 0
+                assertThrows(java.nio.channels.ClosedByInterruptException::class.java) {
+                    operation(File(base, "missing")) {
+                        if (++checks == 2) throw java.nio.channels.ClosedByInterruptException()
+                    }
+                }
+            }
+        } finally { deleteGameCacheTree(base) }
+    }
 }
