@@ -140,6 +140,57 @@ class CorePlanBundleTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         verify_plan_bundle(directory, name, publication=("thinlto", count, total))
 
+    def test_real_catalog_incremental_plan_to_worker_and_publisher(self):
+        # Exercise the actual catalog planner and selection logic, while
+        # replacing only the external build fingerprint computation.
+        import hashlib
+        from unittest.mock import patch
+        from core_build_policy import plan
+        from core_release_incremental import key, select
+
+        catalog = json.loads((ROOT / "cores/cores.json").read_text())
+        def fixture_fingerprint(job, *args, **kwargs):
+            return hashlib.sha256(job["commit"].encode()).hexdigest()
+
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            desired = plan(catalog, "push", "refs/heads/main", False, profile=profile)
+            jobs = desired["include"]
+            expected = {(entry["core"], abi) for entry in catalog["cores"]
+                        for abi in entry.get("abis", catalog["abis"])
+                        if profile != "optimized-a57" or abi == "arm64-v8a"}
+            self.assertEqual({key(job) for job in jobs}, expected)
+            self.assertEqual(len(jobs), len(expected))
+            records = {key(job): {"tag": "old", "entry": {
+                "core": job["core"], "abi": job["abi"], "fingerprint": fixture_fingerprint(job)}}
+                       for job in jobs}
+            changed_jobs = [dict(job) for job in jobs]
+            changed_jobs[0]["commit"] = "0" * 40 if jobs[0]["commit"] != "0" * 40 else "1" * 40
+            with patch("core_release_incremental.fingerprint", side_effect=fixture_fingerprint):
+                unchanged = select(desired, records, expected, profile, "fixture")
+                delta = select({"include": changed_jobs}, records, expected, profile, "fixture")
+                full = select(desired, records, expected, profile, "fixture", force=True)
+            self.assertFalse(unchanged["publish"])
+            self.assertTrue(delta["publish"])
+            self.assertTrue(full["publish"])
+            for result, rebuilt in ((unchanged, 0), (delta, 1), (full, len(expected))):
+                with self.subTest(profile=profile, rebuilt=rebuilt), tempfile.TemporaryDirectory() as temp:
+                    directory = Path(temp)
+                    matrix = result["matrix"]
+                    for name, value in (("matrix.json", matrix), ("reuse.json", result["reuse"]),
+                                        ("repair-index.json", None)):
+                        (directory / name).write_text(json.dumps(value), encoding="utf-8")
+                    descriptor = write_shards(matrix, directory)
+                    name = plan_artifact_name(directory, profile, "1")
+                    self.assertIsNone(verify_plan_bundle(directory, name,
+                                                        publication=(profile, rebuilt, len(expected))))
+                    actual = [job for item in descriptor["include"]
+                              for job in json.loads(verify_plan_bundle(directory, name, item["shard"]))["include"]]
+                    self.assertEqual(len(actual), rebuilt)
+                    self.assertEqual(actual, matrix["include"])
+                    combined = [key(job) for job in actual] + [key(record["entry"]) for record in result["reuse"]]
+                    self.assertEqual(len(combined), len(expected))
+                    self.assertEqual(set(combined), expected)
+
     def test_workflows_verify_before_consuming_plan(self):
         single = (ROOT / ".github/workflows/cores.yml").read_text()
         worker = (ROOT / ".github/workflows/cores-build-shard.yml").read_text()
