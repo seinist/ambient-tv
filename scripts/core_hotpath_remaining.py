@@ -2258,3 +2258,52 @@ PATCHES["freeintv"] += [
         "    if (enabled == 0) {\r\n        const unsigned int color = colors[Memory[0x2C] & 0x0f];\r\n        /* Both subrows and every output row have the same border color.\r\n         * Preserve the visible parts of scanBuffer, including its second\r\n         * subrow, without touching either 32-word padding region. */\r\n        for (i = 0; i < 352; ++i)\r\n            scanBuffer[i] = color;\r\n        memcpy(scanBuffer + 384, scanBuffer, 352 * sizeof(*scanBuffer));\r\n        for (row = 0; row < 224; ++row)\r\n            memcpy(frame + row * 352, scanBuffer, 352 * sizeof(*scanBuffer));\r\n"
     ]
 ]
+
+# Flycast planar VQ RGB32/YUV422 cache (optimized profiles).
+PATCHES["flycast"] += [
+    [
+        "core/rend/texconv.cpp",
+        "//Twiddle\nconst TexConvFP tex565_TW =",
+        "// Planar VQ entries expand to four adjacent pixels rather than a 2x2 tile.\n// Keep the decoded entries local to this conversion, just as in twiddled VQ.\ntemplate<typename Converter, typename Decoder>\nstatic void ambient_texture_plvq32(PixelBuffer<u32>* pb, const u8* p_in, u32 width, u32 height)\n{\n\tif (width < 4 || width > 1024 || height > 1024 || width * height < 4096 || (width & 3))\n\t{\n\t\ttexture_PLVQ<Converter>(pb, p_in, width, height);\n\t\treturn;\n\t}\n\n\tu32 colors[256][4];\n\tbool valid[256] = {};\n\tpb->amove(0, 0);\n\tfor (u32 y = 0; y < height; ++y)\n\t{\n\t\tfor (u32 x = 0; x < width; x += 4)\n\t\t{\n\t\t\tconst u8 index = *p_in++;\n\t\t\tu32* c = colors[index];\n\t\t\tif (!valid[index])\n\t\t\t{\n\t\t\t\tDecoder::decode(c, (const u16*)&vq_codebook[index * 8]);\n\t\t\t\tvalid[index] = true;\n\t\t\t}\n\t\t\tpb->prel(0, c[0]);\n\t\t\tpb->prel(1, c[1]);\n\t\t\tpb->prel(2, c[2]);\n\t\t\tpb->prel(3, c[3]);\n\t\t\tpb->rmovex(4);\n\t\t}\n\t\tpb->rmovey(1);\n\t}\n}\n\ntemplate<typename Packer>\nstruct AmbientPlvqYuv32\n{\n\tstatic void decode(u32* c, const u16* src)\n\t{\n\t\tfor (unsigned i = 0; i < 4; i += 2)\n\t\t{\n\t\t\tconst u16 first = src[i];\n\t\t\tconst u16 second = src[i + 1];\n\t\t\tc[i] = YUV422<Packer>(first >> 8, first & 255, second & 255);\n\t\t\tc[i + 1] = YUV422<Packer>(second >> 8, first & 255, second & 255);\n\t\t}\n\t}\n};\n\ntemplate<typename Unpacker>\nstatic void ambient_texture_plvq_rgb32(PixelBuffer<u32>* pb, const u8* p_in, u32 width, u32 height)\n{\n\tambient_texture_plvq32<ConvertPlanar<Unpacker>, AmbientVqRgb32<Unpacker>>(pb, p_in, width, height);\n}\n\ntemplate<typename Packer>\nstatic void ambient_texture_plvq_yuv32(PixelBuffer<u32>* pb, const u8* p_in, u32 width, u32 height)\n{\n#if defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__\n\tambient_texture_plvq32<ConvertPlanarYUV<Packer>, AmbientPlvqYuv32<Packer>>(pb, p_in, width, height);\n#else\n\ttexture_PLVQ<ConvertPlanarYUV<Packer>>(pb, p_in, width, height);\n#endif\n}\n\n//Twiddle\nconst TexConvFP tex565_TW ="
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanar<Unpacker1555_32<RGBAPacker>>>",
+        "ambient_texture_plvq_rgb32<Unpacker1555_32<RGBAPacker>>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanar<Unpacker1555_32<BGRAPacker>>>",
+        "ambient_texture_plvq_rgb32<Unpacker1555_32<BGRAPacker>>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanar<Unpacker565_32<RGBAPacker>>>",
+        "ambient_texture_plvq_rgb32<Unpacker565_32<RGBAPacker>>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanar<Unpacker565_32<BGRAPacker>>>",
+        "ambient_texture_plvq_rgb32<Unpacker565_32<BGRAPacker>>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanar<Unpacker4444_32<RGBAPacker>>>",
+        "ambient_texture_plvq_rgb32<Unpacker4444_32<RGBAPacker>>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanar<Unpacker4444_32<BGRAPacker>>>",
+        "ambient_texture_plvq_rgb32<Unpacker4444_32<BGRAPacker>>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanarYUV<RGBAPacker>>",
+        "ambient_texture_plvq_yuv32<RGBAPacker>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_PLVQ<ConvertPlanarYUV<BGRAPacker>>",
+        "ambient_texture_plvq_yuv32<BGRAPacker>"
+    ]
+]
