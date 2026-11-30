@@ -8,8 +8,8 @@ enum VkResult {VK_SUCCESS=0,VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_ERROR_OUT_OF_DEVIC
 using namespace ambient::melonds::vk;
 using Health=QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct Driver {
-    VkResult idle=VK_SUCCESS,fence=VK_SUCCESS;
-    unsigned locks=0,unlocks=0,idles=0,waits=0,resets=0,discarded=0;
+    VkResult idle=VK_SUCCESS;
+    unsigned locks=0,unlocks=0,idles=0,waits=0,blocking=0,polls=0,resets=0,discarded=0;
     bool locked=false;
 } driver;
 VkResult vkQueueWaitIdle(unsigned queue){
@@ -17,12 +17,15 @@ VkResult vkQueueWaitIdle(unsigned queue){
 }
 struct Frame {
     bool submitted=false,retired=false;
+    VkResult result=VK_SUCCESS;
     bool submissionAccepted() const{return submitted;}
     bool retirementKnown() const{return !submitted||retired;}
-    VkResult wait(){
+    VkResult wait(uint64_t timeout){
         assert(submitted&&!retired&&!driver.locked);++driver.waits;
-        if(driver.fence==VK_SUCCESS)retired=true;
-        return driver.fence;
+        assert(timeout==0||timeout==UINT64_MAX);
+        driver.blocking+=timeout==UINT64_MAX;driver.polls+=timeout==0;
+        if(result==VK_SUCCESS)retired=true;
+        return result;
     }
     void reset(VkResult proof){
         assert(proof==VK_SUCCESS||proof==VK_ERROR_DEVICE_LOST||!submitted);
@@ -55,8 +58,11 @@ int main(){
     for(unsigned a=0;a<7;++a)for(unsigned b=0;b<7;++b)for(unsigned c=0;c<7;++c)
       for(bool lost:{false,true})
       for(auto idle:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT,VK_ERROR_DEVICE_LOST})
-      for(auto fence:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_TIMEOUT,VK_ERROR_DEVICE_LOST}){
-        driver={};driver.idle=idle;driver.fence=fence;
+      for(auto fa:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_TIMEOUT,VK_ERROR_DEVICE_LOST})
+      for(auto fb:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_TIMEOUT,VK_ERROR_DEVICE_LOST})
+      for(auto fc:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_TIMEOUT,VK_ERROR_DEVICE_LOST}){
+        driver={};driver.idle=idle;
+        const VkResult fences[]{fa,fb,fc};
         Interface interface;Ring ring;ring.interface_=&interface;
         if(lost)ring.health_->observe(VK_ERROR_DEVICE_LOST);
         unsigned present=0,provisional=0,pending=0;bool leased=false;
@@ -65,30 +71,41 @@ int main(){
             const auto s=states[n];if(!s)continue;
             auto slot=std::make_unique<Slot>();
             slot->frame.submitted=s>=2;
+            slot->frame.result=fences[n];
             slot->frame.retired=s==3||s==5||s==6;
             slot->frontendLease=s==4||s==5;slot->provisional=s==6;
             present++;provisional+=s==6;pending+=s==2||s==4;leased|=slot->frontendLease;
             ring.slots_[indices[n]]=std::move(slot);
         }
         const bool needQueue=!lost&&(leased||pending);
-        const bool fallback=needQueue&&idle!=VK_SUCCESS&&idle!=VK_ERROR_DEVICE_LOST&&!leased;
-        const unsigned waits=fallback&&pending?(fence==VK_SUCCESS?pending:1):0;
+        const bool fallback=needQueue&&idle!=VK_SUCCESS&&idle!=VK_ERROR_DEVICE_LOST;
+        // Independent expected proof: the first unresolved error wins
+        // unless any remaining accepted fence reports device loss.
+        // Before that first error a lease-free wait may block; after it
+        // (or with any lease) only zero-timeout probes are allowed.
         VkResult expected=VK_SUCCESS;
-        if(needQueue&&idle!=VK_SUCCESS&&idle!=VK_ERROR_DEVICE_LOST){
+        unsigned waits=0,blocking=0;
+        if(fallback){
             if(leased)expected=idle;
-            else if(pending&&fence!=VK_SUCCESS&&fence!=VK_ERROR_DEVICE_LOST)expected=fence;
+            for(unsigned n=0;n<3;++n){
+                if(states[n]!=2&&states[n]!=4)continue;
+                ++waits;blocking+=expected==VK_SUCCESS;
+                if(fences[n]==VK_ERROR_DEVICE_LOST){expected=VK_SUCCESS;break;}
+                if(expected==VK_SUCCESS&&fences[n]!=VK_SUCCESS)expected=fences[n];
+            }
         }
         assert(ring.tryReset()==expected);
         assert(driver.locks==unsigned(needQueue)&&driver.unlocks==driver.locks&&!driver.locked);
         assert(driver.idles==(needQueue?(idle==VK_ERROR_OUT_OF_HOST_MEMORY?3u:1u):0u));
-        assert(driver.waits==waits);
+        assert(driver.waits==waits&&driver.blocking==blocking&&driver.polls==waits-blocking);
         if(expected!=VK_SUCCESS){
             assert(ring.interface_==&interface&&ring.health_&&ring.poisoned_);
             assert(driver.resets==provisional);
             unsigned retained=0;for(auto& slot:ring.slots_)retained+=bool(slot);
             assert(retained==present-provisional);
             // The complete remaining owner set is available for a later retry.
-            driver.idle=VK_SUCCESS;driver.fence=VK_SUCCESS;
+            driver.idle=VK_SUCCESS;
+            for(auto& slot:ring.slots_)if(slot)slot->frame.result=VK_SUCCESS;
             assert(ring.tryReset()==VK_SUCCESS);
         }
         assert(driver.resets==present&&!ring.interface_&&!ring.health_&&!ring.active_&&!ring.mask_);
