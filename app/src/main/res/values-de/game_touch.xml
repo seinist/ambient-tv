@@ -1,0 +1,27 @@
+<resources>
+    <string name="game_touch_customize">Touch-Anordnung</string>
+    <string name="game_touch_customization_hint">Für Spiele auf dem Handy und die Steuerung am TV.</string>
+    <string name="game_touch_size">Größe der Bedienelemente</string>
+    <string name="game_touch_opacity">Deckkraft der Bedienelemente</string>
+    <string name="game_touch_button_haptics">Vibration bei Spieltasten</string>
+    <string name="game_touch_button_haptics_hint">Leichte Vibration bei Tastendruck, ausgenommen Steuerkreuz und Analogsticks.</string>
+    <string name="game_touch_portrait_position">Position im Hochformat</string>
+    <string name="game_touch_landscape_position">Position im Querformat</string>
+    <string name="game_touch_position_upper">Weiter oben</string>
+    <string name="game_touch_position_middle">Mittig</string>
+    <string name="game_touch_position_lower">Weiter unten</string>
+    <string name="game_touch_deadzone">Totzone der Sticks</string>
+    <string name="game_touch_diagonals">Steuerkreuz-Diagonalen</string>
+    <string name="game_touch_diagonals_narrow">Schmal</string>
+    <string name="game_touch_diagonals_equal">Ausgewogen</string>
+    <string name="game_touch_diagonals_wide">Breit</string>
+    <string name="game_touch_hide_gamepad">Bei Controller-Eingabe ausblenden</string>
+    <string name="game_touch_hide_gamepad_hint">Bei Verwendung eines angeschlossenen Controllers. Mit der Gamepad-Taste blendest du die Touch-Steuerung wieder ein.</string>
+    <string name="game_touch_show">Touch-Steuerung einblenden</string>
+    <string name="game_touch_system_layout">Original (automatisch)</string>
+    <string name="game_touch_full_retropad">Generisch (RetroPad)</string>
+    <string name="game_touch_profile_global">Standard-Controllerprofil</string>
+    <string name="game_touch_profile_system">Controllerprofil für dieses System</string>
+    <string name="game_touch_profile_game">Controllerprofil für dieses Spiel</string>
+    <string name="game_touch_profile_inherit">Übergeordnetes Profil übernehmen</string>
+</resources>

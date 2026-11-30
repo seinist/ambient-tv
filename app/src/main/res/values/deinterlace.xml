@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="deint_hint_mcdeint">Very high load and a fixed field order. Often too slow for live TV.</string>
+    <string name="deint_group_auto">Automatic · variable load</string>
+    <string name="deint_group_light">Low load · simpler picture</string>
+    <string name="deint_group_balanced">Balanced · moderate load</string>
+    <string name="deint_group_double">Smoother motion · double frame rate</string>
+    <string name="deint_group_expert">Special methods · read the notes</string>
+    <string name="deint_group_film">Film · cinema only</string>
+    <string name="deint_hint_auto">The player picks the method. Hardware deinterlacing is not guaranteed.</string>
+    <string name="deint_hint_discard">Very light. One field is dropped, so vertical detail is lower.</string>
+    <string name="deint_hint_mean">Very light. Field lines are averaged, so vertical detail is lower.</string>
+    <string name="deint_hint_blend">Light. Moving objects can show double edges.</string>
+    <string name="deint_hint_bob">Smooth motion. Fine lines can flicker.</string>
+    <string name="deint_hint_balanced">Moderate load, steady picture.</string>
+    <string name="deint_hint_double">Heavier, smoother, useful for sport.</string>
+    <string name="deint_hint_w3fdif">Moderate load. The double-rate variant is smoother and heavier.</string>
+    <string name="deint_hint_estdif">High load. Try it on your device.</string>
+    <string name="deint_hint_nnedi">Very high load. Often too slow for HD live TV.</string>
+    <string name="deint_hint_kernel">Fixed field order. If motion judders, pick another method.</string>
+    <string name="deint_hint_phosphor">Can leave motion trails.</string>
+    <string name="deint_hint_ivtc">Film with 3:2 pulldown only, not ordinary live TV.</string>
+    <string name="deint_hint_x">Light to moderate. Some pictures may use another method.</string>
+    <string name="deint_low_override">Low power is using %1$s. Your choice stays saved.</string>
+    <string name="deint_failure">That method did not apply. Try Automatic or another one.</string>
+</resources>

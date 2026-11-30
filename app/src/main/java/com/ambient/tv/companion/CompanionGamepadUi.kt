@@ -1,0 +1,608 @@
+package com.ambient.tv.companion
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.FastRewind
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.material3.*
+import com.ambient.tv.ui.input.pointerIdleVisibility
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.ambient.tv.R
+import com.ambient.tv.games.GameTouchMode
+import com.ambient.tv.ui.gamepad.retro.RetroPadButton
+import com.ambient.tv.ui.gamepad.retro.RetroInputSettings
+import com.ambient.tv.ui.gamepad.retro.CompanionTouchProfile
+import com.ambient.tv.ui.gamepad.retro.companionTouchProfileKey
+import com.ambient.tv.ui.games.GameTouchControls
+import com.ambient.tv.ui.games.rememberGameButtonHaptic
+import com.ambient.tv.ui.games.GameTouchOptions
+import com.ambient.tv.ui.games.gameTouchPresentation
+import com.ambient.tv.ui.games.gameTouchVariants
+import com.ambient.tv.ui.gamepad.GamepadInput
+import com.ambient.tv.ui.gamepad.GameInputMode
+import com.ambient.tv.ui.common.holdAction
+import com.ambient.tv.ui.gamepad.retro.RetroPadInput
+import com.ambient.tv.ui.gamepad.retro.RetroPorts
+import com.ambient.tv.ui.gamepad.retro.RetroInputProfileContext
+import com.ambient.tv.ui.gamepad.retro.isPhysicalGamepadActivity
+import android.os.Handler
+import android.os.Looper
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+
+/** Initial layout follows the console but never changes the TV's authoritative core mapping. */
+internal fun companionDefaultTouchMode(systemId: String?): GameTouchMode =
+    GameTouchMode.defaultForSystem(systemId)
+
+private val COMPANION_DPAD_BUTTONS = setOf(
+    RetroPadButton.UP, RetroPadButton.DOWN, RetroPadButton.LEFT, RetroPadButton.RIGHT,
+)
+private val COMPANION_DPAD_MASK = COMPANION_DPAD_BUTTONS.fold(0) { mask, button -> mask or button.mask }
+
+/** Replace only direction bits; ABXY/shoulder holds are preserved across DPAD drags. */
+internal fun companionDpadMask(previous: Int, pressed: Set<RetroPadButton>): Int =
+    (previous and COMPANION_DPAD_MASK.inv()) or
+        pressed.filter { it in COMPANION_DPAD_BUTTONS }.fold(0) { mask, button -> mask or button.mask }
+
+/** Dedicated phone page, never a dialog: navigation, MiniPlayer and playback bars are absent. */
+@Composable
+internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifier = Modifier) {
+    val state by manager.state.collectAsState()
+    val info = state.remote?.gamepadInfo
+    val port = state.remote?.gamepadPort ?: -1
+    val claimed = state.online && info != null && port in 0..3
+    val playing = claimed && info.acceptsGameplay
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var resumed by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+    }
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> resumed = true
+                Lifecycle.Event.ON_PAUSE, Lifecycle.Event.ON_STOP -> resumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val transmitting = playing && resumed
+    val navigating = claimed && resumed && info.acceptsNavigation
+    val renderedInfo by rememberUpdatedState(info)
+    val confirmHold = remember(manager) { CompanionGamepadHold(rewind = false, manager::sendGamepadCommand) }
+    val rewindHold = remember(manager) { CompanionGamepadHold(rewind = true, manager::sendGamepadCommand) }
+    val touchConfirmOwner = remember { Any() }
+    val touchRewindOwner = remember { Any() }
+    val hardwareRewindOwner = remember { Any() }
+    LaunchedEffect(confirmHold.held) {
+        while (confirmHold.held) { delay(500); if (confirmHold.held) confirmHold.renew() }
+    }
+    LaunchedEffect(rewindHold.held) {
+        while (rewindHold.held) { delay(500); if (rewindHold.held) rewindHold.renew() }
+    }
+    DisposableEffect(lifecycleOwner, confirmHold, rewindHold) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_STOP) {
+                confirmHold.clear(); rewindHold.clear()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer); confirmHold.clear(); rewindHold.clear() }
+    }
+    LaunchedEffect(info?.sessionId, info?.contextRevision, port) {
+        confirmHold.clear(); rewindHold.clear()
+    }
+    LaunchedEffect(navigating, transmitting, info?.rewindAvailable) {
+        if (!navigating) confirmHold.clear()
+        if (!transmitting || !info.rewindAvailable) rewindHold.clear()
+    }
+    var touchOptionsOpen by remember(info?.sessionId, claimed) { mutableStateOf(false) }
+    val retroConfig = RetroInputSettings.config
+    val touchStyle = retroConfig.touchStyle
+    val touchGameKey = companionTouchGameKey(info?.touchGameKey)
+    val supportedVariants = remember(info?.systemId) {
+        info?.systemId?.let { gameTouchVariants(it).map { variant -> variant.first }.toSet() }.orEmpty()
+    }
+    val inheritedVariant = companionTouchSelection(null,
+        info?.touchGameVariant?.takeIf { touchGameKey != null },
+        retroConfig.touchVariant(info?.systemId), supportedVariants)
+    val touchVariant = companionTouchSelection(touchGameKey?.let(retroConfig.touchGameVariants::get),
+        info?.touchGameVariant?.takeIf { touchGameKey != null },
+        retroConfig.touchVariant(info?.systemId), supportedVariants)
+    val coreActions = remember(info?.sessionId, info?.inputDescriptions, port) {
+        com.ambient.tv.games.GameInputDescriptions.forPort(
+            com.ambient.tv.games.GameInputDescriptions.normalized(info?.inputDescriptions.orEmpty()), port)
+    }
+    val effectiveTouchVariant = remember(info?.systemId, touchVariant, info?.touchRomExtension, coreActions) {
+        com.ambient.tv.ui.games.gameTouchVariant(info?.systemId, touchVariant,
+            filename = info?.touchRomExtension?.let { ".$it" }, actions = coreActions)
+    }
+    val touchPresentation = remember(info?.systemId, effectiveTouchVariant) { gameTouchPresentation(info?.systemId, effectiveTouchVariant) }
+    var hidingGamepadId by remember(info?.sessionId) { mutableStateOf<Int?>(null) }
+    val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
+    val touchProfileKey = companionTouchProfileKey(state.target?.fingerprint, info?.systemId)
+    // The persistent profile is the single source of truth. A backup/sync reload while this
+    // screen is open must not be overwritten by a stale rememberSaveable copy.
+    val defaultTouchProfile = CompanionTouchProfile(
+        mode = "auto",
+        input = if (info?.pointerInput == true) "touch" else "pad",
+        region = companionDefaultPointerRegion(info?.systemId),
+    )
+    val touchProfile = retroConfig.companionTouchProfiles[touchProfileKey] ?: defaultTouchProfile
+    val modeKey = touchProfile.mode
+    val inputKind = touchProfile.input
+    val pointerRegion = touchProfile.region
+    val motionEnabled = touchProfile.motion
+    fun updateTouchProfile(change: (CompanionTouchProfile) -> CompanionTouchProfile) {
+        if (touchProfileKey.isEmpty()) return
+        RetroInputSettings.update { config ->
+            val current = config.companionTouchProfiles[touchProfileKey] ?: defaultTouchProfile
+            config.withCompanionTouchProfile(touchProfileKey, change(current))
+        }
+    }
+    val mode = if (modeKey == "auto") touchPresentation.preferredMode ?: companionDefaultTouchMode(info?.systemId)
+        else GameTouchMode.fromKey(modeKey)
+    val ticket = info?.let { CompanionGamepadTicket(it, port) }
+    // A new game, interaction/port or local resume starts with a neutral input owner.
+    val padFrame = remember(ticket, transmitting) { CompanionInputFrame() }
+    val padInputs = remember(padFrame) { CompanionPadInputs() }
+    val currentPadFrame by rememberUpdatedState(padFrame)
+    fun offerPad(frame: CompanionGamepadState): Boolean =
+        ticket != null && currentPadFrame === padFrame && manager.gamepadInput(frame, ticket)
+    fun publishPad(send: Boolean = true) {
+        val previous = padFrame.value
+        val next = padInputs.snapshot(previous)
+        if (next !== previous) {
+            padFrame.value = next
+            if (send) padFrame.send(::offerPad)
+        }
+    }
+    // After the port claim, include the same opaque game identity as local play.
+    // Replacing the input owner releases old held mappings through its DisposableEffect.
+    val hardwareInput = remember(info?.sessionId, touchGameKey) {
+        val handler = Handler(Looper.getMainLooper())
+        RetroPadInput(
+            profileContext = RetroInputProfileContext(info?.systemId.orEmpty(), info?.coreId.orEmpty(), touchGameKey),
+            schedule = { delay, task ->
+                val runnable = Runnable(task)
+                handler.postDelayed(runnable, delay)
+                ({ handler.removeCallbacks(runnable) })
+            },
+            onMenu = { renderedInfo?.takeIf { it.acceptsGameplay }?.let { manager.gamepadMenu(it) } },
+            onRewind = { rewindHold.set(hardwareRewindOwner, it, renderedInfo) },
+        )
+    }
+    val currentHardwareInput by rememberUpdatedState(hardwareInput)
+    val physicalRouter = remember(manager) {
+        val handler = Handler(Looper.getMainLooper())
+        CompanionGamepadMenuInput(
+            gameInput = { currentHardwareInput.onEvent(it) },
+            navigate = { action, session, revision ->
+                manager.sendGamepadCommand(CompanionGamepadCommand(session, revision, action))
+            },
+            resume = { session, revision ->
+                manager.sendGamepadCommand(CompanionGamepadCommand(session, revision, "resume"))
+            },
+            confirm = { device, held, cancelled, session, revision ->
+                confirmHold.set(device, held, renderedInfo?.takeIf {
+                    it.sessionId == session && it.contextRevision == revision
+                }, cancelled)
+            },
+            scheduler = { delay, task ->
+                val runnable = Runnable(task)
+                handler.postDelayed(runnable, delay)
+                ({ handler.removeCallbacks(runnable) })
+            },
+            clock = android.os.SystemClock::uptimeMillis,
+        )
+    }
+    val physicalMode = when {
+        !claimed || !resumed || touchOptionsOpen -> GameInputMode.BLOCKED
+        transmitting -> GameInputMode.RUNNING
+        navigating && info.interactionMode == CompanionGamepadInteraction.DIALOG -> GameInputMode.DIALOG
+        navigating -> GameInputMode.MENU
+        else -> GameInputMode.BLOCKED
+    }
+    SideEffect { physicalRouter.update(physicalMode, info?.contextRevision ?: 0L, info?.sessionId.orEmpty(), port) }
+    val currentTransmitting by rememberUpdatedState(transmitting)
+    DisposableEffect(hardwareInput, physicalRouter, claimed, resumed, touchOptionsOpen, padFrame) {
+        val enabled = claimed && resumed
+        hardwareInput.onChanged = {
+            padInputs.updateHardware(RetroPorts.COUNT, hardwareInput::snapshot)
+            val previous = padFrame.value
+            val next = padInputs.snapshot(previous)
+            if (next !== previous) {
+                padFrame.value = next
+                if (currentTransmitting && companionHardwarePadEdge(previous, next)) padFrame.send(::offerPad)
+            }
+        }
+        val sink: (android.view.InputEvent) -> Boolean = { event ->
+            val handled = physicalRouter.onEvent(event)
+            if (currentTransmitting && handled && hideTouchForGamepad && isPhysicalGamepadActivity(event, hardwareInput)) hidingGamepadId = event.deviceId
+            // Observe held input even in the phone's own options dialog, but let that dialog
+            // receive its normal UI navigation instead of forwarding it to the TV.
+            handled && !touchOptionsOpen
+        }
+        val removed: (Int) -> Unit = { id ->
+            hardwareInput.deviceRemoved(id)
+            physicalRouter.deviceRemoved(id)
+            if (hidingGamepadId == id) hidingGamepadId = null
+        }
+        if (enabled) {
+            GamepadInput.rawSink = sink
+            GamepadInput.deviceRemovedSink = removed
+        }
+        onDispose {
+            if (GamepadInput.rawSink === sink) GamepadInput.rawSink = null
+            if (GamepadInput.deviceRemovedSink === removed) GamepadInput.deviceRemovedSink = null
+            hardwareInput.onChanged = null
+            physicalRouter.releaseAll()
+            hardwareInput.releaseAll()
+            padInputs.clearHardware()
+            publishPad(true)
+        }
+    }
+    val motion = rememberCompanionMotionSource(transmitting && motionEnabled)
+    val pulse = rememberGameButtonHaptic()
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    DisposableEffect(view) {
+        val wasKeptOn = view.keepScreenOn
+        view.keepScreenOn = true
+        onDispose { view.keepScreenOn = wasKeptOn }
+    }
+
+    val back: () -> Unit = {
+        if (state.online) manager.showRemote() else manager.hideGamepad()
+    }
+    BackHandler(onBack = back)
+    LaunchedEffect(state.gamepadPanel, state.online, info?.sessionId) {
+        if (state.gamepadPanel && state.online && info != null) manager.claimGamepad()
+    }
+
+    // Press edges are sent immediately below. Axis, pointer and gyro snapshots are sampled
+    // at ~60Hz; an idle heartbeat at 500ms keeps TV deadman state and buttons alive.
+    LaunchedEffect(transmitting, padFrame, motionEnabled) {
+        if (transmitting) {
+            var last: CompanionGamepadState? = null
+            var ticks = 0
+            while (true) {
+                val next = padFrame.value.copy(motion = if (motionEnabled) motion.snapshot() else null)
+                if (companionNeedsInputSample(next, last, ticks >= 30)) {
+                    if (padFrame.send(::offerPad, next)) {
+                        last = next
+                        ticks = 0
+                    }
+                }
+                ticks++
+                delay(16)
+            }
+        }
+    }
+    LaunchedEffect(transmitting, padFrame) {
+        if (!transmitting) {
+            // App background, screen lock or TV OSD: never send held-button heartbeats.
+            // The TV's own deadman remains a fallback if this neutral frame is lost.
+            padInputs.clear()
+            hardwareInput.releaseAll()
+            padFrame.value = CompanionGamepadState()
+            padFrame.send(::offerPad)
+        }
+    }
+    LaunchedEffect(playing) {
+        if (!playing) { touchOptionsOpen = false }
+    }
+    LaunchedEffect(inputKind, padFrame) {
+        if (padFrame.value.pointer != null) {
+            if (transmitting) padFrame.pointer(null, ::offerPad)
+            else padFrame.value = padFrame.value.copy(pointer = null)
+        }
+    }
+    DisposableEffect(claimed, ticket) {
+        onDispose {
+            if (claimed && ticket != null) manager.gamepadInput(CompanionGamepadState(), ticket)
+        }
+    }
+    val setButton: (RetroPadButton, Boolean) -> Unit = { button, pressed ->
+        val mask = if (pressed) padInputs.touchButtons or button.mask else padInputs.touchButtons and button.mask.inv()
+        if (padInputs.touchButtons != mask) {
+            padInputs.touchButtons = mask
+            publishPad()
+            if (pressed && touchStyle.buttonHaptics && button !in COMPANION_DPAD_BUTTONS) pulse()
+        }
+    }
+    // A delayed gun-reload release must not revive the old pointer mode after a mode switch.
+    val pointerOwner = remember(padFrame, inputKind) { Any() }
+    val currentPointerOwner by rememberUpdatedState(pointerOwner)
+    val setPointer: (CompanionPointerState?) -> Unit = { pointer ->
+        if (currentPadFrame === padFrame && currentPointerOwner === pointerOwner && transmitting)
+            padFrame.pointer(pointer, ::offerPad)
+    }
+
+    val configuration = LocalConfiguration.current
+    val landscape = configuration.screenWidthDp > configuration.screenHeightDp
+    val compactHeader = landscape || configuration.screenHeightDp < 600
+    var optionsOpen by remember(compactHeader, info?.sessionId, claimed) { mutableStateOf(false) }
+    // Short windows keep the whole thumb area: configuration moves into the header's popover.
+    // On tall portrait phones the same controls remain visible above the gamepad.
+    val options: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+            .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = {
+                val choices = listOf("pad", "touch", "mouse", "gun")
+                updateTouchProfile { current ->
+                    current.copy(input = choices[(choices.indexOf(current.input) + 1) % choices.size])
+                }
+            }) {
+                Text(stringResource(when (inputKind) {
+                    "touch" -> R.string.companion_gamepad_input_touch
+                    "mouse" -> R.string.companion_gamepad_input_mouse
+                    "gun" -> R.string.companion_gamepad_input_gun
+                    else -> R.string.companion_gamepad_input_pad
+                }))
+            }
+            if (inputKind == "pad") TextButton(onClick = {
+                optionsOpen = false
+                padInputs.clearTouch()
+                publishPad()
+                touchOptionsOpen = true
+            }) { Text(stringResource(R.string.game_touch_customize)) }
+            if (inputKind == "pad") TextButton(onClick = {
+                val choices = listOf("auto") + GameTouchMode.entries.map { it.key }
+                updateTouchProfile { current ->
+                    current.copy(mode = choices[(choices.indexOf(current.mode) + 1) % choices.size])
+                }
+            }) {
+                Icon(Icons.Default.Tune, null, Modifier.size(17.dp))
+                Text(stringResource(if (modeKey == "auto") R.string.game_touch_system_layout else mode.titleRes), maxLines = 1)
+            }
+            if (inputKind == "touch") TextButton(onClick = {
+                val regions = listOf("full", "lower", "upper", "left", "right")
+                updateTouchProfile { current ->
+                    current.copy(region = regions[(regions.indexOf(current.region) + 1) % regions.size])
+                }
+            }) {
+                Text(stringResource(when (pointerRegion) {
+                    "lower" -> R.string.companion_gamepad_region_lower
+                    "upper" -> R.string.companion_gamepad_region_upper
+                    "left" -> R.string.companion_gamepad_region_left
+                    "right" -> R.string.companion_gamepad_region_right
+                    else -> R.string.companion_gamepad_region_full
+                }))
+            }
+            if (motion.availableMask != 0) TextButton(onClick = {
+                updateTouchProfile { it.copy(motion = !it.motion) }
+            }) {
+                Text(stringResource(if (motionEnabled) R.string.companion_gamepad_motion_on
+                    else R.string.companion_gamepad_motion_off))
+            }
+            if (inputKind == "gun") TextButton(onClick = {
+                setPointer(CompanionPointerState(kind = "gun", offscreen = true, buttons = 2))
+                scope.launch {
+                    delay(48L) // Core must observe the reload edge for at least one frame.
+                    setPointer(CompanionPointerState(kind = "gun"))
+                }
+            }) { Text(stringResource(R.string.companion_gamepad_reload)) }
+        }
+    }
+
+    Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                IconButton(onClick = back) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.companion_gamepad_back))
+                }
+                Icon(Icons.Default.SportsEsports, null, tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(info?.title?.ifBlank { null } ?: stringResource(R.string.companion_gamepad_title),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    Text(if (claimed) stringResource(R.string.companion_gamepad_player, port + 1)
+                        else state.target?.name.orEmpty(),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (compactHeader && transmitting) Box {
+                    IconButton(onClick = { optionsOpen = !optionsOpen }) {
+                        Icon(Icons.Default.Tune, stringResource(R.string.game_touch_controls))
+                    }
+                    DropdownMenu(
+                        expanded = optionsOpen,
+                        onDismissRequest = { optionsOpen = false },
+                        modifier = Modifier.width(320.dp).pointerIdleVisibility(),
+                    ) { options() }
+                }
+                if (compactHeader && transmitting && info.rewindAvailable && !touchOptionsOpen) {
+                    key(info.sessionId, info.contextRevision) {
+                        CompanionGamepadRewindControl(info.rewindSeconds,
+                            onPressed = { rewindHold.set(touchRewindOwner, it, info) }, compact = true)
+                    }
+                }
+                if (claimed && resumed && (transmitting || info.interaction == null))
+                    TextButton(onClick = { manager.gamepadMenu(info) }) {
+                    Text(stringResource(R.string.companion_gamepad_menu))
+                }
+            }
+
+            if (!compactHeader && transmitting) options()
+
+            if (!compactHeader && transmitting && info.rewindAvailable && !touchOptionsOpen) {
+                key(info.sessionId, info.contextRevision) {
+                    CompanionGamepadRewindControl(info.rewindSeconds,
+                        onPressed = { rewindHold.set(touchRewindOwner, it, info) },
+                        modifier = Modifier.align(Alignment.CenterHorizontally).padding(horizontal = 12.dp, vertical = 4.dp))
+                }
+            }
+
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                if (navigating) {
+                    key(info.sessionId, info.contextRevision) {
+                        CompanionGameMenuControls(onNavigate = { manager.gamepadNavigate(it, info) },
+                            onResume = { manager.gamepadMenu(info) },
+                            onConfirm = { held, cancelled -> confirmHold.set(touchConfirmOwner, held, info, cancelled) },
+                            canResume = info.acceptsResume)
+                    }
+                } else if (transmitting && !touchOptionsOpen) {
+                    key(padFrame) {
+                        if (inputKind == "pad" && touchStyle.hideOnGamepadInput && hidingGamepadId != null) {
+                            TextButton(onClick = { hidingGamepadId = null }) {
+                                Icon(Icons.Default.SportsEsports, null)
+                                Text(stringResource(R.string.game_touch_show))
+                            }
+                        } else if (inputKind == "pad") {
+                            GameTouchControls(
+                                mode = mode,
+                                style = touchStyle,
+                                presentation = touchPresentation,
+                                coreActions = coreActions,
+                                portrait = !landscape,
+                                onButton = setButton,
+                                // Publish buttons and both sticks together; preserve short keypad/C-button edges.
+                                onFrame = { frame -> publishPad(send = padInputs.touchFrame(frame)) },
+                                onStick = { index, x, y ->
+                                    padInputs.touchStick(index, x, y)
+                                    publishPad(send = x == 0f && y == 0f)
+                                },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Column(Modifier.fillMaxSize().padding(horizontal = 8.dp, vertical = 4.dp)) {
+                                CompanionGamePointerPad(
+                                    kind = inputKind, region = pointerRegion, enabled = playing,
+                                    onPointer = setPointer,
+                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                                )
+                                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    CompanionGamepadHoldButton("A", Modifier.weight(1f)) { setButton(RetroPadButton.A, it) }
+                                    CompanionGamepadHoldButton("B", Modifier.weight(1f)) { setButton(RetroPadButton.B, it) }
+                                    CompanionGamepadHoldButton("SEL", Modifier.weight(1f)) { setButton(RetroPadButton.SELECT, it) }
+                                    CompanionGamepadHoldButton("START", Modifier.weight(1f)) { setButton(RetroPadButton.START, it) }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Column(Modifier.fillMaxWidth().padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Icon(Icons.Default.SportsEsports, null, Modifier.size(48.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(stringResource(when {
+                            !state.online -> R.string.remote_disconnected
+                            info == null -> R.string.companion_gamepad_no_game
+                            !claimed -> R.string.companion_gamepad_not_claimed
+                            info.interactionMode == CompanionGamepadInteraction.LOADING -> R.string.game_preparing
+                            info.interactionMode == CompanionGamepadInteraction.BUSY -> R.string.companion_gamepad_busy
+                            info.interactionMode == CompanionGamepadInteraction.BACKGROUND -> R.string.companion_gamepad_background
+                            else -> R.string.companion_gamepad_paused
+                        }), style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (info != null && !claimed && state.online) {
+                            Button(onClick = { manager.claimGamepad() }) {
+                                Text(stringResource(R.string.companion_gamepad_claim))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (touchOptionsOpen) AlertDialog(
+        onDismissRequest = { touchOptionsOpen = false },
+        modifier = Modifier.pointerIdleVisibility(),
+        title = { Text(stringResource(R.string.game_touch_customize)) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+            com.ambient.tv.ui.games.GameCoreInputActions(coreActions, touchPresentation)
+            GameTouchOptions(info?.systemId, touchGameKey, gameInheritedVariant = inheritedVariant)
+        } },
+        confirmButton = { TextButton(onClick = { touchOptionsOpen = false }) { Text(stringResource(android.R.string.ok)) } },
+    )
+}
+
+/** Bounded renewals keep the primary player's held rewind alive, never a toggle. */
+@Composable
+private fun CompanionGamepadRewindControl(
+    seconds: Float,
+    onPressed: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    compact: Boolean = false,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val label = stringResource(R.string.game_rewind_hold)
+    Surface(modifier.heightIn(min = 48.dp).semantics { contentDescription = label }
+        .holdAction(onHold = onPressed, interactionSource = interactions),
+        shape = RoundedCornerShape(14.dp),
+        color = if (pressed) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, if (pressed) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
+        Row(Modifier.padding(horizontal = if (compact) 8.dp else 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+            Icon(Icons.Default.FastRewind, null, Modifier.size(22.dp))
+            if (!compact) Text(stringResource(R.string.game_rewind))
+            Text(stringResource(R.string.game_rewind_buffer_seconds, seconds), style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+/** Press-and-hold is not an onClick pulse: cores see every DOWN and UP transition. */
+@Composable
+private fun CompanionGamepadHoldButton(
+    label: String,
+    modifier: Modifier = Modifier,
+    onPressed: (Boolean) -> Unit,
+) {
+    var down by remember { mutableStateOf(false) }
+    val latest by rememberUpdatedState(onPressed)
+    DisposableEffect(Unit) { onDispose { latest(false) } }
+    Surface(
+        modifier.heightIn(min = 42.dp).pointerInput(Unit) {
+            awaitEachGesture {
+                awaitFirstDown(requireUnconsumed = false)
+                down = true
+                latest(true)
+                try { waitForUpOrCancellation() }
+                finally { down = false; latest(false) }
+            }
+        },
+        shape = RoundedCornerShape(14.dp),
+        color = if (down) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.surfaceVariant,
+        border = BorderStroke(1.dp, if (down) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(Modifier.fillMaxWidth().padding(10.dp), contentAlignment = Alignment.Center) {
+            Text(label, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}

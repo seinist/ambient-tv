@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    RetroArch Assets / XMB Monochrome, CC BY 4.0.
+    Source: src/xmb/monochrome/Nintendo - Nintendo 3DS.svg
+    Revision: 8c918e2872482139273374ef4cc6c7aff34d7585
+    Native vector conversion; source geometry retained.
+    Credits and license: third_party_assets/game_system_icons/README.md
+    Regenerate with scripts/import_game_system_icons.py.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <clip-path android:pathData="M0,0H64V64H0Z" />
+    <group android:scaleX="1" android:scaleY="1" android:translateX="0" android:translateY="0">
+        <group>
+            <group android:translateX="0" android:translateY="64" android:scaleX="1.25" android:scaleY="-1.25">
+                <group>
+                    <group android:scaleX="0.8" android:scaleY="0.8">
+                        <group>
+                            <clip-path android:pathData="M 0,64 64,64 64,0 0,0 0,64 z" />
+                            <group>
+                                <group android:translateX="55" android:translateY="23.5">
+                                    <path android:fillColor="#FFFFFFFF" android:fillType="nonZero" android:pathData="M 0,0 C 0,-0.828 -0.672,-1.5 -1.5,-1.5 -2.328,-1.5 -3,-0.828 -3,0 -3,0.828 -2.328,1.5 -1.5,1.5 -0.672,1.5 0,0.828 0,0 m -4.5,-4.5 c -0.828,0 -1.5,0.672 -1.5,1.5 0,0.828 0.672,1.5 1.5,1.5 0.828,0 1.5,-0.672 1.5,-1.5 0,-0.828 -0.672,-1.5 -1.5,-1.5 m -1.5,-12 c -0.553,0 -1,0.447 -1,1 0,0.553 0.447,1 1,1 0.553,0 1,-0.447 1,-1 0,-0.553 -0.447,-1 -1,-1 M -9,0 c 0,0.828 0.672,1.5 1.5,1.5 C -6.672,1.5 -6,0.828 -6,0 -6,-0.828 -6.672,-1.5 -7.5,-1.5 -8.328,-1.5 -9,-0.828 -9,0 m -1,-14.5 -26,0 0,20 26,0 0,-20 z m 0,-3 -8,0 0,2 8,0 0,-2 z m -9,0 -8,0 0,2 8,0 0,-2 z m -9,0 -8,0 0,2 8,0 0,-2 z m -13,16 c -1.657,0 -3,1.343 -3,3 0,1.657 1.343,3 3,3 1.657,0 3,-1.343 3,-3 0,-1.657 -1.343,-3 -3,-3 m 3,-7 -2,0 0,-2 -2,0 0,2 -2,0 0,2 2,0 0,2 2,0 0,-2 2,0 0,-2 z m -1,40 32,0 0,-20 -32,0 0,20 z m 16,3 c 0.552,0 1,-0.448 1,-1 0,-0.552 -0.448,-1 -1,-1 -0.552,0 -1,0.448 -1,1 0,0.552 0.448,1 1,1 M -4.5,4.5 C -3.672,4.5 -3,3.828 -3,3 -3,2.172 -3.672,1.5 -4.5,1.5 -5.328,1.5 -6,2.172 -6,3 c 0,0.828 0.672,1.5 1.5,1.5 m 5.5,13 0,15 c 0,1.657 -1.343,3 -3,3 l -42,0 c -1.657,0 -3,-1.343 -3,-3 L -47,11 c 0,-0.276 0.224,-0.5 0.5,-0.5 l 1.5,0 c -1.028,0 -2,-0.972 -2,-2 l 0,-24 c 0,-1.657 1.343,-3 3,-3 l 42,0 c 1.657,0 3,1.343 3,3 l 0,24 c 0,1.028 -0.972,2 -2,2 l 1.5,0 C 0.776,10.5 1,10.724 1,11 l 0,5.5 -1,0 0,1 1,0 z" />
+                                </group>
+                            </group>
+                        </group>
+                    </group>
+                </group>
+            </group>
+        </group>
+    </group>
+</vector>

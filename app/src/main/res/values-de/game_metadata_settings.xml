@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="game_metadata_settings_title">Spieldaten und Bilder</string>
+    <string name="game_metadata_settings_hint">Wähle, woher Spielinformationen und Bilder stammen.</string>
+    <string name="game_metadata_settings_provider">Anbieter</string>
+    <string name="game_metadata_settings_off">Aus</string>
+    <string name="game_metadata_settings_libretro">Libretro</string>
+    <string name="game_metadata_settings_screenscraper">ScreenScraper</string>
+    <string name="game_metadata_settings_thegamesdb">TheGamesDB</string>
+    <string name="game_metadata_settings_off_hint">Beim Einlesen werden keine Informationen oder Bilder aus dem Internet ergänzt.</string>
+    <string name="game_metadata_settings_libretro_hint">Cover, Bildschirmfotos und Titelbilder. Kein Konto erforderlich.</string>
+    <string name="game_metadata_settings_ss_hint">Beschreibungen, Erscheinungsdaten und regionale Bilder.</string>
+    <string name="game_metadata_settings_tgdb_hint">Beschreibungen, Erscheinungsdaten und Bilder auf Englisch.</string>
+    <string name="game_metadata_settings_automatic">Eingelesene Spiele automatisch zuordnen</string>
+    <string name="game_metadata_settings_automatic_hint">Bei mehreren Treffern wählst du das Spiel in den Details selbst aus.</string>
+    <string name="game_metadata_settings_region">Bevorzugte Bildregion</string>
+    <string name="game_metadata_region_eu">Europa</string>
+    <string name="game_metadata_region_de">Deutschland</string>
+    <string name="game_metadata_region_us">USA</string>
+    <string name="game_metadata_region_jp">Japan</string>
+    <string name="game_metadata_region_world">Weltweit</string>
+    <string name="game_metadata_settings_language">Sprache der Spielinformationen</string>
+    <string name="game_metadata_language_auto">Wie für andere Medien</string>
+    <string name="game_metadata_settings_builtin">Zugang bereits eingerichtet.</string>
+    <string name="game_metadata_settings_ss_dev_id">ScreenScraper-Entwickler-ID</string>
+    <string name="game_metadata_settings_ss_dev_password">ScreenScraper-Entwicklerpasswort</string>
+    <string name="game_metadata_settings_ss_account_hint">Mit deinem ScreenScraper-Konto gelten dessen Abruflimits. Ohne Anmeldung ist der Zugriff möglicherweise eingeschränkt.</string>
+    <string name="game_metadata_settings_ss_user">ScreenScraper-Benutzername (optional)</string>
+    <string name="game_metadata_settings_ss_password">ScreenScraper-Passwort (optional)</string>
+    <string name="game_metadata_settings_tgdb_key">TheGamesDB-API-Key</string>
+    <string name="game_metadata_settings_invalid">Prüfe die Zugangsdaten. Fülle bei ScreenScraper jeweils Name/ID und Passwort aus oder leere beide Felder.</string>
+    <string name="game_metadata_settings_credentials_hint">Zugangsdaten werden nur auf Wunsch gesichert oder an einen TV übertragen.</string>
+    <string name="game_metadata_settings_ss_setup_hint">Entwickler-ID und Passwort erhältst du auf screenscraper.fr.</string>
+    <string name="game_metadata_settings_tgdb_setup_hint">Einen API-Key erhältst du auf thegamesdb.net.</string>
+
+    <string name="game_metadata_account_settings">Konto &amp; Zugang</string>
+    <string name="game_metadata_account_settings_hint">Zugangsdaten und optionale API-Schlüssel</string>
+    <string name="game_metadata_scope_all">Diese Einstellungen gelten für alle Spiele.</string>
+</resources>

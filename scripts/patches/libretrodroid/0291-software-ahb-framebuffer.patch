@@ -1,0 +1,695 @@
+diff --git a/src/main/cpp/softwareframebufferscope.h b/src/main/cpp/softwareframebufferscope.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/softwareframebufferscope.h
+@@ -0,0 +1,53 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <atomic>
++#include "libretro/libretro-common/include/libretro.h"
++
++namespace libretrodroid {
++// No global Video pointer: a framebuffer lease is legal only on the emulation
++// thread, inside its current retro_run. Reentrant/foreign requests fail closed.
++class SoftwareFramebufferScope {
++public:
++    using Request = bool (*)(void*, retro_framebuffer*);
++    using Finish = void (*)(void*, bool) noexcept;
++    SoftwareFramebufferScope(void* owner, Request request, Finish finish) noexcept
++        : owner_(owner), finish_(finish) {
++        previous_ = current_;
++        current_ = nullptr; // nested retro_run must not borrow the outer lease
++        if (++depth_ == 1 && owner && request && finish) {
++            request_ = request;
++            current_ = this;
++        }
++    }
++    SoftwareFramebufferScope(const SoftwareFramebufferScope&) = delete;
++    SoftwareFramebufferScope& operator=(const SoftwareFramebufferScope&) = delete;
++    void complete() noexcept { completed_ = true; }
++    ~SoftwareFramebufferScope() {
++        if (current_ == this) {
++            current_ = nullptr; // no callback can obtain another lease during retirement
++            finish_(owner_, completed_);
++        }
++        current_ = previous_;
++        --depth_;
++    }
++    static bool provide(void* data) noexcept {
++        if (!current_ || !data) return false;
++        try {
++            return current_->request_(current_->owner_, static_cast<retro_framebuffer*>(data));
++        } catch (...) {
++            return false; // never unwind through the core's C callback
++        }
++    }
++    // 0 unknown, 1 shared AHB source, 2 regular software upload.
++    inline static std::atomic<unsigned> status {0};
++    inline static std::atomic<bool> enabled {false}; // device validation gate; explicit preference only
++private:
++    void* owner_ = nullptr;
++    Request request_ = nullptr;
++    Finish finish_ = nullptr;
++    SoftwareFramebufferScope* previous_ = nullptr;
++    bool completed_ = false;
++    inline static thread_local SoftwareFramebufferScope* current_ = nullptr;
++    inline static thread_local unsigned depth_ = 0;
++};
++} // namespace libretrodroid
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+new file mode 100644
+--- /dev/null
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -0,0 +1,431 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include <libretro.h>
++#include <cstddef>
++#include <cstdint>
++#if defined(__ANDROID__)
++#include <android/hardware_buffer.h>
++#include <EGL/egl.h>
++#include <EGL/eglext.h>
++#include <GLES3/gl3.h>
++#include <GLES2/gl2ext.h>
++#include <cstring>
++#include <fcntl.h>
++#endif
++#include <array>
++#include <cerrno>
++#include <poll.h>
++#include <unistd.h>
++
++namespace libretrodroid {
++struct SoftwareAhbPixelFormat {
++    static constexpr unsigned bytesPerPixel(int format) noexcept {
++        return format == RETRO_PIXEL_FORMAT_RGB565 ? 2u :
++            format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4u :
++            format == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ? 8u : 0u;
++    }
++    static constexpr bool swapsRedBlue(int format) noexcept {
++        return format == RETRO_PIXEL_FORMAT_XRGB8888;
++    }
++};
++
++// Validate the libretro callback's exact mapped-pointer/geometry contract without
++// dereferencing an untrusted pointer. Shared by the Android path and host tests.
++struct SoftwareMappedFrame {
++    static int classify(const void* data, const void* address, unsigned width, unsigned height,
++                        size_t pitch, unsigned expectedWidth, unsigned expectedHeight,
++                        size_t expectedPitch) noexcept {
++        if (!data || !address) return 0;
++        const auto pointer = reinterpret_cast<uintptr_t>(data);
++        const auto base = reinterpret_cast<uintptr_t>(address);
++        if (pointer == base || (pointer > base && expectedPitch && expectedHeight &&
++            (pointer - base) / expectedPitch < expectedHeight)) {
++            return pointer == base && width == expectedWidth && height == expectedHeight &&
++                pitch == expectedPitch ? 1 : -1;
++        }
++        return 0;
++    }
++    static int classifyFormat(const void* data, const void* address, unsigned width, unsigned height,
++                              size_t pitch, unsigned expectedWidth, unsigned expectedHeight,
++                              size_t expectedPitch, int format, int expectedFormat) noexcept {
++        const int result = classify(data, address, width, height, pitch,
++            expectedWidth, expectedHeight, expectedPitch);
++        return result == 1 && format != expectedFormat ? -1 : result;
++    }
++};
++
++// Own a CPU producer sync fd. Only a positive POLLIN without an error
++// proves that the mapped image is ready. Linux/Android sync_file uses poll.
++struct SoftwareProducerFence {
++    explicit SoftwareProducerFence(int fd) noexcept : fd_(fd) {}
++    ~SoftwareProducerFence() { if (fd_ >= 0) close(fd_); }
++    SoftwareProducerFence(const SoftwareProducerFence&) = delete;
++    SoftwareProducerFence& operator=(const SoftwareProducerFence&) = delete;
++    int get() const noexcept { return fd_; }
++    bool wait(int timeoutMs) const noexcept {
++        if (fd_ == -1) return true;
++        if (fd_ < 0) return false;
++        struct pollfd pfd {fd_, POLLIN, 0};
++        int result;
++        do { result = poll(&pfd, 1, timeoutMs); } while (result < 0 && errno == EINTR && timeoutMs < 0);
++        return result == 1 && (pfd.revents & POLLIN) &&
++            !(pfd.revents & (POLLERR | POLLNVAL));
++    }
++private:
++    int fd_;
++};
++
++// Host-testable selection: never reuse/trim the displayed or GPU-busy slot.
++struct SoftwareAhbPoolPolicy {
++    static constexpr int count = 3;
++    struct State { uint64_t bytes = 0; bool ready = false, matches = false; };
++    struct Choice { int index = -1; unsigned trim = 0; };
++    static Choice choose(const std::array<State, count>& slots, int active,
++                         uint64_t requested, uint64_t budget) noexcept {
++        if (!requested || requested > budget) return {};
++        for (int i = 0; i < count; ++i)
++            if (i != active && slots[i].ready && slots[i].matches) return {i, 0};
++        // Prefer an empty slot if it fits without discarding other allocations.
++        for (int pass = 0; pass < 3; ++pass) {
++            for (int i = 0; i < count; ++i) {
++                if (i == active || !slots[i].ready || (pass == 0 && slots[i].bytes)) continue;
++                uint64_t retained = 0;
++                for (int j = 0; j < count; ++j) if (j != i) retained += slots[j].bytes;
++                unsigned trim = 0;
++                if (pass == 2) {
++                    for (int j = 0; j < count && retained > budget - requested; ++j) {
++                        if (j == i || j == active || !slots[j].ready || !slots[j].bytes) continue;
++                        retained -= slots[j].bytes;
++                        trim |= 1u << j;
++                    }
++                }
++                if (retained <= budget - requested) return {i, trim};
++            }
++        }
++        return {};
++    }
++};
++
++// A bounded pool of independently owned exact-size sources. A core may abandon a
++// requested framebuffer or submit a normal CPU frame instead. The last
++// published texture is never mapped by the CPU during that retro_run.
++class SoftwareAhbFrames {
++public:
++#if defined(__ANDROID__)
++    ~SoftwareAhbFrames() { for (auto& slot : slots_) slot.release(); }
++    SoftwareAhbFrames() = default;
++    SoftwareAhbFrames(const SoftwareAhbFrames&) = delete;
++    SoftwareAhbFrames& operator=(const SoftwareAhbFrames&) = delete;
++
++    bool request(retro_framebuffer* frame, int format, bool linear) noexcept {
++        if (!frame || failed_ || !frame->width || !frame->height ||
++            frame->width > 4096 || frame->height > 4096 ||
++            !(frame->access_flags & RETRO_MEMORY_ACCESS_WRITE) ||
++            (frame->access_flags & ~(RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE))) return false;
++        const unsigned bpp = SoftwareAhbPixelFormat::bytesPerPixel(format);
++        if (!bpp || (unavailableFormats_ & (1u << unsigned(format)))) return false;
++        if (uint64_t(frame->width) * frame->height * bpp > maxBytes) return false;
++        const auto display = eglGetCurrentDisplay();
++        const auto context = eglGetCurrentContext();
++        if (display == EGL_NO_DISPLAY || context == EGL_NO_CONTEXT) return false;
++        if (writer_ >= 0) {
++            const auto& slot = slots_[writer_];
++            if (slot.width != frame->width || slot.height != frame->height ||
++                slot.format != format || slot.context != context || slot.display != display) return false;
++            return publish(frame, slot);
++        }
++        // The displayed source remains intact for duplicate frames/capture.
++        // Prefer a signaled exact-size slot, then a free or reusable slot.
++        // A busy GPU never makes us wait on the emulation thread here.
++        for (const auto& candidate : slots_) {
++            if (candidate.buffer && (candidate.context != context || candidate.display != display)) {
++                failed_ = true;
++                return false;
++            }
++        }
++        std::array<SoftwareAhbPoolPolicy::State, SoftwareAhbPoolPolicy::count> states {};
++        for (int i = 0; i < SoftwareAhbPoolPolicy::count; ++i) {
++            auto& candidate = slots_[i];
++            states[i] = {candidate.bytes(), i != active_ && !candidate.locked && candidate.readyForCpu(),
++                         candidate.matches(frame->width, frame->height, format)};
++        }
++        const auto choice = SoftwareAhbPoolPolicy::choose(states, active_,
++            uint64_t(frame->width) * frame->height * bpp, maxPoolBytes);
++        const int index = choice.index;
++        if (index < 0) return false; // ordinary upload this run
++        for (int i = 0; i < SoftwareAhbPoolPolicy::count; ++i)
++            if (choice.trim & (1u << i)) slots_[i].release();
++        auto& slot = slots_[index];
++        if (!slot.matches(frame->width, frame->height, format)) {
++            slot.release();
++            if (!slot.create(display, context, frame->width, frame->height, format, linear)) {
++                // Unsupported FP16 allocation/import must not disable later
++                // RGB565/XRGB mappings. Ownership failures remain global.
++                unavailableFormats_ |= 1u << unsigned(format);
++                return false;
++            }
++        }
++        // Allocator stride can exceed the nominal width. Enforce the budget
++        // against the actual mappings, not just the requested geometry.
++        uint64_t poolBytes = 0;
++        for (const auto& candidate : slots_) poolBytes += candidate.bytes();
++        if (poolBytes > maxPoolBytes) { slot.release(); return false; }
++        void* address = nullptr;
++        constexpr uint64_t access = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
++                                    AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
++        if (AHardwareBuffer_lock(slot.buffer, access, -1, nullptr, &address) != 0) {
++            failed_ = true;
++            return false;
++        }
++        slot.locked = true;
++        slot.address = address;
++        writer_ = index;
++        selected_ = false;
++        if (!address) {
++            failed_ = true;
++            finish(false);
++            return false;
++        }
++        return publish(frame, slot);
++    }
++
++    // 0: ordinary source, 1: matching mapped source, -1: invalid mapped source.
++    int queue(const void* data, unsigned width, unsigned height, size_t pitch, int format) noexcept {
++        if (writer_ < 0 || !data) return 0;
++        const auto& slot = slots_[writer_];
++        const int result = SoftwareMappedFrame::classifyFormat(data, slot.address, width, height, pitch,
++            slot.width, slot.height, slot.pitch, format, slot.format);
++        selected_ = result == 1;
++        return result;
++    }
++    // The mapping remains readable/writable until retro_run returns, even
++    // after video_refresh. Unlock before any GPU sampling of this source.
++    bool finish(bool publishFrame) noexcept {
++        if (writer_ < 0) return false;
++        auto& slot = slots_[writer_];
++        const int index = writer_;
++        writer_ = -1;
++        const bool selected = selected_ && publishFrame;
++        selected_ = false;
++        if (!slot.unlockForGpu(selected)) {
++            failed_ = true;
++            return false; // preserve the previously displayed source
++        }
++        if (!selected) return false;
++        retireActive();
++        active_ = index;
++        slot.needsGpuCompletion = true;
++        return true;
++    }
++    void useUploaded() noexcept { retireActive(); selected_ = false; }
++    unsigned texture() const noexcept { return active_ < 0 ? 0u : slots_[active_].texture; }
++    unsigned width() const noexcept { return active_ < 0 ? 0u : slots_[active_].width; }
++    unsigned height() const noexcept { return active_ < 0 ? 0u : slots_[active_].height; }
++    void setSampling(bool linear) noexcept {
++        if (active_ >= 0) slots_[active_].setSampling(linear);
++    }
++private:
++    static constexpr uint64_t maxBytes = 32ull * 1024 * 1024;
++    static constexpr uint64_t maxPoolBytes = 2 * maxBytes;
++    struct Slot {
++        AHardwareBuffer* buffer = nullptr;
++        EGLDisplay display = EGL_NO_DISPLAY;
++        EGLContext context = EGL_NO_CONTEXT;
++        EGLImageKHR image = EGL_NO_IMAGE_KHR;
++        PFNEGLDESTROYIMAGEKHRPROC destroyImage = nullptr;
++        PFNEGLCREATESYNCKHRPROC createProducerSync = nullptr;
++        PFNEGLDESTROYSYNCKHRPROC destroyProducerSync = nullptr;
++        PFNEGLWAITSYNCKHRPROC waitProducerSync = nullptr;
++        GLuint texture = 0;
++        unsigned width = 0, height = 0;
++        size_t pitch = 0;
++        int format = -1;
++        void* address = nullptr;
++        bool locked = false;
++        bool needsGpuCompletion = false;
++        GLsync retirement = nullptr;
++        bool samplingLinear = false;
++        uint64_t bytes() const noexcept { return buffer ? uint64_t(pitch) * height : 0; }
++        static bool hasExtension(const char* list, const char* name) noexcept {
++            if (!list || !name || !*name) return false;
++            const size_t length = std::strlen(name);
++            for (const char* p = list; (p = std::strstr(p, name)) != nullptr; p += length)
++                if ((p == list || p[-1] == ' ') && (p[length] == ' ' || p[length] == '\0')) return true;
++            return false;
++        }
++        bool unlockForGpu(bool selected) noexcept {
++            if (!locked || !buffer) return false;
++            const bool serverWait = selected && createProducerSync && destroyProducerSync && waitProducerSync &&
++                eglGetCurrentContext() == context && eglGetCurrentDisplay() == display;
++            // Without a native-fence import path, ask AHB to complete the
++            // release synchronously, as before. Abandoned mappings are never
++            // published and do not enqueue a GLES wait.
++            int fd = -1;
++            const int result = AHardwareBuffer_unlock(buffer, serverWait ? &fd : nullptr);
++            SoftwareProducerFence fence(fd);
++            if (result != 0) return false;
++            locked = false;
++            address = nullptr;
++            if (!serverWait || fence.wait(0)) return true;
++            // Import a duplicate, not the original. EGL consumes the duplicate
++            // on the create call (also on error); retain the original for a
++            // safe CPU wait if creation or server-side waiting fails.
++            const int imported = fcntl(fence.get(), F_DUPFD_CLOEXEC, 0);
++            if (imported >= 0) {
++                const EGLint attrs[] = { EGL_SYNC_NATIVE_FENCE_FD_ANDROID, imported, EGL_NONE };
++                const EGLSyncKHR sync = createProducerSync(display, EGL_SYNC_NATIVE_FENCE_ANDROID, attrs);
++                if (sync != EGL_NO_SYNC_KHR) {
++                    const bool queued = waitProducerSync(display, sync, 0) == EGL_TRUE;
++                    const bool destroyed = destroyProducerSync(display, sync) == EGL_TRUE;
++                    if (queued && destroyed) return true;
++                }
++            }
++            // Failed import must not publish incomplete CPU writes. Disable
++            // this optional optimization for the allocation. A synchronous
++            // wait here is the same conservative contract as unlock(nullptr).
++            createProducerSync = nullptr;
++            destroyProducerSync = nullptr;
++            waitProducerSync = nullptr;
++            return fence.wait(-1);
++        }
++        bool matches(unsigned w, unsigned h, int f) const noexcept {
++            return buffer && texture && width == w && height == h && format == f && !locked;
++        }
++        void fenceReads() noexcept {
++            if (!needsGpuCompletion || retirement || eglGetCurrentContext() != context ||
++                eglGetCurrentDisplay() != display) return;
++            retirement = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
++            if (retirement) glFlush(); // allow the GPU to finish while the core runs
++        }
++        bool readyForCpu() noexcept {
++            if (!needsGpuCompletion) return true;
++            if (eglGetCurrentContext() != context || eglGetCurrentDisplay() != display) return false;
++            // Retry fence creation if it failed earlier. Never globally
++            // synchronize the GLES queue or map an unproven buffer.
++            if (!retirement) fenceReads();
++            if (!retirement) return false;
++            const GLenum result = glClientWaitSync(retirement, 0, 0);
++            if (result != GL_ALREADY_SIGNALED && result != GL_CONDITION_SATISFIED) return false;
++            glDeleteSync(retirement);
++            retirement = nullptr;
++            needsGpuCompletion = false;
++            return true;
++        }
++        void setSampling(bool linear) noexcept {
++            if (linear == samplingLinear || !texture || eglGetCurrentContext() != context) return;
++            GLint previous = 0;
++            glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
++            glBindTexture(GL_TEXTURE_2D, texture);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linear ? GL_LINEAR : GL_NEAREST);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, linear ? GL_LINEAR : GL_NEAREST);
++            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
++            samplingLinear = linear;
++        }
++        void release() noexcept {
++            if (locked && buffer) {
++                if (AHardwareBuffer_unlock(buffer, nullptr) != 0) return;
++                locked = false;
++            }
++            if (eglGetCurrentContext() == context && eglGetCurrentDisplay() == display) {
++                if (retirement) glDeleteSync(retirement);
++                if (texture) glDeleteTextures(1, &texture);
++            }
++            if (image != EGL_NO_IMAGE_KHR && destroyImage && display != EGL_NO_DISPLAY)
++                destroyImage(display, image);
++            if (buffer) AHardwareBuffer_release(buffer);
++            *this = {};
++        }
++        bool create(EGLDisplay d, EGLContext c, unsigned w, unsigned h, int f, bool linear) noexcept {
++            if (buffer) return false; // failed retirement never overwrites a live allocation
++            const auto getClient = reinterpret_cast<PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC>(
++                eglGetProcAddress("eglGetNativeClientBufferANDROID"));
++            const auto createImage = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(eglGetProcAddress("eglCreateImageKHR"));
++            destroyImage = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(eglGetProcAddress("eglDestroyImageKHR"));
++            const auto imageTarget = reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
++                eglGetProcAddress("glEGLImageTargetTexture2DOES"));
++            if (!getClient || !createImage || !destroyImage || !imageTarget) return false;
++            const bool rgb565 = f == RETRO_PIXEL_FORMAT_RGB565;
++            const bool fp16 = f == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F;
++            const auto ahbFormat = rgb565 ? AHARDWAREBUFFER_FORMAT_R5G6B5_UNORM :
++                fp16 ? AHARDWAREBUFFER_FORMAT_R16G16B16A16_FLOAT : AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
++            AHardwareBuffer_Desc desc {};
++            desc.width = w; desc.height = h; desc.layers = 1;
++            desc.format = ahbFormat;
++            desc.usage = AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN | AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN |
++                         AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
++            if (!AHardwareBuffer_isSupported(&desc) || AHardwareBuffer_allocate(&desc, &buffer) != 0 || !buffer) {
++                buffer = nullptr;
++                return false;
++            }
++            display = d; context = c;
++            const char* extensions = eglQueryString(display, EGL_EXTENSIONS);
++            if (hasExtension(extensions, "EGL_KHR_fence_sync") &&
++                hasExtension(extensions, "EGL_ANDROID_native_fence_sync") &&
++                hasExtension(extensions, "EGL_KHR_wait_sync")) {
++                createProducerSync = reinterpret_cast<PFNEGLCREATESYNCKHRPROC>(eglGetProcAddress("eglCreateSyncKHR"));
++                destroyProducerSync = reinterpret_cast<PFNEGLDESTROYSYNCKHRPROC>(eglGetProcAddress("eglDestroySyncKHR"));
++                waitProducerSync = reinterpret_cast<PFNEGLWAITSYNCKHRPROC>(eglGetProcAddress("eglWaitSyncKHR"));
++            }
++            AHardwareBuffer_describe(buffer, &desc);
++            const unsigned bpp = SoftwareAhbPixelFormat::bytesPerPixel(f);
++            if (!bpp || desc.width != w || desc.height != h || desc.layers != 1 || desc.stride < w ||
++                desc.format != ahbFormat ||
++                uint64_t(desc.stride) * h * bpp > maxBytes) { release(); return false; }
++            width = w; height = h; format = f; pitch = size_t(desc.stride) * bpp;
++            const auto client = getClient(buffer);
++            const EGLint attrs[] = { EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE };
++            if (client) image = createImage(d, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client, attrs);
++            if (image == EGL_NO_IMAGE_KHR) { release(); return false; }
++            GLint previous = 0;
++            glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
++            glGenTextures(1, &texture);
++            if (!texture) { release(); return false; }
++            glBindTexture(GL_TEXTURE_2D, texture);
++            imageTarget(GL_TEXTURE_2D, image);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, linear ? GL_LINEAR : GL_NEAREST);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, linear ? GL_LINEAR : GL_NEAREST);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
++            glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
++            // Libretro XRGB8888 bytes are B,G,R,X on little-endian Android.
++            // Linear FP16 has RGBA channel order and retains signed samples.
++            if (SoftwareAhbPixelFormat::swapsRedBlue(f)) {
++                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_R, GL_BLUE);
++                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_B, GL_RED);
++                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_SWIZZLE_A, GL_ONE);
++            }
++            const bool ok = glGetError() == GL_NO_ERROR;
++            glBindTexture(GL_TEXTURE_2D, static_cast<GLuint>(previous));
++            samplingLinear = linear;
++            if (!ok) { release(); return false; }
++            return true;
++        }
++    };
++    static bool publish(retro_framebuffer* frame, const Slot& slot) noexcept {
++        if (!slot.address) return false;
++        frame->data = slot.address;
++        frame->pitch = slot.pitch;
++        frame->format = static_cast<retro_pixel_format>(slot.format);
++        frame->memory_flags = 0; // do not promise cached CPU memory
++        return true;
++    }
++    void retireActive() noexcept {
++        if (active_ >= 0) slots_[active_].fenceReads();
++        active_ = -1;
++    }
++    // A third slot absorbs GPU overlap without increasing the 64 MiB pool cap.
++    std::array<Slot, SoftwareAhbPoolPolicy::count> slots_;
++    int active_ = -1, writer_ = -1;
++    unsigned unavailableFormats_ = 0;
++    bool selected_ = false, failed_ = false;
++#else
++    bool request(retro_framebuffer*, int, bool) noexcept { return false; }
++    int queue(const void*, unsigned, unsigned, size_t, int) noexcept { return 0; }
++    bool finish(bool) noexcept { return false; }
++    void useUploaded() noexcept {}
++    unsigned texture() const noexcept { return 0; }
++    unsigned width() const noexcept { return 0; }
++    unsigned height() const noexcept { return 0; }
++    void setSampling(bool) noexcept {}
++#endif
++};
++} // namespace libretrodroid
+diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer.h
+--- a/src/main/cpp/renderers/renderer.h
++++ b/src/main/cpp/renderers/renderer.h
+@@ -48,2 +48,5 @@
+     virtual void prepareShaderPasses() = 0;
++    virtual bool requestSoftwareFramebuffer(void*) { return false; }
++    virtual int queueSoftwareFramebuffer(const void*, unsigned, unsigned, size_t) { return 0; }
++    virtual bool finishSoftwareFramebuffer(bool) noexcept { return false; }
+ 
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/renderers/es3/imagerendereres3.h
+--- a/src/main/cpp/renderers/es3/imagerendereres3.h
++++ b/src/main/cpp/renderers/es3/imagerendereres3.h
+@@ -25,2 +25,3 @@
+ #include "es3utils.h"
++#include "softwareahbframes.h"
+ 
+@@ -49,2 +49,9 @@
+     void prepareShaderPasses() override;
++    bool requestSoftwareFramebuffer(void* data) override {
++        return sharedFrames.request(static_cast<retro_framebuffer*>(data), pixelFormat, shaders.linearTexture);
++    }
++    int queueSoftwareFramebuffer(const void* data, unsigned width, unsigned height, size_t pitch) override {
++        return sharedFrames.queue(data, width, height, pitch);
++    }
++    bool finishSoftwareFramebuffer(bool publishFrame) noexcept override;
+ 
+@@ -70,2 +70,4 @@
+     unsigned int currentTexture = 0;
++    SoftwareAhbFrames sharedFrames;
++    unsigned allocatedWidth = 0, allocatedHeight = 0;
+     unsigned int allocatedInternalFormat = 0;
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+--- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
++++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+@@ -68,3 +68,3 @@
+     // require different storage. Allocate and upload in a single call.
+-    const bool sizeChanged = lastFrameSize.first != width || lastFrameSize.second != height;
++    const bool sizeChanged = allocatedWidth != width || allocatedHeight != height;
+     const bool formatChanged = allocatedInternalFormat != glInternalFormat;
+@@ -78,3 +78,4 @@
+         allocatedInternalFormat = glInternalFormat;
+-        if (sizeChanged) shaderPassesDirty = true;
++        allocatedWidth = width;
++        allocatedHeight = height;
+     } else {
+@@ -85,2 +85,4 @@
+     glBindTexture(GL_TEXTURE_2D, 0);
++    sharedFrames.useUploaded();
++    if (lastFrameSize.first != width || lastFrameSize.second != height) shaderPassesDirty = true;
+     Renderer::onNewFrame(data, width, height, pitch);
+@@ -110,3 +110,3 @@
+ uintptr_t ImageRendererES3::getTexture() {
+-    return currentTexture;
++    return sharedFrames.texture() ? sharedFrames.texture() : currentTexture;
+ }
+@@ -115,1 +115,11 @@
++bool ImageRendererES3::finishSoftwareFramebuffer(bool publishFrame) noexcept {
++    if (!sharedFrames.finish(publishFrame)) return false;
++    const auto width = static_cast<int>(sharedFrames.width());
++    const auto height = static_cast<int>(sharedFrames.height());
++    if (lastFrameSize.first != width || lastFrameSize.second != height) shaderPassesDirty = true;
++    lastFrameSize = {width, height};
++    sharedFrames.setSampling(shaders.linearTexture);
++    return true;
++}
++
+ uintptr_t ImageRendererES3::getFramebuffer() {
+@@ -180,2 +180,3 @@
+     // A filter change must retain the uploaded source, including while paused.
++    sharedFrames.setSampling(shaders.linearTexture);
+     glBindTexture(GL_TEXTURE_2D, currentTexture);
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -116,2 +116,4 @@
+     void onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch);
++    bool requestSoftwareFramebuffer(void* data);
++    void finishSoftwareFramebuffer(bool publishFrame) noexcept;
+ 
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -30,2 +30,3 @@
+ #include "softwareframelayout.h"
++#include "softwareframebufferscope.h"
+ #include "ambientgametrace.h"
+@@ -830,1 +830,24 @@
++bool Video::requestSoftwareFramebuffer(void* data) {
++    return !hwAccelerated && !externalFrames && openGLESVersion >= 3 &&
++        renderer && renderer->requestSoftwareFramebuffer(data);
++}
++
++void Video::finishSoftwareFramebuffer(bool publishFrame) noexcept {
++    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame)) return;
++    const auto width = renderer->lastFrameSize.first;
++    const auto height = renderer->lastFrameSize.second;
++    videoLayout.updateContentSize(width, height);
++    {
++        std::lock_guard<std::mutex> lock(frameMutex);
++        if (lastFrameData.capacity()) std::vector<uint8_t>().swap(lastFrameData);
++        // Capture samples the retained shared GPU source on demand.
++        lastFrameWidth = width;
++        lastFrameHeight = height;
++        lastFramePixelFormat = framePixelFormat;
++        lastFramePitch = 0;
++    }
++    isDirty = true;
++    SoftwareFramebufferScope::status.store(1, std::memory_order_release);
++}
++
+ void Video::onNewFrame(const void *data, unsigned width, unsigned height, size_t pitch) {
+@@ -833,2 +833,5 @@
+     if (data != nullptr && data != RETRO_HW_FRAME_BUFFER_VALID) {
++        // A mapped pointer is valid until the run ends; never upload or retain
++        // it in the callback. A malformed mapped submission is discarded.
++        if (renderer->queueSoftwareFramebuffer(data, width, height, pitch) != 0) return;
+         const size_t bytesPerPixel = framePixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
+@@ -850,2 +850,4 @@
+         renderer->onNewFrame(data, width, height, pitch);
++        if (!hwAccelerated && !externalFrames)
++            SoftwareFramebufferScope::status.store(2, std::memory_order_release);
+         videoLayout.updateContentSize(width, height);
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -31,2 +31,3 @@
+ #include "environment.h"
++#include "softwareframebufferscope.h"
+ #include "contentaspect.h"
+@@ -330,2 +330,7 @@
++        case RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER:
++            if (useHWAcceleration || useVulkan) return false;
++            if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && !canNegotiateScRgb()) return false;
++            return libretrodroid::SoftwareFramebufferScope::provide(data);
++
+         case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
+             return inputDescriptors.replace(static_cast<const retro_input_descriptor*>(data));
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -44,2 +44,3 @@
+ #include "renderers/es3/framebufferrenderer.h"
++#include "softwareframebufferscope.h"
+ #include "renderers/es2/imagerendereres2.h"
+@@ -1310,3 +1310,18 @@
+     } scope {backend};
++#if defined(__ANDROID__)
++    // This scope owns no GL object. Video's renderer keeps the last published
++    // source and retires only the current CPU mapping when retro_run returns.
++    SoftwareFramebufferScope softwareScope(
++        SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed) ? video.get() : nullptr,
++        [](void* owner, retro_framebuffer* frame) {
++            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame);
++        },
++        [](void* owner, bool completed) noexcept {
++            static_cast<Video*>(owner)->finishSoftwareFramebuffer(completed);
++        });
++#endif
+     core->retro_run();
++#if defined(__ANDROID__)
++    softwareScope.complete();
++#endif
+ }
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -35,2 +35,3 @@
+ #include "libretrodroid.h"
++#include "softwareframebufferscope.h"
+ #include "log.h"
+@@ -805,3 +805,21 @@
+     VulkanBackend::getInstance().setPreferDirectBridge(enabled == JNI_TRUE);
+ }
++
++JNIEXPORT jint JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getSoftwareFramebufferStatus(
++    JNIEnv*, jclass
++) {
++    return static_cast<jint>(libretrodroid::SoftwareFramebufferScope::status.load(std::memory_order_acquire));
++}
++
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_resetSoftwareFramebufferStatus(
++    JNIEnv*, jclass
++) {
++    libretrodroid::SoftwareFramebufferScope::status.store(0, std::memory_order_release);
++}
++
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setSoftwareFramebufferEnabled(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    libretrodroid::SoftwareFramebufferScope::enabled.store(enabled == JNI_TRUE, std::memory_order_relaxed);
++}
+ 
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -135,2 +135,5 @@
+     public static native void setPreferDirectBridge(boolean enabled);
++    public static native int getSoftwareFramebufferStatus();
++    public static native void resetSoftwareFramebufferStatus();
++    public static native void setSoftwareFramebufferEnabled(boolean enabled);
+     /** Most recent core VkImage format; numeric Vulkan enum, NOT proof of PQ/HLG. */

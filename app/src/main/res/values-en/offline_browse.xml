@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Reconnect for playback and recordings.</string>
+    <string name="offline_browse_no_cache_title">No content loaded yet</string>
+    <string name="offline_browse_no_cache_body">Reconnect to load content.</string>
+    <string name="offline_browse_section_unavailable">Content currently unavailable</string>
+    <string name="offline_browse_section_unavailable_body">Reconnect to load this section.</string>
+    <string name="offline_browse_guide_saved">Saved guide</string>
+    <string name="offline_browse_programme_unavailable">Programme information unavailable</string>
+    <string name="offline_browse_search_unavailable">Some sources could not be searched</string>
+    <string name="offline_browse_search_unavailable_body">Reconnect to search all sources.</string>
+    <string name="offline_browse_actions_unavailable">Reconnect to make changes.</string>
+    <string name="offline_browse_action_unconfirmed">Change not confirmed. Refresh before trying again.</string>
+</resources>

@@ -1,0 +1,49 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2000,22 +2000,26 @@
+ bool VulkanBackend::setSoftwareNormalizerPath(const std::string& path) {
+-    if (path == softwareNormalizerPath) return true;
+-    if (hasFatalError() || shutdownReady || !waitForDeviceIdle()) return false;
+-    // The path is prepared from the application's pinned assets. Do not
+-    // permit a selected temporal pack to choose its own normalizing shader.
+-    const auto suffix = [&](const char* name) {
+-        const std::string end(name);
+-        return path.size() >= end.size() && path.compare(path.size()-end.size(),end.size(),end) == 0;
+-    };
+-    if (!path.empty() && !suffix("/software-pixel.slangp") &&
+-            !suffix("/sharp-bilinear-pq.slangp") &&
+-            !suffix("/sharp-bilinear-hlg.slangp") &&
+-            !suffix("/sharp-bilinear-scrgb.slangp")) return false;
+-    softwareNormalizer.releaseGpu();
+-    nativeSlang.releaseGpu();
+-    if (!softwareCanonical.close(true)) return false;
+-    softwareCanonicalWidth = softwareCanonicalHeight = 0;
+-    softwareNormalizer.setPresetPath(path);
+-    softwareNormalizerPath = path;
+-    invalidateNativeFrame();
++    if (hasFatalError() || shutdownReady) return false;
++    // The path is prepared from the application's pinned assets. Do not
++    // permit a selected temporal pack to choose its own normalizing shader.
++    const auto suffix = [&](const char* name) {
++        const std::string end(name);
++        return path.size() >= end.size() && path.compare(path.size()-end.size(),end.size(),end) == 0;
++    };
++    if (!path.empty() && !suffix("/software-pixel.slangp") &&
++            !suffix("/sharp-bilinear-pq.slangp") &&
++            !suffix("/sharp-bilinear-hlg.slangp") &&
++            !suffix("/sharp-bilinear-scrgb.slangp")) return false;
++    if (path == softwareNormalizerPath) return true;
++    // waitForDeviceIdle may establish retirement by observing device loss.
++    // That permits teardown, not acknowledgement of a new live preset.
++    if (!waitForDeviceIdle() || hasFatalError()) return false;
++    softwareNormalizer.releaseGpu();
++    nativeSlang.releaseGpu();
++    if (!softwareCanonical.close(true)) return false;
++    softwareCanonicalWidth = softwareCanonicalHeight = 0;
++    softwareNormalizer.setPresetPath(path);
++    softwareNormalizerPath = path;
++    nativeSlangFrame = 0;
++    invalidateNativeFrame();
+     return true;
+ }

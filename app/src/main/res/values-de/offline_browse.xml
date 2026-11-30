@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline_browse_saved_body">Für Wiedergabe und Aufnahmen erneut verbinden.</string>
+    <string name="offline_browse_no_cache_title">Noch keine Inhalte geladen</string>
+    <string name="offline_browse_no_cache_body">Zum Laden der Inhalte erneut verbinden.</string>
+    <string name="offline_browse_section_unavailable">Inhalte derzeit nicht verfügbar</string>
+    <string name="offline_browse_section_unavailable_body">Erneut verbinden, um diesen Bereich zu laden.</string>
+    <string name="offline_browse_guide_saved">Gespeichertes Programm</string>
+    <string name="offline_browse_programme_unavailable">Programminformationen nicht verfügbar</string>
+    <string name="offline_browse_search_unavailable">Einige Quellen konnten nicht durchsucht werden</string>
+    <string name="offline_browse_search_unavailable_body">Erneut verbinden, um alle Quellen zu durchsuchen.</string>
+    <string name="offline_browse_actions_unavailable">Zum Bearbeiten erneut verbinden.</string>
+    <string name="offline_browse_action_unconfirmed">Änderung nicht bestätigt. Vor einem weiteren Versuch bitte aktualisieren.</string>
+</resources>

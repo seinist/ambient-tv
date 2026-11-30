@@ -1,0 +1,139 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -608,25 +608,26 @@
+ }
+ 
+-void VulkanBackend::setNativeSdrSurface(ANativeWindow* ownedWindow) {
++bool VulkanBackend::setNativeSdrSurface(ANativeWindow* ownedWindow) {
+     // A surface callback queued after Vulkan shutdown must release its JNI-owned
+     // reference, not leave a dangling window in the singleton.
+     if (!isStarted() || hasFatalError() || shutdownReady) {
+         if (ownedWindow != nullptr) ANativeWindow_release(ownedWindow);
+         if (!isStarted()) nativeSdrStatus.store(0u, std::memory_order_release);
+-        return;
++        return false;
+     }
+     // A repeated SurfaceChanged can have the same native pointer but different
+     // dimensions: always retire the old swapchain. The JNI caller owns the new
+     // reference until this function consumes it.
+-    if (!destroyNativeSdrSwapchain()) {
++    if (!destroyNativeSdrSwapchain() || hasFatalError()) {
+         if (ownedWindow != nullptr) ANativeWindow_release(ownedWindow);
+-        return;
++        return false;
+     }
+     if (nativeSdrWindow != nullptr) ANativeWindow_release(nativeSdrWindow);
+     nativeSdrWindow = ownedWindow;
+     nativeSdrDisabled = false;
+     nativeWsiDepth.reset();
+     nativeSdrStatus.store(nativeSdrWindow != nullptr ? 1u : 0u, std::memory_order_release);
++    return true;
+ }
+ 
+ void VulkanBackend::setNativeOutputTransfer(uint32_t transfer) {
+@@ -658,31 +659,32 @@
+ }
+ 
+-void VulkanBackend::setNativeShaderPresetPath(const std::string& path) {
+-    if (hasFatalError() || shutdownReady) return;
+-    if (nativeSlangPath == path) return;
++bool VulkanBackend::setNativeShaderPresetPath(const std::string& path) {
++    if (hasFatalError() || shutdownReady) return false;
++    if (nativeSlangPath == path) return true;
+     // Already filtered SDR WSI images have COLOR_ATTACHMENT usage.
+     // Keep the surface, images and semaphores across compatible filter changes.
+     // The GPU must be idle before releasing old shader history/resources.
+     // Raw <-> filtered still recreates WSI because its image usage differs.
+     const bool keepFilteredSwapchain = nativeSdrSwapchain != VK_NULL_HANDLE &&
+         !nativeSdrDisabled && !nativeSlangPath.empty() && !path.empty() &&
+         nativeOutputTransfer == 0u;
+     if (keepFilteredSwapchain) {
+-        if (!waitForDeviceIdle()) return;
++        if (!waitForDeviceIdle() || hasFatalError()) return false;
+         if (!nativeSlangUse.idle()) {
+             checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "unproven Slang preset retirement");
+-            return;
++            return false;
+         }
+         nativePresentation.invalidateFrame();
+         nativeSlang.releaseGpu();
+         // Only the window/ready bits remain until the new filter presents.
+         nativeSdrStatus.store(3u, std::memory_order_release);
+-    } else if (!destroyNativeSdrSwapchain()) {
+-        return;
++    } else if (!destroyNativeSdrSwapchain() || hasFatalError()) {
++        return false;
+     }
+     nativeSlangPath = path;
+     nativeSlang.setPresetPath(path);
+     nativeSlangFrame = 0;
+     nativeSdrDisabled = false;
++    return true;
+ }
+ 
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -148,4 +148,4 @@
+     // Adopt one JNI ANativeWindow reference, or nullptr to detach. Only the GL
+     // thread may call this; never share a WSI swapchain across core contexts.
+-    void setNativeSdrSurface(ANativeWindow* ownedWindow);
++    bool setNativeSdrSurface(ANativeWindow* ownedWindow);
+     // 0=SDR, 1=explicitly PQ/BT.2020, 2=explicitly HLG/BT.2020.
+@@ -169,4 +169,4 @@
+     void setNativeIntegerScalingAuto(bool enabled) { nativeIntegerScalingAuto = enabled; }
+-    void setNativeShaderPresetPath(const std::string& path);
++    bool setNativeShaderPresetPath(const std::string& path);
+     void setNativeFullscreenActive(bool active) { nativePresentation.setFullscreenActive(active); }
+     void beginNativeStep() { nativePresentation.beginStep(); }
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -848,9 +848,10 @@
+ }
+ 
+-JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setNativeSdrVulkanSurface(
++JNIEXPORT jboolean JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setNativeSdrVulkanSurface(
+     JNIEnv* env, jclass obj, jobject surface
+ ) {
+     ANativeWindow* window = surface != nullptr ? ANativeWindow_fromSurface(env, surface) : nullptr;
+-    VulkanBackend::getInstance().setNativeSdrSurface(window);
++    if (surface != nullptr && window == nullptr) return JNI_FALSE;
++    return VulkanBackend::getInstance().setNativeSdrSurface(window) ? JNI_TRUE : JNI_FALSE;
+ }
+ 
+@@ -908,16 +909,15 @@
+ }
+ 
+-JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setNativeVulkanShaderPreset(
++JNIEXPORT jboolean JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setNativeVulkanShaderPreset(
+     JNIEnv* env, jclass, jstring value
+ ) {
+     if (value == nullptr) {
+-        VulkanBackend::getInstance().setNativeShaderPresetPath("");
+-        return;
++        return VulkanBackend::getInstance().setNativeShaderPresetPath("") ? JNI_TRUE : JNI_FALSE;
+     }
+     const char* chars = env->GetStringUTFChars(value, nullptr);
+-    if (chars == nullptr) return;
++    if (chars == nullptr) return JNI_FALSE;
+     const std::string path(chars);
+     env->ReleaseStringUTFChars(value, chars);
+-    VulkanBackend::getInstance().setNativeShaderPresetPath(path);
++    return VulkanBackend::getInstance().setNativeShaderPresetPath(path) ? JNI_TRUE : JNI_FALSE;
+ }
+ 
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -149,3 +149,3 @@
+     /** Experimental SDR Vulkan WSI backend: GL thread only. Null detaches. Default off. */
+-    public static native void setNativeSdrVulkanSurface(android.view.Surface surface);
++    public static native boolean setNativeSdrVulkanSurface(android.view.Surface surface);
+     /** Explicit native transfer: 0 SDR, 1 PQ/BT.2020, 2 HLG/BT.2020; GL thread only. */
+@@ -169,3 +169,3 @@
+     /** A verified app-private Slang preset path; empty string returns to raw nearest output. */
+-    public static native void setNativeVulkanShaderPreset(String path);
++    public static native boolean setNativeVulkanShaderPreset(String path);
+     /** Android panel capabilities (not authored content metadata); GL thread only. */

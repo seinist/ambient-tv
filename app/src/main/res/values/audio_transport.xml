@@ -1,0 +1,11 @@
+<resources>
+    <string name="audio_ac3_video_constraint">This conversion needs MPV. Here, choose PCM only or the media server.</string>
+    <string name="audio_vlc_pcm_limit_fallback">VLC cannot limit this output to 5.1. Stereo keeps the limit.</string>
+    <string name="audio_pcm_channels">PCM channels</string>
+    <string name="audio_pcm_channels_hint">For converted sound only, not for direct output.</string>
+    <string name="audio_channel_mix">Channel mix / downmix</string>
+    <string name="audio_ac3_no_route">Unavailable. The output has to support the format.</string>
+    <string name="audio_ac3_no_passthrough">Needs direct output. Set audio output to Automatic.</string>
+    <string name="audio_ac3_multichannel_pcm">Multichannel sound stays as it is. Conversion applies to stereo.</string>
+    <string name="audio_ac3_no_encoder">AC3 transcoding is unavailable with the installed players.</string>
+</resources>

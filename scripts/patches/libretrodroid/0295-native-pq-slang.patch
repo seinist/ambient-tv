@@ -1,0 +1,41 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -480,5 +480,5 @@
+     if (nativeSlang.requested() &&
+-        (nativeOutputTransfer != 0u ||
++        (!nativeSlang.supportsTransfer(nativeOutputTransfer) ||
+          (caps.supportedUsageFlags & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) == 0)) {
+-        disableNativeSdrSwapchain("SDR color-attachment swapchain required for Vulkan Slang");
++        disableNativeSdrSwapchain("Matching color-attachment swapchain required for Vulkan Slang");
+         return false;
+@@ -510,2 +510,4 @@
+         if (!formatSupported) continue;
++        if (nativeSlang.requested() && (nativeOutputTransfer == 1u || nativeOutputTransfer == 2u) &&
++            candidate.format != VK_FORMAT_A2B10G10R10_UNORM_PACK32) continue;
+         VkFormatProperties properties {};
+@@ -1875,4 +1877,4 @@
+     if (nativeSdrWindow != nullptr && !nativeSdrDisabled && nativeSlang.requested() &&
+-        nativeOutputTransfer != 0u) {
+-        disableNativeSdrSwapchain("HDR Vulkan filtering is not color-managed; keep GLES");
++        !nativeSlang.supportsTransfer(nativeOutputTransfer)) {
++        disableNativeSdrSwapchain("Vulkan shader does not support requested transfer; keep GLES");
+     }
+@@ -1900,13 +1902,15 @@
+             : (normalized.format == VK_FORMAT_A2B10G10R10_UNORM_PACK32 ||
+-               normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32);
++               (normalized.format == VK_FORMAT_A2R10G10B10_UNORM_PACK32 && !nativeSlang.requested()) ||
++               (nativeOutputTransfer != 0u && borrowCoreSource && nativeSlang.requested() &&
++                normalized.format == VK_FORMAT_R16G16B16A16_SFLOAT));
+         // AHB transport may be padded or FP16. The normalizer instead provides a
+         // tightly sized SAMPLED source, so resolution changes retain the preset.
+         // librashader's non-deferred chain creation uploads its LUTs with its
+         // own submit and idle wait on this shared queue. It requires external
+         // queue synchronization, exactly like the core's lock_queue callers.
+         const auto ensureSlang = [&] {
+             std::lock_guard<std::mutex> lock(queueMutex);
+-            return nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry);
++            return nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry, nativeOutputTransfer);
+         };
+         if (!supported || (colorCopy.optimalFeatures(normalized.format) & VK_FORMAT_FEATURE_BLIT_SRC_BIT) == 0) {
+             disableNativeSdrSwapchain("normalized source unavailable for native presentation; GLES retained");

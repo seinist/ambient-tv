@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Apply project decoder patches to the pinned FFmpeg and mpv sources, idempotently.
+# Patches are a series in glob order and later ones may touch the same file as earlier ones,
+# so a previous run is undone newest-first before the whole series is applied again.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+BUILD="${1:?MPV buildscripts directory required}"
+
+apply_series() {
+    local dir="$1" prefix="$2" i
+    local patches=("$ROOT"/native/ambientmpv/patches/"$prefix"-*.patch)
+    for ((i = ${#patches[@]} - 1; i >= 0; i--)); do
+        if git -C "$dir" apply --reverse --check "${patches[i]}" 2>/dev/null; then
+            git -C "$dir" apply --reverse "${patches[i]}"
+        fi
+    done
+    # A changed patch (any of the series, not only the first) cannot undo the older version of itself
+    # that a previous build applied. Check the whole series in order; if it does not apply cleanly,
+    # only the files of this series can differ: restore them from the pinned commit (self-healing).
+    if ! git -C "$dir" apply --check "${patches[@]}" 2>/dev/null; then
+        local files f
+        mapfile -t files < <(sed -n 's#^+++ b/##p' "${patches[@]}" | sort -u)
+        echo "$prefix: an older patch series is applied; restoring ${files[*]} from $(git -C "$dir" rev-parse --short HEAD)" >&2
+        for f in "${files[@]}"; do
+            if git -C "$dir" cat-file -e "HEAD:$f" 2>/dev/null; then
+                git -C "$dir" checkout HEAD -- "$f"
+            else
+                rm -f "$dir/$f" # Added by an older patch version.
+            fi
+        done
+    fi
+    for i in "${patches[@]}"; do
+        git -C "$dir" apply "$i"
+    done
+}
+
+if grep -q "Ambient raw Dolby bridge" "$BUILD/deps/ffmpeg/libavcodec/mediacodecdec.c"; then
+    git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/mediacodecdec.c
+fi
+if grep -q "Ambient endpoint inverse mapping" "$BUILD/deps/ffmpeg/libavcodec/dovi_rpudec.c"; then
+    git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/dovi_rpudec.c
+fi
+apply_series "$BUILD/deps/ffmpeg" ffmpeg
+if grep -q 'AMBIENT_WOVEN_PARSER_FLAG' "$BUILD/deps/ffmpeg/libavcodec/h264_parser.c"; then
+    git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavcodec/h264_parser.c libavcodec/hevc/parser.c libavcodec/hevc/sei.c libavcodec/hevc/sei.h
+    if grep -q 'h264_parser cbs_h264"' "$BUILD/deps/ffmpeg/configure"; then
+        git -C "$BUILD/deps/ffmpeg" checkout HEAD -- configure
+    fi
+fi
+python3 "$ROOT/scripts/prepare_mpv_dovi_mediacodec.py" "$BUILD/deps/ffmpeg"
+if grep -q ambient_half_fields "$BUILD/deps/ffmpeg/libavfilter/vf_interlace_vulkan.c"; then
+    git -C "$BUILD/deps/ffmpeg" checkout HEAD -- libavfilter/vf_interlace_vulkan.c libavfilter/vulkan/interlace.comp.glsl
+fi
+python3 "$ROOT/scripts/prepare_mpv_weave_vulkan.py" "$BUILD/deps/ffmpeg"
+apply_series "$BUILD/deps/mpv" mpv
+
+# Keep libplacebo's public metadata struct, FFmpeg conversion helper and
+# GPU shader in lockstep. Both normal and Vulkan MPV builds use this stage.
+# Generated FEL edits have their own source anchors. Restore only our
+# three known files from the pin before restaging an older patch version.
+if grep -q 'ambient_nlq_clamp' "$BUILD/deps/libplacebo/src/include/libplacebo/colorspace.h"; then
+    git -C "$BUILD/deps/libplacebo" checkout HEAD -- \
+        src/include/libplacebo/colorspace.h src/include/libplacebo/utils/libav_internal.h src/shaders/colorspace.c
+fi
+python3 "$ROOT/scripts/prepare_mpv_fel_libplacebo.py" "$BUILD/deps/libplacebo"

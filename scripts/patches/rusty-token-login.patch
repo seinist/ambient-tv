@@ -1,0 +1,292 @@
+diff --git a/rust/src/lib.rs b/rust/src/lib.rs
+index 5f793b8..5da3cb5 100644
+--- a/rust/src/lib.rs
++++ b/rust/src/lib.rs
+@@ -15,6 +15,7 @@ use jni::sys::{jfloat, jint};
+ use librespot::core::{Session, SessionConfig, SpotifyUri, FileId};
+ use librespot::core::config::DeviceType;
+ use librespot::core::authentication::Credentials;
++use librespot::core::cache::Cache;
+ use librespot::connect::{ConnectConfig, Spirc};
+ use librespot::playback::config::{PlayerConfig, Bitrate};
+ use librespot::playback::player::{Player, PlayerEvent, PlayerEventChannel};
+@@ -314,6 +315,10 @@ pub extern "system" fn Java_dev_rusty_app_NativeBridge_initAndroidContext(
+     env::set_var("TMPDIR", &cache_dir);
+     env::set_var("TEMP", &cache_dir);
+     env::set_var("TMP", &cache_dir);
++    // Ambient TV: reusable credentials live in the app's private files dir (cache can be wiped).
++    let files_dir = std::path::Path::new(&cache_dir).parent()
++        .map(|parent| parent.join("files").join("spotify-credentials"));
++    if let Some(dir) = files_dir { let _ = CREDENTIALS_DIR.set(dir); }
+ 
+     INIT_ANDROID_CONTEXT.call_once(|| {
+         let java_vm = env.get_java_vm().expect("Failed to get JavaVM");
+@@ -364,9 +369,16 @@ pub extern "system" fn Java_dev_rusty_app_NativeBridge_initLogger(
+     _env: JNIEnv,
+     _class: JClass,
+ ) {
+-    android_logger::init_once(
+-        Config::default().with_max_level(LevelFilter::Info).with_tag("RustSpotify"),
+-    );
++    // Ambient TV: warnings and errors also reach the app's diagnostic log (why a track was
++    // skipped, a refused sign-in ...), not only Android's system log.
++    static LOGGER_INIT: Once = Once::new();
++    LOGGER_INIT.call_once(|| {
++        let inner = android_logger::AndroidLogger::new(
++            Config::default().with_max_level(LevelFilter::Info).with_tag("RustSpotify"));
++        if log::set_boxed_logger(Box::new(ForwardingLogger { inner })).is_ok() {
++            log::set_max_level(LevelFilter::Info);
++        }
++    });
+     INIT_PANIC_HOOK.call_once(|| {
+         std::panic::set_hook(Box::new(|panic_info| {
+             error!("Rust panic: {}\nBacktrace:\n{:?}", panic_info, Backtrace::force_capture());
+@@ -519,12 +531,25 @@ async fn start_discovery_loop(
+     };
+ 
+     info!("Discovery started. Waiting for connection...");
+-
+     // `Some` while a controller is connected; `None` when idle and discoverable.
+     // Polled concurrently with `discovery.next()` below so a NEW connection (even a
+     // different account) preempts the current session instead of being stuck behind
+     // it — the bug this whole restructure fixes.
+     let mut active: Option<ActiveSession> = None;
++    let (token_tx, mut token_rx) = tokio::sync::mpsc::unbounded_channel::<(String, Option<String>)>();
++    *token_login_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = Some(token_tx);
++
++    // Ambient TV: a device picked once in a Spotify app signs in by itself from then on.
++    if let Some(stored) = credentials_cache().and_then(|cache| cache.credentials()) {
++        info!("Signing in with stored credentials");
++        connect_controller(&mut active, &mut connect_config, &device_id, bitrate, stored, None).await;
++        if active.is_none() {
++            // Revoked or expired: forget them; the next Connect handoff stores fresh ones.
++            if let Some(dir) = CREDENTIALS_DIR.get() {
++                let _ = std::fs::remove_file(dir.join("credentials.json"));
++            }
++        }
++    }
+ 
+     loop {
+         tokio::select! {
+@@ -566,44 +591,17 @@ async fn start_discovery_loop(
+                     }
+                 };
+             }
++            // Ambient TV: sign in with the app's OAuth token, without a Connect handoff.
++            Some((token, token_client_id)) = token_rx.recv() => {
++                info!("Access-token sign-in requested");
++                connect_controller(&mut active, &mut connect_config, &device_id, bitrate,
++                    Credentials::with_access_token(token), token_client_id).await;
++            }
+             maybe_credentials = discovery.next() => {
+                 match maybe_credentials {
+                     Some(credentials) => {
+                         info!("Connection request received!");
+-                        // Preempt any active session (e.g. a different account taking
+-                        // over). Tear it down, then drain its goodbye off to the side
+-                        // so it doesn't block the new connection. No disconnect callback
+-                        // here — the connected callback inside build_active_session
+-                        // overwrites the UI directly, avoiding an idle flicker.
+-                        if let Some(mut old) = active.take() {
+-                            info!("Preempting active session for the new controller");
+-                            teardown_active_session(&mut old);
+-                            tokio::spawn(old.spirc_task);
+-                        }
+-                        // Re-read per connection so a startup-volume change from settings
+-                        // lands on the next controller without cycling the receiver.
+-                        connect_config.initial_volume = STARTUP_VOLUME.load(Ordering::Relaxed);
+-                        match build_active_session(
+-                            connect_config.clone(),
+-                            device_id.clone(),
+-                            bitrate,
+-                            credentials,
+-                        ).await {
+-                            Ok(session) => {
+-                                info!("Session established");
+-                                active = Some(session);
+-                            }
+-                            Err(e) => {
+-                                error!("Session error: {:?}", e);
+-                                // Make sure we land in a clean idle state if setup
+-                                // failed partway (slots may have been set).
+-                                *spirc_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
+-                                *session_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
+-                                *duck_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
+-                                *player_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
+-                                active = None;
+-                            }
+-                        }
++                        connect_controller(&mut active, &mut connect_config, &device_id, bitrate, credentials, None).await;
+                     }
+                     None => {
+                         error!("Discovery stream ended unexpectedly");
+@@ -637,10 +635,102 @@ async fn start_discovery_loop(
+         }
+     }
+ 
++    *token_login_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
+     drop(discovery);
+     info!("Discovery loop exited; mDNS advertisement stopped for this receiver");
+ }
+ 
++
++/// Ambient TV: one controller (Connect handoff) or access-token sign-in replaces the active session.
++async fn connect_controller(
++    active: &mut Option<ActiveSession>,
++    connect_config: &mut ConnectConfig,
++    device_id: &str,
++    bitrate: Bitrate,
++    credentials: Credentials,
++    client_id: Option<String>,
++) {
++    // Preempt any active session (e.g. a different account taking
++    // over). Tear it down, then drain its goodbye off to the side
++    // so it doesn't block the new connection. No disconnect callback
++    // here — the connected callback inside build_active_session
++    // overwrites the UI directly, avoiding an idle flicker.
++    if let Some(mut old) = active.take() {
++        info!("Preempting active session for the new controller");
++        teardown_active_session(&mut old);
++        tokio::spawn(old.spirc_task);
++    }
++    // Re-read per connection so a startup-volume change from settings
++    // lands on the next controller without cycling the receiver.
++    connect_config.initial_volume = STARTUP_VOLUME.load(Ordering::Relaxed);
++    match build_active_session(
++        connect_config.clone(),
++        device_id.to_string(),
++        bitrate,
++        credentials,
++        client_id,
++    ).await {
++        Ok(session) => {
++            info!("Session established");
++            *active = Some(session);
++        }
++        Err(e) => {
++            error!("Session error: {:?}", e);
++            send_native_session_error(&format!("{:?}", e));
++            // Make sure we land in a clean idle state if setup
++            // failed partway (slots may have been set).
++            *spirc_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
++            *session_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
++            *duck_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
++            *player_slot().lock().unwrap_or_else(|poison| poison.into_inner()) = None;
++            *active = None;
++        }
++    }
++}
++
++static CREDENTIALS_DIR: OnceLock<std::path::PathBuf> = OnceLock::new();
++
++fn credentials_cache() -> Option<Cache> {
++    let dir = CREDENTIALS_DIR.get()?;
++    match Cache::new(Some(dir), None, None, None) {
++        Ok(cache) => Some(cache),
++        Err(e) => { error!("Credential cache unavailable: {:?}", e); None }
++    }
++}
++
++fn token_login_slot() -> &'static Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, Option<String>)>>> {
++    static SLOT: OnceLock<Mutex<Option<tokio::sync::mpsc::UnboundedSender<(String, Option<String>)>>>> = OnceLock::new();
++    SLOT.get_or_init(|| Mutex::new(None))
++}
++
++/// Ambient TV: signs the running receiver in with an OAuth access token (scope "streaming"),
++/// so the app plays natively without first being picked in a Spotify app.
++#[unsafe(no_mangle)]
++pub extern "system" fn Java_dev_rusty_app_NativeBridge_loginWithAccessToken(
++    mut env: JNIEnv,
++    _class: JClass,
++    token_java: JString,
++    client_id_java: JString,
++) -> jni::sys::jboolean {
++    let token: String = match env.get_string(&token_java) {
++        Ok(value) => value.into(),
++        Err(e) => {
++            error!("loginWithAccessToken: failed to read token: {:?}", e);
++            return 0;
++        }
++    };
++    if token.is_empty() { return 0; }
++    let client_id: Option<String> = env.get_string(&client_id_java).ok()
++        .map(Into::<String>::into).map(|value| value.trim().to_string()).filter(|value| !value.is_empty());
++    match token_login_slot().lock().unwrap_or_else(|poison| poison.into_inner()).as_ref() {
++        Some(tx) if tx.send((token, client_id)).is_ok() => 1,
++        _ => {
++            info!("loginWithAccessToken: no running receiver");
++            0
++        }
++    }
++}
++
+ /// Sets up one controller connection: builds the session/player/mixer, spawns the
+ /// player-event forwarder, connects via `Spirc::new`, wires the JNI/session/spirc
+ /// slots, and fires the connected callback. Returns the live handles for the
+@@ -652,17 +742,21 @@ async fn build_active_session(
+     device_id: String,
+     bitrate: Bitrate,
+     credentials: Credentials,
++    client_id: Option<String>,
+ ) -> Result<ActiveSession, Box<dyn std::error::Error>> {
+     let session_config = SessionConfig {
+         device_id,
+-        client_id: RECEIVER_CLIENT_ID.to_string(),
++        // Ambient TV: an access token is only valid for the client that obtained it.
++        client_id: client_id.unwrap_or_else(|| RECEIVER_CLIENT_ID.to_string()),
+         // 0.8: autoplay moved here from ConnectConfig. Preserve prior autoplay: true.
+         autoplay: Some(true),
+         ..SessionConfig::default()
+     };
+     // 0.8: build the Session but DO NOT connect here. Spirc::new connects internally
+     // (it calls session.connect(credentials, true)); connecting twice errors.
+-    let session = Session::new(session_config, None);
++    // Ambient TV: with a cache, librespot stores the reusable credentials of a successful
++    // sign-in (e.g. the one-time Connect handoff) for the next start.
++    let session = Session::new(session_config, credentials_cache());
+ 
+     let crossfade = Duration::from_millis(u64::from(CROSSFADE_MS.load(Ordering::Relaxed)));
+     let player_config = PlayerConfig {
+@@ -1084,6 +1178,42 @@ fn send_native_receiver_connected(username: &str) {
+ /// logout, or the idle timeout) and the receiver has returned to idle/discoverable.
+ /// Mirrors `send_native_receiver_connected` but carries no payload. NOT fired on a
+ /// takeover — there the following connected callback updates the UI directly.
++/// Ambient TV: a failed sign-in (e.g. a rejected access token) is reported to the app's log.
++struct ForwardingLogger { inner: android_logger::AndroidLogger }
++
++impl log::Log for ForwardingLogger {
++    fn enabled(&self, metadata: &log::Metadata) -> bool { self.inner.enabled(metadata) }
++    fn log(&self, record: &log::Record) {
++        self.inner.log(record);
++        if record.level() <= log::Level::Warn && self.inner.enabled(record.metadata()) {
++            forward_native_log(&format!("{} {}: {}", record.level(), record.target(), record.args()));
++        }
++    }
++    fn flush(&self) { self.inner.flush() }
++}
++
++/// Never logs itself (that would recurse through the logger).
++fn forward_native_log(message: &str) {
++    let (Some(java_vm), Some(service_class)) = (JAVA_VM.get(), SPOTIFY_SERVICE_CLASS.get()) else { return };
++    let Ok(mut env) = java_vm.attach_current_thread() else { return };
++    let Ok(text) = env.new_string(message) else { return };
++    let _ = env.call_static_method(service_class, "onNativeLog", "(Ljava/lang/String;)V", &[JValue::Object(&text)]);
++    if let Ok(true) = env.exception_check() { let _ = env.exception_clear(); }
++}
++
++fn send_native_session_error(message: &str) {
++    let (Some(java_vm), Some(service_class)) = (JAVA_VM.get(), SPOTIFY_SERVICE_CLASS.get()) else { return };
++    let Ok(mut env) = java_vm.attach_current_thread() else { return };
++    let Ok(text) = env.new_string(message) else { return };
++    if let Err(e) = env.call_static_method(service_class, "onNativeSessionError",
++        "(Ljava/lang/String;)V", &[JValue::Object(&text)]) {
++        error!("Failed to publish native session error to Android: {:?}", e);
++    }
++    if let Ok(true) = env.exception_check() {
++        let _ = env.exception_clear();
++    }
++}
++
+ fn send_native_receiver_disconnected() {
+     let Some(java_vm) = JAVA_VM.get() else {
+         error!("Cannot publish disconnected event before JavaVM is initialized");

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_home_hero_aurora">Aurora</string>
+    <string name="settings_home_hero_cinema">Cinema light</string>
+    <string name="settings_home_hero_prism">Prism</string>
+    <string name="settings_home_hero_dusk">Dusk</string>
+    <string name="settings_home_hero_ember">Ember</string>
+    <string name="settings_home_hero_tide">Tide</string>
+    <string name="settings_home_hero_focus">Focus</string>
+    <string name="settings_home_hero_moon">Moonlight</string>
+    <string name="settings_home_hero_mist">Mist</string>
+    <string name="settings_home_hero_candle">Candlelight</string>
+    <string name="settings_home_hero_stardust">Stardust</string>
+    <string name="settings_home_hero_projector">Projector</string>
+    <string name="settings_home_hero_breath">Color breath</string>
+</resources>

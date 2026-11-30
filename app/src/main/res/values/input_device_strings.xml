@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="input_device_model">Controller appearance</string>
+    <string name="input_device_model_hint">Adjust the image and button labels for %1$s.</string>
+    <string name="input_device_model_auto">Automatic: %1$s</string>
+    <string name="input_device_model_generic">Neutral controller</string>
+    <string name="input_device_model_xbox">Xbox family</string>
+    <string name="input_device_model_playstation">PlayStation family</string>
+    <string name="input_device_model_nintendo">Nintendo family</string>
+    <string name="input_device_phone_offline">Paired · offline</string>
+    <string name="input_device_phone_connected">Connected</string>
+    <string name="input_device_phone_active">Active · player %1$d</string>
+    <string name="input_device_connect_phone">Connect a phone</string>
+    <string name="input_device_no_controller">Connect a device or pair a phone to assign buttons.</string>
+    <string name="input_device_touch_available">No external device connected.</string>
+</resources>
