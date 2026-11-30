@@ -582,16 +582,31 @@ def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
                             "-signature", str(directory / "manifest.json.sig"),
                             str(directory / "manifest.json")], check=True, stdout=subprocess.DEVNULL)
             raw = (directory / "manifest.json").read_bytes()
-            manifest = json.loads(raw)
-            if latest_keys is None and latest_identity is not None:
-                latest_identity.update(tag=tag, manifest_sha256=digest(raw),
-                                       signature_sha256=digest((directory / "manifest.json.sig").read_bytes()))
-        if manifest.get("version") != 1 or manifest.get("tag") != tag or manifest.get("profile", "baseline") != profile:
+            from core_channel_index import strict_json
+            manifest = strict_json(raw)
+            signature_sha = digest((directory / "manifest.json.sig").read_bytes()) if latest_keys is None and latest_identity is not None else None
+        if (type(manifest.get("version")) is not int or manifest["version"] != 1
+                or manifest.get("tag") != tag or manifest.get("profile", "baseline") != profile):
             raise ValueError(f"{tag}: signed manifest channel mismatch")
-        entries = manifest["cores"]
-        keys = {key(e) for e in entries}
-        if len(keys) != len(entries):
-            raise ValueError(f"{tag}: duplicate signed core entries")
+        entries = manifest.get("cores")
+        allowed_abis = {"arm64-v8a"} if profile == "optimized-a57" else {"arm64-v8a", "armeabi-v7a", "x86", "x86_64"}
+        if not isinstance(entries, list):
+            raise ValueError(f"{tag}: invalid signed core list")
+        keys = set()
+        for e in entries:
+            if (not isinstance(e, dict) or not isinstance(e.get("core"), str)
+                    or not re.fullmatch(r"[a-z0-9_]{1,128}", e["core"])
+                    or not isinstance(e.get("abi"), str) or e["abi"] not in allowed_abis
+                    or e.get("asset") != f"{e['abi']}--{e['core']}_libretro_android.so.zip"
+                    or not isinstance(e.get("sha256"), str) or not HEX.fullmatch(e["sha256"])
+                    or type(e.get("size")) is not int or e["size"] <= 0):
+                raise ValueError(f"{tag}: invalid signed asset")
+            k = key(e)
+            if k in keys:
+                raise ValueError(f"{tag}: duplicate signed core entries")
+            keys.add(k)
+        if signature_sha is not None:
+            latest_identity.update(tag=tag, manifest_sha256=digest(raw), signature_sha256=signature_sha)
         if latest_keys is None:
             latest_keys = keys
         for e in entries:
@@ -602,9 +617,6 @@ def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
             # never quietly reuse an older version of that core.
             expected = f"{k[1]}--{k[0]}_libretro_android.so.zip"
             asset = assets.get(expected)
-            if (e.get("asset") != expected or not HEX.fullmatch(e.get("sha256", ""))
-                    or type(e.get("size")) is not int or e["size"] <= 0):
-                raise ValueError(f"{tag}: invalid signed asset")
             source_name = e.get("source_asset", "")
             source_tag = e.get("source_tag", tag)
             valid_source_tag = (isinstance(source_tag, str) and
@@ -613,12 +625,12 @@ def signed_history(repo, profile, desired, root=ROOT, latest_identity=None):
             sources = [a for a in source_release.get("assets", []) if a["name"] == source_name]
             # Legacy, ambiguous or damaged source assets require a rebuild,
             # even if referenced from an older release rather than this one.
-            source_ok = (len(sources) == 1 and HEX.fullmatch(e.get("source_sha256", "")) and
+            source_ok = (len(sources) == 1 and isinstance(e.get("source_sha256"), str) and HEX.fullmatch(e["source_sha256"]) and
                          source_name in {f"{k[1]}--{k[0]}-source.tar.gz", f"source-{e.get('source_sha256')}.tar.gz"} and
                          release_asset_matches(sources[0], e.get("source_size"), e["source_sha256"]))
             if source_ok:
                 e = dict(e, source_tag=source_tag)
-            device_ok = profile in {"baseline", "optimized", "optimized-a57"} or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
+            device_ok = profile in {"baseline", "optimized", "optimized-a57"} or (isinstance(e.get("device_proof_sha256"), str) and bool(HEX.fullmatch(e["device_proof_sha256"])))
             records[k] = ({"tag": tag, "entry": e}
                           if release_asset_matches(asset, e["size"], e["sha256"]) and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
@@ -643,14 +655,24 @@ def index_matches_release(repo, profile, identity):
     # 1 MiB base64-encoding threshold as the catalog grows.
     response = gh("api", "-H", "Accept: application/vnd.github.raw+json",
                   f"repos/{repo}/contents/index.json?ref={sha}")
+    from core_channel_index import strict_json, verified_payload
     try:
-        payload = json.loads(response)
+        payload = strict_json(response)
+        if not all(isinstance(payload.get(field), str) and payload[field] for field in ("manifest", "signature")):
+            return False
         manifest = base64.b64decode(payload["manifest"], validate=True)
         signature = base64.b64decode(payload["signature"], validate=True)
-    except (ValueError, KeyError, TypeError):
+        if digest(manifest) != identity["manifest_sha256"]:
+            return False
+        if digest(signature) == identity["signature_sha256"]:
+            return True
+        # The publisher preserves an already-authenticated ref when ECDSA
+        # re-signing changes only the signature bytes. Recovery must use the
+        # same equivalence relation, or every unchanged plan requests repair.
+        verified, _, _ = verified_payload(response, profile, ROOT / "cores/signing-public.pem")
+        return verified["tag"] == identity["tag"]
+    except (ValueError, KeyError, TypeError, subprocess.CalledProcessError):
         return False
-    return (digest(manifest) == identity["manifest_sha256"] and
-            digest(signature) == identity["signature_sha256"])
 
 
 def plan_index_repair(repo, profile, result, identity):
