@@ -151,6 +151,18 @@ def depfile_rule(content, file):
     word = []
     target = True
     targets = []
+    count_words = 0
+
+    def append_word():
+        nonlocal count_words
+        if not word:
+            return
+        count_words += 1
+        if count_words > DEPFILE_WORD_LIMIT or len(word) > DEPFILE_PATH_LIMIT:
+            raise ValueError(f"Compiler dependency rule exceeds path budget: {file}")
+        words.append("".join(word))
+        word.clear()
+
     i = 0
     while i < len(rule):
         char = rule[i]
@@ -178,24 +190,19 @@ def depfile_rule(content, file):
             word.append("$")
             i += 1
         elif char == ":" and target:
-            if word:
-                words.append("".join(word))
+            append_word()
             targets = words
-            word = []
             words = []
             target = False
         elif char == "#":
             break
         elif char in " \t\r":
-            if word:
-                words.append("".join(word))
-                word.clear()
+            append_word()
         else:
             word.append(char)
     if target or not targets:
         raise ValueError(f"Invalid compiler dependency rule: {file}")
-    if word:
-        words.append("".join(word))
+    append_word()
     return targets, words
 
 
@@ -234,6 +241,8 @@ def dependency_file(args, cwd):
 
 
 DEPFILE_BYTE_LIMIT = 16 * 1024 * 1024
+DEPFILE_WORD_LIMIT = 250_000
+DEPFILE_PATH_LIMIT = 4096
 
 
 def read_depfile(file):
@@ -244,7 +253,7 @@ def read_depfile(file):
         before = os.fstat(stream.fileno())
         if not stat.S_ISREG(before.st_mode) or before.st_size > DEPFILE_BYTE_LIMIT:
             raise ValueError(f"Invalid compiler dependency file size/type: {file}")
-        data = stream.read(DEPFILE_BYTE_LIMIT + 1)
+        data = stream.read(before.st_size + 1)
         after = os.fstat(stream.fileno())
         if (len(data) != before.st_size or len(data) > DEPFILE_BYTE_LIMIT
                 or before.st_size != after.st_size
