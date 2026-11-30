@@ -284,6 +284,26 @@ int main() {
             assert(rejected.allows(&overBudget,check));
             assert(evaluations == 3);
         }
+        // The temporal metadata contract cannot be repaired by resizing.
+        libretrodroid::SlangGraphBudget builtIn;
+        for (unsigned h=0;h<4;++h) for (unsigned mask=0;mask<256;++mask)
+            assert(builtIn.acceptsReflection(h,mask) == (h<=2 && mask==0));
+        { std::ofstream out(file); out << "shaders = 3\n";
+          for (unsigned i=0;i<3;++i) {
+              out << "shader" << i << " = pass" << i << ".slang\n";
+              out << "scale_type_x" << i << " = viewport\nscale_type_y" << i << " = viewport\n";
+              out << "scale_x" << i << " = 1.0\nscale_y" << i << " = 1.0\n";
+          }
+        }
+        { std::ofstream out(dir / "pass2.slang"); out << "#version 450\n"; }
+        graph.parse(file.string());
+        assert(graph.validForAdmission());
+        for (unsigned h=0;h<4;++h) for (unsigned mask=0;mask<256;++mask)
+            assert(graph.acceptsReflection(h,mask) == (h<=2 && mask<7));
+        { std::ofstream out(file); out << "shaders = 1\nshader0 = pass0.slang\n"
+            "scale_type_x0 = source\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n"; }
+        graph.parse(file.string());
+        assert(graph.requested() && !graph.validForAdmission() && !graph.acceptsReflection(0,0));
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));

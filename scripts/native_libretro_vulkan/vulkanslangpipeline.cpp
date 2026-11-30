@@ -219,6 +219,13 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         errorForThisPreset = true;
         return false;
     }
+    if (!graphBudget.acceptsReflection(historyCount, feedbackMask)) {
+        // An impossible temporal contract is not a resize-retryable budget
+        // miss. Retire this chain and keep the conservative fallback latched.
+        releaseGpu();
+        errorForThisPreset = true;
+        return false;
+    }
     if ((historyCount || feedbackMask) && (!geometry || !allowsGeometry(*geometry))) {
         // Release all GPU resources, but remember why the graph was rejected.
         // Otherwise unchanged frames repeatedly compile and discard the chain.

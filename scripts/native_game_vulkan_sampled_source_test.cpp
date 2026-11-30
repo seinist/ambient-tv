@@ -93,9 +93,10 @@ struct Fixture {
 #include "slang_probe_rejection_under_test.h"
     }
     struct Graph {
-        bool external = false, valid = true;
+        bool external = false, valid = true, reflectionValid = true;
         bool requested() const { return external; }
         bool validForAdmission() const { return !external || valid; }
+        bool acceptsReflection(unsigned, unsigned) const { return reflectionValid; }
     } graphBudget;
     bool requested() const { return presetRequested; }
     bool supportsTransfer(unsigned transfer) const { return transfer == selectedTransfer; }
@@ -243,6 +244,21 @@ int main() {
         assert(f.activeQueue == (rejected ? 0u : 5u));
         assert(f.maxImageDimension == 8192);
         assert(f.deviceLimits.get(deviceKey, [] { return 0u; }) == 8192);
+    }
+    for (unsigned bits = 0; bits < 16; ++bits) {
+        Fixture f;
+        f.chain = &handle;
+        f.graphBudget.reflectionValid = false;
+        f.historyCount = bits & 1u ? 1u : 0u;
+        f.feedbackMask = bits & 2u ? 7u : 0u;
+        f.geometryAllowed = bits & 4u;
+        f.geometryRejected = false;
+        const auto* g = bits & 8u ? &geometry : nullptr;
+        assert(!f.admissionReflection(g,1));
+        assert(f.errorForThisPreset && !f.geometryRejected && !f.chain && f.frees == 1);
+        assert(!f.rejectedReflection.history && !f.rejectedReflection.feedback);
+        assert(!f.activeQueue && !f.maxImageDimension);
+        assert(f.admissionPrefix(g,1) == 0);
     }
     for (unsigned bits = 0; bits < 32; ++bits) {
         Fixture f;

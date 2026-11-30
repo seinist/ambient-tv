@@ -193,7 +193,22 @@ public:
             if (!axisValid(passes[i].x) || !axisValid(passes[i].y) ||
                 !passes[i].sourceSeen || (passes[i].floatTarget && passes[i].srgbTarget)) return;
         }
+        const auto& final = passes[count-1];
+        if (final.x.type != Axis::Type::Viewport || final.y.type != Axis::Type::Viewport ||
+                final.x.scale != 1.0 || final.y.scale != 1.0) return;
         valid = true;
+    }
+    // Reflection contracts independent of the frame geometry. Resizing can
+    // never make an out-of-range pass or excessive temporal graph valid.
+    bool acceptsReflection(uint32_t historyCount, uint32_t feedbackMask) const noexcept {
+        if (historyCount > 2) return false;
+        if (!external) return feedbackMask == 0;
+        if (!valid) return false;
+        const uint32_t passMask = (1u << count) - 1u;
+        if (feedbackMask & ~passMask) return false;
+        unsigned feedbackCount = 0;
+        for (auto mask = feedbackMask; mask; mask &= mask-1) ++feedbackCount;
+        return feedbackCount <= 2;
     }
     // Account for actual reflected original history, independently of source
     // spelling. Count old and new allocations across resize, plus one
@@ -210,17 +225,11 @@ public:
     }
     bool allows(const SlangFrameGeometry& g, uint32_t deviceLimit, uint32_t historyCount = 0,
                 uint32_t feedbackMask = 0) const {
+        if (!acceptsReflection(historyCount, feedbackMask)) return false;
         const uint64_t history = historyBytes(g, historyCount);
         if (history > 32ull * 1024 * 1024) return false;
-        if (!external) return feedbackMask == 0;
-        if (!valid || !SlangGeometryPolicy::allows(SlangGeometryPolicy::Budget::Ordinary, g, deviceLimit)) return false;
-        // Reflected indices include the final pass when it retains an
-        // offscreen feedback texture; all must fit the declared graph.
-        const uint32_t passMask = (1u << count) - 1u;
-        if (feedbackMask & ~passMask) return false;
-        unsigned feedbackCount = 0;
-        for (auto mask = feedbackMask; mask; mask &= mask-1) ++feedbackCount;
-        if (feedbackCount > 2) return false;
+        if (!external) return true;
+        if (!SlangGeometryPolicy::allows(SlangGeometryPolicy::Budget::Ordinary, g, deviceLimit)) return false;
         const uint64_t limit = std::min(deviceLimit, SlangGeometryPolicy::maxDimension);
         uint64_t w = g.sourceWidth, h = g.sourceHeight, total = history;
         // LUTs are capped at four 1024x1024 textures; reserve 16 MiB even if absent.
@@ -230,11 +239,7 @@ public:
             // against viewport.output.size (the entire target, not its
             // letterboxed content rectangle). Budget even the last pass's
             // allocated pool slot, plus its retained copy when reflected.
-            const bool final = i + 1 == count;
             const auto& pass = passes[i];
-            if (final && (pass.x.type != Axis::Type::Viewport ||
-                    pass.y.type != Axis::Type::Viewport ||
-                    pass.x.scale != 1.0 || pass.y.scale != 1.0)) return false;
             w = extent(pass.x, w, g.targetWidth);
             h = extent(pass.y, h, g.targetHeight);
             if (!w || !h || w > limit || h > limit) return false;
