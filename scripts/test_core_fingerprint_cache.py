@@ -12,7 +12,8 @@ import core_release_incremental as release
 class FingerprintCacheTest(unittest.TestCase):
     def setUp(self):
         for cache in (release.parse_recipe, release.cached_hotpath_fingerprint,
-                      release.cached_vulkan_fingerprint):
+                      release.cached_vulkan_fingerprint, release.cached_policy_fingerprint,
+                      release.acceleration_recipe):
             cache.cache_clear()
             self.addCleanup(cache.cache_clear)
         temp = tempfile.TemporaryDirectory()
@@ -84,6 +85,47 @@ class FingerprintCacheTest(unittest.TestCase):
                 release.syntax(self.patches)
             self.assertEqual(parse.call_count, 21)
         self.assertLessEqual(release.parse_recipe.cache_info().currsize, 12)
+
+
+    def test_policy_cache_separates_legacy_profile_and_effective_flags(self):
+        path = self.scripts / "core_build_policy.py"
+        path.write_text('def prepare_mupen_offsets(): return "offsets"\n'
+                        'def prepare_ppsspp_direct_vulkan_source(): return "frame"\n'
+                        'def common(): return "shared"\n')
+        job = {"core": "mupen64plus_next_gles3", "profile": "optimized", "cflags": "-O3 -flto=thin"}
+        a = release.policy_fingerprint(job, self.root)
+        b = release.policy_fingerprint(dict(job, cflags="-O3"), self.root)
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, release.policy_fingerprint(dict(job, abi="arm64-v8a"), self.root))
+        self.assertEqual(a, release.policy_fingerprint(dict(job, abi="armeabi-v7a"), self.root))
+        self.assertEqual(release.cached_policy_fingerprint.cache_info().hits, 2)
+        ppsspp = dict(job, core="ppsspp")
+        self.assertNotEqual(release.policy_fingerprint(ppsspp, self.root),
+                            release.policy_fingerprint(ppsspp, self.root, legacy=True))
+        path.write_text(path.read_text().replace('"offsets"', '"updated"'))
+        self.assertNotEqual(a, release.policy_fingerprint(job, self.root))
+        self.assertEqual(b, release.policy_fingerprint(dict(job, cflags="-O3"), self.root))
+
+    def test_acceleration_cache_reexecutes_rules_for_each_abi(self):
+        path = self.scripts / "core_acceleration_audit.py"
+        path.write_text('AUDITED = {"core"}\n'
+                        'def requirements(core, abi, profile):\n'
+                        '    AUDITED.discard("core")\n'
+                        '    return {"rule": (abi + profile, ())}\n'
+                        'def parser(): return "old"\n')
+        job = {"core": "core", "abi": "arm64-v8a", "profile": "optimized"}
+        a = release.acceleration_fingerprint(job, self.root)
+        b = release.acceleration_fingerprint(dict(job, abi="x86"), self.root)
+        self.assertNotEqual(a, b)
+        self.assertEqual(a, release.acceleration_fingerprint(job, self.root))
+        self.assertEqual(release.acceleration_recipe.cache_info().misses, 1)
+        self.assertEqual(release.acceleration_recipe.cache_info().hits, 2)
+        path.write_text(path.read_text().replace('"old"', '"new"'))
+        self.assertNotEqual(a, release.acceleration_fingerprint(job, self.root))
+        self.assertEqual(release.acceleration_recipe.cache_info().misses, 2)
+        path.write_text('def requirements(core, abi, profile): return {}\n')
+        with self.assertRaisesRegex(ValueError, "Unexpected acceleration rules"):
+            release.acceleration_fingerprint(job, self.root)
 
 
 if __name__ == "__main__":

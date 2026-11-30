@@ -55,7 +55,13 @@ def named(node):
 
 
 def policy_fingerprint(job, root, legacy=False):
-    nodes = syntax(root / "scripts/core_build_policy.py")
+    return cached_policy_fingerprint(job["core"], job["profile"], job["cflags"],
+                                     recipe_tree(root / "scripts/core_build_policy.py"), legacy)
+
+
+@lru_cache(maxsize=256)
+def cached_policy_fingerprint(core, profile, cflags, tree, legacy):
+    nodes = tree.body
     # Planner output is already included as the complete selected job.
     # Shared verification and dispatch code remains a conservative dependency.
     isolated = {"prepare_mupen_offsets", "prepare_snes_threading",
@@ -65,7 +71,6 @@ def policy_fingerprint(job, root, legacy=False):
     omitted = isolated | {"plan", "selection", "PROFILES"}
     common = [n for n in nodes if named(n) not in omitted]
     selected = set()
-    profile, core = job["profile"], job["core"]
     if core == "citra2018":
         selected.add("prepare_citra_cmake")
     if core == "ppsspp" and not legacy:
@@ -75,7 +80,7 @@ def policy_fingerprint(job, root, legacy=False):
             selected.add("prepare_panda_cmake")
         elif core == "swanstation":
             selected.add("prepare_swan_cmake")
-    if core == "mupen64plus_next_gles3" and "-flto=thin" in job["cflags"].split():
+    if core == "mupen64plus_next_gles3" and "-flto=thin" in cflags.split():
         selected.add("prepare_mupen_offsets")
     if core == "snes9x2010" and profile in {"snes9x2010-threaded", "optimized", "optimized-a57", "pgo-generate", "pgo-use"}:
         selected.add("prepare_snes_threading")
@@ -214,19 +219,24 @@ def cached_hotpath_fingerprint(core, primary_tree, remaining_tree, compatibility
     return semantic(primary)
 
 
-def acceleration_fingerprint(job, root):
-    # Evaluate only the rule table and its audited-core set from this exact
-    # recipe snapshot. Other parser/verification code remains shared and hashed.
-    # This intentionally fails closed if rule evaluation gains other dependencies.
-    nodes = syntax(root / "scripts/core_acceleration_audit.py")
+@lru_cache(maxsize=12)
+def acceleration_recipe(tree):
+    # Compile the exact rule table once per snapshot. Each job still executes
+    # it in a fresh namespace so ABI/profile decisions cannot share state.
+    nodes = tree.body
     rule_nodes = [n for n in nodes if named(n) in {"requirements", "AUDITED"}]
     if {named(n) for n in rule_nodes} != {"requirements", "AUDITED"}:
         raise ValueError("Unexpected acceleration rules")
-    namespace = {}
-    exec(compile(ast.Module(body=rule_nodes, type_ignores=[]), "<core-rules>", "exec"), namespace)
-    rules = namespace["requirements"](job["core"], job["abi"], job["profile"])
     common = [n for n in nodes if named(n) not in {"requirements", "AUDITED"}]
-    return digest(json.dumps({"shared": semantic(common),
+    return compile(ast.Module(body=rule_nodes, type_ignores=[]), "<core-rules>", "exec"), semantic(common)
+
+
+def acceleration_fingerprint(job, root):
+    code, shared = acceleration_recipe(recipe_tree(root / "scripts/core_acceleration_audit.py"))
+    namespace = {}
+    exec(code, namespace)
+    rules = namespace["requirements"](job["core"], job["abi"], job["profile"])
+    return digest(json.dumps({"shared": shared,
                               "audited": job["core"] in namespace["AUDITED"],
                               "rules": rules}, sort_keys=True).encode())
 
