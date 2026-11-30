@@ -1892,6 +1892,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                 onMenu = openMenu,
                 onButton = { button, pressed -> input.touchButton(button, pressed) },
                 onStick = { index, x, y -> input.touchStick(index, x, y) },
+                onFrame = input::touchState,
                 surface = { surfaceModifier ->
                     AndroidView(factory = { vulkanSurfaceHost ?: retroView }, modifier = surfaceModifier)
                 },
