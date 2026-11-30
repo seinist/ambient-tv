@@ -279,4 +279,59 @@ class GameCheckpointQueueTest {
             }
         } finally { executor.shutdownNow() }
     }
+
+    @Test fun unrelatedUnfinishedCaptureDoesNotBlockAnotherNamespace() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 60_000, barrierTimeoutMs = 200)
+            val old = queue.capture<String> { }
+            val remote = auto.copy(serverKey = "0123456789ab")
+            queue.awaitPendingWrites(setOf(remote, remote.copy(part = GameCheckpointTarget.Part.SRAM)))
+            queue.awaitPendingWrites(setOf(auto.copy(saveKey = "different")))
+            assertTrue(old.pending)
+            assertTrue(runCatching { queue.awaitPendingWrites(setOf(auto)) }.exceptionOrNull() is java.util.concurrent.TimeoutException)
+            old.complete("late")
+            queue.awaitPendingWrites(setOf(auto))
+        } finally { executor.shutdownNow() }
+    }
+
+    @Test fun scopedFailureIsRetainedForItsOwnNamespaceOnly() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = GameCheckpointQueue(executor, barrierTimeoutMs = 2000)
+            val error = IllegalStateException("disk error")
+            val written = CountDownLatch(1)
+            queue.execute(auto) { written.countDown(); throw error }
+            assertTrue(written.await(2, TimeUnit.SECONDS))
+            val other = auto.copy(serverKey = "0123456789ab")
+            queue.awaitPendingWrites(setOf(other))
+            assertTrue(runCatching { queue.awaitPendingWrites(setOf(auto, sram)) }.exceptionOrNull()?.cause === error)
+            queue.awaitPendingWrites(setOf(auto, sram))
+            queue.awaitPendingWrites()
+        } finally { executor.shutdownNow() }
+    }
+
+    @Test fun scopedBarrierWaitsForLateCapturePersistenceNotJustNativeCompletion() {
+        val executor = Executors.newSingleThreadExecutor()
+        val writing = CountDownLatch(1)
+        val unblock = CountDownLatch(1)
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 0, barrierTimeoutMs = 2000)
+            val capture = queue.capture<String> { writing.countDown(); unblock.await() }
+            capture.complete("late")
+            assertTrue(writing.await(2, TimeUnit.SECONDS))
+            val error = AtomicReference<Throwable?>()
+            val done = CountDownLatch(1)
+            val reader = thread {
+                error.set(runCatching { queue.awaitPendingWrites(setOf(auto)) }.exceptionOrNull())
+                done.countDown()
+            }
+            assertFalse(done.await(50, TimeUnit.MILLISECONDS))
+            queue.awaitPendingWrites(setOf(auto.copy(saveKey = "other")))
+            unblock.countDown()
+            assertTrue(done.await(2, TimeUnit.SECONDS))
+            reader.join()
+            assertEquals(null, error.get())
+        } finally { unblock.countDown(); executor.shutdownNow() }
+    }
 }
