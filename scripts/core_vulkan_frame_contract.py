@@ -401,7 +401,104 @@ def prepare_mupen64plus(root):
     path.write_text(source)
 
 
+# Only the final DS composition is redirected. The emulator's two original
+# screen buffers and scaler scratch space retain their existing ownership.
+MELONDS_OUTPUT_FRAME = """
+class MelonDsDs::SoftwareRenderState::OutputFrame {
+public:
+    explicit OutputFrame(PixelBuffer& fallback) noexcept
+        : data(fallback[0]), size(fallback.Size()), pitch(fallback.Stride()) {
+        retro_framebuffer frame {};
+        frame.width = size.x;
+        frame.height = size.y;
+        frame.access_flags = RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE;
+        if (size.x && size.y &&
+            retro::environment(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &frame) &&
+            frame.data && frame.width == size.x && frame.height == size.y &&
+            frame.format == RETRO_PIXEL_FORMAT_XRGB8888 &&
+            (frame.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==
+                (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
+            reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
+            frame.pitch % sizeof(uint32_t) == 0 &&
+            size.x <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
+            frame.pitch >= size_t(size.x) * sizeof(uint32_t) &&
+            frame.pitch <= std::numeric_limits<size_t>::max() / size.y) {
+            data = static_cast<uint32_t*>(frame.data);
+            pitch = frame.pitch;
+        }
+    }
+
+    OutputFrame(const OutputFrame&) = delete;
+    OutputFrame& operator=(const OutputFrame&) = delete;
+    unsigned Width() const noexcept { return size.x; }
+    unsigned Height() const noexcept { return size.y; }
+    glm::uvec2 Size() const noexcept { return size; }
+    size_t Stride() const noexcept { return pitch; }
+    uint32_t* operator[](unsigned y) noexcept {
+        return reinterpret_cast<uint32_t*>(reinterpret_cast<unsigned char*>(data) + size_t(y) * pitch);
+    }
+    uint32_t& operator[](glm::uvec2 p) noexcept { return (*this)[p.y][p.x]; }
+    void Clear() noexcept {
+        for (unsigned y = 0; y < size.y; ++y)
+            std::memset((*this)[y], 0, size_t(size.x) * sizeof(uint32_t));
+    }
+    void CopyRows(const uint32_t* src, glm::uvec2 dst, glm::uvec2 extent) noexcept {
+        for (unsigned y = 0; y < extent.y; ++y)
+            std::memcpy(&(*this)[glm::uvec2(dst.x, dst.y + y)],
+                        src + size_t(y) * extent.x, size_t(extent.x) * sizeof(uint32_t));
+    }
+    void CopyDirect(const uint32_t* src, glm::uvec2 dst) noexcept {
+        // AHardwareBuffer pitch can exceed the visible width. Never copy a
+        // contiguous DS screen across allocator padding.
+        if (pitch == size_t(NDS_SCREEN_WIDTH) * sizeof(uint32_t) && dst.x == 0)
+            std::memcpy(&(*this)[dst], src, size_t(NDS_SCREEN_WIDTH) * NDS_SCREEN_HEIGHT * sizeof(uint32_t));
+        else
+            CopyRows(src, dst, glm::uvec2(NDS_SCREEN_WIDTH, NDS_SCREEN_HEIGHT));
+    }
+private:
+    uint32_t* data;
+    glm::uvec2 size;
+    size_t pitch;
+};
+"""
+
+
+def prepare_melonds_software_frame(root):
+    header = root / "src/libretro/render/software.hpp"
+    implementation = root / "src/libretro/render/software.cpp"
+    h, c = header.read_text(), implementation.read_text()
+    h = replace(h, "        void CopyScreen(const uint32_t* src,",
+        "        class OutputFrame;\n        void CopyScreen(OutputFrame& buffer, const uint32_t* src,", "melonDS copy target")
+    h = replace(h, "        void DrawCursor(const InputState& input,",
+        "        void DrawCursor(OutputFrame& buffer, const InputState& input,", "melonDS cursor target")
+    h = replace(h, "        void CombineScreens(\n",
+        "        void CombineScreens(\n            OutputFrame& buffer,\n", "melonDS composition target")
+    c = replace(c, '#include "software.hpp"\n',
+        '#include "software.hpp"\n#include "../environment.hpp"\n#include <cstring>\n#include <limits>\n', "melonDS framebuffer headers")
+    c = replace(c, "// TODO: Consider using RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER\n",
+        MELONDS_OUTPUT_FRAME + "\n", "melonDS frame-local target")
+    anchor = "    PrepareBuffers(config, screenLayout);\n"
+    if c.count(anchor) != 2:
+        raise ValueError("melonDS render overloads changed")
+    c = c.replace(anchor, anchor + "    OutputFrame buffer(this->buffer);\n")
+    # Apply to both original and previously optimized compositor variants.
+    # Function definitions are handled separately; all call sites are local.
+    for name in ("CopyScreen", "DrawCursor", "CombineScreens"):
+        definition = f"SoftwareRenderState::{name}("
+        if c.count(definition) != 1:
+            raise ValueError(f"melonDS {name} definition changed")
+        c = c.replace(name + "(", name + "(buffer, ")
+        c = replace(c, definition + "buffer, ", definition + "OutputFrame& buffer, ", "melonDS target parameter")
+    # Tracy's capture still reads the output before retro_run returns. Its
+    # input pitch is the mapped pitch, but its own destination is packed.
+    c = replace(c, "buffer.Stride(), buffer.Stride());",
+        "buffer.Width() * sizeof(uint32_t), buffer.Stride());", "melonDS Tracy packed destination")
+    header.write_text(h)
+    implementation.write_text(c)
+
+
 CORE_SOURCES = {
+    "melondsds": {"src/libretro/render/software.cpp", "src/libretro/render/software.hpp"},
     "mupen64plus_next_gles3": {"mupen64plus-video-paraLLEl/rdp.cpp"},
     "parallel_n64": {"mupen64plus-video-paraLLEl/parallel.c"},
     "mednafen_psx_hw": {"rhi/rhi_lib_vulkan.c"},
@@ -410,7 +507,9 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core == "mupen64plus_next_gles3":
+    if core == "melondsds":
+        prepare_melonds_software_frame(root)
+    elif core == "mupen64plus_next_gles3":
         prepare_mupen64plus(root)
     elif core == "swanstation":
         prepare_swanstation(root)
