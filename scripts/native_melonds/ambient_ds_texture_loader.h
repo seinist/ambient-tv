@@ -15,12 +15,25 @@ bool allocateTextureHandle(Loader& loader,uint32_t w,uint32_t h,uint32_t& layers
     return true; // Preserve the legacy loader contract.
 }
 
+// Reserve before the GPU allocation, but keep amortized vector growth.
+// Exact reserve(size()+1) otherwise reallocates on every new slab.
+template<class Vector>
+bool reserveTextureEntries(Vector& entries,typename Vector::size_type additional) {
+    const auto limit=entries.max_size();
+    if(additional>limit-entries.size())return false;
+    const auto needed=entries.size()+additional;
+    const auto capacity=entries.capacity();
+    if(needed<=capacity)return true;
+    const auto grown=capacity>limit-capacity?limit:capacity*2;
+    entries.reserve(grown>needed?grown:needed);
+    return true;
+}
+
 template<class Loader,class Arrays,class Free>
 bool allocateTextureArray(Loader& loader,uint32_t w,uint32_t h,uint32_t layers,Arrays& arrays,Free& free) {
     if(!layers||layers>64)return false;
     // Reserve all host storage before acquiring the GPU resource.
-    arrays.reserve(arrays.size()+1);
-    free.reserve(free.size()+layers);
+    if(!reserveTextureEntries(arrays,1)||!reserveTextureEntries(free,layers))return false;
     typename Arrays::value_type handle{};
     const auto requested=layers;
     if(!allocateTextureHandle(loader,w,h,layers,handle,0))return false;
