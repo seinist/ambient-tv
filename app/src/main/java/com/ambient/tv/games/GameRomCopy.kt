@@ -39,6 +39,14 @@ internal fun copyGameMedia(
     }
     checkActive()
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    // A listing may supply a stale length when the opened source cannot report its own.
+    // Verify EOF when the copy stopped at that unverified length, without writing excess bytes.
+    if (total != null && (sourceSize < 0L || (!exactSize && sourceSize == 0L))) {
+        if (media.read(position, buffer, 1) != -1)
+            throw IOException("ROM size changed while copying; rescan the source")
+        checkActive()
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    }
     if (!exactSize && position == 0L) throw IOException("Empty ROM copy")
     return position
 }
