@@ -26,6 +26,42 @@ def checkout(destination, repo, revision):
     run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", "FETCH_HEAD")
 
 
+def validate_shaders(work, source):
+    """Compile and link the actual engine raster shaders before Android build."""
+    shader_dir = source / "src/OpenGL_shaders"
+    driver = ROOT / "scripts/native_melonds/translate_gles_shader.cpp"
+    translator = work / "translate-gles"
+    run("c++", "-std=c++17", "-Wall", "-Wextra", "-Werror", driver, "-o", translator)
+    programs = [
+        ("2DLayerPre", "2DLayerPre", ("oColor",)),
+        ("2DSpritePre", "2DSpritePre", ("oColor",)),
+        ("2DSprite", "2DSprite", ("oColor", "oFlags")),
+        ("2DCompositor", "2DCompositor", ("oColor",)),
+        ("FinalPass", "FinalPass", ("oTopColor", "oBottomColor")),
+        ("Capture", "Capture", ("oColor",)),
+        ("CaptureDownscale", "CaptureDownscale", ("oColor",)),
+        ("3DClear", "3DClear", ("oColor", "oAttr")),
+        ("3DClearBitmap", "3DClearBitmap", ("oColor", "oAttr")),
+        ("3DRender", "3DRender", ("oColor", "oAttr")),
+        ("3DFinalPass", "3DFinalPassEdge", ("oColor",)),
+        ("3DFinalPass", "3DFinalPassFog", ("oColor",)),
+    ]
+    reviewed = {v+"VS.glsl" for v, _, _ in programs} | {f+"FS.glsl" for _, f, _ in programs}
+    if {p.name for p in shader_dir.glob("*.glsl")} != reviewed:
+        raise ValueError("Upstream raster shader catalog changed; update program bindings")
+    count = 0
+    for v, f, outputs in programs:
+        for mode in ("normal", "wbuffer") if v == "3DRender" else ("normal",):
+            vertex = work / f"{f}-{mode}.vert"
+            fragment = work / f"{f}-{mode}.frag"
+            for target, name, bindings in ((vertex, v+"VS.glsl", ()), (fragment, f+"FS.glsl", outputs)):
+                target.write_bytes(subprocess.check_output([str(translator),
+                    str(shader_dir / name), mode, *bindings]))
+            run("glslangValidator", "-l", vertex, fragment)
+            count += 1
+    print(f"PASS {count} actual engine GLSL ES program pairs, including W-buffer variation")
+
+
 def build(work, abi, ndk, prepare_only=False):
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
     _, entries, _ = validate_catalog(catalog)
@@ -39,6 +75,7 @@ def build(work, abi, ndk, prepare_only=False):
     checkout(source, engine["repo"], engine["commit"])
     prepare_engine(source, engine["commit"])
     prepare_core_wrapper(wrapper, core["commit"])
+    validate_shaders(work, source)
     if prepare_only:
         print("PASS both catalog source revisions accepted the complete GLES candidate patcher")
         return
@@ -58,10 +95,12 @@ def build(work, abi, ndk, prepare_only=False):
         "-DOPENGL_PROFILE=OpenGLES32", "-DENABLE_COMPUTE_RENDERER=OFF",
         *core.get("abi_args", {}).get(abi, "").split())
     commands = json.loads((build_dir / "compile_commands.json").read_text())
-    for name in ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp",
-                 "OpenGLSupport.cpp", "opengl.cpp"):
-        selected = [c for c in commands if Path(c["file"]).name == name
-                    and ("engine" in Path(c["file"]).parts or "wrapper" in Path(c["file"]).parts)]
+    expected_sources = [source / "src" / name for name in
+        ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
+    expected_sources.append(wrapper / "src/libretro/render/opengl.cpp")
+    for path in expected_sources:
+        name = path.name
+        selected = [c for c in commands if (Path(c["directory"]) / c["file"]).resolve() == path.resolve()]
         if not selected or not all("AMBIENT_GLES_RASTER_ONLY" in c.get("command", "") and
                                    "HAVE_OPENGLES32" in c.get("command", "") for c in selected):
             raise RuntimeError(f"GLES compile evidence missing: {name}")
