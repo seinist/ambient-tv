@@ -457,9 +457,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val nativeSlangPath = nativeSlangPreparation.second
     // A temporal pack cannot choose its own normalization shader. Prepare
     // the pinned 1:1 sampler separately, and key it to this output transfer.
-    val softwareNormalizerPath by produceState<String?>(null, context, frontendNativeOutput, nativeTransfer) {
-        value = null
-        if (frontendNativeOutput) value = withContext(Dispatchers.IO) {
+    var softwareNormalizerPreparation by remember(context, frontendNativeOutput, nativeTransfer) {
+        mutableStateOf<Pair<Boolean, String?>>(false to null)
+    }
+    LaunchedEffect(context, frontendNativeOutput, nativeTransfer) {
+        if (!frontendNativeOutput) return@LaunchedEffect
+        val prepared = withContext(Dispatchers.IO) {
             when (nativeTransfer) {
                 GameVulkanTransferMode.SDR -> GameVulkanSlangPresets.prepare(
                     context.applicationContext, GameShader.PIXEL, null, nativeTransfer, true)
@@ -467,9 +470,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     context.applicationContext, GameShader.SHARP_BILINEAR, null, nativeTransfer, true)
             }
         }
+        // Null after completed IO is different from a not-yet-prepared path.
+        softwareNormalizerPreparation = true to prepared
     }
+    val softwareNormalizerPath = softwareNormalizerPreparation.second
     val nativeSlangPending = GameShaderPackPicturePolicy.pending(
         selectedPackPending, nativeSlangRequest != null || nativePackRequest != null, nativeSlangPreparation.first,
+        normalizerRequested = frontendNativeOutput,
+        normalizerPreparationDone = softwareNormalizerPreparation.first,
     )
     // SDR as HDR10 is fixed when the view is created (EGL config and PQ surface); a change restarts.
     val sdrToHdrSession = remember(session) {

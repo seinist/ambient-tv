@@ -28,4 +28,23 @@ class GameShaderPackPicturePolicyTest {
         assertFalse(GameShaderPackPicturePolicy.pending(false, true, true))
         assertFalse(GameShaderPackPicturePolicy.pending(false, false, false))
     }
+
+    @Test fun softwareNativePreparationWaitsForNormalizerAndPresetInEitherOrder() {
+        for (selectionPending in listOf(false, true))
+            for (nativeRequested in listOf(false, true))
+                for (presetReady in listOf(false, true))
+                    for (normalizerRequested in listOf(false, true))
+                        for (normalizerReady in listOf(false, true)) {
+                            val expected = selectionPending || (nativeRequested &&
+                                (!presetReady || (normalizerRequested && !normalizerReady)))
+                            assertEquals(expected, GameShaderPackPicturePolicy.pending(
+                                selectionPending, nativeRequested, presetReady,
+                                normalizerRequested, normalizerReady))
+                        }
+        // A hardware Vulkan graph, or no native graph, never waits for software IO.
+        assertFalse(GameShaderPackPicturePolicy.pending(false, true, true, false, false))
+        assertFalse(GameShaderPackPicturePolicy.pending(false, false, false, true, false))
+        // Completed preparation includes a known missing normalizer, not just success.
+        assertFalse(GameShaderPackPicturePolicy.pending(false, true, true, true, true))
+    }
 }
