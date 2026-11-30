@@ -5,6 +5,7 @@
 #include "ambient_ds_geometry.h"
 #include "ambient_vulkan_scene.h"
 #include "ambient_vulkan_scene_final.h"
+#include "ambient_vulkan_3d_target.h"
 #include "ambient_vulkan_2d.h"
 #include "ambient_vulkan_texture_cache.h"
 #include <cmath>
@@ -198,35 +199,13 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     constexpr VkDeviceSize pixels = extent.width * extent.height * 4;
     constexpr VkDeviceSize vertexOffset=1280,indexOffset=1792,rectOffset=1920,readOffset=2048;
     constexpr VkDeviceSize bufferBytes = readOffset + 2*pixels;
-    RasterImage color, attr, depth;
-    const auto usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT |
-                       VK_IMAGE_USAGE_SAMPLED_BIT;
-    check(color.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,usage,VK_IMAGE_ASPECT_COLOR_BIT), "color image");
-    check(attr.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,usage,VK_IMAGE_ASPECT_COLOR_BIT), "attribute image");
-    check(depth.initialize(physical,device,VK_FORMAT_D24_UNORM_S8_UINT,extent,1,
-          VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
-          VK_IMAGE_ASPECT_DEPTH_BIT), "depth image");
-    VkImageView depthAttachment{};
-    check(depth.layerView(0,VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT,depthAttachment), "depth attachment");
-    TargetAttachment colors[2]{};
-    for (unsigned i=0;i<2;++i) {
-        colors[i].view = i ? attr.view() : color.view();
-        colors[i].format = VK_FORMAT_R8G8B8A8_UNORM;
-        colors[i].load = VK_ATTACHMENT_LOAD_OP_CLEAR;
-        colors[i].initial = VK_IMAGE_LAYOUT_UNDEFINED;
-    }
-    TargetAttachment depthSpec{};
-    depthSpec.view = depthAttachment;
-    depthSpec.format = VK_FORMAT_D24_UNORM_S8_UINT;
-    depthSpec.load = depthSpec.stencilLoad = VK_ATTACHMENT_LOAD_OP_CLEAR;
-    depthSpec.stencilStore = VK_ATTACHMENT_STORE_OP_STORE;
-    depthSpec.initial = VK_IMAGE_LAYOUT_UNDEFINED;
-    depthSpec.final = VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-    RasterTarget target;
-    check(target.initialize(device,extent,colors,2,&depthSpec), "clear framebuffer");
-    SceneRaster scene;
-    check(scene.initialize(device,target.pass(),VK_NULL_HANDLE,generated::clear,
-                           generated::zbuffer,generated::wbuffer),"native DS scene");
+    Scene3DTarget target;
+    check(target.initialize(physical,device,VK_NULL_HANDLE,extent,generated::clear,
+          generated::clear_bitmap,generated::zbuffer,generated::wbuffer,generated::edge,generated::fog),
+          "owned DS 3D targets");
+    require(target.allocationBytes()>0&&!target.ready(),"uninitialized DS output exposed");
+    const auto& color=target.color();
+    const auto& attr=target.attributes();
     TextureUploadArena uploads;
     check(uploads.initialize(physical,device,4096),"DS upload arena");
     check(uploads.begin(),"begin DS upload arena");
@@ -261,10 +240,10 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     void* mapped=nullptr;
     check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped), "map buffer");
     // Real upstream std140 layout and the shared seven-word polygon ABI.
-    uint32_t config[308]{};
-    const float screen[2]{float(extent.width),float(extent.height)};
-    std::memcpy(config,screen,sizeof(screen));
-    std::memcpy(mapped,config,sizeof(config));
+    ambient::melonds::DsShaderConfig config{};
+    config.screen[0]=extent.width;config.screen[1]=extent.height;
+    config.display=0x88;
+    std::memcpy(mapped,&config,sizeof(config));
     struct Vertex {
         int32_t FinalPosition[2]{},HiresPosition[2]{},FinalColor[3]{};
         int16_t TexCoords[2]{};
@@ -323,9 +302,9 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     VkSampler sampler{};
     check(vkCreateSampler(device,&si,nullptr,&sampler),"scene sampler");
     DescriptorArena arena;
-    check(arena.initialize(device,1,1,3),"scene descriptors");
+    check(arena.initialize(device,3,3,7),"scene descriptors");
     VkDescriptorSet set{};
-    const auto& program=scene.polygonProgram(wbuffer);
+    const auto& program=target.scene().polygonProgram(wbuffer);
     check(arena.allocate(program,set),"scene descriptor set");
     VkDescriptorBufferInfo uniform{buffer,0,sizeof(config)};
     require(arena.writeUniform(program,set,0,uniform),"3D config binding");
@@ -386,30 +365,32 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
             0,0,nullptr,0,nullptr,1,&transition);
     }
-    VkClearValue clears[3]{};
-    clears[2].depthStencil={1.0f,0xff};
-    require(target.begin(cmd,clears,3),"begin DS polygon scene");
-    const VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};
-    const VkRect2D rect{{0,0},extent};
-    check(scene.record(cmd,wbuffer,draws,4,indexBase,0x8,0x1f0000,buffer,vertexOffset,
-          buffer,indexOffset,buffer,rectOffset,viewport,rect,
-          [&](const ambient::melonds::DsDrawPacket&,const RasterProgram&){return set;}),
-          "record DS polygon scene");
-    require(scene.pipelineCount()==2,"polygon IDs unexpectedly created new pipelines");
-    vkCmdEndRenderPass(cmd);
+    auto resolve=[&](const ambient::melonds::DsDrawPacket&,const RasterProgram&){return set;};
+    auto empty=config;empty.display=0;
+    check(target.record(cmd,empty,0x1f0000,0x7fff,false,nullptr,0,0,
+          VK_NULL_HANDLE,0,VK_NULL_HANDLE,0,buffer,rectOffset,VK_NULL_HANDLE,
+          arena,uniform,sampler,resolve),"record empty DS scene");
+    require(target.ready(),"empty frame not sampleable");
+    for(unsigned frame=0;frame<2;++frame){
+        check(target.record(cmd,config,0x1f0000,0x7fff,wbuffer,draws,4,indexBase,buffer,vertexOffset,
+              buffer,indexOffset,buffer,rectOffset,VK_NULL_HANDLE,arena,uniform,sampler,resolve),
+              "record owned DS polygon scene with fog");
+        require(target.ready(),"completed scene not sampleable");
+    }
+    require(target.scene().pipelineCount()==2,"polygon IDs or repeated frames created extra pipelines");
     VkImageMemoryBarrier barriers[2]{};
     for (unsigned i=0;i<2;++i) {
         auto& b = barriers[i];
         b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        b.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT|VK_ACCESS_SHADER_READ_BIT;
         b.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        b.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
+        b.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         b.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
         b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
         b.image = i ? attr.image() : color.image();
         b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
     }
-    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                          VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,2,barriers);
     for (unsigned i=0;i<2;++i) {
         VkBufferImageCopy copy{};
@@ -444,7 +425,7 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     require(uploads.submitted(fence),"retain upload arena until fence");
     check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull), "retire clear");
     const auto* bytes = static_cast<const uint8_t*>(mapped) + readOffset;
-    const int expected[2][4]{{132,0,123,255},{12,0,0,0}};
+    const int expected[2][4]{{132,0,123,255},{12,0,0,255}};
     for (unsigned i=0;i<2;++i) for (unsigned pixel=0;pixel<extent.width*extent.height;++pixel)
         for (unsigned ch=0;ch<4;++ch)
             require(std::abs(int(bytes[i*pixels+pixel*4+ch])-expected[i][ch])<=1,
@@ -458,13 +439,13 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     vkUnmapMemory(device,memory);
     vkDestroyBuffer(device,buffer,nullptr);
     vkFreeMemory(device,memory,nullptr);
-    scene.reset();
     loader.DeleteTexture(handle);
     require(!texturePool.view(handle),"retired DS texture handle reused");
     texturePool.reset();
     vkDestroySampler(device,sampler,nullptr);
+    target.invalidateRecording();
+    require(!target.ready(),"invalidated scene still sampleable");
     target.reset();
-    vkDestroyImageView(device,depthAttachment,nullptr);
     std::printf("PASS actual DS %s textured polygon depth, translucency, same-ID stencil and cached variants\n",wbuffer?"W-buffer":"Z-buffer");
 }
 
