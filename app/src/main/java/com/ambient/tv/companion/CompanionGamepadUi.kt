@@ -197,10 +197,12 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         }
     }
     val currentPublishPad by rememberUpdatedState<(Boolean) -> Unit>({ publishPad(it) })
-    val hardwareInput = remember(info?.sessionId) {
+    // After the port claim, include the same opaque game identity as local play.
+    // Replacing the input owner releases old held mappings through its DisposableEffect.
+    val hardwareInput = remember(info?.sessionId, touchGameKey) {
         val handler = Handler(Looper.getMainLooper())
         RetroPadInput(
-            profileContext = RetroInputProfileContext(info?.systemId.orEmpty(), info?.coreId.orEmpty()),
+            profileContext = RetroInputProfileContext(info?.systemId.orEmpty(), info?.coreId.orEmpty(), touchGameKey),
             schedule = { delay, task ->
                 val runnable = Runnable(task)
                 handler.postDelayed(runnable, delay)
