@@ -91,6 +91,11 @@ int main(void) {
             "test_core_mgba_software_frame.MgbaSoftwareFrameTest.test_baseline_and_optimized_postprocessing",
             "test_core_virtualboy_vip.VirtualBoyVipTest.test_exact_brightness_and_lazy_combined_lut",
             "test_core_virtualboy_vip.VirtualBoyVipTest.test_mode_dispatch_and_link_evidence",
+            "test_core_a5200_ghost.A5200GhostTest.test_differential",
+            "test_core_nestopia_stereo.NestopiaStereoTest.test_differential",
+            "test_core_picodrive_cdda.PicoDriveCddaTest.test_native",
+            "test_core_sgx_vdc.SuperGrafxVdcTest.test_exact_vdc_cache",
+            "test_core_mgba_audio.MgbaAudioTest.test_downsample_chunk_boundaries",
         )
         for name in cases:
             with self.subTest(case=name):
