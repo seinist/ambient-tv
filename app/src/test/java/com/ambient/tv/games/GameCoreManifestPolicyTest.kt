@@ -21,6 +21,31 @@ class GameCoreManifestPolicyTest {
             build.copy(abi = "x86", asset = "x86--vecx_libretro_android.so.zip"))), tag, "optimized"))
     }
 
+    @Test fun publicManifestProfilesEnforceChannelTagAndAbi() {
+        val tags = mapOf("baseline" to "cores-1", "optimized" to tag,
+            "optimized-a57" to "core-experiments-optimized-a57--20261130-1-1")
+        val abis = listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        for ((profile, releaseTag) in tags) {
+            for (abi in abis) {
+                val entry = build.copy(abi = abi, asset = "$abi--vecx_libretro_android.so.zip")
+                val manifest = GameCoreManifest(tag = releaseTag, profile = profile, cores = listOf(entry))
+                val accepted = profile != "optimized-a57" || abi == "arm64-v8a"
+                assertEquals(accepted, GameCoreChannel.matchesManifest(manifest, releaseTag, profile))
+                for ((other, otherTag) in tags) {
+                    if (other != profile) {
+                        assertFalse(GameCoreChannel.matchesManifest(manifest.copy(tag = otherTag), otherTag, profile))
+                    }
+                }
+            }
+        }
+        val a57Tag = tags.getValue("optimized-a57")
+        val invalid = build.copy(core = "o2em", abi = "x86", asset = "x86--o2em_libretro_android.so.zip")
+        assertFalse(GameCoreChannel.matchesManifest(GameCoreManifest(tag = a57Tag, profile = "optimized-a57",
+            cores = listOf(build, invalid)), a57Tag, "optimized-a57"))
+        assertFalse(GameCoreChannel.matchesManifest(GameCoreManifest(tag = "core-experiments-o3--1", profile = "o3"),
+            "core-experiments-o3--1", "o3"))
+    }
+
     @Test fun releaseUrlsAreDerivedFromConfiguredRepositoryAndCanonicalIdentity() {
         val repo = "seinist/ambient-tv"
         assertEquals("https://github.com/$repo/releases/download/$tag/${build.asset}",
