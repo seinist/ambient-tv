@@ -2771,3 +2771,22 @@ PATCHES["handy"] += [
         "   if(!lss_read(mRamData,sizeof(UBYTE),RAM_SIZE,fp)) return 0;\n   delete[] mFileData;\n   mFileData=NULL;\n   mFileSize=0;\n   return 1;\n"
     ]
 ]
+
+# FreeIntv: send a whole stereo audio frame through the existing batch callback.
+PATCHES["freeintv"] += [
+    [
+        "src/libretro.c",
+        "\t\tj = 0;\r\n\t\tfor(i=0; i<audioSamples; i++)",
+        "        int16_t stereo[(AUDIO_FREQUENCY / 60) * 2];\r\n        const int use_batch = AudioBatch && audioSamples > 0 &&\r\n            audioSamples <= AUDIO_FREQUENCY / 60;\r\n\t\tj = 0;\r\n\t\tfor(i=0; i<audioSamples; i++)"
+    ],
+    [
+        "src/libretro.c",
+        "\t\t\tAudio(c, c); // Audio(left, right)",
+        "            if (use_batch)\r\n                stereo[2 * i] = stereo[2 * i + 1] = (int16_t)c;\r\n            else if (Audio)\r\n                Audio(c, c);"
+    ],
+    [
+        "src/libretro.c",
+        "\t\t}\r\n\t\taudioBufferPos = 0.0;\r\n\t\tPSGFrame();",
+        "\t\t}\r\n        /* Respect frontend backpressure: do not replay a partially accepted batch. */\r\n        if (use_batch)\r\n            (void)AudioBatch(stereo, (size_t)audioSamples);\r\n\t\taudioBufferPos = 0.0;\r\n\t\tPSGFrame();"
+    ]
+]
