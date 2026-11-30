@@ -40,6 +40,7 @@ jobs:
           /tmp/melonds-vram
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
           /tmp/melonds-display
+          python3 scripts/native_melonds/test_capture_remap.py
       - name: Port and validate current catalog engine raster shaders
         run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
       - name: Checkout the core's pinned libretro API headers
