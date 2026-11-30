@@ -32,6 +32,7 @@
 #   ./build.sh deps-update [key] # alias for validated Maven update
 #   ./build.sh cores-check [id[,id...]]  # check emulator core pins only
 #   ./build.sh cores-update [id[,id...]] # update emulator core pins only
+#   ./build.sh cores-audit [id[,id...]] # audit current pinned sources without changing pins
 #   ./build.sh libs-check [svp|monogram|libretro]  # check managed libraries, or only one
 #   ./build.sh libs-update [svp|monogram|libretro] # update pins/assets/lockfile (no native build)
 #                               # includes Monogram and LibretroDroid; cores use their own updater
@@ -1431,7 +1432,8 @@ Maven: deps-check [key], deps-update [key], build-deps [key]
        MAVEN_CHANNEL=prerelease, MEDIA3_CHANNEL=prerelease, MAVEN_ALLOW_MAJOR=1
 Libraries: libs-check [svp|monogram|libretro], libs-update [svp|monogram|libretro],
            monogram-check, monogram-update, monogram-size [abi|all]
-Core pins: cores-check [id[,id...]], cores-update [id[,id...]] (all by default; no native build)
+Core pins: cores-check [id[,id...]], cores-update [id[,id...]], cores-audit [id[,id...]]
+           (all by default; audit checks existing pins; no native build)
 
 Libretro cores on GitHub Actions (main):
   cores [id[,id...]] [--profile baseline|optimized|optimized-a57|o3|thinlto|o3-thinlto|tune-a57|picodrive-sh2|snes9x2010-threaded|core-hotpaths|citra-arm64-jit|yabause-arm64-jit|pgo-generate|pgo-use] [--abis ABI[,ABI...]]
@@ -1478,7 +1480,7 @@ if [[ "$MODE" == "deps-check" || "$MODE" == "deps-update" || "$MODE" == "check-d
     exit 0
 fi
 # Explicit previous core-only spelling remains a compatibility alias.
-if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" ||
+if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" || "$MODE" == "cores-audit" ||
       ( ( "$MODE" == "libs-check" || "$MODE" == "libs-update" ) && "${2:-}" == cores ) ]]; then
     command -v python3 >/dev/null 2>&1 || fail "python3 is required"
     [[ -f "$CORE_UPDATE_SCRIPT" ]] || fail "Missing core updater: $CORE_UPDATE_SCRIPT"
@@ -1489,7 +1491,9 @@ if [[ "$MODE" == "cores-check" || "$MODE" == "cores-update" ||
     else
         [[ $# -eq 2 ]] || fail "Usage: $0 $MODE cores"
     fi
-    if [[ "$MODE" == *-check ]]; then
+    if [[ "$MODE" == "cores-audit" ]]; then
+        python3 "$CORE_UPDATE_SCRIPT" --audit-pins "${core_args[@]}"
+    elif [[ "$MODE" == *-check ]]; then
         python3 "$CORE_UPDATE_SCRIPT" --check "${core_args[@]}"
     else
         python3 "$CORE_UPDATE_SCRIPT" --apply "${core_args[@]}"
