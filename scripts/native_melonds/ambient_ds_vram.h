@@ -180,6 +180,18 @@ private:
     std::array<std::array<Entry,4>,4> entries_{};
 };
 
+// Batch adjacent dirty rows while retaining individual sparse updates.
+template<size_t N,class Emit>
+bool visitDirtyRows(const std::bitset<N>& rows,Emit&& emit) {
+    for(unsigned row=0;row<N;){
+        if(!rows.test(row)){++row;continue;}
+        const unsigned first=row++;
+        while(row<N&&rows.test(row))++row;
+        if(!emit(first,row))return false;
+    }
+    return true;
+}
+
 // Selected rows keep their offsets in the original full-block readback
 // layout. No transfer or fragment processing is needed for other rows.
 template<class Emit>

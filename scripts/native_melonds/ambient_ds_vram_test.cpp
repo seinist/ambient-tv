@@ -66,6 +66,17 @@ int main(){
         bool active=i<32768||i>=98304;
         assert(vram[i]==(active?0x1f:0x55)&&vram[i+1]==(active?0x80:0x55));
     }
+    std::bitset<256> dirtyRows;
+    for(unsigned row:{0u,1u,9u,254u,255u})dirtyRows.set(row);
+    unsigned runs=0;
+    assert(visitDirtyRows(dirtyRows,[&](unsigned first,unsigned last){
+        constexpr unsigned expected[3][2]={{0,2},{9,10},{254,256}};
+        assert(runs<3&&first==expected[runs][0]&&last==expected[runs][1]);
+        ++runs;return true;
+    })&&runs==3);
+    assert(!visitDirtyRows(dirtyRows,[](unsigned,unsigned){return false;}));
+    dirtyRows.reset();
+    assert(visitDirtyRows(dirtyRows,[](unsigned,unsigned){return false;}));
     CpuBackedCaptures cpu;
     for(unsigned key=0;key<64;++key){
         assert(cpu.mark(key&3,(key>>2)&3,key>>4));

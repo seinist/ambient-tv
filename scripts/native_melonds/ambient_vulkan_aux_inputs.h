@@ -28,6 +28,28 @@ public:
     VkResult update(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
                     const uint16_t* words,unsigned rows) noexcept {
         if(format_==VK_FORMAT_UNDEFINED||layer>1||!words||!rows||rows>256)return VK_ERROR_INITIALIZATION_FAILED;
+        pack(words,rows);
+        auto* packed=scratch_.get();
+        // FIFO has only 192 rows. Define the unused rows on first upload.
+        if(!(prepared_&(1u<<layer))){
+            std::memset(packed+256u*rows*bytes_/2,0,256u*(256-rows)*bytes_);
+            rows=256;
+        }
+        const auto r=image_.uploadLayerRows(cmd,upload,layer,0,rows,packed);
+        if(r==VK_SUCCESS)prepared_|=1u<<layer;
+        return r;
+    }
+    // words points at the first changed row, not the beginning of the layer.
+    VkResult updateRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
+                        unsigned first,unsigned last,const uint16_t* words) noexcept {
+        if(format_==VK_FORMAT_UNDEFINED||layer>1||!(prepared_&(1u<<layer))||
+           !words||first>=last||last>256)return VK_ERROR_INITIALIZATION_FAILED;
+        pack(words,last-first);
+        return image_.uploadLayerRows(cmd,upload,layer,first,last,scratch_.get());
+    }
+    void reset() noexcept{image_.reset();scratch_.reset();format_=VK_FORMAT_UNDEFINED;prepared_=bytes_=0;}
+private:
+    void pack(const uint16_t* words,unsigned rows) noexcept {
         auto* packed=scratch_.get();
         for(unsigned i=0;i<256u*rows;++i){
             const auto word=words[i];
@@ -38,17 +60,7 @@ public:
                 packed[i*4+3]=(word&0x8000u)?65535:0;
             }
         }
-        // FIFO has only 192 rows. Define the unused rows on first upload.
-        if(!(prepared_&(1u<<layer))){
-            std::memset(packed+256u*rows*bytes_/2,0,256u*(256-rows)*bytes_);
-            rows=256;
-        }
-        const auto r=image_.uploadLayerRows(cmd,upload,layer,0,rows,packed);
-        if(r==VK_SUCCESS)prepared_|=1u<<layer;
-        return r;
     }
-    void reset() noexcept{image_.reset();scratch_.reset();format_=VK_FORMAT_UNDEFINED;prepared_=bytes_=0;}
-private:
     DsInputTexture image_;
     std::unique_ptr<uint16_t[]> scratch_;
     VkFormat format_=VK_FORMAT_UNDEFINED;

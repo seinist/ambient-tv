@@ -120,7 +120,7 @@ public:
     bool beginFrame(NativeFrameSlot& frame) {
         if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command())return false;
         frame_=&frame;used_=true;
-        lastLine_=lastCapture_=lastDrawn_=0;auxUsage_=0;auxDirty_=0;auxCapture_=-1;
+        lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         cpuBackedCaptures_.reset();
         if(!display_.beginFrame()||!captures_.prepare(frame.command())||
            !scene().bindFrame(frame,captures_.sampled128(),captures_.sampled256())||
@@ -196,7 +196,6 @@ public:
         registers_=next;auxCapture_=nextAux;displayConfig_.uScreenSwap[line]=GPU.ScreenSwap;
         if(inputs.captureA)captureConfig_.uSrcAOffset[line]=inputs.captureX;
         if(inputs.vram&&auxCapture_<0){
-            auxUsage_|=1;auxDirty_|=1;
             auto* dst=auxWords_[0].data()+inputs.wordOffset;
             if(GPU.VRAMMap_LCDC&(1u<<inputs.bank)){
                 // Partial and 128px captures are not a valid large GPU
@@ -205,10 +204,13 @@ public:
                 if(status_!=VK_SUCCESS)return;
                 std::memcpy(dst,GPU.VRAM[inputs.bank]+inputs.wordOffset*2,512);
             }else std::memset(dst,0,512);
+            // A nested SyncVRAMCapture may have uploaded earlier rows.
+            // Mark this row only after its new CPU snapshot exists.
+            auxDirtyRows_[0].set(inputs.wordOffset/256);
         }
         if(inputs.fifo){
-            auxUsage_|=2;auxDirty_|=2;
             std::memcpy(auxWords_[1].data()+line*256,GPU.DispFIFOBuffer,512);
+            auxDirtyRows_[1].set(line);
         }
         lastDrawn_=line+1;
         if(cpuBackedCaptures_.contains(registers_.capture)&&GPU.CaptureEnable){
@@ -235,7 +237,7 @@ public:
         if(r!=VK_SUCCESS){fail(r);return;}
         lastLine_=192;lastCapture_=192;
     }
-    void VBlankEnd() override{auxUsage_=0;}
+    void VBlankEnd() override{}
     void Start3DRendering() override {
         if(!active())return;
         scene().RenderFrame();if(!checkChildren())return;
@@ -351,7 +353,7 @@ private:
     void clearRegisters() noexcept {
         registers_={};displayConfig_={};captureConfig_={};coverage_.reset();cpuBackedCaptures_.reset();
         for(auto& words:auxWords_)words.fill(0);
-        lastLine_=lastCapture_=lastDrawn_=0;auxUsage_=auxDirty_=0;auxCapture_=-1;
+        lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         outputView_=VK_NULL_HANDLE;restart3D_=true;
     }
     void boundUploadPressure() noexcept {
@@ -381,13 +383,14 @@ private:
         // Source selection belongs to the latched scanline chunk, not
         // the bank mapping at the later time when it is rendered.
         auto r=VK_SUCCESS;
-        if((auxDirty_&1)&&auxCapture_==-1){
-            r=aux_.update(frame_->command(),frame_->uploads(),0,auxWords_[0].data(),256);
-            if(r==VK_SUCCESS)auxDirty_&=~1u;
-        }
-        if(r==VK_SUCCESS&&(auxDirty_&2)){
-            r=aux_.update(frame_->command(),frame_->uploads(),1,auxWords_[1].data(),192);
-            if(r==VK_SUCCESS)auxDirty_&=~2u;
+        for(unsigned layer=0;layer<2;++layer){
+            if(layer==0&&auxCapture_>=0)continue;
+            if(!visitDirtyRows(auxDirtyRows_[layer],[&](unsigned first,unsigned last){
+                r=aux_.updateRows(frame_->command(),frame_->uploads(),layer,first,last,
+                    auxWords_[layer].data()+first*256);
+                return r==VK_SUCCESS;
+            }))return r;
+            auxDirtyRows_[layer].reset();
         }
         return r;
     }
@@ -492,7 +495,7 @@ private:
     CpuBackedCaptures cpuBackedCaptures_;
     std::array<std::array<uint16_t,256*256>,2> auxWords_{};
     int lastLine_=0,lastCapture_=0,lastDrawn_=0,auxCapture_=-1;
-    unsigned auxUsage_=0,auxDirty_=0;
+    std::array<std::bitset<256>,2> auxDirtyRows_{};
     VkImageView outputView_=VK_NULL_HANDLE;
     static constexpr VkDeviceSize readbackBytes_=256*256*4;
     VkBuffer readback_=VK_NULL_HANDLE;
