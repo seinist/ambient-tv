@@ -1,6 +1,7 @@
 """Partition a complete incremental build list into bounded Actions matrices."""
 import argparse
 import json
+import re
 from pathlib import Path
 
 MAX_JOBS = 128
@@ -44,10 +45,16 @@ def partition(matrix):
 
 
 def write_shards(matrix, output):
-    output.mkdir(parents=True, exist_ok=True)
     shards = partition(matrix)
+    output.mkdir(parents=True, exist_ok=True)
+    names = {f"shard-{index}.json" for index in range(len(shards))}
     for index, batch in enumerate(shards):
         (output / f"shard-{index}.json").write_text(encode(batch), encoding="utf-8")
+    # The plan artifact also contains matrix.json, reuse.json and repair-index.json.
+    # Remove only obsolete files in the reserved, canonical shard namespace.
+    for path in output.glob("shard-*.json"):
+        if path.name not in names and re.fullmatch(r"shard-(?:0|[1-9][0-9]*)\.json", path.name):
+            path.unlink()
     return {"include": [{"shard": index} for index in range(len(shards))]}
 
 
