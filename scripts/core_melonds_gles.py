@@ -288,6 +288,10 @@ endif()""", "GLES candidate opt-in")
             target_compile_definitions(${TARGET} PUBLIC HAVE_OPENGLES3 HAVE_OPENGLES_3 AMBIENT_GLES_RASTER_ONLY=1)
         endif()
     endif ()""", "GLES3 symbol profile")
+    # Upstream FindOpenGLES creates V32's imported target inside its V3
+    # branch, so request both components explicitly for the GLES candidate.
+    f = replace(f, "find_package(OpenGLES OPTIONAL_COMPONENTS V32)",
+        "find_package(OpenGLES REQUIRED COMPONENTS V3 V32)", "GLES32 imported target")
     # GLES32 must not silently configure a software-only binary if its
     # headers/library are absent. The loader uses the GLES3 symbol profile.
     f = replace(f, "    if (HAVE_OPENGL OR HAVE_OPENGLES)\n        set(ENABLE_OGLRENDERER ON)",
