@@ -41,6 +41,8 @@ class GameLibraryDatCacheTest {
         assertFalse(needsArchiveDatChecksum("game.7z", bounded.copy(datVersion = 1), 1))
         assertFalse(needsArchiveDatChecksum("game.7z", bounded.copy(archiveCrc = "DEADBEEF"), 1))
         assertFalse(needsArchiveDatChecksum("game.zip", bounded, 1))
+        assertTrue(needsArchiveDatChecksum("game.gz", bounded, 1))
+        assertFalse(needsArchiveDatChecksum("game.gz", bounded.copy(datVersion = 1), 1))
         assertFalse(needsArchiveDatChecksum("game.7z", null, 1))
     }
 }

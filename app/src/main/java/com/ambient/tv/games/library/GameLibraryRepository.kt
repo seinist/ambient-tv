@@ -112,9 +112,9 @@ internal fun reuseDatLookup(previous: LibraryGame?, systemId: String, size: Long
     previous != null && previous.datChecked && previous.systemId == systemId &&
         modified != 0L && previous.size == size && previous.modified == modified
 
-/** A previously bounded 7z probe gets one checksum attempt when its DAT is first available. */
+/** A previously bounded packed ROM probe gets one checksum attempt when its DAT is first available. */
 internal fun needsArchiveDatChecksum(filename: String, previous: LibraryGame?, catalogVersion: Long): Boolean =
-    GameSystems.extension(filename) == "7z" && previous != null && previous.archiveCrc == null &&
+    GameSystems.extension(filename) in setOf("7z", "gz") && previous != null && previous.archiveCrc == null &&
         catalogVersion > 0L && previous.datVersion != catalogVersion
 
 /** A null result is also a completed attempt for an unchanged ROM and catalog revision. */
@@ -1798,7 +1798,7 @@ class GameLibraryRepository @Inject constructor(
                                     val needsArchiveChecksum = !remote && needsArchiveDatChecksum(entry.name, last,
                                         last?.let { datVersions[it.systemId] } ?: 0L)
                                     val cachedProbe = unchanged &&
-                                        (last.probeVersion == probeVersion(last.systemId) ||
+                                        (last.probeVersion == probeVersion(last.systemId, entry.name) ||
                                             preferFilename && last.probeVersion == deferredProbeVersion(last.systemId)) &&
                                         (targetId == "auto" || targetId == last.systemId) && !needsArchiveChecksum &&
                                         (ext != "m3u" || GameSystems.forAssignedFile(entry.name, targetId,
@@ -1867,7 +1867,7 @@ class GameLibraryRepository @Inject constructor(
                                         }
                                         val resolved = IndexedGame(entry, system.id, internal,
                                             last?.favorite ?: false, last?.lastPlayed ?: 0L,
-                                            last?.customTitle, verified, if (deferred) deferredProbeVersion(system.id) else probeVersion(system.id), version,
+                                            last?.customTitle, verified, if (deferred) deferredProbeVersion(system.id) else probeVersion(system.id, entry.name), version,
                                             checksums.crc32, checksums.datCrc32)
                                         indexed += resolved
                                         if (entry.id !in previous && ext != "m3u" &&
@@ -2056,12 +2056,12 @@ class GameLibraryRepository @Inject constructor(
 
     // Engine DATs now use bounded file CRCs; invalidate only the relevant old probes.
     // Other existing systems retain their cache; no global library reprobe.
-    private fun probeVersion(systemId: String): Int = when (systemId) {
+    private fun probeVersion(systemId: String, filename: String = ""): Int = (when (systemId) {
         "doom" -> PROBE_VERSION + 3 // playlist support and removal of unsupported standalone IPK3
         "quake", "quake2" -> PROBE_VERSION + 2
         "nds", "n3ds", "psp", "wii", "dreamcast", "jaguar", "3do" -> PROBE_VERSION + 1
         else -> PROBE_VERSION
-    }
+    }) + if (GameSystems.extension(filename) == "gz") 1000 else 0
 
     private fun deferredProbeVersion(systemId: String): Int = 100 + probeVersion(systemId)
 

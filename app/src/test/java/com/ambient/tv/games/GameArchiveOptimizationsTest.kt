@@ -1,6 +1,7 @@
 package com.ambient.tv.games
 
 import com.ambient.tv.data.files.SeekableMedia
+import com.ambient.tv.games.library.GameRomChecksums
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -601,6 +602,29 @@ class GameArchiveOptimizationsTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun gzipDatChecksumCoversEveryMemberAndNeverTrustsTrailingGarbage() {
+        fun member(bytes: ByteArray): ByteArray = ByteArrayOutputStream().also { out ->
+            GZIPOutputStream(out).use { it.write(bytes) }
+        }.toByteArray()
+        val first = gba("METROIDFUS", 4096)
+        val second = ByteArray(8192).also(Random(37)::nextBytes)
+        val packed = member(first) + member(second)
+        val combined = GameRomChecksums.hex(CRC32().apply { update(first); update(second) }.value)
+        val metadata = GameArchives.probe("game.gba.gz", Bytes(packed))
+        assertEquals("METROIDFUS", metadata?.internalTitle)
+        assertEquals(combined, metadata?.crc32)
+        assertTrue(combined != GameRomChecksums.hex(CRC32().apply { update(second) }.value))
+        assertNull(GameArchives.probe("game.gba.gz", Bytes(packed + byteArrayOf(1, 2, 3)))?.crc32)
+        assertNull(GameArchives.probe("game.gba.gz", Bytes(packed.copyOf(packed.size - 1)))?.crc32)
+        val large = ByteArray(512 * 1024).also(Random(39)::nextBytes)
+        val source = Bytes(member(large))
+        val bounded = GameArchives.probe("game.gba.gz", source)
+        assertNull(bounded?.crc32)
+        assertTrue(source.bytesRead < large.size)
+        val explicit = GameArchives.probe("game.gba.gz", Bytes(member(large)), checksumSystems = setOf("gba"))
+        assertEquals(GameRomChecksums.hex(CRC32().apply { update(large) }.value), explicit?.crc32)
+    }
+
     @Test fun gzipProbeHandlesShortFooterReadsAndRejectsRenamedNonGzipCrc() {
         val rom = gba("METROIDFUS", 2048)
         val packed = ByteArrayOutputStream().also { out ->
@@ -651,7 +675,7 @@ class GameArchiveOptimizationsTest {
         assertEquals("METROIDFUS", metadata?.internalTitle)
         val crc = CRC32().apply { update(rom) }.value
             .toString(16).uppercase().padStart(8, '0')
-        assertEquals("GZIP footer should match DAT without full hashing", crc, metadata?.crc32)
+        assertEquals("Small GZIP stream should have a verified whole-ROM CRC", crc, metadata?.crc32)
         val folder = Files.createTempDirectory("ambient-game-gz").toFile()
         try {
             val staged = GameArchives.stageSingle("game.gba.gz",
