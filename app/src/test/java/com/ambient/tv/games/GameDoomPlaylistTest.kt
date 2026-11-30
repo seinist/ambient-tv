@@ -20,7 +20,11 @@ class GameDoomPlaylistTest {
             wad("base.wad", "IWAD", "MAP01")
             wad("mod.wad", "PWAD", "MAP01")
             wad("free.wad", "PWAD", "PLAYPAL")
-            File(root, "mod.pk3").writeBytes(byteArrayOf(0x50, 0x4b, 3, 4))
+            java.util.zip.ZipOutputStream(File(root, "mod.pk3").outputStream()).use {
+                it.putNextEntry(java.util.zip.ZipEntry("mod.txt"))
+                it.write(1)
+                it.closeEntry()
+            }
             File(root, "patch.deh").writeText("patch")
             val playlist = File(root, "game.m3u")
             for (base in listOf("base.wad", "free.wad")) for (n in 1..32) {
@@ -49,6 +53,17 @@ class GameDoomPlaylistTest {
             assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
             File(root, "bad.pk3").writeText("not a zip")
             playlist.writeText("base.wad\nbad.pk3")
+            assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
+            File(root, "bad.pk3").writeBytes(byteArrayOf(0x50, 0x4b, 3, 4))
+            assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
+            val badWad = ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN)
+                .put("IWAD".toByteArray()).putInt(1).putInt(12).putInt(100).putInt(1)
+                .put("MAP01".toByteArray().copyOf(8)).array()
+            File(root, "bad.wad").writeBytes(badWad)
+            playlist.writeText("base.wad\nbad.wad")
+            assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
+            ByteBuffer.wrap(badWad).order(ByteOrder.LITTLE_ENDIAN).putInt(12, 12).putInt(16, -1)
+            File(root, "bad.wad").writeBytes(badWad)
             assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
         } finally { root.deleteRecursively() }
     }
