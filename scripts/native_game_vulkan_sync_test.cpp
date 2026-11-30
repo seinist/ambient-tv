@@ -24,6 +24,7 @@
 #undef private
 #include "utils/libretrodroidexception.h"
 #include "ambientgametrace.h"
+#include "vulkan/softwarevulkanimport.h"
 
 using libretrodroid::VulkanBackend;
 template<class T> T object(uintptr_t value) { return reinterpret_cast<T>(value); }
@@ -76,6 +77,10 @@ int AHardwareBuffer_allocate(const AHardwareBuffer_Desc* desc, AHardwareBuffer**
     *buffer = object<AHardwareBuffer*>(101);
     return bridgeAllocation.failure == 1 ? -1 : 0;
 }
+static AHardwareBuffer_Desc sourceDesc{};
+static unsigned sourceAcquires = 0;
+void AHardwareBuffer_describe(const AHardwareBuffer*, AHardwareBuffer_Desc* desc) { *desc = sourceDesc; }
+void AHardwareBuffer_acquire(AHardwareBuffer*) { ++sourceAcquires; }
 void AHardwareBuffer_release(AHardwareBuffer*) { assert(!driver.pending); ++driver.bufferFrees; }
 void ANativeWindow_release(ANativeWindow*) { ++driver.windowReleases; }
 int ANativeWindow_getWidth(ANativeWindow*) { return 640; }
@@ -2722,6 +2727,146 @@ struct FakeGameTraceBackend {
     static void end() noexcept { assert(depth > 0); ++ends; --depth; }
 };
 
+void softwareVulkanImportContracts() {
+    using namespace libretrodroid;
+    static_assert(!std::is_copy_constructible_v<SoftwareVulkanImportedImage>);
+    const auto rgb = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_RGB565);
+    const auto xrgb = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_XRGB8888);
+    const auto fp16 = SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_SCRGB_RGBA16F);
+    assert(rgb.vk == VK_FORMAT_R5G6B5_UNORM_PACK16 && rgb.bytes == 2);
+    assert(xrgb.vk == VK_FORMAT_R8G8B8A8_UNORM && xrgb.bytes == 4);
+    assert(xrgb.components.r == VK_COMPONENT_SWIZZLE_B && xrgb.components.g == VK_COMPONENT_SWIZZLE_G &&
+           xrgb.components.b == VK_COMPONENT_SWIZZLE_R && xrgb.components.a == VK_COMPONENT_SWIZZLE_ONE);
+    assert(fp16.vk == VK_FORMAT_R16G16B16A16_SFLOAT && fp16.bytes == 8);
+    assert(!SoftwareVulkanSourceFormat::forPixelFormat(RETRO_PIXEL_FORMAT_HDR10_2101010).bytes);
+
+    static unsigned failure, creates, allocs, binds, views, destroyedImages, freedMemory, destroyedViews;
+    static VkFormat expectedFormat;
+    static VkComponentMapping expectedComponents;
+    static VkDeviceSize allocationSize;
+    static uint32_t memoryBits;
+    static bool importable, sampled;
+    const auto physical = object<VkPhysicalDevice>(510);
+    const auto device = object<VkDevice>(511);
+    const auto buffer = object<AHardwareBuffer*>(512);
+    SoftwareVulkanImportDispatch d{};
+    d.properties = [](VkDevice, const AHardwareBuffer*, VkAndroidHardwareBufferPropertiesANDROID* props) {
+        auto* format = static_cast<VkAndroidHardwareBufferFormatPropertiesANDROID*>(props->pNext);
+        assert(format && format->sType == VK_STRUCTURE_TYPE_ANDROID_HARDWARE_BUFFER_FORMAT_PROPERTIES_ANDROID);
+        format->format = expectedFormat;
+        props->allocationSize = allocationSize;
+        props->memoryTypeBits = memoryBits;
+        return failure == 1 ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+    };
+    d.formatProperties = [](VkPhysicalDevice, VkFormat format, VkFormatProperties* p) {
+        assert(format == expectedFormat);
+        p->optimalTilingFeatures = sampled ? VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT : 0;
+    };
+    d.imageProperties = [](VkPhysicalDevice, const VkPhysicalDeviceImageFormatInfo2* q, VkImageFormatProperties2* p) {
+        assert(q->format == expectedFormat && q->usage == VK_IMAGE_USAGE_SAMPLED_BIT);
+        const auto* ext = static_cast<const VkPhysicalDeviceExternalImageFormatInfo*>(q->pNext);
+        assert(ext->handleType == VK_EXTERNAL_MEMORY_HANDLE_TYPE_ANDROID_HARDWARE_BUFFER_BIT_ANDROID);
+        auto* result = static_cast<VkExternalImageFormatProperties*>(p->pNext);
+        result->externalMemoryProperties.externalMemoryFeatures =
+            importable ? VK_EXTERNAL_MEMORY_FEATURE_IMPORTABLE_BIT : 0;
+        result->externalMemoryProperties.compatibleHandleTypes = ext->handleType;
+        p->imageFormatProperties.maxExtent = {4096,4096,1};
+        p->imageFormatProperties.maxMipLevels = p->imageFormatProperties.maxArrayLayers = 1;
+        p->imageFormatProperties.sampleCounts = VK_SAMPLE_COUNT_1_BIT;
+        return VK_SUCCESS;
+    };
+    d.memoryProperties = [](VkPhysicalDevice, VkPhysicalDeviceMemoryProperties* p) {
+        p->memoryTypeCount = 2;
+        p->memoryTypes[1].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    };
+    d.createImage = [](VkDevice, const VkImageCreateInfo* info, const VkAllocationCallbacks*, VkImage* image) {
+        assert(info->format == expectedFormat && info->usage == VK_IMAGE_USAGE_SAMPLED_BIT);
+        assert(info->extent.width == 256 && info->extent.height == 384 && info->initialLayout == VK_IMAGE_LAYOUT_UNDEFINED);
+        if (failure == 2) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        ++creates; *image = object<VkImage>(513); return VK_SUCCESS;
+    };
+    d.allocateMemory = [](VkDevice, const VkMemoryAllocateInfo* info, const VkAllocationCallbacks*, VkDeviceMemory* memory) {
+        assert(info->allocationSize == allocationSize && info->memoryTypeIndex == 1);
+        const auto* dedicated = static_cast<const VkMemoryDedicatedAllocateInfo*>(info->pNext);
+        assert(dedicated->image == object<VkImage>(513));
+        const auto* imported = static_cast<const VkImportAndroidHardwareBufferInfoANDROID*>(dedicated->pNext);
+        assert(imported->buffer == object<AHardwareBuffer*>(512));
+        if (failure == 3) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        ++allocs; *memory = object<VkDeviceMemory>(514); return VK_SUCCESS;
+    };
+    d.bindMemory = [](VkDevice, VkImage image, VkDeviceMemory memory, VkDeviceSize offset) {
+        assert(image == object<VkImage>(513) && memory == object<VkDeviceMemory>(514) && !offset);
+        ++binds;
+        return failure == 4 ? VK_ERROR_DEVICE_LOST : VK_SUCCESS;
+    };
+    d.createView = [](VkDevice, const VkImageViewCreateInfo* info, const VkAllocationCallbacks*, VkImageView* view) {
+        assert(info->format == expectedFormat && info->image == object<VkImage>(513));
+        assert(info->components.r == expectedComponents.r && info->components.g == expectedComponents.g &&
+               info->components.b == expectedComponents.b && info->components.a == expectedComponents.a);
+        if (failure == 5) return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        ++views; *view = object<VkImageView>(515); return VK_SUCCESS;
+    };
+    d.destroyView = [](VkDevice, VkImageView, const VkAllocationCallbacks*) { ++destroyedViews; };
+    d.destroyImage = [](VkDevice, VkImage, const VkAllocationCallbacks*) {
+        assert(destroyedViews == views); ++destroyedImages;
+    };
+    d.freeMemory = [](VkDevice, VkDeviceMemory, const VkAllocationCallbacks*) {
+        assert(destroyedImages == creates); ++freedMemory;
+    };
+    auto reset = [&](SoftwareVulkanSourceFormat f) {
+        failure = creates = allocs = binds = views = destroyedImages = freedMemory = destroyedViews = 0;
+        driver = {}; sourceAcquires = 0;
+        expectedFormat = f.vk; expectedComponents = f.components;
+        sourceDesc = {256,384,1,f.ahb,AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,272};
+        allocationSize = VkDeviceSize(272) * 384 * f.bytes + 4096;
+        memoryBits = 3; importable = sampled = true;
+    };
+    for (const int pixel : {RETRO_PIXEL_FORMAT_RGB565, RETRO_PIXEL_FORMAT_XRGB8888, RETRO_PIXEL_FORMAT_SCRGB_RGBA16F}) {
+        const auto format = SoftwareVulkanSourceFormat::forPixelFormat(pixel);
+        reset(format);
+        SoftwareVulkanImportedImage image;
+        assert(image.open(physical, device, d, buffer, pixel,256,384,272*format.bytes,allocationSize) == VK_SUCCESS);
+        assert(image.image() && image.view() && image.format() == format.vk && image.allocationBytes() == allocationSize);
+        VkImageMemoryBarrier acquire{}, release{};
+        assert(!image.beginRead(2,false,acquire));
+        assert(!image.beginRead(VK_QUEUE_FAMILY_IGNORED,true,acquire));
+        assert(image.beginRead(2,true,acquire));
+        assert(acquire.srcQueueFamilyIndex == VK_QUEUE_FAMILY_FOREIGN_EXT && acquire.dstQueueFamilyIndex == 2);
+        assert(acquire.oldLayout == VK_IMAGE_LAYOUT_GENERAL && acquire.newLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        assert(!image.close() && !image.retireRead(true));
+        assert(image.endRead(release));
+        assert(release.srcQueueFamilyIndex == 2 && release.dstQueueFamilyIndex == VK_QUEUE_FAMILY_FOREIGN_EXT);
+        assert(release.newLayout == VK_IMAGE_LAYOUT_GENERAL);
+        assert(!image.close() && !image.retireRead(false) && !image.beginRead(2,true,acquire));
+        assert(image.retireRead(true));
+        assert(image.beginRead(2,true,acquire));
+        assert(image.retireRead(false,true)); // discarded recording
+        assert(image.close() && image.close() && !image.image());
+        assert(sourceAcquires == 1 && driver.bufferFrees == 1 && destroyedViews == 1 && destroyedImages == 1 && freedMemory == 1);
+    }
+    for (unsigned fail=1; fail<=5; ++fail) {
+        reset(xrgb); failure=fail;
+        SoftwareVulkanImportedImage image;
+        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize) != VK_SUCCESS);
+        assert(!image.image() && !image.view() && !image.allocationBytes());
+        assert(sourceAcquires == driver.bufferFrees && destroyedImages == creates &&
+               freedMemory == allocs && destroyedViews == views);
+    }
+    for (unsigned bad=0;bad<6;++bad) {
+        reset(xrgb);
+        if (bad==0) sourceDesc.stride=255;
+        if (bad==1) sourceDesc.usage |= AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT;
+        if (bad==2) importable=false;
+        if (bad==3) sampled=false;
+        if (bad==4) memoryBits=4;
+        if (bad==5) allocationSize=0;
+        SoftwareVulkanImportedImage image;
+        assert(image.open(physical,device,d,buffer,RETRO_PIXEL_FORMAT_XRGB8888,256,384,1088,allocationSize) != VK_SUCCESS);
+        assert(!sourceAcquires && !creates);
+    }
+    std::puts("PASS software Vulkan AHB format, import admission, foreign ownership and partial-failure retirement");
+}
+
 void traceScopeContracts() {
     using Scope = libretrodroid::BasicGameTraceScope<FakeGameTraceBackend>;
     { Scope disabled("disabled"); }
@@ -2746,6 +2891,7 @@ void traceScopeContracts() {
 
 int main() {
     traceScopeContracts();
+    softwareVulkanImportContracts();
     frameSlotAllocationContracts();
     bridgeBudgetAdmissionContracts();
     slotFenceAndClearContracts();
