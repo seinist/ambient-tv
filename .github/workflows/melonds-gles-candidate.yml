@@ -55,6 +55,8 @@ jobs:
           /tmp/melonds-layer-writes
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_array_budget_test.cpp -o /tmp/melonds-texture-array-budget
           /tmp/melonds-texture-array-budget
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_clear_bitmap_test.cpp -o /tmp/melonds-clear-bitmap
+          /tmp/melonds-clear-bitmap
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
           /tmp/melonds-display
           python3 scripts/native_melonds/test_capture_remap.py
@@ -97,6 +99,11 @@ jobs:
           arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/capture-armv7
           qemu-aarch64 -cpu cortex-a57 /tmp/capture-a57
           qemu-arm -cpu cortex-a15 /tmp/capture-armv7
+          source=scripts/native_melonds/ambient_ds_clear_bitmap_test.cpp
+          aarch64-linux-gnu-g++ -std=c++17 -Wall -Wextra -Werror -O2 -mcpu=cortex-a57 -static "$source" -o /tmp/bitmap-a57
+          arm-linux-gnueabihf-g++ -std=c++17 -Wall -Wextra -Werror -O2 -march=armv7-a -mfpu=neon -mfloat-abi=hard -static "$source" -o /tmp/bitmap-armv7
+          qemu-aarch64 -cpu cortex-a57 /tmp/bitmap-a57
+          qemu-arm -cpu cortex-a15 /tmp/bitmap-armv7
   driver:
     runs-on: ubuntu-latest
     timeout-minutes: 10

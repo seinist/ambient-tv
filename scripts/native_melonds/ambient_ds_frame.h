@@ -5,6 +5,7 @@
 #include "ambient_ds_geometry.h"
 #include "ambient_ds_scene.h"
 #include "ambient_ds_capture_range.h"
+#include "ambient_ds_clear_bitmap.h"
 #include <cstddef>
 
 namespace ambient::melonds {
@@ -125,17 +126,6 @@ static_assert(sizeof(ClearBitmapPush)==12);
 inline ClearBitmapPush clearBitmap(uint32_t attr1,uint32_t attr2) noexcept {
     return {float((attr2>>16)&255u)/256.0f,float((attr2>>24)&255u)/256.0f,(attr1>>24)&63u};
 }
-constexpr uint32_t clearBitmapColor(uint16_t word) noexcept {
-    uint32_t r=(word<<1)&62u,g=(word>>4)&62u,b=(word>>9)&62u;
-    if(r)++r;
-    if(g)++g;
-    if(b)++b;
-    return r|(g<<8)|(b<<16)|((word&0x8000u)?0x1f000000u:0u);
-}
-constexpr uint32_t clearBitmapDepth(uint16_t word) noexcept {
-    return ((uint32_t(word)&0x7fffu)*0x200u+0x1ffu)|((uint32_t(word)&0x8000u)<<9);
-}
-
 // Own this in the renderer, not on the emulation stack. Maximum DS
 // polygon count times the worst clipped polygon + perspective center.
 class DsFrameGeometry {
