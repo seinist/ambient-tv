@@ -15,7 +15,13 @@ HEADER = r"""#include <stdint.h>
 #include <arm_neon.h>
 #define GPU_HAVE_NEON 1
 #endif
+/* Use libc's fortified declarations in hosted tests; freestanding codegen
+ * has no target sysroot and needs the compiler builtin instead. */
+#if __STDC_HOSTED__
+#include <string.h>
+#else
 #define memcpy __builtin_memcpy
+#endif
 #define INLINE inline
 """
 CASES = r"""#include <assert.h>
