@@ -96,7 +96,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     checkout(wrapper, core["repo"], core["commit"])
     checkout(source, engine["repo"], engine["commit"])
     # Compile original engine shaders before GLES modifies any source.
-    # This candidate compiles the native 3D callback against the real
+    # This candidate compiles the native renderer and its 2D/3D callbacks against the real
     # upstream GPU/Texcache ABI, but does not advertise a Vulkan renderer.
     if validate_vulkan:
         vulkan = work / "vulkan-shaders"
@@ -108,17 +108,17 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         for header in sorted((ROOT / "scripts/native_melonds").glob("ambient_*.h")):
             shutil.copy2(header, native / header.name)
         shutil.copy2(vulkan / "raster_abi.h", native / "raster_abi.h")
-        (native / "renderer3d.cpp").write_text(
-            '#include "ambient_melonds_renderer3d.h"\n'
+        (native / "renderer.cpp").write_text(
+            '#include "ambient_melonds_renderer.h"\n'
             'namespace ambient::melonds::vk {\n'
-            'std::unique_ptr<::melonDS::Renderer3D> makeNativeRenderer3D(\n'
-            '    ::melonDS::GPU3D& gpu,VkPhysicalDevice physical,VkDevice device,\n'
-            '    VkPipelineCache cache,unsigned scale,bool better) {\n'
-            '    return std::make_unique<EmulatorRenderer3D>(gpu,physical,device,cache,scale,better);\n'
+            'std::unique_ptr<::melonDS::Renderer> makeNativeRenderer(\n'
+            '    ::melonDS::NDS& nds,EmulatorQueue queue,\n'
+            '    unsigned scale,bool better) {\n'
+            '    return std::make_unique<EmulatorRenderer>(nds,queue,scale,better);\n'
             '}\n}\n')
         cmake = source / "src/CMakeLists.txt"
         cmake.write_text(cmake.read_text() + "\n"
-            "target_sources(core PRIVATE ambient_vulkan_candidate/renderer3d.cpp)\n"
+            "target_sources(core PRIVATE ambient_vulkan_candidate/renderer.cpp)\n"
             "target_include_directories(core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})\n"
             "target_link_libraries(core PRIVATE vulkan)\n")
     prepare_core_wrapper(wrapper, core["commit"])
@@ -153,7 +153,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         if not selected or not all("AMBIENT_GLES_RASTER_ONLY" in c.get("command", "") and
                                    "HAVE_OPENGLES32" in c.get("command", "") for c in selected):
             raise RuntimeError(f"GLES compile evidence missing: {name}")
-    if validate_vulkan and not any(Path(c['file']).name == 'renderer3d.cpp' and
+    if validate_vulkan and not any(Path(c['file']).name == 'renderer.cpp' and
                                    'ambient_vulkan_candidate' in c['file'] for c in commands):
         raise RuntimeError('Native Vulkan callback compilation missing')
     if any(Path(c["file"]).name == "GPU3D_Compute.cpp" for c in commands):

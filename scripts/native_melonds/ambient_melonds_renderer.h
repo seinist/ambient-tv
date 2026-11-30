@@ -42,6 +42,12 @@ public:
         if(initialized_||!queue_.valid()||!scale_||scale_>16)return false;
         const auto device=queue_.device;
         const auto physical=queue_.physical;
+        VkPhysicalDeviceProperties properties{};
+        vkGetPhysicalDeviceProperties(physical,&properties);
+        if(properties.limits.maxUniformBufferRange<sizeof(DsScanlineConfig)||
+           properties.limits.maxColorAttachments<2||properties.limits.maxImageDimension2D<256u*scale_){
+            status_=VK_ERROR_FEATURE_NOT_PRESENT;return false;
+        }
         VkPipelineCacheCreateInfo cache{};
         cache.sType=VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
         status_=vkCreatePipelineCache(device,&cache,nullptr,&pipelineCache_);

@@ -79,7 +79,7 @@ private:
         std::memset(ranges_,0xff,sizeof(ranges_));
         selected_.fill(-1);bgCnt_.fill(0);oam_.fill(0);
         display_=blend_=spriteDisplay_=0;layerEnable_=eva_=evb_=evy_=0;
-        enabled_=blank_=false;
+        enabled_=blank_=screenNeeded_=false;
         lastLine_=lastSpriteLine_=count_=0;mosaic_=false;
         layerDirty_=spriteConfigDirty_=spriteDirty_=true;
         partial_=false;bgUploaded_=objUploaded_=false;
@@ -123,7 +123,7 @@ private:
         // When display data is not needed, the later master-brightness/
         // display-mode stage discards this output. Avoid invalid sampling
         // before the first active scanline has populated VRAM textures.
-        const bool available=enabled_&&inputs_.mosaic()&&bgUploaded_&&bgPaletteUploaded_;
+        const bool available=enabled_&&(blank_||(screenNeeded_&&inputs_.mosaic()&&bgUploaded_&&bgPaletteUploaded_));
         r=targets_.recordCompositor(frame_->command(),layers_,scanlines_,config,GPU2D.Num,
             available,blank_,lastLine_,end,scene_->view(),inputs_.mosaic(),
             captures_->sampled128(),captures_->sampled256(),frame_->uploads(),frame_->descriptors(),rectangle);
@@ -168,7 +168,7 @@ private:
         const auto displayDiff=GPU2D.DispCnt^display_;
         const auto layerDiff=GPU2D.LayerEnable^layerEnable_;
         unsigned dirtyLayers=layerDirty_?15u:0u;
-        bool compositeDirty=partial_||layerDirty_||bool(displayDiff&0xe008u)||bool(layerDiff&31u)||
+        bool compositeDirty=partial_||bool(displayDiff&0xe008u)||bool(layerDiff&31u)||
             enabled_!=GPU2D.Enabled||blank_!=bool(GPU2D.ForcedBlank)||
             blend_!=GPU2D.BlendCnt||eva_!=GPU2D.EVA||evb_!=GPU2D.EVB||evy_!=GPU2D.EVY;
         if(displayDiff&8u)dirtyLayers|=1;
@@ -181,6 +181,8 @@ private:
             if(diff&~mask)compositeDirty=true;
         }
         const bool screenon=isScreenOn();
+        compositeDirty|=screenon!=screenNeeded_;
+        if(screenon&&!screenNeeded_){dirtyLayers|=15u;spriteDirty_=true;}
         ::melonDS::NonStupidBitField<1024> bgBits;
         ::melonDS::NonStupidBitField<64> bgPalBits;
         ::melonDS::NonStupidBitField<16> objPalBits;
@@ -215,17 +217,17 @@ private:
             if(!objPaletteUploaded_||(GPU.PaletteDirty&objPaletteMask)||dirtyLinear(objPalBits.Data,16,0,16))
                 spriteDirty_=true;
         }
-        if(dirtyLayers)compositeDirty=true;
+        if(screenon&&dirtyLayers)compositeDirty=true;
         // Flush the old screen and OBJ atlas before overwriting either.
         auto r=VK_SUCCESS;
-        if((compositeDirty||spriteDirty_)&&line>lastSpriteLine_)r=flushSprites(line);
+        if((compositeDirty||(screenon&&spriteDirty_))&&line>lastSpriteLine_)r=flushSprites(line);
         if(r==VK_SUCCESS&&compositeDirty&&line>lastLine_)r=flushScreen(line);
         if(r!=VK_SUCCESS)return r;
-        enabled_=GPU2D.Enabled;blank_=GPU2D.ForcedBlank;
+        enabled_=GPU2D.Enabled;blank_=GPU2D.ForcedBlank;screenNeeded_=screenon;
         display_=GPU2D.DispCnt;layerEnable_=GPU2D.LayerEnable;
         for(unsigned i=0;i<4;++i)bgCnt_[i]=GPU2D.BGCnt[i];
         blend_=GPU2D.BlendCnt;eva_=GPU2D.EVA;evb_=GPU2D.EVB;evy_=GPU2D.EVY;
-        if(dirtyLayers||layerDirty_){
+        if(screenon&&(dirtyLayers||layerDirty_)){
             selected_.fill(-1);std::memset(ranges_,0xff,sizeof(ranges_));
             for(auto& cfg:layers_.uBGConfig)cfg={};
             extractLayers(layers_,GPU2D,display_,ranges_,[&](int layer,int index){selected_[layer]=index;});
@@ -314,7 +316,7 @@ private:
     std::array<uint16_t,65*256> palette_{};
     uint32_t display_=0,blend_=0,spriteDisplay_=0,layerEnable_=0,eva_=0,evb_=0,evy_=0;
     int lastLine_=0,lastSpriteLine_=0,count_=0;
-    bool enabled_=false,blank_=false,mosaic_=false,partial_=false;
+    bool enabled_=false,blank_=false,screenNeeded_=false,mosaic_=false,partial_=false;
     bool layerDirty_=true,spriteConfigDirty_=true,spriteDirty_=true;
     bool bgUploaded_=false,objUploaded_=false,bgPaletteUploaded_=false,objPaletteUploaded_=false;
 };
