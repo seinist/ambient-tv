@@ -93,7 +93,7 @@ class CoreDepfileIdentityTests(unittest.TestCase):
                 source_dependencies(args, root)
             (root / "src/wrapper.c").write_text('#include "a b.c"\n')
             compile_with("src/wrapper.c", output, "-MMD", "-MF", "current.d")
-            self.assertIn(b"src/a\\\\ b.c", (root / "current.d").read_bytes())
+            self.assertIn("src/a b.c", depfile_rule((root / "current.d").read_text(), "current.d")[1])
             with self.assertRaisesRegex(ValueError, "primary source"):
                 source_dependencies(args, root)
             compile_with(source, "other.o", "-MMD", "-MF", "current.d")
@@ -106,7 +106,10 @@ class CoreDepfileIdentityTests(unittest.TestCase):
                 [compiler, "-shared", output, "-o", "core.so"])
             with self.assertRaisesRegex(ValueError, "primary source"):
                 target_commands(log, root, root, root / "core.so", ("phantom.h",))
-            (root / "current.d").write_bytes(valid)
+            compile_with(source, output, "-MMD", "-MF", "current.d")
+            self.assertEqual((root / "current.d").read_bytes(), valid)
+            subprocess.run([compiler, "-shared", output, "-o", "core.so"],
+                           cwd=root, check=True, capture_output=True)
             _, proof = target_commands(log, root, root, root / "core.so", ("a b.h",))
             self.assertEqual(proof["patched_source_evidence"], {"a b.h": True})
 
