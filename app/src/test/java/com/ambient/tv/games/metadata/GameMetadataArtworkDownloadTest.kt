@@ -41,7 +41,7 @@ class GameMetadataArtworkDownloadTest {
     private val canonical = "https://thumbnails.libretro.com/Nintendo%20-%20Game%20Boy/Named_Boxarts/Tetris%20(World)%20(Rev%201).png"
     private val png = Base64.getDecoder().decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl9sAAAAASUVORK5CYII=")
 
-    private class Fixture(val providers: GameMetadataProviders, val client: OkHttpClient, val requests: List<Request>) : AutoCloseable {
+    private class Fixture(val providers: GameMetadataProviders, val client: OkHttpClient, val requests: List<Request>, val tokens: TokenStore) : AutoCloseable {
         override fun close() {
             client.dispatcher.cancelAll()
             client.connectionPool.evictAll()
@@ -63,7 +63,7 @@ class GameMetadataArtworkDownloadTest {
             answer(chain.request())
         }.build()
         field.set(providers, client)
-        return Fixture(providers, client, requests)
+        return Fixture(providers, client, requests, tokens)
     }
 
     private fun response(request: Request, code: Int = 200, body: ResponseBody = png.toResponseBody("image/png".toMediaType()),
@@ -250,6 +250,46 @@ class GameMetadataArtworkDownloadTest {
                 assertEquals(invalid, GameMetadataFailure.INVALID_RESPONSE, (failure as? GameMetadataProviderException)?.kind)
                 assertTrue(fixture.requests.isNotEmpty())
             }
+        }
+    }
+
+    @Test fun redirectAndRateLimitRetainTheOriginalAccountAfterCredentialChange() = runBlocking {
+        val oldKey = "private-other-provider-key"
+        val newKey = "replacement-provider-key"
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        lateinit var active: Fixture
+        active = fixture { request ->
+            when (calls.incrementAndGet()) {
+                1 -> {
+                    assertEquals(oldKey, request.url.queryParameter("apikey"))
+                    active.tokens.setGameMetadataCredentials(GameMetadataCredentials(theGamesDbApiKey = newKey))
+                    response(request, 302, location = "https://api.thegamesdb.net/v1/Platforms?apikey=untrusted")
+                }
+                2 -> {
+                    assertEquals(oldKey, request.url.queryParameter("apikey"))
+                    response(request, 429).newBuilder().header("Retry-After", "60").build()
+                }
+                else -> {
+                    assertEquals(newKey, request.url.queryParameter("apikey"))
+                    response(request, 429).newBuilder().header("Retry-After", "60").build()
+                }
+            }
+        }
+        active.use { fixture ->
+            suspend fun limited() {
+                val failure = withTimeout(5_000) {
+                    runCatching { fixture.providers.search(GameMetadataQuery("gb", "Tetris", "Tetris.gb"),
+                        GameMetadataProviderIds.THEGAMESDB) }.exceptionOrNull()
+                }
+                assertEquals(GameMetadataFailure.RATE_LIMIT, (failure as? GameMetadataProviderException)?.kind)
+            }
+            limited()
+            assertEquals(2, calls.get())
+            limited()
+            assertEquals(3, calls.get())
+            fixture.tokens.setGameMetadataCredentials(GameMetadataCredentials(theGamesDbApiKey = oldKey))
+            limited()
+            assertEquals(3, calls.get())
         }
     }
 }
