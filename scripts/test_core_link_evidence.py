@@ -216,5 +216,48 @@ class CoreLinkEvidenceTests(unittest.TestCase):
                 target_commands("\n".join(log), root, root, root / "core.so")
 
 
+    def test_archive_cannot_credit_recompiled_member(self):
+        compiler, ar, nm = (shutil.which(tool) for tool in ("clang++", "llvm-ar", "nm"))
+        if not compiler or not ar or not nm:
+            self.skipTest("clang++, llvm-ar or nm unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            log = []
+            def run(tool, *args):
+                command = [tool, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+            for name in ("old_member", "new_member", "entry"):
+                (root / "src" / (name + ".cpp")).write_text(
+                    'extern "C" int ' + name + '() { return 1; }')
+            run(compiler, "-fPIC", "-c", "src/entry.cpp", "-o", "entry.o")
+            run(compiler, "-fPIC", "-c", "src/old_member.cpp", "-o", "member.o")
+            run(ar, "rcs", "libcore.a", "member.o")
+            run(compiler, "-fPIC", "-c", "src/new_member.cpp", "-o", "member.o")
+            def link():
+                run(compiler, "-shared", "entry.o", "-Wl,--whole-archive,libcore.a,--no-whole-archive",
+                    "-o", "core.so")
+                return subprocess.check_output([nm, "-D", str(root / "core.so")], text=True)
+            symbols = link()
+            self.assertIn(" T old_member", symbols)
+            self.assertNotIn(" T new_member", symbols)
+            with self.assertRaisesRegex(ValueError, "Archive member changed after archiving"):
+                target_commands("\n".join(log), root, root, root / "core.so", ("new_member.cpp",))
+            run(ar, "q", "libcore.a", "member.o")
+            link()
+            with self.assertRaisesRegex(ValueError, "Archive member changed after archiving"):
+                target_commands("\n".join(log), root, root, root / "core.so")
+            # Recreating the archive with the new object restores exact proof.
+            (root / "libcore.a").unlink()
+            run(ar, "qc", "libcore.a", "member.o")
+            log[-1] = ": && rm -f libcore.a && " + log[-1] + " && :"
+            symbols = link()
+            self.assertIn(" T new_member", symbols)
+            self.assertNotIn(" T old_member", symbols)
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("new_member.cpp",))
+            self.assertEqual(graph["linked_source_files"], ["src/entry.cpp", "src/new_member.cpp"])
+
+
 if __name__ == "__main__":
     unittest.main()

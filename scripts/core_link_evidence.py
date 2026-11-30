@@ -186,7 +186,7 @@ def source_dependencies(args, cwd):
     return found
 
 
-def update_archive(archives, args, directory):
+def update_archive(archives, objects, args, directory):
     """Record archive mutations, not read-only ar commands."""
     archive = next((i for i, part in enumerate(args)
                     if not part.startswith("-") and Path(part).suffix == ".a"), None)
@@ -204,16 +204,24 @@ def update_archive(archives, args, directory):
     operation = operations[0]
     if operation in "mptx":
         return
-    members = archives.get(output, frozenset())
+    members = archives.get(output, {})
     additions = inputs(args[archive + 1:], directory)
     if operation in "rd":
         # Regular ar replaces/deletes by member name. For ambiguous duplicate
         # names (including thin archives), omit all prior matching paths rather
         # than claim evidence from a member that may have been removed.
         names = {path.name for path in additions}
-        members = frozenset(path for path in members if path.name not in names)
+        members = {path: generation for path, generation in members.items() if path.name not in names}
     if operation in "qr":
-        archives[output] = members | additions
+        updated = members.copy()
+        for path in additions:
+            generation = objects.get(path, archives.get(path))
+            if operation == "q" and path in updated and updated[path] is not generation:
+                # Quick append retains the old member as well. A single path
+                # cannot prove both object generations, so fail if linked.
+                generation = object()
+            updated[path] = generation
+        archives[output] = updated
     elif operation == "d" and output in archives:
         archives[output] = members
 
@@ -238,8 +246,8 @@ def target_commands(log, cwd, root, library, required_sources=()):
             elif "-shared" in args:
                 links[output] = (args, directory)
                 if output.name == library.name:
-                    # Only snapshot candidate links. Archive member sets are
-                    # immutable, so later rebuilds cannot change this graph.
+                    # Only snapshot candidate links. Archive member maps are
+                    # replaced, never mutated, so later rebuilds cannot change this graph.
                     snapshots[output] = (objects.copy(), object_dirs.copy(),
                                          archives.copy(), links.copy())
         elif ASSEMBLER.fullmatch(driver):
@@ -249,7 +257,7 @@ def target_commands(log, cwd, root, library, required_sources=()):
                 objects[output] = ["-c", source, *args]
                 object_dirs[output] = directory
         else:
-            update_archive(archives, args, directory)
+            update_archive(archives, objects, args, directory)
     candidates = [path for path in links if path == library]
     if not candidates:
         # ndk-build links in obj/local and copies the result to libs/<abi>.
@@ -273,7 +281,10 @@ def target_commands(log, cwd, root, library, required_sources=()):
         if path in objects:
             selected.append(objects[path])
         elif path in archives:
-            pending.extend(archives[path])
+            for member, generation in archives[path].items():
+                if generation is not objects.get(member, archives.get(member)):
+                    raise ValueError(f"Archive member changed after archiving: {member} in {path}")
+                pending.append(member)
         elif path.is_relative_to(root):
             unresolved.add(str(path.relative_to(root)))
     if not selected:
