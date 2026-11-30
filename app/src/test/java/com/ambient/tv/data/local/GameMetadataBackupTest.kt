@@ -134,9 +134,10 @@ class GameMetadataBackupTest {
         assertEquals(setOf("nas", "local"), exported.fileSources.map { it.id }.toSet())
         assertEquals(rows.take(2), exported.extras?.portable?.gameLibraryOverrides)
         assertEquals(folders.take(2), exported.extras?.portable?.gameLibraryFolders)
-        val (_, _, importer) = store()
-        val imported = importer.importJson(Json.encodeToString(exported))
-        assertEquals(rows.take(2), imported.extras?.portable?.gameLibraryOverrides)
+        val (target, _, importer) = store()
+        importer.importJson(Json.encodeToString(exported))
+        assertEquals(rows.take(2), target.gameLibraryOverrides)
+        assertEquals(folders.take(2), target.gameLibraryFolders)
     }
 
     @Test fun ambiguousSourceIdsRejectBackupBeforeChangingReceiver() {
