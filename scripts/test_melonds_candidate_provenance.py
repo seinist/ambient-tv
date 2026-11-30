@@ -62,6 +62,16 @@ class CandidateTests(unittest.TestCase):
             # A versioned symbol with no default version is not found by
             # ordinary dlsym. Default version and weak function are valid.
             name = sorted(REQUIRED_EXPORTS)[0]
+            # A global label in .text is reported as T by nm, but lacks
+            # STT_FUNC. It must not be admitted by either verification path.
+            source.write_text("".join(f"void {symbol}(void) {{}}\n"
+                                      for symbol in sorted(REQUIRED_EXPORTS - {name}))
+                              + f'__asm__(".pushsection .text\\n.globl {name}\\n{name}:\\n.byte 0\\n.popsection");\n')
+            subprocess.run([cc, "-shared", "-fPIC", "-nostdlib", str(source),
+                            "-o", str(library)], check=True)
+            for reader in (readelf, None):
+                with self.assertRaisesRegex(ValueError, name):
+                    verify_linkage(library, nm, reader)
             version_script = root / "versions.map"
             version_script.write_text("VERSION_1 {};\n")
             for marker, valid in (("@", False), ("@@", True)):
