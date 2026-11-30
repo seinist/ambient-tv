@@ -5,13 +5,13 @@ diff --git a/librashader-runtime/src/framebuffer.rs b/librashader-runtime/src/fr
 -    /// Whether any pass output is retained from the previous frame.
 -    pub fn has_pass_feedback(&self) -> bool {
 -        self.requirements.feedback_mask.iter().next().is_some()
-+    /// Sparse intermediate-pass feedback. Bound the exact reflected pass
-+    /// indices and exclude final-pass feedback, which has a different WSI
-+    /// output contract and is not part of Ambient's intermediate budget.
++    /// Sparse pass feedback, including the final pass's offscreen target.
++    /// Bound exact reflected indices before allocating any temporal images.
++    /// Ambient separately checks the actual scaled allocation geometry.
 +    pub fn bounded_feedback_mask(&self) -> Option<u32> {
 +        let mut mask = 0u32;
 +        for pass in self.requirements.feedback_mask.iter() {
-+            if pass >= 15 || pass >= self.filters_count.saturating_sub(1) {
++            if pass >= 16 || pass >= self.filters_count {
 +                return None;
 +            }
 +            mask |= 1u32 << pass;
@@ -45,9 +45,9 @@ diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk
      }
  
 +    pub fn pass_feedback_mask(&self) -> u32 {
-+        // Admission above proves every retained intermediate index fits.
++        // Admission above proves every retained pass index fits.
 +        let mut mask = 0u32;
-+        for pass in 0..self.passes.len().min(15) {
++        for pass in 0..self.passes.len().min(16) {
 +            if self.feedback_framebuffers.contains(pass) {
 +                mask |= 1u32 << pass;
 +            }
@@ -61,7 +61,7 @@ diff --git a/librashader-capi/src/runtime/vk/filter_chain.rs b/librashader-capi/
 +++ b/librashader-capi/src/runtime/vk/filter_chain.rs
 @@ -449,3 +449,17 @@
  extern_fn! {
-+    /// Exact reflected mask of intermediate passes with retained feedback.
++    /// Exact reflected mask of passes with retained feedback.
 +    nopanic fn libra_vk_filter_chain_pass_feedback_mask(
 +        chain: *const libra_vk_filter_chain_t,
 +        out: *mut MaybeUninit<u32>
@@ -77,3 +77,66 @@ diff --git a/librashader-capi/src/runtime/vk/filter_chain.rs b/librashader-capi/
 +extern_fn! {
      /// Sets a parameter for the filter chain.
      ///
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -746,7 +746,17 @@
+             }
+         }
+ 
+-        let scale_context = Some(OwnedImageLayout {
++        // A newly allocated feedback image has undefined pixels, including
++        // the first 1x1 framebuffer when no resize is necessary.
++        let clear_feedback = self.common.internal_frame_count == 0 || options.clear_history;
++        let feedback_images: [vk::Image; 16] = std::array::from_fn(|index| {
++            if index < passes_len && self.feedback_framebuffers.contains(index) {
++                self.feedback_framebuffers[index].image.image
++            } else {
++                vk::Image::null()
++            }
++        });
++        let scale_context = Some(OwnedImageLayout {
+             dst_layout: vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+             dst_access: vk::AccessFlags::SHADER_READ,
+             src_stage: vk::PipelineStageFlags::TOP_OF_PIPE,
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -762,8 +762,13 @@
+             &mut self.feedback_framebuffers,
+             passes,
+             &scale_context,
+-            |index, pass, feedback| {
+-                self.common.feedback_textures[index] =
++            |index, pass, feedback| {
++                // Ambient records one retired frame at a time. Discard and
++                // initialize only fresh/reallocated feedback or explicit resets.
++                if clear_feedback || feedback_images[index] != feedback.image.image {
++                    feedback.clear(cmd);
++                }
++                self.common.feedback_textures[index] =
+                     Some(feedback.as_input(pass.meta.filter, pass.meta.wrap_mode));
+                 Ok(())
+             },
+diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk/src/filter_chain.rs
+--- a/librashader-runtime-vk/src/filter_chain.rs
++++ b/librashader-runtime-vk/src/filter_chain.rs
+@@ -838,9 +838,15 @@
+                 // or they won't render correctly for feedback.
+                 let output_size_override = if self.draw_last_pass_feedback {
+                     let output_image = OutputImage::new(&self.vulkan.device, target.image.clone())?;
+-                    let out = RenderTarget::viewport_with_output(&output_image, viewport);
+-
+-                    let residual_fb = pass.draw(
++                    // Feedback is a content texture, not the Android window.
++                    // Never propagate letterbox offsets to the offscreen target.
++                    // Both draws retain the same MVP and OutputSize semantics.
++                    let out = RenderTarget::offscreen(
++                        &output_image,
++                        viewport.mvp.unwrap_or(librashader_runtime::quad::DEFAULT_MVP),
++                    )?;
++
++                    let residual_fb = pass.draw(
+                         cmd,
+                         target.image.format,
+                         index,

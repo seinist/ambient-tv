@@ -213,10 +213,10 @@ public:
         if (history > 32ull * 1024 * 1024) return false;
         if (!external) return feedbackMask == 0;
         if (!valid || !SlangGeometryPolicy::allows(SlangGeometryPolicy::Budget::Ordinary, g, deviceLimit)) return false;
-        // Only intermediate pass indices are admitted. A third retained
-        // image or a final-pass feedback request cannot bypass the budget.
-        const uint32_t intermediateMask = (1u << (count-1)) - 1u;
-        if (feedbackMask & ~intermediateMask) return false;
+        // Reflected indices include the final pass when it retains an
+        // offscreen feedback texture; all must fit the declared graph.
+        const uint32_t passMask = (1u << count) - 1u;
+        if (feedbackMask & ~passMask) return false;
         unsigned feedbackCount = 0;
         for (auto mask = feedbackMask; mask; mask &= mask-1) ++feedbackCount;
         if (feedbackCount > 2) return false;
@@ -225,30 +225,26 @@ public:
         // LUTs are capped at four 1024x1024 textures; reserve 16 MiB even if absent.
         constexpr uint64_t budget = SlangGeometryPolicy::maxIntermediateBytes - 16ull * 1024 * 1024;
         for (unsigned i = 0; i < count; ++i) {
-            // Runtime feedback scaling may use full output dimensions;
-            // budget that conservative case for all intermediate passes
-            // in a temporal graph, including dependencies on prior passes.
+            // The pinned runtime sizes every output/feedback framebuffer
+            // against viewport.output.size (the entire target, not its
+            // letterboxed content rectangle). Budget even the last pass's
+            // allocated pool slot, plus its retained copy when reflected.
             const bool final = i + 1 == count;
-            w = extent(passes[i].x, w, feedbackMask && !final ? g.targetWidth : g.viewportWidth);
-            h = extent(passes[i].y, h, feedbackMask && !final ? g.targetHeight : g.viewportHeight);
+            const auto& pass = passes[i];
+            if (final && (pass.x.type != Axis::Type::Viewport ||
+                    pass.y.type != Axis::Type::Viewport ||
+                    pass.x.scale != 1.0 || pass.y.scale != 1.0)) return false;
+            w = extent(pass.x, w, g.targetWidth);
+            h = extent(pass.y, h, g.targetHeight);
             if (!w || !h || w > limit || h > limit) return false;
-            if (i + 1 == count) {
-                // The last pass is drawn into the existing output target.
-                if (w != g.viewportWidth || h != g.viewportHeight) return false;
-            } else {
-                // Count every intermediate twice (resize overlap), even when
-                // librashader can pool it. Include a conservative row/page
-                // allowance; no credit for aliasing or sparse feedback.
-                const auto& pass = passes[i];
-                const uint64_t texel = pass.srgbTarget ? 4 : pass.floatTarget ? 8 : pass.texelBytes;
-                const uint64_t row = ((w * texel + 255) / 256) * 256;
-                const uint64_t allocation = ((row * h + 65535) / 65536) * 65536;
-                // The normal output and retained previous-pass output
-                // can both have old/new allocations during resize.
-                const uint64_t bytes = allocation * ((feedbackMask & (1u << i)) ? 4u : 2u);
-                if (bytes > budget - total) return false;
-                total += bytes;
-            }
+            const uint64_t texel = pass.srgbTarget ? 4 : pass.floatTarget ? 8 : pass.texelBytes;
+            const uint64_t row = ((w * texel + 255) / 256) * 256;
+            const uint64_t allocation = ((row * h + 65535) / 65536) * 65536;
+            // Each output/retained image can have old/new allocations
+            // during resize. No credit for runtime pooling or aliasing.
+            const uint64_t bytes = allocation * ((feedbackMask & (1u << i)) ? 4u : 2u);
+            if (bytes > budget - total) return false;
+            total += bytes;
         }
         return true;
     }

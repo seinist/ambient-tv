@@ -74,7 +74,8 @@ int main() {
         assert(!graph.allows(g, 8192, 3));
         assert(graph.allows(g,8192,0,1u));
         assert(graph.allows(g,8192,2,1u));
-        assert(!graph.allows(g,8192,0,2u)); // final pass
+        assert(graph.allows(g,8192,0,2u)); // bounded final-pass feedback
+        assert(graph.allows(g,8192,0,3u)); // both retained outputs
         assert(!graph.allows(g,8192,0,4u)); // nonexistent pass
         assert(libretrodroid::SlangGraphBudget::historyBytes(g, 0) == 0);
         const auto bytes = libretrodroid::SlangGraphBudget::historyBytes(g, 2);
@@ -86,8 +87,8 @@ int main() {
         assert(bundled.allows(g,8192,2) && !bundled.allows(historyHeavy,8192,2));
         g.sourceWidth = g.sourceHeight = 2048;
         assert(!graph.allows(g, 8192));
-        // A viewport-sized FP16 pass (FSR EASU) fits at 1080p and 4K.
-        // A pair of RGBA32F viewport buffers does not fit the same limit.
+        // Full target dimensions, not the letterboxed viewport, determine
+        // actual pool allocation. A 4K FP16 intermediate exceeds this budget.
         { std::ofstream out(file); out << "shaders = 2\nshader0 = pass0.slang\nshader1 = pass1.slang\n"
             "scale_type_x0 = viewport\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n"
             "scale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n"; }
@@ -96,8 +97,12 @@ int main() {
         assert(!graph.allows(g,8192));
         { std::ofstream out(dir / "pass0.slang"); out << "#version 450\n#pragma format R16G16B16A16_SFLOAT\n"; }
         graph.parse(file.string());
+        assert(!graph.allows(g,8192));
+        g = {320,240,1920,1080,240,0,1440,1080};
         assert(graph.allows(g,8192));
-        assert(!graph.allows(g,8192,0,1u)); // FP16 feedback + resize exceeds budget
+        assert(graph.allows(g,8192,0,2u));
+        g = {320,240,3840,2160,480,0,2880,2160};
+        assert(!graph.allows(g,8192,0,1u)); // full-target FP16 feedback exceeds budget
         { std::ofstream out(file); out << "shaders = 17\n"; }
         graph.parse(file.string());
         assert(!graph.allows(g, 8192));
