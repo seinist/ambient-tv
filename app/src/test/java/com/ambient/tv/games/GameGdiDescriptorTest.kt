@@ -74,4 +74,46 @@ class GameGdiDescriptorTest {
             }
         }
     }
+
+    @Test fun directGdiValidatesAllNamesAndRechecksSourceBeforeReturning() {
+        val bytes = "1\n1 0 4 2352 track.bin 0".toByteArray()
+        for (invalid in listOf("bad\uD800.gdi", "bad\uDC00.gdi", "a".repeat(4097),
+            "é".repeat(2049), "folder/game.gdi", "folder\\game.gdi", "TRACK.BIN")) {
+            assertThrows(IOException::class.java) {
+                readDirectGdiNames(Source(bytes, bytes.size), bytes.size.toLong(), invalid, 8)
+            }
+        }
+        assertEquals(listOf("game😀.gdi", "track.bin"),
+            readDirectGdiNames(Source(bytes, 3), bytes.size.toLong(), "game😀.gdi", 8))
+        val oversizedTrack = ("1\n1 0 4 2352 " + "é".repeat(2049) + " 0").toByteArray()
+        assertThrows(IOException::class.java) {
+            readDirectGdiNames(Source(oversizedTrack, 8192), oversizedTrack.size.toLong(), "game.gdi", 8)
+        }
+        for (delta in listOf(-1L, 1L)) {
+            val changed = object : SeekableMedia {
+                private var read = false
+                override val size: Long get() = bytes.size.toLong() + if (read) delta else 0L
+                override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                    read = true
+                    val n = minOf(count, bytes.size - position.toInt())
+                    bytes.copyInto(buffer, 0, position.toInt(), position.toInt() + n)
+                    return n
+                }
+                override fun close() = Unit
+            }
+            assertThrows(IOException::class.java) {
+                readDirectGdiNames(changed, bytes.size.toLong(), "game.gdi", 8)
+            }
+        }
+        var checks = 0
+        readDirectGdiNames(Source(bytes, bytes.size), bytes.size.toLong(), "game.gdi", 8) { checks++ }
+        for (cancelAt in 1..checks) {
+            var current = 0
+            assertThrows(CancellationException::class.java) {
+                readDirectGdiNames(Source(bytes, bytes.size), bytes.size.toLong(), "game.gdi", 8) {
+                    if (++current == cancelAt) throw CancellationException()
+                }
+            }
+        }
+    }
 }
