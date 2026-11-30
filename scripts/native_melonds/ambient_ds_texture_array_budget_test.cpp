@@ -37,16 +37,33 @@ int main(){
       for(unsigned overhead=0;overhead<4;++overhead){
         const uint64_t remaining=capacity*256;
         unsigned calls=0;
-        auto measure=[&](unsigned layers) noexcept {
-            ++calls;return uint64_t(layers+overhead)*256;
+        auto attempt=[&](unsigned layers) noexcept {
+            ++calls;
+            return uint64_t(layers+overhead)*256<=remaining?
+                TextureLayerAttempt::Success:TextureLayerAttempt::Retry;
         };
         auto expected=preferred;
         while(expected>1&&uint64_t(expected+overhead)*256>remaining)expected=(expected+1)/2;
-        assert(fitTextureLayers(preferred,remaining,measure)==expected);
+        if(uint64_t(expected+overhead)*256>remaining)expected=0;
+        assert(allocateTextureLayers(preferred,true,attempt)==expected);
         assert(calls<=7);
+        calls=0;
+        assert(allocateTextureLayers(preferred,false,attempt)==
+            (uint64_t(preferred+overhead)*256<=remaining?preferred:0));
+        assert(calls==1);
         ++probes;
       }
-    assert(fitTextureLayers(64,0,[](unsigned) noexcept{return uint64_t(0);})==1);
-    assert(fitTextureLayers(65,1024,[](unsigned) noexcept{return uint64_t(1);})==0);
-    std::printf("PASS %u texture slab budget cases, %u driver allocation probe cases\n",count,probes);
+    unsigned attempts=0;
+    assert(allocateTextureLayers(64,true,[&](unsigned) noexcept{
+        ++attempts;return TextureLayerAttempt::Stop;
+    })==0&&attempts==1);
+    assert(allocateTextureLayers(65,true,[&](unsigned) noexcept{
+        ++attempts;return TextureLayerAttempt::Success;
+    })==0&&attempts==1);
+    // Stop immediately even after a retryable failure.
+    attempts=0;
+    assert(allocateTextureLayers(64,true,[&](unsigned) noexcept{
+        return ++attempts==1?TextureLayerAttempt::Retry:TextureLayerAttempt::Stop;
+    })==0&&attempts==2);
+    std::printf("PASS %u texture slab budget cases, %u adaptive/exact allocation cases\n",count,probes*2);
 }

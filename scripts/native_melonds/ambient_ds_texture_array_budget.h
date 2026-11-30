@@ -21,16 +21,18 @@ constexpr uint32_t preferredTextureLayers(uint32_t width,uint32_t height,uint32_
     return uint32_t(budget<capped?(budget?budget:1):capped);
 }
 
-// Near the budget limit, use real driver requirements instead of
-// assuming tightly packed texels. Halving bounds the number of probes
-// and remains safe even when the driver's sizes are not monotonic.
-template<class Measure>
-uint32_t fitTextureLayers(uint32_t preferred,uint64_t remaining,Measure&& measure) noexcept {
+// Attempt a real allocation once per candidate. Only an explicitly
+// retryable failure permits reducing the array size; a device loss or
+// invalid descriptor must stop immediately. No successful allocation
+// is repeated just to obtain its driver memory requirements.
+enum class TextureLayerAttempt {Success,Retry,Stop};
+template<class Attempt>
+uint32_t allocateTextureLayers(uint32_t preferred,bool adaptive,Attempt&& attempt) noexcept {
     if(!preferred||preferred>64)return 0;
     for(uint32_t layers=preferred;;layers=(layers+1)/2){
-        const auto bytes=measure(layers);
-        if(bytes&&bytes<=remaining)return layers;
-        if(layers==1)return 1; // GenerateTexture reports the actual error.
+        const auto result=attempt(layers);
+        if(result==TextureLayerAttempt::Success)return layers;
+        if(!adaptive||layers==1||result!=TextureLayerAttempt::Retry)return 0;
     }
 }
 

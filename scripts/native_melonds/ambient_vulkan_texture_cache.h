@@ -178,15 +178,7 @@ public:
         return allocated_>=budget_-budget_/8||activeCount_>=arrays_.size()*7/8;
     }
     uint32_t preferredLayers(uint32_t width,uint32_t height,uint32_t ordinal,uint32_t upstream) const noexcept {
-        const auto remaining=remainingBytes();
-        const auto layers=preferredTextureLayers(width,height,ordinal,upstream,remaining);
-        if(layers<2||!pressured()||uint64_t(width)*height*4*layers<=remaining/2)return layers;
-        return fitTextureLayers(layers,remaining,[&](uint32_t candidate) noexcept {
-            VkDeviceSize bytes=0;
-            const auto r=RasterImage::probeAllocation(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,
-                {width,height},candidate,textureUsage_,bytes);
-            return r==VK_SUCCESS?bytes:VkDeviceSize(0);
-        });
+        return preferredTextureLayers(width,height,ordinal,upstream,remainingBytes());
     }
     uint32_t generate(uint32_t width,uint32_t height,uint32_t layers,uint32_t* actualLayers=nullptr) noexcept {
         if(actualLayers)*actualLayers=0;
@@ -201,15 +193,16 @@ public:
         if(!entry)return failed(VK_ERROR_OUT_OF_HOST_MEMORY);
         // Retry smaller arrays only before recording anything, and only
         // for device-memory exhaustion. Never retry a lost device.
-        for(;;){
-            const VkDeviceSize nominal=VkDeviceSize(width)*height*layers*4;
-            const auto r=nominal>remainingBytes()?VK_ERROR_OUT_OF_DEVICE_MEMORY:
+        VkResult result=VK_ERROR_INITIALIZATION_FAILED;
+        layers=allocateTextureLayers(layers,actualLayers!=nullptr,[&](uint32_t candidate) noexcept {
+            const VkDeviceSize nominal=VkDeviceSize(width)*height*candidate*4;
+            result=nominal>remainingBytes()?VK_ERROR_OUT_OF_DEVICE_MEMORY:
                 entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},
-                    layers,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes());
-            if(r==VK_SUCCESS)break;
-            if(!actualLayers||layers==1||r!=VK_ERROR_OUT_OF_DEVICE_MEMORY)return failed(r);
-            layers=(layers+1)/2;
-        }
+                    candidate,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes());
+            return result==VK_SUCCESS?TextureLayerAttempt::Success:
+                result==VK_ERROR_OUT_OF_DEVICE_MEMORY?TextureLayerAttempt::Retry:TextureLayerAttempt::Stop;
+        });
+        if(!layers)return failed(result);
         const auto bytes=entry->image.allocationBytes();
         if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         entry->width=width;entry->height=height;entry->layers=layers;
