@@ -591,7 +591,7 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
                  ".github/workflows/cores-build-shard.yml",
                  *("scripts/" + name for name in (*SHARED, "core_hotpath_patches.py",
                    "core_hotpath_remaining.py", "core_release_incremental.py", "core_channel_index.py",
-                   "core_verified_candidates.py", "core_matrix_shards.py")))
+                   "core_verified_candidates.py", "core_matrix_shards.py", "core_release_snapshot.py")))
         with tempfile.TemporaryDirectory() as tmp:
             current = Path(tmp)
             for path in paths:
@@ -637,6 +637,12 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "trust/planning"):
                 assert_current_recipe(source, current, "baseline", self.ndk)
             worker.write_text(worker_original)
+            snapshot = current / "scripts/core_release_snapshot.py"
+            snapshot_original = snapshot.read_text()
+            snapshot.write_text(snapshot_original + "\n# changed publication gate\n")
+            with self.assertRaisesRegex(ValueError, "trust/planning.*core_release_snapshot"):
+                assert_current_recipe(source, current, "baseline", self.ndk)
+            snapshot.write_text(snapshot_original)
             (current / "cores/signing-public.pem").write_text("different key")
             with self.assertRaisesRegex(ValueError, "trust/planning"):
                 assert_current_recipe(source, current, "baseline", self.ndk)
