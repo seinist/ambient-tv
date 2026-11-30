@@ -12,18 +12,19 @@ static unsigned int seed=0x9e3779b9u;
 static unsigned int rnd(void){seed^=seed<<13;seed^=seed>>17;seed^=seed<<5;return seed;}
 int main(void){
     unsigned int a[768], b[768], c[768], d[768];
-    for(unsigned int trial=0;trial<65536;++trial){
+    for(unsigned int trial=0;trial<94464;++trial){
         const unsigned int bits=(rnd()&~255u)|(trial&255u),fg=rnd(),bg=rnd(),flag=(trial&1)?256u:rnd();
-        const unsigned int offset=(trial/256)%369;
+        const unsigned int offset=trial/256;
         for(unsigned int i=0;i<768;++i){a[i]=b[i]=rnd();c[i]=d[i]=rnd();}
         original_fg(a+offset,c+offset,bits,fg,bg,flag);
         optimized_fg(b+offset,d+offset,bits,fg,bg,flag);
         assert(!memcmp(a,b,sizeof a));assert(!memcmp(c,d,sizeof c));
+        for(unsigned int i=0;i<768;++i){a[i]=b[i]=rnd();c[i]=d[i]=rnd();}
         original_cs(a+offset,c+offset,bits,fg,bg,flag);
         optimized_cs(b+offset,d+offset,bits,fg,bg,flag);
         assert(!memcmp(a,b,sizeof a));assert(!memcmp(c,d,sizeof c));
     }
-    puts("131072 tile rows, 201326592 complete buffer word comparisons");
+    puts("188928 tile rows, 290193408 complete buffer word comparisons");
 }
 """
 

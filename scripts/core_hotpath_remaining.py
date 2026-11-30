@@ -2249,3 +2249,12 @@ PATCHES["race"] += [
         "        /* Priority is constant for this sprite. Clip once to the visible\n         * scanlines, retaining the original 8-bit Y wrap and tile phase. */\n        MYSPRITEDEF *priority = (spriteCode & 0x1000) ?\n            ((spriteCode & 0x0800) ? &mySprPriC0 : &mySprPri80) : &mySprPri40;\n        const int row = y >= 249 ? (int)y - 256 : (int)y;\n        const unsigned first = row < 0 ? (unsigned)-row : 0;\n        const unsigned last = row + 8 > 152 ? (unsigned)(152 - row) : 8;\n        const unsigned flip = (spriteCode & 0x4000) ? 7 : 0;\n        for (j = first; j < last; ++j)\n        {\n            const unsigned line = (unsigned)(row + (int)j);\n            spr = &priority->refs[line][priority->count[line]++];\n            spr->id = i;\n            spr->tile = tile + (j ^ flip);\n        }"
     ]
 ]
+
+# FreeIntv STIC: fill blank-screen border rows once before copying them.
+PATCHES["freeintv"] += [
+    [
+        "src/stic.c",
+        "    if (enabled == 0) {\r\n        for (row = 0; row < 112; row++)\r\n        {\r\n            int color = colors[Memory[0x2C] & 0x0f]; // border color\r\n            \r\n            for(i=0; i<352; i++)\r\n            {\r\n                scanBuffer[i] = color;\r\n                scanBuffer[i+384] = color;\r\n            }\r\n            memcpy(&frame[offset], &scanBuffer[0], 352 * sizeof(unsigned int));\r\n            memcpy(&frame[offset + 352], &scanBuffer[384], 352 * sizeof(unsigned int));\r\n            offset += 352 * 2;\r\n        }\r\n",
+        "    if (enabled == 0) {\r\n        const unsigned int color = colors[Memory[0x2C] & 0x0f];\r\n        /* Both subrows and every output row have the same border color.\r\n         * Preserve the visible parts of scanBuffer, including its second\r\n         * subrow, without touching either 32-word padding region. */\r\n        for (i = 0; i < 352; ++i)\r\n            scanBuffer[i] = color;\r\n        memcpy(scanBuffer + 384, scanBuffer, 352 * sizeof(*scanBuffer));\r\n        for (row = 0; row < 224; ++row)\r\n            memcpy(frame + row * 352, scanBuffer, 352 * sizeof(*scanBuffer));\r\n"
+    ]
+]
