@@ -307,4 +307,83 @@ class GameRomDatReaderTest {
         }
     }
 
+
+    @Test fun cmpGameNameAfterRomRecordsHasTheSameIdentityAsNameBeforeThem() {
+        val expected = listOf(
+            GameRomDatReader.Entry("12345678", "Canonical 日本語"),
+            GameRomDatReader.Entry("DEADBEEF", "Canonical 日本語"),
+            GameRomDatReader.Entry("AABBCCDD", "fallback"),
+        )
+        for (fields in listOf(
+            """name "Canonical 日本語" rom ( name first.bin crc 12345678 ) rom ( crc deadbeef )""",
+            """rom ( name first.bin crc 12345678 ) name "Canonical 日本語" rom ( crc deadbeef )""",
+            """rom ( name first.bin crc 12345678 ) rom ( crc deadbeef ) name "Canonical 日本語" """,
+        )) {
+            val text = "game ( $fields ) machine ( rom ( name fallback.bin crc AABBCCDD ) )"
+            val seen = mutableListOf<GameRomDatReader.Entry>()
+            assertEquals(expected.size, GameRomDatReader.parse(text.byteInputStream(), seen::add))
+            assertEquals(expected, seen)
+        }
+    }
+
+    @Test fun conflictingOrIncompleteCmpRecordsDoNotPublishAnyOfTheirRoms() {
+        for (text in listOf(
+            """game ( name First rom ( crc 12345678 ) name Second )""",
+            """game ( name First rom ( crc 12345678 ) rom ( crc 11111111 crc 22222222 ) )""",
+            """game ( rom ( name first.bin name second.bin crc 12345678 ) )""",
+            """game ( name First rom ( crc 12345678 )""",
+        )) {
+            val seen = mutableListOf<GameRomDatReader.Entry>()
+            assertThrows(java.io.IOException::class.java) {
+                GameRomDatReader.parse(text.byteInputStream(), seen::add)
+            }
+            assertEquals(emptyList<GameRomDatReader.Entry>(), seen)
+        }
+        val identical = """game ( name First name First rom ( crc deadbeef crc DEADBEEF ) )"""
+        val seen = mutableListOf<GameRomDatReader.Entry>()
+        assertEquals(1, GameRomDatReader.parse(identical.byteInputStream(), seen::add))
+        assertEquals(listOf(GameRomDatReader.Entry("DEADBEEF", "First")), seen)
+    }
+
+    @Test fun bothDatFormatsRejectMalformedUtf8InsteadOfInventingReplacementTitles() {
+        for ((prefix, suffix) in listOf(
+            """game ( name "Bad""" to """" rom ( crc 12345678 ) )""",
+            """<datafile><game name="Bad""" to """" ><rom crc="12345678"/></game></datafile>""",
+        )) {
+            for (bad in listOf(byteArrayOf(0xC0.toByte(), 0xAF.toByte()),
+                byteArrayOf(0xED.toByte(), 0xA0.toByte(), 0x80.toByte()),
+                byteArrayOf(0xFF.toByte()), byteArrayOf(0xE2.toByte()))) {
+                assertThrows(java.io.IOException::class.java) {
+                    GameRomDatReader.parse((prefix.toByteArray() + bad + suffix.toByteArray()).inputStream()) { }
+                }
+            }
+        }
+        val expected = listOf(GameRomDatReader.Entry("12345678", "Ä 日本語 🕹"))
+        for (data in listOf(
+            """game ( name "Ä 日本語 🕹" rom ( crc 12345678 ) )""",
+            """<datafile><game name="Ä 日本語 🕹"><rom crc="12345678"/></game></datafile>""",
+        )) {
+            for (leading in listOf("", "\uFEFF", " ".repeat(8193), "\uFEFF" + " ".repeat(8193))) {
+                val seen = mutableListOf<GameRomDatReader.Entry>()
+                assertEquals(1, GameRomDatReader.parse((leading + data).byteInputStream(), seen::add))
+                assertEquals(expected, seen)
+            }
+        }
+    }
+
+    @Test fun cmpRecordBufferIsBoundedEvenIfNoValidTitleCanBeEmitted() {
+        val input = buildString {
+            append("game ( name \"")
+            append("x".repeat(161))
+            append("\" ")
+            repeat(150_001) { append("rom ( crc 12345678 ) ") }
+            append(")")
+        }
+        assertThrows(java.io.IOException::class.java) {
+            GameRomDatReader.parse(input.byteInputStream()) {
+                throw AssertionError("Invalid title must not be emitted")
+            }
+        }
+    }
+
 }
