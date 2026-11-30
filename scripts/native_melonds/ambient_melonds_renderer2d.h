@@ -191,6 +191,7 @@ private:
         ::melonDS::NonStupidBitField<1024> bgBits;
         ::melonDS::NonStupidBitField<64> bgPalBits;
         ::melonDS::NonStupidBitField<16> objPalBits;
+        bool objPaletteDirty=false;
         if(screenon){
             if(!GPU2D.Num){
                 bgBits=GPU.VRAMDirty_ABG.DeriveState(GPU.VRAMMap_ABG,GPU);
@@ -219,8 +220,9 @@ private:
                     if(dirtyLinear(bgPalBits.Data,64,cfg.PalOffset-1,16))dirtyLayers|=1u<<layer;
                 }else if(cfg.Type<=4&&(GPU.PaletteDirty&paletteMask))dirtyLayers|=1u<<layer;
             }
-            if(!objPaletteUploaded_||(GPU.PaletteDirty&objPaletteMask)||dirtyLinear(objPalBits.Data,16,0,16))
-                spriteDirty_=true;
+            objPaletteDirty=spritePaletteNeedsUpload(objPaletteUploaded_,screenNeeded_,
+                bool(GPU.PaletteDirty&objPaletteMask),dirtyLinear(objPalBits.Data,16,0,16));
+            if(objPaletteDirty)spriteDirty_=true;
         }
         if(screenon&&dirtyLayers)compositeDirty=true;
         // Flush the old screen and OBJ atlas before overwriting either.
@@ -285,11 +287,13 @@ private:
             count_=0;mosaic_=false;
             if(!extractOam(sprites_,GPU2D,oam_.data(),0,192,count_,mosaic_))
                 return VK_ERROR_INITIALIZATION_FAILED;
-            std::memcpy(palette_.data(),&GPU.Palette[GPU2D.Num?0x600:0x200],512);
-            std::memcpy(palette_.data()+256,GPU2D.GetOBJExtPal(),16*512);
-            r=inputs_.updatePalette(frame_->command(),frame_->uploads(),true,palette_.data(),17*256);
-            if(r!=VK_SUCCESS)return r;
-            objPaletteUploaded_=true;GPU.PaletteDirty&=~objPaletteMask;
+            if(objPaletteDirty){
+                std::memcpy(palette_.data(),&GPU.Palette[GPU2D.Num?0x600:0x200],512);
+                std::memcpy(palette_.data()+256,GPU2D.GetOBJExtPal(),16*512);
+                r=inputs_.updatePalette(frame_->command(),frame_->uploads(),true,palette_.data(),17*256);
+                if(r!=VK_SUCCESS)return r;
+                objPaletteUploaded_=true;GPU.PaletteDirty&=~objPaletteMask;
+            }
             r=targets_.recordSpritePre(frame_->command(),sprites_,count_,
                 inputs_.objVram(),inputs_.objPalette(),frame_->uploads(),frame_->descriptors());
             if(r!=VK_SUCCESS)return r;

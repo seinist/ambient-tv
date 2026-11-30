@@ -399,5 +399,12 @@ int main(){
           }
     }
     std::printf("PASS %u palette vector offset/tail cases\n",paletteTailCases);
+    // Geometry-only changes must not consume an upload slice, but
+    // either dirty palette source and initial/resumed rendering must.
+    for(unsigned flags=0;flags<16;++flags){
+        const bool uploaded=flags&1,visible=flags&2,standard=flags&4,extended=flags&8;
+        assert(spritePaletteNeedsUpload(uploaded,visible,standard,extended)==(flags!=3));
+    }
+    std::puts("PASS 16 sprite palette upload admission states");
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }

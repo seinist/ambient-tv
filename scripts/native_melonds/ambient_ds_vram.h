@@ -43,6 +43,13 @@ bool dirtyVramRows(const Word* words,unsigned height,Emit&& emit) {
     }
     return true;
 }
+// Sprite geometry or texture dirtiness alone does not invalidate its
+// palette. Refresh after screen reactivation to preserve conservative
+// initialization and any changes accumulated while rendering was skipped.
+constexpr bool spritePaletteNeedsUpload(bool uploaded,bool previouslyVisible,
+                                        bool standardDirty,bool extendedDirty) noexcept {
+    return !uploaded||!previouslyVisible||standardDirty||extendedDirty;
+}
 constexpr uint16_t dsR5G5B5A1(uint16_t word) noexcept {
     return uint16_t(((word&31u)<<11)|((word&0x3e0u)<<1)|((word&0x7c00u)>>9)|(word>>15));
 }
