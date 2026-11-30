@@ -58,21 +58,22 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$ABI" =~ ^(arm64-v8a|armeabi-v7a|x86_64|x86)$ ]]
-          [[ "$CORES" =~ ^[a-z0-9_,]*$ && "$CATALOG_RUN" =~ ^[0-9]+$ && "$RUNNER_RUN" =~ ^[0-9]+$ ]]
-          [[ -z "$JIT_RUN" || ( "$ABI" == arm64-v8a && "$JIT_RUN" =~ ^[0-9]+$ ) ]]
+          [[ "$CORES" =~ ^[a-z0-9_,]*$ && "$CATALOG_RUN" =~ ^[1-9][0-9]*$ && "$RUNNER_RUN" =~ ^[1-9][0-9]*$ ]]
+          [[ -z "$JIT_RUN" || ( "$ABI" == arm64-v8a && "$JIT_RUN" =~ ^[1-9][0-9]*$ ) ]]
           check_run() {
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
-              jq -e --arg workflow "$2" --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" '
-                .head_branch=="main" and .conclusion=="success" and
+              jq -er --arg workflow "$2" --arg repo "$GITHUB_REPOSITORY" --arg sha "$GITHUB_SHA" '
+                select(.head_branch=="main" and .status=="completed" and .conclusion=="success" and
                 .event=="workflow_dispatch" and .head_sha==$sha and
                 .head_repository.full_name==$repo and .repository.full_name==$repo and
-                .path==(".github/workflows/"+$workflow)'
+                .path==(".github/workflows/"+$workflow)) |
+                .run_attempt | select(type=="number" and .>0 and floor==.)'
           }
-          check_run "$CATALOG_RUN" core-catalog-validation.yml
-          check_run "$RUNNER_RUN" core-benchmark-runner.yml
+          catalog_attempt=$(check_run "$CATALOG_RUN" core-catalog-validation.yml)
+          check_run "$RUNNER_RUN" core-benchmark-runner.yml >/dev/null
           extra=()
           if [[ -n "$JIT_RUN" ]]; then
-            check_run "$JIT_RUN" core-jit-candidates.yml
+            check_run "$JIT_RUN" core-jit-candidates.yml >/dev/null
             extra+=(--include-jit)
           fi
           work="$RUNNER_TEMP/ambient-core-device-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
@@ -87,6 +88,11 @@ jobs:
             gh run download "$run" -n "$artifact" -D "$work/builds/$artifact"
           done < "$work/artifacts.txt"
           gh run download "$RUNNER_RUN" -n "core-benchmark-runner-$ABI" -D "$work/runner"
+          gh run download "$CATALOG_RUN" -n catalog-build-evidence -D "$work/catalog-proof"
+          python3 scripts/core_device_preflight.py --abi "$ABI" --cores "$CORES" "${extra[@]}" \
+            --catalog cores/cores.json --evidence "$work/catalog-proof/catalog-build-evidence.json" \
+            --source "$GITHUB_SHA" --run-id "$CATALOG_RUN" --attempt "$catalog_attempt" \
+            --directory "$work/builds" --runner "$work/runner/core-benchmark-runner"
       - name: Execute Citra native unit tests on trusted ARM64 Android
         if: inputs.jit_run_id != ''
         timeout-minutes: 15
@@ -104,7 +110,7 @@ jobs:
           gh run download "$JIT_RUN" -n citra-arm64-jit-native-tests -D "$CORE_DEVICE_WORK/citra-tests"
           binary="$CORE_DEVICE_WORK/citra-tests/tests"
           test -s "$binary"
-          python3 scripts/check_elf_pages.py "$binary"
+          python3 scripts/core_device_preflight.py --abi arm64-v8a --elf-executable "$binary"
           serial="${CORE_DEVICE_SERIAL:?}"
           [[ -n "$serial" && "$serial" != unknown ]]
           device_abis=$(adb -s "$serial" shell getprop ro.product.cpu.abilist | tr -d '\r')
