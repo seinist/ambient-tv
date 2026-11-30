@@ -151,7 +151,8 @@ def build(work, abi, ndk, prepare_only=False, output=None):
         recipe_files = [ROOT / "scripts/core_melonds_gles.py", Path(__file__).resolve(),
                         ROOT / "scripts/native_melonds/ambient_gles_contract.h",
                         ROOT / "scripts/native_melonds/ambient_gles_pixels.h",
-                        ROOT / "scripts/native_melonds/ambient_ds_geometry.h"]
+                        ROOT / "scripts/native_melonds/ambient_ds_geometry.h",
+                        ROOT / "scripts/native_melonds/ambient_ds_scene.h"]
         manifest = {"candidate": "melonds-gles32-raster", "publishable": False,
                     "abi": abi, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
                     "engine": engine, "library": library.name, "sha256": digest(library),

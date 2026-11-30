@@ -32,6 +32,7 @@ def verify_checkout(root, revision):
 HEADER = Path(__file__).resolve().parent / "native_melonds/ambient_gles_contract.h"
 PIXELS = HEADER.with_name("ambient_gles_pixels.h")
 GEOMETRY = HEADER.with_name("ambient_ds_geometry.h")
+SCENE = HEADER.with_name("ambient_ds_scene.h")
 
 
 def replace(source, old, new, label):
@@ -153,7 +154,7 @@ def prepare_3d(source):
     # Reuse the exact backend-independent packed polygon geometry for
     # GLES and Vulkan. Desktop OpenGL remains unchanged.
     source = replace(source, '#include "GPU_OpenGL.h"\n',
-        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_geometry.h"\n#endif\n',
+        '#include "GPU_OpenGL.h"\n#ifdef HAVE_OPENGLES\n#include "ambient_ds_geometry.h"\n#include "ambient_ds_scene.h"\n#endif\n',
         "shared DS geometry header")
     start = "    rp->RenderKey = (polygon->Attr >> 14)"
     end = "\n}\n\nu32* GLRenderer3D::SetupVertex"
@@ -196,6 +197,89 @@ def prepare_3d(source):
         if (poly->FacingView) vtxattr |= (1<<8);
         if (poly->WBuffer)    vtxattr |= (1<<9);"""
     source = replace(source, old, "#ifndef HAVE_OPENGLES\n" + old + "\n#endif", "desktop vertex flags")
+    # Execute the same ordered DS pass packets in the actual GLES core.
+    # Keep the original desktop implementation for noncandidate builds.
+    start = "    GLboolean fogenable = (GPU3D.RenderDispCnt & (1<<7)) ? GL_TRUE : GL_FALSE;"
+    end = "    if (GPU3D.RenderDispCnt & 0x00A0) // fog/edge enabled"
+    if source.count(start) != 1 or source.count(end) != 1:
+        raise ValueError("DS scene pass contract changed")
+    i,j = source.index(start),source.index(end)
+    shared = """#ifdef HAVE_OPENGLES
+    using ambient::melonds::DsPass;
+    using ambient::melonds::DsDrawPacket;
+    using ambient::melonds::DsPolygonDraw;
+    if (NumFinalPolys < 0 || NumFinalPolys > 2048) return;
+    std::array<DsPolygonDraw,2048> draws{};
+    for (int k=0;k<NumFinalPolys;++k)
+    {
+        const auto& rp=PolygonList[k];
+        auto& d=draws[k];
+        d.firstIndex=rp.IndicesOffset; d.indexCount=rp.NumIndices;
+        d.attr=rp.PolyData->Attr; d.renderKey=rp.RenderKey;
+        d.texture=rp.TexID; d.repeat=rp.TexRepeat;
+        d.line=rp.PrimType==GL_LINES; d.translucent=rp.PolyData->Translucent;
+        d.shadow=rp.PolyData->IsShadow; d.shadowMask=rp.PolyData->IsShadowMask;
+    }
+    glLineWidth(1.0f);
+    glBindVertexArray(VertexArrayID);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D_ARRAY,Parent.CaptureOutput128Tex);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D_ARRAY,Parent.CaptureOutput256Tex);
+    glActiveTexture(GL_TEXTURE0);
+    glBlendEquationSeparate(GL_FUNC_ADD,GL_MAX);
+    const bool alphaBlend=(GPU3D.RenderDispCnt&(1u<<3))!=0;
+    glBlendFuncSeparate(alphaBlend?GL_SRC_ALPHA:GL_ONE,
+                        alphaBlend?GL_ONE_MINUS_SRC_ALPHA:GL_ZERO,GL_ONE,GL_ONE);
+    const bool complete=ambient::melonds::planDsScene(draws.data(),NumFinalPolys,NumIndices,
+        GPU3D.RenderDispCnt,GPU3D.RenderClearAttr1,[&](const DsDrawPacket& d) {
+        if (d.pass==DsPass::ResetShadow)
+        {
+            glStencilMask(d.stencilWrite);
+            glClearStencil(0);
+            glClear(GL_STENCIL_BUFFER_BIT);
+            return true;
+        }
+        GLenum compare=GL_ALWAYS, fail=GL_KEEP, depthFail=GL_KEEP, pass=GL_REPLACE;
+        bool masked=false,blend=false;
+        switch(d.pass)
+        {
+        case DsPass::Opaque:break;
+        case DsPass::BackgroundMask:
+            compare=GL_EQUAL;depthFail=GL_INVERT;pass=GL_KEEP;masked=true;break;
+        case DsPass::BackgroundShadow:
+        case DsPass::BackgroundTranslucent:
+            compare=GL_EQUAL;pass=GL_INVERT;blend=d.pass==DsPass::BackgroundShadow;break;
+        case DsPass::Mask:
+            depthFail=GL_REPLACE;pass=GL_KEEP;masked=true;break;
+        case DsPass::RejectShadowSameId:
+            compare=GL_EQUAL;pass=GL_ZERO;masked=true;break;
+        case DsPass::Shadow:compare=GL_EQUAL;blend=true;break;
+        case DsPass::Translucent:compare=GL_NOTEQUAL;blend=true;break;
+        case DsPass::ResetShadow:return false;
+        }
+        if(blend)glEnable(GL_BLEND);else glDisable(GL_BLEND);
+        glUniform1i(RenderModeULoc,d.shaderMode());
+        glDepthFunc(d.depthEqual?GL_LEQUAL:GL_LESS);
+        glDepthMask(d.depthWrite?GL_TRUE:GL_FALSE);
+        const GLboolean color=masked?GL_FALSE:GL_TRUE;
+        const GLboolean attr=(!masked&&d.pass==DsPass::Opaque)?GL_TRUE:GL_FALSE;
+        glColorMaski(0,color,color,color,color);
+        glColorMaski(1,attr,attr,(!masked&&d.fog)?GL_TRUE:GL_FALSE,GL_FALSE);
+        glStencilFunc(compare,d.stencilReference,d.stencilCompare);
+        glStencilOp(fail,depthFail,pass);
+        glStencilMask(d.stencilWrite);
+        RendererPolygon texture{};
+        texture.TexID=d.texture;texture.TexRepeat=d.repeat;
+        SetupPolygonTexture(&texture);
+        glDrawElements(d.line?GL_LINES:GL_TRIANGLES,d.indexCount,GL_UNSIGNED_SHORT,
+            (void*)(uintptr_t(d.firstIndex)*sizeof(u16)));
+        return true;
+    });
+    if(!complete)return;
+#else
+"""
+    source = source[:i] + shared + source[i:j] + "#endif\n\n" + source[j:]
     # Capture texture addresses can wrap past the 16 VRAM slots.
     source = replace(source, "int blk = captureinfo[b];", "int blk = captureinfo[b & 15u];", "bounded capture block index")
     return source
@@ -437,7 +521,8 @@ def prepare_engine_sources(root):
     destination = root / "src/ambient_gles_contract.h"
     pixel_destination = root / "src/ambient_gles_pixels.h"
     geometry_destination = root / "src/ambient_ds_geometry.h"
-    if destination.exists() or pixel_destination.exists() or geometry_destination.exists():
+    scene_destination = root / "src/ambient_ds_scene.h"
+    if any(p.exists() for p in (destination,pixel_destination,geometry_destination,scene_destination)):
         raise ValueError("GLES candidate has already been prepared")
     # Validate both source transformations before writing either.
     compiler_text = prepare_shader_compiler(shader.read_text())
@@ -448,10 +533,11 @@ def prepare_engine_sources(root):
     composition_text = prepare_pixel_calls(composition.read_text(), "display capture",
         {"attachments": 1, "alloc2d": 1, "alloc3d": 1, "upload3d": 2, "read": 2})
     composition_text, cmake_text = prepare_raster_only(composition_text, cmake.read_text())
-    header, pixels, geometry = HEADER.read_text(), PIXELS.read_text(), GEOMETRY.read_text()
+    header, pixels, geometry, scene = HEADER.read_text(), PIXELS.read_text(), GEOMETRY.read_text(), SCENE.read_text()
     destination.write_text(header)
     pixel_destination.write_text(pixels)
     geometry_destination.write_text(geometry)
+    scene_destination.write_text(scene)
     shader.write_text(compiler_text)
     renderer.write_text(renderer_text)
     two_d.write_text(two_d_text)
