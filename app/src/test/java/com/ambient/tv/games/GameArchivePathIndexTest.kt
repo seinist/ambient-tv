@@ -50,4 +50,16 @@ class GameArchivePathIndexTest {
             assertThrows(InterruptedIOException::class.java) { GameArchivePathIndex().add("a") }
         } finally { Thread.interrupted() }
     }
+
+    @Test fun rejectedSuffixDoesNotConsumeRemainingNodeBudget() {
+        val index = GameArchivePathIndex()
+        for (i in 0 until 1023) index.add((listOf("root$i") + List(63) { "d$it" }).joinToString("/"))
+        index.add((listOf("last") + List(62) { "d$it" }).joinToString("/"))
+        repeat(3) {
+            assertThrows(GameArchiveException::class.java) { index.add("new/leaf") }
+        }
+        assertEquals("new", index.add("new"))
+        assertThrows(GameArchiveException::class.java) { index.add("extra") }
+    }
+
 }
