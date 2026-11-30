@@ -61,4 +61,7 @@ class GameStorage @Inject constructor(@ApplicationContext private val context: C
 
     /** The old complete file remains visible until an atomic replacement succeeds. */
     fun write(file: File, bytes: ByteArray) = files.write(file, bytes)
+
+    internal fun writeIfUnchanged(file: File, bytes: ByteArray, condition: () -> Boolean): Boolean =
+        files.writeIfUnchanged(file, bytes, condition)
 }
