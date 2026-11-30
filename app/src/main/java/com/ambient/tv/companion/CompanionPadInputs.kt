@@ -65,8 +65,8 @@ internal class CompanionPadInputs {
         val rt = trigger(1)
         if (previous.buttons == buttons && previous.leftX.compareTo(lx) == 0 &&
             previous.leftY.compareTo(ly) == 0 && previous.rightX.compareTo(rx) == 0 &&
-            previous.rightY.compareTo(ry) == 0 && previous.leftTrigger == lt &&
-            previous.rightTrigger == rt && previous.touchDirections == touchDirections) return previous
+            previous.rightY.compareTo(ry) == 0 && previous.leftTrigger?.compareTo(lt) == 0 &&
+            previous.rightTrigger?.compareTo(rt) == 0 && previous.touchDirections == touchDirections) return previous
         return previous.copy(buttons = buttons, leftX = lx, leftY = ly,
             rightX = rx, rightY = ry, leftTrigger = lt, rightTrigger = rt,
             touchDirections = touchDirections)
@@ -104,3 +104,13 @@ internal class CompanionPadInputs {
     fun clearHardware() { hardwareButtons = 0; hardwareAxes.fill(0f); hardwareTriggers.fill(0f) }
     fun clear() { clearTouch(); clearHardware() }
 }
+
+/** Hardware releases and digital/trigger transitions must bypass the periodic sampler. */
+internal fun companionHardwarePadEdge(previous: CompanionGamepadState, next: CompanionGamepadState): Boolean =
+    previous.buttons != next.buttons ||
+        (previous.leftX != 0f && next.leftX == 0f) ||
+        (previous.leftY != 0f && next.leftY == 0f) ||
+        (previous.rightX != 0f && next.rightX == 0f) ||
+        (previous.rightY != 0f && next.rightY == 0f) ||
+        ((previous.leftTrigger ?: 0f) > 0f) != ((next.leftTrigger ?: 0f) > 0f) ||
+        ((previous.rightTrigger ?: 0f) > 0f) != ((next.rightTrigger ?: 0f) > 0f)

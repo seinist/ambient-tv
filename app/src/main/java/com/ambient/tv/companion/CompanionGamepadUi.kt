@@ -237,14 +237,11 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         hardwareInput.onChanged = {
             padInputs.updateHardware(RetroPorts.COUNT, hardwareInput::snapshot)
             val previous = padFrame.value
-            val edge = previous.buttons != padInputs.buttons ||
-                (previous.leftX != 0f && padInputs.axis(0) == 0f) ||
-                (previous.leftY != 0f && padInputs.axis(1) == 0f) ||
-                (previous.rightX != 0f && padInputs.axis(2) == 0f) ||
-                (previous.rightY != 0f && padInputs.axis(3) == 0f) ||
-                ((previous.leftTrigger ?: 0f) > 0f) != (padInputs.trigger(0) > 0f) ||
-                ((previous.rightTrigger ?: 0f) > 0f) != (padInputs.trigger(1) > 0f)
-            publishPad(edge && currentTransmitting)
+            val next = padInputs.snapshot(previous)
+            if (next !== previous) {
+                padFrame.value = next
+                if (currentTransmitting && companionHardwarePadEdge(previous, next)) padFrame.send(::offerPad)
+            }
         }
         val sink: (android.view.InputEvent) -> Boolean = { event ->
             val handled = physicalRouter.onEvent(event)

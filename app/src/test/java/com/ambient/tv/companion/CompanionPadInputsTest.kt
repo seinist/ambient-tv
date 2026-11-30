@@ -47,6 +47,34 @@ class CompanionPadInputsTest {
         assertSame(changed, input.snapshot(changed))
     }
 
+    @Test fun projectionPreservesDataClassSignedZeroAndLegacyTriggerSemantics() {
+        val input = CompanionPadInputs()
+        val previous = CompanionGamepadState(leftTrigger = -0f, rightTrigger = 0f)
+        val next = input.snapshot(previous)
+        assertNotSame(previous, next)
+        assertEquals(0f.toBits(), next.leftTrigger!!.toBits())
+        assertFalse(companionHardwarePadEdge(previous, next))
+        assertSame(next, input.snapshot(next))
+        input.touchStick(0, -0f, 0f)
+        val signed = input.snapshot(next)
+        assertNotSame(next, signed)
+        assertEquals((-0f).toBits(), signed.leftX.toBits())
+        assertFalse(companionHardwarePadEdge(next, signed))
+    }
+
+    @Test fun hardwareEdgesKeepReleaseAndTriggerTransitionsButNotAnalogTravel() {
+        val neutral = CompanionGamepadState()
+        val active = neutral.copy(leftX = .5f, rightY = -.5f)
+        assertFalse(companionHardwarePadEdge(neutral, active))
+        assertFalse(companionHardwarePadEdge(active, active.copy(leftX = .75f)))
+        assertTrue(companionHardwarePadEdge(active, active.copy(leftX = 0f)))
+        assertTrue(companionHardwarePadEdge(active, active.copy(rightY = 0f)))
+        assertTrue(companionHardwarePadEdge(neutral, neutral.copy(buttons = 1)))
+        assertTrue(companionHardwarePadEdge(neutral, neutral.copy(leftTrigger = .1f)))
+        assertTrue(companionHardwarePadEdge(neutral.copy(rightTrigger = .1f), neutral))
+        assertFalse(companionHardwarePadEdge(neutral.copy(leftTrigger = .1f), neutral.copy(leftTrigger = .8f)))
+    }
+
     @Test fun touchTriggersTemporarilyOverridePhysicalPressureAndClearIndependently() {
         val input = CompanionPadInputs()
         input.hardwareTrigger(0, .25f)
