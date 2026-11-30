@@ -127,7 +127,7 @@ enum class GameTouchMode(val key: String, @StringRes val titleRes: Int) {
         fun defaultForSystem(systemId: String?): GameTouchMode = when (systemId) {
             "n64", "psp", "dreamcast", "n3ds" -> HYBRID
             "a5200" -> ANALOG
-            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "intellivision" -> DUAL
+            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "intellivision", "jaguar" -> DUAL
             else -> DPAD
         }
     }
@@ -537,7 +537,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     /** What [core] starts with for [gameKey]: the core's options, the game's own on top. */
     fun effectiveCoreOptions(core: GameCore, gameKey: String?): Map<String, String> =
-        coreOptions(core) + (gameKey?.let { gameCoreOptions(core, it) } ?: emptyMap())
+        core.defaultOptions + coreOptions(core) + (gameKey?.let { gameCoreOptions(core, it) } ?: emptyMap())
 
     fun coreOptionOrigin(core: GameCore, gameKey: String?, key: String): GameOptionOrigin = when {
         gameKey != null && values.containsKey(gamePrefix(core, gameKey) + key) -> GameOptionOrigin.GAME

@@ -25,6 +25,8 @@ internal data class GameTouchPresentation(
     val digitalJoystick: Boolean = false,
     val ovalFaces: Set<RetroPadButton> = emptySet(),
     val dpadActions: Map<RetroPadButton, String> = emptyMap(),
+    /** Optional digital keypad directions carried on the two analog axes. */
+    val stickActions: List<Map<RetroPadButton, String>> = emptyList(),
 ) {
     companion object {
         val Generic = GameTouchPresentation(
@@ -61,6 +63,7 @@ internal fun gameTouchVariant(systemId: String?, variant: String, filename: Stri
         "pce" -> if (has("vi")) "pce6" else "pce2"
         "n3ds" -> if (has("zl") || has("zr")) "new3ds" else "old3ds"
         "psx" -> if (actions.isNotEmpty() && !has("l3") && !has("r3")) "digital" else "dualshock"
+        "3do" -> if (actions[RetroPadButton.R2].equals("Fire", true)) "flightstick" else "pad"
         "doom" -> {
             val classic = actions[RetroPadButton.X].equals("Fire", true)
             when {
@@ -219,6 +222,11 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         labels[RetroPadButton.L3] = if (systemId == "wiiu") "Home" else "L3"
         labels[RetroPadButton.R3] = "R3"
     }
+    if (systemId == "jaguar") return GameTouchPresentation(labels,
+        listOf(RetroPadButton.Y, RetroPadButton.X, RetroPadButton.B, RetroPadButton.A), GameTouchFaceShape.DIAMOND,
+        dualDpad = true, preferredMode = GameTouchMode.DUAL,
+        stickActions = listOf(mapOf(RetroPadButton.LEFT to "7", RetroPadButton.UP to "8", RetroPadButton.RIGHT to "9"),
+            mapOf(RetroPadButton.LEFT to "*", RetroPadButton.RIGHT to "#")))
     val engineClassic = systemId in setOf("doom", "quake") && selected.contains("classic")
     val engineDual = systemId in setOf("doom", "quake", "quake2") && !engineClassic
     val six = systemId == "saturn" ||
@@ -236,8 +244,9 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         else -> GameTouchFaceShape.DIAMOND
     }, dualDpad = (systemId in setOf("psx", "ps2", "wiiu") && selected != "digital") ||
         systemId == "n3ds" && selected == "new3ds" || systemId == "wii" && selected in setOf("classic", "classicpro") ||
-            engineDual || systemId == "intellivision",
+            engineDual || systemId == "intellivision" || systemId == "3do" && selected == "flightstick",
         preferredMode = when {
+            systemId == "3do" -> if (selected == "flightstick") GameTouchMode.DUAL else GameTouchMode.DPAD
             engineClassic || systemId == "pokemini" -> GameTouchMode.DPAD
             engineDual || systemId == "intellivision" -> GameTouchMode.DUAL
             systemId == "a5200" -> GameTouchMode.HYBRID

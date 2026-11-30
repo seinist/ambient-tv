@@ -37,6 +37,8 @@ data class GameCore(
     val glOptions: Map<String, String> = emptyMap(),
     /** Runs only with one of its system's firmware files (no built-in replacement). */
     val needsBios: Boolean = false,
+    /** Core-specific starting options, overridden by explicit user/game settings. */
+    val defaultOptions: Map<String, String> = emptyMap(),
 )
 
 /**
@@ -207,7 +209,7 @@ object GameSystems {
                 vulkanOptions = mapOf("ppsspp_rendering_mode" to "Vulkan"),
                 glOptions = mapOf("ppsspp_rendering_mode" to "OpenGL")),
             shortName = "PSP"),
-        GameSystem("dreamcast", "Sega Dreamcast", setOf("gdi", "cdi"),
+        GameSystem("dreamcast", "Sega Dreamcast", setOf("gdi"),
             GameCore("flycast", "Flycast", "GPL-2.0", hardware = true, netplay = false, rewind = false, directFile = true),
             shortName = "Dreamcast"),
         // Disc images shared by multiple systems (.iso/.cue/.chd/.m3u) are selected
@@ -287,6 +289,34 @@ object GameSystems {
                 GameBios("grom.bin", "0cd5946c6473e42e8e4c2137785e427f", "Intellivision GROM", emptySet()),
             ),
             shortName = "Intellivision"),
+        GameSystem("jaguar", "Atari Jaguar / Jaguar CD", setOf("j64", "jag", "abs", "cof", "prg"),
+            GameCore("virtualjaguar", "Virtual Jaguar", "GPL-3.0", netplay = false,
+                defaultOptions = buildMap {
+                    put("virtualjaguar_alt_inputs", "enabled")
+                    for (port in 1..2) {
+                        val prefix = "virtualjaguar_p${port}_retropad_analog_"
+                        put(prefix + "ll", "num_7")
+                        put(prefix + "lu", "num_8")
+                        put(prefix + "lr", "num_9")
+                        put(prefix + "rl", "star")
+                        put(prefix + "rr", "hash")
+                    }
+                }),
+            shortName = "Jaguar"),
+        GameSystem("3do", "3DO Interactive Multiplayer", emptySet(),
+            GameCore("opera", "Opera", "LGPL/Non-commercial", freeLicense = false,
+                needsBios = true, rewind = false, netplay = false, cheats = false, achievements = false),
+            bios = listOf(
+                GameBios("panafz1.bin", "f47264dd47fe30f73ab3c010015c155b", "Panasonic FZ-1"),
+                GameBios("panafz10.bin", "51f2f43ae2f3508a14d9f56597e2d3ce", "Panasonic FZ-10"),
+                GameBios("panafz10-norsa.bin", "1477bda80dc33731a65468c1f5bcbee9", "Panasonic FZ-10 (no RSA)"),
+                GameBios("panafz10e-anvil.bin", "a48e6746bd7edec0f40cff078f0bb19f", "Panasonic FZ-10E"),
+                GameBios("panafz10e-anvil-norsa.bin", "cf11bbb5a16d7af9875cca9de9a15e09", "Panasonic FZ-10E (no RSA)"),
+                GameBios("goldstar.bin", "8639fd5e549bd6238cfee79e3e749114", "GoldStar GDO-101M"),
+                GameBios("sanyotry.bin", "35fa1a1ebaaeea286dc5cd15487c13ea", "Sanyo Try"),
+                GameBios("panafz1j.bin", "a496cfdded3da562759be3561317b605", "Panasonic FZ-1J"),
+                GameBios("panafz1j-norsa.bin", "f6c71de7470d16abe4f71b1444883dc8", "Panasonic FZ-1J (no RSA)"),
+            ), shortName = "3DO"),
         GameSystem("sega32x", "Sega 32X", setOf("32x"),
             GameCore("picodrive", "PicoDrive", "MAME (non-commercial)", freeLicense = false),
             shortName = "32X"),
@@ -315,10 +345,11 @@ object GameSystems {
     private val sharedFormats: Map<String, Set<String>> = mapOf(
         "wad" to setOf("doom", "wii"),
         "pak" to setOf("quake", "quake2"),
-        "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii"),
+        "iso" to setOf("psx", "psp", "ps2", "saturn", "gamecube", "wii", "3do"),
         "rvz" to setOf("gamecube", "wii"),
-        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast"),
-        "cue" to setOf("psx", "saturn", "dreamcast"),
+        "chd" to setOf("psx", "psp", "ps2", "saturn", "dreamcast", "3do", "jaguar"),
+        "cue" to setOf("psx", "saturn", "dreamcast", "3do", "jaguar"),
+        "cdi" to setOf("dreamcast", "jaguar"),
         "m3u" to (setOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii") + commodoreIds),
         "pbp" to setOf("psx", "psp"),
         "ciso" to setOf("gamecube", "wii", "ps2"),
@@ -329,8 +360,8 @@ object GameSystems {
     // Raw dumps have no universal console identity. Offer them only under an explicit
     // compatible folder assignment; generic Files/auto-detection must not guess from .bin.
     private val assignedOnlyFormats = mapOf(
-        "rom" to setOf("intellivision"),
-        "bin" to (setOf("intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
+        "rom" to setOf("intellivision", "jaguar"),
+        "bin" to (setOf("3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
     )
 
     /** Extensions that belong to several consoles, or need the disc header to identify them. */
@@ -405,6 +436,8 @@ object GameSystems {
             val folders = originalPath.replace('\\', '/').lowercase(Locale.ROOT)
                 .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
             val folderIds = mapOf(
+                "jaguar" to "jaguar", "atari jaguar" to "jaguar", "jaguar cd" to "jaguar",
+                "3do" to "3do", "3do interactive multiplayer" to "3do",
                 "doom" to "doom", "doom2" to "doom", "quake" to "quake", "id1" to "quake",
                 "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake",
                 "quake2" to "quake2", "quake ii" to "quake2", "quake 2" to "quake2", "baseq2" to "quake2",

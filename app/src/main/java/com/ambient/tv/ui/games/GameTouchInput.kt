@@ -234,6 +234,23 @@ internal fun gameTouchOutputState(
     presentation: GameTouchPresentation,
     independentN64: Boolean,
 ): GameTouchInputState {
+    if (presentation.stickActions.isNotEmpty()) {
+        // Keypad axes must emit one cardinal at a time; a diagonal is not a two-key press.
+        fun keypad(axis: Offset, index: Int): Offset {
+            if (axis.getDistance() < .25f) return Offset.Zero
+            val direction = if (abs(axis.x) >= abs(axis.y))
+                (if (axis.x < 0f) RetroPadButton.LEFT else RetroPadButton.RIGHT)
+            else (if (axis.y < 0f) RetroPadButton.UP else RetroPadButton.DOWN)
+            if (direction !in presentation.stickActions.getOrElse(index) { emptyMap() }) return Offset.Zero
+            return when (direction) {
+                RetroPadButton.LEFT -> Offset(-1f, 0f)
+                RetroPadButton.RIGHT -> Offset(1f, 0f)
+                RetroPadButton.UP -> Offset(0f, -1f)
+                else -> Offset(0f, 1f)
+            }
+        }
+        return state.copy(leftStick = keypad(state.leftStick, 0), rightStick = keypad(state.rightStick, 1))
+    }
     if (!presentation.n64) return state
     val slots = setOf(RetroPadButton.X, RetroPadButton.A, RetroPadButton.L3, RetroPadButton.R3)
     fun held(button: RetroPadButton) = if (button in state.buttons) 1f else 0f

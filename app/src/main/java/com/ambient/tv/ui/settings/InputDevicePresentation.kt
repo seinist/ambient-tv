@@ -73,7 +73,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx",
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
-    "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision",
+    "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision", "jaguar", "3do",
 )
 
 /**
@@ -92,6 +92,7 @@ internal fun consoleArtworkVariants(systemId: String): List<Pair<String, String>
         "md3" to "Mega Drive · 3 Tasten",
     )
     "pce" -> listOf("pce2" to "PC Engine · 2 Tasten", "pce6" to "PC Engine · 6 Tasten")
+    "3do" -> listOf("pad" to "3DO Control Pad", "flightstick" to "3DO Flightstick")
     "doom" -> listOf("modern" to "Doom · Modern", "classic" to "Doom · Classic",
         "heretic-modern" to "Heretic · Modern", "heretic-classic" to "Heretic · Classic",
         "hexen-modern" to "Hexen · Modern", "hexen-classic" to "Hexen · Classic")
@@ -185,6 +186,8 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "quake2" -> "Quake II"
         "pokemini" -> "Pokémon Mini"
         "intellivision" -> "Intellivision"
+        "jaguar" -> "Atari Jaguar"
+        "3do" -> "3DO"
         "sega32x" -> "Sega 32X"
         else -> systemId.ifBlank { "Libretro RetroPad" }
     }
@@ -376,6 +379,13 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "pokemini" -> InputArtwork(title, InputArtworkShape.HANDHELD,
             direction() + retroPair() + shoulderPair("Shake", "C") +
                 listOf(key("select", "Power", .5f, .78f, RetroPadButton.SELECT, true)))
+        "jaguar" -> enginePad(title, fourFace("A", "B", "0", "C"),
+            "1", "2", "3", "4", "Option", "Pause", "5", "6")
+        "3do" -> InputArtwork(title, InputArtworkShape.OVAL,
+            direction() + fourFace("C", "B", "P", "A") + shoulderPair("L", "R") +
+                startSelect("P", "X") + if (variant == "flightstick")
+                    listOf(key("r2", "Fire", .79f, .12f, RetroPadButton.R2).copy(auxiliary = true))
+                else emptyList())
         "intellivision" -> InputArtwork(title, InputArtworkShape.PAD,
             direction() + fourFace("Left", "Right", "Key", "Top") + shoulderPair("Keypad", "Keypad")
                 + listOf(key("l2", "Clear", .21f, .12f, RetroPadButton.L2),

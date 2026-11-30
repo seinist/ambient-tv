@@ -475,6 +475,22 @@
       "build": "ndk",
       "jni": ".",
       "extended": true
+    },
+    {
+      "core": "virtualjaguar",
+      "repo": "https://github.com/libretro/virtualjaguar-libretro",
+      "commit": "4e27ea44da58978d7f02a68a4d6bf36553cc25a2",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
+    },
+    {
+      "core": "opera",
+      "repo": "https://github.com/libretro/opera-libretro",
+      "commit": "973f5dd1b9a85b9631c837c3de91bfac976487c7",
+      "build": "ndk",
+      "jni": ".",
+      "extended": true
     }
   ]
 }
