@@ -3,6 +3,7 @@ import ast
 from pathlib import Path
 import unittest
 
+from core_build_policy import COMPATIBILITY_HOTPATH_CORES
 from core_hotpath_remaining import PATCHES, remaining_compatibility_patch
 from core_release_incremental import compatibility_patch_nodes
 
@@ -18,12 +19,13 @@ class CoreCompatibilityFingerprintTest(unittest.TestCase):
         return ast.parse(repr(patches), mode="eval").body
 
     def test_scoped_patches_match_production_predicate(self):
-        for core in ("noods", "o2em"):
+        for core in sorted(COMPATIBILITY_HOTPATH_CORES):
             with self.subTest(core=core):
                 patches = PATCHES[core]
                 expected = [p for p in patches if remaining_compatibility_patch(core, p[0], p[1])]
                 self.assertTrue(expected)
-                self.assertLess(len(expected), len(patches))
+                if core in {"noods", "o2em", "pokemini"}:
+                    self.assertLess(len(expected), len(patches))
                 actual = compatibility_patch_nodes(core, self.entry(patches), self.executor)
                 self.assertEqual(ast.literal_eval(actual), expected)
 

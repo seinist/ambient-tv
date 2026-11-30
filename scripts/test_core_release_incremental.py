@@ -89,11 +89,14 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             self.assertNotEqual(optimized_before, fingerprint(optimized, self.ndk, root))
             patches.write_text(original)
             policy = root / "scripts/core_build_policy.py"
-            policy.write_text(policy.read_text().replace('COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em"}',
-                                                         'COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "mgba"}'))
-            self.assertIn("mgba", compatibility_hotpath_cores(root))
-            policy.write_text(policy.read_text().replace('COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "mgba"}',
-                                                         'COMPATIBILITY_HOTPATH_CORES = dynamic_registry()'))
+            policy_original = policy.read_text()
+            registry = compatibility_hotpath_cores(root)
+            line = next(line for line in policy_original.splitlines()
+                        if line.startswith("COMPATIBILITY_HOTPATH_CORES = "))
+            policy.write_text(policy_original.replace(line, "COMPATIBILITY_HOTPATH_CORES = " +
+                                                       repr(registry | {"mgba"}), 1))
+            self.assertEqual(compatibility_hotpath_cores(root), registry | {"mgba"})
+            policy.write_text(policy_original.replace(line, "COMPATIBILITY_HOTPATH_CORES = dynamic_registry()", 1))
             self.assertIsNone(compatibility_hotpath_cores(root))
             before = {core: fingerprint(job, self.ndk, root) for core, job in jobs.items()}
             patches.write_text(changed)
