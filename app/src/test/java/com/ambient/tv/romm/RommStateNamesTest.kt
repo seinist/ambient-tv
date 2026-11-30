@@ -65,4 +65,13 @@ class RommStateNamesTest {
         assertTrue(RommFiles.isSram("Game (USA).srm"))
         assertTrue(!RommFiles.isSram("Game.state"))
     }
+
+    @Test fun localRevisionNeverChangesPortableServerFilename() {
+        val portable = GameStateEntry("auto", GameStateKind.AUTO, 5, "snes9x", stamp)
+        val first = portable.copy(localRevision = "a".repeat(32))
+        val second = portable.copy(localRevision = "b".repeat(32))
+        assertEquals(RommStateNames.fileName(portable), RommStateNames.fileName(first))
+        assertEquals(RommStateNames.fileName(first), RommStateNames.fileName(second))
+        assertEquals(portable, RommStateNames.parse(RommStateNames.fileName(first), stamp))
+    }
 }
