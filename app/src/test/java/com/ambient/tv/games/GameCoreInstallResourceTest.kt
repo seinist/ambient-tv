@@ -35,7 +35,7 @@ class GameCoreInstallResourceTest {
             val context = object : ContextWrapper(base) {
                 override fun getNoBackupFilesDir(): File = blocked
             }
-            val manager = GameCoreManager(context, GameCoreChannel())
+            val manager = GameCoreManager(context, GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
             val source = TrackingInput(byteArrayOf(1, 2, 3))
             assertTrue(runCatching { manager.install(core, source, false, "local") }.exceptionOrNull() is IOException)
             assertEquals(1, source.closes.get())
@@ -43,7 +43,7 @@ class GameCoreInstallResourceTest {
     }
 
     @Test fun invalidRawAndZipInputsAreClosedExactlyOnce() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val zip = ByteArrayOutputStream().apply {
             ZipOutputStream(this).use { archive ->
                 archive.putNextEntry(ZipEntry("resource_fixture_libretro.so"))
@@ -59,7 +59,7 @@ class GameCoreInstallResourceTest {
     }
 
     @Test fun cancellationBeforeIoDispatchClosesSource() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val source = TrackingInput(byteArrayOf(1, 2, 3))
         val job = launch(start = CoroutineStart.UNDISPATCHED) {
             currentCoroutineContext().cancel()
