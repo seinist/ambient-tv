@@ -387,6 +387,12 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
         if artifact != expected_name or Path(artifact).name != artifact:
             raise ValueError("Unexpected planned artifact identity")
         folder = directory / artifact
+        # Diagnostic GPU candidates carry their own manifest and are not
+        # release artifacts, even if copied into a correctly named folder
+        # alongside a stale or fabricated regular build report.
+        candidate_manifest = folder / "candidate.json"
+        if candidate_manifest.exists() or candidate_manifest.is_symlink():
+            raise ValueError("Unpublished GPU candidate cannot enter a core release")
         binary = folder / f"{core}_libretro_android.so"
         report_path = folder / "build.json"
         if not binary.is_file() or not report_path.is_file():

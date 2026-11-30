@@ -415,6 +415,16 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             self.assertEqual(result[job["artifact"]]["binary_sha256"], report["binary_sha256"])
             self.assertEqual(result[job["artifact"]]["report_json"].encode(), path.read_bytes())
             self.assertEqual(result[job["artifact"]]["build_report_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            candidate = folder / "candidate.json"
+            candidate.write_text(json.dumps({"publishable": False, "candidate": "melonds-vulkan-raster"}))
+            with self.assertRaisesRegex(ValueError, "Unpublished GPU candidate"):
+                verify_build_artifacts(matrix, directory, self.ndk)
+            candidate.unlink()
+            candidate.symlink_to(folder / "missing-candidate.json")
+            with self.assertRaisesRegex(ValueError, "Unpublished GPU candidate"):
+                verify_build_artifacts(matrix, directory, self.ndk)
+            candidate.unlink()
+            self.assertEqual(verify_build_artifacts(matrix, directory, self.ndk), result)
             with patch("core_build_policy.exports",return_value=set()), patch("core_build_policy.dynamic_dependencies",return_value=["libc.so"]):
                 with self.assertRaisesRegex(ValueError,"export"):
                     verify_build_artifacts(matrix,directory,self.ndk,"nm","readelf")
