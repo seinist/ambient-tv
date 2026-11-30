@@ -20,6 +20,25 @@ class EngineContentPolicyTest {
         assertFalse(engineContentFileAllowed("quake", "game.dll"))
     }
 
+    @Test fun nestedQuakeAssetsRemainInsideApprovedRoots() {
+        for (system in listOf("quake", "quake2")) {
+            for ((root, nested) in listOf("sound" to "weapons", "players" to "male",
+                "textures" to "e1m1", "maps" to "mission")) {
+                assertTrue(engineContentDirectoryAllowed(system, root, 0))
+                assertFalse(engineContentDirectoryAllowed(system, nested, 0))
+                assertTrue(engineContentDirectoryAllowed(system, nested, 1))
+                // collect() must still visit an over-depth child so it can reject the tree.
+                assertTrue(engineContentDirectoryAllowed(system, nested, 8))
+            }
+            assertFalse(engineContentDirectoryAllowed(system, "ROMs", 0))
+            assertFalse(engineContentFileAllowed(system, "unrelated.nds"))
+            assertFalse(engineContentFileAllowed(system, "game.dll"))
+        }
+        assertFalse(engineContentDirectoryAllowed("doom", "weapons", 1))
+        assertFalse(engineContentDirectoryAllowed("unknown", "maps", 0))
+        assertFalse(engineContentDirectoryAllowed("unknown", "weapons", 1))
+    }
+
     @Test fun aChangingSourceCannotCompleteItsCacheManifest() {
         requireEngineContentSize(100, 100)
         requireEngineContentSize(0, 0)
