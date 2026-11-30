@@ -32,16 +32,24 @@ internal class GameCheckpointQueue(
     private val lock = Any()
     private var sequence = 0L
     private val states = HashMap<GameCheckpointTarget, TargetState>()
-    private class Pending(val capture: CompletableFuture<*>?, val persisted: CompletableFuture<Unit> = CompletableFuture())
+    private class Pending(val targets: Set<GameCheckpointTarget>, val capture: CompletableFuture<*>?, val persisted: CompletableFuture<Unit> = CompletableFuture())
     private val pending = HashMap<Long, Pending>()
-    private var failure: Throwable? = null
+    // Retain failures until the affected namespace is reopened, with a bounded fallback.
+    private val failures = LinkedHashMap<GameCheckpointTarget, Throwable>()
+    private var overflowFailure: Throwable? = null
 
     init {
         require(captureTimeoutMs >= 0 && barrierTimeoutMs > 0)
     }
 
-    private fun report(error: Throwable) {
-        synchronized(lock) { if (failure == null) failure = error }
+    private fun report(error: Throwable, targets: Set<GameCheckpointTarget>) {
+        synchronized(lock) {
+            for (target in targets) {
+                if (target in failures) continue
+                if (failures.size < 256) failures[target] = error
+                else if (overflowFailure == null) overflowFailure = error
+            }
+        }
         runCatching { onFailure(error) }
     }
 
@@ -88,15 +96,15 @@ internal class GameCheckpointQueue(
         val result = CompletableFuture<T>()
         synchronized(lock) {
             val number = retain(owned)
-            pending[number] = Pending(result)
+            pending[number] = Pending(owned, result)
             val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(captureTimeoutMs)
             fun finish(value: T?, error: Throwable?) {
                 try {
-                    if (error != null) report(error)
+                    if (error != null) report(error, owned)
                     else {
                         @Suppress("UNCHECKED_CAST")
                         val captured = value as T
-                        captureFailure?.invoke(captured)?.let(::report)
+                        captureFailure?.invoke(captured)?.let { report(it, owned) }
                         val selected = select?.invoke(captured) ?: owned
                         require(owned.containsAll(selected)) { "Unreserved checkpoint target" }
                         val active = eligible(number, selected)
@@ -107,7 +115,7 @@ internal class GameCheckpointQueue(
                         }
                     }
                 } catch (error: Throwable) {
-                    report(error)
+                    report(error, owned)
                 } finally {
                     release(number, owned)
                 }
@@ -122,7 +130,7 @@ internal class GameCheckpointQueue(
                             try {
                                 synchronized(lock) { writer.execute { finish(captured, error) } }
                             } catch (rejected: Throwable) {
-                                report(rejected)
+                                report(rejected, owned)
                                 release(number, owned)
                             }
                         }
@@ -147,13 +155,13 @@ internal class GameCheckpointQueue(
         val owned = setOf(target)
         synchronized(lock) {
             val number = retain(owned)
-            pending[number] = Pending(null)
+            pending[number] = Pending(owned, null)
             try {
                 writer.execute {
                     try {
                         write()
                     } catch (error: Throwable) {
-                        report(error)
+                        report(error, owned)
                     } finally {
                         advance(number, owned)
                         release(number, owned)
@@ -169,24 +177,36 @@ internal class GameCheckpointQueue(
     /** IO-only. A completed late capture may enqueue behind the first barrier: drain again
      * within the original timeout rather than incorrectly reporting that capture as unfinished.
      */
-    fun awaitPendingWrites() {
+    fun awaitPendingWrites(targets: Set<GameCheckpointTarget>? = null) {
+        val scope = targets?.toSet()
+        require(scope == null || scope.isNotEmpty())
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(barrierTimeoutMs)
         fun waitFor(future: java.util.concurrent.Future<*>) {
             val remaining = deadline - System.nanoTime()
             if (remaining <= 0) throw TimeoutException("Previous game checkpoint IO timed out")
             future.get(remaining, TimeUnit.NANOSECONDS)
         }
-        waitFor(synchronized(lock) { writer.submit {} })
+        // A scoped start needs only the persistence ACKs for its own files. In particular,
+        // an unrelated native capture may never return; do not enqueue a global writer barrier.
+        if (scope == null) waitFor(synchronized(lock) { writer.submit {} })
         while (true) {
             val outstanding = synchronized(lock) {
-                check(pending.values.none { it.capture?.isDone == false }) { "Previous game capture has not finished" }
-                if (pending.isEmpty()) {
-                    val error = failure
-                    failure = null
+                val relevant = pending.values.filter { op ->
+                    scope == null || op.targets.any { it in scope }
+                }
+                if (scope == null)
+                    check(relevant.none { it.capture?.isDone == false }) { "Previous game capture has not finished" }
+                if (relevant.isEmpty()) {
+                    val matching = failures.entries.filter { scope == null || it.key in scope }
+                    val error = matching.firstOrNull()?.value ?: overflowFailure
+                    matching.forEach { failures.remove(it.key) }
+                    // If the bounded registry overflowed, fail conservatively once rather than
+                    // silently losing every notification for an untracked namespace.
+                    if (scope == null || matching.isEmpty()) overflowFailure = null
                     if (error != null) throw IllegalStateException("Previous game checkpoint failed", error)
                     return
                 }
-                pending.values.map { it.persisted }.toTypedArray()
+                relevant.map { it.persisted }.toTypedArray()
             }
             // Do not spin or park the writer while the late-completion callback is being queued.
             waitFor(CompletableFuture.allOf(*outstanding))
