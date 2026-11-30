@@ -29,7 +29,7 @@ def record(core, abi, page):
 
 
 def summary(run, abi, page, cores):
-    return {"device_run_id": str(run), "source_sha": SHA, "catalog_run_id": "10", "runner_run_id": "20", "complete": True, "abi": abi, "requested_cores": cores, "results": {c: record(c, abi, page) for c in cores}}
+    return {"device_run_id": str(run), "device_run_attempt": 2, "expected_page_size": page, "source_sha": SHA, "catalog_run_id": "10", "runner_run_id": "20", "complete": True, "abi": abi, "requested_cores": cores, "results": {c: record(c, abi, page) for c in cores}}
 
 
 def catalog_evidence(catalog, catalog_bytes, sha=SHA, attempt=2):
@@ -79,6 +79,23 @@ class QualificationTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 bind_runner_artifacts(self.qualify(full), root, 0)
             self.assertTrue(bind_runner_artifacts(self.qualify(full[:1]), root, 2)["runner_artifacts_bound"])
+
+    def test_requested_page_and_attempt_are_required(self):
+        full = self.complete()
+        report = self.qualify(full)
+        self.assertEqual(report["device_run_attempts"], {str(i): 2 for i in range(1, 7)})
+        for field, invalid in (("device_run_attempt", 0), ("device_run_attempt", True),
+                               ("expected_page_size", 16384), ("expected_page_size", "4096")):
+            with self.subTest(field=field, invalid=invalid):
+                bad = copy.deepcopy(full)
+                bad[0][field] = invalid
+                with self.assertRaises(ValueError):
+                    self.qualify(bad)
+        for field in ("device_run_attempt", "expected_page_size"):
+            bad = copy.deepcopy(full)
+            bad[0].pop(field)
+            with self.assertRaises(ValueError):
+                self.qualify(bad)
 
     def test_partial_and_full_catalog(self):
         full = self.complete()
@@ -403,6 +420,12 @@ class WorkflowTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIsNone(report)
             invalid["device_run_id"] = "1"
+            invalid["device_run_attempt"] = 1
+            path.write_text(json.dumps(invalid))
+            result, report = execute(14)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIsNone(report)
+            invalid["device_run_attempt"] = 2
             path.write_text(json.dumps(invalid))
             runner = fixtures / "core-benchmark-runner-arm64-v8a"
             valid_runner = runner.read_bytes()
