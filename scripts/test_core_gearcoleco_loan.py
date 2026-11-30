@@ -39,14 +39,15 @@ struct Core {
     bool ready=true,paused=false;int machine=0,w=256,h=192;unsigned frame=0;Mapper mapper;u8* retained=nullptr;
     bool IsReady(){return ready;}bool IsPaused(){return paused;}int GetMachine(){return machine;}Mapper* GetKeyMapper(){return &mapper;}
     void GetRuntimeInfo(GC_RuntimeInfo& i){i={w,h,60.0};}
-    void RenderFrameBuffer(u8* p){++render_count;assert(p==frame_buffer||p==reinterpret_cast<u8*>(loan));std::fill_n(reinterpret_cast<u16*>(p),w*h,u16(frame+10));}
+    u16 pixel() const {return mapper.open?u16(0xcafe):!ready?u16(0xbabe):u16(frame+w+h);}
+    void RenderFrameBuffer(u8* p){++render_count;assert(p==frame_buffer||p==reinterpret_cast<u8*>(loan));std::fill_n(reinterpret_cast<u16*>(p),w*h,pixel());}
     bool RunToVBlank(u8*p,s16*a,int*n,void*,bool render){retained=p;assert(p==frame_buffer);if(mapper.open&&!ready)mapper.open=false;if(mapper.open){*n=0;if(render)RenderFrameBuffer(p);return false;}if(!ready){if(render)RenderFrameBuffer(p);return false;}if(!paused){++frame;++tick_count;*n=4;std::fill_n(a,4,s16(7));if(render)RenderFrameBuffer(p);}return false;}
 };
 static Core instance,*core=&instance;
 static bool env(unsigned cmd,void* data){if(cmd==RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE){*static_cast<bool*>(data)=updated_flag;return true;}if(cmd==RETRO_ENVIRONMENT_SET_GEOMETRY){++geometry_count;return true;}assert(cmd==RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER);++query_count;auto& f=*static_cast<retro_framebuffer*>(data);assert(f.width==(unsigned)core->w&&f.height==(unsigned)core->h&&f.access_flags==RETRO_MEMORY_ACCESS_WRITE);assert(current_screen_width==core->w&&current_screen_height==core->h);f.data=loan;f.pitch=f.width*2;f.format=RETRO_PIXEL_FORMAT_RGB565;switch(mode){case 1:return false;case 2:f.data=nullptr;break;case 3:f.width++;break;case 4:f.height++;break;case 5:f.pitch+=2;break;case 6:f.format=0;break;case 7:f.access_flags=0;break;case 8:f.data=reinterpret_cast<u8*>(loan)+1;break;case 9:f.pitch=SIZE_MAX;break;}return true;}
 static bool (*environ_cb)(unsigned,void*)=env;
 static const void* submitted;
-static void video_cb(const void*p,unsigned w,unsigned h,size_t pitch){++callback_count;submitted=p;assert(w==(unsigned)core->w&&h==(unsigned)core->h&&pitch==w*2);assert(p==heap||p==loan);const u16* pixels=static_cast<const u16*>(p);for(size_t i=0;i<(size_t)w*h;i++)assert(pixels[i]==u16(core->frame+10));}
+static void video_cb(const void*p,unsigned w,unsigned h,size_t pitch){++callback_count;submitted=p;assert(w==(unsigned)core->w&&h==(unsigned)core->h&&pitch==w*2);assert(p==heap||p==loan);const u16* pixels=static_cast<const u16*>(p);for(size_t i=0;i<(size_t)w*h;i++)assert(pixels[i]==core->pixel());}
 static void audio_batch_cb(const s16*,size_t n){assert(n>0);++audio_count;}
 static void check_variables(){}
 static void update_input(){}
@@ -68,12 +69,16 @@ HARNESS = r"""int main(){unsigned cases=0;
    assert(render_count==r+1&&tick_count==t+1&&geometry_count==g+1&&instance.retained==frame_buffer);
    assert(loan[GC_VIDEO_MAX_WIDTH*GC_VIDEO_MAX_HEIGHT]==0xa5a5);
    instance.paused=true;q=query_count;t=tick_count;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap&&!ambient_gearcoleco_heap_stale);
-   instance.paused=false;instance.mapper.open=true;q=query_count;t=tick_count;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap);
-   instance.mapper.open=false;instance.ready=false;q=query_count;t=tick_count;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap);
-   instance.ready=true;instance.w=256;instance.h=192;mode=0;retro_run();
+   instance.mapper.open=true;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap&&ambient_gearcoleco_heap_stale);
+   instance.mapper.open=false;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap&&!ambient_gearcoleco_heap_stale);
+   instance.ready=false;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap&&ambient_gearcoleco_heap_stale);
+   instance.ready=true;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap&&!ambient_gearcoleco_heap_stale);
+   instance.w=(w==256?320:256);instance.h=(h==192?240:192);r=render_count;retro_run();assert(query_count==q&&tick_count==t&&submitted==heap&&render_count==r+1);
+   r=render_count;retro_run();assert(render_count==r&&query_count==q&&tick_count==t);
+   instance.paused=false;instance.w=256;instance.h=192;mode=0;retro_run();
    instance.w=320;instance.h=240;mode=5;retro_run();assert(submitted==heap&&!ambient_gearcoleco_heap_stale);
    instance.paused=true;retro_run();assert(submitted==heap);
-   cases+=7;
+   cases+=11;
  }
  assert(callback_count==cases&&key_updates==cases&&media_updates==cases/2);printf("%u frame transition scenarios passed\n",cases);
 }
