@@ -81,8 +81,9 @@ class GameCoreManager @Inject constructor(
                 try {
                     binary.copyTo(stagedBinary, overwrite = true)
                     info.copyTo(stagedInfo, overwrite = true)
-                    checkElf(stagedBinary, pageSize(), abi)
-                    stagedBinary.setReadOnly()
+                    // Migration only preserves an existing slot; validate the ELF when
+                    // selecting or rolling back, not against the current process ABI here.
+                    if (!stagedBinary.setReadOnly()) throw IOException("Cannot protect migrated core")
                     Files.move(stagedBinary.toPath(), newBinary.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                     Files.move(stagedInfo.toPath(), newInfo.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
                 } finally {
@@ -104,7 +105,13 @@ class GameCoreManager @Inject constructor(
 
     @Synchronized
     fun installed(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File? =
-        file(core, source).takeIf { it.isFile && it.length() > 0 && sourceMatches(source, infoFile(core, source)) }
+        file(core, source).takeIf {
+            (abi == null || source.supportsCore(core, abi)) &&
+                sourceMatches(source, infoFile(core, source)) && compatibleBinary(it)
+        }
+
+    private fun compatibleBinary(file: File): Boolean =
+        file.isFile && file.length() > 0 && runCatching { checkElf(file, pageSize(), abi) }.isSuccess
 
     /** Only select an A57-tuned build automatically for a known matching SoC. */
     private val cortexA57: Boolean get() =
@@ -183,7 +190,7 @@ class GameCoreManager @Inject constructor(
     fun remove(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO, keepPrevious: Boolean = false) {
         // A legacy rollback may belong to a different source than the active file.
         if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return
-        if (source != GameCoreSource.AUTO && installed(core, source) == null && !canRollback(core, source)) return
+        // Incompatible or damaged binaries must still be removable by their recorded source.
         val active = file(core, source)
         val metadata = infoFile(core, source)
         val previous = rollbackFile(core, source)
@@ -205,9 +212,9 @@ class GameCoreManager @Inject constructor(
     fun canRollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
         if (source == GameCoreSource.BUILDBOT) {
             val legacy = File(directory, "${core.id}_libretro_android.previous.so")
-            if (legacy.isFile && sourceMatches(source, File(directory, "${core.id}.previous.json"))) return true
+            if (compatibleBinary(legacy) && sourceMatches(source, File(directory, "${core.id}.previous.json"))) return true
         }
-        return rollbackFile(core, source).isFile && sourceMatches(source, rollbackInfoFile(core, source))
+        return compatibleBinary(rollbackFile(core, source)) && sourceMatches(source, rollbackInfoFile(core, source))
     }
 
     /**
@@ -220,7 +227,7 @@ class GameCoreManager @Inject constructor(
         val old = rollbackFile(core, source)
         val current = file(core, source)
         if (!canRollback(core, source) || !old.isFile || !sourceMatches(source, rollbackInfoFile(core, source))) return false
-        if (runCatching { checkElf(old, pageSize(), abi) }.isFailure) return false
+        if (!old.setReadOnly()) return false
         val oldInfo = rollbackInfoFile(core, source)
         val currentInfo = infoFile(core, source)
         val stagedInfo = File(current.parentFile, "${core.id}.rollback-info.tmp")
@@ -250,7 +257,6 @@ class GameCoreManager @Inject constructor(
             if (movedCurrentInfo) savedCurrentInfo.renameTo(currentInfo)
             return false
         }
-        current.setReadOnly()
         savedCurrentInfo.delete()
         // A failed metadata move must not leave the replaced build's origin on the binary.
         if (oldInfo.isFile) {
@@ -369,6 +375,8 @@ class GameCoreManager @Inject constructor(
                 }
             } else input.use(::copy)
             checkElf(partial, pageSize(), abi)
+            // Publish only a protected executable; leave the active core untouched on failure.
+            if (!partial.setReadOnly()) throw IOException("Cannot protect core binary")
             job?.ensureActive()
             replaceInstalled(core, actualSource, partial, origin)
         } finally {
@@ -399,8 +407,7 @@ class GameCoreManager @Inject constructor(
         try {
             if (info.exists() && !info.delete()) throw IOException("Cannot clear the previous source of ${core.id}")
             if (!partial.renameTo(target)) throw IOException("Cannot install ${core.id}")
-            // Android 14 refuses writable files for loaded code.
-            target.setReadOnly()
+            // The staged executable was made read-only before its rename.
             info.writeText(json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())))
         } catch (error: Exception) {
             target.delete()
@@ -530,7 +537,7 @@ class GameCoreManager @Inject constructor(
                     "x86" -> 3 to false
                     else -> null
                 }
-                if (expected != null && (machine != expected.first || is64 != expected.second)) {
+                if (expected != null && (machine != expected.first || is64 != expected.second || !little)) {
                     throw GameCoreIncompatibleException("Core ELF architecture does not match $expectedAbi")
                 }
                 val phOffset = if (is64) u64(0x20) else u32(0x1C)

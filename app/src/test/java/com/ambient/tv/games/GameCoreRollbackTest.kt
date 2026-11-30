@@ -248,4 +248,66 @@ class GameCoreRollbackTest {
         }
     }
 
+    @Test fun damagedInstalledCoreIsNotReusableButCanBeRemoved() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("invalid_installed_fixture", "Invalid fixture", "MIT")
+        val source = GameCoreSource.OPTIMIZED
+        val origin = GameCoreManager.SOURCE_EXPERIMENT_PREFIX + "core-experiments-optimized--test"
+        try {
+            manager.install(core, elf(1, manager.abi).inputStream(), false, origin, source)
+            val active = manager.file(core, source)
+            assertTrue(manager.installed(core, source) != null)
+            assertTrue(active.setWritable(true))
+            active.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(manager.installed(core, source) == null)
+            manager.remove(core, source)
+            assertFalse(active.exists())
+        } finally {
+            manager.remove(core, source)
+        }
+    }
+
+    @Test fun incompatibleLegacyBuildbotSlotDoesNotBlockNewSignedInstall() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("invalid_legacy_fixture", "Invalid legacy fixture", "MIT")
+        try {
+            manager.install(core, elf(1, manager.abi).inputStream(), false, "local")
+            val legacy = manager.file(core)
+            java.io.File(legacy.parentFile, "${core.id}.json").writeText(
+                """{"origin":"buildbot","installedAt":1}""")
+            assertTrue(legacy.setWritable(true))
+            legacy.writeBytes(byteArrayOf(1, 2, 3))
+            assertTrue(manager.installed(core, GameCoreSource.BUILDBOT) == null)
+            val replacement = elf(2, manager.abi)
+            manager.install(core, replacement.inputStream(), false,
+                GameCoreManager.SOURCE_AMBIENT_PREFIX + "cores-test", GameCoreSource.AMBIENT)
+            assertArrayEquals(replacement, manager.installed(core, GameCoreSource.AMBIENT)!!.readBytes())
+            assertTrue(manager.installed(core, GameCoreSource.BUILDBOT) == null)
+            manager.remove(core, GameCoreSource.BUILDBOT)
+            assertFalse(manager.file(core, GameCoreSource.BUILDBOT).exists())
+        } finally {
+            manager.remove(core, GameCoreSource.BUILDBOT)
+            manager.remove(core)
+        }
+    }
+
+    @Test fun corruptedRollbackIsNotOffered() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("invalid_previous_fixture", "Invalid previous fixture", "MIT")
+        try {
+            manager.install(core, elf(1, manager.abi).inputStream(), false, "old")
+            val replacement = elf(2, manager.abi)
+            manager.install(core, replacement.inputStream(), false, "new")
+            val previous = java.io.File(manager.file(core).parentFile, "${core.id}_libretro_android.previous.so")
+            assertTrue(manager.canRollback(core))
+            assertTrue(previous.setWritable(true))
+            previous.writeBytes(byteArrayOf(1, 2, 3))
+            assertFalse(manager.canRollback(core))
+            assertFalse(manager.rollback(core))
+            assertArrayEquals(replacement, manager.installed(core)!!.readBytes())
+        } finally {
+            manager.remove(core)
+        }
+    }
+
 }
