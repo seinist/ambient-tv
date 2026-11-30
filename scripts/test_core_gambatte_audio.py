@@ -285,7 +285,7 @@ class GambatteAudioTest(unittest.TestCase):
             subprocess.run([str(binary)], check=True, timeout=90)
 
     def test_public_profile_patch_application(self):
-        for core, mandatory_count in (("gambatte", 7), ("race", 5)):
+        for core, mandatory_count in (("gambatte", 7), ("race", 6)):
             self.assertIn(core, COMPATIBILITY_HOTPATH_CORES)
             self.assertEqual(sum(remaining_compatibility_patch(core, path, old)
                                  for path, old, new in PATCHES[core]), mandatory_count)
