@@ -764,11 +764,10 @@ private:
         auto r=VK_SUCCESS;
         for(unsigned layer=0;layer<2;++layer){
             if(layer==0&&auxCapture_>=0)continue;
-            if(!visitDirtyRows(auxDirtyRows_[layer],[&](unsigned first,unsigned last){
-                r=aux_.updateRows(frame_->command(),frame_->uploads(),layer,first,last,
-                    auxWords_[layer].data()+first*256);
-                return r==VK_SUCCESS;
-            }))return r;
+            if(auxDirtyRows_[layer].none())continue;
+            r=aux_.updateDirtyRows(frame_->command(),frame_->uploads(),layer,
+                auxDirtyRows_[layer],auxWords_[layer].data());
+            if(r!=VK_SUCCESS)return r;
             auxDirtyRows_[layer].reset();
         }
         return r;
