@@ -13,6 +13,7 @@ import os
 from pathlib import Path, PurePosixPath
 import posixpath
 import re
+import stat
 import tarfile
 
 EXCLUDED = {".git", ".ccache", ".gradle", "__pycache__", "CMakeScratch"}
@@ -131,6 +132,23 @@ class BoundedAssetWriter:
         return self.size
 
 
+def repair_filtered_hardlink(info, root, members):
+    # TarFile.gettarinfo registers an inode before calling the archive filter.
+    # An excluded earlier file can therefore become a dangling hardlink
+    # target. Materialize the included alias instead of losing its bytes.
+    # License aliases must also remain independently readable regular files.
+    if not info.islnk() or (info.linkname in members and not LICENSE.match(PurePosixPath(info.name).name)):
+        return
+    name = PurePosixPath(info.name)
+    relative = name.relative_to("recipe") if name.parts[0] == "recipe" else name
+    source_stat = (root / relative).lstat()
+    if not stat.S_ISREG(source_stat.st_mode):
+        raise ValueError("Source hardlink no longer a regular file: " + info.name)
+    info.type = tarfile.REGTYPE
+    info.linkname = ""
+    info.size = source_stat.st_size
+
+
 def package(root, destination, report):
     root, destination, report = root.resolve(), destination.resolve(), report.resolve()
     # Do not archive an output that is growing during traversal, or overwrite
@@ -147,7 +165,7 @@ def package(root, destination, report):
     if not source.is_dir():
         raise ValueError("Missing patched source checkout")
     licenses = []
-    members = set()
+    regular_members = set()
     inventory = dependency_sources(root, data)
     checkouts = checkout_inventory(root)
     def include(info):
@@ -156,6 +174,7 @@ def package(root, destination, report):
             return None
         if not (info.isfile() or info.isdir() or info.issym() or info.islnk()):
             raise ValueError("Unexpected source archive member: " + info.name)
+        repair_filtered_hardlink(info, root, regular_members)
         if info.issym() or info.islnk():
             link = info.linkname
             resolved = posixpath.normpath(posixpath.join(posixpath.dirname(info.name), link)) if info.issym() else posixpath.normpath(link)
@@ -163,7 +182,8 @@ def package(root, destination, report):
                 return None
         if info.isfile() and LICENSE.match(name.name):
             licenses.append(info.name)
-        members.add(info.name)
+        if info.isfile() or info.islnk():
+            regular_members.add(info.name)
         info.uid = info.gid = 0
         info.uname = info.gname = ""
         info.mtime = 0
@@ -187,11 +207,12 @@ def package(root, destination, report):
                 entry = tarfile.TarInfo("recipe/source-inventory.json")
                 entry.size = len(payload)
                 archive.addfile(entry,io.BytesIO(payload))
-        missing = set(data.get("linked_source_files",[])) - members
+        missing = set(data.get("linked_source_files",[])) - regular_members
         if missing:
             raise ValueError("Linked source files absent from archive: "+", ".join(sorted(missing)[:20]))
         for archive, dependency in inventory.items():
-            if not any(p.startswith(dependency["source_root"]+"/") for p in members) or not set(dependency["licenses"]) <= members:
+            if (not any(p.startswith(dependency["source_root"]+"/") and PurePosixPath(p).suffix.lower() in SOURCE_SUFFIX
+                        for p in regular_members) or not set(dependency["licenses"]) <= regular_members):
                 raise ValueError("Incomplete external dependency package: "+archive)
         if not any(path.startswith("src/") for path in licenses):
             raise ValueError("No license/notice file found in core sources; review required")
