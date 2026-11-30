@@ -1,6 +1,5 @@
 """Trace the selected ELF back to the compiler invocations that contributed to it."""
 from pathlib import Path
-import shlex
 from core_acceleration_audit import DRIVER, ASSEMBLER, assembler_source, build_commands, compile_source
 
 
@@ -26,6 +25,57 @@ def inputs(args, cwd):
     return result
 
 
+def depfile_prerequisites(content, file):
+    """Parse the first compiler-generated Make rule, not shell syntax."""
+    rule = content.replace("\\\n", " ").partition("\n")[0]
+    words = []
+    word = []
+    target = True
+    i = 0
+    while i < len(rule):
+        char = rule[i]
+        i += 1
+        if char == "\\":
+            # GCC doubles existing backslashes before escaped whitespace,
+            # but preserves backslashes before ordinary filename characters.
+            count = 1
+            while i < len(rule) and rule[i] == "\\":
+                count += 1
+                i += 1
+            following = rule[i:i+1]
+            if following and following.isspace():
+                word.extend("\\" * (count // 2))
+                if count % 2:
+                    word.append(following)
+                    i += 1
+            elif following in ("#", ":"):
+                word.extend("\\" * (count - 1))
+                word.append(following)
+                i += 1
+            else:
+                word.extend("\\" * count)
+        elif char == "$" and rule[i:i+1] == "$":
+            word.append("$")
+            i += 1
+        elif char == ":" and target:
+            word.clear()
+            words.clear()
+            target = False
+        elif char == "#":
+            break
+        elif char.isspace():
+            if word:
+                words.append("".join(word))
+                word.clear()
+        else:
+            word.append(char)
+    if target:
+        raise ValueError(f"Invalid compiler dependency rule: {file}")
+    if word:
+        words.append("".join(word))
+    return words
+
+
 def source_dependencies(args, cwd):
     """Read the compiler-generated Make depfile for this exact linked object.
     Include only the primary rule, not -MP's empty phony rules.
@@ -48,12 +98,8 @@ def source_dependencies(args, cwd):
     if dep is not None:
         file = cwd / dep
         if file.is_file():
-            rule = file.read_text(errors="strict").replace("\\\n", " ").splitlines()[0]
-            _, separator, prerequisites = rule.partition(":")
-            if not separator:
-                raise ValueError(f"Invalid compiler dependency rule: {file}")
-            found.update((cwd / value.replace("$", "$")).resolve()
-                         for value in shlex.split(prerequisites, comments=False))
+            found.update((cwd / value).resolve()
+                         for value in depfile_prerequisites(file.read_text(errors="strict"), file))
     return found
 
 
@@ -135,21 +181,17 @@ def target_commands(log, cwd, root, library, required_sources=()):
             unresolved.add(str(path.relative_to(root)))
     if not selected:
         raise ValueError(f"No auditable compiled objects for {library.name}")
-    linked_sources = set()
+    # Each reachable object's dependency file is read once. The same snapshot
+    # supplies both the source inventory and required patched-source evidence.
+    dependencies = set()
     for obj in visited & objects.keys():
-        for dep in source_dependencies(objects[obj], object_dirs[obj]):
-            if dep.is_relative_to(root):
-                linked_sources.add(str(dep.relative_to(root)))
+        dependencies.update(source_dependencies(objects[obj], object_dirs[obj]))
+    linked_sources = {str(dep.relative_to(root)) for dep in dependencies
+                      if dep.is_relative_to(root)}
     required = {str(relative): (root / "src" / relative).resolve()
                 for relative in required_sources}
-    evidence = {relative: False for relative in required}
+    evidence = {relative: path in dependencies for relative, path in required.items()}
     if required:
-        # Only dependencies of objects reachable from the selected ELF count.
-        for obj in visited & objects.keys():
-            deps = source_dependencies(objects[obj], object_dirs[obj])
-            for relative, path in required.items():
-                if path in deps:
-                    evidence[relative] = True
         missing = [relative for relative, linked in evidence.items() if not linked]
         if missing:
             raise ValueError(f"Missing linked patched-source evidence: {missing}")
