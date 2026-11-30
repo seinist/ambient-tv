@@ -5,6 +5,7 @@ on:
       - cores/cores.json
       - scripts/core_melonds_gles.py
       - scripts/test_melonds_shared_headers.py
+      - scripts/test_melonds_frame_contract.py
       - scripts/test_melonds_candidate_provenance.py
       - scripts/core_melonds_vulkan.py
       - scripts/core_melonds_vulkan_wrapper.py
@@ -49,6 +50,7 @@ jobs:
           /tmp/melonds-descriptor-budget
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_queue_retirement_test.cpp -o /tmp/melonds-queue-retirement
           /tmp/melonds-queue-retirement
+          python3 scripts/test_melonds_frame_contract.py --sanitize
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_descriptor_cache_test.cpp -o /tmp/melonds-descriptor-cache
           /tmp/melonds-descriptor-cache
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_mapped_range_test.cpp -o /tmp/melonds-mapped-range
