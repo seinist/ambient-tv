@@ -240,6 +240,8 @@ def main():
         for production, prefix, suffix, name in (
             (wrapper, "    bool Failed() const noexcept", "    bool ContextReset(", "ambient_wrapper_failed_hook.inc"),
             (engine, "    void recoverSubmittedCaptures()", "    bool pendingCaptureLines", "ambient_capture_recovery_hook.inc"),
+            (engine, "    VkResult flushCaptureThrough(", "    VkResult recordCapture(", "ambient_capture_flush_hook.inc"),
+            (engine, "    VkResult flushDisplayThrough(", "    VkResult updateAux()", "ambient_display_flush_hook.inc"),
         ):
             start = production.index(prefix)
             end = production.index(suffix, start)

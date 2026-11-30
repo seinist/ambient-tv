@@ -87,7 +87,88 @@ struct Recovery {
     }
 #include "ambient_capture_recovery_hook.inc"
 };
+// Compile the actual scanline flush boundaries, injecting local errors and
+// shared loss between recording, child flush, readback and ledger mutation.
+struct FlushCoverage {
+    bool pending_=true;unsigned invalidated=0;
+    bool pending(unsigned bank,unsigned start,unsigned size) const {
+        assert(bank==2&&start==3&&size==1);return pending_;
+    }
+    void invalidate(unsigned bank,unsigned start,unsigned size){
+        assert(bank==2&&start==3&&size==1);++invalidated;
+    }
+};
+struct FlushFixture {
+    int lastCapture_=5,lastLine_=5;
+    VkResult local=VK_SUCCESS,recordResult=VK_SUCCESS,syncResult=VK_SUCCESS;
+    VkResult childResult=VK_SUCCESS;
+    bool lost=false;
+    unsigned loseAt=0,records=0,syncs=0,children=0;
+    struct {uint32_t capture=(2u<<16)|(3u<<18)|(1u<<20);bool screensEnabled=true;} registers_;
+    struct Cpu {bool enabled=true;bool contains(uint32_t) const{return enabled;}} cpuBackedCaptures_;
+    FlushCoverage coverage_,submittedCoverage_;
+    VkResult status() const{return lost?VK_ERROR_DEVICE_LOST:local;}
+    VkResult recordCapture(int first,int end){
+        assert(first==5&&end==9&&lastCapture_==9);++records;
+        if(loseAt==1)lost=true;
+        return recordResult;
+    }
+    void SyncVRAMCapture(unsigned bank,unsigned start,unsigned size,bool complete){
+        assert(bank==2&&start==3&&size==1&&!complete);++syncs;
+        assert(flushCaptureThrough(9)==VK_SUCCESS);
+        local=syncResult;if(loseAt==2)lost=true;
+    }
+    struct Child {FlushFixture& owner;VkResult flushThrough(int end){
+        assert(end==9);++owner.children;
+        if(owner.loseAt==owner.children)owner.lost=true;
+        return owner.childResult;
+    }};
+    Child main(){return {*this};} Child sub(){return {*this};}
+    VkResult recordDisplay(int first,int end,bool enabled){
+        assert(first==5&&end==9&&enabled);++records;
+        if(loseAt==3)lost=true;
+        return recordResult;
+    }
+#include "ambient_capture_flush_hook.inc"
+#include "ambient_display_flush_hook.inc"
+};
 int main(){
+    unsigned flushCases=0;
+    for(bool cpu:{false,true})for(bool pending:{false,true})
+      for(bool initial:{false,true})for(bool empty:{false,true})
+      for(unsigned loss=0;loss<=2;++loss)
+      for(auto record:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY})
+      for(auto sync:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY}){
+        FlushFixture f;f.cpuBackedCaptures_.enabled=cpu;f.coverage_.pending_=pending;
+        f.lost=initial;f.loseAt=loss;f.recordResult=record;f.syncResult=sync;
+        const bool recorded=!initial&&!empty;
+        const bool synced=recorded&&loss!=1&&record==VK_SUCCESS&&cpu&&pending;
+        const bool lost=initial||(recorded&&loss==1)||(synced&&loss==2);
+        const auto expected=lost?VK_ERROR_DEVICE_LOST:!recorded?VK_SUCCESS:
+            record!=VK_SUCCESS?record:synced?sync:VK_SUCCESS;
+        assert(f.flushCaptureThrough(empty?5:9)==expected);
+        assert(f.records==unsigned(recorded)&&f.syncs==unsigned(synced));
+        assert(f.lastCapture_==(recorded?9:5));
+        const unsigned invalidated=synced&&expected==VK_SUCCESS;
+        assert(f.coverage_.invalidated==invalidated&&f.submittedCoverage_.invalidated==invalidated);
+        ++flushCases;
+      }
+    for(bool initial:{false,true})for(bool empty:{false,true})
+      for(unsigned loss=0;loss<=3;++loss)
+      for(auto child:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY})
+      for(auto record:{VK_SUCCESS,VK_ERROR_OUT_OF_DEVICE_MEMORY}){
+        FlushFixture f;f.lost=initial;f.loseAt=loss;f.childResult=child;f.recordResult=record;
+        const bool first=!initial&&!empty,second=first&&loss!=1&&child==VK_SUCCESS;
+        const bool draw=second&&loss!=2;
+        const bool lost=initial||(first&&loss==1)||(second&&loss==2)||(draw&&loss==3);
+        const auto expected=lost?VK_ERROR_DEVICE_LOST:!first?VK_SUCCESS:
+            child!=VK_SUCCESS?child:record;
+        assert(f.flushDisplayThrough(empty?5:9)==expected);
+        assert(f.children==unsigned(first)+unsigned(second)&&f.records==unsigned(draw));
+        assert(f.lastLine_==(draw&&expected==VK_SUCCESS?9:5));
+        ++flushCases;
+      }
+    std::printf("PASS %u scanline flush and capture ledger preservation cases\n",flushCases);
     using namespace MelonDsDs;
     unsigned cases=0;
     // A renderer can become unavailable between runs, even without an

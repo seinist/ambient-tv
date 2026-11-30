@@ -302,7 +302,7 @@ public:
         }
         if(mapping.refresh){
             GPU.RefreshAmbientCaptureMapping();
-            if(status_!=VK_SUCCESS)return;
+            if(status()!=VK_SUCCESS)return;
         }
         // An unmapped destination cannot produce a capture. Display-mode
         // VRAM/FIFO inputs are still required independently of capture.
@@ -317,7 +317,7 @@ public:
             if(r!=VK_SUCCESS){fail(r);return;}
         }
         const int nextAux=resolveAuxCapture(inputs);
-        if(status_!=VK_SUCCESS){recoverSubmittedCaptures();return;}
+        if(status()!=VK_SUCCESS){recoverSubmittedCaptures();return;}
         auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
         if(auxCapture_!=nextAux){
             boundary.render=true;
@@ -353,7 +353,7 @@ public:
                     captureReadDependsOnPendingRows(registers_,inputs,unsigned(lastCapture_),unsigned(lastDrawn_),256);
                 if(pending||captureRawRowNeedsSync(coverage_,inputs.bank,flags,inputs.wordOffset))
                     GPU.SyncVRAM_LCDC((inputs.bank<<17)|inputs.wordOffset*2,false);
-                if(status_!=VK_SUCCESS)return;
+                if(status()!=VK_SUCCESS)return;
                 std::memcpy(dst,GPU.VRAM[inputs.bank]+inputs.wordOffset*2,512);
             }else std::memset(dst,0,512);
             // A nested SyncVRAMCapture may have uploaded earlier rows.
@@ -400,7 +400,7 @@ public:
         // polygon plus clear/final-pass sets. Retire preceding 2D work
         // at the callback boundary before reserving this worst case.
         boundUploadPressure(true);
-        if(status_!=VK_SUCCESS)return;
+        if(status()!=VK_SUCCESS)return;
         scene().RenderFrame();if(!checkChildren())return;
         boundUploadPressure();
     }
@@ -746,13 +746,14 @@ private:
         return resolveLargeCaptureRow(coverage_,inputs.bank,flags[block],inputs.wordOffset);
     }
     VkResult flushDisplayThrough(int end) {
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(end<=lastLine_)return VK_SUCCESS;
         auto r=main().flushThrough(end);
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(r==VK_SUCCESS)r=sub().flushThrough(end);
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(r==VK_SUCCESS)r=recordDisplay(lastLine_,end,registers_.screensEnabled);
+        if(status()!=VK_SUCCESS)return status();
         if(r==VK_SUCCESS)lastLine_=end;
         return r;
     }
@@ -772,7 +773,7 @@ private:
         return r;
     }
     VkResult recordDisplay(int first,int last,bool enabled) {
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         if(!active())return status_;
         // A disabled screen chunk is an attachment clear, not a sampled
@@ -794,28 +795,32 @@ private:
             frame_->uploads(),frame_->descriptors(),offset);
     }
     VkResult flushCaptureThrough(int end) {
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(end<=lastCapture_)return VK_SUCCESS;
         const int first=lastCapture_;
         // Advance before synchronization: SyncVRAMCapture must not
         // recursively re-record these same rows.
         lastCapture_=end;
         const auto r=recordCapture(first,end);
+        if(status()!=VK_SUCCESS)return status();
         if(r!=VK_SUCCESS)return r;
         if(cpuBackedCaptures_.contains(registers_.capture)){
             const auto c=registers_.capture;
             const unsigned bank=(c>>16)&3u,start=(c>>18)&3u,size=(c>>20)&3u;
             if(coverage_.pending(bank,start,size)){
                 SyncVRAMCapture(bank,start,size,false);
+                // Failed readback may leave accepted GPU writes pending.
+                // Keep both ledgers for recovery until synchronization succeeds.
+                if(status()!=VK_SUCCESS)return status();
                 // Only newly captured rows may be copied on the next
                 // scanline; previous rows can contain intervening CPU writes.
                 coverage_.invalidate(bank,start,size);submittedCoverage_.invalidate(bank,start,size);
             }
-            return status_;
         }
-        return VK_SUCCESS;
+        return status();
     }
     VkResult recordCapture(int first,int last) {
+        if(status()!=VK_SUCCESS)return status();
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         if(!captureMapped_)return VK_SUCCESS;
         if(!active())return status_;
