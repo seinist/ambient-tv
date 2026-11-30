@@ -9,6 +9,7 @@ from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWA
                                   PCE_OLD, PCE_NEW, PCE_SPRITE_HEADER_OLD, PCE_SPRITE_HEADER_NEW,
                                   PCE_SPRITE_LOOP_OLD, PCE_SPRITE_LOOP_NEW, SGX_OLD, SGX_NEW, SGX_VDC_OLD, SGX_VDC_NEW,
                                   SGX_VPC_OLD, SGX_VPC_NEW, SGX_VPC_INNER_OLD, SGX_VPC_INNER_NEW,
+                                  SGX_SPRITE_HEADER_OLD, SGX_SPRITE_HEADER_NEW, SGX_SPRITE_LOOP_OLD, SGX_SPRITE_LOOP_NEW,
                                   NGP_OLD, NGP_NEW,
                                   WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
                                   NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
@@ -117,7 +118,8 @@ void co_switch(cothread_t handle) {
                 if core == "mednafen_supergrafx":
                     vdc = root / "mednafen/pce_fast/vdc.cpp"
                     vdc.parent.mkdir(parents=True)
-                    vdc.write_text("before\n" + SGX_VDC_OLD + SGX_VPC_OLD + "after")
+                    vdc.write_text("before\n" + SGX_VDC_OLD + SGX_VPC_OLD +
+                                   SGX_SPRITE_HEADER_OLD + SGX_SPRITE_LOOP_OLD + "after")
                     inner = vdc.with_name("vpc_mix_inner.inc")
                     inner.write_text(SGX_VPC_INNER_OLD)
                 prepare_hotpaths(root, core)
@@ -127,7 +129,8 @@ void co_switch(cothread_t handle) {
                 if core == "mednafen_pce_fast":
                     self.assertEqual(vdc.read_text(), PCE_SPRITE_HEADER_NEW + "\n" + PCE_SPRITE_LOOP_NEW)
                 if core == "mednafen_supergrafx":
-                    self.assertEqual(vdc.read_text(), "before\n" + SGX_VDC_NEW + SGX_VPC_NEW + "after")
+                    self.assertEqual(vdc.read_text(), "before\n" + SGX_VDC_NEW + SGX_VPC_NEW +
+                                     SGX_SPRITE_HEADER_NEW + SGX_SPRITE_LOOP_NEW + "after")
                     self.assertEqual(inner.read_text(), SGX_VPC_INNER_NEW)
                 with self.assertRaises(ValueError):
                     prepare_hotpaths(root, core)
