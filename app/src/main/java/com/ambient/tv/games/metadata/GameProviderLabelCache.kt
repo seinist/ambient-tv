@@ -57,13 +57,16 @@ internal class GameProviderLabelCache(directory: File, private val maxBytes: Int
             var offset = 0
             while (offset < bytes.size) {
                 checkActive()
-                val count = input.read(bytes, offset, minOf(32 * 1024, bytes.size - offset))
+                val requested = minOf(32 * 1024, bytes.size - offset)
+                val count = input.read(bytes, offset, requested)
                 checkActive()
-                if (count !in 1..bytes.size-offset) return@optional null
+                if (count !in 1..requested) return@optional null
                 offset += count
             }
             checkActive()
-            if (input.read() != -1) return@optional null
+            val extra = input.read()
+            checkActive()
+            if (extra != -1) return@optional null
         }
         checkActive()
         if (!sameDirectory(parent) || !sameFile(before, attrs(file))) return@optional null
@@ -95,10 +98,10 @@ internal class GameProviderLabelCache(directory: File, private val maxBytes: Int
             val sealed = attrs(stage) ?: return@optional false
             if (!sealed.isRegularFile || sealed.size() != bytes.size.toLong() ||
                 initial.fileKey() != null && initial.fileKey() != sealed.fileKey()) return@optional false
+            checkActive()
             val current = attrs(target)
             if (!sameDirectory(parent) || !sameFile(sealed, attrs(stage)) ||
                 (if (previous == null) current != null else !sameFile(previous, current))) return@optional false
-            checkActive()
             Files.move(stage, target, ATOMIC_MOVE, REPLACE_EXISTING)
             true
         } finally {
