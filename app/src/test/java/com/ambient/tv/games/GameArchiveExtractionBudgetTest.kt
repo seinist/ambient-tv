@@ -49,4 +49,34 @@ class GameArchiveExtractionBudgetTest {
         cancelled.writeByte(out, 1)
         cancelled.finishEntry()
     }
+
+    @Test fun invalidCrcAndCancellationDuringWritePreserveAccounting() {
+        val budget = GameArchiveExtractionBudget(2)
+        for (invalid in listOf(Long.MIN_VALUE, -1L, 0x100000000L, Long.MAX_VALUE)) {
+            assertThrows(GameArchiveException::class.java) { budget.beginEntry("invalid", 1, invalid) }
+        }
+        val bytes = byteArrayOf(1, 2)
+        val crc = CRC32().apply { update(bytes) }.value
+        budget.beginEntry("valid", 2, crc)
+        val out = object : ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                super.write(b, off, len)
+                Thread.currentThread().interrupt()
+            }
+            override fun write(b: Int) {
+                super.write(b)
+                Thread.currentThread().interrupt()
+            }
+        }
+        try {
+            assertThrows(InterruptedIOException::class.java) { budget.write(out, bytes, 0, 1) }
+        } finally { Thread.interrupted() }
+        try {
+            assertThrows(InterruptedIOException::class.java) { budget.writeByte(out, 2) }
+        } finally { Thread.interrupted() }
+        budget.finishEntry()
+        assertArrayEquals(bytes, out.toByteArray())
+        assertThrows(GameArchiveException::class.java) { budget.beginEntry("extra", 1, null) }
+    }
+
 }
