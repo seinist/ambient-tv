@@ -240,8 +240,10 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
                     val bytes = get(releaseUrl(release.tag, "manifest.json"))
                     val signature = get(releaseUrl(release.tag, "manifest.json.sig"))
                     if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY)) throw GameCoreSignatureException("manifest signature invalid")
+                    val decodeContext = currentCoroutineContext()
                     val manifest = try {
-                        json.decodeFromString(GameCoreManifest.serializer(), decodeCoreChannelUtf8(bytes))
+                        json.decodeFromString(GameCoreManifest.serializer(),
+                            decodeStrictCoreChannelJson(bytes, CoreChannelJsonKind.LEGACY_MANIFEST) { decodeContext.ensureActive() })
                     } catch (_: kotlinx.serialization.SerializationException) {
                         throw GameCoreSignatureException("invalid signed manifest")
                     }
@@ -292,12 +294,15 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
             return null
         }
         try {
-            val envelope = json.decodeFromString(IndexEnvelope.serializer(), decodeCoreChannelUtf8(raw))
+            val decodeContext = currentCoroutineContext()
+            val envelope = json.decodeFromString(IndexEnvelope.serializer(),
+                decodeStrictCoreChannelJson(raw, CoreChannelJsonKind.INDEX_ENVELOPE) { decodeContext.ensureActive() })
             val bytes = java.util.Base64.getDecoder().decode(envelope.manifest)
             val signature = java.util.Base64.getDecoder().decode(envelope.signature)
             if (!verify(bytes, signature, BuildConfig.CORES_PUBLIC_KEY))
                 throw GameCoreSignatureException("channel index signature invalid")
-            val manifest = json.decodeFromString(GameCoreManifest.serializer(), decodeCoreChannelUtf8(bytes))
+            val manifest = json.decodeFromString(GameCoreManifest.serializer(),
+                decodeStrictCoreChannelJson(bytes, CoreChannelJsonKind.INDEX_MANIFEST) { decodeContext.ensureActive() })
             if (!validIndexedTag(manifest.tag, profile) || !matchesManifest(manifest, manifest.tag, profile))
                 throw GameCoreSignatureException("channel index identity mismatch")
             val digest = sha256(bytes)
@@ -319,7 +324,9 @@ class GameCoreChannel @Inject constructor(@ApplicationContext context: Context) 
         for (page in 1..100) {
             context.ensureActive()
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
-                decodeCoreChannelUtf8(get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page")))
+                decodeStrictCoreChannelJson(
+                    get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page"),
+                    CoreChannelJsonKind.RELEASE_HISTORY) { context.ensureActive() })
             context.ensureActive()
             requireCoreHistoryPageSize(pageSize, batch.size)
             for (release in batch) {
