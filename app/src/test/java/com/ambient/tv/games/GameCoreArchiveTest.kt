@@ -62,4 +62,41 @@ class GameCoreArchiveTest {
             }
         }.exceptionOrNull() is CancellationException)
     }
+    @Test fun matchingLibraryMustBeUniqueAcrossAliasesAndPaths() {
+        for (alias in listOf("another/core_libretro.so", "core_libretro_android.so")) {
+            val zip = archive("core_libretro.so" to binary, alias to binary)
+            assertTrue(runCatching { extract(zip) }.exceptionOrNull() is GameCoreIncompatibleException)
+        }
+    }
+
+    @Test fun trailingEntriesAreAlsoBoundedAndCancellable() {
+        val zip = archive("core_libretro.so" to binary, "readme" to ByteArray(5))
+        assertArrayEquals(binary, extract(zip))
+        assertTrue(runCatching { extract(zip, expanded = 7) }.exceptionOrNull() is GameCoreIncompatibleException)
+        assertTrue(runCatching { extract(zip, entries = 1) }.exceptionOrNull() is GameCoreIncompatibleException)
+        val large = archive("core_libretro.so" to binary, "ignored/" to ByteArray(1024 * 1024))
+        assertTrue(runCatching { extract(large, expanded = 100) }.exceptionOrNull() is GameCoreIncompatibleException)
+        var calls = 0
+        assertTrue(runCatching {
+            extract(large, expanded = 2_000_000) {
+                if (++calls > 12) throw CancellationException()
+            }
+        }.exceptionOrNull() is CancellationException)
+    }
+
+    @Test fun bothLibraryNamesWorkForEveryNewCore() {
+        for (id in listOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv",
+            "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco")) {
+            for (name in listOf("${id}_libretro_android.so", "folder/${id}_libretro.so")) {
+                val out = ByteArrayOutputStream()
+                extractCoreArchive(archive(name to binary).inputStream(), out, id, 4096, 8)
+                assertArrayEquals(binary, out.toByteArray())
+            }
+            assertTrue(runCatching {
+                extractCoreArchive(archive("wrong_libretro_android.so" to binary).inputStream(),
+                    ByteArrayOutputStream(), id, 4096, 8)
+            }.exceptionOrNull() is GameCoreIncompatibleException)
+        }
+    }
+
 }

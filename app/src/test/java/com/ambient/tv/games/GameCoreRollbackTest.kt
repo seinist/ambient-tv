@@ -214,7 +214,8 @@ class GameCoreRollbackTest {
 
 @Test fun allCatalogCoresHaveIndependentInstallSlotsAndPublicProfiles() = runBlocking {
         val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
-        val initialIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera")
+        val initialIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera",
+            "vecx", "o2em", "gearcoleco")
         val registered = GameSystems.cores
         assertTrue(registered.map { it.id }.toSet().containsAll(initialIds))
         for (core in registered) {

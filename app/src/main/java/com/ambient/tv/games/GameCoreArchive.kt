@@ -6,7 +6,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.util.zip.ZipInputStream
 
-/** Extract only the requested library, bounding all work before it, including ignored entries. */
+/** Extract a unique requested library, bounding all ZIP entry work, including ignored entries. */
 internal fun extractCoreArchive(
     input: InputStream,
     output: OutputStream,
@@ -36,6 +36,7 @@ internal fun extractCoreArchive(
     val buffer = ByteArray(64 * 1024)
     var expanded = 0L
     var entries = 0
+    var found = false
     ZipInputStream(boundedInput).use { zip ->
         while (true) {
             checkActive()
@@ -43,6 +44,7 @@ internal fun extractCoreArchive(
             if (++entries > maxEntries) throw GameCoreIncompatibleException("Too many core ZIP entries")
             val name = entry.name.replace('\\', '/').substringAfterLast('/')
             val wanted = !entry.isDirectory && name in expected
+            if (wanted && found) throw GameCoreIncompatibleException("Multiple matching $coreId libraries in archive")
             if (entry.size > maxExpandedBytes - expanded)
                 throw GameCoreIncompatibleException("Core ZIP exceeds expanded size limit")
             // Drain explicitly: nextEntry would otherwise inflate skipped entries internally,
@@ -56,8 +58,9 @@ internal fun extractCoreArchive(
                 expanded += n
                 if (wanted) output.write(buffer, 0, n)
             }
-            if (wanted) return
+            if (wanted) found = true
         }
     }
-    throw GameCoreIncompatibleException("No matching $coreId library in archive")
+    if (!found) throw GameCoreIncompatibleException("No matching $coreId library in archive")
+    checkActive()
 }
