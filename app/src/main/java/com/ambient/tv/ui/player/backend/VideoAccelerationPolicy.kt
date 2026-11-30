@@ -353,6 +353,19 @@ internal class MpvZeroCopyFailureCache(
 
 internal val mpvZeroCopyFailures = MpvZeroCopyFailureCache()
 
+/**
+ * Failure scope for the opaque MediaCodec path. Library titles keep a per-media/variant scope.
+ * SmartTube videos all come through the same stream policy and decoder family, so one failure
+ * applies to the next videos too: a per-video scope made every new YouTube video try zero-copy
+ * again, fail and reopen on copy-back, which delayed each start. HDR stays a separate scope.
+ */
+internal fun mpvZeroCopyScope(metadata: com.ambient.tv.ui.player.PlaybackMetadata?, resolutionKey: String?): String? =
+    metadata?.let {
+        if (it.source == "youtube") listOf("youtube", it.handheldHdrStandard?.name.orEmpty()).joinToString("|")
+        else listOf(it.source, it.mediaId, it.route.substringBefore('?'), it.liveTvSourceId.orEmpty(),
+            resolutionKey.orEmpty(), it.handheldHdrStandard?.name.orEmpty()).joinToString("|")
+    }
+
 /** The experimental MediaCodec path has no RPU output. When the display
  * requires Dolby Vision GPU conversion, select the existing FFmpeg decoder
  * which attaches RPU metadata to each decoded picture. Native HDR remains

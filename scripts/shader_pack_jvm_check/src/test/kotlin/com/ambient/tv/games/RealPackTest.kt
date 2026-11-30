@@ -9,6 +9,33 @@ import java.io.IOException
 import java.nio.file.Files
 
 class RealPackTest {
+    @Test fun offlineImportRequiresCompleteSignedPackageAndKeepsExistingContent() {
+        val fixtures = File(checkNotNull(System.getenv("SHADER_PACK_FIXTURES")))
+        BuildConfig.CORES_PUBLIC_KEY = File(fixtures, "public.pem").readLines()
+            .filterNot { it.startsWith("-----") }.joinToString("")
+        val root = Files.createTempDirectory("shader-local-import").toFile()
+        try {
+            val store = GameShaderPackStore(Context(root))
+            val renamed = File(root, "arbitrary-name.zip")
+            File(fixtures, "v4.zip").copyTo(renamed)
+            renamed.inputStream().use(store::installLocal)
+            val installed = checkNotNull(store.installation("ambient-extras"))
+            val revision = store.revision.value
+            renamed.inputStream().use(store::installLocal)
+            assertEquals(revision, store.revision.value)
+            for (version in 1..3) {
+                assertThrows(IOException::class.java) {
+                    File(fixtures, "v$version.zip").inputStream().use(store::installLocal)
+                }
+                assertEquals(installed, store.installation("ambient-extras"))
+            }
+            assertThrows(IOException::class.java) {
+                byteArrayOf(1, 2, 3).inputStream().use(store::installLocal)
+            }
+            assertEquals(installed, store.installation("ambient-extras"))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun signedRevisionChecksAndCheckedInstallPreserveExistingContent() {
         val fixtures = File(checkNotNull(System.getenv("SHADER_PACK_FIXTURES")))
         BuildConfig.CORES_PUBLIC_KEY = File(fixtures, "public.pem").readLines()
