@@ -5,6 +5,9 @@ import java.io.InputStream
 import java.io.InterruptedIOException
 import java.io.OutputStream
 import java.util.zip.CRC32
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /** Copy one decoded stream without allowing a stalled decoder or oversized output to publish a ROM. */
 internal fun copyStagedGameRom(
@@ -15,7 +18,7 @@ internal fun copyStagedGameRom(
     expectedCrc: Long?,
     onProgress: (Float?) -> Unit,
 ): Long {
-    validateStagedGameRomSize(expectedSize, maxOutputBytes)
+    validateStagedGameRomMetadata(expectedSize, maxOutputBytes, expectedCrc)
     val limit = if (expectedSize >= 0L) expectedSize else maxOutputBytes
     val buffer = ByteArray(minOf(128L * 1024, maxOf(1L, limit)).toInt())
     val digest = expectedCrc?.let { CRC32() }
@@ -43,8 +46,10 @@ internal fun copyStagedGameRom(
     return total
 }
 
-private fun validateStagedGameRomSize(expectedSize: Long, maxOutputBytes: Long) {
+private fun validateStagedGameRomMetadata(expectedSize: Long, maxOutputBytes: Long, expectedCrc: Long?) {
     require(maxOutputBytes > 0)
+    if (expectedCrc != null && expectedCrc !in 0L..0xffffffffL)
+        throw GameArchiveException("Invalid ROM archive checksum")
     if (expectedSize < -1L || expectedSize == 0L)
         throw GameArchiveException("Invalid or empty ROM archive size")
     if (expectedSize > maxOutputBytes)
@@ -62,18 +67,23 @@ internal fun publishStagedGameRom(
 ): File {
     var partial: File? = null
     try {
-        val target = input.use { source ->
+        val (target, copied) = input.use { source ->
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            validateStagedGameRomSize(expectedSize, maxOutputBytes)
+            validateStagedGameRomMetadata(expectedSize, maxOutputBytes, expectedCrc)
             val target = targetFile()
             val staged = File.createTempFile(".rom-stage-", ".partial", target.parentFile).also { partial = it }
-            staged.outputStream().buffered(256 * 1024).use { output ->
+            val copied = staged.outputStream().buffered(256 * 1024).use { output ->
                 copyStagedGameRom(source, output, expectedSize, maxOutputBytes, expectedCrc, onProgress)
             }
-            target
+            target to copied
         }
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-        if (!checkNotNull(partial).renameTo(target))
+        val staged = checkNotNull(partial)
+        val attributes = Files.readAttributes(staged.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        if (!attributes.isRegularFile || attributes.size() != copied)
+            throw GameArchiveException("Staged ROM changed before publication")
+        if (!staged.renameTo(target))
             throw GameArchiveException("Cannot complete extracted ROM")
         return target
     } finally {
