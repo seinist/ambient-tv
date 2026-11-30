@@ -317,7 +317,9 @@ class CoreUpdateTest(unittest.TestCase):
                        "jni/Application.mk": b"APP_ABI := all"}
             for path, old, _ in PATCHES[name]:
                 sources[path] = sources.get(path, b"") + old.encode() + b"\n"
-            drift = []
+            # Probe an actual replacement anchor in every hotpath source TU,
+            # including Opera's separately appended NEON scanline recipe.
+            drift = list({path: old for path, old, new in PATCHES[name] if old != new}.items())
             if name in SOFTWARE_CORE_PATCHES:
                 path, = CORE_SOURCES[name]
                 for old, _ in SOFTWARE_CORE_PATCHES[name]:

@@ -80,12 +80,36 @@ def hotpath_fingerprint(core, root):
         raise ValueError("Unexpected core patch table")
     table = tables[0].value
     entries = {ast.literal_eval(k): v for k, v in zip(table.keys, table.values)}
+    if len(entries) != len(table.keys):
+        raise ValueError("Duplicate core patch keys")
+    # New source optimizations may be appended as literal PATCHES["id"] +=
+    # lists. Treat these exactly like entries in the original dictionary:
+    # hash the ordered additions only for that core. Unknown top-level table
+    # mutations conservatively invalidate all recipes.
+    executor = []
+    for node in remaining:
+        if node is tables[0]:
+            continue
+        if (isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Subscript)
+                and isinstance(node.target.value, ast.Name) and node.target.value.id == "PATCHES"
+                and isinstance(node.target.slice, ast.Constant)
+                and isinstance(node.target.slice.value, str) and isinstance(node.op, ast.Add)
+                and isinstance(node.value, ast.List)):
+            name = node.target.slice.value
+            if name not in entries or not isinstance(entries[name], ast.List):
+                raise ValueError("Invalid appended core patch recipe")
+            entries[name] = ast.List(elts=[*entries[name].elts, *node.value.elts], ctx=ast.Load())
+            continue
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            if any(isinstance(n, ast.Name) and n.id == "PATCHES" for n in ast.walk(node)):
+                return semantic(primary + remaining)
+        executor.append(node)
     # Common patch execution is shared; only the selected entry's source
     # replacement data is hashed, never the entire unrelated PATCHES table.
     common = [n for n in primary if named(n) in {"replace_once", "prepare_hotpaths", "patched_sources"} or isinstance(n, (ast.Import, ast.ImportFrom))]
     if core in entries:
         return digest(json.dumps({"dispatch": semantic(common),
-                                  "executor": semantic([n for n in remaining if named(n) != "PATCHES"]),
+                                  "executor": semantic(executor),
                                   "patch": ast.dump(entries[core], include_attributes=False)}, sort_keys=True).encode())
     prefixes = {"bsnes": ("BSNES_", "prepare_bsnes"), "mesen": ("MESEN_",),
                 "sameboy": ("SAMEBOY_",), "mednafen_pce_fast": ("PCE_",),

@@ -280,6 +280,19 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             # published patched recipes are unaffected.
             self.assertEqual(changed, {"mupen64plus_next_gles3"})
             patches.write_bytes((source / "scripts/core_hotpath_remaining.py").read_bytes())
+            original_patches = patches.read_text()
+            marker = "Keep the final pixel scalar so a vector load never reaches past the last"
+            self.assertIn(marker, original_patches)
+            patches.write_text(original_patches.replace(marker, "Keep the final pixel scalar for the bounded vector read"))
+            self.assertEqual({core for core, j in jobs.items() if fingerprint(j, self.ndk, root) != before[core]},
+                             {"opera"})
+            # The same literal appended data must fingerprint identically
+            # when moved into the initial list rather than an augmentation.
+            from core_release_incremental import hotpath_fingerprint
+            old_opera = hotpath_fingerprint("opera", root)
+            patches.write_text(patches.read_text() + '\nPATCHES["opera"] += []\n')
+            self.assertEqual(old_opera, hotpath_fingerprint("opera", root))
+            patches.write_text(original_patches)
             audit = root / "scripts/core_acceleration_audit.py"
             original = audit.read_text()
             audit.write_text(original.replace('"src/core/cpu_core.cpp"', '"src/core/cpu_core_revised.cpp"'))
