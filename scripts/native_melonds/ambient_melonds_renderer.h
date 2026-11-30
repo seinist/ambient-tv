@@ -43,6 +43,7 @@ public:
         // Do not query a lost device again, or idle a queue that this
         // renderer has never submitted work to.
         const auto retirement=status_==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:
+            releaseProof_==VK_SUCCESS?VK_SUCCESS:
             used_&&queue_.valid()?queue_.idle():VK_NOT_READY;
         release(retirement);
     }
@@ -99,6 +100,18 @@ public:
         release(r);status_=VK_SUCCESS;
         if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
+    // Called after the engine has synchronized and cleared its capture
+    // mappings, before ownership of this renderer can change. Normal
+    // replacement must be deferred on nonterminal queue failures.
+    bool PrepareRendererRelease(bool allowLostDevice) noexcept override {
+        if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return false;}
+        if(status_==VK_ERROR_DEVICE_LOST)return allowLostDevice;
+        if(releaseProof_==VK_SUCCESS||!used_)return true;
+        const auto r=queue_.idle();
+        if(r==VK_SUCCESS){releaseProof_=r;return true;}
+        fail(r);
+        return r==VK_ERROR_DEVICE_LOST&&allowLostDevice;
+    }
     void PreSavestate() override {
         hadCaptureAtSave_=false;
         for(unsigned block=0;block<16;++block)
@@ -133,7 +146,8 @@ public:
         release();if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
     bool beginFrame(NativeFrameSlot& frame) {
-        if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command())return false;
+        if(!initialized_||!checkChildren()||frame_||!frame.command())return false;
+        releaseProof_=VK_NOT_READY;
         frame_=&frame;used_=true;
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         cpuBackedCaptures_.reset();captureMapped_=false;allocatedCaptureKey_=64;
@@ -143,7 +157,10 @@ public:
                     return static_cast<EmulatorRenderer*>(context)->retireRecording();
                 },this)||
            !main().bindFrame(frame,captures_,scene())||!sub().bindFrame(frame,captures_,scene())){
-            fail(VK_ERROR_INITIALIZATION_FAILED);return false;
+            // Preserve a child device-loss result even when bind failed
+            // before the remaining children could be attached.
+            if(checkChildren())fail(VK_ERROR_INITIALIZATION_FAILED);
+            return false;
         }
         if(!aux_.view()){
             auto r=aux_.update(frame.command(),frame.uploads(),0,auxWords_[0].data(),256);
@@ -151,13 +168,12 @@ public:
             if(r!=VK_SUCCESS){fail(r);return false;}
         }
         if(!scene().view()||restart3D_){scene().RenderFrame();restart3D_=false;}
-        if(scene().status()!=VK_SUCCESS){fail(scene().status());return false;}
-        return true;
+        return checkChildren();
     }
     // Called after NDS::RunFrame. Handles the emulator's blank-frame path
     // without publishing an incomplete image from the previous frame.
     bool finishFrame() {
-        if(!frame_||status_!=VK_SUCCESS||!checkChildren())return false;
+        if(!initialized_||!checkChildren()||!frame_)return false;
         if(!display_.view()){
             const auto r=recordDisplay(lastLine_,192,false);
             if(r!=VK_SUCCESS){fail(r);return false;}
@@ -178,6 +194,9 @@ public:
     // is still usable. Never claim that unsubmitted writes survived.
     void abortFrame(VkResult cause=VK_ERROR_INITIALIZATION_FAILED) noexcept {
         fail(cause);
+        // A nested 2D/3D callback can report device loss after another
+        // failure was latched. Observe it before capture recovery.
+        (void)checkChildren();
         unbindFrame();
         recoverSubmittedCaptures();
         captures_.invalidateRecording();
@@ -573,7 +592,11 @@ private:
         return true;
     }
     bool checkChildren() noexcept {
-        for(auto status:{main().status(),sub().status(),scene().status()})
+        // Also valid during partial initialization and abort: null owners
+        // have no result, but any actual device loss takes precedence.
+        for(auto status:{Rend2D_A?main().status():VK_SUCCESS,
+                         Rend2D_B?sub().status():VK_SUCCESS,
+                         Rend3D?scene().status():VK_SUCCESS})
             if(status!=VK_SUCCESS)fail(status);
         return status_==VK_SUCCESS;
     }
@@ -698,11 +721,13 @@ private:
     VkResult recordCapture(int first,int last) {
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         if(!captureMapped_)return VK_SUCCESS;
+        // A 64/128-line capture can finish before the display frame does.
+        // Validate its actual interval before staging any auxiliary input.
+        DsCapturePlan plan;
+        if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
         auto r=updateAux();
         if(r!=VK_SUCCESS)return r;
         const auto a=(registers_.capture&(1u<<24))?scene().view():main().sampledOutput().imageView;
-        DsCapturePlan plan;
-        if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
         const bool cpuBacked=cpuBackedCaptures_.contains(registers_.capture);
         if(cpuBacked&&!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
             if(!coverage_.allocate(plan.dstBank,plan.dstOffset,plan.size,false))return VK_ERROR_INITIALIZATION_FAILED;
@@ -756,12 +781,12 @@ private:
         readbackMap_=nullptr;readback_=VK_NULL_HANDLE;readbackMemory_=VK_NULL_HANDLE;
         readbackAllocationBytes_=0;readbackAtom_=1;
         sampler_=VK_NULL_HANDLE;pipelineCache_=VK_NULL_HANDLE;
-        initialized_=used_=false;outputView_=VK_NULL_HANDLE;
+        initialized_=used_=false;releaseProof_=VK_NOT_READY;outputView_=VK_NULL_HANDLE;
     }
 
     EmulatorQueue queue_;
     unsigned scale_;bool better_;
-    VkResult status_=VK_SUCCESS;
+    VkResult status_=VK_SUCCESS,releaseProof_=VK_NOT_READY;
     bool initialized_=false,used_=false,restart3D_=true,hadCaptureAtSave_=false;
     NativeFrameSlot* frame_=nullptr;
     NativeFrameSlot syncFrame_;

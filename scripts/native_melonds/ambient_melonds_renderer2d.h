@@ -20,7 +20,11 @@ public:
                        VkPipelineCache cache,unsigned scale)
         :Renderer2D(gpu),physical_(physical),device_(device),cache_(cache),scale_(scale) {}
     bool Init() override {
-        if(initialized_||!physical_||!device_||!scale_)return false;
+        if(status_==VK_ERROR_DEVICE_LOST)return false;
+        if(initialized_||!physical_||!device_||!scale_||scale_>16){
+            if(status_==VK_SUCCESS)status_=VK_ERROR_INITIALIZATION_FAILED;
+            return false;
+        }
         status_=inputs_.initialize(physical_,device_,GPU2D.Num);
         if(status_==VK_SUCCESS)status_=targets_.initialize(physical_,device_,cache_,scale_,
             generated::bg_layer,generated::sprite_pre,generated::sprite,generated::compositor);
@@ -29,12 +33,16 @@ public:
     }
     void Reset() override {
         unbindFrame();
+        // A reset cannot turn a lost device (or another recorded failure)
+        // into a generic error or a healthy renderer.
+        if(status_!=VK_SUCCESS)return;
         if(used_)status_=VK_ERROR_INITIALIZATION_FAILED;
         else clearRegisters();
     }
     // The top-level renderer calls this after retiring all previous
     // submissions and recreating capture/3D targets at reset or rescale.
     bool resetAfterRetirement() {
+        if(status_==VK_ERROR_DEVICE_LOST)return false;
         unbindFrame();targets_.reset();inputs_.reset();initialized_=used_=false;
         status_=VK_SUCCESS;return Init();
     }
@@ -59,14 +67,17 @@ public:
     }
     void VBlank() override {
         if(status_!=VK_SUCCESS)return;
-        if(!frame_){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
+        if(!frame_||!frame_->command()){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
         status_=flushSprites(192);
         if(status_==VK_SUCCESS)status_=flushScreen(192);
         if(status_==VK_SUCCESS){lastLine_=lastSpriteLine_=0;}
     }
     void VBlankEnd() override {}
     VkResult flushThrough(int end) {
-        if(status_!=VK_SUCCESS||!frame_||end<0||end>192)return VK_ERROR_INITIALIZATION_FAILED;
+        if(status_!=VK_SUCCESS)return status_;
+        if(!frame_||!frame_->command()||end<0||end>192){
+            status_=VK_ERROR_INITIALIZATION_FAILED;return status_;
+        }
         if(end>lastSpriteLine_)status_=flushSprites(end);
         if(status_==VK_SUCCESS&&end>lastLine_)status_=flushScreen(end);
         return status_;
