@@ -70,4 +70,22 @@ constexpr DisplayLineInputs displayLineInputs(DisplayRegisters r,unsigned line,b
         (r.a>>18)&3u,(line*256u+(mode==2?0u:((r.capture>>26)&3u)*16384u))&65535u,
         srcA?float(x)/256.f:0.f};
 }
+// A capture may read VRAM written by an earlier scanline of itself.
+// The destination is a contiguous circular word interval, even for
+// 128px captures. Source rows are always aligned to 256 words.
+// A same-row read/write does not require splitting: the shader snapshots
+// its input before the destination render pass.
+constexpr bool captureReadDependsOnPendingRows(DisplayRegisters r,DisplayLineInputs input,
+    unsigned first,unsigned line,unsigned sourceWords) noexcept {
+    if(!input.vram||line>=192||first>=line||input.bank!=((r.capture>>16)&3u))return false;
+    const unsigned size=(r.capture>>20)&3u,width=size?256u:128u,height=size?size*64u:128u;
+    const unsigned end=line<height?line:height;
+    if(first>=end)return false;
+    const unsigned base=(((r.capture>>18)&3u)*16384u+first*width)&65535u;
+    const unsigned words=(end-first)*width;
+    const unsigned distance=(input.wordOffset+65536u-base)&65535u;
+    // Either the source starts within the pending destination or the
+    // pending destination begins within the source (including wrap).
+    return distance<words||((base+65536u-input.wordOffset)&65535u)<sourceWords;
+}
 } // namespace ambient::melonds

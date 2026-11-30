@@ -35,6 +35,31 @@ struct Fixture {
     }
 };
 
+static void privateStagingReuseContracts() {
+    using Copy = libretrodroid::SoftwareCopyFrame;
+    for (unsigned bits = 0; bits < 64; ++bits) {
+        const bool privateWriter = bits & 1u, locked = bits & 2u, sameContext = bits & 4u;
+        const unsigned oldW = bits & 8u ? 3u : 4u;
+        const unsigned oldH = bits & 16u ? 2u : 3u;
+        const int oldFormat = bits & 32u ? RETRO_PIXEL_FORMAT_RGB565 : RETRO_PIXEL_FORMAT_XRGB8888;
+        assert(Copy::reusable(privateWriter,locked,sameContext,3,2,RETRO_PIXEL_FORMAT_RGB565,
+                              oldW,oldH,oldFormat) == (bits == 63u));
+    }
+    assert(!Copy::reusable(true,true,true,0,2,RETRO_PIXEL_FORMAT_RGB565,0,2,RETRO_PIXEL_FORMAT_RGB565));
+    assert(!Copy::reusable(true,true,true,3,2,-1,3,2,-1));
+    std::array<uint8_t,16> first{}, second{}, staging{};
+    first.fill(0x11); second.fill(0x22); staging.fill(0xaa);
+    assert(Copy::copy(first.data(),3,2,8,RETRO_PIXEL_FORMAT_RGB565,staging.data(),8));
+    assert(Copy::copy(second.data(),3,2,8,RETRO_PIXEL_FORMAT_RGB565,staging.data(),8));
+    for (unsigned y=0;y<2;++y) {
+        for (unsigned x=0;x<6;++x) assert(staging[y*8+x]==0x22);
+        for (unsigned x=6;x<8;++x) assert(staging[y*8+x]==0xaa);
+    }
+    const auto prior = staging;
+    assert(!Copy::copy(staging.data(),3,2,8,RETRO_PIXEL_FORMAT_RGB565,staging.data(),8));
+    assert(staging==prior);
+}
+
 static void copiedFrameContracts() {
     using Copy = libretrodroid::SoftwareCopyFrame;
     constexpr unsigned width=3, height=2;
@@ -79,6 +104,7 @@ static void copiedFrameContracts() {
 }
 
 int main() {
+    privateStagingReuseContracts();
     copiedFrameContracts();
     using BlitRect = libretrodroid::GlesVulkanBlitRect;
     constexpr auto top = BlitRect::source(240,false);
