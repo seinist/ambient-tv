@@ -105,6 +105,27 @@ class GameCoreLocalMetadataTest {
         assertFalse(missing.parentFile!!.exists())
     }
 
+    @Test fun observedFileSizeBoundsActualReads() {
+        for (size in 0..64) for (actual in 0..66) for (chunk in listOf(1, 7, 8192)) {
+            val bytes = ByteArray(actual) { it.toByte() }
+            var consumed = 0
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Unexpected single-byte read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    assertTrue(len in 1..(size - consumed + 1))
+                    if (consumed == actual) return -1
+                    val n = minOf(len, chunk, actual - consumed)
+                    bytes.copyInto(b, off, consumed, consumed + n)
+                    consumed += n
+                    return n
+                }
+            }
+            if (size == actual) assertArrayEquals(bytes, readCoreLocalMetadataBytes(stream, size))
+            else assertThrows(IOException::class.java) { readCoreLocalMetadataBytes(stream, size) }
+            assertEquals(minOf(actual, size + 1), consumed)
+        }
+    }
+
     @Test fun symbolicLinkIsNotReadAsLocalMetadata() = withDirectory { root ->
         val target = File(root, "target").apply { writeText("data") }
         val link = File(root, "link")
