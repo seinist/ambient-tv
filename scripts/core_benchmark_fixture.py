@@ -192,9 +192,11 @@ def verify_remote_tree(shell, root, files, directories):
     verify_remote_hashes(shell, root, files)
 
 
-def remote_capture_snapshot(shell, root, limits):
+def remote_capture_snapshot(shell, root, limits, *, name_pattern=None):
     """Observe regular capture files, bounded lengths and exact SHA-256 rows."""
-    if not limits or any(not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9.-]{0,127}", name)
+    if name_pattern is None:
+        name_pattern = re.compile(r"[a-z0-9][a-z0-9.-]{0,127}")
+    if not limits or any(not isinstance(name, str) or not name_pattern.fullmatch(name)
                          or type(limit) is not int or limit <= 0 for name, limit in limits.items()):
         raise ValueError("Invalid capture transfer inventory")
     paths = [root + "/" + name for name in limits]

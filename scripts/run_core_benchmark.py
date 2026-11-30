@@ -18,6 +18,8 @@ from core_benchmark_fixture import (snapshot_tree, validate_output_location, ver
 from core_benchmark_capture import (MAX_CAPTURE_BYTES, MAX_REPORT_BYTES, snapshot, snapshot_digest,
                                     parse_jit_counters, unique_object)
 
+from core_pgo_training import pull_training_profiles
+
 def sha(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -153,18 +155,7 @@ def run(args):
             (out/"jit-counters.json").write_text(json.dumps(counters)+"\n")
         if state_input and sha(state_input)!=state_digest:
             raise ValueError("Local interchange state changed during capture")
-        if args.training:
-            profiles=shell("sh","-c","find "+shlex.quote(remote)+" -maxdepth 1 -name 'training-*.profraw' -type f",capture=True)
-            names=profiles.splitlines()
-            if not names:
-                raise ValueError("Instrumented core produced no profile data")
-            for name in names:
-                if not re.fullmatch(re.escape(remote)+r"/training-[A-Za-z0-9_.-]+\.profraw",name):
-                    raise ValueError("Unexpected profile path")
-                local=out/Path(name).name
-                cmd("pull",name,local)
-                if not local.stat().st_size:
-                    raise ValueError("Empty profile data")
+        training_profiles = pull_training_profiles(shell, cmd, remote, out) if args.training else None
         if (cmd("get-serialno", capture=True) != serial or
                 shell("getprop","ro.build.fingerprint",capture=True) != fingerprint or
                 shell("getprop","ro.product.cpu.abilist",capture=True).split(",") != actual_abi):
@@ -179,6 +170,8 @@ def run(args):
                   "state_input_sha256":state_digest,**identity}
         metadata["capture_sha256"] = {name: digest for name, (_, digest) in capture_inventory.items()}
         metadata["build_report_sha256"] = report_digest
+        if training_profiles is not None:
+            metadata["training_profiles"] = training_profiles
     except BaseException as error:
         try:
             shell("rm","-rf",remote)
