@@ -2814,6 +2814,29 @@ void softwareCanonicalHistoryContracts() {
     std::puts("PASS canonical history image usage, format, actual allocation budget and retired resizing");
 }
 
+void nativePresentDeviceLossBeforeFenceWait() {
+    for (bool presentFences : {false, true}) {
+        for (bool previousError : {false, true}) {
+            VulkanBackend backend;
+            setup(backend);
+            backend.nativePresentFencesEnabled = presentFences;
+            assert(backend.nativeAcquireState.markAcquired(0));
+            backend.nativeAcquireState.markSubmitted(0);
+            backend.frameSlot.inFlight = true;
+            if (previousError)
+                backend.fatalFrameError = VK_ERROR_OUT_OF_HOST_MEMORY;
+            backend.recordNativePresentResult(0, VK_ERROR_DEVICE_LOST);
+            assert(backend.hasFatalError());
+            assert(backend.getFatalError() == (previousError ?
+                VK_ERROR_OUT_OF_HOST_MEMORY : VK_ERROR_DEVICE_LOST));
+            assert(backend.nativeAcquireState.allIdle());
+            assert(!backend.waitForSlotFrame(backend.frameSlot));
+            assert(driver.waitCalls == 0 && backend.frameSlot.inFlight);
+        }
+    }
+    std::puts("PASS present device loss is latched before render fence wait regardless of present-fence support");
+}
+
 void softwareMappedConsumerAdmission() {
     // All admission inputs are independent: a Vulkan device created by
     // probing must not turn a normal GLES producer fence into a CPU wait.
@@ -3078,6 +3101,7 @@ void traceScopeContracts() {
 
 int main() {
     traceScopeContracts();
+    nativePresentDeviceLossBeforeFenceWait();
     softwareMappedConsumerAdmission();
     softwareVulkanTransferContracts();
     softwareVulkanImportContracts();
