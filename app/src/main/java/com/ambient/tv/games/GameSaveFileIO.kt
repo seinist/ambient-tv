@@ -1,0 +1,169 @@
+package com.ambient.tv.games
+
+import java.io.File
+import java.io.IOException
+import java.io.InterruptedIOException
+import java.nio.ByteBuffer
+import java.nio.channels.ClosedByInterruptException
+import java.nio.channels.FileChannel
+import java.nio.file.FileAlreadyExistsException
+import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
+import java.nio.file.NoSuchFileException
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption.ATOMIC_MOVE
+import java.nio.file.StandardCopyOption.REPLACE_EXISTING
+import java.nio.file.StandardOpenOption.READ
+import java.nio.file.StandardOpenOption.WRITE
+import java.nio.file.attribute.BasicFileAttributes
+
+/** App-owned save files. Resolve only the trusted Android filesDir alias, never child symlinks. */
+internal class GameSaveFileIO(root: File) {
+    private val alias = root.absoluteFile.toPath().normalize()
+    private val base = root.canonicalFile.toPath()
+
+    private fun attributes(path: Path): BasicFileAttributes =
+        Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+
+    private fun optionalAttributes(path: Path): BasicFileAttributes? =
+        try { attributes(path) } catch (_: NoSuchFileException) { null }
+
+    private fun ownedPath(file: File): Path {
+        val path = file.absoluteFile.toPath()
+        val relative = when {
+            path.startsWith(alias) -> alias.relativize(path)
+            path.startsWith(base) -> base.relativize(path)
+            else -> throw IOException("Save file is outside the app directory")
+        }
+        if (relative.any { it.toString() in setOf(".", "..") }) throw IOException("Unsafe save path")
+        return base.resolve(relative)
+    }
+
+    private fun ensureDirectories(path: Path, create: Boolean) {
+        if (!path.startsWith(base) || !attributes(base).isDirectory) throw IOException("Unsafe save root")
+        var parent = base
+        for (part in base.relativize(path)) {
+            if (part.toString().isEmpty()) continue
+            checkActive()
+            parent = parent.resolve(part)
+            if (create && optionalAttributes(parent) == null) {
+                try { Files.createDirectory(parent) } catch (_: FileAlreadyExistsException) { }
+            }
+            if (!attributes(parent).isDirectory) throw IOException("Unsafe save directory")
+        }
+    }
+
+    fun directory(file: File): File {
+        checkActive()
+        val path = ownedPath(file)
+        ensureDirectories(path, create = true)
+        checkActive()
+        return path.toFile()
+    }
+
+    private fun target(file: File, createParent: Boolean = false): Path {
+        val path = ownedPath(file)
+        if (path == base) throw IOException("Missing save filename")
+        ensureDirectories(path.parent, createParent)
+        val attrs = optionalAttributes(path)
+        if (attrs != null && !attrs.isRegularFile) throw IOException("Unsafe save file")
+        return path
+    }
+
+    private fun checkActive() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Save file I/O interrupted")
+    }
+
+    private fun sameIdentity(before: BasicFileAttributes, after: BasicFileAttributes): Boolean =
+        before.fileKey() == null || before.fileKey() == after.fileKey()
+
+    /** Exact, bounded read; an observed replacement or growth cannot publish a mixed buffer. */
+    fun read(file: File, maxBytes: Long = MAX_BYTES): ByteArray? {
+        require(maxBytes in 1..MAX_BYTES)
+        checkActive()
+        return try {
+            val path = target(file)
+            val before = attributes(path)
+            val length = before.size()
+            if (!before.isRegularFile || length !in 1..maxBytes) return null
+            val bytes = ByteArray(length.toInt())
+            FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
+                if (channel.size() != length) return null
+                val buffer = ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) {
+                    checkActive()
+                    if (channel.read(buffer) <= 0) return null
+                }
+                checkActive()
+                if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != length) return null
+            }
+            val after = attributes(target(file))
+            checkActive()
+            if (!sameFirmwareFileSnapshot(before, after)) null else bytes
+        } catch (error: ClosedByInterruptException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("Save file I/O interrupted").apply { initCause(error) }
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: IOException) {
+            checkActive()
+            null
+        }
+    }
+
+    /** Size/date preserve the old mirror stamp format. Unsafe or missing files are absent. */
+    fun stat(file: File): BasicFileAttributes? {
+        checkActive()
+        return try {
+            optionalAttributes(target(file))?.takeIf { it.isRegularFile }
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: IOException) {
+            checkActive()
+            null
+        }
+    }
+
+    /** Unique private stage; failed writes or moves cannot replace a complete previous save. */
+    fun write(file: File, bytes: ByteArray) {
+        checkActive()
+        if (bytes.isEmpty()) return
+        if (bytes.size.toLong() > MAX_BYTES) throw IOException("Save file exceeds limit")
+        val path = target(file, createParent = true)
+        val parent = attributes(path.parent)
+        val stage = Files.createTempFile(path.parent, ".save-", ".partial")
+        try {
+            val original = attributes(stage)
+            if (!original.isRegularFile) throw IOException("Unsafe save stage")
+            FileChannel.open(stage, WRITE, NOFOLLOW_LINKS).use { channel ->
+                val buffer = ByteBuffer.wrap(bytes)
+                while (buffer.hasRemaining()) {
+                    checkActive()
+                    // A regular file channel should make progress or fail.
+                    if (channel.write(buffer) <= 0) throw IOException("Incomplete save write")
+                }
+                checkActive()
+                channel.force(true)
+            }
+            checkActive()
+            target(file)
+            val after = attributes(stage)
+            if (!sameIdentity(parent, attributes(path.parent)) ||
+                !after.isRegularFile || !sameIdentity(original, after) || after.size() != bytes.size.toLong())
+                throw IOException("Save stage changed before publication")
+            checkActive()
+            Files.move(stage, path, ATOMIC_MOVE, REPLACE_EXISTING)
+        } catch (error: ClosedByInterruptException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException("Save file I/O interrupted").apply { initCause(error) }
+        } finally {
+            // Do not unlink a same-named entry in a replaced parent directory.
+            val current = optionalAttributes(path.parent)
+            if (current?.isDirectory == true && sameIdentity(parent, current)) Files.deleteIfExists(stage)
+        }
+    }
+
+    companion object {
+        const val MAX_BYTES = 64L * 1024 * 1024
+    }
+}
