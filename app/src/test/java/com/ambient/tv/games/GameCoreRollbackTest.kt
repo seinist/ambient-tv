@@ -419,10 +419,14 @@ class GameCoreRollbackTest {
             java.io.File(shared.parentFile, "${core.id}.json").writeText(
                 """{"origin":"buildbot","installedAt":1}""")
             assertArrayEquals(good, manager.installed(core, source)!!.readBytes())
+            assertEquals(shared, manager.file(core, source))
+            assertEquals(1L, manager.info(core, source)!!.installedAt)
             manager.install(core, elf(8, manager.abi).inputStream(), false,
                 GameCoreManager.SOURCE_AMBIENT_PREFIX + "cores-test", GameCoreSource.AMBIENT)
             assertArrayEquals(good, manager.installed(core, source)!!.readBytes())
             assertTrue(manager.file(core, source).absolutePath == bad.absolutePath)
+            assertEquals(1L, manager.info(core, source)!!.installedAt)
+            assertEquals(GameCoreManager.SOURCE_BUILDBOT, manager.info(core, source)!!.origin)
             assertTrue(manager.installed(core, GameCoreSource.AMBIENT) != null)
         } finally {
             manager.remove(core, source)
