@@ -331,17 +331,12 @@ class GameRomPreparer @Inject constructor(
     private suspend fun copy(source: FileSource, path: String, size: Long, target: File,
                              onProgress: (Float?) -> Unit, maxBytes: Long = CACHE_LIMIT_BYTES,
                              exactSize: Boolean = false) {
-        try {
+        val copyContext = currentCoroutineContext()
+        publishGameCopy(target, { copyContext.ensureActive() }) { out ->
             access.open(source, path).use { media ->
-                val copyContext = currentCoroutineContext()
-                target.outputStream().buffered(256 * 1024).use { out ->
-                    copyGameMedia(media, size, maxBytes, exactSize, out,
-                        { copyContext.ensureActive() }, onProgress)
-                }
+                copyGameMedia(media, size, maxBytes, exactSize, out,
+                    { copyContext.ensureActive() }, onProgress)
             }
-        } catch (error: Exception) {
-            target.delete()
-            throw error
         }
     }
 
