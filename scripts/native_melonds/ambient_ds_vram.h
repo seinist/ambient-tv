@@ -141,15 +141,15 @@ public:
     bool allocate(unsigned bank,unsigned start,unsigned size,bool preserve) noexcept {
         if(bank>=4||start>=4||!height(size))return false;
         auto& e=entries_[bank][start];
-        if(!preserve||e.size!=size){e.rows.reset();e.dirty=false;}
+        if(!preserve||e.size!=size){e.rows.reset();e.dirty.reset();}
         e.size=size;return true;
     }
     bool record(unsigned bank,unsigned start,unsigned size,unsigned first,unsigned last) noexcept {
         if(bank>=4||start>=4||first>=last||last>height(size))return false;
         auto& e=entries_[bank][start];
         if(e.size!=size)return false;
-        for(unsigned row=first;row<last;++row)e.rows.set(row);
-        e.dirty=true;return true;
+        for(unsigned row=first;row<last;++row){e.rows.set(row);e.dirty.set(row);}
+        return true;
     }
     const Rows* rows(unsigned bank,unsigned start,unsigned size) const noexcept {
         if(bank>=4||start>=4||!height(size)||entries_[bank][start].size!=size)return nullptr;
@@ -165,18 +165,24 @@ public:
         const unsigned logical=(wordOffset/256+256-start*64)%256;
         return logical<height(e.size)&&e.rows.test(logical);
     }
+    // Valid rows remain available to GPU sampling after CPU synchronization.
+    // Only rows modified since the last successful readback need DMA.
+    const Rows* dirtyRows(unsigned bank,unsigned start,unsigned size) const noexcept {
+        return rows(bank,start,size)?&entries_[bank][start].dirty:nullptr;
+    }
     bool pending(unsigned bank,unsigned start,unsigned size) const noexcept {
-        return rows(bank,start,size)&&entries_[bank][start].dirty;
+        const auto* dirty=dirtyRows(bank,start,size);
+        return dirty&&dirty->any();
     }
     void synchronized(unsigned bank,unsigned start,unsigned size) noexcept {
-        if(rows(bank,start,size))entries_[bank][start].dirty=false;
+        if(rows(bank,start,size))entries_[bank][start].dirty.reset();
     }
     void invalidate(unsigned bank,unsigned start,unsigned size) noexcept {
         if(rows(bank,start,size))entries_[bank][start]={};
     }
     void reset() noexcept{entries_={};}
 private:
-    struct Entry { unsigned size=4; Rows rows{}; bool dirty=false; };
+    struct Entry { unsigned size=4; Rows rows{},dirty{}; };
     std::array<std::array<Entry,4>,4> entries_{};
 };
 

@@ -108,10 +108,31 @@ int main(){
         assert(coverage.pending(bank,start,size));
         coverage.synchronized(bank,start,size);
         assert(!coverage.pending(bank,start,size));
+        assert(coverage.dirtyRows(bank,start,size)->none());
+        assert(coverage.rows(bank,start,size)->count()==3);
         // Rewriting an already valid row creates fresh GPU data too.
         assert(coverage.record(bank,start,size,1,2)&&coverage.pending(bank,start,size));
+        assert(coverage.dirtyRows(bank,start,size)->count()==1);
+        assert(coverage.dirtyRows(bank,start,size)->test(1));
+        assert(coverage.rows(bank,start,size)->count()==3);
         VramSyncPlan plan;
         assert(planVramSync(bank,start,size,plan));
+        size_t freshBytes=0;
+        assert(visitVramSyncRuns(bank,start,size,coverage.dirtyRows(bank,start,size),
+            [&](unsigned first,unsigned last,size_t){freshBytes+=size_t(last-first)*plan.width*4;return true;}));
+        assert(freshBytes==plan.width*4u);
+        // The fresh row must not overwrite previously synchronized rows.
+        std::vector<uint8_t> fresh(vramSyncBytes(plan),255);
+        std::fill(vram.begin(),vram.end(),0x55);
+        assert(applyVramSyncSelected(bank,start,size,*coverage.dirtyRows(bank,start,size),
+            fresh.data(),fresh.size(),vram.data(),vram.size(),[](unsigned,unsigned){}));
+        for(unsigned word=0;word<65536;++word){
+            const unsigned logical=(word+65536-start*16384)%65536;
+            const bool written=logical/plan.width==1;
+            assert(vram[word*2]==(written?255:0x55)&&vram[word*2+1]==(written?255:0x55));
+        }
+        assert(coverage.allocate(bank,start,size,true));
+        assert(coverage.dirtyRows(bank,start,size)->count()==1);
         // DMA only the same rows that the CPU will consume, preserving
         // wrapped offsets and leaving all holes untouched.
         std::vector<uint8_t> source(vramSyncBytes(plan),0x55);

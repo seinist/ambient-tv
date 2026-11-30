@@ -297,7 +297,7 @@ public:
             if(result==VK_SUCCESS)result=flushCaptureThrough(end);
             if(result!=VK_SUCCESS){fail(result);return;}
         }
-        const auto* rows=coverage_.rows(bank,start,len);
+        const auto* rows=coverage_.dirtyRows(bank,start,len);
         if(!rows||rows->none())return;
         auto* slot=frame_?frame_:&syncFrame_;
         bool standalone=!frame_;
