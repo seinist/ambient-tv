@@ -8,7 +8,6 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
-import java.security.MessageDigest
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -68,17 +67,11 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
             for (path in files) {
                 if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException("State listing interrupted")
                 if (++visited > MAX_DIRECTORY_ENTRIES) throw IOException("Save state directory exceeds entry limit")
-                val meta = path.toFile()
-                if (!meta.name.endsWith(".json")) continue
-                val bytes = storage.read(meta, MAX_METADATA_BYTES) ?: continue
-                val entry = runCatching {
-                    val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
-                    json.decodeFromString<GameStateEntry>(text)
-                }.getOrNull() ?: continue
-                if (!validIdentity(entry) || meta.name != "${entry.id}.json") continue
-                val state = storage.stat(File(directory, "${entry.id}.state")) ?: continue
-                if (state.size() !in 1..MAX_STATE_BYTES) continue
-                entries.add(entry)
+                val name = path.fileName.toString()
+                if (!name.endsWith(".json")) continue
+                val id = name.removeSuffix(".json")
+                if (!validGameStateSlotId(id)) continue
+                readSlot(directory, id)?.let(entries::add)
             }
         }
         return entries.sortedWith(compareBy<GameStateEntry> { it.kind.ordinal }.thenByDescending { it.createdAt }.thenByDescending { it.number })
@@ -103,11 +96,41 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     fun latestManual(game: PreparedGame): GameStateEntry? =
         list(game).filter { it.kind == GameStateKind.MANUAL }.maxWithOrNull(compareBy<GameStateEntry> { it.createdAt }.thenBy { it.number })
 
-    fun entry(game: PreparedGame, kind: GameStateKind): GameStateEntry? = list(game).firstOrNull { it.kind == kind }
+    /** Shared exact-slot validation for both enumeration and individual operations. */
+    private fun readSlot(directory: File, id: String): GameStateEntry? {
+        checkGameStateInterrupted()
+        if (!validGameStateSlotId(id)) return null
+        val bytes = storage.read(File(directory, "$id.json"), MAX_METADATA_BYTES) ?: return null
+        val entry = runCatching {
+            val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+            json.decodeFromString<GameStateEntry>(text)
+        }.getOrNull() ?: return null
+        if (!validIdentity(entry) || entry.id != id) return null
+        val state = storage.stat(File(directory, "$id.state")) ?: return null
+        checkGameStateInterrupted()
+        return entry.takeIf { state.size() in 1..MAX_STATE_BYTES }
+    }
 
-    private fun currentEntry(game: PreparedGame, entry: GameStateEntry): GameStateEntry? =
-        list(game).firstOrNull { it.id == entry.id && it.kind == entry.kind && it.createdAt == entry.createdAt &&
-            it.coreId == entry.coreId && it.coreStamp == entry.coreStamp }
+    private fun recoveredSlot(directory: File, id: String): GameStateEntry? {
+        if (!validGameStateSlotId(id)) return null
+        GameStateSlotTransaction(directory, id).recover()
+        return readSlot(directory, id)
+    }
+
+    @Synchronized fun entry(game: PreparedGame, kind: GameStateKind): GameStateEntry? =
+        when (kind) {
+            GameStateKind.MANUAL -> list(game).firstOrNull { it.kind == kind }
+            GameStateKind.AUTO -> recoveredSlot(storage.statesDirectory(game), "auto")
+            GameStateKind.UNDO -> recoveredSlot(storage.statesDirectory(game), "undo")
+        }
+
+    private fun currentEntry(game: PreparedGame, entry: GameStateEntry): GameStateEntry? {
+        if (!validIdentity(entry)) return null
+        return recoveredSlot(storage.statesDirectory(game), entry.id)?.takeIf {
+            it.kind == entry.kind && it.createdAt == entry.createdAt &&
+                it.coreId == entry.coreId && it.coreStamp == entry.coreStamp
+        }
+    }
 
     @Synchronized fun read(game: PreparedGame, entry: GameStateEntry): ByteArray? {
         // AUTO/UNDO slots may have been replaced by a checkpoint or RomM sync.
@@ -118,9 +141,8 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     }
 
     @Synchronized fun screenshot(game: PreparedGame, entry: GameStateEntry): File? {
-        if (!validIdentity(entry)) return null
+        if (currentEntry(game, entry) == null) return null
         val directory = storage.statesDirectory(game)
-        GameStateSlotTransaction(directory, entry.id).recover()
         val file = File(directory, "${entry.id}.jpg")
         val size = storage.stat(file)?.size() ?: return null
         return file.takeIf { size in 1..MAX_STATE_BYTES }
@@ -141,16 +163,17 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         }
         val directory = storage.statesDirectory(game)
         // A shared slot must not discard the only checkpoint of another binary.
-        val previous = list(game).firstOrNull { it.kind == kind }
+        var existing = list(game)
+        val previous = existing.firstOrNull { it.kind == kind }
         if (kind != GameStateKind.MANUAL && previous != null &&
             (previous.coreId != coreId || previous.coreStamp != coreStamp)) {
             val previousBytes = read(game, previous)
                 ?: throw java.io.IOException("Cannot preserve incompatible checkpoint")
             val archived = previous.copy(id = manualId(directory, previous.createdAt),
-                kind = GameStateKind.MANUAL, number = nextManualNumber(list(game)))
+                kind = GameStateKind.MANUAL, number = nextManualNumber(existing))
             put(game, archived, previousBytes, screenshot(game, previous)?.let { storage.read(it) })
+            existing = existing + archived
         }
-        val existing = list(game)
         // Two requests can share a millisecond. Never replace an earlier manual save.
         val entry = when (kind) {
             GameStateKind.MANUAL -> GameStateEntry(
@@ -161,9 +184,8 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         }
         val encoded = screenshot?.let { bitmap ->
             try {
-                java.io.ByteArrayOutputStream().use { output ->
-                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output))
-                    output.toByteArray().takeIf { it.size.toLong() <= MAX_STATE_BYTES }
+                GameStatePreviewOutput(MAX_STATE_BYTES.toInt()).use { output ->
+                    if (bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output)) output.finish() else null
                 }
             } catch (error: java.io.InterruptedIOException) {
                 throw error
@@ -251,18 +273,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         fun legacyCoreStamp(core: File): String = "${core.length()}:${core.lastModified()}"
 
         /** Stable across devices and installations of the same binary, unlike file mtime. */
-        fun coreStamp(core: File): String {
-            val digest = MessageDigest.getInstance("SHA-256")
-            core.inputStream().buffered(256 * 1024).use { input ->
-                val buffer = ByteArray(256 * 1024)
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    digest.update(buffer, 0, count)
-                }
-            }
-            return "sha256:" + digest.digest().joinToString("") { "%02x".format(it) }
-        }
+        fun coreStamp(core: File): String = gameStateCoreStamp(core)
 
         /** Same emulator may attempt a persisted load; only retro_unserialize knows its format. */
         fun compatible(entry: GameStateEntry, coreId: String): Boolean =
