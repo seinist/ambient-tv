@@ -1,5 +1,6 @@
 """Consolidate trusted paired device summaries; not a gameplay/release attestation."""
 import argparse
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -23,7 +24,7 @@ def run_id(value):
     return isinstance(value, str) and re.fullmatch(r"[1-9][0-9]*", value) is not None
 
 
-def read_json(path):
+def decode_json(data):
     def unique(pairs):
         result = {}
         for key, value in pairs:
@@ -32,8 +33,11 @@ def read_json(path):
         return result
     def invalid(value):
         raise ValueError("Invalid JSON constant: " + value)
-    with path.open("r", encoding="utf-8") as stream:
-        return json.load(stream, object_pairs_hook=unique, parse_constant=invalid)
+    return json.loads(data.decode("utf-8"), object_pairs_hook=unique, parse_constant=invalid)
+
+
+def read_json(path):
+    return decode_json(path.read_bytes())
 
 
 def expected_matrix(catalog):
@@ -142,10 +146,38 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
             "shell_matrix_complete": not missing,
             "full_state_coverage": not missing and all(c["state_verified"] for c in cells.values()),
             "device_run_ids": sorted(seen_runs, key=int),
+            "ndk_by_abi": {abi: value[1] for abi, value in sorted(runners.items())},
             "binaries": [{"core": k[0], "abi": k[1], "profile": k[2], "binary_sha256": v[0], "build_report_sha256": v[1]} for k, v in sorted(binaries.items())],
             "missing": [label(k) for k in sorted(missing)],
             "coverage": [{**label(k), **cells[k]} for k in sorted(cells)],
             "scope": "Paired shell runner only; not app, renderer, controller, NAS, hardware-model or release qualification."}
+
+
+def bind_catalog_builds(report, catalog, evidence, catalog_sha, evidence_sha, attempt):
+    """Bind every device proof to the independently reconciled build artifact set."""
+    require(digest(catalog_sha) and digest(evidence_sha), "Invalid catalog evidence digest")
+    pins, cells = expected_matrix(catalog)
+    expected = {(core, abi, profile) for core, abi, _ in cells for profile in profiles_for(abi)}
+    require(type(attempt) is int and attempt > 0 and type(evidence.get("schema")) is int and evidence["schema"] == 1 and evidence.get("head_sha") == report["source_sha"] and evidence.get("run_id") == report["catalog_run_id"] and type(evidence.get("run_attempt")) is int and evidence["run_attempt"] == attempt and evidence.get("catalog_sha256") == catalog_sha, "Catalog build evidence identity mismatch")
+    require(type(evidence.get("core_count")) is int and evidence["core_count"] == len(pins) and type(evidence.get("build_count")) is int and evidence["build_count"] == len(expected), "Incomplete catalog build evidence")
+    builds = {}
+    for artifact, item in evidence["builds"].items():
+        key = (item["core"], item["abi"], item["profile"])
+        core, abi, profile = key
+        name = ("core" if profile == "baseline" else "candidate-" + profile) + f"-{core}-{abi}"
+        require(key in expected and key not in builds and artifact == name and item.get("commit") == pins[core], "Unexpected catalog build proof")
+        require(digest(item.get("binary_sha256")) and digest(item.get("report_sha256")) and type(item.get("binary_bytes")) is int and item["binary_bytes"] > 0 and type(item.get("run_attempt")) is int and 0 < item["run_attempt"] <= attempt, "Invalid catalog build proof")
+        alignments = item.get("pt_load_alignments")
+        require(isinstance(alignments, list) and alignments and all(type(n) is int and n >= 16384 and n & (n-1) == 0 for n in alignments), "Invalid catalog ELF page alignment")
+        builds[key] = (item["binary_sha256"], item["report_sha256"])
+    require(builds.keys() == expected, "Missing public build proof")
+    for item in report["binaries"]:
+        key = (item["core"], item["abi"], item["profile"])
+        require(builds.get(key) == (item["binary_sha256"], item["build_report_sha256"]), "Device binary/build report differs from catalog proof")
+    require(isinstance(evidence.get("ndk"), str) and evidence["ndk"] and all(value == evidence["ndk"] for value in report["ndk_by_abi"].values()), "Device NDK differs from catalog proof")
+    report.update(catalog_run_attempt=attempt, catalog_sha256=catalog_sha,
+                  catalog_build_evidence_sha256=evidence_sha, catalog_builds_bound=True)
+    return report
 
 
 def main():
@@ -154,10 +186,16 @@ def main():
     parser.add_argument("--source-sha", required=True)
     parser.add_argument("--catalog-run-id", required=True)
     parser.add_argument("--runner-run-id", required=True)
+    parser.add_argument("--catalog-run-attempt", required=True, type=int)
+    parser.add_argument("--build-evidence", required=True, type=Path)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("summaries", type=Path, nargs="+")
     args = parser.parse_args()
-    report = qualify(read_json(args.catalog), (read_json(p) for p in args.summaries), args.source_sha, args.catalog_run_id, args.runner_run_id)
+    catalog_bytes = args.catalog.read_bytes()
+    evidence_bytes = args.build_evidence.read_bytes()
+    catalog = decode_json(catalog_bytes)
+    report = qualify(catalog, (read_json(p) for p in args.summaries), args.source_sha, args.catalog_run_id, args.runner_run_id)
+    bind_catalog_builds(report, catalog, decode_json(evidence_bytes), hashlib.sha256(catalog_bytes).hexdigest(), hashlib.sha256(evidence_bytes).hexdigest(), args.catalog_run_attempt)
     with args.output.open("x", encoding="utf-8") as stream:
         json.dump(report, stream, indent=2, allow_nan=False)
         stream.write("\n")
