@@ -1,12 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <algorithm>
+#include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <type_traits>
 #include <unordered_set>
 
 namespace ambient::melonds {
+
+// Keep native pool handles (1..256) in an inline bitmap, avoiding
+// per-handle allocation under texture pressure. Other loaders may
+// use arbitrary handles; retain exact membership for those too.
+template<class Handle>
+class TextureArrayMembership {
+public:
+    void insert(Handle handle) {
+        if constexpr(std::is_integral_v<Handle>){
+            const auto index=static_cast<uint64_t>(handle);
+            if(index<small_.size()){small_.set(size_t(index));return;}
+        }
+        if(!overflow_)overflow_.emplace();
+        overflow_->insert(handle);
+    }
+    bool count(Handle handle) const {
+        if constexpr(std::is_integral_v<Handle>){
+            const auto index=static_cast<uint64_t>(handle);
+            if(index<small_.size())return small_.test(size_t(index));
+        }
+        return overflow_&&overflow_->count(handle)!=0;
+    }
+private:
+    std::bitset<257> small_;
+    std::optional<std::unordered_set<Handle>> overflow_;
+};
 
 // Upstream Cache entries own individual texture layers. FreeTextures
 // contains the remaining layers. Remove only arrays with no cached layer;
@@ -35,7 +63,7 @@ size_t pruneTextureArrays(Arrays& arrays,Free& free,const Live& live,Retire&& re
 template<class Cache,class Arrays,class Free,class Retire>
 size_t pruneUnusedTextureArrays(const Cache& cache,Arrays& arrays,Free& free,Retire&& retire) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
-    std::unordered_set<Handle> live;
+    TextureArrayMembership<Handle> live;
     for(const auto& item:cache)live.insert(item.second.Texture.TextureID);
     return pruneTextureArrays(arrays,free,live,retire);
 }
@@ -60,7 +88,7 @@ template<class Cache,class Arrays,class Free,class Required,class Retire>
 size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
                                  Required&& required,Retire&& retire) {
     using Handle=std::decay_t<decltype(arrays[0][0][0])>;
-    std::unordered_set<Handle> protectedArrays;
+    TextureArrayMembership<Handle> protectedArrays;
     for(const auto& item:cache)
         if(required(item.first))protectedArrays.insert(item.second.Texture.TextureID);
     for(auto it=cache.begin();it!=cache.end();){
