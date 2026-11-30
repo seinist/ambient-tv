@@ -77,10 +77,10 @@ def boolean(value):
 def compile_shader(source, label, work):
     if source.count("#pragma stage vertex") != 1 or source.count("#pragma stage fragment") != 1:
         raise ValueError(f"Invalid shader stage layout: {label}")
-    # V4 graph manifests may reference at most two prior originals.
-    # Compiled Vulkan reflection independently rejects feedback and >2.
+    # V4 graphs may reference two prior originals and numeric intermediate
+    # pass feedback. Vulkan reflection enforces the actual pass count/budget.
     temporal = re.findall(r"\b(?:(?:OriginalHistory|PassFeedback)[A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*Feedback(?:Size)?)\b", source)
-    if any(not re.fullmatch(r"OriginalHistory(?:Size)?[012]", name) for name in temporal):
+    if any(not re.fullmatch(r"(?:OriginalHistory(?:Size)?[012]|PassFeedback(?:Size)?(?:[0-9]|1[0-4]))", name) for name in temporal):
         raise ValueError(f"Unbudgeted shader history: {label}")
     header, rest = source.split("#pragma stage vertex")
     vertex, fragment = rest.split("#pragma stage fragment")
