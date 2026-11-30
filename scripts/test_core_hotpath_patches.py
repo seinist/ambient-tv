@@ -202,6 +202,14 @@ void co_switch(cothread_t handle) {
                     self.assertEqual(entry.read_text(), original_entry)
                     self.assertEqual(graphics.read_text(), changed_graphics)
                     graphics.write_text(original_graphics)
+                if core == "mednafen_wswan":
+                    original_color = color.read_bytes()
+                    color.write_bytes(original_color.replace(WSWAN_SPRITE_OLD.encode(), b"/* late color drift */"))
+                    snapshot = {p: p.read_bytes() for p in (writer, header, entry, graphics, color)}
+                    with self.assertRaises(ValueError):
+                        prepare_hotpaths(root, core)
+                    self.assertEqual(snapshot, {p: p.read_bytes() for p in snapshot})
+                    color.write_bytes(original_color)
                 prepare_hotpaths(root, core)
                 self.assertIn(FIXED_RETRO_NEW, entry.read_text())
                 self.assertIn(FIXED_WRITE_NEW, writer.read_text())
