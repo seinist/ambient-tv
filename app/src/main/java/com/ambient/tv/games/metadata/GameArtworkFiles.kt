@@ -82,7 +82,11 @@ class GameArtworkFiles(context: Context) {
     }
 
     fun discard(staged: GameArtworkFile) {
-        discardStage(staged.file)
+        // A stale handle must not unlink a replacement at the same staging path.
+        val current = try { artworkStageStamp(staging, staged.file) } catch (_: IOException) { return }
+        val originalKey = staged.stamp.key
+        if (if (originalKey != null) current.key == originalKey else current == staged.stamp)
+            discardStage(staged.file)
     }
 
     private fun discardStage(file: File) {
@@ -107,6 +111,9 @@ class GameArtworkFiles(context: Context) {
             staged.bytes !in 1..MAX_IMAGE_BYTES || staged.bytes != staged.stamp.bytes ||
             !staged.matchesDigest(artworkStageDigest(staging, staged.file, staged.stamp, MAX_IMAGE_BYTES)))
             throw IOException("Unsafe or changed artwork stage")
+        // The digest read can take time; recheck both boundaries immediately before rename.
+        if (!ownedRomDirectory(directory) || artworkStageStamp(staging, staged.file) != staged.stamp)
+            throw IOException("Artwork location changed before commit")
         val target = File(directory, "${kind.key}-${UUID.randomUUID()}.${staged.extension}")
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
         if (!staged.file.renameTo(target)) throw IOException("Cannot commit artwork")
