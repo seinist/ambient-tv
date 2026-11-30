@@ -13,10 +13,32 @@ internal class GameArchivePathIndex {
 
     fun add(name: String): String {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        // UTF-8 needs at least one byte per UTF-16 code unit. Bound the raw
+        // input before normalizing or splitting it, and reject malformed UTF-16
+        // instead of letting the filesystem encoder replace or reject it later.
+        if (name.length > 4096) throw GameArchiveException("Archive output path exceeds limit")
         val relative = GameRomPreparer.safeRelativePath(name)
             ?: throw GameArchiveException("Unsafe extracted path: $name")
+        var bytes = 0
+        var position = 0
+        while (position < relative.length) {
+            val c = relative[position++]
+            bytes += when {
+                c.isHighSurrogate() -> {
+                    if (position == relative.length || !relative[position].isLowSurrogate())
+                        throw GameArchiveException("Invalid Unicode in archive output path")
+                    position++
+                    4
+                }
+                c.isLowSurrogate() -> throw GameArchiveException("Invalid Unicode in archive output path")
+                c.code <= 0x7f -> 1
+                c.code <= 0x7ff -> 2
+                else -> 3
+            }
+            if (bytes > 4096) throw GameArchiveException("Archive output path exceeds limit")
+        }
         val parts = relative.split('/')
-        if (relative.toByteArray(Charsets.UTF_8).size > 4096 || parts.size > 64)
+        if (parts.size > 64)
             throw GameArchiveException("Archive output path exceeds limit")
         var parent = root
         for ((index, part) in parts.withIndex()) {
