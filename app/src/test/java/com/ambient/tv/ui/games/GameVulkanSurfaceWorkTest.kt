@@ -306,6 +306,38 @@ class GameVulkanSurfaceWorkTest {
         }
     }
 
+    @Test fun sourceRetirementClearsStaleProofAndRetriesExceptionsAcrossRevisions() {
+        for (outcome in 0..2) for (nextAttached in listOf(false, true))
+            for (sameRevision in listOf(false, true)) {
+                val work = GameVulkanSurfaceWork<String>()
+                work.rememberFormats(1, "hdr", 7, window = 3)
+                work.attached(1, window = 3)
+                var attempts = 0
+                val retired = work.retireForSourceRevision(1, true) {
+                    attempts++
+                    if (outcome == 2) error("native retirement failed")
+                    outcome == 1
+                }
+                assertEquals(outcome == 1, retired)
+                assertTrue(work.needsAttachment(1, window = 3))
+                assertNull(work.cachedFormats(1, "hdr", window = 3))
+                assertEquals(0, work.rememberFormats(2, "hdr", 0, window = 3))
+                val nextRevision = if (sameRevision) 1L else 2L
+                assertTrue(work.retireForSourceRevision(nextRevision, nextAttached) {
+                    attempts++
+                    true
+                })
+                val needsRetry = outcome != 1 || (!sameRevision && nextAttached)
+                assertEquals(if (needsRetry) 2 else 1, attempts)
+                assertTrue(work.retireForSourceRevision(nextRevision, true) {
+                    error("acknowledged retirement must not repeat")
+                })
+                work.rememberFormats(3, "hdr", 3, window = 4)
+                work.attached(3, window = 4)
+                assertEquals(3, work.rememberFormats(4, "hdr", 0, window = 4))
+            }
+    }
+
     @Test fun rejectedExplicitDetachBlocksEvenAnUnchangedRevision() {
         for (throwOnDetach in listOf(false, true)) for (attached in listOf(false, true)) {
             val work = GameVulkanSurfaceWork<String>()
