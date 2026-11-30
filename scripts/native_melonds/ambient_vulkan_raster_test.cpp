@@ -1688,11 +1688,35 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "invalid color copy initialized its destination");
     require(lossLayers.copyRows(lossFrame->command(),0,lossCopy,0,&validCopy,1)&&lossCopy.ready(),
         "valid color copy after rejected request failed");
+    // Exercise the common RasterProgram owner independently of an explicit
+    // per-call health parameter, and a direct render target.
+    RasterProgram lossProgram;
+    check(lossProgram.initialize(device,generated::bg_layer,sharedHealth.get()),"shared health raster program");
+    RasterTarget lossTarget;
+    TargetAttachment lossAttachment{};
+    lossAttachment.view=lossLayers.image().view();
+    // A one-layer view is required for the direct framebuffer.
+    VkImageView lossLayerView{};
+    check(lossLayers.image().layerView(0,VK_IMAGE_ASPECT_COLOR_BIT,lossLayerView),"shared health layer view");
+    lossAttachment.view=lossLayerView;lossAttachment.format=VK_FORMAT_R8G8B8A8_UNORM;
+    check(lossTarget.initialize(device,{8,8},&lossAttachment,1,nullptr,sharedHealth.get()),"shared health render target");
+    VkPipeline lossPipeline{};
+    check(lossProgram.createPipeline(lossTarget.pass(),0,RasterState{},VK_NULL_HANDLE,lossPipeline),
+        "implicit shared health pipeline");
     const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
     lossQuad=UINT64_MAX;
     require(lossFrame->uploads().appendUnitQuad(lossQuad)==VK_ERROR_DEVICE_LOST&&lossQuad==UINT64_MAX&&
         lossFrame->uploads().used()==lossUploadBytes,"cached unit quad admitted after device loss");
+    VkPipeline rejectedPipeline{};
+    const VkViewport lossViewport{0,0,8,8,0,1};
+    const VkRect2D lossRect{{0,0},{8,8}};
+    const VkClearValue lossClear{};
+    require(lossProgram.createPipeline(lossTarget.pass(),0,RasterState{},VK_NULL_HANDLE,rejectedPipeline)==VK_ERROR_DEVICE_LOST&&
+        !rejectedPipeline&&!lossTarget.begin(lossFrame->command(),&lossClear,1)&&
+        !lossProgram.record(lossFrame->command(),lossPipeline,VK_NULL_HANDLE,lossFrame->uploads().buffer(),0,
+            VK_NULL_HANDLE,0,6,lossViewport,lossRect,nullptr,0),
+        "direct render target or program admitted work after shared loss");
     bool lostCheckpoint=false;
     require(!lossLayers.ready()&&!lossLayers.prepare(lossFrame->command())&&
         !lossLayers.begin(lossFrame->command(),0)&&!lossLayers.checkpointColorState(lostCheckpoint),
@@ -1732,6 +1756,8 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
             "ring did not latch renderer device loss");
     check(ring.tryReset(),"lost-device teardown");
     // Discard the unsubmitted command buffer before releasing its images.
+    vkDestroyPipeline(device,lossPipeline,nullptr);lossProgram.reset();lossTarget.reset();
+    vkDestroyImageView(device,lossLayerView,nullptr);
     lossCopy.reset();lossTextures.reset();lossAux.reset();lossInputs.reset();lossLayers.reset();
     lossScene.reset();lossDisplay.reset();lossCapture.reset();
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,

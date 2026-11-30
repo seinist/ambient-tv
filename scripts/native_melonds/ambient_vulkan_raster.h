@@ -220,6 +220,7 @@ public:
         }
         return live();
     }
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
     VkPipelineLayout layout() const noexcept { return layout_; }
     VkDescriptorSetLayout descriptorLayout() const noexcept { return descriptors_; }
     const RasterSpec* spec() const noexcept { return spec_; }

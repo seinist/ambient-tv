@@ -243,6 +243,7 @@ public:
             if (i < count) refs[i] = {i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
         }
         device_ = device;
+        health_ = health;
         extent_ = extent;
         attachmentCount_ = total;
         VkSubpassDescription sub{};
@@ -272,7 +273,7 @@ public:
     }
     VkRenderPass pass() const noexcept { return pass_; }
     bool begin(VkCommandBuffer cmd, const VkClearValue* clear, uint32_t count) const noexcept {
-        if (!cmd || !framebuffer_ || count != attachmentCount_ || !clear) return false;
+        if ((health_&&health_->lost()) || !cmd || !framebuffer_ || count != attachmentCount_ || !clear) return false;
         VkRenderPassBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         begin.renderPass = pass_;
@@ -281,7 +282,7 @@ public:
         begin.clearValueCount = count;
         begin.pClearValues = clear;
         vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
-        return true;
+        return !health_||!health_->lost();
     }
     void reset() noexcept {
         if (!device_) return;
@@ -292,10 +293,12 @@ public:
         device_ = VK_NULL_HANDLE;
         attachmentCount_ = 0;
         extent_ = {};
+        health_ = nullptr;
     }
 private:
     VkResult fail(VkResult r) noexcept { reset(); return r; }
     VkDevice device_ = VK_NULL_HANDLE;
+    VulkanQueueHealth* health_=nullptr;
     VkRenderPass pass_ = VK_NULL_HANDLE;
     VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
     VkExtent2D extent_{};
