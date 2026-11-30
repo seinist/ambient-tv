@@ -420,8 +420,7 @@ public:
                 (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
             reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
             frame.pitch % sizeof(uint32_t) == 0 &&
-            size.x <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
-            frame.pitch >= size_t(size.x) * sizeof(uint32_t) &&
+            frame.pitch / sizeof(uint32_t) >= size_t(size.x) &&
             frame.pitch <= std::numeric_limits<size_t>::max() / size.y &&
             frame.pitch <= size_t(PTRDIFF_MAX) / size.y) {
             data = static_cast<uint32_t*>(frame.data);
@@ -528,8 +527,7 @@ def prepare_noods_software_frame(root):
           (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
       reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
       frame.pitch % sizeof(uint32_t) == 0 &&
-      size_t(width) <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
-      frame.pitch >= size_t(width) * sizeof(uint32_t) &&
+      frame.pitch / sizeof(uint32_t) >= size_t(width) &&
       frame.pitch / sizeof(uint32_t) <= size_t(std::numeric_limits<int>::max()) / size_t(height) &&
       frame.pitch <= size_t(PTRDIFF_MAX) / size_t(height))
   {
