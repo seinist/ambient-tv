@@ -18,7 +18,12 @@ struct EmulatorQueue {
     bool valid() const noexcept{return physical&&device&&queue&&lock&&unlock;}
     VkResult idle() const noexcept {
         if(!valid())return VK_ERROR_INITIALIZATION_FAILED;
-        lock(handle);const auto r=vkQueueWaitIdle(queue);unlock(handle);return r;
+        lock(handle);
+        auto r=vkQueueWaitIdle(queue);
+        for(unsigned attempt=0;attempt<2&&
+            (r==VK_ERROR_OUT_OF_HOST_MEMORY||r==VK_ERROR_OUT_OF_DEVICE_MEMORY);++attempt)
+            r=vkQueueWaitIdle(queue);
+        unlock(handle);return r;
     }
     VkResult submit(NativeFrameSlot& frame) const noexcept {
         return frame.submit(queue,handle,lock,unlock);
@@ -35,8 +40,8 @@ public:
         :Renderer(nds.GPU),queue_(queue),scale_(scale),better_(better){}
     ~EmulatorRenderer() override {
         // The wrapper must discard any active recording before destroying.
-        if(queue_.valid())(void)queue_.idle();
-        release();
+        const auto retirement=queue_.valid()?queue_.idle():VK_NOT_READY;
+        release(retirement);
     }
     bool Init() override {
         if(initialized_||!queue_.valid()||!scale_||scale_>16)return false;
@@ -82,7 +87,7 @@ public:
         if(!used_){clearRegisters();return;}
         const auto r=queue_.idle();
         if(r!=VK_SUCCESS){fail(r);return;}
-        release();status_=VK_SUCCESS;
+        release(r);status_=VK_SUCCESS;
         if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
     void PreSavestate() override {
@@ -526,7 +531,7 @@ private:
         const auto failure=status_;
         // The usual readback slot may itself have failed. Queue idle is
         // established before recycling any command/fence resources.
-        syncFrame_.reset();
+        syncFrame_.reset(idle);
         const auto init=syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64});
         if(init!=VK_SUCCESS){fail(init);return;}
         // Recovery uses the independent sync slot, never the aborted
@@ -721,8 +726,8 @@ private:
         if(r==VK_SUCCESS)r=acquireHandle(readbackMap_,[&](auto* out){return vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,out);});
         return r;
     }
-    void release() noexcept {
-        unbindFrame();syncFrame_.reset();
+    void release(VkResult queueRetirement=VK_NOT_READY) noexcept {
+        unbindFrame();syncFrame_.reset(queueRetirement);
         Rend2D_A.reset();Rend2D_B.reset();Rend3D.reset();
         display_.reset();captures_.reset();aux_.reset();
         if(readbackMap_)vkUnmapMemory(queue_.device,readbackMemory_);
