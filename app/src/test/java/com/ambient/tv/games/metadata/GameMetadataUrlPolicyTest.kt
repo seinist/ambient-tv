@@ -66,4 +66,35 @@ class GameMetadataUrlPolicyTest {
         assertTrue(gameMetadataCredentialParameter("%2525252500"))
         assertTrue(gameMetadataCredentialParameter("%GG"))
     }
+
+    @Test fun signedObjectAndSessionCredentialsAreNeverPersisted() {
+        val names = listOf("Signature", "sig", "Key-Pair-Id", "AWSAccessKeyId", "GoogleAccessId",
+            "X-Amz-Credential", "X-Amz-Signature", "X-Amz-Security-Token",
+            "X-Goog-Credential", "X-Goog-Signature", "X-Goog-Security-Token",
+            "id_token", "bearer_token", "session_token", "session_id", "session_key",
+            "security_token", "subscription-key", "Ocp-Apim-Subscription-Key", "X-Auth-Token", "X-Access-Token")
+        val expected = "https://example.org/rom%5B1%5D.png?id=7&versionId=42&language=de"
+        for (name in names) {
+            var key = name
+            repeat(21) { depth ->
+                assertTrue(key, gameMetadataCredentialParameter(key))
+                for (separator in listOf("&", ";")) {
+                    val raw = "https://example.org/rom[1].png?id=7${separator}$key=private${separator}versionId=42${separator}language=de#secret"
+                    assertEquals(key, expected, sanitizedGameMetadataUrl(raw))
+                    val metadata = GameMetadata(coverUrl = raw, sourceUrl = raw).bounded()
+                    assertEquals(expected, metadata.coverUrl)
+                    assertEquals(expected, metadata.sourceUrl)
+                    assertFalse(Json.encodeToString(metadata).contains("private"))
+                    assertEquals(metadata, metadata.bounded())
+                }
+                key = if (depth == 0) name.map { "%%%02X".format(it.code) }.joinToString("")
+                    else key.replace("%", "%25")
+            }
+        }
+        for (key in listOf("filename", "versionId", "signatureFormat", "signatures", "sessionCount", "keyframe", "policy")) {
+            val url = "https://example.org/img?$key=public"
+            assertFalse(key, gameMetadataCredentialParameter(key))
+            assertEquals(url, sanitizedGameMetadataUrl(url))
+        }
+    }
 }
