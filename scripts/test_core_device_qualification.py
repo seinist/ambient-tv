@@ -240,6 +240,12 @@ class QualificationTest(unittest.TestCase):
         self.assertTrue(report["full_state_coverage"])
         self.assertEqual(len(report["binaries"]), len(binary_keys))
         self.assertEqual(report["required_profile_cells"], sum(len(record["profiles"]) for item in runs for record in item["results"].values()))
+        catalog_bytes = (Path(__file__).resolve().parents[1] / "cores/cores.json").read_bytes()
+        evidence = catalog_evidence(catalog, catalog_bytes)
+        for item in evidence["builds"].values():
+            key = (item["core"], item["abi"], item["profile"])
+            item["binary_sha256"] = hashlib.sha256("/".join(key).encode()).hexdigest()
+        self.assertTrue(bind_catalog_builds(report, catalog, evidence, hashlib.sha256(catalog_bytes).hexdigest(), HASH, 2)["catalog_builds_bound"])
         for i in range(len(runs)):
             partial = qualify(catalog, runs[:i] + runs[i+1:], SHA, "10", "20")
             self.assertFalse(partial["shell_matrix_complete"])
