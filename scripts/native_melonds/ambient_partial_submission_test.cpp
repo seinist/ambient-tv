@@ -2,6 +2,7 @@
 #include "ambient_queue_retirement.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 #include <memory>
 
 enum VkResult {VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,
