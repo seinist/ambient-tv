@@ -62,7 +62,7 @@ PATCHES = [
     [
         "render/render.cpp",
         "static void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {",
-        "bool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->BeginFrame(nds, layout)) {\n            RequestSoftwareFallback(\"Experimental Vulkan frame initialization failed; using software.\");\n            return false;\n        }\n    }\n    return true;\n}\n\nstatic void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {\n    if (nds && dynamic_cast<ambient::melonds::vk::EmulatorRenderer*>(&nds->GetRenderer())) {\n        nds->SetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds));\n        return;\n    }"
+        "bool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->BeginFrame(nds, layout)) {\n            RequestSoftwareFallback(\"Experimental Vulkan frame initialization failed; using software.\");\n            return false;\n        }\n    }\n    return true;\n}\n\nstatic void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {\n    if (nds && dynamic_cast<ambient::melonds::vk::EmulatorRenderer*>(&nds->GetRenderer())) {\n        if (!nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds), true)) std::abort();\n        return;\n    }"
     ],
     [
         "render/render.cpp",
@@ -82,12 +82,12 @@ PATCHES = [
     [
         "render/render.cpp",
         "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {",
-        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        vk->Abort(nds);\n        ReleaseOpenGlRenderer(&nds);\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
+        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        vk->Abort(nds);\n        // A forced frontend callback cannot leave live children of its old context.\n        if (!vk->TryRelease(&nds)) std::abort();\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
     ],
     [
         "render/render.cpp",
         "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {",
-        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (nds) vk->Abort(*nds);\n        ReleaseOpenGlRenderer(nds);\n        vk->ContextDestroyed();\n        return;\n    }"
+        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (nds) vk->Abort(*nds);\n        if (!vk->TryRelease(nds)) std::abort();\n        return;\n    }"
     ],
     [
         "render/render.cpp",
@@ -137,7 +137,7 @@ PATCHES = [
     [
         "render/render.cpp",
         "    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);",
-        "    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get()); vk && !vk->TryRelease(nds)) {\n        _softwareFallbackRequested = true;\n        return {};\n    }\n    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);"
+        "    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (vk->Failed() && !_softwareFallbackRequested) RequestSoftwareFallback(\"Vulkan device unavailable; using software.\");\n        if (!vk->TryRelease(nds)) {\n            _softwareFallbackRequested = true;\n            return {};\n        }\n    }\n    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);"
     ],
     [
         "core/core.cpp",
@@ -148,7 +148,9 @@ PATCHES = [
         "core/core.cpp",
         "    std::string message = _renderState.FallBackToSoftware(Config, Console.get());\n    _screenLayout.Apply(Config, _renderState);",
         "    std::string message = _renderState.FallBackToSoftware(Config, Console.get());\n    if (_renderState.SoftwareFallbackRequested()) return;\n    _screenLayout.Apply(Config, _renderState);"
-    ]
+    ],
+    ["render/render.hpp","        [[nodiscard]] bool SoftwareFallbackRequested() const noexcept { return _softwareFallbackRequested; }","        [[nodiscard]] bool SoftwareFallbackRequested() const noexcept;"],
+    ["render/render.cpp","void MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {","bool MelonDsDs::RenderStateWrapper::SoftwareFallbackRequested() const noexcept {\n    const auto* vk = dynamic_cast<const VulkanRenderState*>(_renderState.get());\n    return _softwareFallbackRequested || (vk && vk->Failed());\n}\n\nvoid MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {"]
 ]
 
 NATIVE_WRAPPER_SOURCES = tuple(sorted({"src/libretro/" + p[0] for p in PATCHES} |
