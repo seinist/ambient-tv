@@ -23,6 +23,14 @@ void check(VkResult r,const char* why){require(r==VK_SUCCESS,why);}
 template<class T>T load(void* handle,const char* name){
     auto p=reinterpret_cast<T>(dlsym(handle,name));require(p!=nullptr,name);return p;
 }
+struct ReadbackSlot {
+    VkBuffer buffer{};
+    VkDeviceMemory memory{};
+    VkCommandPool pool{};
+    VkFence fence{};
+    unsigned width{},height{};
+    bool evidence{};
+};
 struct Frontend {
     std::map<std::string,std::string> options{
         {"melonds_console_mode","ds"},{"melonds_boot_mode","direct"},
@@ -39,6 +47,10 @@ struct Frontend {
     const retro_vulkan_image* image{};
     unsigned index{},images{},frames{},width{},height{},softwareFrames{};
     bool changed{},locked{},live{},shutdown{},fallback{},nonuniform{},injectBadIndex{},expectSoftware{};
+    // Two genuinely sparse frontend indices, each owning its outstanding
+    // image consumption until wait_sync_index retires that exact slot.
+    ReadbackSlot readbacks[4]{};
+    unsigned consumed{},retired{},slotWaits{},maxOutstanding{};
 } f;
 void defaults(const retro_core_option_v2_definition* d){
     if(d)for(;d->key;++d)if(d->default_value)f.options.emplace(d->key,d->default_value);
@@ -90,10 +102,12 @@ bool env(unsigned cmd,void* data){
     }
 }
 // Read the actual image handed to the frontend, not a synthetic shader fixture.
-// This synchronous transfer is test-only; the production core never reads
-// display images back to the CPU for presentation.
-void inspectPixels(const retro_vulkan_image& image,unsigned width,unsigned height){
+// This asynchronous transfer is test-only. Do not idle the entire queue
+// between frames: that would hide incorrect frontend image retirement.
+void submitPixels(const retro_vulkan_image& image,unsigned width,unsigned height,bool evidence){
     const auto device=f.context.device;
+    auto& slot=f.readbacks[f.index];
+    require(!slot.fence&&!f.locked,"frontend index reused before its consumer retired");
     VkBufferCreateInfo bi{};bi.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bi.size=VkDeviceSize(width)*height*4;bi.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
@@ -137,12 +151,34 @@ void inspectPixels(const retro_vulkan_image& image,unsigned width,unsigned heigh
     check(vkEndCommandBuffer(cmd),"readback end");
     VkSubmitInfo submit{};submit.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.commandBufferCount=1;submit.pCommandBuffers=&cmd;
-    check(vkQueueSubmit(f.context.queue,1,&submit,VK_NULL_HANDLE),"readback submit");
-    check(vkQueueWaitIdle(f.context.queue),"readback retire");
-    void* mapped{};check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"readback map");
-    if(ambient::melonds::smoke::bottomScreenContent(mapped,width,height,size_t(width)*4))f.nonuniform=true;
-    vkUnmapMemory(device,memory);vkDestroyCommandPool(device,pool,nullptr);
-    vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
+    VkFenceCreateInfo fi{};fi.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence{};check(vkCreateFence(device,&fi,nullptr,&fence),"readback fence");
+    check(vkQueueSubmit(f.context.queue,1,&submit,fence),"readback submit");
+    slot={buffer,memory,pool,fence,width,height,evidence};
+    ++f.consumed;
+    const unsigned outstanding=f.consumed-f.retired;
+    if(outstanding>f.maxOutstanding)f.maxOutstanding=outstanding;
+}
+void retirePixels(unsigned index){
+    require(index==0||index==3,"retire invalid frontend index");
+    auto& slot=f.readbacks[index];
+    if(!slot.fence)return;
+    const auto device=f.context.device;
+    check(vkWaitForFences(device,1,&slot.fence,VK_TRUE,UINT64_MAX),"frontend consumer fence");
+    if(slot.evidence){
+        void* mapped{};check(vkMapMemory(device,slot.memory,0,VK_WHOLE_SIZE,0,&mapped),"readback map");
+        if(ambient::melonds::smoke::bottomScreenContent(mapped,slot.width,slot.height,size_t(slot.width)*4))
+            f.nonuniform=true;
+        vkUnmapMemory(device,slot.memory);
+    }
+    vkDestroyFence(device,slot.fence,nullptr);
+    vkDestroyCommandPool(device,slot.pool,nullptr);
+    vkDestroyBuffer(device,slot.buffer,nullptr);vkFreeMemory(device,slot.memory,nullptr);
+    slot={};++f.retired;
+}
+void drainPixels(){
+    retirePixels(0);retirePixels(3);
+    require(f.retired==f.consumed,"unretired frontend image");
 }
 void video(const void* data,unsigned width,unsigned height,size_t pitch){
     if(f.expectSoftware&&f.fallback){
@@ -159,8 +195,8 @@ void video(const void* data,unsigned width,unsigned height,size_t pitch){
         f.image->create_info.format==VK_FORMAT_R8G8B8A8_UNORM,
         "bounded RGBA8 frontend image");
     ++f.frames;f.width=width;f.height=height;
-    if(f.frames%8==0)inspectPixels(*f.image,width,height);
-    f.image=nullptr;f.index^=1;
+    submitPixels(*f.image,width,height,f.frames%8==0);
+    f.image=nullptr;f.index^=3;
 }
 void createContext(){
     require(f.negotiation&&f.negotiation->create_device2&&f.hw.context_reset,"real Vulkan negotiation required");
@@ -179,8 +215,12 @@ void createContext(){
     i.queue_index=f.context.queue_family_index;i.get_device_proc_addr=vkGetDeviceProcAddr;
     i.get_instance_proc_addr=vkGetInstanceProcAddr;
     i.get_sync_index=[](void*){return uint32_t(f.injectBadIndex?2u:f.index);};
-    i.get_sync_index_mask=[](void*){return uint32_t(3);};
-    i.wait_sync_index=[](void*){check(vkQueueWaitIdle(f.context.queue),"frontend slot retirement");};
+    i.get_sync_index_mask=[](void*){return uint32_t(9);};
+    i.wait_sync_index=[](void*){
+        require(!f.injectBadIndex&&!f.locked,"invalid frontend retirement callback");
+        if(f.readbacks[f.index].fence)++f.slotWaits;
+        retirePixels(f.index);
+    };
     i.lock_queue=[](void*){require(!f.locked,"double lock");f.locked=true;};
     i.unlock_queue=[](void*){require(f.locked,"unbalanced unlock");f.locked=false;};
     i.set_image=[](void*,const retro_vulkan_image* image,uint32_t count,const VkSemaphore*,uint32_t family){
@@ -189,6 +229,7 @@ void createContext(){
     f.live=true;f.hw.context_reset();
 }
 void destroyContext(){
+    drainPixels();
     check(vkDeviceWaitIdle(f.context.device),"context retirement");
     require(f.hw.context_destroy!=nullptr,"destroy callback");f.hw.context_destroy();f.live=false;
     if(f.negotiation->destroy_device)f.negotiation->destroy_device();
@@ -223,13 +264,15 @@ int main(int argc,char** argv){
         retro_run();require(!f.shutdown&&!f.fallback,"core shutdown or fallback");
     }require(f.frames==before+n,"missing native frames");};
     auto runUntilContent=[&]{
-        f.nonuniform=false;
-        for(unsigned i=0;i<15&&!f.nonuniform;++i)run(8);
+        // Discard evidence from the previous lifecycle phase before
+        // requiring pixels from the newly restored/resized/reset core.
+        drainPixels();f.nonuniform=false;
+        for(unsigned i=0;i<15&&!f.nonuniform;++i){run(8);drainPixels();}
         require(f.nonuniform,"no rendered bottom-screen content within 120 frames");
     };
     runUntilContent();size_t size=retro_serialize_size();require(size>0&&size<128u*1024u*1024u,"save state size");
     std::vector<uint8_t> state(size);require(retro_serialize(state.data(),size),"serialize");
-    run(8);require(retro_unserialize(state.data(),size),"restore");runUntilContent();
+    run(8);drainPixels();require(retro_unserialize(state.data(),size),"restore");runUntilContent();
     const unsigned oldWidth=f.width,oldHeight=f.height;
     f.options["melonds_opengl_resolution"]="2";f.changed=true;runUntilContent();
     require(f.width==oldWidth*2&&f.height==oldHeight*2,"actual 2x output geometry");
@@ -238,6 +281,9 @@ int main(int argc,char** argv){
     // The following retro_run must install a software renderer, not publish
     // an unowned image or repeatedly renegotiate Vulkan.
     const unsigned nativeFrames=f.frames,nativeImages=f.images;
+    drainPixels();
+    require(f.maxOutstanding==2&&f.slotWaits>0&&f.consumed==nativeFrames,
+        "sparse frontend slots were not independently exercised");
     f.expectSoftware=true;f.injectBadIndex=true;f.nonuniform=false;
     for(unsigned i=0;i<120&&(!f.fallback||!f.nonuniform||f.softwareFrames<8);++i){
         retro_run();
@@ -248,6 +294,6 @@ int main(int argc,char** argv){
         "software renderer did not resume real ROM content after invalid sync index");
     f.injectBadIndex=false;
     destroyContext();retro_unload_game();retro_deinit();dlclose(lib);
-    std::printf("PASS real ROM lifecycle, %u native frames, %u software fallback frames, state, resize, context recreation and reset\n",
-        f.frames,f.softwareFrames);
+    std::printf("PASS real ROM lifecycle, %u native frames, %u software fallback frames, %u slot-specific waits, state, resize, context recreation and reset\n",
+        f.frames,f.softwareFrames,f.slotWaits);
 }
