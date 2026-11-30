@@ -411,7 +411,7 @@ class GameCoreManager @Inject constructor(
             checkActive()
             writeCoreLocalMetadata(stagedInfo,
                 json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())),
-                MAX_CORE_INFO_BYTES)
+                MAX_CORE_INFO_BYTES, checkActive)
             checkActive()
             GameCoreSlotTransaction(slot, core.id, checkActive).install(partial, stagedInfo, backupActive)
         } finally {
