@@ -5,15 +5,18 @@ import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
 import java.nio.channels.ClosedByInterruptException
+import java.util.ArrayDeque
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.CancellationException
 
-/** Do not mistake an ordinary network timeout for a user cancellation, even through IO wrappers. */
+/** Do not mistake ordinary timeouts for cancellation, including wrapped/suppressed IO failures. */
 internal fun rethrowDirectGameCancellation(error: Exception) {
     val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
-    var cause: Throwable? = error
-    while (cause != null && seen.add(cause)) {
+    val pending = ArrayDeque<Throwable>().apply { add(error) }
+    while (pending.isNotEmpty()) {
+        val cause = pending.removeFirst()
+        if (!seen.add(cause)) continue
         when (cause) {
             is CancellationException -> throw cause
             is InterruptedException -> {
@@ -26,7 +29,10 @@ internal fun rethrowDirectGameCancellation(error: Exception) {
             }
             is InterruptedIOException -> if (cause !is SocketTimeoutException) throw cause
         }
-        cause = cause.cause
+        // A use/close failure may be suppressed by an ordinary primary IO exception.
+        // Prefer the causal chain, but do not lose a real cancellation in cleanup.
+        cause.suppressed.forEach(pending::addLast)
+        cause.cause?.let(pending::addFirst)
     }
     if (Thread.currentThread().isInterrupted)
         throw InterruptedIOException("Direct game launch interrupted").apply { initCause(error) }
