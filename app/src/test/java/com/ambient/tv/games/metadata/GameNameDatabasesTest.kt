@@ -19,9 +19,14 @@ class GameNameDatabasesTest {
             }
         }
         // Disc release catalogs supply title candidates, never full-image checksums.
-        for (disc in listOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "psp", "3do", "doom", "quake", "quake2")) {
+        for (disc in listOf("psx", "ps2", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "psp", "3do")) {
             assertTrue(disc, GameNameDatabases.files(disc).isNotEmpty())
             assertFalse(disc, GameNameDatabases.usesChecksums(disc))
+        }
+        // Engine DAT entries have actual file checksums, unlike disc-image catalogs.
+        for (engine in listOf("doom", "quake", "quake2")) {
+            assertTrue(engine, GameNameDatabases.files(engine).isNotEmpty())
+            assertTrue(engine, GameNameDatabases.usesChecksums(engine))
         }
         assertEquals(listOf("metadat/no-intro/Atari - Jaguar.dat", "metadat/redump/Atari - Jaguar CD.dat"),
             GameNameDatabases.files("jaguar"))

@@ -84,6 +84,26 @@ class GameRomChecksumsTest {
         assertTrue(GameRomChecksums.canHashDuringScan("game.3ds", 4L * 1024 * 1024 * 1024, false))
     }
 
+    @Test fun engineCatalogChecksumsUseBoundedLocalStreamingWithoutLargeNasReads() {
+        for (ext in listOf("wad", "iwad", "pwad", "pak", "pk3")) {
+            assertTrue(GameRomChecksums.canHashDuringScan("game.$ext", 1024L * 1024 * 1024, false))
+            assertFalse(GameRomChecksums.canHashDuringScan("game.$ext", 1024L * 1024 * 1024 + 1, false))
+            assertTrue(GameRomChecksums.canHashDuringScan("game.$ext", 16L * 1024 * 1024, true))
+            assertFalse(GameRomChecksums.canHashDuringScan("game.$ext", 16L * 1024 * 1024 + 1, true))
+        }
+        assertTrue(GameRomChecksums.canHash("pak0.pak", 760105822))
+        val bytes = ByteArray(4096).also(Random(1)::nextBytes)
+        for (system in listOf("doom", "quake", "quake2")) {
+            val result = GameRomChecksums.read(system, bytes.size.toLong()) { offset, target, count ->
+                val length = minOf(count, 97)
+                bytes.copyInto(target, 0, offset.toInt(), offset.toInt() + length)
+                length
+            }
+            assertEquals(crc(bytes), result.crc32)
+            assertNull(result.datCrc32)
+        }
+    }
+
     @Test fun explicitChecksumScansStayBoundedAndExcludeArchivesAndDiscImages() {
         assertTrue(GameRomChecksums.canHash("game.smc", 2L * 1024 * 1024))
         assertFalse(GameRomChecksums.canHash("game.smc", 128L * 1024 * 1024 + 1))

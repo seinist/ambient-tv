@@ -2000,11 +2000,13 @@ class GameLibraryRepository @Inject constructor(
         const val PROBE_VERSION = 3
     }
 
-    // Refresh earlier Wii/Dreamcast assignments after WAD/CDI became shared formats.
+    // Engine DATs now use bounded file CRCs; invalidate only the relevant old probes.
     // Other existing systems retain their cache; no global library reprobe.
-    private fun probeVersion(systemId: String): Int =
-        if (systemId in setOf("nds", "n3ds", "psp", "wii", "dreamcast", "doom", "quake", "quake2", "jaguar", "3do"))
-            PROBE_VERSION + 1 else PROBE_VERSION
+    private fun probeVersion(systemId: String): Int = when (systemId) {
+        "doom", "quake", "quake2" -> PROBE_VERSION + 2
+        "nds", "n3ds", "psp", "wii", "dreamcast", "jaguar", "3do" -> PROBE_VERSION + 1
+        else -> PROBE_VERSION
+    }
 
     private fun deferredProbeVersion(systemId: String): Int = 100 + probeVersion(systemId)
 

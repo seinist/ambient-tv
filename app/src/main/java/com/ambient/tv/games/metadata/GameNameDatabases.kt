@@ -5,13 +5,14 @@ package com.ambient.tv.games.metadata
  * ROM checksum, nothing else. Libretro's box art uses the same names, so a game named from them
  * gets its cover automatically. Combined Ambient systems take the DATs of every console they
  * play. Disc-system catalogs are title-search only: the library never hashes a disc image.
+ * Engine DATs describe individual WAD/PAK files, not complete installation directories.
  */
 internal object GameNameDatabases {
     private const val NO_INTRO = "metadat/no-intro/"
     // Lynx and 7800 dumps usually keep their header; No-Intro lists them without it.
     private const val HEADERED = "metadat/headered/"
     private const val REDUMP = "metadat/redump/"
-    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "doom", "quake", "quake2", "3do")
+    private val titleOnly = setOf("psx", "ps2", "psp", "saturn", "dreamcast", "gamecube", "wii", "wiiu", "3do")
     fun usesChecksums(systemId: String): Boolean = systemId !in titleOnly
 
     private val files: Map<String, List<String>> = mapOf(

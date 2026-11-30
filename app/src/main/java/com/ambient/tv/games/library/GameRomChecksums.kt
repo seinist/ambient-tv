@@ -17,6 +17,9 @@ internal object GameRomChecksums {
         val limit = when (extension) {
             "nds", "dsi", "ids" -> 512L
             "3ds", "cci", "cxi" -> 4096L
+            // Official engine DATs include remaster PAKs and large WAD/PK3 assets.
+            // This local streaming limit does not raise the independent NAS limit.
+            "wad", "iwad", "pwad", "pak", "pk3" -> 1024L
             else -> 128L
         }
         return extension !in EXCLUDED && size in 1..limit * 1024 * 1024
