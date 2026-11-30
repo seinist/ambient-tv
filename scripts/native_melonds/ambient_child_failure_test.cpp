@@ -58,6 +58,7 @@ struct Child3D : ChildBase {
 };
 struct Child {VkResult result=VK_SUCCESS;VkResult status() const{return result;}};
 struct Parent {
+    struct Queue {bool lost_=false;bool lost() const noexcept{return lost_;}} queue_;
     VkResult status_=VK_SUCCESS,recoveryStatus=VK_SUCCESS;
     Frame* frame_=nullptr;
     Child* Rend2D_A=nullptr;Child* Rend2D_B=nullptr;Child* Rend3D=nullptr;
@@ -149,20 +150,21 @@ int main(){
         assert(frame.command()==(state==Frame::State::Recording?command:0u));
         ++count;
       }
-    for(auto status:results)for(unsigned mode=0;mode<8;++mode){
-        Frame frame{mode};Parent p;p.status_=status;p.frame_=mode?&frame:nullptr;
-        const auto expected=status!=VK_SUCCESS?status:expectedAdmission(mode);
+    for(auto status:results)for(unsigned mode=0;mode<8;++mode)for(bool lost:{false,true}){
+        Frame frame{mode};Parent p;p.status_=status;p.frame_=mode?&frame:nullptr;p.queue_.lost_=lost;
+        const auto expected=lost?VK_ERROR_DEVICE_LOST:status!=VK_SUCCESS?status:expectedAdmission(mode);
         assert(p.active()==(expected==VK_SUCCESS)&&p.status_==expected);
         ++count;
     }
     for(auto initial:results)for(auto cause:results)for(auto a:results)for(auto b:results)for(auto c:results)
-      for(unsigned mask=0;mask<8;++mask){
-        Child children[]{Child{a},Child{b},Child{c}};Parent p;p.status_=initial;
+      for(unsigned mask=0;mask<8;++mask)for(bool lost:{false,true}){
+        Child children[]{Child{a},Child{b},Child{c}};Parent p;p.status_=initial;p.queue_.lost_=lost;
         p.Rend2D_A=mask&1?&children[0]:nullptr;p.Rend2D_B=mask&2?&children[1]:nullptr;p.Rend3D=mask&4?&children[2]:nullptr;
         auto expected=initial;
         auto accept=[&](VkResult r){if(expected==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)expected=r==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:r;};
         accept(cause);
-        for(unsigned i=0;i<3;++i)if((mask&(1u<<i))&&children[i].result!=VK_SUCCESS)accept(children[i].result);
+        if(lost)accept(VK_ERROR_DEVICE_LOST);
+        else for(unsigned i=0;i<3;++i)if((mask&(1u<<i))&&children[i].result!=VK_SUCCESS)accept(children[i].result);
         p.abortFrame(cause);
         assert(p.status_==expected&&p.recoveryStatus==expected&&p.unbinds==1&&p.recoveries==1);
         assert(p.captures_.invalidations==1&&p.display_.invalidations==1);
