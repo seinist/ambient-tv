@@ -13,6 +13,7 @@ internal object GameBiosInstall {
 
     fun install(target: File, size: Long, expectedMd5: Collection<String>,
                 readAt: (Long, ByteArray, Int) -> Int) {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
         if (size > MAX_BYTES) throw IOException("BIOS file exceeds limit")
         val limit = if (size > 0) size else MAX_BYTES
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
@@ -33,17 +34,23 @@ internal object GameBiosInstall {
                     if (count.toLong() > limit - position)
                         throw IOException(if (size > 0) "BIOS size changed" else "BIOS file exceeds limit")
                     out.write(buffer, 0, count)
+                    if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
                     digest.update(buffer, 0, count)
                     position += count
                 }
-                if (position == 0L || size > 0 && position != size) throw IOException("Incomplete BIOS file")
                 if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+                if (position == 0L || size > 0 && position != size) throw IOException("Incomplete BIOS file")
                 out.fd.sync()
             }
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            if (expectedMd5.none { it.equals(actual, ignoreCase = true) })
-                throw IOException("BIOS checksum does not match any known firmware version")
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+            val matches = expectedMd5.any {
+                if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+                it.equals(actual, ignoreCase = true)
+            }
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException("BIOS import interrupted")
+            if (!matches) throw IOException("BIOS checksum does not match any known firmware version")
             // Same-directory atomic rename leaves the previous verified file visible until commit.
             // If atomic replacement is unsupported, fail without deleting the old firmware.
             Files.move(stage.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
