@@ -161,4 +161,49 @@ class GameRomTitlesTest {
         "Portable Game".toByteArray(StandardCharsets.UTF_8).copyInto(pbp, 40 + 0x40)
         assertEquals("Portable Game", GameRomTitles.extract("psp", "game.pbp", reader(pbp)))
     }
+
+    @Test fun snesStopsAfterFirstChecksumValidHeaderButKeepsFallbackOrder() {
+        val offsets = listOf(0x7fc0L, 0xffc0L, 0x81c0L, 0x101c0L)
+        for (valid in -1..3) {
+            val reads = mutableListOf<Long>()
+            val title = GameRomTitles.extract("snes", "game.sfc") { offset, count ->
+                reads += offset
+                ByteArray(count).apply {
+                    val index = offsets.indexOf(offset)
+                    "GAME TITLE $index".toByteArray(StandardCharsets.US_ASCII).copyInto(this)
+                    if (index == valid) {
+                        this[0x1e] = 0xff.toByte()
+                        this[0x1f] = 0xff.toByte()
+                    }
+                }
+            }
+            assertEquals("GAME TITLE ${if (valid < 0) 0 else valid}", title)
+            assertEquals(if (valid < 0) offsets else offsets.take(valid + 1), reads)
+        }
+    }
+
+    @Test fun zisoOverlappingMatchesExpandRepeatedBytesWithExactBounds() {
+        // Test the production decoder directly, independent of ISO directory geometry.
+        val decode = GameRomTitles::class.java.getDeclaredMethod("decodeLz4Block",
+            ByteArray::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
+        for (distance in 1..14) {
+            for (match in listOf(4, 5, 18, 19, 20, 255, 256, 511, 1024)) {
+                val prefix = ByteArray(distance) { (it + 1).toByte() }
+                val input = java.io.ByteArrayOutputStream().apply {
+                    write((distance shl 4) or minOf(match - 4, 15))
+                    write(prefix)
+                    write(distance); write(0)
+                    if (match >= 19) {
+                        var extra = match - 19
+                        while (extra >= 255) { write(255); extra -= 255 }
+                        write(extra)
+                    }
+                }.toByteArray()
+                val expected = ByteArray(distance + match) { prefix[it % distance] }
+                org.junit.Assert.assertArrayEquals(expected,
+                    decode.invoke(GameRomTitles, input, expected.size) as ByteArray)
+                assertNull(decode.invoke(GameRomTitles, input, expected.size - 1))
+            }
+        }
+    }
 }
