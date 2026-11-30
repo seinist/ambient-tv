@@ -138,7 +138,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         if (!navigating) confirmHold.clear()
         if (!transmitting || !info.rewindAvailable) rewindHold.clear()
     }
-    var touchOptionsOpen by remember { mutableStateOf(false) }
+    var touchOptionsOpen by remember(info?.sessionId, claimed) { mutableStateOf(false) }
     val retroConfig = RetroInputSettings.config
     val touchStyle = retroConfig.touchStyle
     val touchGameKey = companionTouchGameKey(info?.touchGameKey)
@@ -411,7 +411,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     val configuration = LocalConfiguration.current
     val landscape = configuration.screenWidthDp > configuration.screenHeightDp
     val compactHeader = landscape || configuration.screenHeightDp < 600
-    var optionsOpen by remember(compactHeader) { mutableStateOf(false) }
+    var optionsOpen by remember(compactHeader, info?.sessionId, claimed) { mutableStateOf(false) }
     // Short windows keep the whole thumb area: configuration moves into the header's popover.
     // On tall portrait phones the same controls remain visible above the gamepad.
     val options: @Composable () -> Unit = {
