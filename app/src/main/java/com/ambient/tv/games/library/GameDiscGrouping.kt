@@ -40,12 +40,17 @@ internal object GameDiscGrouping {
         } catch (error: InterruptedIOException) {
             throw error
         } catch (_: IOException) {
+            checkInterrupted()
             return emptySet()
         }
         checkInterrupted()
         if (relatives.size !in 1..128) return emptySet()
         val prefix = descriptor.substring(0, descriptor.lastIndexOf('/') + 1)
-        val safe = relatives.map { GameRomPreparer.safeRelativePath(it) }
+        val safe = relatives.map {
+            checkInterrupted()
+            GameRomPreparer.safeRelativePath(it)
+        }
+        checkInterrupted()
         // Reject the entire descriptor on any unsafe entry. Dropping only that
         // entry could incorrectly hide a playable disc under a broken playlist.
         if (safe.any { it == null }) return emptySet()
@@ -129,6 +134,7 @@ internal object GameDiscGrouping {
         } catch (error: InterruptedIOException) {
             throw error
         } catch (_: IOException) {
+            checkInterrupted()
             false
         }
     }
