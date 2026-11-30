@@ -4,6 +4,7 @@ import com.ambient.tv.data.files.SeekableMedia
 import java.io.IOException
 import java.io.InterruptedIOException
 import java.net.SocketTimeoutException
+import java.nio.channels.ClosedByInterruptException
 import java.util.Collections
 import java.util.IdentityHashMap
 import java.util.concurrent.CancellationException
@@ -18,6 +19,10 @@ internal fun rethrowDirectGameCancellation(error: Exception) {
             is InterruptedException -> {
                 Thread.currentThread().interrupt()
                 throw cause
+            }
+            is ClosedByInterruptException -> {
+                Thread.currentThread().interrupt()
+                throw InterruptedIOException("Direct game launch interrupted").apply { initCause(cause) }
             }
             is InterruptedIOException -> if (cause !is SocketTimeoutException) throw cause
         }
