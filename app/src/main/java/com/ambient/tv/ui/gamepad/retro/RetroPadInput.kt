@@ -77,6 +77,7 @@ class RetroPadInput(
     private val portAnalog = AtomicIntegerArray(RetroPorts.COUNT * 4)
     private val portTriggers = AtomicIntegerArray(RetroPorts.COUNT * 2)
     private var portSettings: RetroInputConfig? = null
+    private var appliedSettings: RetroInputConfig? = null
     private val resolvedPorts = mutableMapOf<String, Int>()
     // Main-thread snapshots: rebuilt only when routing or observed device identity changes.
     private val rumbleRoutes = arrayOfNulls<List<Int>>(RetroPorts.COUNT)
@@ -95,6 +96,8 @@ class RetroPadInput(
     /** Profiles are immutable until the settings reference changes: no rebuild on every 60Hz frame. */
     private val remoteProfileSettings = arrayOfNulls<RetroInputConfig>(RetroPorts.COUNT)
     private val remoteProfiles = arrayOfNulls<RetroInputProfile>(RetroPorts.COUNT)
+    // Metadata polls may refresh the cached profile before gameplay sees it.
+    private val remoteAppliedProfiles = arrayOfNulls<RetroInputProfile>(RetroPorts.COUNT)
     private val remoteProjections = Array(RetroPorts.COUNT) { CompanionInputProjection() }
     private val remoteRawButtons = IntArray(RetroPorts.COUNT)
     /** Buttons held while an OSD opens must be physically released before playing again. */
@@ -124,6 +127,7 @@ class RetroPadInput(
 
     /** A held virtual button. Always pair down/up; menu, pause and dispose clear it as well. */
     fun touchButton(button: RetroPadButton, pressed: Boolean) {
+        reconcileInputSettings()
         val newMask = if (pressed) touchButtons or button.mask else touchButtons and button.mask.inv()
         if (newMask == touchButtons) return
         touchButtons = newMask
@@ -133,6 +137,7 @@ class RetroPadInput(
     /** Virtual stick axes (−1…1). Coexists with a physical stick on the same port. */
     fun touchStick(index: Int, x: Float, y: Float) {
         if (index !in 0..1) return
+        reconcileInputSettings()
         val at = index * 2
         val nextX = virtualStick(x)
         val nextY = virtualStick(y)
@@ -144,6 +149,7 @@ class RetroPadInput(
 
     /** Publish one complete virtual-pad sample without intermediate releases or axis updates. */
     internal fun touchState(frame: RetroTouchFrame) {
+        reconcileInputSettings()
         val buttons = frame.buttons and 0xffff
         val lx = virtualStick(frame.leftX)
         val ly = virtualStick(frame.leftY)
@@ -171,13 +177,19 @@ class RetroPadInput(
     /** Reserve a phone's port so automatically assigned physical controllers skip it. */
     fun reserveRemotePort(port: Int, reserved: Boolean, descriptor: String? = null) {
         if (port !in 0 until RetroPorts.COUNT) return
-        if (!reserved || (remoteReserved[port] && remoteDescriptors[port] != descriptor)) clearRemotePort(port)
+        if (remoteReserved[port] == reserved && (!reserved || remoteDescriptors[port] == descriptor)) {
+            reconcileInputSettings()
+            return
+        }
+        if (remoteReserved[port]) clearRemotePort(port)
         remoteReserved[port] = reserved
         invalidatePorts()
         remoteDescriptors[port] = if (reserved) descriptor else null
         remoteProfileSettings[port] = null
         remoteProfiles[port] = null
         remoteProjections[port] = CompanionInputProjection()
+        remoteAppliedProfiles[port] = if (reserved) companionProfile(port) else null
+        reconcileInputSettings()
         // A physical auto-assignment may have moved when this port was reserved/freed.
         recomputeAll()
     }
@@ -185,6 +197,12 @@ class RetroPadInput(
     /** A disconnect/pause is a hard release, not a short tap: never generate a mapped pulse. */
     fun clearRemotePort(port: Int, suppressHeld: Boolean = false) {
         if (port !in 0 until RetroPorts.COUNT || !remoteReserved[port]) return
+        resetRemotePortState(port, suppressHeld)
+        publishRewind()
+        recompute(port)
+    }
+
+    private fun resetRemotePortState(port: Int, suppressHeld: Boolean) {
         if (suppressHeld) remoteSuppressed[port] = remoteSuppressed[port] or remoteRawButtons[port]
         else remoteSuppressed[port] = 0
         for (index in 0..1) {
@@ -202,13 +220,10 @@ class RetroPadInput(
         remoteRewindHeld[port] = false
         remoteButtons[port] = 0
         for (axis in 0 until 4) remoteAnalog[port * 4 + axis] = 0
-        publishRewind()
-        recompute(port)
     }
 
-    private fun companionProfile(port: Int): RetroInputProfile? {
+    private fun companionProfile(port: Int, settings: RetroInputConfig = config()): RetroInputProfile? {
         val descriptor = remoteDescriptors[port] ?: return null
-        val settings = config()
         if (remoteProfiles[port] == null || remoteProfileSettings[port] !== settings) {
             remoteProfiles[port] = profileContext?.let { context ->
                 settings.profile(RetroInputKind.COMPANION, context, deviceDescriptor = descriptor)
@@ -237,6 +252,8 @@ class RetroPadInput(
     fun remoteState(port: Int, buttons: Int, leftX: Float, leftY: Float, rightX: Float, rightY: Float,
                     leftTrigger: Float? = null, rightTrigger: Float? = null) {
         if (port !in 0 until RetroPorts.COUNT || !remoteReserved[port]) return
+        reconcileInputSettings()
+        if (!remoteReserved[port]) return
         val at = port * 4
         val incomingButtons = buttons and 0xffff
         val triggerAt = port * 2
@@ -268,8 +285,12 @@ class RetroPadInput(
                     if (profile.fastForwards(code)) onFastForward()
                     if (profile.holdOpensMenu(code)) {
                         remoteHoldTimers.arm(holdKey, KEY_BINDING_LONG_PRESS_MS) {
-                            remoteHoldOpened += holdKey
-                            openMenu()
+                            reconcileInputSettings()
+                            if (remoteReserved[port] && remoteAppliedProfiles[port] == profile &&
+                                remoteRawButtons[port] and source.mask != 0) {
+                                remoteHoldOpened += holdKey
+                                openMenu()
+                            }
                         }
                     }
                 } else if (profile.holdOpensMenu(code)) {
@@ -279,6 +300,7 @@ class RetroPadInput(
                             remotePulseButtons[port] = remotePulseButtons[port] or target.mask
                             remotePulseTimers.arm(port to target, PULSE_MS) {
                                 remotePulseButtons[port] = remotePulseButtons[port] and target.mask.inv()
+                                reconcileInputSettings()
                                 recompute(port)
                             }
                         }
@@ -368,14 +390,19 @@ class RetroPadInput(
     private fun currentPortSettings(): RetroInputConfig {
         val settings = config()
         if (portSettings !== settings) {
+            if (portSettings?.ports != settings.ports) {
+                // Explicit assignments no longer occupy an old automatic slot.
+                automaticPorts.keys.removeAll { descriptor ->
+                    settings.ports[descriptor]?.let { it != RetroPorts.AUTO } == true
+                }
+                invalidatePorts()
+            }
             portSettings = settings
-            invalidatePorts()
         }
         return settings
     }
 
-    private fun profile(state: DeviceState): RetroInputProfile {
-        val settings = config()
+    private fun profile(state: DeviceState, settings: RetroInputConfig = config()): RetroInputProfile {
         if (state.profile == null || state.profileSettings !== settings) {
             state.profile = profileContext?.let {
                 settings.profile(state.info.kind, it, deviceDescriptor = state.info.descriptor)
@@ -386,6 +413,7 @@ class RetroPadInput(
     }
 
     fun onKey(event: KeyEvent): Boolean {
+        reconcileInputSettings()
         val state = state(event.deviceId) ?: return false
         val profile = profile(state)
         val code = event.keyCode
@@ -393,20 +421,29 @@ class RetroPadInput(
             code == KeyEvent.KEYCODE_BACK && !profile.opensMenu(code) && !profile.holdOpensMenu(code)
         if (!profile.handles(code) && code !in state.menuKeys && !emergencyBack) return false
         when (event.action) {
-            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0) {
-                if (emergencyBack) emergencyBackDown(state, code) else keyDown(state, profile, code)
+            KeyEvent.ACTION_DOWN -> if (event.repeatCount == 0 && code !in state.menuKeys) {
+                if (emergencyBack) emergencyBackDown(state, profile, code) else keyDown(state, profile, code)
             }
             KeyEvent.ACTION_UP -> keyUp(state, profile, code, event.isCanceled)
         }
         return true
     }
 
-    private fun emergencyBackDown(state: DeviceState, code: Int) {
+    private fun emergencyBackDown(state: DeviceState, profile: RetroInputProfile, code: Int) {
         if (state.holds.contains(code)) return
         state.holds.arm(code, EMERGENCY_MENU_HOLD_MS) {
-            state.menuKeys += code
-            openMenu()
+            finishLocalHold(state, profile, code)
         }
+    }
+
+    private fun finishLocalHold(state: DeviceState, pressedProfile: RetroInputProfile, code: Int) {
+        reconcileInputSettings()
+        if (devices[state.info.id] !== state) return
+        // The timer already removed its token before invoking this callback.
+        // Consume its release even if settings changed meanwhile.
+        state.menuKeys += code
+        if (state.profile != pressedProfile || port(state.info) == null) return
+        openMenu()
     }
 
     private fun keyDown(state: DeviceState, profile: RetroInputProfile, code: Int) {
@@ -426,8 +463,7 @@ class RetroPadInput(
         if (profile.holdOpensMenu(code)) {
             if (state.holds.contains(code)) return
             state.holds.arm(code, KEY_BINDING_LONG_PRESS_MS) {
-                state.menuKeys += code
-                openMenu()
+                finishLocalHold(state, profile, code)
             }
             return
         }
@@ -469,15 +505,17 @@ class RetroPadInput(
 
     private fun pulse(state: DeviceState, button: RetroPadButton) {
         state.pulseButtons = state.pulseButtons or button.mask
-        update(state)
         state.pulses.arm(button, PULSE_MS) {
             state.pulseButtons = state.pulseButtons and button.mask.inv()
-            update(state)
+            reconcileInputSettings()
+            if (devices[state.info.id] === state) update(state)
         }
+        update(state)
     }
 
     fun onMotion(event: MotionEvent): Boolean {
         if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.actionMasked != MotionEvent.ACTION_MOVE) return false
+        reconcileInputSettings()
         val state = state(event.deviceId) ?: return false
         val profile = profile(state)
         fun mapped(code: Int): Int = profile.button(code)?.mask ?: 0
@@ -543,7 +581,7 @@ class RetroPadInput(
         devices.clear()
         touchButtons = 0
         touchAnalog.fill(0)
-        for (port in 0 until RetroPorts.COUNT) if (remoteReserved[port]) clearRemotePort(port, suppressHeld = true)
+        for (port in 0 until RetroPorts.COUNT) if (remoteReserved[port]) resetRemotePortState(port, suppressHeld = true)
         remoteButtons.fill(0)
         remoteAnalog.fill(0)
         remoteTriggers.fill(0)
@@ -581,7 +619,7 @@ class RetroPadInput(
         touchButtons = 0
         touchAnalog.fill(0)
         for (port in 0 until RetroPorts.COUNT) {
-            if (remoteReserved[port]) clearRemotePort(port, suppressHeld = true)
+            if (remoteReserved[port]) resetRemotePortState(port, suppressHeld = true)
         }
         remoteButtons.fill(0)
         remoteAnalog.fill(0)
@@ -589,6 +627,59 @@ class RetroPadInput(
         publishRewind()
         recomputeAll()
         onMenu()
+    }
+
+    // Main-thread reconciliation runs once per immutable config change,
+    // before an unchanged heartbeat or a key now assigned to OFF.
+    // Moving a held controller keeps its input but clears its old port.
+    // A changed mapping retires the previous logical actions.
+    private fun reconcileInputSettings() {
+        val settings = currentPortSettings()
+        val previous = appliedSettings
+        if (previous === settings) return
+        appliedSettings = settings
+        var changed = previous != null &&
+            (previous.ports != settings.ports || previous.dpadAsStick != settings.dpadAsStick)
+        val iterator = devices.values.iterator()
+        while (iterator.hasNext()) {
+            val state = iterator.next()
+            if (port(state.info) == null) {
+                state.holds.clear()
+                state.pulses.clear()
+                iterator.remove()
+                changed = true
+                continue
+            }
+            val oldProfile = state.profile
+            val newProfile = profile(state, settings)
+            if (oldProfile != null && oldProfile != newProfile) {
+                state.menuKeys += state.keys.keys
+                state.menuKeys += state.holds.keys()
+                state.menuKeys += state.rewindKeys
+                state.holds.clear()
+                state.pulses.clear()
+                state.keys.clear()
+                state.rewindKeys.clear()
+                state.axisButtons = 0
+                state.digitalAxisButtons = 0
+                state.pulseButtons = 0
+                state.triggers.fill(0)
+                // Physical stick axes are independent of button mappings.
+                changed = true
+            }
+        }
+        for (port in 0 until RetroPorts.COUNT) if (remoteReserved[port]) {
+            val next = companionProfile(port, settings)
+            if (remoteAppliedProfiles[port] != next) {
+                resetRemotePortState(port, suppressHeld = true)
+                remoteAppliedProfiles[port] = next
+                changed = true
+            }
+        }
+        if (changed) {
+            publishRewind()
+            recomputeAll()
+        }
     }
 
     private fun state(deviceId: Int): DeviceState? {
