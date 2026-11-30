@@ -129,8 +129,11 @@ internal class GameStateSlotTransaction(
             value
         }
         for (index in slots.indices) {
-            if (regularExists(old(pending, index)) != (mask and (1 shl index) != 0))
-                throw IOException("Incomplete state transaction snapshot")
+            val saved = old(pending, index)
+            val exists = regularExists(saved)
+            if (exists != (mask and (1 shl index) != 0) ||
+                exists && Files.size(saved) > GameSaveFileIO.MAX_BYTES)
+                throw IOException("Incomplete or oversized state transaction snapshot")
             regularExists(slots[index])
         }
         // Hide metadata until all original state bytes and preview have been restored.
