@@ -440,8 +440,8 @@ class RommGameData @Inject constructor(
         storage.preflightWrite(local)
         // Do not mistake a missing local copy for an already mirrored save.
         if (known != null && known.serverId == remote.id && known.updatedAt == remote.updatedAt &&
-            storage.stat(local)?.size()?.let { it in 1..MAX_SRAM_BYTES } == true) return
-        val original = RommSramSnapshot.capture({ storage.stat(local) },
+            storage.statStrict(local)?.size()?.let { it in 1..MAX_SRAM_BYTES } == true) return
+        val original = RommSramSnapshot.capture({ storage.statStrict(local) },
             { storage.read(local, MAX_SRAM_BYTES) }, ::check)
         val localChanged = original.bytes.isNotEmpty() && !original.matchesMirror(known?.local)
         if (localChanged && original.modified > (RommLibrary.parseInstant(remote.updatedAt) ?: 0L)) return
@@ -474,7 +474,7 @@ class RommGameData @Inject constructor(
         val local = storage.sramFile(game)
         storage.preflightWrite(local)
         val known = readMirror(game).sram
-        val snapshot = RommSramSnapshot.capture({ storage.stat(local) },
+        val snapshot = RommSramSnapshot.capture({ storage.statStrict(local) },
             { storage.read(local, MAX_SRAM_BYTES) }, ::check)
         if (snapshot.bytes.isEmpty() || snapshot.matchesMirror(known?.local)) return
         if (!storage.matches(local, snapshot.attributes, snapshot.bytes, ::check))
@@ -855,8 +855,6 @@ class RommGameData @Inject constructor(
         storage.write(mirrorFile(game), bytes)
     }
 
-    private fun stamp(file: File) = "${file.length()}:${file.lastModified()}"
-
     companion object {
         const val SOURCE_NAME = "RomM"
         private const val FIRMWARE_MANIFEST = ".romm-firmware.json"
@@ -864,7 +862,7 @@ class RommGameData @Inject constructor(
         /** One failed answer covers the rest of a game start, not later attempts. */
         private const val UNREACHABLE_SKIP_MS = 60_000L
         private val RETRY_DELAYS_MS = longArrayOf(30_000L, 120_000L, 600_000L)
-        private const val MAX_SRAM_BYTES = 32L * 1024 * 1024
+        private const val MAX_SRAM_BYTES = RommSramSnapshot.MAX_BYTES
         private const val MAX_SCREENSHOT_BYTES = 8L * 1024 * 1024
     }
 }
