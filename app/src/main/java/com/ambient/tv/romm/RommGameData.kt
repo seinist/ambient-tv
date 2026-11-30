@@ -758,23 +758,39 @@ class RommGameData @Inject constructor(
 
     private fun mirrorFile(game: PreparedGame): File {
         val ref = requireNotNull(game.remote)
-        return File(storage.remoteRoot(ref.serverKey), "mirror/${game.saveKey}.json")
+        val directory = File(storage.remoteRoot(ref.serverKey), "mirror")
+        val path = directory.toPath()
+        val noFollow = java.nio.file.LinkOption.NOFOLLOW_LINKS
+        if (!java.nio.file.Files.notExists(path, noFollow) &&
+            !java.nio.file.Files.isDirectory(path, noFollow))
+            throw IOException("Unsafe save mirror directory")
+        return File(directory, "${rommCoreSaveKey(game.saveKey)}.json")
     }
 
+    private val mirrorJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+
     private suspend fun readMirror(game: PreparedGame): RommMirror = withContext(Dispatchers.IO) {
-        read(mirrorFile(game), RommMirror.serializer()) ?: RommMirror()
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        val file = mirrorFile(game)
+        if (java.nio.file.Files.notExists(file.toPath(), java.nio.file.LinkOption.NOFOLLOW_LINKS))
+            return@withContext RommMirror()
+        val bytes = storage.read(file, MAX_ROMM_SAVE_MIRROR_BYTES.toLong())
+            ?: throw IOException("Unreadable save mirror")
+        val text = bytes.decodeToString(throwOnInvalidSequence = true)
+        validateRommSaveJson(text) { context.ensureActive() }
+        val mirror = mirrorJson.decodeFromString(RommMirror.serializer(), text)
+        validateRommSaveMirror(mirror) { context.ensureActive() }
+        mirror
     }
 
     private suspend fun writeMirror(game: PreparedGame, mirror: RommMirror) = withContext(Dispatchers.IO) {
-        write(mirrorFile(game), RommMirror.serializer(), mirror)
-    }
-
-    private fun <T> read(file: File, serializer: kotlinx.serialization.KSerializer<T>): T? = runCatching {
-        if (!file.isFile) null else client.json.decodeFromString(serializer, file.readText())
-    }.getOrNull()
-
-    private fun <T> write(file: File, serializer: kotlinx.serialization.KSerializer<T>, value: T) {
-        storage.write(file, client.json.encodeToString(serializer, value).toByteArray())
+        val context = currentCoroutineContext()
+        validateRommSaveMirror(mirror) { context.ensureActive() }
+        val bytes = mirrorJson.encodeToString(RommMirror.serializer(), mirror).toByteArray()
+        if (bytes.size > MAX_ROMM_SAVE_MIRROR_BYTES) throw IOException("Save mirror exceeds size limit")
+        context.ensureActive()
+        storage.write(mirrorFile(game), bytes)
     }
 
     private fun stamp(file: File) = "${file.length()}:${file.lastModified()}"
