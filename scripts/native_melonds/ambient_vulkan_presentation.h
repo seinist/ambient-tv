@@ -21,20 +21,25 @@ static_assert(offsetof(ScreenUniform,cursor)==16 && offsetof(ScreenUniform,curso
 class ScreenPresentation {
 public:
     ~ScreenPresentation(){reset();}
-    VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkRenderPass pass) noexcept {
+    VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkRenderPass pass,
+                        VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!physical||!device||!pass)return VK_ERROR_INITIALIZATION_FAILED;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         device_=device;
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical,&props);
-        alignment_=props.limits.minUniformBufferOffsetAlignment;
-        auto r=program_.initialize(device,wrapper_generated::wrapper_screen);
-        if(r==VK_SUCCESS)r=program_.createPipeline(pass,0,RasterState{},VK_NULL_HANDLE,pipeline_);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+        if(r==VK_SUCCESS){
+            alignment_=props.limits.minUniformBufferOffsetAlignment;
+            r=program_.initialize(device,wrapper_generated::wrapper_screen,health);
+        }
+        if(r==VK_SUCCESS)r=program_.createPipeline(pass,0,RasterState{},VK_NULL_HANDLE,pipeline_,health);
         for(unsigned i=0;i<2&&r==VK_SUCCESS;++i){
             VkSamplerCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             ci.magFilter=ci.minFilter=i?VK_FILTER_LINEAR:VK_FILTER_NEAREST;
             ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            r=acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});
+            r=run([&]{return acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});});
         }
         if(r!=VK_SUCCESS)reset();
         return r;
@@ -78,7 +83,7 @@ public:
             for(auto& sampler:samplers_)if(sampler)vkDestroySampler(device_,sampler,nullptr);
             if(pipeline_)vkDestroyPipeline(device_,pipeline_,nullptr);
         }
-        samplers_={};pipeline_=VK_NULL_HANDLE;program_.reset();device_=VK_NULL_HANDLE;
+        samplers_={};pipeline_=VK_NULL_HANDLE;program_.reset();device_=VK_NULL_HANDLE;alignment_=1;
     }
 private:
     VkDevice device_=VK_NULL_HANDLE;

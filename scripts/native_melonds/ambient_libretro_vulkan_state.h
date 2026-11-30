@@ -107,7 +107,7 @@ public:
         }
         if(!presentationReady_){
             const auto result=health_->run([&]{
-                return presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass());
+                return presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass(),health_.get());
             });
             if(result!=VK_SUCCESS){
                 Abort(nds,result);return fail();

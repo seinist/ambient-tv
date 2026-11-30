@@ -55,7 +55,9 @@ public:
     RasterProgram(const RasterProgram&) = delete;
     RasterProgram& operator=(const RasterProgram&) = delete;
     ~RasterProgram() { reset(); }
-    VkResult initialize(VkDevice device, const RasterSpec& spec) noexcept {
+    VkResult initialize(VkDevice device, const RasterSpec& spec, VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if (device_ || !device || !spec.vertex.data || !spec.fragment.data ||
             !spec.vertex.bytes || !spec.fragment.bytes ||
             spec.vertex.bytes % 4 || spec.fragment.bytes % 4 ||
@@ -70,7 +72,7 @@ public:
         descriptors.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         descriptors.bindingCount = spec.bindingCount;
         descriptors.pBindings = spec.bindings;
-        auto result = acquireHandle(descriptors_,[&](auto* out){return vkCreateDescriptorSetLayout(device_, &descriptors, nullptr, out);});
+        auto result = run([&]{return acquireHandle(descriptors_,[&](auto* out){return vkCreateDescriptorSetLayout(device_, &descriptors, nullptr, out);});});
         if (result != VK_SUCCESS) return fail(result);
         VkPipelineLayoutCreateInfo layout{};
         layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -78,16 +80,17 @@ public:
         layout.pSetLayouts = &descriptors_;
         layout.pushConstantRangeCount = spec.push.size ? 1u : 0u;
         layout.pPushConstantRanges = spec.push.size ? &spec.push : nullptr;
-        result = acquireHandle(layout_,[&](auto* out){return vkCreatePipelineLayout(device_, &layout, nullptr, out);});
+        result = run([&]{return acquireHandle(layout_,[&](auto* out){return vkCreatePipelineLayout(device_, &layout, nullptr, out);});});
         if (result != VK_SUCCESS) return fail(result);
-        result = makeShader(spec.vertex, vertex_);
+        result = run([&]{return makeShader(spec.vertex, vertex_);});
         if (result != VK_SUCCESS) return fail(result);
-        result = makeShader(spec.fragment, fragment_);
+        result = run([&]{return makeShader(spec.fragment, fragment_);});
         if (result != VK_SUCCESS) return fail(result);
         return VK_SUCCESS;
     }
     VkResult createPipeline(VkRenderPass pass, uint32_t subpass, const RasterState& state,
-                            VkPipelineCache cache, VkPipeline& output) const noexcept {
+                            VkPipelineCache cache, VkPipeline& output, VulkanQueueHealth* health=nullptr) const noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if (!device_ || !pass || !layout_ || output) return VK_ERROR_INITIALIZATION_FAILED;
         const auto& spec = *spec_;
         VkPipelineShaderStageCreateInfo stages[2]{};
@@ -147,12 +150,17 @@ public:
         info.renderPass = pass;
         info.subpass = subpass;
         VkPipeline pipeline = VK_NULL_HANDLE;
-        const auto result = vkCreateGraphicsPipelines(device_, cache, 1, &info, nullptr, &pipeline);
-        if (result != VK_SUCCESS) {
-            if (pipeline) vkDestroyPipeline(device_, pipeline, nullptr);
-            return result;
+        // Graphics pipeline creation may return a valid partial handle on
+        // failure. Retain the raw result and destroy any unpublished handle,
+        // including a successful creation racing shared device loss.
+        const auto raw=health&&health->lost()?VK_ERROR_DEVICE_LOST:
+            vkCreateGraphicsPipelines(device_,cache,1,&info,nullptr,&pipeline);
+        const auto result=health?health->observe(raw):raw;
+        if(result!=VK_SUCCESS||!pipeline){
+            if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
+            return result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;
         }
-        output = pipeline;
+        output=pipeline;
         return VK_SUCCESS;
     }
     // Record a DS draw into the caller's active compatible render pass.
