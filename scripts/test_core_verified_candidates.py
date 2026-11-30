@@ -33,7 +33,7 @@ class OptimizedProofTests(unittest.TestCase):
                    head_repository={"full_name":repo}, repository={"full_name":repo},
                    path=".github/workflows/"+workflow)
         rows = [row, dict(row, id=2, run_attempt=0), dict(row, id=3, status="in_progress"),
-                dict(row, id=4, run_attempt=True), dict(row, id=5, head_sha="d"*40)]
+                dict(row, id=4, run_attempt=True), dict(row, id=5, head_sha="d"*40), dict(row, id=0)]
         with patch("core_verified_candidates.gh", return_value=json.dumps([{"workflow_runs":rows}])):
             self.assertEqual(trusted_runs(repo, SHA, workflow), {"1":2})
 
@@ -54,15 +54,18 @@ class OptimizedProofTests(unittest.TestCase):
         candidate["binary_sha256"] = sha(binary)
         for row in candidate["runs"]:
             row["build_report_sha256"] = sha(build)
+        device16 = deepcopy(device)
+        device16.update(device_run_id="2", expected_page_size=16384)
+        device16["results"]["all"]["comparison"]["page_size"] = 16384
         workflows = {"core-catalog-validation.yml":{"10":2},
                      "core-benchmark-runner.yml":{"20":2},
-                     "core-device-validation.yml":{"1":2}}
+                     "core-device-validation.yml":{"1":2,"2":2}}
 
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             catalog = root / "catalog.json"
             catalog.write_bytes(catalog_bytes)
-            def run_case(case, record, runner_data=runner, proof=evidence):
+            def run_case(case, record, runner_data=runner, proof=evidence, other=device16):
                 calls = []
                 def download(*args):
                     self.assertEqual(args[:2], ("run", "download"))
@@ -70,7 +73,10 @@ class OptimizedProofTests(unittest.TestCase):
                     calls.append((run, name))
                     target.mkdir(parents=True, exist_ok=True)
                     if name == "core-device-validation-summary-" + abi:
-                        (target/"summary.json").write_text(json.dumps(record))
+                        item = record if run == "1" else other
+                        if item is None:
+                            raise FileNotFoundError("missing device summary")
+                        (target/"summary.json").write_text(json.dumps(item))
                     elif name == "catalog-build-evidence":
                         (target/"catalog-build-evidence.json").write_text(json.dumps(proof))
                     elif name == "core-benchmark-runner-" + abi:
@@ -86,12 +92,26 @@ class OptimizedProofTests(unittest.TestCase):
                         result = collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
                         self.assertEqual(result[artifact]["runner_sha256"], sha(runner))
                         self.assertEqual(result[artifact]["device_run_attempt"], 2)
-                        self.assertIn(("10",artifact), calls)
+                        self.assertEqual(result[artifact]["qualified_page_sizes"], [4096, 16384])
+                        self.assertEqual([p["device_run_id"] for p in result[artifact]["device_page_evidence"]], ["1", "2"])
+                        self.assertEqual(calls.count(("10",artifact)), 1)
+                        self.assertEqual(calls.count(("20","core-benchmark-runner-" + abi)), 1)
+                        self.assertEqual(calls.count(("10","catalog-build-evidence")), 1)
                     else:
                         with self.assertRaisesRegex(ValueError, "Missing successful"):
                             collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
                         self.assertNotIn(("10",artifact), calls)
             run_case("valid", device)
+            run_case("missing-16k", device, other=None)
+            run_case("missing-4k", None)
+            duplicate_page = deepcopy(device)
+            duplicate_page["device_run_id"] = "2"
+            run_case("duplicate-page", device, other=duplicate_page)
+            wrong_runner = deepcopy(device16)
+            wrong_runner["runner_run_id"] = "99"
+            run_case("untrusted-runner", device, other=wrong_runner)
+            with self.assertRaisesRegex(ValueError, "duplicate planned"):
+                collect("owner/repo", SHA, {"include":[job, job]}, root/"duplicate-job", catalog)
             stale = deepcopy(device)
             stale["device_run_attempt"] = 1
             run_case("stale", stale)
