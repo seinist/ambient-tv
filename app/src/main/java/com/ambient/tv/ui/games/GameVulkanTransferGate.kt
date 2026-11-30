@@ -37,9 +37,10 @@ internal object GameVulkanTransferGate {
         display: GameHdrDisplayCapabilities,
         vulkanCore: Boolean,
         softwareCore: Boolean = false,
+        softwareNativeOutput: Boolean = false,
     ): Int = when {
         input == GameHdrToneMap.SCRGB && (vulkanCore || softwareCore) -> 2
-        vulkanCore && input == GameHdrToneMap.PQ && display.hdr10 -> 1
+        (vulkanCore || (softwareCore && softwareNativeOutput)) && input == GameHdrToneMap.PQ && display.hdr10 -> 1
         else -> 0
     }
 
