@@ -15,10 +15,12 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 
 class GameCoreMetadataRequestTest {
-    private fun response(code: Int, bytes: ByteArray): okhttp3.Call =
+    private fun response(code: Int, bytes: ByteArray, contentRange: String? = null): okhttp3.Call =
         OkHttpClient.Builder().addInterceptor { chain ->
             Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1)
-                .code(code).message("fixture").body(bytes.toResponseBody()).build()
+                .code(code).message("fixture").body(bytes.toResponseBody()).apply {
+                    if (contentRange != null) header("Content-Range", contentRange)
+                }.build()
         }.build().newCall(Request.Builder().url("https://example.invalid/core").build())
 
     @Test fun boundedMetadataAndOptional404() = runBlocking {
@@ -248,5 +250,17 @@ class GameCoreMetadataRequestTest {
             }
         }
         assertEquals(3, checksAfterEof)
+    }
+
+    @Test fun rangedNotFoundCannotAuthorizeOptionalIndexFallback() = runBlocking {
+        for (range in listOf("", "bytes 0-1/200", "bytes */200")) {
+            val error = runCatching {
+                awaitCoreMetadata(response(404, byteArrayOf(), range), 16, true)
+            }.exceptionOrNull()
+            assertTrue(error is IOException && error !is CoreIndexNotFoundException)
+        }
+        assertTrue(runCatching {
+            awaitCoreMetadata(response(404, byteArrayOf()), 16, true)
+        }.exceptionOrNull() is CoreIndexNotFoundException)
     }
 }
