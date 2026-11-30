@@ -495,6 +495,30 @@ class CoreBuildPolicyTest(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertEqual(compile_source(args), expected)
 
+    def test_compile_source_requires_real_object_action(self):
+        for action in ("-E", "-S", "-M", "-MM", "-fsyntax-only", "-###",
+                       "--analyze", "-analyze", "-emit-ast", "-rewrite-objc",
+                       "-extract-api", "--help", "--version"):
+            for args in ([action, "-c", "core.c"], ["-c", "core.c", action]):
+                with self.subTest(args=args):
+                    self.assertIsNone(compile_source(args))
+        for option in ("-o", "-include", "-Xclang", "-Xassembler", "-Xlinker",
+                       "-Xpreprocessor", "-Xanalyzer", "-mllvm", "-D", "-U"):
+            with self.subTest(option=option):
+                self.assertIsNone(compile_source([option, "-c", "core.c"]))
+        self.assertIsNone(compile_source(["--", "-c", "core.c"]))
+        for args in (["-c", "core.c", "-MD", "-MF", "core.d"],
+                     ["-c", "core.c", "-MMD", "-MP"],
+                     ["-c", "core.c", "-o", "-S"],
+                     ["-c", "core.c", "-D", "-E"],
+                     ["-c", "--", "-S", "core.c"]):
+            with self.subTest(args=args):
+                self.assertEqual(compile_source(args), "core.c")
+        log = ("clang -DHAVE_DYNAREC -DMMAP_JIT_CACHE -E -c cpu_threaded.c\n"
+               "clang -c arm/arm64_stub.S -o b.o\n")
+        with self.assertRaisesRegex(ValueError, "missing compiled acceleration evidence"):
+            audit_acceleration(list(compiler_commands(log)), "gpsp", "arm64-v8a", "baseline")
+
     def test_response_files(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
