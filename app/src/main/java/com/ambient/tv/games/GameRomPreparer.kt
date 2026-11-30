@@ -12,6 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
@@ -176,9 +177,11 @@ class GameRomPreparer @Inject constructor(
                 val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
                 val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES, free)
                 if (budget <= 0) throw IOException("Insufficient cache space for ROM extraction")
-                val staged = access.open(source, path).use { media ->
-                    GameArchives.stageSingle(entry.name, media, File(folder, "content"),
-                        budget, systemId = assignedId, originalPath = entry.path, onProgress = onProgress)
+                val staged = runInterruptible {
+                    access.open(source, path).use { media ->
+                        GameArchives.stageSingle(entry.name, media, File(folder, "content"),
+                            budget, systemId = assignedId, originalPath = entry.path, onProgress = onProgress)
+                    }
                 }
                 if (staged != null) {
                     writeGameCacheManifest(singleMarker, singleContent, singleStamp, listOf(staged), 1)
@@ -333,9 +336,11 @@ class GameRomPreparer @Inject constructor(
                              exactSize: Boolean = false) {
         val copyContext = currentCoroutineContext()
         publishGameCopy(target, { copyContext.ensureActive() }) { out ->
-            access.open(source, path).use { media ->
-                copyGameMedia(media, size, maxBytes, exactSize, out,
-                    { copyContext.ensureActive() }, onProgress)
+            runInterruptible {
+                access.open(source, path).use { media ->
+                    copyGameMedia(media, size, maxBytes, exactSize, out,
+                        { copyContext.ensureActive() }, onProgress)
+                }
             }
         }
     }
@@ -381,7 +386,7 @@ class GameRomPreparer @Inject constructor(
      * Unpacks [archive] completely into "content" next to it (once per archive version; a disc needs
      * its tracks too) and returns the file to start: playlist, cue sheet, disc image or cartridge.
      */
-    private fun unpack(archive: File, folder: File, systemId: String?, originalPath: String): File {
+    private suspend fun unpack(archive: File, folder: File, systemId: String?, originalPath: String): File = runInterruptible {
         val content = File(folder, "content")
         val done = File(folder, ".unpacked")
         val extractionStamp = GameArchives.fullExtractionCacheStamp(archive.length(), archive.name)
@@ -410,7 +415,7 @@ class GameRomPreparer @Inject constructor(
         val playable = GameArchives.choose(files, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }
             ?: throw UnknownGameException(archive.name)
         if (!cachedCompanionsComplete(playable)) throw IOException("Incomplete or unsafe archived game")
-        return playable
+        playable
     }
 
     /**
