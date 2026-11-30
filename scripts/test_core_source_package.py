@@ -84,6 +84,29 @@ class SourcePackageTests(unittest.TestCase):
                     package(root, output, report)
                 self.assertFalse(output.exists())
 
+    def test_failed_provenance_publication_preserves_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for directory in ("src", "cores", ".github/workflows", "scripts/native_core_candidates"):
+                (root/directory).mkdir(parents=True)
+            for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py"):
+                (root/name).write_text("recipe")
+            (root/"src/LICENSE").write_text("license")
+            (root/"src/core.c").write_text("source")
+            report, output = root/"report.json", root/"source.tar.gz"
+            original = '{"linked_source_files": ["src/core.c"]}'
+            report.write_text(original)
+            with patch("core_source_package.os.replace", side_effect=OSError("replace failed")):
+                with self.assertRaisesRegex(OSError, "replace failed"):
+                    package(root, output, report)
+            self.assertEqual(report.read_text(), original)
+            self.assertFalse(output.exists())
+            self.assertEqual(list(root.glob(".core-report-*")), [])
+            package(root, output, report)
+            self.assertEqual(json.loads(report.read_text())["source_sha256"], digest(output))
+            self.assertEqual(list(root.glob(".core-report-*")), [])
+
     def test_inventory_prunes_git_objects_and_excluded_caches(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
