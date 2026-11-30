@@ -16,6 +16,7 @@ internal suspend fun collectEngineContent(
     entry: FileEntry, systemId: String, maxBytes: Long,
     list: suspend (String, Int) -> FileListing,
 ): EngineContentPlan {
+    currentCoroutineContext().ensureActive()
     require(maxBytes >= 0)
     if (entry.directory) throw IOException("Selected engine content is not a file")
     val parent = entry.path.substringBeforeLast('/', "")
@@ -33,6 +34,7 @@ internal suspend fun collectEngineContent(
         if (depth > 8) throw IOException("Engine content directory is too deeply nested")
         if (!directories.add(remote)) throw IOException("Repeated engine content directory")
         val listing = list(remote, 4096)
+        currentCoroutineContext().ensureActive()
         if (listing.more || listing.entries.size > 4096)
             throw IOException("Engine content directory has too many entries")
         for (child in listing.entries) {
@@ -66,6 +68,7 @@ internal suspend fun collectEngineContent(
         val root = parent.substringBeforeLast('/', "")
         currentCoroutineContext().ensureActive()
         val siblings = list(root, 4096)
+        currentCoroutineContext().ensureActive()
         if (siblings.more || siblings.entries.size > 4096) throw IOException("Quake data root has too many entries")
         val original = siblings.entries.singleOrNull { it.directory && it.name.equals("id1", true) }
             ?: throw IOException("Quake expansion requires a sibling id1 directory")
