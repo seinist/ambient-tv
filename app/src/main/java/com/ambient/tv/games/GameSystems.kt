@@ -376,11 +376,11 @@ object GameSystems {
         if (ext == "prg") commodoreIds + "jaguar" else commodoreIds
     }
 
-    // Raw dumps have no universal console identity. Offer them only under an explicit
-    // compatible folder assignment; generic Files/auto-detection must not guess from .bin.
+    // Raw dumps have no universal console identity. Require a compatible explicit assignment
+    // or a recognized console directory; generic mixed folders never infer from .bin/.rom.
     private val assignedOnlyFormats = mapOf(
-        "rom" to setOf("intellivision", "jaguar"),
-        "bin" to (setOf("3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
+        "rom" to setOf("intellivision", "jaguar", "colecovision"),
+        "bin" to (setOf("vectrex", "odyssey2", "colecovision", "3do", "jaguar", "intellivision", "megadrive", "sega32x", "a2600", "a5200", "a7800", "psx", "ps2", "dreamcast") + commodoreIds),
     )
 
     /** Extensions that belong to several consoles, or need the disc header to identify them. */
@@ -469,13 +469,20 @@ object GameSystems {
     fun forSourceFile(name: String, originalPath: String, header: ByteArray? = null): GameSystem? {
         forDiscHeader(name, header)?.let { return it }
         val ext = extension(name)
-        if (ext in ambiguousExtensions) {
+        if (ext in ambiguousExtensions || ext in assignedOnlyFormats) {
             val folders = originalPath.replace('\\', '/').lowercase(Locale.ROOT)
                 .substringBeforeLast('/', "").split('/').filter(String::isNotBlank)
             val folderIds = mapOf(
                 "jaguar" to "jaguar", "atari jaguar" to "jaguar", "jaguar cd" to "jaguar",
                 "atari jaguar cd" to "jaguar", "atari - jaguar" to "jaguar", "atari - jaguar cd" to "jaguar",
                 "3do" to "3do", "3do interactive multiplayer" to "3do", "the 3do company - 3do" to "3do",
+                "vectrex" to "vectrex", "gce vectrex" to "vectrex", "gce - vectrex" to "vectrex",
+                "odyssey2" to "odyssey2", "odyssey 2" to "odyssey2", "odyssey-2" to "odyssey2", "odyssey²" to "odyssey2",
+                "magnavox - odyssey2" to "odyssey2", "magnavox odyssey2" to "odyssey2",
+                "videopac" to "odyssey2", "videopac+" to "odyssey2", "philips - videopac+" to "odyssey2",
+                "videopac-g7400" to "odyssey2", "videopac-g7000" to "odyssey2",
+                "colecovision" to "colecovision", "coleco vision" to "colecovision", "coleco - colecovision" to "colecovision",
+                "intellivision" to "intellivision", "mattel - intellivision" to "intellivision",
                 "doom" to "doom", "doom2" to "doom", "quake" to "quake", "id1" to "quake",
                 "hipnotic" to "quake", "rogue" to "quake", "dopa" to "quake", "quoth" to "quake",
                 "quake1" to "quake", "quake 1" to "quake",
@@ -511,10 +518,14 @@ object GameSystems {
     /** Files the browser offers as games (archives included). */
     fun isGame(name: String): Boolean = !isBios(name) && !isEngineData(name) && !isCore(name) && extension(name).let { it in byExtension || it in ambiguousExtensions || it in archiveExtensions }
 
+    /** A recognized directory can disambiguate raw dumps without creating a global default. */
+    fun isGame(name: String, originalPath: String): Boolean = isGame(name) ||
+        (extension(name) in assignedOnlyFormats && forSourceFile(name, originalPath)?.let { acceptsFile(it, name) } == true)
+
     // Engine resources can be staged alongside content, but are never standalone games.
     private fun isEngineData(name: String): Boolean =
         name.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT) in
-            setOf("prboom.wad", "gzdoom.pk3", "zdoom.pk3")
+            setOf("prboom.wad", "gzdoom.pk3", "zdoom.pk3", "eos.rom", "writer.rom")
 
     fun byId(id: String): GameSystem? = all.firstOrNull { it.id == id }
 

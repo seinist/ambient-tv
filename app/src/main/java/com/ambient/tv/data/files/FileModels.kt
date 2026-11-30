@@ -122,7 +122,7 @@ data class FileEntry(
     val playable: Boolean get() = !directory && (audio || mime.startsWith("video/") || FilePaths.extension(name) in FilePaths.videoExtensions)
     val image: Boolean get() = !directory && com.ambient.tv.data.photos.PhotoFormats.isImage(name, mime)
     /** A game file (ROM, disc image or archive) a libretro core can play. */
-    val game: Boolean get() = !directory && com.ambient.tv.games.GameSystems.isGame(name)
+    val game: Boolean get() = !directory && com.ambient.tv.games.GameSystems.isGame(name, path)
     /** A console firmware file (BIOS) a core needs; opening it takes it over for games. */
     val bios: Boolean get() = !directory && com.ambient.tv.games.GameSystems.isBios(name)
     /** A libretro core file; opening it installs the core. */

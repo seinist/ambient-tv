@@ -106,7 +106,7 @@ object GameArchives {
      * RAR4/RAR5 remain filename/folder hints, not arbitrary remote extraction.
      */
     fun probe(fileName: String, media: SeekableMedia, systemId: String? = null,
-              checksumSystems: Set<String> = emptySet()): Metadata? = when (GameSystems.extension(fileName)) {
+              checksumSystems: Set<String> = emptySet(), originalPath: String = fileName): Metadata? = when (GameSystems.extension(fileName)) {
         "zip" -> ZipFile.builder().setSeekableByteChannel(MediaChannel(media)).get().use { zip ->
             val candidates = zip.entries.asSequence().filter { !it.isDirectory }
                 .take(MAX_PROBE_ENTRIES + 1).toList()
@@ -115,9 +115,9 @@ object GameArchives {
                 shaderPackNames(candidates.map { it.name }))
                 return@use Metadata(null, null, shaderPack = true)
             val readable = candidates.filter { zip.canReadGameEntry(it) }
-            val entry = choose(readable, systemId) { it.name } ?: return@use null
+            val entry = choose(readable, systemId, originalPath) { it.name } ?: return@use null
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
-                GameSystems.forSourceFile(entry.name, entry.name))
+                GameSystems.forSourceFile(entry.name, archiveEntryPath(originalPath, entry.name)))
             val length = prefixLength(byName, entry.name)
             val prefix = if (length > 0 && entry.size >= 0) runCatching {
                 zip.getInputStream(entry).use { readPrefix(it, length) }
@@ -134,9 +134,9 @@ object GameArchives {
             .setMaxMemoryLimitKiB(SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB).get().use { seven ->
             val candidates = seven.entries.take(MAX_PROBE_ENTRIES + 1)
             if (candidates.size > MAX_PROBE_ENTRIES) return@use null
-            val entry = choose(candidates.filterNot { it.isDirectory }, systemId) { it.name } ?: return@use null
+            val entry = choose(candidates.filterNot { it.isDirectory }, systemId, originalPath) { it.name } ?: return@use null
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
-                GameSystems.forSourceFile(entry.name, entry.name))
+                GameSystems.forSourceFile(entry.name, archiveEntryPath(originalPath, entry.name)))
             // Advancing to later entries of a solid 7z could decompress gigabytes.
             var first = seven.nextEntry
             while (first != null && !first.hasStream()) first = seven.nextEntry
@@ -183,7 +183,7 @@ object GameArchives {
         }
         "gz" -> {
             val name = fileName.substringBeforeLast('.')
-            val byName = GameSystems.forAssignedFile(name, systemId, GameSystems.forSourceFile(name, name))
+            val byName = GameSystems.forAssignedFile(name, systemId, GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name)))
             val length = prefixLength(byName, name)
             val prefix = if (length > 0) runCatching {
                 GZIPInputStream(BoundedMediaInput(media, 2 * 1024 * 1024)).use {
@@ -212,7 +212,8 @@ object GameArchives {
         "rar" -> {
             // A RAR archive's original filename may already include a known ROM extension.
             val name = fileName.substringBeforeLast('.')
-            Metadata(name, GameSystems.forAssignedFile(name, systemId))
+            Metadata(name, GameSystems.forAssignedFile(name, systemId,
+                GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name))))
         }
         else -> null
     }
@@ -480,11 +481,19 @@ object GameArchives {
      * The file to start among [names]: a playlist before a cue sheet before a disc image before a
      * cartridge; files of a system before unknown ones. Null when none plays.
      */
-    fun <T> choose(items: List<T>, systemId: String? = null, name: (T) -> String): T? = items
+    fun <T> choose(items: List<T>, systemId: String? = null, name: (T) -> String): T? =
+        choose(items, systemId, null, name)
+
+    private fun archiveEntryPath(originalPath: String?, entry: String): String {
+        val parent = originalPath?.replace('\\', '/')?.substringBeforeLast('/', "").orEmpty()
+        return if (parent.isEmpty()) entry else "$parent/$entry"
+    }
+
+    internal fun <T> choose(items: List<T>, systemId: String?, originalPath: String?, name: (T) -> String): T? = items
         .filter {
             val filename = name(it).substringAfterLast('/').substringAfterLast('\\')
             if (systemId != null && systemId != "auto") GameSystems.forAssignedFile(filename, systemId) != null
-            else GameSystems.isGame(filename) && GameSystems.extension(filename) !in extensions
+            else GameSystems.isGame(filename, archiveEntryPath(originalPath, name(it))) && GameSystems.extension(filename) !in extensions
         }
         .minWithOrNull(compareBy({ rank(name(it)) }, { name(it).count { c -> c == '/' } }, { name(it).lowercase(Locale.ROOT) }))
 

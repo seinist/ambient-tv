@@ -6,6 +6,33 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 class GameFormatRecognitionTest {
+    @Test fun smallConsoleRawFormatsRequireRecognizedDirectoryOrExplicitAssignment() {
+        for ((id, dir) in listOf("vectrex" to "GCE - Vectrex", "odyssey2" to "Videopac+",
+            "colecovision" to "ColecoVision", "intellivision" to "Intellivision")) {
+            assertEquals(id, GameSystems.forAssignedFile("Game.bin", id)?.id)
+            assertEquals(id, GameSystems.forSourceFile("Game.bin", "/nas/$dir/Game.bin")?.id)
+            assertTrue(GameSystems.isGame("Game.bin", "/nas/$dir/Game.bin"))
+            assertEquals("Game.bin", GameArchives.choose(listOf("Game.bin"), null, "/nas/$dir/Game.zip") { it })
+        }
+        assertEquals("colecovision", GameSystems.forAssignedFile("Game.rom", "colecovision")?.id)
+        assertEquals("colecovision", GameSystems.forSourceFile("Game.rom", "/nas/ColecoVision/Game.rom")?.id)
+        assertEquals("vectrex", GameSystems.forFile("Game.vec")?.id)
+        assertEquals("colecovision", GameSystems.forFile("Game.cv")?.id)
+        assertNull(GameSystems.forFile("Game.bin"))
+        assertNull(GameSystems.forFile("Game.rom"))
+        assertFalse(GameSystems.isGame("Game.bin", "/nas/unknown/Game.bin"))
+        assertNull(GameArchives.choose(listOf("Game.bin"), null, "/nas/unknown/Game.zip") { it })
+        assertNull(GameSystems.forAssignedFile("Game.rom", "odyssey2"))
+        assertNull(GameSystems.forAssignedFile("Game.rom", "vectrex"))
+        assertNull(GameSystems.forAssignedFile("Game.ddp", "colecovision"))
+        assertNull(GameSystems.forAssignedFile("Game.dsk", "colecovision"))
+        for (name in listOf("o2rom.bin", "c52.bin", "g7400.bin", "jopac.bin", "colecovision.rom", "eos.rom", "writer.rom")) {
+            assertFalse(name, GameSystems.isGame(name, "/nas/ColecoVision/$name"))
+        }
+        assertNull(GameArchives.choose(listOf("colecovision.rom", "eos.rom", "writer.rom"), "colecovision") { it })
+        assertEquals("Vectrex/Game.bin", GameArchives.choose(listOf("Vectrex/Game.bin")) { it })
+    }
+
     @Test fun signedReleaseAssetNamesAreRecognizedAsLocalCoreFilesNotRoms() {
         for (id in listOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera")) {
             for (abi in listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")) {

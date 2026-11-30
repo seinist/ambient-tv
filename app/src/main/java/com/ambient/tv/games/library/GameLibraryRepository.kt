@@ -430,7 +430,7 @@ class GameLibraryRepository @Inject constructor(
         if (!folder.recursive && '/' in relative) return false
         val filename = relative.substringAfterLast('/')
         val system = GameSystems.byId(folder.systemId)
-        return if (system == null) GameSystems.isGame(filename) else GameSystems.acceptsFile(system, filename) ||
+        return if (system == null) GameSystems.isGame(filename, path) else GameSystems.acceptsFile(system, filename) ||
             (GameSystems.extension(filename) in GameSystems.archiveExtensions && GameSystems.isGame(filename))
     }
 
@@ -1751,11 +1751,12 @@ class GameLibraryRepository @Inject constructor(
                                             // RAR title inference is filename-only. Don't open 1,000
                                             // remote archives for metadata we cannot read in-place.
                                             val nested = entry.name.substringBeforeLast('.')
-                                            GameArchives.Metadata(nested, GameSystems.forFile(nested))
+                                            GameArchives.Metadata(nested, GameSystems.forSourceFile(nested, entry.path))
                                         } else {
                                             val probed = runCatching {
                                                 reader().open(entry.path).use {
-                                                    GameArchives.probe(entry.name, it, targetId.takeUnless { id -> id == "auto" }, checksumSystems = archiveChecksumSystems)
+                                                    GameArchives.probe(entry.name, it, targetId.takeUnless { id -> id == "auto" },
+                                                         checksumSystems = archiveChecksumSystems, originalPath = entry.path)
                                                 }
                                             }
                                             // Network/decoder errors must NOT silently delete a
