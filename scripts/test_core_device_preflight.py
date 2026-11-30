@@ -1,0 +1,134 @@
+import hashlib
+import json
+from pathlib import Path
+import struct
+import tempfile
+import unittest
+
+from core_device_preflight import MACHINES, elf, verify_downloads
+from core_device_qualification import ABIS, profiles_for
+
+SHA = "a"*40
+PIN = "c"*40
+NDK = "30.0.16248370"
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def elf_bytes(abi, kind=3, align=16384):
+    cls, machine = MACHINES[abi]
+    size, stride = (64, 56) if cls == 2 else (52, 32)
+    data = bytearray(size + stride)
+    data[:7] = b"\x7fELF" + bytes((cls, 1, 1))
+    struct.pack_into("<HHI", data, 16, kind, machine, 1)
+    if cls == 2:
+        struct.pack_into("<Q", data, 32, size)
+        struct.pack_into("<HHH", data, 52, size, stride, 1)
+        struct.pack_into("<IIQQQQQQ", data, size, 1, 5, 0, 0, 0, len(data), len(data), align)
+    else:
+        struct.pack_into("<I", data, 28, size)
+        struct.pack_into("<HHH", data, 40, size, stride, 1)
+        struct.pack_into("<IIIIIIII", data, size, 1, 0, 0, 0, len(data), len(data), 5, align)
+    return bytes(data)
+
+
+class PreflightTest(unittest.TestCase):
+    def fixture(self, root, abi, jit=False):
+        catalog = {"abis": list(ABIS), "cores": [{"core":"citra2018","commit":PIN}]}
+        catalog_bytes = json.dumps(catalog).encode()
+        directory = root / "builds"
+        directory.mkdir()
+        builds = {}
+        for target in ABIS:
+            profiles = list(profiles_for(target))
+            if jit and target == "arm64-v8a":
+                profiles.append("citra-arm64-jit")
+            for profile in profiles:
+                name = ("core" if profile == "baseline" else "candidate-" + profile) + "-citra2018-" + target
+                data = elf_bytes(target)
+                info = dict(core="citra2018", abi=target, profile=profile, commit=PIN, ndk=NDK,
+                            binary_sha256=digest(data), binary_bytes=len(data))
+                raw = json.dumps(info).encode()
+                if profile != "citra-arm64-jit":
+                    builds[name] = dict(info, report_sha256=digest(raw), pt_load_alignments=[16384], run_attempt=1)
+                if target == abi:
+                    folder = directory / name
+                    folder.mkdir()
+                    (folder/"citra2018_libretro_android.so").write_bytes(data)
+                    (folder/"build.json").write_bytes(raw)
+        evidence = dict(schema=1, head_sha=SHA, run_id="10", run_attempt=2,
+                        catalog_sha256=digest(catalog_bytes), ndk=NDK, core_count=1,
+                        build_count=len(builds), builds=builds)
+        runner = root/"runner"
+        runner.write_bytes(elf_bytes(abi, kind=2))
+        return catalog_bytes, evidence, directory, runner
+
+    def check(self, fixture, abi, jit=False):
+        catalog, evidence, directory, runner = fixture
+        return verify_downloads(catalog, json.dumps(evidence).encode(), SHA, "10", 2, NDK,
+                                abi, "", jit, directory, runner)
+
+    def test_all_abis_and_optional_jit(self):
+        for abi in ABIS:
+            for jit in ([False, True] if abi == "arm64-v8a" else [False]):
+                with self.subTest(abi=abi,jit=jit), tempfile.TemporaryDirectory() as folder:
+                    fixture = self.fixture(Path(folder), abi, jit)
+                    self.assertEqual(self.check(fixture, abi, jit), len(profiles_for(abi)) + int(jit))
+
+    def test_rejects_tampering_before_execution(self):
+        abi = "arm64-v8a"
+        for case in ("binary", "report", "proof", "attempt", "missing", "extra", "runner", "symlink", "jit"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as folder:
+                fixture = self.fixture(Path(folder), abi, jit=True)
+                _, evidence, directory, runner = fixture
+                name = "candidate-optimized-citra2018-" + abi
+                binary = directory/name/"citra2018_libretro_android.so"
+                report = directory/name/"build.json"
+                if case == "binary":
+                    binary.write_bytes(binary.read_bytes() + b"x")
+                elif case == "report":
+                    report.write_bytes(report.read_bytes() + b" ")
+                elif case == "proof":
+                    evidence["builds"][name]["binary_sha256"] = "0"*64
+                elif case == "attempt":
+                    evidence["run_attempt"] = 1
+                elif case == "missing":
+                    binary.unlink()
+                elif case == "extra":
+                    (directory/"unexpected").mkdir()
+                elif case == "runner":
+                    runner.write_bytes(elf_bytes("x86_64", kind=2))
+                elif case == "symlink":
+                    original = binary.with_name("original")
+                    binary.rename(original)
+                    binary.symlink_to(original)
+                else:
+                    jit_report = directory/("candidate-citra-arm64-jit-citra2018-" + abi)/"build.json"
+                    info = json.loads(jit_report.read_bytes())
+                    info["commit"] = "d"*40
+                    jit_report.write_text(json.dumps(info))
+                with self.assertRaises((ValueError, OSError)):
+                    self.check(fixture, abi, jit=True)
+
+    def test_elf_contract(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder)/"elf"
+            for abi in ABIS:
+                path.write_bytes(elf_bytes(abi))
+                self.assertEqual(elf(path, abi), [16384])
+                path.write_bytes(elf_bytes(abi, kind=2))
+                self.assertEqual(elf(path, abi, executable=True), [16384])
+                with self.assertRaises(ValueError):
+                    elf(path, abi)
+                path.write_bytes(elf_bytes(abi, align=4096))
+                with self.assertRaises(ValueError):
+                    elf(path, abi)
+                path.write_bytes(b"not an elf")
+                with self.assertRaises(ValueError):
+                    elf(path, abi)
+
+
+if __name__ == "__main__":
+    unittest.main()
