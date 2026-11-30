@@ -17,6 +17,7 @@ PREAMBLE = r"""
 #include <stdio.h>
 #include <vector>
 #include <algorithm>
+#define SAMPLERATE 48000
 #define CROSSHAIR_SIZE 3
 #define MAX(a,b) ((a)>(b)?(a):(b))
 #define MIN(a,b) ((a)<(b)?(a):(b))
@@ -40,6 +41,8 @@ static Audio audio_storage;
 static Audio *audio=&audio_storage;
 static void *input;
 static unsigned audio_spf=8;
+static bool invalid_audio_length;
+static unsigned submitted_audio_frames;
 static int16_t audio_buffer[32],audio_stereo_buffer[64];
 struct Emu;
 namespace Api {
@@ -66,6 +69,7 @@ static uint32_t pixel(unsigned x,unsigned y){return 0x00123456u+x+603*y;}
 struct Emu {
     int Execute(Api::Video::Output *out,Audio *a,void*) {
         assert(a->length[0]==audio_spf);
+        if(invalid_audio_length)a->length[0]=UINT_MAX;
         if(is_nsf || !out)return 0;
         assert(out->pitch>=(long)video_width*4);
         if(fail || mode==16){static_cast<uint32_t*>(out->pixels)[0]=pixel(0,0);not_ready=mode==16;return fail?-1:0;}
@@ -115,7 +119,7 @@ static void video_cb(const void *p,unsigned w,unsigned h,size_t s){
     assert(video->pixels==video_buffer && video->pitch==(long)pitch);
     shown=p;shown_pitch=s;
 }
-static void audio_batch_cb(const int16_t*,unsigned){}
+static void audio_batch_cb(const int16_t*,unsigned frames){assert(frames<=audio_spf);submitted_audio_frames=frames;}
 """
 UPSTREAM_CROSSHAIR = r"""void draw_crosshair(int x, int y)
 {
@@ -272,7 +276,13 @@ int main(){
     for(uint32_t v:loan)assert(v==guard);
     retro_run();
     assert(heap[9]==42 && heap[8]==guard && probes==before);
-    printf("%u frame routing/transition cases plus NSF persistence passed\n",cases);
+    invalid_audio_length=true;
+    retro_run();
+    assert(submitted_audio_frames==0);
+    invalid_audio_length=false;
+    retro_run();
+    assert(submitted_audio_frames==audio_spf);
+    printf("%u frame routing/transition cases plus NSF persistence and audio bounds passed\n",cases);
 }
 """
 
