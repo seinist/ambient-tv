@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Exercise the exact image upload and auxiliary conversion methods with
-// a deterministic Vulkan command sink, staging arena and packing mock.
+// a deterministic Vulkan command sink and staging arena; actual palette packing.
 #include "ambient_ds_upload_budget.h"
 #include <array>
 #include <bitset>
@@ -11,6 +11,9 @@
 #include <memory>
 #include <vector>
 #include <algorithm>
+#if defined(__ARM_NEON) || defined(__ARM_NEON__)
+#include <arm_neon.h>
+#endif
 using namespace ambient::melonds::vk;
 using VkResult=int;
 using VkDeviceSize=uint64_t;
@@ -73,11 +76,15 @@ public:
 };
 enum {VK_FORMAT_UNDEFINED=0,VK_FORMAT_R5G5B5A1_UNORM_PACK16=1,VK_FORMAT_A1R5G5B5_UNORM_PACK16=2,
       VK_FORMAT_R16G16B16A16_UNORM=3};
-enum class DsPalettePacking {R5G5B5A1,A1R5G5B5,RGBA16};
-static void packDsPalette(const uint16_t* src,uint16_t* dst,size_t count,DsPalettePacking packing){
-    unsigned components=packing==DsPalettePacking::RGBA16?4:1;
-    for(size_t i=0;i<count;++i)for(unsigned j=0;j<components;++j)
-        dst[i*components+j]=uint16_t(src[i]^(0x1234u*(j+1)+unsigned(packing)));
+#include "ambient_palette_pack_hook.inc"
+// Independent reference in channel space, rather than the production
+// masks/shifts. Verify all real packed and expanded formats.
+static uint16_t referenceColor(uint16_t word,unsigned format,unsigned component){
+    const unsigned r=word%32,g=(word/32)%32,b=(word/1024)%32,a=word/32768;
+    if(format==1)return uint16_t(r*2048+g*64+b*2+a);
+    if(format==2)return uint16_t(a*32768+r*1024+g*32+b);
+    const unsigned channels[]{r,g,b,a*31};
+    return uint16_t((channels[component]*65535u+15)/31);
 }
 template<size_t N,class Emit>
 bool visitDirtyRows(const std::bitset<N>& rows,Emit&& emit){
@@ -136,7 +143,7 @@ unsigned testPalette(){
                     uint16_t actual;
                     const size_t offset=region.bufferOffset+((y-first)*256+x)*owner.paletteBytes_+j*2;
                     std::memcpy(&actual,staged.data.data()+offset,2);
-                    assert(actual==uint16_t(words[y*256+x]^(0x1234u*(j+1)+format-1)));
+                    assert(actual==referenceColor(words[y*256+x],format,j));
                 }
             }
         }
@@ -232,7 +239,7 @@ int main(){
                     uint16_t actual;
                     const size_t offset=region.bufferOffset+((y-first)*256+x)*aux.bytes_+j*2;
                     std::memcpy(&actual,staged.data.data()+offset,2);
-                    assert(actual==uint16_t(words[y*256+x]^(0x1234u*(j+1)+format-1)));
+                    assert(actual==referenceColor(words[y*256+x],format,j));
                 }
             }
         }
