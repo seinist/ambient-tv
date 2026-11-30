@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "ambient_vulkan_target.h"
+#include "ambient_ds_scene.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,8 @@ struct RasterState {
         }
     }
 };
+
+using RasterDrawBindings=DsDrawBindings<VkPipeline,VkBuffer,VkDescriptorSet>;
 
 // Owns shader modules and binding layouts for one native DS program.
 // Device, render passes, descriptor pools and created pipelines belong to
@@ -155,32 +158,41 @@ public:
     // Record a DS draw into the caller's active compatible render pass.
     // The caller owns buffer/image hazards, descriptor lifetime and target
     // transitions. This function never submits or waits on the core's queue.
+    // Optional bindings are scoped to one uninterrupted recording with
+    // unchanged viewport/scissor; all other callers retain the full path.
     bool record(VkCommandBuffer cmd, VkPipeline pipeline, VkDescriptorSet set,
                 VkBuffer vertices, VkDeviceSize vertexOffset,
                 VkBuffer indices, VkDeviceSize indexOffset,
                 uint32_t count, const VkViewport& viewport, const VkRect2D& scissor,
                 const void* push, uint32_t pushBytes,
                 uint32_t stencilCompare = 0xff, uint32_t stencilWrite = 0xff,
-                uint32_t stencilReference = 0) const noexcept {
+                uint32_t stencilReference = 0, RasterDrawBindings* bindings = nullptr,
+                uint32_t firstIndex = 0) const noexcept {
         if (!spec_ || !layout_ || !cmd || !pipeline || !vertices || !count ||
             (spec_->bindingCount && !set) || pushBytes != spec_->push.size ||
             (pushBytes && !push) || !(viewport.width > 0) || !(viewport.height > 0) ||
             !scissor.extent.width || !scissor.extent.height ||
-            (indices && indexOffset % sizeof(uint16_t))) return false;
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        vkCmdSetViewport(cmd, 0, 1, &viewport);
-        vkCmdSetScissor(cmd, 0, 1, &scissor);
-        vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilCompare);
-        vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilWrite);
-        vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
-        vkCmdBindVertexBuffers(cmd, 0, 1, &vertices, &vertexOffset);
-        if (spec_->bindingCount)
+            (indices && (indexOffset % sizeof(uint16_t)||firstIndex>UINT32_MAX-count)) ||
+            (!indices && firstIndex)) return false;
+        const auto changes=bindings?bindings->admit({pipeline,vertices,indices,vertexOffset,indexOffset,
+            set,stencilCompare,stencilWrite,stencilReference}):
+            RasterDrawBindings::Changes{true,true,true,true,true,true,true};
+        if(changes.pipeline){
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            vkCmdSetViewport(cmd, 0, 1, &viewport);
+            vkCmdSetScissor(cmd, 0, 1, &scissor);
+        }
+        if(changes.compare)vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilCompare);
+        if(changes.write)vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilWrite);
+        if(changes.reference)vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
+        if(changes.vertex)vkCmdBindVertexBuffers(cmd, 0, 1, &vertices, &vertexOffset);
+        if (spec_->bindingCount&&changes.descriptor)
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
         if (pushBytes)
             vkCmdPushConstants(cmd, layout_, spec_->push.stageFlags, spec_->push.offset, pushBytes, push);
         if (indices) {
-            vkCmdBindIndexBuffer(cmd, indices, indexOffset, VK_INDEX_TYPE_UINT16);
-            vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+            if(changes.index)vkCmdBindIndexBuffer(cmd, indices, indexOffset, VK_INDEX_TYPE_UINT16);
+            vkCmdDrawIndexed(cmd, count, 1, firstIndex, 0, 0);
         } else {
             vkCmdDraw(cmd, count, 1, 0, 0);
         }
