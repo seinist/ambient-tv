@@ -178,8 +178,10 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         if (previous != null && (previous.coreId != coreId || previous.coreStamp != coreStamp)) {
             val previousBytes = read(game, previous)
                 ?: throw java.io.IOException("Cannot preserve incompatible checkpoint")
+            // Recovery may restore an apparently free manual ID; enumerate before choosing it.
+            val manualInventory = list(game)
             val archived = previous.copy(id = manualId(directory, previous.createdAt),
-                kind = GameStateKind.MANUAL, number = nextManualNumber(list(game)), localRevision = newStateRevision())
+                kind = GameStateKind.MANUAL, number = nextManualNumber(manualInventory), localRevision = newStateRevision())
             put(game, archived, previousBytes, screenshot(game, previous)?.let { storage.read(it) })
         }
         // Two requests can share a millisecond. Never replace an earlier manual save.
@@ -220,8 +222,8 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     }
 
     /**
-     * Stores a state exactly as a server (RomM) holds it: same id and metadata, no renumbering or
-     * pruning. Used to mirror the server's states into this device's working copy.
+     * Stores the supplied local slot and metadata without renumbering or pruning.
+     * Portable RomM imports use putImported to allocate a fresh local revision.
      */
     @Synchronized fun put(game: PreparedGame, entry: GameStateEntry, bytes: ByteArray, screenshotJpeg: ByteArray?) {
         require(bytes.isNotEmpty() && bytes.size.toLong() <= MAX_STATE_BYTES) { "Save state exceeds the memory safety limit" }
