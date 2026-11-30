@@ -25,7 +25,9 @@ struct Frontend {
     std::map<std::string,std::string> options{
         {"melonds_console_mode","ds"},{"melonds_boot_mode","direct"},
         {"melonds_sysfile_mode","builtin"},{"melonds_render_mode","vulkan"},
-        {"melonds_opengl_resolution","1"}};
+        {"melonds_opengl_resolution","1"},{"melonds_screen_layout1","top-bottom"},
+        {"melonds_screen_gap","0"},{"melonds_secondary_screen_scale","100"},
+        {"melonds_show_cursor","disabled"}};
     std::string dir;
     retro_hw_render_callback hw{};
     const retro_hw_render_context_negotiation_interface_vulkan* negotiation{};
@@ -137,9 +139,18 @@ void inspectPixels(const retro_vulkan_image& image,unsigned width,unsigned heigh
     check(vkQueueWaitIdle(f.context.queue),"readback retire");
     void* mapped{};check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"readback map");
     const auto* pixels=static_cast<const uint32_t*>(mapped);
-    const auto rgb=pixels[0]&0xffffffu;
-    for(size_t i=1;i<size_t(width)*height;++i)
-        if((pixels[i]&0xffffffu)!=rgb){f.nonuniform=true;break;}
+    // The pinned memory-region ROM prints its results on the bottom
+    // screen. Distinct solid colors on the two screens, screen gaps and
+    // a frontend cursor are not evidence of rendered game content.
+    require(width%256==0&&height==(width/256)*384,"top/bottom geometry");
+    const unsigned scale=width/256;
+    const unsigned firstRow=height/2+8*scale,lastRow=height-8*scale;
+    const auto rgb=pixels[size_t(firstRow)*width+8*scale]&0xffffffu;
+    size_t different=0,matching=0;
+    for(unsigned y=firstRow;y<lastRow;++y)
+        for(unsigned x=8*scale;x<width-8*scale;++x)
+            if((pixels[size_t(y)*width+x]&0xffffffu)!=rgb)++different;else ++matching;
+    if(different>=128u*scale*scale&&matching>=128u*scale*scale)f.nonuniform=true;
     vkUnmapMemory(device,memory);vkDestroyCommandPool(device,pool,nullptr);
     vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
 }
@@ -213,14 +224,18 @@ int main(int argc,char** argv){
     auto run=[&](unsigned n){unsigned before=f.frames;for(unsigned i=0;i<n;++i){
         retro_run();require(!f.shutdown&&!f.fallback,"core shutdown or fallback");
     }require(f.frames==before+n,"missing native frames");};
-    run(32);size_t size=retro_serialize_size();require(size>0&&size<128u*1024u*1024u,"save state size");
+    auto runUntilContent=[&]{
+        f.nonuniform=false;
+        for(unsigned i=0;i<15&&!f.nonuniform;++i)run(8);
+        require(f.nonuniform,"no rendered bottom-screen content within 120 frames");
+    };
+    runUntilContent();size_t size=retro_serialize_size();require(size>0&&size<128u*1024u*1024u,"save state size");
     std::vector<uint8_t> state(size);require(retro_serialize(state.data(),size),"serialize");
-    run(8);require(retro_unserialize(state.data(),size),"restore");run(8);
+    run(8);require(retro_unserialize(state.data(),size),"restore");runUntilContent();
     const unsigned oldWidth=f.width,oldHeight=f.height;
-    f.options["melonds_opengl_resolution"]="2";f.changed=true;run(8);
+    f.options["melonds_opengl_resolution"]="2";f.changed=true;runUntilContent();
     require(f.width==oldWidth*2&&f.height==oldHeight*2,"actual 2x output geometry");
-    destroyContext();createContext();run(8);retro_reset();run(8);
-    require(f.nonuniform,"homebrew rendered only uniform pixels");
+    destroyContext();createContext();runUntilContent();retro_reset();runUntilContent();
     destroyContext();retro_unload_game();retro_deinit();dlclose(lib);
     std::printf("PASS real ROM lifecycle, %u native frames, state, resize, context recreation and reset\n",f.frames);
 }
