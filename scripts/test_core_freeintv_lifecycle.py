@@ -163,5 +163,34 @@ int main(void){
                             str(path),"-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True,timeout=30)
 
+    def test_public_profile_patch_application(self):
+        import sys
+        from core_build_policy import COMPATIBILITY_HOTPATH_CORES
+        from core_hotpath_patches import patched_sources
+        self.assertIn("freeintv", COMPATIBILITY_HOTPATH_CORES)
+        patches = PATCHES["freeintv"]
+        for profile in ("baseline","optimized","optimized-a57"):
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                files, expected, sources = {}, {}, set()
+                for path,old,new in patches:
+                    selected = profile != "baseline" or remaining_compatibility_patch("freeintv",path,old)
+                    files[path] = files.get(path,"") + "\n/* fixture */\n" + old + "\n"
+                    expected[path] = expected.get(path,"") + "\n/* fixture */\n" + (new if selected else old) + "\n"
+                    if selected:
+                        sources.add(path)
+                self.assertEqual(patched_sources("freeintv","arm64-v8a",profile), sources)
+                self.assertEqual("src/stic.c" in sources, profile != "baseline")
+                self.assertTrue({"src/cart.c","src/intv.c","src/intv.h","src/libretro.c"} <= sources)
+                for path,source in files.items():
+                    target = root / path
+                    target.parent.mkdir(parents=True,exist_ok=True)
+                    target.write_bytes(source.encode())
+                script = Path(__file__).with_name("core_build_policy.py")
+                subprocess.run([sys.executable,str(script),"prepare-hotpaths","--root",str(root),
+                                "--core","freeintv","--profile",profile],check=True)
+                for path,source in expected.items():
+                    self.assertEqual((root/path).read_bytes(),source.encode())
+
 if __name__ == "__main__":
     unittest.main()
