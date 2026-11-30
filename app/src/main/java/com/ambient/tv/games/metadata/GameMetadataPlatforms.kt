@@ -118,7 +118,9 @@ internal object GameMetadataPlatforms {
         }
     }
 
-    fun supports(query: GameMetadataQuery, provider: String): Boolean = forQuery(query).any { platform ->
+    fun supports(query: GameMetadataQuery, provider: String): Boolean = supports(forQuery(query), provider)
+
+    private fun supports(platforms: List<GameMetadataPlatform>, provider: String): Boolean = platforms.any { platform ->
         when (provider) {
             GameMetadataProviderIds.LIBRETRO -> platform.libretro != null
             GameMetadataProviderIds.SCREENSCRAPER -> platform.screenScraper != null
@@ -128,9 +130,12 @@ internal object GameMetadataPlatforms {
     }
 
     /** Ordered candidates for automatic refresh. Never query an unconfigured service or an unrelated platform. */
-    fun automaticProviders(query: GameMetadataQuery, preferred: String, available: List<String>): List<String> =
-        if (preferred == "none") emptyList() else (listOf(preferred) + available).distinct()
-            .filter { it in available && supports(query, it) }
+    fun automaticProviders(query: GameMetadataQuery, preferred: String, available: List<String>): List<String> {
+        if (preferred == "none" || available.isEmpty()) return emptyList()
+        val platforms = forQuery(query)
+        return (listOf(preferred) + available).distinct()
+            .filter { it in available && supports(platforms, it) }
+    }
 
     /** Legacy single-provider selection for callers that only need platform compatibility. */
     fun automaticProvider(query: GameMetadataQuery, preferred: String, available: List<String>): String =
@@ -148,15 +153,19 @@ internal object GameMetadataPlatforms {
             name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak")
         val catalog = catalogTitles.asSequence().map { it.trim().take(256) }
             .filter { it.isNotBlank() && meaningful(it) }.distinct().take(30).toSet()
-        val names = if (pinned != null) listOf(pinned[1]) else (catalog + listOfNotNull(
-            query.canonicalTitle?.takeIf(String::isNotBlank), query.title.takeIf(String::isNotBlank),
-            query.filename.substringAfterLast('/').substringBeforeLast('.').takeIf(String::isNotBlank),
-            gameCatalogFilename(query.systemId, query.filename).takeIf(String::isNotBlank),
-            gameMetadataSearchName(query.title).takeIf(String::isNotBlank),
-            gameMetadataSearchName(gameCatalogFilename(query.systemId, query.filename)).takeIf(String::isNotBlank),
-        )).map { it.trim().take(256) }.filter { it.isNotBlank() && meaningful(it) }
-            .distinct().take(if (catalog.isEmpty()) 6 else 30)
-        return names.flatMap { name -> (pinned?.let { listOf(it[0]) } ?: systems).map { system ->
+        val names = if (pinned != null) listOf(pinned[1]) else {
+            val catalogFilename = gameCatalogFilename(query.systemId, query.filename)
+            (catalog + listOfNotNull(
+                query.canonicalTitle?.takeIf(String::isNotBlank), query.title.takeIf(String::isNotBlank),
+                query.filename.substringAfterLast('/').substringBeforeLast('.').takeIf(String::isNotBlank),
+                catalogFilename.takeIf(String::isNotBlank),
+                gameMetadataSearchName(query.title).takeIf(String::isNotBlank),
+                gameMetadataSearchName(catalogFilename).takeIf(String::isNotBlank),
+            )).map { it.trim().take(256) }.filter { it.isNotBlank() && meaningful(it) }
+                .distinct().take(if (catalog.isEmpty()) 6 else 30)
+        }
+        val selectedSystems = pinned?.let { listOf(it[0]) } ?: systems
+        return boundedGameMetadataCandidates(names, selectedSystems, if (catalog.isEmpty()) 12 else 30) { name, system ->
             val imageName = name.map { if (it in "&*/:`<>?\\|\"" || it.isISOControl()) '_' else it }.joinToString("") + ".png"
             fun image(type: String) = HttpUrl.Builder().scheme("https").host("thumbnails.libretro.com")
                 .addPathSegment(system).addPathSegment(type).addPathSegment(imageName).build().toUri().toASCIIString()
@@ -169,7 +178,7 @@ internal object GameMetadataPlatforms {
                 sourceUrl = "https://github.com/libretro-thumbnails/libretro-thumbnails",
                 region = query.region, language = query.language,
             ), exactMatch = pinned != null || query.canonicalTitle == name, catalogMatch = name in catalog)
-        } }.take(if (catalog.isEmpty()) 12 else 30)
+        }
     }
 }
 

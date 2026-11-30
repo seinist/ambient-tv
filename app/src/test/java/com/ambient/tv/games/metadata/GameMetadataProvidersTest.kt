@@ -183,7 +183,10 @@ class GameMetadataProvidersTest {
         assertTrue(choices.drop(1).none { it.catalogMatch })
         val many = GameMetadataPlatforms.libretroCandidates(query("megadrive", "Sonic.zip"),
             (1..1000).map { "Sonic $it (Europe)" })
-        assertTrue(many.size <= 30)
+        assertEquals(30, many.size)
+        val platforms = GameMetadataPlatforms.forQuery(query("megadrive", "Sonic.zip")).mapNotNull { it.libretro }
+        val expectedIds = (1..1000).flatMap { number -> platforms.map { "$it|Sonic $number (Europe)" } }.take(30)
+        assertEquals(expectedIds, many.map { it.metadata.providerGameId })
     }
 
     @Test fun screenScraperPreservesLocalizedMetadataButStripsAllCredentialsFromMedia() {
