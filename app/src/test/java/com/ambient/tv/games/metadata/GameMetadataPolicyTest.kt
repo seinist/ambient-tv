@@ -287,4 +287,23 @@ class GameMetadataPolicyTest {
         assertFalse("publisher" in merged.lockedFields)
         assertEquals("123", merged.providerGameId)
     }
+
+    @Test fun digestKeepsExistingSha256IdentityForUnicodeAndConcurrentWorkers() {
+        val values = listOf("", "abc", "Pokémon", "日本語", "🎮", "title\u0000region\u0000crc32") +
+            (0..127).map { "ROM-$it-" + "x".repeat(it * 3) }
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val tasks = values.map { value ->
+                java.util.concurrent.Callable {
+                    val expected = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(value.toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                    assertEquals(expected, gameMetadataDigest(value))
+                }
+            }
+            executor.invokeAll(tasks).forEach { it.get() }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
 }
