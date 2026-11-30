@@ -132,4 +132,18 @@ class GameLaunchHeaderTest {
             }
         }
     }
+
+    @Test fun closedChannelInterruptionNeverTriggersFallback() {
+        for (wrapped in listOf(false, true)) {
+            val cause = java.nio.channels.ClosedByInterruptException()
+            try {
+                val thrown = assertThrows(java.io.InterruptedIOException::class.java) {
+                    rethrowDirectGameCancellation(if (wrapped) IOException(cause) else cause)
+                }
+                assertSame(cause, thrown.cause)
+                assertTrue(Thread.currentThread().isInterrupted)
+            } finally { Thread.interrupted() }
+        }
+        rethrowDirectGameCancellation(java.nio.channels.ClosedChannelException())
+    }
 }
