@@ -66,6 +66,8 @@ def expected_jobs(catalog):
         raise ValueError("Invalid catalog ABI/core inventory")
     jobs, seen = {}, set()
     for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("Invalid catalog core entry")
         core = entry.get("core")
         commit = entry.get("commit")
         abis = entry.get("abis", declared)
@@ -116,6 +118,9 @@ def verify_report(report, job, ndk):
         offsets = report.get("native_offset_helpers")
         simd = report.get("native_simd_sources")
         if (not positive(compiles) or not positive(links) or not nonnegative(offsets)
+                or not nonnegative(report.get("thinlto_compiles"))
+                or not nonnegative(report.get("thinlto_links"))
+                or not nonnegative(report.get("cortex_a57_compiles"))
                 or offsets > 1 or (offsets and job["core"] != "mupen64plus_next_gles3")
                 or not isinstance(simd, list) or any(not isinstance(s, str) for s in simd)
                 or len(set(simd)) != len(simd) or (simd and job["core"] != "dolphin")
@@ -175,9 +180,12 @@ def reconcile(catalog_bytes, identity, directory):
     missing = sorted(jobs.keys() - found.keys())
     if missing:
         raise ValueError(f"Missing {len(missing)} public build proofs: {', '.join(missing)}")
-    totals = {profile: sum(j["profile"] == profile for j in jobs.values()) for profile in PROFILES}
+    abi_profiles = {abi: {profile: 0 for profile in PROFILES} for abi in ABIS}
+    for job in found.values():
+        abi_profiles[job["abi"]][job["profile"]] += 1
+    totals = {profile: sum(counts[profile] for counts in abi_profiles.values()) for profile in PROFILES}
     return dict(schema=1, **identity, core_count=len({j["core"] for j in jobs.values()}),
-                build_count=len(jobs), profiles=totals, builds=found,
+                build_count=len(jobs), profiles=totals, abi_profiles=abi_profiles, builds=found,
                 scope="Android build/link evidence only; no gameplay, performance or device qualification")
 
 
