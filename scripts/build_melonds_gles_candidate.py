@@ -29,7 +29,8 @@ def checkout(destination, repo, revision):
     if not re.fullmatch(r"[0-9a-fA-F]{40}", revision):
         raise ValueError("Candidate requires a full upstream commit SHA")
     destination.mkdir()
-    run("git", "-C", destination, "init", "-q")
+    # Catalog pins are SHA-1 object IDs, independent of the host Git default.
+    run("git", "-C", destination, "init", "-q", "--object-format=sha1")
     run("git", "-C", destination, "-c", "core.hooksPath=/dev/null", "fetch",
         "--depth", "1", repo, revision, timeout=300,
         env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
