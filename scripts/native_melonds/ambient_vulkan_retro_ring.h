@@ -154,7 +154,7 @@ public:
     VkResult submitPartial() noexcept {
         if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!active_||inside_||finished_)return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=submit();
+        auto r=noteResult(submit());
         if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait();}));
         if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.begin();}));
         if(r!=VK_SUCCESS)poisoned_=true;
@@ -183,7 +183,7 @@ public:
         const auto admission=recordingStatus();
         if(admission!=VK_SUCCESS)return admission;
         if(inside_)return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=submit();
+        auto r=noteResult(submit());
         if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait();}));
         poisoned_=true;
         if(r==VK_SUCCESS){active_=nullptr;inside_=finished_=false;}
