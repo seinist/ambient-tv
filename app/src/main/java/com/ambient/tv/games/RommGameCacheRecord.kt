@@ -46,6 +46,7 @@ private fun readRommMarker(marker: File): List<String> {
 
 /** Publish a complete marker atomically after the downloaded content has been validated. */
 internal fun publishRommGameCacheRecord(folder: File, stamp: String, main: File) {
+    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
     val root = folder.absoluteFile
     if (!Files.isDirectory(root.toPath(), LinkOption.NOFOLLOW_LINKS) ||
         main.absoluteFile.parentFile != root) throw IOException("Unsafe RomM cache directory")
