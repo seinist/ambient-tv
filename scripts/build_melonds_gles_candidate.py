@@ -194,6 +194,54 @@ def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
     return manifest
 
 
+def compile_definitions(command):
+    """Read explicit compiler macro definitions, including later undefines."""
+    args = command.get("arguments")
+    if args is None:
+        args = shlex.split(command["command"])
+    definitions = {}
+    i = 0
+    while i < len(args):
+        arg = args[i]
+        i += 1
+        if not arg.startswith(("-D", "-U")):
+            continue
+        option, value = arg[:2], arg[2:]
+        if not value:
+            if i == len(args):
+                raise ValueError("Incomplete compiler macro option")
+            value = args[i]
+            i += 1
+        name, _, definition = value.partition("=")
+        if option == "-U":
+            definitions.pop(name, None)
+        else:
+            definitions[name] = definition if "=" in value else "1"
+    return definitions
+
+
+def verify_compile_evidence(commands, source, wrapper, validate_vulkan):
+    by_source = {}
+    for command in commands:
+        path = (Path(command["directory"]) / command["file"]).resolve()
+        by_source.setdefault(path, []).append(command)
+    expected_sources = [source / "src" / name for name in
+        ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
+    expected_sources.append(wrapper / "src/libretro/render/opengl.cpp")
+    required = ("AMBIENT_GLES_RASTER_ONLY", "HAVE_OPENGLES32")
+    for path in expected_sources:
+        selected = by_source.get(path.resolve(), ())
+        if not selected or any(
+                any(definitions.get(name) != "1" for name in required)
+                for definitions in map(compile_definitions, selected)):
+            raise RuntimeError(f"GLES compile evidence missing: {path.name}")
+    native = source / "src/ambient_vulkan_candidate/renderer.cpp"
+    if validate_vulkan and native.resolve() not in by_source:
+        raise RuntimeError("Native Vulkan callback compilation missing")
+    if any(path.name == "GPU3D_Compute.cpp" for path in by_source):
+        raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
+
+
 def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False, host_smoke=False):
     if output is not None:
         require_empty_output(output)
@@ -267,20 +315,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         *shlex.split(core.get("args", "")),
         *shlex.split(core.get("abi_args", {}).get(abi, "")))
     commands = json.loads((build_dir / "compile_commands.json").read_text())
-    expected_sources = [source / "src" / name for name in
-        ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
-    expected_sources.append(wrapper / "src/libretro/render/opengl.cpp")
-    for path in expected_sources:
-        name = path.name
-        selected = [c for c in commands if (Path(c["directory"]) / c["file"]).resolve() == path.resolve()]
-        if not selected or not all("AMBIENT_GLES_RASTER_ONLY" in c.get("command", "") and
-                                   "HAVE_OPENGLES32" in c.get("command", "") for c in selected):
-            raise RuntimeError(f"GLES compile evidence missing: {name}")
-    if validate_vulkan and not any(Path(c['file']).name == 'renderer.cpp' and
-                                   'ambient_vulkan_candidate' in c['file'] for c in commands):
-        raise RuntimeError('Native Vulkan callback compilation missing')
-    if any(Path(c["file"]).name == "GPU3D_Compute.cpp" for c in commands):
-        raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
+    verify_compile_evidence(commands, source, wrapper, validate_vulkan)
     run("cmake", "--build", build_dir, "--target", "melondsds_libretro", "--parallel", str(min(4, os.cpu_count() or 1)))
     outputs = list(build_dir.rglob("melondsds_libretro.so" if host_smoke else "melondsds_libretro_android.so"))
     if len(outputs) != 1:
