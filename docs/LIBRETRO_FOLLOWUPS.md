@@ -277,6 +277,26 @@ build; 31 Default and 45 full-profile anchors apply uniquely to
 the pinned sources and synthetic replacement fixtures. Full
 emulator, Android and device regression tests remain outstanding.
 
+All three profiles now parse Nestopia external WAV samples using the
+declared RIFF extent, validated chunk sizes and PCM format metadata.
+Mono 8/16-bit samples at the upstream-supported 8–96 kHz rates use
+the actual sample rate, and unrelated RIFF chunks are skipped.
+Malformed/truncated data, invalid block alignment, duplicate format/data
+chunks and unsupported stereo are rejected. Stereo is deliberately
+not enabled because the pinned upstream stereo converter has an
+incompatible length/initialization contract. GCC and Clang C++98
+ASan/UBSan each passed 1,817,871 isolated WAV parser cases including
+every truncation of the generated layouts (helper FNV-1a 98a57341,
+test translation unit 0206e408 with helper include).
+The custom palette loader also completes partial reads until all 192
+required bytes are available; on missing, short or invalid reads the
+entire palette is reset to the built-in palette. GCC and Clang each
+passed 112,326 isolated VFS-stub read cases with guard bytes (helper
+617c78ea, test translation unit 5db1698b with helper include).
+All 34 Default and 48 full-profile anchors apply uniquely to the
+pinned sources and synthetic replacement fixtures. Full emulator
+sample playback, Android VFS and device qualification remain open.
+
 
 ### Distinct rendering guarantees
 
