@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "softwareframebufferscope.h"
+#include "glesvulkansource.h"
 #include "renderers/es3/softwareahbframes.h"
 #include <cassert>
 #include <cerrno>
@@ -77,6 +78,15 @@ static void copiedFrameContracts() {
 
 int main() {
     copiedFrameContracts();
+    using BlitRect = libretrodroid::GlesVulkanBlitRect;
+    constexpr auto top = BlitRect::source(240,false);
+    constexpr auto bottom = BlitRect::source(240,true);
+    static_assert(top.y0==0 && top.y1==240);
+    static_assert(bottom.y0==240 && bottom.y1==0);
+    // Geometry changes must crop only the current frame, not the full
+    // maximum-size hardware allocation.
+    constexpr auto resized = BlitRect::source(192,true);
+    static_assert(resized.y0==192 && resized.y1==0);
     static_assert(!std::is_copy_constructible_v<SoftwareFramebufferScope>);
     retro_framebuffer frame{};
     Fixture outer, nested, deep;
