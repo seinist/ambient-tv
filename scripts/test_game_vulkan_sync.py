@@ -172,6 +172,30 @@ def main():
             raise RuntimeError("Software shader admission must revoke old proof before acquiring WSI")
         (work / "software_shader_admission_under_test.h").write_text(
             software_present[resize_end:shader_end])
+        preflight = cpp_function(source, "bool VulkanBackend::softwareProbeRejectsSource(")
+        (work / "software_probe_preflight_under_test.h").write_text(
+            preflight[preflight.index("{")+1:preflight.rindex("}")])
+        video_source = (native / "video.cpp").read_text()
+        cpu_upload = cpp_function(video_source, "bool Video::queueSoftwareSourceFrame(")
+        gles_upload = cpp_function(video_source, "void Video::presentGlesVulkanFrame(")
+        renderer_source = (native / "renderers/es3/imagerendereres3.cpp").read_text()
+        mapped_upload = cpp_function(renderer_source, "bool ImageRendererES3::finishSoftwareFramebuffer(")
+        pool_source = (native / "renderers/es3/softwareahbframes.h").read_text()
+        pool_finish = cpp_function(pool_source, "bool finish(bool publishFrame, Consumer")
+        if not (
+            cpu_upload.index("!backend.softwareProbeRejectsSource(width,height,transfer)") <
+                cpu_upload.index("renderer->copySoftwareFramebuffer(") <
+                cpu_upload.index("backend.invalidateNativeFrame()")
+            and gles_upload.index("backend.softwareProbeRejectsSource(width,height,0)") <
+                gles_upload.index("!glesVulkanSource.copy(") <
+                gles_upload.index("backend.invalidateNativeFrame()")
+            and mapped_upload.index("!backend.softwareProbeRejectsSource(") <
+                mapped_upload.index("sharedFrames.finish(publishFrame, consume, &context)") <
+                mapped_upload.index("if (publishFrame && backend.softwareOutputActive()")
+            and pool_finish.index("slot.unlockForGpu(selected, consumer != nullptr)") <
+                pool_finish.index("consumer(context, slot.buffer")
+        ):
+            raise RuntimeError("Probe budget preflight must precede copies/fence waits and preserve invalidation")
         # Preserve the actual C++ include scope. Including the exception header
         # inside namespace libretrodroid creates a different nested type even
         # when changing the catch spelling would make that JNI unit compile.

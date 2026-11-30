@@ -74,10 +74,24 @@ struct Fixture {
             return admitted;
         }
         bool retryableGeometryRejection() const { return retryable; }
+        bool rejectSource = false;
+        unsigned probeCalls = 0, lastWidth = 0, lastHeight = 0, lastTransfer = 0;
+        bool rejectsProbeSource(unsigned width, unsigned height, unsigned transfer) {
+            ++probeCalls;
+            lastWidth = width; lastHeight = height; lastTransfer = transfer;
+            return rejectSource;
+        }
     } nativeSlang;
     VkExtent2D nativeSdrExtent {16,16};
     int instance = 0, gpu = 0, device = 0, queue = 0, geometry = 0;
-    unsigned transfer = 0, disableCalls = 0;
+    unsigned transfer = 0, disableCalls = 0, nativeOutputTransfer = 0;
+    bool softwareCopyOutputActive() const noexcept {
+        return softwarePresentation && !fatal && !shutdownReady &&
+            nativeSdrWindow && !nativeSdrDisabled;
+    }
+    bool probeRejectsSource(unsigned width, unsigned height, unsigned transfer) noexcept {
+#include "software_probe_preflight_under_test.h"
+    }
     struct Dispatch { int getInstanceProcAddr = 0; } vk;
     bool fatalOnDisable = false;
     void disableNativeSdrSwapchain(const char*) {
@@ -234,5 +248,25 @@ int main() {
     assert(!probe.nativeSdrDisabled && probe.disableCalls == 0);
     probe.nativeSlang.admitted = true;
     assert(probe.admitShader() == -1 && probe.nativeSlang.calls == 121);
-    std::puts("PASS 285 production software publication, WSI recovery and normalizer states plus 120 retryable probe frames");
+    for (unsigned bits = 0; bits < 512; ++bits) {
+        Fixture f;
+        f.softwarePresentation = bits & 1u;
+        f.fatal = bits & 2u;
+        f.shutdownReady = bits & 4u;
+        f.nativeSdrWindow = bits & 8u;
+        f.nativeSdrDisabled = bits & 16u;
+        f.nativeOutputTransfer = bits & 32u ? 3u : 0u;
+        f.nativeSdrExtent.width = bits & 64u ? 16u : 1920u;
+        f.nativeSdrExtent.height = bits & 128u ? 16u : 1080u;
+        f.nativeSlang.rejectSource = bits & 256u;
+        const bool eligible = (bits & 255u) == 233u;
+        assert(f.probeRejectsSource(2048,1024,3) == (eligible && f.nativeSlang.rejectSource));
+        assert(f.nativeSlang.probeCalls == unsigned(eligible));
+        if (eligible) {
+            assert(f.nativeSlang.lastWidth == 2048 && f.nativeSlang.lastHeight == 1024);
+            assert(f.nativeSlang.lastTransfer == 3);
+        }
+        assert(!f.disableCalls && !f.invalidations && !f.waits);
+    }
+    std::puts("PASS 285 production software publication, WSI recovery and normalizer states, 120 retryable probe frames and 512 producer preflight gates");
 }
