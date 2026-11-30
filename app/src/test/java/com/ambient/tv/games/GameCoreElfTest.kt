@@ -93,4 +93,37 @@ class GameCoreElfTest {
         verify(fixture(true).copyOf(32), "arm64-v8a", false)
         verify(fixture(true) { it.putLong(32, Long.MAX_VALUE) }, "arm64-v8a", false)
     }
+
+    @Test fun rejectsAddressWrapAndPageRoundedEndOverflowForAllAndroidAbis() {
+        for (page in listOf(4096L, 16384L)) {
+            for ((abi, machine) in listOf("armeabi-v7a" to 40, "x86" to 3)) {
+                val maxEnd = 0xffff_ffffL and -page
+                fun segment(vaddr: Long, memsz: Long) = fixture(false) {
+                    it.putShort(18, machine.toShort())
+                    it.putInt(60, vaddr.toInt())
+                    it.putInt(68, 0)
+                    it.putInt(72, memsz.toInt())
+                }
+                // The address is aligned for the ELF's 16 KiB PT_LOAD alignment.
+                val start = maxEnd and -16384L
+                verify(segment(start - 16384, maxEnd - start + 16384), abi, true, page)
+                verify(segment(start, maxEnd - start + 1), abi, false, page)
+                verify(segment(start, 0xffff_ffffL), abi, false, page)
+                verify(fixture(false) { it.putShort(18, machine.toShort()) }, abi, true, page)
+            }
+            for ((abi, machine) in listOf("arm64-v8a" to 183, "x86_64" to 62)) {
+                val maxEnd = Long.MAX_VALUE and -page
+                val start = maxEnd and -16384L
+                fun segment(memsz: Long) = fixture(true) {
+                    it.putShort(18, machine.toShort())
+                    it.putLong(80, start)
+                    it.putLong(96, 0)
+                    it.putLong(104, memsz)
+                }
+                verify(segment(maxEnd - start), abi, true, page)
+                verify(segment(maxEnd - start + 1), abi, false, page)
+                verify(fixture(true) { it.putShort(18, machine.toShort()) }, abi, true, page)
+            }
+        }
+    }
 }
