@@ -1647,7 +1647,22 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     const auto lossTexture=lossTextures.generate(8,8,2);
     require(lossTexture,"shared health texture allocation");
     const auto lossBytes=lossTextures.allocatedBytes();
+    Ds2DInputs lossInputs;
+    check(lossInputs.initialize(physical,device,1,sharedHealth.get()),"shared health 2D inputs");
+    check(lossInputs.prepareMosaic(lossFrame->command(),lossFrame->uploads()),"shared health mosaic upload");
+    require(lossInputs.mosaic(),"prepared mosaic view unavailable");
+    DsAuxInputs lossAux;
+    check(lossAux.initialize(physical,device,sharedHealth.get()),"shared health auxiliary inputs");
+    const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
+    uint16_t lossWords[256]{};
+    const std::bitset<256> noDirtyRows;
+    require(!lossInputs.mosaic()&&
+        lossInputs.prepareMosaic(lossFrame->command(),lossFrame->uploads())==VK_ERROR_DEVICE_LOST&&
+        lossInputs.updatePaletteRows(lossFrame->command(),lossFrame->uploads(),false,lossWords,256,0,1)==VK_ERROR_DEVICE_LOST&&
+        lossAux.update(lossFrame->command(),lossFrame->uploads(),0,lossWords,1)==VK_ERROR_DEVICE_LOST&&
+        lossAux.updateDirtyRows(lossFrame->command(),lossFrame->uploads(),0,noDirtyRows,lossWords)==VK_ERROR_DEVICE_LOST&&
+        !lossAux.view(),"2D input resources admitted work after shared loss");
     require(lossFrame->recordingStatus()==VK_ERROR_DEVICE_LOST&&
         !lossFrame->descriptors().hasCapacity({1,1,1})&&
         lossFrame->descriptors().discardUnsubmitted()==VK_ERROR_DEVICE_LOST,
@@ -1658,14 +1673,14 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     lossTextures.endFrame();
     require(lossTextures.status()==VK_ERROR_DEVICE_LOST&&
         lossTextures.allocatedBytes()==lossBytes&&!lossTextures.view(lossTexture)&&
-        !lossFrame->uploads().used(),"texture transfer admitted work after shared loss");
+        lossFrame->uploads().used()==lossUploadBytes,"texture transfer admitted work after shared loss");
     const auto lossLocks=frontend.locks,lossWaits=frontend.waits;
     require(ring.deviceLost()&&ring.publish()==VK_ERROR_DEVICE_LOST&&
             ring.submitPartial()==VK_ERROR_DEVICE_LOST&&ring.discard()==VK_ERROR_DEVICE_LOST,
             "ring did not latch renderer device loss");
     check(ring.tryReset(),"lost-device teardown");
     // Discard the unsubmitted command buffer before releasing its images.
-    lossTextures.reset();
+    lossTextures.reset();lossAux.reset();lossInputs.reset();
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
             "lost ring called frontend or queue after device loss");
     // An abandoned recording retains its command buffer for unwinding, but
