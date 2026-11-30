@@ -31,11 +31,12 @@ internal fun gameSidecarMediaPath(path: String, folderPath: String, filename: St
         else -> null
     }
     val relative = rawRelative?.let(::gameSidecarRelativePath)
-    if (!localSaf) return relative
-    // A SAF document ID is not necessarily a filesystem path. Only trust path-like IDs
-    // when the final segment agrees with the actual display name.
-    if (relative != null && relative.substringAfterLast('/') == filename) return relative
-    return gameSidecarFilenameFallback(filename, localSaf = true)
+    // Generated references come from actual filenames, unlike explicit XML references.
+    // Normalizing a real name (e.g. trimming a leading space) can select a different ROM's art.
+    val exact = relative?.takeIf { it == rawRelative && it.substringAfterLast('/') == filename }
+    if (!localSaf || exact != null) return exact
+    // SAF IDs can be opaque; the unique basename fallback must also preserve the actual name.
+    return gameSidecarFilenameFallback(filename, localSaf = true)?.takeIf { it == filename }
 }
 
 internal fun gameSidecarMediaStem(relative: String): String {
