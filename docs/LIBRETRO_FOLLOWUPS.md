@@ -22,6 +22,9 @@ Subsequent catalog additions must carry equivalent evidence.
 | FreeIntv (Intellivision) | Unrolled audio accumulation | Frame-local XRGB8888 multi-screen compositor with padded stride and heap fallback; persistent STIC/OSD frame retained | Not established |
 | Virtual Jaguar | Reduced analog input callbacks | Persistent software output preserves pixels in partially updated modes; no temporary direct lease claimed | Not established |
 | Opera (3DO) | Digital input snapshot; ARM NEON fixed-CLUT scanlines for 0RGB1555/RGB565/XRGB8888 with scalar fallback | Persistent software output; dynamic scanline width and VRAM layout preclude a simple temporary direct lease | Not established |
+| vecx (Vectrex) | Two joypad bitmask snapshots, scalar/analog fallback | GLES hardware source; native Vulkan not established | Not established |
+| o2em (Odyssey²/Videopac) | NEON frame-mix arithmetic, scalar tail | Software frame; direct loan requires separate audit | Not established |
+| Gearcoleco (ColecoVision) | TMS9918A/F18A palette fast path, overscan fallback | Software frame; direct loan requires separate audit | Not established |
 
 These are source findings only; **no Android gameplay, measured speedup, physical HDR
 signal or full zero-copy qualification is asserted**. The first five compiler checks
@@ -29,6 +32,63 @@ identify frontend translation units, and Jaguar/Opera their input translation un
 Compiling a translation unit is not proof of SIMD codegen, correct pixels, performance
 or use of a direct path at runtime. Patch anchors and optimized-profile selection
 are separate source/build contracts.
+
+### Three public core profiles (repository owner requirement, 2026-11-30)
+
+Exactly three public Ambient TV binary types are the target for every supported
+core and ABI. Keep the existing internal profile keys stable for migration and
+incremental builds:
+
+| Public name | Internal key | Scope |
+|---|---|---|
+| Ambient TV Default | baseline | Stable, compatibility-qualified optimizations; all supported ABIs |
+| Optimized | optimized | Additional correctness- and performance-qualified optimizations; all supported ABIs |
+| A57 | optimized-a57 | ARM64 Cortex-A57 tuning; fall back to Optimized, then Default, when unavailable |
+
+JIT, PGO, LTO, architecture experiments and renderer candidates remain internal
+build/test mechanisms, not extra public binary types. Promote proven changes into
+one or more of these three profiles. A source/import origin (including Buildbot)
+is not an Ambient TV performance profile. Preserve explicit trust/consent for
+unsigned sources; never relabel an unsigned binary as a signed Ambient TV release.
+
+Migration must retain existing binaries, SRAM, saves and state compatibility
+checks, normalize old public choices without selecting an incompatible ABI, and
+avoid separate save namespaces solely due to the selected performance profile.
+The release workflow, signed channel/index/manifest, updater, resolver, UI,
+backup/sync, Full/Modular packaging and rollback paths must all agree. Build only
+changed core/ABI/profile combinations after the initial complete release.
+
+### Whole-catalog performance audit
+
+Do not limit optimization to the new systems. The following inventory covers the
+50 existing core IDs and the ten additions registered as of the 60-core snapshot.
+Each group lists *work to evaluate*, not a claim that the improvements are missing
+or universally beneficial. Reuse existing optimized paths; verify each one
+individually and record why a proposed optimization is unsafe or slower.
+
+| Core IDs | Priority audit targets |
+|---|---|
+| mupen64plus_next_gles3, parallel_n64 | RSP/RDP, asynchronous GPU submission, Vulkan scanout leases and frame pacing |
+| melondsds, noods | CPU execution, 2D/3D, VRAM and capture, direct framebuffers; validate the melonDS GPU candidate |
+| citra2018, panda3ds | ARM64 Dynarmic/FastMem, shader JIT/cache, texture upload and GPU synchronization |
+| dolphin, cemu, ppsspp, flycast, armsx2 | CPU/JIT, texture/pipeline cache, async submission and source image lifetime where the core supports Vulkan |
+| mednafen_saturn, yabasanshiro, yabause, ymir | SH2 execution, VDP1/VDP2, audio DSP, SIMD, memory bandwidth and frame timing |
+| pcsx_rearmed, swanstation, mednafen_psx_hw | CPU recompiler, GPU command batching, CD I/O, Vulkan image ownership where applicable |
+| snes9x, snes9x2010, bsnes | PPU/DSP, NEON, thread scheduling, software target stride and rewind |
+| genesis_plus_gx, picodrive | VDP/audio, CPU/SH2, palette expansion and direct output |
+| nestopia, fceumm, mesen, gambatte, sameboy, mgba, gpsp | CPU/PPU hotpaths, low-overhead audio/input and direct software frames |
+| mednafen_pce_fast, mednafen_supergrafx, mednafen_ngp, mednafen_wswan, mednafen_vb, mednafen_lynx, handy, race, stella2014, prosystem, a5200 | CPU/video/audio loops, SIMD where beneficial, low-copy presentation and latency |
+| vice_x64sc, vice_x64, vice_xscpu64, vice_x128, vice_xvic, vice_xplus4, vice_xpet, vice_xcbm2, vice_xcbm5x0 | Per-machine CPU/video/audio hotpaths, state/I/O and framebuffer ownership |
+| prboom, tyrquake, vitaquake2, pokemini, freeintv, virtualjaguar, opera, vecx, o2em, gearcoleco | Per-core input, scanline/palette/audio optimizations, verified direct output; native Vulkan only where technically justified |
+
+Acceptance per core/ABI/profile: compile and link the actual selected hotpaths,
+differential correctness, representative gameplay, frame-time percentiles,
+sustained speed, audio underruns, memory, input latency, measured copy/lease
+behavior, compatibility and update/rollback. An optimized profile must not trade
+correctness for speed, and Cortex-A57 tuning must be evaluated on A57 hardware.
+Use the same content and settings for paired measurements. A faster native
+Vulkan renderer is not automatically preferable to direct software presentation
+on a lightweight 8-/16-bit core. No aggregate speedup is claimed without evidence.
 
 ### Distinct rendering guarantees
 
