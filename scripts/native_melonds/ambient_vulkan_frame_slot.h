@@ -94,6 +94,7 @@ public:
     }
     VkResult wait(uint64_t timeout=UINT64_MAX) const noexcept {
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
+        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(state_==State::Idle)return VK_SUCCESS;
         if(state_!=State::Submitted)return VK_ERROR_INITIALIZATION_FAILED;
         if(retired_)return VK_SUCCESS;
@@ -108,6 +109,9 @@ public:
             if(status==VK_SUCCESS||status==VK_ERROR_DEVICE_LOST)result=status;
         }
         if(result==VK_SUCCESS)retired_=true;
+        // Device loss is terminal for this slot; never promote a later
+        // driver result to readable retirement or recycle the command pool.
+        if(result==VK_ERROR_DEVICE_LOST)deviceLost_=true;
         return result;
     }
     // Discarding must also invalidate the caller's image layout ledger.
@@ -139,7 +143,7 @@ public:
         descriptors_.reset();uploads_.reset();
         if(device_&&fence_)vkDestroyFence(device_,fence_,nullptr);
         device_=VK_NULL_HANDLE;pool_=VK_NULL_HANDLE;cmd_=VK_NULL_HANDLE;fence_=VK_NULL_HANDLE;
-        retired_=false;abandoned_=false;state_=State::Idle;
+        retired_=false;deviceLost_=false;abandoned_=false;state_=State::Idle;
     }
 private:
     enum class State {Idle,Recording,Submitted,Failed};
@@ -151,6 +155,6 @@ private:
     DescriptorArena descriptors_;
     State state_=State::Idle;
     bool abandoned_=false;
-    mutable bool retired_=false;
+    mutable bool retired_=false,deviceLost_=false;
 };
 } // namespace ambient::melonds::vk

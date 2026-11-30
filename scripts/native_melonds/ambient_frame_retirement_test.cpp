@@ -61,7 +61,7 @@ struct Slot {
     enum class State {Idle,Recording,Submitted,Failed};
     unsigned device_=1,pool_=2,cmd_=3,fence_=7;
     State state_=State::Submitted;
-    mutable bool retired_=false;
+    mutable bool retired_=false,deviceLost_=false;
     bool abandoned_=false;
     Uploads uploads_;
     Descriptors descriptors_;
@@ -71,9 +71,9 @@ struct Slot {
 };
 int main(){
     unsigned count=0;
-    // Failed waits are never cached. A later successful wait proves
+    // Retryable failed waits are never cached. A later successful wait proves
     // retirement, and both begin and repeated waits reuse that proof.
-    for(auto failure:{VK_TIMEOUT,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY})
+    for(auto failure:{VK_TIMEOUT,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY})
       for(unsigned failed=1;failed<=8;++failed){
         driver={};driver.waitResult=failure;driver.transientFailures=failed;Slot slot;
         for(unsigned i=0;i<failed;++i)assert(slot.begin(0)==failure&&!slot.retired_);
@@ -102,6 +102,20 @@ int main(){
         if(expected==VK_SUCCESS)
             assert(slot.wait()==VK_SUCCESS&&driver.waits==unsigned(!cached)&&
                    driver.statusQueries==unsigned(query));
+        if(expected==VK_ERROR_DEVICE_LOST){
+            // Even a driver which subsequently returns success cannot
+            // revive a frame from the lost device.
+            driver.recoveredResult=VK_SUCCESS;driver.statusResult=VK_SUCCESS;
+            for(unsigned retry=0;retry<8;++retry){
+                assert(slot.wait()==VK_ERROR_DEVICE_LOST&&!slot.retired_);
+                assert(slot.begin()==VK_ERROR_DEVICE_LOST&&!slot.retired_);
+            }
+            assert(slot.deviceLost_&&driver.waits==1&&driver.statusQueries==unsigned(query));
+            assert(!driver.resets&&!driver.begins&&!slot.descriptors_.resets);
+            slot.reset();
+            assert(driver.waits==1&&driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
+            assert(!slot.deviceLost_&&!slot.retired_&&slot.wait()==VK_ERROR_INITIALIZATION_FAILED);
+        }
         ++count;
       }
     for(unsigned stage=0;stage<4;++stage){
@@ -144,7 +158,7 @@ int main(){
         }
         assert(driver.waits==expected&&driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
         assert(slot.uploads_.destroyed==1&&slot.descriptors_.destroyed==1);
-        assert(!slot.device_&&!slot.pool_&&!slot.cmd_&&!slot.fence_&&!slot.retired_&&!slot.abandoned_);
+        assert(!slot.device_&&!slot.pool_&&!slot.cmd_&&!slot.fence_&&!slot.retired_&&!slot.deviceLost_&&!slot.abandoned_);
         assert(slot.state_==Slot::State::Idle&&slot.wait()==VK_ERROR_INITIALIZATION_FAILED);
         ++count;
       }
