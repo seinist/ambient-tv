@@ -51,8 +51,6 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var diagnosticRevision = 0L
     @Volatile private var probeSerial = 0L
     @Volatile private var sourceRetirementRevision = 0L
-    // GL-thread only: a rejected detach must not acknowledge the new color contract.
-    private var retiredSourceRevision = 0L
     private val surfaceWork = GameVulkanSurfaceWork<GameHdrDisplayCapabilities>()
     private val fullscreenRequests = GameVulkanFullscreenRequests()
     @Volatile private var disposed = false
@@ -457,22 +455,20 @@ internal class GameVulkanSurfaceHost(
                 // Coalesce superseded probes while preserving the GL FIFO lifecycle boundary.
                 // A real SurfaceChanged is a new revision even if Android reuses its object.
                 if (!current()) return@queueEvent
-                if (nativeSdrDiagnostic && retiredSourceRevision != sourceRetirement) {
-                    // A failed native detach may still own the old WSI
-                    // surface. Do not query or attach it as the new source.
-                    if (nativeAttached && !retireNativeAttachment()) {
-                        if (current() && evidenceKey() == key) presentationEvidence.record(key, false)
-                        main.post {
-                            if (current()) {
-                                onFormats(GameVulkanSurfaceFormats())
-                                onNativeStatus(readNativeStatus())
-                            }
+                // A failed native detach may still own the old WSI
+                // surface. Do not query or attach it as the new source.
+                if (nativeSdrDiagnostic && !surfaceWork.retireForSourceRevision(
+                        sourceRetirement, nativeAttached, ::retireNativeAttachment)) {
+                    if (current() && evidenceKey() == key) presentationEvidence.record(key, false)
+                    main.post {
+                        if (current()) {
+                            onFormats(GameVulkanSurfaceFormats())
+                            onNativeStatus(readNativeStatus())
                         }
-                        return@queueEvent
                     }
-                    retiredSourceRevision = sourceRetirement
-                    if (!current()) return@queueEvent
+                    return@queueEvent
                 }
+                if (!current()) return@queueEvent
                 val bits = surfaceWork.cachedFormats(revision, caps, window) ?: runCatching {
                     val eotfs = if (caps.hdr10 || caps.hlg || caps.hdr10Plus || caps.dolbyVision) {
                         1 or (if (caps.hdr10) 2 else 0) or (if (caps.hlg) 4 else 0)
