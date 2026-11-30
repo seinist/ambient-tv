@@ -426,34 +426,66 @@ class RommGameData @Inject constructor(
 
     private suspend fun pullSram(account: RommAccount, game: PreparedGame, coreId: String, saves: List<RommAsset>) {
         if (game.remote == null) return
+        val context = currentCoroutineContext()
+        fun check() = context.ensureActive()
         val candidates = saves.filter { RommFiles.isSram(it.fileName) }
         val remote = candidates.filter { it.emulator == coreId }.maxByOrNull { RommLibrary.parseInstant(it.updatedAt) ?: 0L }
             ?: candidates.maxByOrNull { RommLibrary.parseInstant(it.updatedAt) ?: 0L }
             ?: return
-        val mirror = readMirror(game)
-        val known = mirror.sram
-        if (known != null && known.serverId == remote.id && known.updatedAt == remote.updatedAt) return
+        val known = readMirror(game).sram
         val local = storage.sramFile(game)
-        val localChanged = local.isFile && (known == null || known.local != stamp(local))
-        if (localChanged && local.lastModified() > (RommLibrary.parseInstant(remote.updatedAt) ?: 0L)) return
-        val bytes = client.assetBytes(account, remote.downloadPath ?: "/api/saves/${remote.id}/content", MAX_SRAM_BYTES, remote.sizeBytes.takeIf { it > 0 })
-        currentCoroutineContext().ensureActive()
-        if (localChanged) runCatching { local.copyTo(File(local.parentFile, local.name + ".before-server"), overwrite = true) }
-        storage.write(local, bytes)
-        writeMirror(game, readMirror(game).copy(sram = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, stamp(local))))
+        storage.preflightWrite(local)
+        // Do not mistake a missing local copy for an already mirrored save.
+        if (known != null && known.serverId == remote.id && known.updatedAt == remote.updatedAt &&
+            storage.stat(local)?.size()?.let { it in 1..MAX_SRAM_BYTES } == true) return
+        val original = RommSramSnapshot.capture({ storage.stat(local) },
+            { storage.read(local, MAX_SRAM_BYTES) }, ::check)
+        val localChanged = original.bytes.isNotEmpty() && !original.matchesMirror(known?.local)
+        if (localChanged && original.modified > (RommLibrary.parseInstant(remote.updatedAt) ?: 0L)) return
+        if (remote.sizeBytes !in 0L..MAX_SRAM_BYTES) throw IOException("Invalid SRAM download size")
+        val bytes = client.assetBytes(account, remote.downloadPath ?: "/api/saves/${remote.id}/content", MAX_SRAM_BYTES)
+        check()
+        if (bytes.isEmpty() || remote.sizeBytes > 0 && bytes.size.toLong() != remote.sizeBytes)
+            throw IOException("SRAM download size changed")
+        // Record the received bytes, not whatever a later checkpoint may write.
+        val receivedStamp = RommSramSnapshot.stampFor(bytes, 0L, ::check)
+        fun unchanged() = storage.matches(local, original.attributes, original.bytes, ::check)
+        if (localChanged) {
+            if (!unchanged()) throw IOException("SRAM changed during download")
+            val backup = File(local.parentFile, local.name + ".before-server")
+            storage.preflightWrite(backup)
+            storage.write(backup, original.bytes)
+        }
+        check()
+        if (!storage.writeIfUnchanged(local, bytes, ::unchanged))
+            throw IOException("SRAM changed during download")
+        check()
+        writeMirror(game, readMirror(game).copy(sram =
+            RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, receivedStamp)))
     }
 
     private suspend fun pushSram(account: RommAccount, game: PreparedGame, coreId: String) {
         val ref = game.remote ?: return
+        val context = currentCoroutineContext()
+        fun check() = context.ensureActive()
         val local = storage.sramFile(game)
-        if (!local.isFile || local.length() <= 0) return
-        val current = stamp(local)
+        storage.preflightWrite(local)
         val known = readMirror(game).sram
-        if (known != null && known.local == current) return
-        val bytes = storage.read(local) ?: return
+        val snapshot = RommSramSnapshot.capture({ storage.stat(local) },
+            { storage.read(local, MAX_SRAM_BYTES) }, ::check)
+        if (snapshot.bytes.isEmpty() || snapshot.matchesMirror(known?.local)) return
+        if (!storage.matches(local, snapshot.attributes, snapshot.bytes, ::check))
+            throw IOException("SRAM changed before upload")
         val name = RommFiles.safeName("${ref.baseName}.srm") ?: "game.srm"
-        val uploaded = client.uploadSave(account, ref.romId, coreId, name, bytes)
-        writeMirror(game, readMirror(game).copy(sram = RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, current)))
+        check()
+        val uploaded = client.uploadSave(account, ref.romId, coreId, name, snapshot.bytes)
+        check()
+        if (uploaded.id <= 0 || uploaded.romId != 0L && uploaded.romId != ref.romId ||
+            uploaded.sizeBytes < 0 || uploaded.sizeBytes > 0 && uploaded.sizeBytes != snapshot.bytes.size.toLong())
+            throw IOException("Invalid SRAM upload receipt")
+        // A concurrent checkpoint is left dirty, even if it has the same size and mtime.
+        writeMirror(game, readMirror(game).copy(sram = RommMirrorEntry(uploaded.id,
+            uploaded.fileName.ifBlank { name }, uploaded.updatedAt, snapshot.stamp)))
     }
 
     // Save states -----------------------------------------------------------------------------
