@@ -18,6 +18,23 @@ int main(){
     next=old;next.capture=1u<<31;assert(!displayBoundary(old,next,true).render);
     next.capture=1;assert(displayBoundary(old,next,true).capture&&!displayBoundary(old,next,false).render);
     next=old;next.brightA=1;assert(displayBoundary(old,next,false).render);
+    // Master power is a display boundary, independent of capture enable
+    // and source selection. A previous chunk retains its original state.
+    for(bool oldPower:{false,true})for(bool newPower:{false,true})
+      for(bool capturing:{false,true})for(unsigned mode=0;mode<4;++mode){
+        DisplayRegisters previous{mode<<16,0,1u<<29,0,0,oldPower};
+        auto current=previous;current.screensEnabled=newPower;
+        const auto boundary=displayBoundary(previous,current,capturing);
+        assert(boundary.render==(oldPower!=newPower)&&!boundary.capture);
+        assert(previous.screensEnabled==oldPower);
+        current.capture^=1;
+        const auto captureBoundary=displayBoundary(previous,current,capturing);
+        assert(captureBoundary.render==(capturing||oldPower!=newPower));
+        assert(captureBoundary.capture==capturing);
+      }
+    // Existing five-field GLES aggregate initializers remain valid.
+    const DisplayRegisters legacy{0,0,0,0,0};
+    assert(legacy.screensEnabled);
     // Frame-start allocation, dynamic destination changes and LCDC bank
     // mapping changes. Source/blend changes alone do not retire a capture.
     for(unsigned key=0;key<64;++key)for(unsigned nextKey=0;nextKey<64;++nextKey){
