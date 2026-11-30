@@ -27,6 +27,18 @@ void read(Renderer* Rend, unsigned flags, unsigned bank, unsigned start, unsigne
         VRAMCBFlagsClear(bank, start);
     }
 }
+void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept
+{
+    SyncAllVRAMCaptures();
+
+    bool good = false;
+    if (renderer) {
+        owned = std::move(renderer);
+        Rend = owned.get();
+        good = true;
+    }
+    (void)good;
+}
 void GPU::SyncAllVRAMCaptures()
 {
     for (u32 b = 0; b < 16; b++)
