@@ -5,6 +5,7 @@
 #include "ambient_vulkan_3d_target.h"
 #include "ambient_vulkan_2d_inputs.h"
 #include "ambient_vulkan_frame_slot.h"
+#include "ambient_ds_texture_descriptor_cache.h"
 #include "raster_abi.h"
 
 namespace ambient::melonds::vk {
@@ -140,31 +141,29 @@ private:
         VkResult descriptorStatus=VK_SUCCESS;
         // Descriptor sets are immutable. Reuse by texture + wrap state
         // across all passes of this 3D frame, not by polygon ID.
-        struct Entry {uint32_t texture=0,repeat=0;VkDescriptorSet set=VK_NULL_HANDLE;};
-        std::array<Entry,DsFrameGeometry::maxPolygons> entries{};
-        size_t used=0;
+        textureDescriptors_.clear();
         auto resolve=[&](const DsDrawPacket& packet,const RasterProgram& program)->VkDescriptorSet{
             if(descriptorStatus!=VK_SUCCESS)return VK_NULL_HANDLE;
             const auto repeat=packet.repeat&15u;
-            for(size_t i=0;i<used;++i)
-                if(entries[i].texture==packet.texture&&entries[i].repeat==repeat)return entries[i].set;
-            if(used==entries.size()){descriptorStatus=VK_ERROR_OUT_OF_HOST_MEMORY;return VK_NULL_HANDLE;}
-            const bool captured=packet.texture==dsCapture128||packet.texture==dsCapture256;
-            const auto handle=(!packet.texture||captured)?dummy_:packet.texture;
-            const auto view=textures_.view(handle);
-            if(!view){descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;}
-            VkDescriptorSet set{};
-            descriptorStatus=descriptors.allocate(program,set);
-            if(descriptorStatus!=VK_SUCCESS)return VK_NULL_HANDLE;
-            const VkDescriptorImageInfo texture{samplers_[repeat],view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            auto c128=capture128_,c256=capture256_;
-            c128.sampler=c256.sampler=samplers_[repeat];
-            if(!descriptors.writeUniform(program,set,0,uniform)||!descriptors.writeImages(program,set,1,&texture,1)||
-               !descriptors.writeImages(program,set,2,&c128,1)||!descriptors.writeImages(program,set,3,&c256,1)){
-                descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;
-            }
-            entries[used++]={packet.texture,repeat,set};
-            return set;
+            const auto cached=textureDescriptors_.getOrCreate(packet.texture,repeat,[&]()->VkDescriptorSet{
+                const bool captured=packet.texture==dsCapture128||packet.texture==dsCapture256;
+                const auto handle=(!packet.texture||captured)?dummy_:packet.texture;
+                const auto view=textures_.view(handle);
+                if(!view){descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;}
+                VkDescriptorSet set{};
+                descriptorStatus=descriptors.allocate(program,set);
+                if(descriptorStatus!=VK_SUCCESS)return VK_NULL_HANDLE;
+                const VkDescriptorImageInfo texture{samplers_[repeat],view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+                auto c128=capture128_,c256=capture256_;
+                c128.sampler=c256.sampler=samplers_[repeat];
+                if(!descriptors.writeUniform(program,set,0,uniform)||!descriptors.writeImages(program,set,1,&texture,1)||
+                   !descriptors.writeImages(program,set,2,&c128,1)||!descriptors.writeImages(program,set,3,&c256,1)){
+                    descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;
+                }
+                return set;
+            });
+            if(!cached&&descriptorStatus==VK_SUCCESS)descriptorStatus=VK_ERROR_OUT_OF_HOST_MEMORY;
+            return cached;
         };
         r=target_.record(cmd,geometry_.config,geometry_.clearAttr1,geometry_.clearAttr2,
             geometry_.wbuffer,geometry_.draws.data(),geometry_.drawCount,geometry_.indexCount,
@@ -188,6 +187,8 @@ private:
     TextureArrayPool textures_;
     ::melonDS::Texcache<VulkanTexcacheLoader,uint32_t> texcache_;
     DsFrameGeometry geometry_;
+    // Member storage avoids a large per-frame stack allocation.
+    DsTextureDescriptorCache<VkDescriptorSet,DsFrameGeometry::maxPolygons> textureDescriptors_;
     Scene3DTarget target_;
     DsInputTexture bitmapColor_,bitmapDepth_;
     std::array<uint32_t,256*256> bitmap_{};
