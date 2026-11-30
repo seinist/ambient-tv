@@ -190,4 +190,54 @@ class GameCheckpointQueueTest {
             assertTrue(oldWritten)
         } finally { executor.shutdownNow() }
     }
+
+    @Test fun partialNativeCaptureFailureStillWritesValidSiblingAndDoesNotFenceAbsentFile() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
+            val writes = mutableMapOf<GameCheckpointTarget, Int>()
+            fun reserve() = queue.reserve<GameCheckpointCapture>(
+                targets = setOf(sram, auto),
+                select = { capture -> buildSet {
+                    if (capture.sram != null) add(sram)
+                    if (capture.auto != null) add(auto)
+                } },
+                captureFailure = { it.failure },
+            ) { capture, active ->
+                if (sram in active) writes[sram] = checkNotNull(capture.sram)[0].toInt()
+                if (auto in active) writes[auto] = checkNotNull(capture.auto)[0].toInt()
+            }
+            val old = reserve()
+            assertTrue(runCatching { queue.awaitPendingWrites() }.isFailure)
+            val recent = reserve()
+            val failure = IllegalStateException("state capture failed")
+            recent.complete(captureGameCheckpoint(16, 16, { byteArrayOf(2) }, { throw failure }))
+            assertTrue(runCatching { queue.awaitPendingWrites() }.isFailure)
+            old.complete(captureGameCheckpoint(16, 16, { byteArrayOf(1) }, { byteArrayOf(1) }))
+            assertTrue(runCatching { queue.awaitPendingWrites() }.exceptionOrNull()?.cause === failure)
+            assertEquals(mapOf(sram to 2, auto to 1), writes)
+            queue.awaitPendingWrites()
+        } finally { executor.shutdownNow() }
+    }
+
+    @Test fun emptyRecentSramCannotFenceOlderNonemptySram() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 10, barrierTimeoutMs = 2000)
+            var saved: Int? = null
+            fun reserve() = queue.reserve<GameCheckpointCapture>(
+                targets = setOf(sram),
+                select = { if (it.sram != null) setOf(sram) else emptySet() },
+                captureFailure = { it.failure },
+            ) { capture, _ -> saved = checkNotNull(capture.sram)[0].toInt() }
+            val old = reserve()
+            assertTrue(runCatching { queue.awaitPendingWrites() }.isFailure)
+            val recent = reserve()
+            recent.complete(captureGameCheckpoint(16, 16, { ByteArray(0) }, null))
+            assertTrue(runCatching { queue.awaitPendingWrites() }.isFailure)
+            old.complete(captureGameCheckpoint(16, 16, { byteArrayOf(7) }, null))
+            queue.awaitPendingWrites()
+            assertEquals(7, saved)
+        } finally { executor.shutdownNow() }
+    }
 }
