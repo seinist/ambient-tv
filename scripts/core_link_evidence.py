@@ -249,18 +249,25 @@ def read_depfile(file):
     # A generated Make rule can be large, but it is never an unbounded
     # input. Open nonblocking so an unexpected FIFO cannot hang the audit.
     fd = os.open(file, os.O_RDONLY | os.O_NONBLOCK)
-    with os.fdopen(fd, "rb") as stream:
-        before = os.fstat(stream.fileno())
+    try:
+        before = os.fstat(fd)
         if not stat.S_ISREG(before.st_mode) or before.st_size > DEPFILE_BYTE_LIMIT:
             raise ValueError(f"Invalid compiler dependency file size/type: {file}")
-        data = stream.read(before.st_size + 1)
-        after = os.fstat(stream.fileno())
-        if (len(data) != before.st_size or len(data) > DEPFILE_BYTE_LIMIT
+        chunks = bytearray()
+        while len(chunks) <= before.st_size:
+            chunk = os.read(fd, min(65536, before.st_size + 1 - len(chunks)))
+            if not chunk:
+                break
+            chunks.extend(chunk)
+        after = os.fstat(fd)
+        if (len(chunks) != before.st_size
                 or before.st_size != after.st_size
                 or before.st_mtime_ns != after.st_mtime_ns
                 or before.st_ctime_ns != after.st_ctime_ns):
             raise ValueError(f"Compiler dependency file changed during read: {file}")
-    return data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+    finally:
+        os.close(fd)
+    return chunks.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
 
 
 def custom_dependency_target(args):
