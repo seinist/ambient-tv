@@ -29,7 +29,7 @@ public:
         return VK_SUCCESS;
     }
     VkResult begin(VkExtent2D extent) noexcept {
-        if(!interface_||active_||!extent.width||!extent.height)return VK_ERROR_INITIALIZATION_FAILED;
+        if(!interface_||poisoned_||active_||!extent.width||!extent.height)return VK_ERROR_INITIALIZATION_FAILED;
         const uint32_t mask=interface_->get_sync_index_mask(interface_->handle);
         const uint32_t index=interface_->get_sync_index(interface_->handle);
         if(!mask||index>=32||!(mask&(uint32_t(1)<<index)))return VK_ERROR_INITIALIZATION_FAILED;
@@ -51,7 +51,7 @@ public:
             slot=std::move(next);
         }
         const auto r=slot->frame.begin();
-        if(r!=VK_SUCCESS)return r;
+        if(r!=VK_SUCCESS){poisoned_=true;return r;}
         active_=slot.get();inside_=finished_=false;
         return VK_SUCCESS;
     }
@@ -104,6 +104,7 @@ public:
         auto r=submit();
         if(r==VK_SUCCESS)r=active_->frame.wait();
         if(r==VK_SUCCESS)r=active_->frame.begin();
+        if(r!=VK_SUCCESS)poisoned_=true;
         return r;
     }
     // Caller immediately invokes video_refresh(RETRO_HW_FRAME_BUFFER_VALID,
@@ -112,7 +113,7 @@ public:
     VkResult publish() noexcept {
         if(!active_||inside_||!finished_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
-        if(r!=VK_SUCCESS)return r;
+        if(r!=VK_SUCCESS){poisoned_=true;return r;}
         active_->defined=true;
         interface_->set_image(interface_->handle,&active_->metadata,0,nullptr,VK_QUEUE_FAMILY_IGNORED);
         active_=nullptr;inside_=finished_=false;
@@ -121,6 +122,7 @@ public:
     VkResult discard() noexcept {
         if(!active_)return VK_ERROR_INITIALIZATION_FAILED;
         const auto r=active_->frame.discard();
+        if(r!=VK_SUCCESS)poisoned_=true;
         active_=nullptr;inside_=finished_=false;
         return r;
     }
@@ -135,7 +137,7 @@ public:
             interface_->unlock_queue(interface_->handle);
         }
         for(auto& slot:slots_)slot.reset();
-        interface_=nullptr;active_=nullptr;mask_=0;inside_=finished_=false;
+        interface_=nullptr;active_=nullptr;mask_=0;inside_=finished_=poisoned_=false;
     }
 private:
     struct Slot {
@@ -170,6 +172,6 @@ private:
     std::array<std::unique_ptr<Slot>,32> slots_{};
     Slot* active_=nullptr;
     uint32_t mask_=0;
-    bool inside_=false,finished_=false;
+    bool inside_=false,finished_=false,poisoned_=false;
 };
 } // namespace ambient::melonds::vk

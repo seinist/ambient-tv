@@ -10,6 +10,8 @@
 #include "ambient_vulkan_capture_targets.h"
 #include "ambient_vulkan_2d_targets.h"
 #include "ambient_vulkan_2d_inputs.h"
+#include "ambient_vulkan_retro_ring.h"
+#include <libretro_vulkan.h>
 #include "ambient_vulkan_texture_cache.h"
 #include <cmath>
 #include <cstdio>
@@ -915,6 +917,95 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     std::puts("PASS real DS 2D background, sprite, compositor and partial forced blank output");
 }
 
+// Instantiate the ring against the exact upstream libretro v5 types.
+// The simulated frontend waits for the real Vulkan queue and records
+// the borrowed metadata pointer, just as a hardware frontend would.
+static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t family) {
+    struct Frontend {
+        VkQueue queue{};
+        uint32_t mask=5,index=1;
+        unsigned waits=0,locks=0,unlocks=0,images=0;
+        bool locked=false;
+        const retro_vulkan_image* image=nullptr;
+    } frontend;
+    vkGetDeviceQueue(device,family,0,&frontend.queue);
+    retro_hw_render_interface_vulkan interface{};
+    interface.interface_type=RETRO_HW_RENDER_INTERFACE_VULKAN;
+    interface.interface_version=RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION;
+    interface.handle=&frontend;interface.gpu=physical;interface.device=device;
+    interface.queue=frontend.queue;interface.queue_index=family;
+    interface.get_sync_index=[](void* h){return static_cast<Frontend*>(h)->index;};
+    interface.get_sync_index_mask=[](void* h){return static_cast<Frontend*>(h)->mask;};
+    interface.wait_sync_index=[](void* h){
+        auto& f=*static_cast<Frontend*>(h);++f.waits;
+        check(vkQueueWaitIdle(f.queue),"frontend sync index wait");
+    };
+    interface.lock_queue=[](void* h){
+        auto& f=*static_cast<Frontend*>(h);require(!f.locked,"double queue lock");f.locked=true;++f.locks;
+    };
+    interface.unlock_queue=[](void* h){
+        auto& f=*static_cast<Frontend*>(h);require(f.locked,"unbalanced queue unlock");f.locked=false;++f.unlocks;
+    };
+    interface.set_image=[](void* h,const retro_vulkan_image* image,uint32_t count,
+                           const VkSemaphore* semaphores,uint32_t src){
+        auto& f=*static_cast<Frontend*>(h);
+        require(!f.locked&&image&&count==0&&!semaphores&&src==VK_QUEUE_FAMILY_IGNORED,
+            "invalid libretro image publication");
+        f.image=image;++f.images;
+    };
+    RetroFrameRing<retro_hw_render_interface_vulkan,retro_vulkan_image> ring;
+    const FrameBudget budget{65536,8,8,16};
+    check(ring.initialize(interface,budget),"libretro v5 ring");
+    require(ring.begin({16,16})==VK_ERROR_INITIALIZATION_FAILED&&frontend.waits==0,
+        "invalid sparse sync index accepted");
+    frontend.index=0;
+    check(ring.begin({16,16}),"first libretro slot");
+    uint32_t data=7;VkDeviceSize offset{};
+    check(ring.frame()->uploads().append(&data,sizeof(data),offset),"partial frame upload");
+    check(ring.submitPartial(),"submit and retire partial capture readback frame");
+    require(ring.frame()->uploads().used()==0,"partial submission did not recycle uploads");
+    VkClearColorValue clear{};clear.float32[0]=1.f;clear.float32[3]=1.f;
+    auto publish=[&](){
+        require(ring.beginOutput(clear)&&ring.outputPass()&&ring.endOutput(),"record frontend output");
+        check(ring.publish(),"publish frontend output");
+        require(!ring.frame()&&frontend.image&&frontend.image->image_view&&
+            frontend.image->image_layout==VK_IMAGE_LAYOUT_GENERAL&&
+            frontend.image->create_info.image&&
+            frontend.image->create_info.viewType==VK_IMAGE_VIEW_TYPE_2D&&
+            frontend.image->create_info.subresourceRange.layerCount==1&&
+            !frontend.image->create_info.pNext,"incorrect libretro image metadata");
+    };
+    publish();
+    const auto* first=frontend.image;
+    const auto firstImage=first->create_info.image;
+    auto srgb=first->create_info;srgb.format=VK_FORMAT_R8G8B8A8_SRGB;
+    VkImageView alternate{};
+    check(vkCreateImageView(device,&srgb,nullptr,&alternate),"mutable frontend sRGB view");
+    vkDestroyImageView(device,alternate,nullptr);
+    frontend.index=2;
+    check(ring.begin({16,16}),"second sparse slot");
+    publish();
+    require(frontend.image!=first&&first->create_info.image==firstImage,"borrowed slot overwritten");
+    frontend.index=0;
+    check(ring.begin({16,16}),"reuse retired first slot");
+    publish();
+    require(frontend.image==first&&frontend.image->create_info.image==firstImage,"stable slot not reused");
+    check(ring.begin({32,16}),"resize retired slot");
+    require(ring.outputExtent().width==32,"output size not recreated");
+    require(ring.beginOutput(clear),"discard active output");
+    check(ring.discard(),"discard unsubmitted render pass");
+    check(ring.begin({32,16}),"begin after discard");
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"frontend idle for mask change");
+    frontend.mask=2;frontend.index=1;
+    check(ring.begin({8,8}),"reconfigure sync mask");
+    publish();
+    ring.reset();
+    require(frontend.images==5&&frontend.waits==6&&frontend.locks==frontend.unlocks&&!frontend.locked,
+        "frontend lifecycle callbacks unbalanced");
+    std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard and resize");
+}
+
 int main() {
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -1042,6 +1133,7 @@ int main() {
     executeDisplay(physical,device,family);
     executeCapture(physical,device,family);
     execute2D(physical,device,family);
+    executeRetroRing(physical,device,family);
     executeScene(physical,device,family,false);
     executeScene(physical,device,family,true);
     vkDestroyPipelineCache(device, cache, nullptr);

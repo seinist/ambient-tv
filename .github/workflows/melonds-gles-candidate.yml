@@ -39,13 +39,19 @@ jobs:
           /tmp/melonds-vram
       - name: Port and validate current catalog engine raster shaders
         run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
+      - name: Checkout the core's pinned libretro API headers
+        run: |
+          git init /tmp/melonds-libretro-common
+          git -C /tmp/melonds-libretro-common fetch --depth=1 https://github.com/libretro/libretro-common.git fa8a1b572a444fcb552007019f8caf68281108aa
+          git -C /tmp/melonds-libretro-common checkout --detach FETCH_HEAD
       - name: Create all native DS graphics pipelines on Vulkan
         env:
           VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
           LIBGL_ALWAYS_SOFTWARE: "1"
         run: |
           set -euo pipefail
-          c++ -std=c++17 -Wall -Wextra -Werror -I scripts/native_melonds -I candidate/vulkan-shaders scripts/native_melonds/ambient_vulkan_raster_test.cpp -lvulkan -o /tmp/melonds-vulkan-raster
+          c++ -std=c++17 -Wall -Wextra -Werror -I scripts/native_melonds -I candidate/vulkan-shaders -I /tmp/melonds-libretro-common/include scripts/native_melonds/ambient_vulkan_raster_test.cpp -lvulkan -o /tmp/melonds-vulkan-raster
           /tmp/melonds-vulkan-raster 2>&1 | tee /tmp/melonds-vulkan-raster.log
           ! grep -E 'Validation Error|VUID-|SYNC-HAZARD' /tmp/melonds-vulkan-raster.log
       - uses: actions/upload-artifact@v4
