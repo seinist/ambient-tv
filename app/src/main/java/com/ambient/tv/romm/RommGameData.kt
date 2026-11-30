@@ -363,7 +363,10 @@ class RommGameData @Inject constructor(
                 verified = checkNotNull(original)
             } else {
                 digest = RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5 ?: sharedHash,
-                    beforePublish = ::checkManifest) { partial ->
+                    beforePublish = {
+                        checkManifest()
+                        transaction.checkFile(target, original)
+                    }) { partial ->
                     client.downloadFirmware(account, firmware, partial)
                 }
                 checkManifest()
