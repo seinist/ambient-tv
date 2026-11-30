@@ -62,6 +62,25 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Verify the exact frame-retirement and upload-fence admission
+        # methods with deterministic driver outcomes, including timeouts.
+        slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
+        uploads = (HERE / "ambient_vulkan_texture_cache.h").read_text()
+        for source, prefix, suffix, name in (
+            (slot, "    VkResult begin(uint64_t", "    VkCommandBuffer command()", "ambient_frame_begin_hook.inc"),
+            (slot, "    VkResult wait(uint64_t", "    // Discarding must", "ambient_frame_wait_hook.inc"),
+            (uploads, "    VkResult beginAfterRetirement(", "    VkResult fail(", "ambient_upload_retired_hook.inc"),
+        ):
+            start = source.index(prefix)
+            end = source.index(suffix, start)
+            (work / name).write_text(source[start:end])
+        executable = work / "frame-retirement-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_frame_retirement_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
 
 if __name__ == "__main__":
     main()
