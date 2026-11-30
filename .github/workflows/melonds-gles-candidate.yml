@@ -65,6 +65,8 @@ jobs:
           /tmp/melonds-texture-prune
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
           /tmp/melonds-display
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/smoke_pixel_evidence_test.cpp -o /tmp/melonds-smoke-pixels
+          /tmp/melonds-smoke-pixels
           python3 scripts/native_melonds/test_capture_remap.py
           python3 scripts/test_melonds_shared_headers.py
           python3 scripts/test_melonds_candidate_provenance.py
