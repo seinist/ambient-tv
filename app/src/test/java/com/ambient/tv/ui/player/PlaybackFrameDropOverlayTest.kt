@@ -15,7 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performSemanticsAction
@@ -136,7 +136,12 @@ class PlaybackFrameDropOverlayTest {
             // Keep the frame clock manual even while the live overlay is sampling.
             // performScrollTo can retry without a bound when focus restoration or a
             // popup layout changes the viewport during a scroll.
-            val viewport = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText(title)))
+            // Fully clipped rows may be omitted from the semantics tree. Select
+            // the fixture's single vertical scroll body independently of its children.
+            val viewport = rule.onNode(
+                hasScrollAction() and SemanticsMatcher.keyIsDefined(SemanticsProperties.VerticalScrollAxisRange),
+                useUnmergedTree = true,
+            )
             fun scrollBy(pixels: Float) {
                 viewport.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
                     action(0f, pixels)
