@@ -1619,6 +1619,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         if (!handheld) com.ambient.tv.companion.CompanionGamepadSession.attach(
             input, system.id, core.id, game.file.nameWithoutExtension, system.pointerInput,
             touchRomExtension = game.entry.name.substringAfterLast('.', ""),
+            touchGameKey = game.saveKey,
+            touchGameVariant = RetroInputSettings.config.touchGameVariants[game.saveKey],
             onMenu = { latestCompanionMenu() },
             onRewind = { held -> companionRewinding = held && latestAvailability.rewind },
             onPointer = { port, pointer ->
@@ -1731,6 +1733,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             CompanionGamepadSession.setInteraction(input, companionInteraction, gameInputPage,
                 canResume = !stateRecoveryRequired && !stateBusy && !netplay.synchronizing)
             CompanionGamepadSession.setRewind(input, availability.rewind, rewindHistory.seconds)
+            CompanionGamepadSession.setTouchGameVariant(input, RetroInputSettings.config.touchGameVariants[game.saveKey])
         }
     }
     LaunchedEffect(input, handheld, coreInputDescriptions) {
