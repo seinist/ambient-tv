@@ -186,7 +186,10 @@ public:
                 continue;
             }
             const auto passIndex = [&](std::string_view prefix, unsigned& index) -> int {
-                if (key.substr(0, prefix.size()) != prefix) return 0;
+                // The runtime requires a complete numeric suffix, not a
+                // prefix match. Ordinary parameters and LUT aliases may
+                // legitimately start with shader, scale_x, etc.
+                if (!indexedAlias(key,prefix)) return 0;
                 if (!count || !canonicalIndex(key.substr(prefix.size()), count-1, index)) return -1;
                 return 1;
             };

@@ -322,7 +322,7 @@ int main() {
             for (const std::string prefix : {"float_framebuffer", "srgb_framebuffer"}) {
                 { std::ofstream out(file); out << canonical << prefix << suffix << " = false\n"; }
                 graph.parse(file.string());
-                assert(graph.validForAdmission() == (suffix == "0"));
+                assert(graph.validForAdmission() == (suffix == "0" || suffix.empty()));
             }
         }
         // A zero first scale is still a present key; duplicates must never
@@ -361,6 +361,23 @@ int main() {
             { std::ofstream out(file); out << malformed; }
             graph.parse(file.string());
             assert(!graph.validForAdmission());
+        }
+        // Ordinary symbols with a reserved *prefix* are legal in typed
+        // manifests, provided the suffix is not a pass index.
+        for (const std::string prefix : {"shader", "scale_type_x", "scale_type_y", "scale_x",
+                "scale_y", "float_framebuffer", "srgb_framebuffer"}) {
+            for (const std::string suffix : {"", "Strength", "_gain", "2Gain", "0_LUT"}) {
+                const auto symbol = prefix + suffix;
+                { std::ofstream out(file); out << canonical << "parameters = " << symbol << "\n"
+                    << symbol << " = 0.5\n"; }
+                graph.parse(file.string());
+                assert(graph.validForAdmission());
+                { std::ofstream out(file); out << canonical << "textures = " << symbol << "\n"
+                    << symbol << " = lut0.png\n" << symbol << "_linear = false\n"
+                    << symbol << "_wrap_mode = clamp_to_edge\n" << symbol << "_mipmap = false\n"; }
+                graph.parse(file.string());
+                assert(graph.validForAdmission());
+            }
         }
         // Upstream gives combined scale directives precedence and trims
         // whitespace before parsing keys. The typed snapshot never emits them.
