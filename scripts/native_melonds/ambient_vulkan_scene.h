@@ -69,7 +69,8 @@ public:
     SceneRaster& operator=(const SceneRaster&)=delete;
     ~SceneRaster(){reset();}
     VkResult initialize(VkDevice device,VkRenderPass pass,VkPipelineCache cache,
-                        const RasterSpec& clear,const RasterSpec& z,const RasterSpec& w) noexcept {
+                        const RasterSpec& clear,const RasterSpec& z,const RasterSpec& w,
+                        const RasterSpec* bitmap=nullptr) noexcept {
         if(device_||!device||!pass||clear.colorCount!=2||z.colorCount!=2||w.colorCount!=2||
            clear.push.size!=40||z.push.size!=4||w.push.size!=4||
            z.stride!=28||w.stride!=28||clear.stride!=8)
@@ -78,11 +79,47 @@ public:
         auto r=clear_.initialize(device,clear);
         if(r==VK_SUCCESS)r=z_.initialize(device,z);
         if(r==VK_SUCCESS)r=w_.initialize(device,w);
+        if(r==VK_SUCCESS&&bitmap){
+            if(bitmap->colorCount!=2||bitmap->stride!=8||bitmap->push.size!=12)
+                r=VK_ERROR_INITIALIZATION_FAILED;
+            else r=bitmap_.initialize(device,*bitmap);
+        }
         if(r!=VK_SUCCESS)reset();
         return r;
     }
     const RasterProgram& polygonProgram(bool wbuffer) const noexcept{return wbuffer?w_:z_;}
     size_t pipelineCount() const noexcept{return used_;}
+    const RasterProgram& bitmapProgram() const noexcept{return bitmap_;}
+
+    // Clear the real color, attributes, depth and stencil in the same pass
+    // as the polygons. Bitmap descriptors refer to the decoded VRAM images.
+    VkResult recordClear(VkCommandBuffer cmd,uint32_t display,uint32_t attr1,uint32_t attr2,
+                         VkBuffer rectangle,VkDeviceSize offset,const VkViewport& viewport,
+                         const VkRect2D& scissor,VkDescriptorSet bitmapSet=VK_NULL_HANDLE) noexcept {
+        if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
+        const bool bitmap=(display&(1u<<14))!=0;
+        auto& program=bitmap?bitmap_:clear_;
+        if(!program.spec()||(bitmap&&!bitmapSet))return VK_ERROR_INITIALIZATION_FAILED;
+        auto& pipeline=clearPipelines_[bitmap?1:0];
+        if(!pipeline){
+            RasterState state;
+            state.depth.depthTestEnable=state.depth.depthWriteEnable=VK_TRUE;
+            state.depth.depthCompareOp=VK_COMPARE_OP_ALWAYS;
+            state.depth.stencilTestEnable=VK_TRUE;
+            auto& stencil=state.depth.front;
+            stencil.compareOp=VK_COMPARE_OP_ALWAYS;
+            stencil.failOp=stencil.depthFailOp=stencil.passOp=VK_STENCIL_OP_REPLACE;
+            state.depth.back=stencil;
+            const auto r=program.createPipeline(pass_,0,state,cache_,pipeline);
+            if(r!=VK_SUCCESS)return r;
+        }
+        const auto plain=clearPlane(attr1,attr2);
+        const auto image=clearBitmap(attr1,attr2);
+        const void* push=bitmap?static_cast<const void*>(&image):static_cast<const void*>(plain.data());
+        return program.record(cmd,pipeline,bitmap?bitmapSet:VK_NULL_HANDLE,rectangle,offset,
+            VK_NULL_HANDLE,0,6,viewport,scissor,push,bitmap?sizeof(image):sizeof(uint32_t)*plain.size(),
+            0xff,0xff,0xff)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+    }
 
     // Records into an already active DS color/attribute/depth render pass.
     // Descriptor resolver returns a set with the actual texture/capture views
@@ -136,7 +173,9 @@ public:
         if(device_)for(size_t i=0;i<used_;++i)
             vkDestroyPipeline(device_,entries_[i].pipeline,nullptr);
         used_=0;
-        clear_.reset();z_.reset();w_.reset();
+        if(device_)for(auto& pipeline:clearPipelines_)if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
+        clearPipelines_={};
+        bitmap_.reset();clear_.reset();z_.reset();w_.reset();
         device_=VK_NULL_HANDLE;pass_=VK_NULL_HANDLE;cache_=VK_NULL_HANDLE;
     }
 private:
@@ -159,7 +198,8 @@ private:
     VkDevice device_=VK_NULL_HANDLE;
     VkRenderPass pass_=VK_NULL_HANDLE;
     VkPipelineCache cache_=VK_NULL_HANDLE;
-    RasterProgram clear_,z_,w_;
+    RasterProgram clear_,z_,w_,bitmap_;
+    std::array<VkPipeline,2> clearPipelines_{};
     std::array<Entry,512> entries_{};
     size_t used_=0;
 };
