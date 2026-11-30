@@ -475,7 +475,8 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
             "normalizer chain creation");
     require(history.ensure(d.instance,d.physical,d.device,d.queue,vkGetInstanceProcAddr,&geometry,0),
             "history chain creation");
-    require(normalizer.supportsSampledOnlySource() && !history.supportsSampledOnlySource(),
+    require(normalizer.supportsSampledOnlySource() && !history.supportsSampledOnlySource() &&
+            normalizer.originalHistoryCount() == 0 && history.originalHistoryCount() == 1,
             "compiled original-history capability classification");
     const uint8_t colors[][4]={{16,32,224,255},{48,208,64,255},{192,64,32,255}};
     for (unsigned frame=0;frame<3;++frame) {
