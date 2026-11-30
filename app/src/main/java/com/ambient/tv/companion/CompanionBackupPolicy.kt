@@ -197,14 +197,9 @@ internal object CompanionBackupPolicy {
     // Reject every ambiguous occurrence before mapping IDs, sessions or passwords.
     private fun unambiguousEntries(entries: List<JsonObject>, field: String): List<JsonObject> {
         val nested = field in setOf("servers", "jellyfinServers", "embyServers")
-        val profiles = entries.mapNotNull { profileOf(it, nested) }
-        val ids = GameLibrarySyncMerge.uniqueIds(profiles) { it.text("id") }
-        val endpoints = GameLibrarySyncMerge.uniqueIds(profiles) { identity(it, field) }
-        return entries.filter { entry ->
-            val profile = profileOf(entry, nested) ?: return@filter false
-            val id = profile.text("id")
-            id.isNotBlank() && id.length <= 256 && id in ids && identity(profile, field) in endpoints
-        }
+        val profiles = entries.mapNotNull { entry -> profileOf(entry, nested)?.let { entry to it } }
+        return GameLibrarySyncMerge.unambiguousRows(profiles,
+            { it.second.text("id") }, { identity(it.second, field) }).map { it.first }
     }
 
     /**
@@ -368,22 +363,14 @@ internal object CompanionBackupPolicy {
                 val profile = profileOf(entry, nested) ?: continue
                 if (field == "fileSources" && profile.text("kind") == "local") continue
                 val endpoint = identity(profile, field)
-                val matches = values.indices.filter { index ->
-                    profileOf(values[index], nested)?.let { identity(it, field) == endpoint } == true
-                }
                 // Never choose an arbitrary existing account or bind secrets to a duplicated ID.
-                if (matches.size > 1) continue
-                val index = matches.singleOrNull() ?: -1
+                val index = GameLibrarySyncMerge.uniqueTargetIndex(values, endpoint,
+                    { profileOf(it, nested)?.text("id") },
+                    { profileOf(it, nested)?.let { p -> identity(p, field) } }) ?: continue
                 val previous = values.getOrNull(index)
                 val oldProfile = previous?.let { profileOf(it, nested) }
-                if (oldProfile != null) {
-                    val oldId = oldProfile.text("id")
-                    if (oldId.isBlank() || values.count { profileOf(it, nested)?.text("id") == oldId } != 1) continue
-                }
                 val sourceId = profile.text("id")
                 if (previous != null && !overwrite) { mappedIds.getOrPut(field) { mutableMapOf() }[sourceId] = oldProfile!!.text("id"); continue }
-                // A single malformed entry is skipped instead of aborting the whole merge.
-                if (sourceId.isBlank() || sourceId.length > 256) continue
                 if (index < 0 && values.size >= limit) continue
                 val id = oldProfile?.text("id") ?: run {
                     val used = values.mapNotNull { profileOf(it, nested)?.text("id") }.toMutableSet()
