@@ -15,6 +15,41 @@ class CoreBuildPolicyTest(unittest.TestCase):
     def setUp(self):
         self.catalog = json.loads((Path(__file__).resolve().parents[1] / "cores/cores.json").read_text())
 
+    def test_melonds_gles_candidate_contracts(self):
+        import shutil
+        import subprocess
+        from core_melonds_gles import ENGINE_REVISION, prepare_pixel_calls, prepare_3d
+        core = next(c for c in self.catalog["cores"] if c["core"] == "melondsds")
+        self.assertIn("-DMELONDS_REPOSITORY_TAG=" + ENGINE_REVISION, core["args"])
+        compiler = shutil.which("c++")
+        self.assertIsNotNone(compiler, "C++ compiler required for melonDS GLES contract tests")
+        base = Path(__file__).resolve().parent / "native_melonds"
+        with tempfile.TemporaryDirectory() as directory:
+            binary = Path(directory) / "melonds-gles-contract"
+            subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                            "-I", str(base), str(base / "ambient_gles_contract_test.cpp"),
+                            "-o", str(binary)], check=True)
+            subprocess.run([str(binary)], check=True, timeout=10)
+        fixture = ('#include "GPU_OpenGL.h"\n'
+                   'glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Tex, 0);\n'
+                   'glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, 256, 256, 0, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, nullptr);\n'
+                   'glTexSubImage2D(GL_TEXTURE_2D,0,0,0,256,256,GL_RGBA,\n'
+                   ' GL_UNSIGNED_SHORT_1_5_5_5_REV, data);\n')
+        expected = {"attachments": 1, "alloc2d": 1, "upload2d": 1}
+        output = prepare_pixel_calls(fixture, "fixture", expected)
+        self.assertIn("ambientAttach2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Tex, 0);", output)
+        self.assertIn("ambientAllocate5551_2D(GL_TEXTURE_2D", output)
+        self.assertIn("ambientUpload5551_2D(GL_TEXTURE_2D", output)
+        with self.assertRaises(ValueError):
+            prepare_pixel_calls(fixture.replace("nullptr", "data"), "fixture", expected)
+        with self.assertRaises(ValueError):
+            prepare_pixel_calls(fixture + "glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, Other, 0);", "fixture", expected)
+        ubo = ("    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);\n"
+               "    if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));\n"
+               "    glUnmapBuffer(GL_UNIFORM_BUFFER);")
+        self.assertIn("glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(ShaderConfig), &ShaderConfig);",
+                      prepare_3d(ubo))
+
     def test_citra_ci_version_template_accepts_empty_repository(self):
         import tempfile
         from pathlib import Path
