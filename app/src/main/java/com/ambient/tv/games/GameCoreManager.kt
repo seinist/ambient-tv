@@ -62,23 +62,16 @@ class GameCoreManager @Inject constructor(
     }
 
     /** Old builds shared the baseline directory. Read them in place until the first write. */
-    private fun variantDirectory(core: GameCore, source: GameCoreSource): File {
-        val target = directory(source)
-        if (source != GameCoreSource.BUILDBOT) return target
-        val name = "${core.id}_libretro_android.so"
-        val current = File(target, name)
-        val legacy = File(directory, name)
-        val currentOwned = current.isFile && sourceMatches(source, File(target, "${core.id}.json"))
-        val legacyOwned = legacy.isFile && sourceMatches(source, File(directory, "${core.id}.json"))
-        // Prefer a usable old shared slot over a corrupt or wrong-ABI migrated one.
-        return when {
-            currentOwned && compatibleBinary(current) -> target
-            legacyOwned && compatibleBinary(legacy) -> directory
-            currentOwned -> target
-            legacyOwned -> directory
-            else -> target
-        }
+    private fun lookupSlot(core: GameCore, source: GameCoreSource): CoreSlotLookup<GameCoreInfo> {
+        fun lookup(root: File) = CoreSlotLookup(root, core.id, ::readInfo, ::compatibleBinary)
+        val current = lookup(directory(source))
+        return if (source == GameCoreSource.BUILDBOT)
+            selectBuildbotCoreSlot(current, { lookup(directory) }) { it.matches(source) }
+        else current
     }
+
+    private fun CoreSlotLookup<GameCoreInfo>.matches(source: GameCoreSource): Boolean =
+        source == GameCoreSource.AUTO || source.acceptsOrigin(info?.origin)
 
     /** Preserve old original builds before a baseline install can replace their shared slot. */
     @Synchronized
@@ -134,15 +127,17 @@ class GameCoreManager @Inject constructor(
     /** The buildbot ABI folder for this device, or null when none fits. */
     val abi: String? = Build.SUPPORTED_ABIS.firstOrNull { it in BUILDBOT_ABIS && (it in setOf("arm64-v8a", "x86_64")) == android.os.Process.is64Bit() }
 
-    fun file(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File = File(variantDirectory(core, source), "${core.id}_libretro_android.so")
+    fun file(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File =
+        if (source == GameCoreSource.BUILDBOT) lookupSlot(core, source).binary
+        else File(directory(source), "${core.id}_libretro_android.so")
 
     @Synchronized
     fun installed(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): File? {
         if (runCatching { recoverCoreSlots(core, source) }.isFailure) return null
-        return file(core, source).takeIf {
-            (abi == null || source.supportsCore(core, abi)) &&
-                sourceMatches(source, infoFile(core, source)) && compatibleBinary(it)
-        }
+        val currentAbi = abi
+        if (currentAbi != null && !source.supportsCore(core, currentAbi)) return null
+        val slot = lookupSlot(core, source)
+        return slot.binary.takeIf { slot.regular && slot.matches(source) && slot.compatible }
     }
 
     private fun compatibleBinary(file: File): Boolean =
@@ -462,11 +457,9 @@ class GameCoreManager @Inject constructor(
     @Synchronized
     fun info(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): GameCoreInfo? {
         if (runCatching { recoverCoreSlots(core, source) }.isFailure) return null
-        return file(core, source)
-            .takeIf { Files.isRegularFile(it.toPath(), NOFOLLOW_LINKS) && it.length() > 0 &&
-                sourceMatches(source, infoFile(core, source)) }?.let {
-                readInfo(infoFile(core, source)) ?: GameCoreInfo(SOURCE_UNKNOWN, it.lastModified())
-            }
+        val slot = lookupSlot(core, source)
+        if (!slot.regular || slot.binary.length() <= 0 || !slot.matches(source)) return null
+        return slot.info ?: GameCoreInfo(SOURCE_UNKNOWN, slot.binary.lastModified())
     }
 
     private fun readInfo(path: File): GameCoreInfo? = runCatching {
@@ -489,7 +482,6 @@ class GameCoreManager @Inject constructor(
     }.getOrDefault(emptyList())
 
     private val optionsDirectory: File get() = File(context.noBackupFilesDir, "games/options")
-    private fun infoFile(core: GameCore, source: GameCoreSource) = File(variantDirectory(core, source), "${core.id}.json")
 
     companion object {
         /** [GameCoreInfo.origin] of cores from the libretro buildbot. */
