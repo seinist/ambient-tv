@@ -170,8 +170,88 @@ def translate(name, source, wbuffer=False):
             raise ValueError("Edge shader tap contract changed")
     if re.search(r"(?m)^\s*(?:smooth\s+|flat\s+)?(?:in|out)\s+\w+\s+\w+\s*;", source):
         raise ValueError(f"{name}: implicit shader location survived")
+    # Expose the real storage type to native code; GLSL bool is not a
+    # native host ABI type for push constants.
+    storage = lambda fields: tuple(("uint" if kind == "bool" else kind, ident, off)
+                                   for kind, ident, off in fields)
     return source, {"bindings": bindings, "descriptor_counts": descriptor_counts,
-                    "push": push, "push_layout": layout, "interfaces": interfaces}
+                    "push": storage(push), "push_layout": storage(layout), "interfaces": interfaces}
+
+
+# Match the pinned engine's actual packed vertex arrays, not the expanded
+# GLSL input types. Location numbers are the translated Vulkan ABI.
+VERTEX_LAYOUTS = {
+    "3DRenderVS": (28, ((0, "R16G16B16A16_UINT", 0), (1, "R8G8B8A8_UINT", 8),
+                        (2, "R16G16_SINT", 12), (3, "R32G32B32_SINT", 16))),
+    "2DSpritePreVS": (6, ((0, "R16G16_SINT", 0), (4, "R16_SINT", 4))),
+    "2DSpriteVS": (10, ((0, "R16G16_SINT", 0), (2, "R16G16_SINT", 4),
+                        (4, "R16_SINT", 8))),
+    "CaptureVS": (8, ((0, "R16G16_SINT", 0), (2, "R16G16_SINT", 4))),
+}
+PUSH_SIZE = {"uint": 4, "int": 4, "vec2": 8, "uvec4": 16}
+
+
+def write_native_abi(records, output):
+    """Emit the actual compiled shader words and layouts consumed by C++."""
+    import struct
+    lines = ["// Generated from the catalog engine; do not edit.",
+             "#pragma once", '#include "ambient_vulkan_raster.h"',
+             "namespace ambient::melonds::vk {", "namespace generated {"]
+    for program in records:
+        name = program["program"].replace("-", "_")
+        vs, fs = program["stages"]
+        for stage in (vs, fs):
+            data = (output / stage["spirv"]).read_bytes()
+            if len(data) < 20 or len(data) % 4:
+                raise ValueError("Invalid compiled SPIR-V size")
+            words = struct.unpack(f"<{len(data)//4}I", data)
+            if words[0] != 0x07230203:
+                raise ValueError("Invalid SPIR-V magic")
+            symbol = name + "_" + stage["stage"]
+            lines.append(f"inline constexpr uint32_t {symbol}[] = {{")
+            for i in range(0, len(words), 8):
+                lines.append("    " + ",".join(f"0x{x:08x}u" for x in words[i:i+8]) + ",")
+            lines.append("};")
+        stride, attributes = VERTEX_LAYOUTS.get(vs["source"].removesuffix(".glsl"),
+                                                (8, ((0, "R32G32_SFLOAT", 0),)))
+        if {x[0] for x in attributes} != set(vs["interfaces"]["in"]):
+            raise ValueError(f"{name}: packed vertex ABI mismatch")
+        if vs["interfaces"]["out"] != fs["interfaces"]["in"]:
+            raise ValueError(f"{name}: vertex/fragment interface mismatch")
+        lines.append(f"inline constexpr VkVertexInputAttributeDescription {name}_attributes[] = {{")
+        for location, fmt, offset in attributes:
+            lines.append(f"    {{{location},0,VK_FORMAT_{fmt},{offset}}},")
+        lines.append("};")
+        bindings = program["bindings"]
+        if bindings:
+            lines.append(f"inline constexpr VkDescriptorSetLayoutBinding {name}_bindings[] = {{")
+            for binding, descriptor in sorted(bindings.items()):
+                flags = " | ".join(flag for stage, flag in ((vs, "VK_SHADER_STAGE_VERTEX_BIT"),
+                    (fs, "VK_SHADER_STAGE_FRAGMENT_BIT")) if binding in stage["bindings"])
+                kind = "UNIFORM_BUFFER" if descriptor.startswith("uniform-buffer:") else "COMBINED_IMAGE_SAMPLER"
+                lines.append(f"    {{{binding},VK_DESCRIPTOR_TYPE_{kind},{program['descriptor_counts'][binding]},{flags},nullptr}},")
+            lines.append("};")
+        push = {}
+        for stage, flag in ((vs, "VK_SHADER_STAGE_VERTEX_BIT"), (fs, "VK_SHADER_STAGE_FRAGMENT_BIT")):
+            if stage["push_layout"]:
+                size = max(offset + PUSH_SIZE[kind] for kind, _, offset in stage["push_layout"])
+                push.setdefault(size, []).append(flag)
+        if len(push) > 1:
+            raise ValueError(f"{name}: inconsistent cross-stage push layout")
+        size = next(iter(push), 0)
+        flags = " | ".join(push.get(size, [])) or "0"
+        bindings_expr = f"{name}_bindings, {len(bindings)}" if bindings else "nullptr, 0"
+        outputs = sorted(fs["interfaces"]["out"])
+        if outputs != list(range(len(outputs))):
+            raise ValueError(f"{name}: sparse output attachments")
+        lines.append(f'inline constexpr RasterSpec {name} = {{"{program["program"]}", '
+                     f'{{{name}_vert,sizeof({name}_vert)}}, {{{name}_frag,sizeof({name}_frag)}}, '
+                     f'{bindings_expr}, {name}_attributes, {len(attributes)}, {stride}, '
+                     f'{{{flags},0,{size}}}, {len(outputs)}}};')
+    lines.append("inline constexpr const RasterSpec* programs[] = {")
+    lines.extend("    &" + p["program"].replace("-", "_") + "," for p in records)
+    lines += ["};", "} // namespace generated", "} // namespace ambient::melonds::vk"]
+    (output / "raster_abi.h").write_text("\n".join(lines) + "\n")
 
 
 def compile_raster(engine, output):
@@ -217,6 +297,7 @@ def compile_raster(engine, output):
                         "bindings": combined, "descriptor_counts": counts})
     manifest = {"candidate": "melonds-vulkan-raster-shaders", "abi_version": 2, "publishable": False,
                 "engine": entry, "programs": records}
+    write_native_abi(records, output)
     (output / "raster.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"PASS {len(records)} DS Vulkan raster/display shader programs compiled, validated and linked")
 

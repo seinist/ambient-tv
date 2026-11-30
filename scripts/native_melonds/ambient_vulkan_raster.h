@@ -1,0 +1,184 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <vulkan/vulkan.h>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+
+namespace ambient::melonds::vk {
+
+struct ShaderWords {
+    const uint32_t* data;
+    size_t bytes;
+};
+struct RasterSpec {
+    const char* name;
+    ShaderWords vertex, fragment;
+    const VkDescriptorSetLayoutBinding* bindings;
+    uint32_t bindingCount;
+    const VkVertexInputAttributeDescription* attributes;
+    uint32_t attributeCount, stride;
+    VkPushConstantRange push;
+    uint32_t colorCount;
+};
+
+// Immutable per-draw state. The emulation renderer supplies the exact DS
+// pass's depth, stencil, blending and attachment masks; never infer these
+// from a shader name. VkPipelineCache is caller-owned.
+struct RasterState {
+    VkPrimitiveTopology topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    VkPipelineDepthStencilStateCreateInfo depth{};
+    std::array<VkPipelineColorBlendAttachmentState, 2> color{};
+    std::array<float, 4> blendConstants{};
+    RasterState() {
+        depth.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+        depth.depthCompareOp = VK_COMPARE_OP_ALWAYS;
+        depth.maxDepthBounds = 1.0f;
+        for (auto& attachment : color) {
+            attachment.colorWriteMask = VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT |
+                                        VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+        }
+    }
+};
+
+// Owns shader modules and binding layouts for one native DS program.
+// Device, render passes, descriptor pools and created pipelines belong to
+// the renderer; release the pipelines/descriptors before resetting this
+// object. All operations must run on its externally synchronized render thread.
+class RasterProgram {
+public:
+    RasterProgram() = default;
+    RasterProgram(const RasterProgram&) = delete;
+    RasterProgram& operator=(const RasterProgram&) = delete;
+    ~RasterProgram() { reset(); }
+    VkResult initialize(VkDevice device, const RasterSpec& spec) noexcept {
+        if (device_ || !device || !spec.vertex.data || !spec.fragment.data ||
+            !spec.vertex.bytes || !spec.fragment.bytes ||
+            spec.vertex.bytes % 4 || spec.fragment.bytes % 4 ||
+            !spec.attributeCount || !spec.attributes || !spec.stride ||
+            spec.colorCount == 0 || spec.colorCount > 2 ||
+            (spec.bindingCount && !spec.bindings) ||
+            (spec.push.size && (!spec.push.stageFlags || spec.push.size % 4)))
+            return VK_ERROR_INITIALIZATION_FAILED;
+        device_ = device;
+        spec_ = &spec;
+        VkDescriptorSetLayoutCreateInfo descriptors{};
+        descriptors.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
+        descriptors.bindingCount = spec.bindingCount;
+        descriptors.pBindings = spec.bindings;
+        auto result = vkCreateDescriptorSetLayout(device_, &descriptors, nullptr, &descriptors_);
+        if (result != VK_SUCCESS) return fail(result);
+        VkPipelineLayoutCreateInfo layout{};
+        layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
+        layout.setLayoutCount = 1;
+        layout.pSetLayouts = &descriptors_;
+        layout.pushConstantRangeCount = spec.push.size ? 1u : 0u;
+        layout.pPushConstantRanges = spec.push.size ? &spec.push : nullptr;
+        result = vkCreatePipelineLayout(device_, &layout, nullptr, &layout_);
+        if (result != VK_SUCCESS) return fail(result);
+        result = makeShader(spec.vertex, vertex_);
+        if (result != VK_SUCCESS) return fail(result);
+        result = makeShader(spec.fragment, fragment_);
+        if (result != VK_SUCCESS) return fail(result);
+        return VK_SUCCESS;
+    }
+    VkResult createPipeline(VkRenderPass pass, uint32_t subpass, const RasterState& state,
+                            VkPipelineCache cache, VkPipeline& output) const noexcept {
+        if (!device_ || !pass || !layout_ || output) return VK_ERROR_INITIALIZATION_FAILED;
+        const auto& spec = *spec_;
+        VkPipelineShaderStageCreateInfo stages[2]{};
+        stages[0].sType = stages[1].sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO;
+        stages[0].stage = VK_SHADER_STAGE_VERTEX_BIT;
+        stages[1].stage = VK_SHADER_STAGE_FRAGMENT_BIT;
+        stages[0].module = vertex_;
+        stages[1].module = fragment_;
+        stages[0].pName = stages[1].pName = "main";
+        VkVertexInputBindingDescription binding{0, spec.stride, VK_VERTEX_INPUT_RATE_VERTEX};
+        VkPipelineVertexInputStateCreateInfo vertex{};
+        vertex.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+        vertex.vertexBindingDescriptionCount = 1;
+        vertex.pVertexBindingDescriptions = &binding;
+        vertex.vertexAttributeDescriptionCount = spec.attributeCount;
+        vertex.pVertexAttributeDescriptions = spec.attributes;
+        VkPipelineInputAssemblyStateCreateInfo assembly{};
+        assembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+        assembly.topology = state.topology;
+        VkPipelineViewportStateCreateInfo viewport{};
+        viewport.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+        viewport.viewportCount = viewport.scissorCount = 1;
+        VkPipelineRasterizationStateCreateInfo raster{};
+        raster.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+        raster.polygonMode = VK_POLYGON_MODE_FILL;
+        raster.cullMode = VK_CULL_MODE_NONE;
+        raster.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+        raster.lineWidth = 1.0f;
+        VkPipelineMultisampleStateCreateInfo samples{};
+        samples.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+        samples.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+        VkPipelineColorBlendStateCreateInfo blend{};
+        blend.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+        blend.attachmentCount = spec.colorCount;
+        blend.pAttachments = state.color.data();
+        for (unsigned i = 0; i < 4; ++i) blend.blendConstants[i] = state.blendConstants[i];
+        const VkDynamicState dynamicStates[] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
+            VK_DYNAMIC_STATE_STENCIL_COMPARE_MASK, VK_DYNAMIC_STATE_STENCIL_WRITE_MASK,
+            VK_DYNAMIC_STATE_STENCIL_REFERENCE};
+        VkPipelineDynamicStateCreateInfo dynamic{};
+        dynamic.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+        dynamic.dynamicStateCount = uint32_t(sizeof(dynamicStates) / sizeof(*dynamicStates));
+        dynamic.pDynamicStates = dynamicStates;
+        VkGraphicsPipelineCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO;
+        info.stageCount = 2;
+        info.pStages = stages;
+        info.pVertexInputState = &vertex;
+        info.pInputAssemblyState = &assembly;
+        info.pViewportState = &viewport;
+        info.pRasterizationState = &raster;
+        info.pMultisampleState = &samples;
+        info.pDepthStencilState = &state.depth;
+        info.pColorBlendState = &blend;
+        info.pDynamicState = &dynamic;
+        info.layout = layout_;
+        info.renderPass = pass;
+        info.subpass = subpass;
+        VkPipeline pipeline = VK_NULL_HANDLE;
+        const auto result = vkCreateGraphicsPipelines(device_, cache, 1, &info, nullptr, &pipeline);
+        if (result != VK_SUCCESS) {
+            if (pipeline) vkDestroyPipeline(device_, pipeline, nullptr);
+            return result;
+        }
+        output = pipeline;
+        return VK_SUCCESS;
+    }
+    VkPipelineLayout layout() const noexcept { return layout_; }
+    VkDescriptorSetLayout descriptorLayout() const noexcept { return descriptors_; }
+    const RasterSpec* spec() const noexcept { return spec_; }
+    void reset() noexcept {
+        if (!device_) return;
+        if (fragment_) vkDestroyShaderModule(device_, fragment_, nullptr);
+        if (vertex_) vkDestroyShaderModule(device_, vertex_, nullptr);
+        if (layout_) vkDestroyPipelineLayout(device_, layout_, nullptr);
+        if (descriptors_) vkDestroyDescriptorSetLayout(device_, descriptors_, nullptr);
+        device_ = VK_NULL_HANDLE;
+        spec_ = nullptr;
+        fragment_ = vertex_ = VK_NULL_HANDLE;
+        layout_ = VK_NULL_HANDLE;
+        descriptors_ = VK_NULL_HANDLE;
+    }
+private:
+    VkResult fail(VkResult result) noexcept { reset(); return result; }
+    VkResult makeShader(ShaderWords words, VkShaderModule& module) noexcept {
+        VkShaderModuleCreateInfo info{};
+        info.sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO;
+        info.codeSize = words.bytes;
+        info.pCode = words.data;
+        return vkCreateShaderModule(device_, &info, nullptr, &module);
+    }
+    VkDevice device_ = VK_NULL_HANDLE;
+    const RasterSpec* spec_ = nullptr; // generated static lifetime
+    VkDescriptorSetLayout descriptors_ = VK_NULL_HANDLE;
+    VkPipelineLayout layout_ = VK_NULL_HANDLE;
+    VkShaderModule vertex_ = VK_NULL_HANDLE, fragment_ = VK_NULL_HANDLE;
+};
+} // namespace ambient::melonds::vk

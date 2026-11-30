@@ -22,9 +22,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Install SPIR-V compiler and validator
-        run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools
+        run: sudo apt-get update && sudo apt-get install -y glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers
       - name: Port and validate current catalog engine raster shaders
         run: python3 scripts/core_melonds_vulkan.py --output candidate/vulkan-shaders
+      - name: Create all native DS graphics pipelines on Vulkan
+        env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          LIBGL_ALWAYS_SOFTWARE: "1"
+        run: |
+          set -euo pipefail
+          c++ -std=c++17 -Wall -Wextra -Werror -I scripts/native_melonds -I candidate/vulkan-shaders scripts/native_melonds/ambient_vulkan_raster_test.cpp -lvulkan -o /tmp/melonds-vulkan-raster
+          /tmp/melonds-vulkan-raster 2>&1 | tee /tmp/melonds-vulkan-raster.log
+          ! grep -E 'Validation Error|VUID-|SYNC-HAZARD' /tmp/melonds-vulkan-raster.log
       - uses: actions/upload-artifact@v4
         with:
           name: melonds-vulkan-raster-shaders
