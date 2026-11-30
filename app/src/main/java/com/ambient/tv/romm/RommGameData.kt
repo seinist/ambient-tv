@@ -321,12 +321,7 @@ class RommGameData @Inject constructor(
         val planned = snapshot.files.map { firmware ->
             val serverName = RommFiles.safeName(firmware.fileName)
                 ?: throw IOException("Invalid firmware file name")
-            // A known dump goes where the cores look for it, whatever RomM calls the file.
-            val known = game.system.bios.firstOrNull { bios ->
-                bios.file.equals(serverName, ignoreCase = true) ||
-                    (firmware.md5 != null && bios.md5.equals(firmware.md5, ignoreCase = true))
-            }
-            (known?.file ?: serverName) to firmware
+            rommFirmwareName(serverName, firmware.md5, game.system.bios) to firmware
         }
         RommFirmwarePaths.validateTargets(directory, planned.map { it.first })
         val others = manifest.platforms - platformKey
