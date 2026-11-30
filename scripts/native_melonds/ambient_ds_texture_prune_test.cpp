@@ -296,7 +296,7 @@ int main(){
     unsigned slabCases=0;
     for(unsigned a=1;a<=5;++a)for(unsigned b=1;b<=5;++b)
     for(unsigned d=1;d<=5;++d)for(unsigned liveMask=0;liveMask<8;++liveMask)
-    for(unsigned demand=0;demand<=16;++demand){
+    for(unsigned demand=0;demand<=16;++demand)for(unsigned severe=0;severe<2;++severe){
         std::unordered_map<uint64_t,Entry> c;
         std::vector<uint32_t> arrays[8][8];std::vector<Slot> free[8][8];
         const unsigned caps[]={a,b,d};
@@ -309,9 +309,12 @@ int main(){
             for(unsigned i=0;i<3;++i)if(layer<caps[i])free[0][0].push_back({i+1,layer});
         const auto original=free[0][0];
         std::vector<uint64_t> keys;
+        if(severe)for(unsigned i=0;i<3;++i)if(liveMask&(1u<<i))keys.push_back(i);
         for(unsigned i=0;i<demand;++i)keys.push_back(128+i);
         unsigned retired=0;
-        pruneUnusedTextureArrays(c,arrays,free,[&](uint32_t h){retired|=1u<<(h-1);},keys.data(),keys.size());
+        auto retire=[&](uint32_t h){assert(!(retired&(1u<<(h-1))));retired|=1u<<(h-1);};
+        if(severe)pruneUnneededTextureArrays(c,arrays,free,keys.data(),keys.size(),retire,true);
+        else pruneUnusedTextureArrays(c,arrays,free,retire,keys.data(),keys.size());
         const auto target=std::min(demand,total);
         unsigned minimum=3;
         for(unsigned subset=0;subset<8;++subset){
@@ -336,6 +339,13 @@ int main(){
         }
         assert(pos==free[0][0].size());
         if(demand<=already)assert(retained==0);
+        if(minimum==1){
+            unsigned best=UINT32_MAX;
+            for(unsigned i=0;i<3;++i)if(!(liveMask&(1u<<i))&&caps[i]>=target-already)
+                best=std::min(best,caps[i]);
+            assert(free[0][0].size()==already+best);
+        }
+        for(unsigned i=0;i<3;++i)if(liveMask&(1u<<i))assert(c.count(i));
         ++slabCases;
     }
     std::printf("PASS %u capacity-aware free slab selection cases\n",slabCases);
