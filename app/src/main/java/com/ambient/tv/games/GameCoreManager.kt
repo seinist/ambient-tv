@@ -216,8 +216,7 @@ class GameCoreManager @Inject constructor(
             if (active.delete() || !active.exists()) metadata.delete()
         }
         if (!keepPrevious && sourceMatches(source, previousMetadata)) {
-            previous.delete()
-            previousMetadata.delete()
+            if (previous.delete() || !previous.exists()) previousMetadata.delete()
         }
 
     }
@@ -314,9 +313,9 @@ class GameCoreManager @Inject constructor(
                 val (build, url, tag) = found
                 val archive = fetchCoreZip(url, CoreArchiveIntegrity(build.sha256, build.size), onProgress)
                 try {
-                    return@withContext archive.inputStream().use { input ->
-                        install(core, input, zipped = true, origin = (if (source.experimentalProfile != null) SOURCE_EXPERIMENT_PREFIX else SOURCE_AMBIENT_PREFIX) + tag, source = source)
-                    }
+                    return@withContext install(core, archive.inputStream(), zipped = true,
+                        origin = (if (source.experimentalProfile != null) SOURCE_EXPERIMENT_PREFIX else SOURCE_AMBIENT_PREFIX) + tag,
+                        source = source)
                 } finally {
                     archive.delete()
                 }
@@ -337,9 +336,7 @@ class GameCoreManager @Inject constructor(
         val url = sourceUrl(core) ?: throw GameCoreIncompatibleException("No core build for ${Build.SUPPORTED_ABIS.joinToString()}")
         val archive = fetchCoreZip(url, null, onProgress)
         try {
-            archive.inputStream().use { input ->
-                install(core, input, zipped = true, origin = SOURCE_BUILDBOT, source = GameCoreSource.BUILDBOT)
-            }
+            install(core, archive.inputStream(), zipped = true, origin = SOURCE_BUILDBOT, source = GameCoreSource.BUILDBOT)
         } finally {
             archive.delete()
         }
@@ -349,40 +346,52 @@ class GameCoreManager @Inject constructor(
      * Installs [core] from [input]: the library itself, or a ZIP holding it ([zipped]). Checked like
      * a download; [origin] is shown in settings (the buildbot or the file it came from).
      */
-    suspend fun install(core: GameCore, input: InputStream, zipped: Boolean, origin: String, source: GameCoreSource = GameCoreSource.AUTO): File = withContext(Dispatchers.IO) {
-        val actualSource = if (source == GameCoreSource.AUTO && origin == SOURCE_BUILDBOT) GameCoreSource.BUILDBOT else source
-        val directory = directory(actualSource)
-        directory.mkdirs()
-        val partial = File.createTempFile("core-${core.id}-", ".download", directory)
-        val job = currentCoroutineContext()[kotlinx.coroutines.Job]
-        try {
-            fun copy(from: InputStream) = partial.outputStream().use { out ->
-                val buffer = ByteArray(64 * 1024)
-                var written = 0L
-                while (true) {
-                    job?.ensureActive()
-                    val count = from.read(buffer)
-                    if (count < 0) break
-                    if (count.toLong() > MAX_CORE_BINARY - written)
-                        throw GameCoreIncompatibleException("Core binary exceeds 128 MiB limit")
-                    out.write(buffer, 0, count)
-                    written += count
+    suspend fun install(core: GameCore, input: InputStream, zipped: Boolean, origin: String, source: GameCoreSource = GameCoreSource.AUTO): File =
+        CoreInstallInput(input).use { owned ->
+            // The outer use also covers cancellation before the IO dispatcher starts.
+            withContext(Dispatchers.IO) {
+                owned.use {
+                    val actualSource = if (source == GameCoreSource.AUTO && origin == SOURCE_BUILDBOT) GameCoreSource.BUILDBOT else source
+                    val currentAbi = abi
+                    if (currentAbi != null && !actualSource.supportsCore(core, currentAbi))
+                        throw GameCoreIncompatibleException("${core.name} is not available for $currentAbi")
+                    val directory = directory(actualSource)
+                    directory.mkdirs()
+                    val partial = File.createTempFile("core-${core.id}-", ".download", directory)
+                    val job = currentCoroutineContext()[kotlinx.coroutines.Job]
+                    try {
+                        if (zipped) {
+                            partial.outputStream().use { out ->
+                                extractCoreArchive(owned, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY) { job?.ensureActive() }
+                            }
+                        } else {
+                            partial.outputStream().use { out ->
+                                val buffer = ByteArray(64 * 1024)
+                                var written = 0L
+                                while (true) {
+                                    job?.ensureActive()
+                                    val count = owned.read(buffer)
+                                    job?.ensureActive()
+                                    if (count < 0) break
+                                    if (count.toLong() > MAX_CORE_BINARY - written)
+                                        throw GameCoreIncompatibleException("Core binary exceeds 128 MiB limit")
+                                    out.write(buffer, 0, count)
+                                    written += count
+                                }
+                            }
+                        }
+                        // Close the source before committing the replacement, including close failures.
+                        owned.close()
+                        checkElf(partial, pageSize(), currentAbi)
+                        if (!partial.setReadOnly()) throw IOException("Cannot protect core binary")
+                        job?.ensureActive()
+                        replaceInstalled(core, actualSource, partial, origin)
+                    } finally {
+                        partial.delete()
+                    }
                 }
             }
-            if (zipped) {
-                partial.outputStream().use { out ->
-                    extractCoreArchive(input, out, core.id, MAX_CORE_ZIP, MAX_CORE_BINARY) { job?.ensureActive() }
-                }
-            } else input.use(::copy)
-            checkElf(partial, pageSize(), abi)
-            // Publish only a protected executable; leave the active core untouched on failure.
-            if (!partial.setReadOnly()) throw IOException("Cannot protect core binary")
-            job?.ensureActive()
-            replaceInstalled(core, actualSource, partial, origin)
-        } finally {
-            partial.delete()
         }
-    }
 
     @Synchronized
     private fun replaceInstalled(core: GameCore, source: GameCoreSource, partial: File, origin: String): File {
