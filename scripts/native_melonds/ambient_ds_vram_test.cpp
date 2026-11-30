@@ -445,19 +445,35 @@ int main(){
           }
     }
     std::printf("PASS %u palette vector offset/tail cases\n",paletteTailCases);
-    // Geometry-only changes must not consume an upload slice, but
-    // either dirty palette source and initial/resumed rendering must.
-    for(unsigned flags=0;flags<16;++flags){
-        const bool uploaded=flags&1,visible=flags&2,standard=flags&4,extended=flags&8;
-        const unsigned expected=flags==3?0u:flags==7?1u:17u;
-        assert(spritePaletteUploadRows(uploaded,visible,standard,extended)==expected);
+    // Full/sparse updates, boundary row 64, disjoint runs, and abort.
+    unsigned palettePlanCases=0;
+    auto checkPlan=[&](auto plan,unsigned extended,bool full,bool standard,uint64_t mask){
+        std::bitset<65> actual,expected;
+        for(unsigned row=0;row<=extended;++row)
+            expected.set(row,full||(row?bool((mask>>(row-1))&1u):standard));
+        unsigned previous=0,runs=0;
+        assert(plan.visit([&](unsigned first,unsigned last){
+            assert(first<last&&last<=extended+1&&(!runs||first>previous));
+            for(unsigned row=first;row<last;++row)actual.set(row);
+            previous=last;++runs;return true;
+        }));
+        assert(actual==expected&&plan.any()==expected.any());
+        unsigned calls=0;
+        assert(plan.visit([&](unsigned,unsigned){++calls;return false;})==expected.none());
+        assert(calls==unsigned(expected.any()));
+        ++palettePlanCases;
+    };
+    for(unsigned flags=0;flags<8;++flags){
+        const bool uploaded=flags&1,visible=flags&2,standard=flags&4,full=!uploaded||!visible;
+        for(unsigned mask=0;mask<65536;++mask)
+            checkPlan(PaletteUploadPlan<16>(uploaded,visible,standard,mask),16,full,standard,mask);
+        for(unsigned shift:{0u,16u,32u,48u})for(unsigned mask=0;mask<65536;++mask){
+            const auto bits=uint64_t(mask)<<shift;
+            checkPlan(PaletteUploadPlan<64>(uploaded,visible,standard,bits),64,full,standard,bits);
+        }
+        for(uint64_t bits:std::array<uint64_t,4>{0,UINT64_MAX,0xaaaaaaaaaaaaaaaaull,0x5555555555555555ull})
+            checkPlan(PaletteUploadPlan<64>(uploaded,visible,standard,bits),64,full,standard,bits);
     }
-    std::puts("PASS 16 sprite palette upload admission states");
-    for(unsigned flags=0;flags<16;++flags){
-        const bool uploaded=flags&1,visible=flags&2,standard=flags&4,extended=flags&8;
-        const unsigned expected=flags==3?0u:flags==7?1u:65u;
-        assert(backgroundPaletteUploadRows(uploaded,visible,standard,extended)==expected);
-    }
-    std::puts("PASS 16 background palette upload admission states");
+    std::printf("PASS %u sparse palette upload plans\n",palettePlanCases);
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }

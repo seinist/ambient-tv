@@ -43,20 +43,37 @@ bool dirtyVramRows(const Word* words,unsigned height,Emit&& emit) {
     }
     return true;
 }
-// Sprite geometry or texture dirtiness alone does not invalidate its
-// palette. Refresh after screen reactivation to preserve conservative
-// initialization and any changes accumulated while rendering was skipped.
-constexpr unsigned spritePaletteUploadRows(bool uploaded,bool previouslyVisible,
-                                             bool standardDirty,bool extendedDirty) noexcept {
-    return !uploaded||!previouslyVisible||extendedDirty?17u:standardDirty?1u:0u;
-}
-// Row zero holds the standard BG palette; the other 64 rows hold
-// extended palettes. Retain the full refresh for initialization,
-// reactivation and any extended palette dirtiness.
-constexpr unsigned backgroundPaletteUploadRows(bool uploaded,bool previouslyVisible,
-                                                bool standardDirty,bool extendedDirty) noexcept {
-    return !uploaded||!previouslyVisible||extendedDirty?65u:standardDirty?1u:0u;
-}
+// Each extended palette occupies one 512-byte dirty granule in
+// the pinned engine. Texture row zero is the separate standard palette.
+// Full initialization/reactivation remains conservative. Preserve bit 63
+// without shifting it into a 64-bit mask that would lose the final row.
+template<unsigned ExtendedRows>
+class PaletteUploadPlan {
+    static_assert(ExtendedRows==16||ExtendedRows==64);
+public:
+    PaletteUploadPlan()=default;
+    PaletteUploadPlan(bool uploaded,bool previouslyVisible,bool standardDirty,uint64_t extendedDirty) noexcept {
+        if(!uploaded||!previouslyVisible)rows_.set();
+        else{
+            rows_.set(0,standardDirty);
+            for(unsigned row=0;row<ExtendedRows;++row)
+                rows_.set(row+1,(extendedDirty>>row)&1u);
+        }
+    }
+    bool any() const noexcept{return rows_.any();}
+    template<class Emit>
+    bool visit(Emit&& emit) const {
+        for(unsigned row=0;row<=ExtendedRows;){
+            if(!rows_.test(row)){++row;continue;}
+            const unsigned first=row++;
+            while(row<=ExtendedRows&&rows_.test(row))++row;
+            if(!emit(first,row))return false;
+        }
+        return true;
+    }
+private:
+    std::bitset<ExtendedRows+1> rows_{};
+};
 constexpr uint16_t dsR5G5B5A1(uint16_t word) noexcept {
     return uint16_t(((word&31u)<<11)|((word&0x3e0u)<<1)|((word&0x7c00u)>>9)|(word>>15));
 }
