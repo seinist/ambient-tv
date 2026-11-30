@@ -25,6 +25,8 @@ import com.ambient.tv.games.metadata.GameNameDatabases
 import com.ambient.tv.games.metadata.GameMetadataProviderIds
 import com.ambient.tv.games.metadata.GameMetadataStorage
 import com.ambient.tv.games.metadata.GameMetadataTicket
+import com.ambient.tv.games.metadata.gameArtworkLock
+import com.ambient.tv.games.metadata.withArtwork
 import com.ambient.tv.games.metadata.gameFilenameLookupTitle
 import com.ambient.tv.games.metadata.correctedEngineMetadataTitle
 import com.ambient.tv.games.metadata.hasDescriptiveGameFilename
@@ -1032,13 +1034,32 @@ class GameLibraryRepository @Inject constructor(
 
     /** A staged image is always consumed, including stale work and attempts to replace a pin. */
     fun setArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind, staged: GameArtworkFile?,
-                   pinned: Boolean = false): Boolean = synchronized(queryLock) {
+                   pinned: Boolean = false): Boolean = commitArtwork(ticket, kind, staged, pinned, null)
+
+    /** Local sidecars are curated but not explicit user edits. Publish image and metadata lock
+     * together, and never replace a pin or an explicit artwork lock created during source IO. */
+    internal fun setLocalArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind,
+                                 staged: GameArtworkFile, fallbackTitle: String): Boolean =
+        commitArtwork(ticket, kind, staged, true, fallbackTitle)
+
+    private fun commitArtwork(ticket: GameMetadataTicket, kind: GameArtworkKind, staged: GameArtworkFile?,
+                              pinned: Boolean, localTitle: String?): Boolean = synchronized(queryLock) {
         ensureQueryIndex()
-        if (!accepts(ticket) || (!pinned && artworkPinned(ticket.fileId, kind))) {
+        if (!accepts(ticket) || ((!pinned || localTitle != null) && artworkPinned(ticket.fileId, kind))) {
             staged?.let(artworkFiles::discard)
             return@synchronized false
         }
         val writable = db.writableDatabase
+        val localMetadata = localTitle?.let { title ->
+            val current = GameMetadataStorage.read(writable, ticket.fileId) ?: GameMetadata(title = title)
+            if (gameArtworkLock(kind) in current.lockedFields) {
+                staged?.let(artworkFiles::discard)
+                return@synchronized false
+            }
+            current.withArtwork(kind, null, null, null).copy(
+                lockedFields = current.lockedFields + gameArtworkLock(kind),
+                updatedAt = System.currentTimeMillis()).bounded()
+        }
         val previous = artworkPath(ticket.fileId, kind)
         var nextPath: String? = null
         var committed = false
@@ -1051,6 +1072,7 @@ class GameLibraryRepository @Inject constructor(
                     image_width,image_height,geometry_checked) VALUES(?,?,?,?,?,?,?,?,1)""",
                     arrayOf<Any>(ticket.fileId, kind.key, nextPath, staged!!.bytes,
                         if (pinned) 1 else 0, System.currentTimeMillis(), staged.width, staged.height))
+                localMetadata?.let { GameMetadataStorage.write(writable, ticket.fileId, it) }
                 refreshQueryFiles(listOf(ticket.fileId), ensureQueryIndex())
                 writable.setTransactionSuccessful()
                 committed = true
