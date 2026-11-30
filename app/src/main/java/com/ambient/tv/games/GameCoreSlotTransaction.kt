@@ -131,12 +131,26 @@ internal class GameCoreSlotTransaction(
         runCatching { clean(committed) }
     }
 
-    fun install(partial: File, stagedInfo: File, backupActive: Boolean) {
+    private fun stagedPair(partial: File, stagedInfo: File): Pair<Path, Path> {
         val binary = partial.toPath().toAbsolutePath().normalize()
         val metadata = stagedInfo.toPath().toAbsolutePath().normalize()
         require(binary.parent == root && metadata.parent == root && binary != metadata &&
             binary !in slots && metadata !in slots)
         if (!regularExists(binary) || !regularExists(metadata)) throw IOException("Missing staged core installation")
+        return binary to metadata
+    }
+
+    private fun replacePair(binary: Path, metadata: Path, target: Path, targetInfo: Path) {
+        unlink(targetInfo)
+        checkActive()
+        move(binary, target)
+        checkActive()
+        move(metadata, targetInfo)
+        checkActive()
+    }
+
+    fun install(partial: File, stagedInfo: File, backupActive: Boolean) {
+        val (binary, metadata) = stagedPair(partial, stagedInfo)
         mutate {
             if (backupActive) {
                 if (!regularExists(active)) throw IOException("Missing previous active core")
@@ -147,12 +161,16 @@ internal class GameCoreSlotTransaction(
                 if (regularExists(info)) publishCopy(info, previousInfo)
                 checkActive()
             }
-            unlink(info)
-            checkActive()
-            move(binary, active)
-            checkActive()
-            move(metadata, info)
-            checkActive()
+            replacePair(binary, metadata, active, info)
+        }
+    }
+
+    /** Migration owns staged copies; its legacy source remains intact until this commits. */
+    fun importLegacy(partial: File, stagedInfo: File, previousSlot: Boolean) {
+        val (binary, metadata) = stagedPair(partial, stagedInfo)
+        mutate {
+            if (previousSlot) replacePair(binary, metadata, previous, previousInfo)
+            else replacePair(binary, metadata, active, info)
         }
     }
 
@@ -162,8 +180,11 @@ internal class GameCoreSlotTransaction(
             unlink(info)
             checkActive()
             move(previous, active)
+            // POSIX rename can be a no-op when both names already refer to the same inode.
+            unlink(previous)
             checkActive()
             if (regularExists(previousInfo)) move(previousInfo, info)
+            unlink(previousInfo)
             checkActive()
         }
     }
