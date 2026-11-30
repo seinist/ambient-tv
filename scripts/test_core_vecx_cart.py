@@ -76,7 +76,7 @@ class VecxCartTest(unittest.TestCase):
     def test_compatibility_routing(self):
         selected = [(path, old, new) for path, old, new in PATCHES["vecx"]
                     if remaining_compatibility_patch("vecx", path, old)]
-        self.assertEqual(len(selected), 6)
+        self.assertEqual(len(selected), 7)
         self.assertEqual({path for path, _, _ in selected}, {"vecx.c", "vecx.h", "libretro.c"})
         self.assertTrue(any("vecx_load_cart(info->data, info->size)" in new for _, _, new in selected))
         self.assertTrue(any("vecx_clear_cart();" in new for _, _, new in selected))

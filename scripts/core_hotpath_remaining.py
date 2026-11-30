@@ -1761,7 +1761,8 @@ def remaining_compatibility_patch(core, relative, old):
               (relative == "libretro.c" and old.startswith((
                   "static unsigned char cart[65536];",
                   "   if (!info)\n      return false;\n\n   /* Frontends",
-                  "   /* just memcpy buffer, ROMs are so tiny"))))) or
+                  "   /* just memcpy buffer, ROMs are so tiny",
+                  "static INLINE void draw_point("))))) or
             (core == "handy" and relative == "lynx/susie.cpp" and
              old.startswith("#define RAM_PEEK(m)")) or
             (core == "handy" and relative == "lynx/mikie.cpp" and
@@ -2631,5 +2632,14 @@ PATCHES["gambatte"] += [
         "libgambatte/libretro/libretro.cpp",
         "   if (!info || !info->data || info->size < 0x150)",
         "   if (!video_buf || !info || !info->data || info->size < 0x150)"
+    ]
+]
+
+# Vectrex software point clipping: all public profiles.
+PATCHES["vecx"] += [
+    [
+        "libretro.c",
+        "static INLINE void draw_point(int x, int y, uint16_t col)\n{\n   if (point_size == 1)\n   {\n      if (0 <= x && x < WIDTH && 0 <= y && y < HEIGHT)\n         framebuffer[ (y * WIDTH) + x ] = col;\n   }\n   else if (point_size == 2)\n   {\n      /* point shape:\n       * .X.\n       * XXX\n       * .X.\n       */\n      int pos = y * WIDTH + x;\n      if (0 <= x && x < WIDTH && 0 <= y && y < HEIGHT)\n         framebuffer[ pos ] = col;\n      if ( x > 0 )\n         framebuffer[ pos - 1 ] = col;\n      if ( x < WIDTH -1 )\n         framebuffer[ pos + 1 ] = col;\n      if ( y > 0)\n         framebuffer[ pos - WIDTH ] = col;\n      if ( y < HEIGHT - 1 )\n         framebuffer[ pos + WIDTH ] = col;\n   }\n   else\n   {\n      int dy, posy;\n      /* point shape: \n       * .XX.\n       * XXXX\n       * XXXX\n       * .XX.\n       */\n\n      x--;\n      y--;\n\n      posy = y * WIDTH;\n\n      for (dy = 0 ; dy < 4 ; dy++, posy += WIDTH)\n      {\n         int y1 = y + dy;\n\n         if (0 <= y1 && y1 < HEIGHT)\n         {\n            int dx;\n            for (dx = 0 ; dx < 4 ; dx++)\n            {\n               int x1 = x + dx;\n               if (0 <= x1 && x1 < WIDTH && ( dx % 3 != 0 || dy % 3 != 0))\n                  framebuffer[ posy + x1 ] = col;\n            }\n         }\n      }\n   }\n}",
+        "static INLINE void draw_point(int x, int y, uint16_t col)\n{\n   if (point_size == 1)\n   {\n      if (0 <= x && x < WIDTH && 0 <= y && y < HEIGHT)\n         framebuffer[(size_t)y * WIDTH + x] = col;\n   }\n   else if (point_size == 2)\n   {\n      /* The cross can overlap the image even if its center is outside. */\n      if (x > 0 && x < WIDTH - 1 && y > 0 && y < HEIGHT - 1)\n      {\n         uint16_t *p = framebuffer + (size_t)y * WIDTH + x;\n         p[0] = p[-1] = p[1] = p[-WIDTH] = p[WIDTH] = col;\n         return;\n      }\n      if (y >= 0 && y < HEIGHT)\n      {\n         uint16_t *row = framebuffer + (size_t)y * WIDTH;\n         if (x >= 0 && x < WIDTH) row[x] = col;\n         if (x > 0 && x <= WIDTH) row[x - 1] = col;\n         if (x >= -1 && x < WIDTH - 1) row[x + 1] = col;\n      }\n      if (x >= 0 && x < WIDTH)\n      {\n         if (y > 0 && y <= HEIGHT) framebuffer[(size_t)(y - 1) * WIDTH + x] = col;\n         if (y >= -1 && y < HEIGHT - 1) framebuffer[(size_t)(y + 1) * WIDTH + x] = col;\n      }\n   }\n   else\n   {\n      int dy, dx;\n      /* Reject fully invisible points before subtracting from signed coordinates. */\n      if (x < -2 || y < -2 || x > WIDTH || y > HEIGHT)\n         return;\n      for (dy = 0; dy < 4; ++dy)\n      {\n         const int y1 = y - 1 + dy;\n         if (y1 >= 0 && y1 < HEIGHT)\n         {\n            uint16_t *row = framebuffer + (size_t)y1 * WIDTH;\n            for (dx = 0; dx < 4; ++dx)\n            {\n               const int x1 = x - 1 + dx;\n               if (x1 >= 0 && x1 < WIDTH && (dx % 3 != 0 || dy % 3 != 0))\n                  row[x1] = col;\n            }\n         }\n      }\n   }\n}"
     ]
 ]
