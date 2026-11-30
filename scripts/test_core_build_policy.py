@@ -38,6 +38,31 @@ class CoreBuildPolicyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             translate("3DClearFS", fs.replace("out vec4 oAttr;", "out vec4 unknown;"))
 
+    def test_melonds_native_savestate_preserves_legacy_callbacks(self):
+        import subprocess
+        from core_melonds_vulkan_wrapper import prepare_native_engine, NATIVE_ENGINE_SOURCES
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "src").mkdir()
+            (root / "src/GPU.h").write_text(
+                "struct Renderer {\n    virtual void PostSavestate() {}\n};\n"
+                "struct Legacy : Renderer {\n"
+                "    int calls=0; void PostSavestate() override { ++calls; }\n};\n")
+            (root / "src/GPU.cpp").write_text(
+                '#include "GPU.h"\n#include <cassert>\n'
+                "struct Save { bool Saving; };\n"
+                "void run(Renderer* Rend, Save* file) {\n    Rend->PostSavestate();\n}\n"
+                "int main() { Legacy old; Save save{true},load{false}; "
+                "run(&old,&save);run(&old,&load);assert(old.calls==2); }\n")
+            self.assertEqual(set(NATIVE_ENGINE_SOURCES), {"src/GPU.h", "src/GPU.cpp"})
+            prepare_native_engine(root)
+            output = root / "savestate"
+            subprocess.run(["c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                            str(root / "src/GPU.cpp"), "-o", str(output)], check=True)
+            subprocess.run([str(output)], check=True)
+            with self.assertRaises(ValueError):
+                prepare_native_engine(root)
+
     def test_melonds_candidate_uses_single_shared_header(self):
         import subprocess
         from build_melonds_gles_candidate import install_native_headers

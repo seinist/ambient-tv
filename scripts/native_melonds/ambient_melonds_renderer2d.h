@@ -44,7 +44,7 @@ public:
     }
     void unbindFrame() noexcept {frame_=nullptr;captures_=nullptr;scene_=nullptr;}
     void setPartialRender(bool enabled) noexcept{partial_=enabled;}
-    void captureChanged() noexcept{layerDirty_=spriteConfigDirty_=true;}
+    void captureChanged() noexcept{layerDirty_=spriteConfigDirty_=spriteDirty_=true;}
     VkResult status() const noexcept{return status_;}
     VkDescriptorImageInfo sampledOutput() const noexcept {
         return status_==VK_SUCCESS?targets_.sampledOutput():VkDescriptorImageInfo{};

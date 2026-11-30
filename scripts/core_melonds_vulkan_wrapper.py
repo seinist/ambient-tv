@@ -141,3 +141,31 @@ def prepare_native_wrapper(root):
         changes[path] = replace(source, old, new, f"Vulkan wrapper {relative}")
     for path, source in changes.items():
         path.write_text(source)
+
+
+# Candidate-only engine ABI extension. This is intentionally separate from
+# the GLES-only patcher so regular builds retain their original ABI.
+NATIVE_ENGINE_PATCHES = [
+    [
+        "src/GPU.h",
+        "    virtual void PostSavestate() {}",
+        "    virtual void PostSavestate() {}\n    // Preserve existing renderer hooks; native renderers can distinguish save and load.\n    virtual void PostSavestate(bool saving) { (void)saving; PostSavestate(); }"
+    ],
+    [
+        "src/GPU.cpp",
+        "    Rend->PostSavestate();",
+        "    Rend->PostSavestate(file->Saving);"
+    ]
+]
+NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)
+
+
+def prepare_native_engine(root):
+    root = Path(root)
+    changes = {}
+    for relative, old, new in NATIVE_ENGINE_PATCHES:
+        path = root / relative
+        source = changes[path] if path in changes else path.read_text()
+        changes[path] = replace(source, old, new, f"Vulkan engine {relative}")
+    for path, source in changes.items():
+        path.write_text(source)

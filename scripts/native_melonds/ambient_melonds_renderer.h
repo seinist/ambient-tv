@@ -85,8 +85,28 @@ public:
         release();status_=VK_SUCCESS;
         if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
+    void PreSavestate() override {
+        hadCaptureAtSave_=false;
+        for(unsigned block=0;block<16;++block)
+            hadCaptureAtSave_|=GPU.GetCaptureBlock_LCDC(block<<15)>=0;
+    }
     void PostSavestate() override{Reset();}
-    void Stop() override{Reset();}
+    void PostSavestate(bool saving) override {
+        if(!saving){Reset();return;}
+        // Saving already synchronized capture VRAM and cleared its high-
+        // resolution mapping flags. Do not recreate GPU pipelines, images
+        // or texture pools on every rewind snapshot. The next 2D/3D work
+        // must resolve the now ordinary VRAM sources again.
+        if(hadCaptureAtSave_){
+            if(Rend2D_A)main().captureChanged();
+            if(Rend2D_B)sub().captureChanged();
+            if(Rend3D)scene().captureChanged();
+        }
+        hadCaptureAtSave_=false;
+    }
+    // Stop can happen from inside NDS::RunFrame. The current frame's
+    // resources must survive until the wrapper has submitted/retired it.
+    void Stop() override{}
     void SetRenderSettings(::melonDS::RendererSettings& settings) override {
         const auto scale=unsigned(settings.ScaleFactor);
         if(scale==scale_&&settings.BetterPolygons==better_)return;
@@ -343,7 +363,7 @@ private:
     EmulatorQueue queue_;
     unsigned scale_;bool better_;
     VkResult status_=VK_SUCCESS;
-    bool initialized_=false,used_=false,restart3D_=true;
+    bool initialized_=false,used_=false,restart3D_=true,hadCaptureAtSave_=false;
     NativeFrameSlot* frame_=nullptr;
     NativeFrameSlot syncFrame_;
     VkPipelineCache pipelineCache_=VK_NULL_HANDLE;

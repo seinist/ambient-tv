@@ -13,7 +13,7 @@ import tempfile
 from core_build_policy import validate_catalog
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
 from core_melonds_vulkan import compile_raster, compile_wrapper_screen
-from core_melonds_vulkan_wrapper import prepare_native_wrapper
+from core_melonds_vulkan_wrapper import prepare_native_wrapper, prepare_native_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -121,6 +121,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         compile_wrapper_screen(wrapper, vulkan)
     prepare_engine(source, engine["commit"])
     if validate_vulkan:
+        prepare_native_engine(source)
         native = source / "src/ambient_vulkan_candidate"
         native.mkdir()
         install_native_headers(source, native, ROOT / "scripts/native_melonds")
