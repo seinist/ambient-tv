@@ -55,3 +55,28 @@ class DirectSoftwareCoreTest(unittest.TestCase):
             self.assertIn("fb->pitch <= SIZE_MAX / (size_t)scr_height", frontend.read_text())
             self.assertIn("(const uint8_t*)tex_buffer + (size_t)y * row, row", frontend.read_text())
             self.assertIn("sw_present_width != scr_width || sw_present_height != scr_height", renderer.read_text())
+
+    def test_freeintv_compositor_uses_frame_local_strides_and_is_atomic(self):
+        from core_vulkan_frame_contract import FREEINTV_CLEAR_OLD, FREEINTV_PRESENT_OLD
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            target = root / "src/libretro.c"
+            target.parent.mkdir()
+            fixture = ("static void render_multi_screen(void)\r\n{\r\n"
+                       "    unsigned int* multi_buffer;\r\n" + FREEINTV_CLEAR_OLD +
+                       "    multi_buffer[y * WORKSPACE_WIDTH + x] = 0;\r\n" * 19 +
+                       "if (y >= WORKSPACE_HEIGHT) continue;\r\n                for (x = h->x\r\n}\r\n"
+                       + FREEINTV_PRESENT_OLD)
+            invalid = fixture.replace("multi_buffer[y * WORKSPACE_WIDTH + x]", "other", 1)
+            target.write_bytes(invalid.encode())
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, "freeintv")
+            self.assertEqual(target.read_bytes().decode(), invalid)
+            target.write_bytes(fixture.encode())
+            prepare_vulkan_frame_contract(root, "freeintv")
+            result = target.read_bytes().decode()
+            self.assertIn("size_t stride", result)
+            self.assertEqual(result.count("multi_buffer[(size_t)y * stride + x]"), 20)
+            self.assertIn("Video(output, WORKSPACE_WIDTH, WORKSPACE_HEIGHT, pitch);", result)
+            self.assertIn("fb.pitch <= SIZE_MAX / WORKSPACE_HEIGHT", result)
+            self.assertNotIn("multi_buffer[y * WORKSPACE_WIDTH", result)

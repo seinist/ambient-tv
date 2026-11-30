@@ -555,6 +555,7 @@ def prepare_noods_software_frame(root):
 
 # Framebuffer leases are applied in every profile, before optional hotpath patches.
 SOFTWARE_CORE_PATCHES = {
+    "prboom": [["            && fb.format == want_fmt\n            && fb.pitch  == (size_t)SCREENPITCH)","            && fb.format == want_fmt\n            && fb.width == (unsigned)SCREENWIDTH\n            && fb.height == (unsigned)SCREENHEIGHT\n            && SCREENWIDTH > 0 && SCREENHEIGHT > 0\n            && (fb.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==\n               (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)\n            && (uintptr_t)fb.data % (want_fmt == RETRO_PIXEL_FORMAT_RGB565 ? 2u : 4u) == 0\n            && fb.pitch  == (size_t)SCREENPITCH\n            && fb.pitch <= SIZE_MAX / (size_t)SCREENHEIGHT)"]],
     "pokemini": [
         [
             "#include <stdint.h>\n",
@@ -578,7 +579,7 @@ SOFTWARE_CORE_PATCHES = {
 }
 
 def prepare_direct_software_core(root, core):
-    relative = {"pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
+    relative = {"prboom": "libretro/libretro.c", "pokemini": "libretro/libretro.c", "tyrquake": "common/libretro.c"}[core]
     path = root / relative
     source = path.read_bytes().decode("utf-8")
     for old, new in SOFTWARE_CORE_PATCHES[core]:
@@ -648,7 +649,38 @@ def prepare_vitaquake2_software_frame(root):
     for path, source in pending.items():
         path.write_bytes(source.encode("utf-8"))
 
+# FreeIntv source uses CRLF. Preserve it; only the final compositor accepts
+# a frame-local target, while the STIC/OSD retains its original persistent frame.
+FREEINTV_CLEAR_OLD = "    if (!multi_screen_enabled) return;\r\n    \r\n    if (!multi_screen_buffer) {\r\n        multi_screen_buffer = malloc(WORKSPACE_WIDTH * WORKSPACE_HEIGHT * sizeof(unsigned int));\r\n    }\r\n    if (!multi_screen_buffer) return;\r\n    \r\n    multi_buffer = (unsigned int*)multi_screen_buffer;\r\n    \r\n    /* Clear entire workspace with black */\r\n    for (i = 0; i < WORKSPACE_WIDTH * WORKSPACE_HEIGHT; i++) {\r\n        multi_buffer[i] = 0xFF000000;\r\n    }\r\n    \r\n"
+FREEINTV_CLEAR_NEW = "    /* A fresh loan contains no previous frame. Clear only visible pixels. */\r\n    for (y = 0; y < WORKSPACE_HEIGHT; ++y)\r\n        for (x = 0; x < WORKSPACE_WIDTH; ++x)\r\n            multi_buffer[(size_t)y * stride + x] = 0xFF000000;\r\n\r\n"
+FREEINTV_PRESENT_OLD = "\t// Render multi-screen display (game + keypad)\r\n\trender_multi_screen();\r\n\t\r\n\t// Send frame to libretro\r\n\tif (multi_screen_enabled && multi_screen_buffer) {\r\n\t\tVideo(multi_screen_buffer, WORKSPACE_WIDTH, WORKSPACE_HEIGHT, sizeof(unsigned int) * WORKSPACE_WIDTH);\r\n\t} else {\r\n\t\tVideo(frame, frameWidth, frameHeight, sizeof(unsigned int) * frameWidth);\r\n\t}"
+FREEINTV_PRESENT_NEW = "\t/* The multi-screen compositor writes the whole workspace, then presents\r\n\t * the exact loaned pointer and stride. Never retain the loan across runs. */\r\n\tif (multi_screen_enabled) {\r\n\t\tstruct retro_framebuffer fb = {0};\r\n\t\tunsigned int *output = NULL;\r\n\t\tsize_t pitch = sizeof(unsigned int) * WORKSPACE_WIDTH;\r\n\t\tfb.width = WORKSPACE_WIDTH;\r\n\t\tfb.height = WORKSPACE_HEIGHT;\r\n\t\tfb.access_flags = RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE;\r\n\t\tif (Environ && Environ(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) &&\r\n\t\t    fb.data && fb.format == RETRO_PIXEL_FORMAT_XRGB8888 &&\r\n\t\t    fb.width == WORKSPACE_WIDTH && fb.height == WORKSPACE_HEIGHT &&\r\n\t\t    (fb.access_flags & (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE)) ==\r\n\t\t        (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&\r\n\t\t    (uintptr_t)fb.data % sizeof(unsigned int) == 0 &&\r\n\t\t    fb.pitch % sizeof(unsigned int) == 0 && fb.pitch >= pitch &&\r\n\t\t    fb.pitch <= SIZE_MAX / WORKSPACE_HEIGHT) {\r\n\t\t\toutput = (unsigned int *)fb.data;\r\n\t\t\tpitch = fb.pitch;\r\n\t\t} else {\r\n\t\t\tif (!multi_screen_buffer)\r\n\t\t\t\tmulti_screen_buffer = malloc(pitch * WORKSPACE_HEIGHT);\r\n\t\t\toutput = (unsigned int *)multi_screen_buffer;\r\n\t\t}\r\n\t\tif (output) {\r\n\t\t\trender_multi_screen(output, pitch / sizeof(unsigned int));\r\n\t\t\tVideo(output, WORKSPACE_WIDTH, WORKSPACE_HEIGHT, pitch);\r\n\t\t\treturn;\r\n\t\t}\r\n\t}\r\n\tVideo(frame, frameWidth, frameHeight, sizeof(unsigned int) * frameWidth);"
+
+def prepare_freeintv_software_frame(root):
+    import re
+    path = root / "src/libretro.c"
+    source = path.read_bytes().decode("utf-8")
+    start = "static void render_multi_screen(void)"
+    require(source, (start, FREEINTV_PRESENT_OLD), "FreeIntv compositor")
+    begin = source.index(start)
+    end = source.index("\r\n}\r\n", begin) + 5
+    body = source[begin:end]
+    body = replace(body, start, "static void render_multi_screen(unsigned int *multi_buffer, size_t stride)", "FreeIntv target")
+    body = replace(body, "    unsigned int* multi_buffer;\r\n", "", "FreeIntv local")
+    body = replace(body, FREEINTV_CLEAR_OLD, FREEINTV_CLEAR_NEW, "FreeIntv clear")
+    body, count = re.subn(r"multi_buffer\[(y|workspace_y) \* WORKSPACE_WIDTH \+", r"multi_buffer[(size_t)\1 * stride +", body)
+    if count != 19 or re.search(r"multi_buffer\[[^\]]*WORKSPACE_WIDTH", body):
+        raise ValueError("FreeIntv workspace indexing changed")
+    body = replace(body, "if (y >= WORKSPACE_HEIGHT) continue;\r\n                for (x = h->x",
+        "if (y < 0 || y >= WORKSPACE_HEIGHT) continue;\r\n                for (x = h->x", "FreeIntv hotspot bounds")
+    source = source[:begin] + body + source[end:]
+    source = replace(source, FREEINTV_PRESENT_OLD, FREEINTV_PRESENT_NEW, "FreeIntv presentation")
+    path.write_bytes(source.encode("utf-8"))
+
+
 CORE_SOURCES = {
+    "prboom": {"libretro/libretro.c"},
+    "freeintv": {"src/libretro.c"},
     "vitaquake2": set(VITAQUAKE2_FRAME_PATCHES),
     "pokemini": {"libretro/libretro.c"},
     "tyrquake": {"common/libretro.c"},
@@ -662,7 +694,9 @@ CORE_SOURCES = {
 }
 
 def prepare_vulkan_frame_contract(root, core):
-    if core == "vitaquake2":
+    if core == "freeintv":
+        prepare_freeintv_software_frame(root)
+    elif core == "vitaquake2":
         prepare_vitaquake2_software_frame(root)
     elif core in SOFTWARE_CORE_PATCHES:
         prepare_direct_software_core(root, core)
