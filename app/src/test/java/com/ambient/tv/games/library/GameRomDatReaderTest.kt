@@ -240,4 +240,39 @@ class GameRomDatReaderTest {
         assertEquals(-1, unbounded.read())
     }
 
+
+    @Test fun parserNeverReadsMoreThanOneByteBeyondActualDatLimit() {
+        val limit = 32 * 1024 * 1024
+        val prefix = "game ( name Game rom ( crc 12345678 ) )".toByteArray()
+        for (extra in 0..1) {
+            val source = object : java.io.InputStream() {
+                var position = 0
+                override fun read(): Int {
+                    if (position == limit + extra) return -1
+                    return (if (position < prefix.size) prefix[position++].toInt() and 255
+                        else { position++; 32 })
+                }
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    if (len == 0) return 0
+                    org.junit.Assert.assertTrue(len <= limit - position + 1)
+                    if (position == limit + extra) return -1
+                    // A non-divisor of the parser's buffering size exposes oversize final reads.
+                    val count = minOf(len, 8191, limit + extra - position)
+                    repeat(count) { b[off + it] = read().toByte() }
+                    return count
+                }
+            }
+            val seen = mutableListOf<GameRomDatReader.Entry>()
+            if (extra == 0) {
+                assertEquals(1, GameRomDatReader.parse(source, seen::add))
+            } else {
+                assertThrows(java.io.IOException::class.java) {
+                    GameRomDatReader.parse(source, seen::add)
+                }
+            }
+            assertEquals(limit + extra, source.position)
+            assertEquals(listOf(GameRomDatReader.Entry("12345678", "Game")), seen)
+        }
+    }
+
 }
