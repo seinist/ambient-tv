@@ -99,6 +99,27 @@ Place each downloaded runner binary at `downloaded/runners/<ABI>/core-benchmark-
 Use the catalog from the selected source. This local command does not query
 GitHub and therefore does not independently establish run authenticity.
 
+
+## Fixture and transfer integrity
+
+The shell runner inventories regular content and BIOS files and all directories
+(including empty ones) before staging. Each tree is limited to 100,000 entries,
+64 levels and 256 GiB. Symlinks within the fixture, special files and ambiguous
+control-character/backslash names are rejected. The ADB destination is checked
+for the exact path/type inventory and matching file digests before execution.
+The original fixture and device serial, build fingerprint and ABI list are
+rechecked after the capture; the original build report bytes are retained.
+
+Paired rounds and correctness replays include the directory inventory in their
+identity, and the JIT app fixture digest binds it as well. The app replay uses
+the same bounded inventory to stage its ZIP, including explicit UTF-8 filenames,
+empty directories and historical timestamps (clamped to the ZIP date range).
+Keep benchmark output and staging directories outside the source fixture trees.
+
+These checks are for controlled local test fixtures on trusted runners. They
+are not an atomic filesystem snapshot against arbitrary concurrent writers,
+and the actual Android ADB/Toybox and app ZIP reader still need device tests.
+
 ## Meaning of the report
 
 - `shell_matrix_complete`: each required cell has a trusted passing
