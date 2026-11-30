@@ -41,4 +41,29 @@ class GameMetadataUrlPolicyTest {
         assertNull(sanitizedGameMetadataUrl("https://example.org/" + "x".repeat(4096)))
         assertNull(sanitizedGameMetadataUrl("https://example.org/image?bad%=secret"))
     }
+
+    @Test fun deeplyEncodedCredentialKeysFailClosedWithoutChangingPublicParameters() {
+        fun encoded(value: String, depth: Int): String {
+            var key = value.map { "%%%02X".format(it.code) }.joinToString("")
+            repeat(depth - 1) { key = key.replace("%", "%25") }
+            return key
+        }
+        for (depth in 1..48) {
+            for (name in listOf("password", "API_KEY", "access-token", "sspassword")) {
+                val key = encoded(name, depth)
+                assertTrue(gameMetadataCredentialParameter(key))
+                assertEquals("https://example.org/image?id=7&lang=de",
+                    sanitizedGameMetadataUrl("https://example.org/image?id=7&$key=private&lang=de"))
+            }
+        }
+        for (depth in 1..16) {
+            val publicKey = encoded("filename", depth)
+            assertFalse(gameMetadataCredentialParameter(publicKey))
+            val url = "https://example.org/image?$publicKey=public.png"
+            assertEquals(url, sanitizedGameMetadataUrl(url))
+        }
+        assertTrue(gameMetadataCredentialParameter(encoded("filename", 17)))
+        assertTrue(gameMetadataCredentialParameter("%2525252500"))
+        assertTrue(gameMetadataCredentialParameter("%GG"))
+    }
 }

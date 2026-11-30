@@ -35,11 +35,13 @@ internal fun sanitizedGameMetadataUrl(input: String?): String? {
 /** Decoding also covers case/percent-encoded keys received from imported backups. */
 internal fun gameMetadataCredentialParameter(rawName: String): Boolean {
     var name = rawName
-    for (attempt in 0 until 3) {
-        val decoded = runCatching { URLDecoder.decode(name, "UTF-8") }.getOrNull() ?: return true
-        if (decoded == name) break
-        name = decoded
+    // Bound decoding work for imported URLs. A key that still contains an escape
+    // after the budget is exhausted cannot safely be classified as public.
+    for (attempt in 0 until 16) {
+        if ('%' !in name && '+' !in name) break
+        name = runCatching { URLDecoder.decode(name, "UTF-8") }.getOrNull() ?: return true
     }
+    if ('%' in name || '+' in name) return true
     if (name.any(Char::isISOControl)) return true
     val normalized = name.lowercase(Locale.ROOT).filter { it != '_' && it != '-' && it != '.' }
     return normalized in GAME_METADATA_CREDENTIAL_PARAMETERS
