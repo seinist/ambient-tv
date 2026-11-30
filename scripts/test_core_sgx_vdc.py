@@ -19,8 +19,8 @@ typedef uint64_t uint64;
 #define INLINE inline
 #define VRAM_Size 32768
 struct vdc_t {
-   uint16 VRAM[VRAM_Size];
-   uint64 bg_tile_cache[VRAM_Size / 2];
+   uint16 VRAM[65536];
+   uint64 bg_tile_cache[4096 * 8];
    uint8 spr_tile_cache[1024][16][16];
    uint8 spr_tile_clean[1024];
 };
@@ -42,7 +42,7 @@ int main() {
          assert(ambient_sgx_pack8(planes[0],planes[1],planes[2],planes[3])==expected);
       }
    for (unsigned i=0;i<1000000;++i) {
-      uint16 address=random_word() % VRAM_Size;
+      uint16 address=random_word();
       unsigned base=(address>>4)*16+(address&7);
       a.VRAM[base]=b.VRAM[base]=random_word();
       a.VRAM[base+8]=b.VRAM[base+8]=random_word();
