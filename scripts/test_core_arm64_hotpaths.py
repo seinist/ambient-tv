@@ -133,6 +133,16 @@ NATIVE_ARM64_CASES = (
     "test_core_nestopia_input.NestopiaInputTest.test_native",
     "test_core_nestopia_palette.NestopiaPaletteTest.test_native",
     "test_core_nestopia_wav.NestopiaWavTest.test_native",
+    "test_core_expansion_evidence.CoreExpansionEvidence.test_prboom_mouse_snapshot",
+    "test_core_expansion_evidence.CoreExpansionEvidence.test_tyrquake_palette_tails",
+    "test_core_expansion_evidence.CoreExpansionEvidence.test_vitaquake2_float_ring_wrap",
+    "test_core_expansion_evidence.CoreExpansionEvidence.test_pokemini_upmix",
+    "test_core_expansion_evidence.CoreExpansionEvidence.test_freeintv_audio_accumulation",
+    "test_core_expansion_evidence.CoreExpansionEvidence.test_virtualjaguar_mapped_axis_callbacks",
+    "test_core_expansion_evidence.CoreExpansionEvidence.test_opera_digital_snapshot_and_fallback",
+    "test_core_frame_transition_evidence.CoreFrameTransitionEvidence.test_vitaquake2_present_and_fallback",
+    "test_core_second_cohort_evidence.SecondCohortEvidence.test_vecx_mask_and_scalar_paths",
+    "test_core_second_cohort_evidence.SecondCohortEvidence.test_gearcoleco_palette_and_overscan",
 )
 
 
