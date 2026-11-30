@@ -370,6 +370,19 @@ int main() {
         // Reject noncanonical numeric aliases and duplicate format overrides.
         const std::string canonical = "shaders = 1\nshader0 = pass0.slang\n"
             "scale_type_x0 = viewport\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n";
+        // Missing/empty/oversized source files must fail admission rather
+        // than reaching the runtime as an apparently valid 16-byte format.
+        { std::ofstream out(file); out << canonical; }
+        std::filesystem::remove(dir/"pass0.slang");
+        graph.parse(file.string());
+        assert(!graph.validForAdmission() && !graph.allows(g,8192));
+        for (size_t size : {0u,1u,512u*1024u,512u*1024u+1u}) {
+            { std::ofstream out(dir/"pass0.slang",std::ios::binary);
+              if(size){out.seekp(size-1);out.put(' ');} }
+            graph.parse(file.string());
+            assert(graph.validForAdmission() == (size>=1 && size<=512u*1024u));
+        }
+        { std::ofstream out(dir/"pass0.slang"); out << "#version 450\n"; }
         for (const std::string suffix : {"", "0", "00", "0.0", "0.", ".0", "+0", "-0", " 0", "0 ",
                 "1", "16", "4294967296", "9999999999999999999999"}) {
             for (const std::string prefix : {"shader", "scale_type_x", "scale_type_y", "scale_x", "scale_y"}) {
