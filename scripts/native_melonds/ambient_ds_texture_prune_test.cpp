@@ -86,6 +86,47 @@ int main(){
     std::printf("PASS %u sparse/dense key lookup cases\n",lookupCases);
     std::printf("PASS %u membership checks, %u reclamation cases, signed/pointer controls\n",membershipCases,reclaimCases);
     }
+    // Predict both byte and handle pressure across all DS dimensions,
+    // including the 8 MiB slab ceiling and partially available layers.
+    unsigned demandCases=0;
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y)
+    for(unsigned resident=0;resident<=2;++resident)
+    for(unsigned available=0;available<=4;++available)
+    for(unsigned missing: {0u,1u,2u,3u,4u,63u,64u,65u,129u}){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<Slot> f[8][8];
+        std::vector<uint64_t> keys;
+        const uint64_t base=(uint64_t(x)<<20)|(uint64_t(y)<<23)|(7u<<26);
+        for(unsigned i=0;i<resident;++i){
+            keys.push_back(base+i);c.emplace(base+i,Entry{{1,i}});
+        }
+        for(unsigned i=0;i<available;++i)f[x][y].push_back({1,16+i});
+        for(unsigned i=0;i<missing;++i)keys.push_back(base+256+i);
+        const auto demand=requiredTextureDemand(c,f,keys.data(),keys.size());
+        const unsigned deficit=missing>available?missing-available:0;
+        const uint64_t layerBytes=(8ull<<x)*(8ull<<y)*4;
+        const unsigned maxLayers=unsigned(std::min<uint64_t>(64,8388608/layerBytes));
+        assert(demand.bytes==deficit*layerBytes);
+        assert(demand.arrays==(deficit+maxLayers-1)/maxLayers);
+        assert(requiredTextureBytes(c,f,keys.data(),keys.size())==demand.bytes);
+        ++demandCases;
+    }
+    // A cold pool must react to either constraint independently; a
+    // resident-only critical scene keeps its cached layers.
+    unsigned actionCases=0;
+    for(uint64_t bytes=0;bytes<=8;++bytes)for(uint64_t arrays=0;arrays<=8;++arrays)
+    for(uint64_t remainingBytes=0;remainingBytes<=16;++remainingBytes)
+    for(uint64_t remainingArrays=0;remainingArrays<=16;++remainingArrays)
+    for(unsigned pressure=0;pressure<3;++pressure){
+        const auto action=texturePressureAction({bytes,arrays},remainingBytes,remainingArrays,
+            pressure!=0,pressure==2);
+        const bool severe=2*bytes>remainingBytes||2*arrays>remainingArrays||
+            (pressure==2&&(bytes||arrays));
+        const auto expected=severe?TexturePressureAction::Scene:
+            pressure?TexturePressureAction::Unused:TexturePressureAction::None;
+        assert(action==expected);++actionCases;
+    }
+    std::printf("PASS %u texture demand, %u proactive pressure action cases\\n",demandCases,actionCases);
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
         std::unordered_map<uint64_t,Entry> cache;
