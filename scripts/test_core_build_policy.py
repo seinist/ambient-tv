@@ -575,6 +575,12 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 self.assertEqual(audit.expand_response(["@empty.rsp"] * 4, root, root), [])
                 with self.assertRaisesRegex(ValueError, "argument count"):
                     audit.expand_response(["@empty.rsp"] * 5, root, root)
+            with patch.object(audit, "RESPONSE_REFERENCE_LIMIT", 4):
+                self.assertEqual(audit.expand_response(["@empty.rsp"] * 4, root, root), [])
+                with self.assertRaisesRegex(ValueError, "reference count"):
+                    audit.expand_response(["@empty.rsp"] * 5, root, root)
+            (root / "crlf.rsp").write_bytes(b"'a\r\nb'\r\n-c")
+            self.assertEqual(audit.expand_response(["@crlf.rsp"], root, root), ["a\nb", "-c"])
 
     def test_compiler_log_diagnostics_do_not_trip_strict_parser(self):
         # Clang diagnostics can quote source text containing a tool path. That is
