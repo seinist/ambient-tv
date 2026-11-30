@@ -33,4 +33,18 @@ class GameArchivePreflightTest {
             assertThrows(InterruptedIOException::class.java) { GameArchivePreflight(2, 1).entry("a", 1, true) }
         } finally { Thread.interrupted() }
     }
+
+    @Test fun rejectedEntriesDoNotConsumePathCountOrByteBudget() {
+        val check = GameArchivePreflight(3, 5)
+        check.entry("a", 2, true)
+        repeat(3) {
+            assertThrows(GameArchiveException::class.java) { check.entry("b", 4, true) }
+            assertThrows(GameArchiveException::class.java) { check.entry("b", -2, true) }
+            assertThrows(GameArchiveException::class.java) { check.entry("a", 1, true) }
+        }
+        check.entry("b", 3, true)
+        check.entry("empty", 0, true)
+        assertThrows(GameArchiveException::class.java) { check.entry("extra", 0, true) }
+    }
+
 }
