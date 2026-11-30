@@ -115,7 +115,23 @@ internal fun GameMetadataSettingsDialog(
                 enabled = options.enabled,
                 onCheckedChange = { options = options.copy(automatic = it) },
             )
+            TvSettingRow(
+                title = stringResource(R.string.game_library_global_progress_setting),
+                body = stringResource(R.string.game_library_global_progress_hint),
+                checked = options.showScanProgress,
+                onCheckedChange = { options = options.copy(showScanProgress = it) },
+            )
             if (options.enabled) {
+                TvSettingRow(
+                    title = stringResource(R.string.game_metadata_download_backdrops),
+                    checked = options.downloadBackdrops,
+                    onCheckedChange = { options = options.copy(downloadBackdrops = it) },
+                )
+                TvSettingRow(
+                    title = stringResource(R.string.game_metadata_download_title_screens),
+                    checked = options.downloadTitleScreens,
+                    onCheckedChange = { options = options.copy(downloadTitleScreens = it) },
+                )
                 SettingsSelect(
                     label = stringResource(R.string.game_metadata_settings_region),
                     options = listOf("eu" to R.string.game_metadata_region_eu,

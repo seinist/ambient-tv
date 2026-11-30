@@ -200,6 +200,7 @@ open class MainActivity : ComponentActivity() {
     @Inject lateinit var mediaRepository: MediaRepository
     @Inject lateinit var radioBrowserRepository: com.ambient.tv.data.radio.RadioBrowserRepository
     @Inject lateinit var gameLibraryRepository: com.ambient.tv.games.library.GameLibraryRepository
+    @Inject lateinit var gameLibraryWork: javax.inject.Provider<com.ambient.tv.ui.games.GameLibraryWork>
     @Inject lateinit var telegramRepository: com.ambient.tv.data.telegram.TelegramRepository
     @Inject lateinit var radioPlaybackLauncher: com.ambient.tv.ui.radio.RadioPlaybackLauncher
     @Inject lateinit var radioPlaybackQueue: com.ambient.tv.ui.radio.RadioPlaybackQueue
@@ -497,6 +498,10 @@ open class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (com.ambient.tv.ui.games.GameLibraryWork.hasPending(this)) {
+            gameLibraryWork.get().resumePending()
+            gameLibraryWork.get().ensureForeground()
+        }
         // Back via Recents (no launcher intent) continues the previous session.
         leftFromRoot = false
         if (!isInPictureInPictureMode) {

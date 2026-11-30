@@ -1,6 +1,12 @@
 package com.ambient.tv.ui.games
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
+import java.io.IOException
+import com.ambient.tv.games.metadata.GameMetadataProviderException
+import com.ambient.tv.games.metadata.GameMetadataFailure
+import kotlinx.coroutines.delay
 import com.ambient.tv.R
 import com.ambient.tv.data.files.FileStore
 import com.ambient.tv.games.library.GameLibraryFolder
@@ -40,7 +46,8 @@ class GameLibraryWork @Inject constructor(
             }
         }
 
-    internal data class Request(val folderId: String, val scanFiles: Boolean, val systemId: String? = null)
+    internal data class Request(val folderId: String, val scanFiles: Boolean, val systemId: String? = null,
+                                val indexed: Boolean = false)
     private val storage = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val requests = decode(storage.getString(KEY, null)).toMutableList()
     private var active: Request? = null
@@ -68,6 +75,16 @@ class GameLibraryWork @Inject constructor(
         }
         persist()
         resumePending()
+        ensureForeground()
+    }
+
+    /** User-originated work can hold the process while the Activity is backgrounded.
+     * Platform/vendor restrictions must not discard the already durable request. */
+    fun ensureForeground() {
+        if (job?.isCompleted != false && requests.isEmpty()) return
+        try { ContextCompat.startForegroundService(context, Intent(context, GameLibraryScanService::class.java)) }
+        catch (error: IllegalStateException) { timber.log.Timber.w(error, "ROM scan foreground service deferred") }
+        catch (error: SecurityException) { timber.log.Timber.w(error, "ROM scan foreground service unavailable") }
     }
 
     internal fun cancelAll() {
@@ -101,14 +118,41 @@ class GameLibraryWork @Inject constructor(
                     scanProcessed = 0, scanDiscovered = 0, scanFolderName = folder.path,
                     error = null, message = null) }
                 try {
-                    scanAndEnrich(folder, request.scanFiles, systemId = request.systemId)
+                    var attempt = 0
+                    while (true) {
+                        try {
+                            scanAndEnrich(folder, request.scanFiles, systemId = request.systemId,
+                                skipIndexed = active?.indexed == true, onIndexed = {
+                                    val previous = active
+                                    if (previous != null && !previous.indexed) {
+                                        val index = requests.indexOf(previous)
+                                        if (index >= 0) {
+                                            val checkpoint = previous.copy(indexed = true)
+                                            requests[index] = checkpoint
+                                            active = checkpoint
+                                            persist()
+                                        }
+                                    }
+                                })
+                            break
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            val wait = retryDelay(error, attempt)
+                            if (wait == null) throw error
+                            attempt++
+                            progress.update { it.copy(message = context.getString(R.string.game_library_scan_retry, attempt)) }
+                            delay(wait)
+                            progress.update { it.copy(message = null) }
+                        }
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
                     val fallback = if (request.scanFiles) R.string.game_error_scan else R.string.game_error_search
-                    progress.update { it.copy(error = gameOperationError(context, error, fallback)) }
+                    progress.update { it.copy(error = gameOperationError(context, error, fallback), message = null) }
                 } finally {
-                    requests.remove(request)
+                    active?.let(requests::remove)
                     active = null
                     persist()
                     progress.update { it.copy(busy = false, scanning = false,
@@ -122,10 +166,11 @@ class GameLibraryWork @Inject constructor(
     }
 
     internal suspend fun scanAndEnrich(folder: GameLibraryFolder, scanFiles: Boolean,
-                                      matchingNames: Boolean = false, systemId: String? = null) {
+                                      matchingNames: Boolean = false, systemId: String? = null,
+                                      skipIndexed: Boolean = false, onIndexed: () -> Unit = {}) {
         progress.update { it.copy(activeScanFolderId = folder.id,
             scanPhase = when {
-                !scanFiles -> GameLibraryScanPhase.METADATA
+                !scanFiles || skipIndexed -> GameLibraryScanPhase.METADATA
                 matchingNames -> GameLibraryScanPhase.MATCHING_NAMES
                 else -> GameLibraryScanPhase.FILES
             },
@@ -134,7 +179,7 @@ class GameLibraryWork @Inject constructor(
                     ?: context.getString(R.string.game_folder_fallback)
             },
             scanProcessed = 0, scanDiscovered = 0, enriching = !scanFiles) }
-        if (scanFiles) {
+        if (scanFiles && !skipIndexed) {
             val assigned = systemId ?: folder.systemId.takeUnless { it == "auto" }
             // A remote catalog download must never delay the first raster.
             val remote = files.sources().firstOrNull { it.id == folder.sourceId }?.kind != "local"
@@ -163,7 +208,10 @@ class GameLibraryWork @Inject constructor(
         if (folder.id in progress.value.removingFolders || library.folders().none { it.id == folder.id }) return
         progress.update { it.copy(enriching = true, scanPhase = GameLibraryScanPhase.METADATA,
             scanProcessed = 0, scanDiscovered = 0) }
-        if (scanFiles) metadata.importLocalFolder(folder.id, systemId = systemId)
+        if (scanFiles && !skipIndexed) {
+            metadata.importLocalFolder(folder.id, systemId = systemId)
+            onIndexed()
+        }
         try {
             metadata.enrichFolder(folder.id, automatic = scanFiles, systemId = systemId, maxParallelism = 6,
                 onNamesProgress = { processed, known ->
@@ -196,10 +244,21 @@ class GameLibraryWork @Inject constructor(
         fun hasPending(context: Context): Boolean =
             decode(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)).isNotEmpty()
 
+        internal fun retryDelay(error: Exception, attempt: Int): Long? {
+            if (attempt >= 2 || error !is IOException) return null
+            return when {
+                error is GameMetadataProviderException && error.kind == GameMetadataFailure.RATE_LIMIT ->
+                    error.retryAfterMs.takeIf { it in 1..60_000L }
+                error is GameMetadataProviderException && error.kind != GameMetadataFailure.NETWORK -> null
+                error is com.ambient.tv.games.metadata.GameArtworkValidationException -> null
+                else -> (2_000L shl attempt)
+            }
+        }
+
         internal fun encode(requests: List<Request>): String = JSONArray().apply {
             requests.forEach { request ->
                 put(JSONObject().put("folder", request.folderId).put("scan", request.scanFiles)
-                    .put("system", request.systemId ?: ""))
+                    .put("system", request.systemId ?: "").put("indexed", request.indexed))
             }
         }.toString()
 
@@ -210,7 +269,7 @@ class GameLibraryWork @Inject constructor(
                     val item = array.getJSONObject(i)
                     val folder = item.getString("folder")
                     if (folder.isNotBlank()) add(Request(folder, item.getBoolean("scan"),
-                        item.optString("system").takeIf(String::isNotBlank)))
+                        item.optString("system").takeIf(String::isNotBlank), item.optBoolean("indexed")))
                 }
             }.distinct()
         }.getOrDefault(emptyList())

@@ -19,6 +19,9 @@ data class GameMetadataOptions(
     val automatic: Boolean = true,
     val region: String = "eu",
     val language: String = "auto",
+    val showScanProgress: Boolean = true,
+    val downloadBackdrops: Boolean = false,
+    val downloadTitleScreens: Boolean = false,
 ) {
     val enabled: Boolean get() = provider != "none"
 

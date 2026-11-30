@@ -36,4 +36,12 @@
     <string name="game_metadata_account_settings">Konto &amp; Zugang</string>
     <string name="game_metadata_account_settings_hint">Zugangsdaten und optionale API-Schlüssel</string>
     <string name="game_metadata_scope_all">Diese Einstellungen gelten für alle Spiele.</string>
+    <string name="game_library_scan_notification">Spielebibliothek wird gescannt</string>
+    <string name="game_library_global_progress">Spiele: %1$s</string>
+    <string name="game_library_progress_queued">%1$s · %2$d in Warteschlange</string>
+    <string name="game_library_scan_retry">Hintergrundscan wird erneut versucht (%1$d/2)…</string>
+    <string name="game_library_global_progress_setting">Scan-Fortschritt in Ambient TV anzeigen</string>
+    <string name="game_library_global_progress_hint">Fortschritt laufender ROM-Scans auch in anderen Bibliotheken anzeigen.</string>
+    <string name="game_metadata_download_backdrops">Screenshots und Hintergründe herunterladen</string>
+    <string name="game_metadata_download_title_screens">Titelbilder herunterladen</string>
 </resources>
