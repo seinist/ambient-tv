@@ -22,12 +22,19 @@ public:
     ~EmulatorRenderer3D() override { release(); }
 
     bool Init() override {
-        if(initialized_||!physical_||!device_||!scale_||scale_>16)return false;
+        if(status_==VK_ERROR_DEVICE_LOST)return false;
+        if(initialized_||!physical_||!device_||!scale_||scale_>16){
+            if(status_==VK_SUCCESS)status_=VK_ERROR_INITIALIZATION_FAILED;
+            return false;
+        }
         VkPhysicalDeviceProperties props{};
         vkGetPhysicalDeviceProperties(physical_,&props);
         uniformAlignment_=props.limits.minUniformBufferOffsetAlignment;
         if(!uniformAlignment_)uniformAlignment_=1;
-        if(!textures_.initialize(physical_,device_))return false;
+        if(!textures_.initialize(physical_,device_)){
+            status_=textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
+            return false;
+        }
         auto r=target_.initialize(physical_,device_,cacheHandle_,{256u*scale_,192u*scale_},
             generated::clear,generated::clear_bitmap,generated::zbuffer,generated::wbuffer,
             generated::edge,generated::fog);
@@ -42,15 +49,16 @@ public:
             r=acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});
         }
         if(r!=VK_SUCCESS){status_=r;release();return false;}
-        initialized_=true;return true;
+        initialized_=true;status_=VK_SUCCESS;return true;
     }
     // Reset may be called by the emulator before a frame is available.
     // The parent must quiesce submitted work and recreate this instance
     // before binding another frame if reset occurs after GPU use.
     void Reset() override {
-        frame_=nullptr;capture128_={};capture256_={};
+        unbindFrame();
+        if(status_!=VK_SUCCESS)return;
         if(used_)status_=VK_ERROR_INITIALIZATION_FAILED;
-        else {bitmapDirty_=3;force_=true;status_=VK_SUCCESS;}
+        else {bitmapDirty_=3;force_=true;}
     }
     bool bindFrame(NativeFrameSlot& frame,const VkDescriptorImageInfo& capture128,
                    const VkDescriptorImageInfo& capture256,TextureArrayPool::Rollover rollover,
@@ -142,9 +150,9 @@ private:
             if(!upload.canAppend(1,4,reserve))return VK_ERROR_OUT_OF_HOST_MEMORY;
         }
         if(!textures_.beginFrame(cmd,upload,rollover_,rolloverContext_,reserve))
-            return VK_ERROR_INITIALIZATION_FAILED;
+            return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
         if(!dummy_)dummy_=textures_.generate(8,8,1);
-        if(!dummy_)return textures_.status();
+        if(!dummy_)return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
         if(!geometry_.prepare(GPU3D,texcache_,capture,scale_,better_))
             return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
         if(textures_.status()!=VK_SUCCESS)return textures_.status();
