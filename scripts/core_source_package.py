@@ -54,9 +54,30 @@ def scan_dependency_tree(base):
     return has_source, licenses
 
 
+def has_plain_path(root, path):
+    """Match the archive's no-follow traversal, including intermediate components."""
+    try:
+        relative = path.relative_to(root)
+    except ValueError:
+        return False
+    if ".." in relative.parts:
+        return False
+    current = root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            return False
+    return True
+
+
 def dependency_sources(root, data):
     inventory = {}
-    scan = lru_cache(maxsize=None)(scan_dependency_tree)
+
+    @lru_cache(maxsize=None)
+    def scan(base):
+        if not has_plain_path(root, base):
+            return False, []
+        return scan_dependency_tree(base)
     for archive, evidence in sorted(data.get("external_archive_evidence", {}).items()):
         path = root/archive
         relative = PurePosixPath(archive)
@@ -89,7 +110,7 @@ def dependency_sources(root, data):
 def checkout_inventory(root):
     records = {}
     for base in (root/"src",root/"build"):
-        if not base.is_dir():
+        if not has_plain_path(root, base) or not base.is_dir():
             continue
         for current, dirs, files in os.walk(base, followlinks=False):
             # Record both ordinary checkouts and worktree/submodule gitfiles,
@@ -99,6 +120,8 @@ def checkout_inventory(root):
             if not has_git:
                 continue
             directory = Path(current)
+            if (directory / ".git").is_symlink():
+                raise ValueError("Symlinked Git metadata in source checkout: " + str(directory.relative_to(root)))
             sha = subprocess.check_output(["git","-C",str(directory),"rev-parse","HEAD"],text=True).strip()
             if not re.fullmatch(r"[0-9a-f]{40,64}",sha):
                 raise ValueError("Invalid nested source checkout")
@@ -187,8 +210,25 @@ def package(root, destination, report):
             raise ValueError("Source archive and report must be regular, unshared files")
     data = json.loads(report.read_text())
     source = root / "src"
-    if not source.is_dir():
-        raise ValueError("Missing patched source checkout")
+    build = root / "build"
+    if not has_plain_path(root, source) or not source.is_dir():
+        raise ValueError("Missing or symlinked patched source checkout")
+    if not has_plain_path(root, build) or (build.exists() and not build.is_dir()):
+        raise ValueError("Invalid source package build tree")
+    # Explicit archive.add() paths can follow symlinked ancestors even with
+    # dereference=False. Require the exact recipe tree from this checkout.
+    recipes = [root / relative for relative in (
+        "cores/cores.json", ".github/workflows/cores.yml",
+        ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py",
+    )]
+    recipes.extend(sorted((root / "scripts").glob("core_*.py")))
+    candidates = root / "scripts/native_core_candidates"
+    if not has_plain_path(root, candidates) or not candidates.is_dir():
+        raise ValueError("Missing or symlinked native core candidate recipe tree")
+    for recipe in recipes:
+        if not has_plain_path(root, recipe) or not recipe.is_file():
+            raise ValueError("Missing or symlinked core build recipe: " + str(recipe.relative_to(root)))
+    required_recipes = {"recipe/" + p.relative_to(root).as_posix() for p in recipes}
     licenses = []
     regular_members = set()
     inventory = dependency_sources(root, data)
@@ -218,20 +258,18 @@ def package(root, destination, report):
             writer = BoundedAssetWriter(stream, SOURCE_ASSET_LIMIT)
             with gzip.GzipFile(filename="", mode="wb", fileobj=writer, compresslevel=3, mtime=0) as compressed, tarfile.open(fileobj=compressed, mode="w|", dereference=False) as archive:
                 archive.add(source, arcname="src", filter=include)
-                if (root/"build").is_dir():
-                    archive.add(root/"build", arcname="build", filter=include)
-                for relative in ("cores/cores.json", ".github/workflows/cores.yml", ".github/workflows/cores-build-shard.yml",
-                                 "scripts/check_elf_pages.py"):
-                    archive.add(root/relative, arcname="recipe/"+relative, filter=include)
-                for script in sorted((root/"scripts").glob("core_*.py")):
-                    archive.add(script, arcname="recipe/scripts/"+script.name, filter=include)
-                archive.add(root/"scripts/native_core_candidates",
-                            arcname="recipe/scripts/native_core_candidates", filter=include)
+                if build.is_dir():
+                    archive.add(build, arcname="build", filter=include)
+                for recipe in recipes:
+                    archive.add(recipe, arcname="recipe/" + recipe.relative_to(root).as_posix(), filter=include)
+                archive.add(candidates, arcname="recipe/scripts/native_core_candidates", filter=include)
                 import io
                 payload = json.dumps({"external_archives":inventory,"checkouts":checkouts,"linked_sources":data.get("linked_source_files",[])},sort_keys=True,indent=2).encode()
                 entry = tarfile.TarInfo("recipe/source-inventory.json")
                 entry.size = len(payload)
                 archive.addfile(entry,io.BytesIO(payload))
+        if not required_recipes <= regular_members:
+            raise ValueError("Incomplete core build recipe package")
         missing = set(data.get("linked_source_files",[])) - regular_members
         if missing:
             raise ValueError("Linked source files absent from archive: "+", ".join(sorted(missing)[:20]))
