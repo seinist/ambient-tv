@@ -96,9 +96,18 @@ object GameGamelistReader {
 
 /** Media references are resolved below the selected folder, never by an arbitrary URL/path. */
 internal fun gameSidecarRelativePath(path: String): String? {
+    if (path.length > 4096) return null
+    // Reject malformed Unicode before a filesystem/provider can replace it with an alias.
+    var index = 0
+    while (index < path.length) {
+        val ch = path[index++]
+        if (ch.isHighSurrogate()) {
+            if (index == path.length || !path[index++].isLowSurrogate()) return null
+        } else if (ch.isLowSurrogate()) return null
+    }
     val normalized = path.trim().replace('\\', '/')
     if (normalized.isBlank() || normalized.startsWith('/') || ':' in normalized ||
-        normalized.length > 4096 || normalized.any { it.isISOControl() }) return null
+        normalized.any { it.isISOControl() }) return null
     val parts = normalized.split('/').filter { it.isNotEmpty() && it != "." }
     if (parts.isEmpty() || parts.any { it == ".." }) return null
     return parts.joinToString("/")
