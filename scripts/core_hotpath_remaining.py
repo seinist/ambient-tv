@@ -2344,3 +2344,22 @@ PATCHES["freeintv"] += [
         "            ambient_stic_fill_pair(scanBuffer + x, 8, color1);\r\n            ambient_stic_fill_pair(scanBuffer + x + 8, 8, color2);\r\n            ambient_stic_or_pair(collBuffer + x, 8, cbit1);\r\n            ambient_stic_or_pair(collBuffer + x + 8, 8, cbit2);\r\n            x += 16;"
     ]
 ]
+
+# Flycast exact raw palette hash cache (optimized profiles).
+PATCHES["flycast"] += [
+    [
+        "core/rend/texconv.cpp",
+        "#include <algorithm>\n",
+        "#include <algorithm>\n#include <cstring>\n"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "void palette_update()\n{",
+        "// Hashes depend on raw palette words, not the renderer's color order.\n// Compare exact bytes (not a hash) so collisions cannot hide an update.\nstruct AmbientPaletteHashCache\n{\n\tu32 raw[1024];\n\tu32 hash16[64];\n\tu32 hash256[4];\n\tbool valid = false;\n\n\tvoid update(const u32* palette, u32* out16, u32* out256)\n\t{\n\t\tfor (unsigned bank = 0; bank < 4; ++bank)\n\t\t{\n\t\t\tconst unsigned first = bank * 256;\n\t\t\tif (valid && std::memcmp(raw + first, palette + first, 256 * sizeof(u32)) == 0)\n\t\t\t\tcontinue;\n\t\t\tfor (unsigned offset = 0; offset < 256; offset += 16)\n\t\t\t{\n\t\t\t\tconst unsigned index = first + offset;\n\t\t\t\tif (!valid || std::memcmp(raw + index, palette + index, 16 * sizeof(u32)) != 0)\n\t\t\t\t{\n\t\t\t\t\tstd::memcpy(raw + index, palette + index, 16 * sizeof(u32));\n\t\t\t\t\thash16[index / 16] = XXH32(raw + index, 16 * sizeof(u32), 7);\n\t\t\t\t}\n\t\t\t}\n\t\t\thash256[bank] = XXH32(raw + first, 256 * sizeof(u32), 7);\n\t\t}\n\t\tvalid = true;\n\t\tstd::memcpy(out16, hash16, sizeof(hash16));\n\t\tstd::memcpy(out256, hash256, sizeof(hash256));\n\t}\n};\n\nvoid palette_update()\n{"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "\tfor (std::size_t i = 0; i < std::size(pal_hash_16); i++)\n\t\tpal_hash_16[i] = XXH32(&PALETTE_RAM[i << 4], 16 * 4, 7);\n\tfor (std::size_t i = 0; i < std::size(pal_hash_256); i++)\n\t\tpal_hash_256[i] = XXH32(&PALETTE_RAM[i << 8], 256 * 4, 7);",
+        "\tstatic AmbientPaletteHashCache hashes;\n\thashes.update(PALETTE_RAM, pal_hash_16, pal_hash_256);"
+    ]
+]
