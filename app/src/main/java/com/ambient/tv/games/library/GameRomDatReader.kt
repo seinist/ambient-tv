@@ -255,6 +255,9 @@ internal class GameDatInput(private val source: InputStream, private val limit: 
 
     override fun read(): Int {
         checkReadable()
+        // A throwing or interrupted upstream read may already have consumed bytes.
+        // Do not allow a retry to evade the budget with an unknown source position.
+        failed = true
         val value = source.read()
         checkDatInterrupted()
         if (value !in -1..255) reject("DAT input returned an invalid byte")
@@ -262,6 +265,7 @@ internal class GameDatInput(private val source: InputStream, private val limit: 
             if (total == limit) reject("DAT exceeds size limit")
             total++
         }
+        failed = false
         return value
     }
 
@@ -272,6 +276,7 @@ internal class GameDatInput(private val source: InputStream, private val limit: 
         val remaining = limit - total
         // Avoid overflow even when a caller supplies Long.MAX_VALUE as the budget.
         val requested = if (remaining >= len.toLong()) len else remaining.toInt() + 1
+        failed = true
         val count = source.read(b, off, requested)
         checkDatInterrupted()
         if (count < -1 || count > requested || count == 0)
@@ -280,6 +285,7 @@ internal class GameDatInput(private val source: InputStream, private val limit: 
             if (count.toLong() > remaining) reject("DAT exceeds size limit")
             total += count
         }
+        failed = false
         return count
     }
 
