@@ -106,4 +106,32 @@ class GameRomStageDestinationTest {
             } finally { root.deleteRecursively() }
         }
     }
+    @Test fun replacementStageSurvivesFailedOpenOrPublishAndCleanup() {
+        for (beforeOpen in listOf(false, true)) for (link in listOf(false, true)) {
+            val root = Files.createTempDirectory("rom-stage-foreign").toFile()
+            try {
+                val target = File(root, "game.bin").apply { writeBytes(previous) }
+                val foreign = File(root, "foreign").apply { writeBytes(byteArrayOf(5, 6, 7)) }
+                val detached = File(root, "detached")
+                lateinit var partial: File
+                GameRomStageDestination(target, ".test-").use { stage ->
+                    if (!beforeOpen) {
+                        stage.openOutput().use { it.write(payload) }
+                        stage.seal(payload.size.toLong())
+                    }
+                    partial = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                    Files.move(partial.toPath(), detached.toPath())
+                    if (link) Files.createSymbolicLink(partial.toPath(), foreign.toPath())
+                    else Files.move(foreign.toPath(), partial.toPath())
+                    assertThrows(IOException::class.java) {
+                        if (beforeOpen) stage.openOutput() else stage.publish()
+                    }
+                }
+                assertArrayEquals(previous, target.readBytes())
+                assertArrayEquals(byteArrayOf(5, 6, 7), partial.readBytes())
+                assertTrue(Files.isSymbolicLink(partial.toPath()) == link)
+                assertTrue(detached.exists())
+            } finally { root.deleteRecursively() }
+        }
+    }
 }
