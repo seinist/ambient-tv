@@ -360,6 +360,20 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     d.barrier(target.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,
               VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,
               VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+    // Validate with real allocated handles before recording a real shader
+    // frame. Invalid calls must not consume injected faults or poison the chain.
+    if (!expectAllocationFailure) {
+        const auto tryFrame = [&](VkImage src, VkFormat srcFormat, VkImage dst, VkFormat dstFormat) {
+            return pipeline.record(d.commands, frame, src, srcFormat,
+                sourceWidth, sourceHeight, dst, dstFormat, targetWidth, targetHeight,
+                float(border), float(border), contentWidth, contentHeight,
+                4.0f/3.0f, 60.0, borrowed.view);
+        };
+        require(!tryFrame(input.image,inputFormat,input.image,format), "aliased shader images accepted");
+        require(!tryFrame(input.image,VK_FORMAT_UNDEFINED,target.image,format), "undefined source format accepted");
+        require(!tryFrame(input.image,inputFormat,target.image,VK_FORMAT_UNDEFINED), "undefined target format accepted");
+        require(pipeline.ready() && !pipeline.failed(), "invalid bindings poisoned shader chain");
+    }
     const bool recorded = pipeline.record(d.commands, frame, input.image, inputFormat,
                             sourceWidth, sourceHeight, target.image, format,
                             targetWidth, targetHeight, float(border), float(border),
