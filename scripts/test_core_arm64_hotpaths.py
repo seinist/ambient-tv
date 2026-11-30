@@ -146,6 +146,25 @@ NATIVE_ARM64_CASES = (
     "test_core_second_cohort_evidence.SecondCohortEvidence.test_vecx_mask_and_scalar_paths",
     "test_core_second_cohort_evidence.SecondCohortEvidence.test_gearcoleco_palette_and_overscan",
     "test_core_vitaquake2_resolution.Vitaquake2ResolutionTest.test_native",
+    "test_core_hotpath_patches.CoreHotpathTests.test_fixed_state_bounds_and_equivalence",
+    "test_core_hotpath_patches.CoreHotpathTests.test_pce_input_snapshot",
+    "test_core_hotpath_patches.CoreHotpathTests.test_sgx_mouse_button_equivalence",
+    "test_core_hotpath_patches.CoreHotpathTests.test_mesen_save_buffer_equivalence",
+    "test_core_hotpath_patches.CoreHotpathTests.test_sameboy_dual_screen_equivalence",
+    "test_core_hotpath_patches.CoreHotpathTests.test_bsnes_snapshot_equivalence",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_ppsspp_adaptive_compute_width",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_picodrive_hash_folds_mirrored_pc_bits",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_snes2010_ntsc_downsample_in_place",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_flycast_ring_wrap_overflow_and_flush",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_melonds_full_screen_copy_skips_clear_only_when_safe",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_noods_direct_save_reader_and_writer",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_extended_bitmask_and_audio_equivalence",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_genesis_audio_and_snapshot_copy_equivalence",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_noods_pixel_doubling_neon_and_scalar_tails",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_panda_shader_cache_collision_accuracy_and_eviction",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_dolphin_texture_upload_packing_and_bounds",
+    "test_core_o2em_audio.O2emAudioTest.test_native_scalar_and_neon_when_available",
+    "test_core_opera_scanline.OperaScanlineTest.test_scalar_tail_and_guards",
 )
 
 
@@ -200,6 +219,20 @@ HOST_ONLY_CASES = (
     "test_core_vecx_cart.VecxCartTest.test_compatibility_routing",
     # Lane model; real NEON is separately required by test_o2em_real_neon_blend.
     "test_core_second_cohort_evidence.SecondCohortEvidence.test_o2em_vector_arithmetic_stride_and_history",
+    # Shared hotpath modules: patch/compile-only evidence and arithmetic model.
+    "test_core_hotpath_patches.CoreHotpathTests.test_bsnes_pinned_anchors_fail_closed",
+    "test_core_hotpath_patches.CoreHotpathTests.test_bsnes_arm_thumb_thinlto_link",
+    "test_core_hotpath_patches.CoreHotpathTests.test_other_pinned_anchors",
+    "test_core_hotpath_patches.CoreHotpathTests.test_fixed_state_source_transform",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_noods_compatibility_subset",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_ppsspp_worker_budget_gates_global_work_but_not_private_work",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_exact_anchor_application_and_atomic_rejection",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_ymir_neon_kernels_compile_without_implicit_vector_casts",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_extended_neon_kernels_compile",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_neon_kernels_compile_for_aarch64",
+    "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_packed_pixel_math_and_deadzone_equivalence",
+    "test_core_o2em_audio.O2emAudioTest.test_arm_codegen",
+    "test_core_opera_scanline.OperaScanlineTest.test_aarch64_neon_compiles",
 )
 
 
