@@ -19,15 +19,6 @@ diff --git a/src/main/cpp/libretro/libretro-common/include/libretro.h b/src/main
 diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
 --- a/src/main/cpp/environment.h
 +++ b/src/main/cpp/environment.h
-@@ -85,3 +85,4 @@
-     bool canNegotiateScRgb() const;
-     bool canNegotiateHdr10() const;
--    /** Atomic handshake: bit 0 requested HDR10, bit 1 accepted HDR10, bit 2 requested scRGB. */
-+    bool canNegotiateHlg() const;
-+    /** Request/accept bit pairs: PQ 0/1, scRGB 2/3, HLG 4/5. */
-diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
---- a/src/main/cpp/environment.h
-+++ b/src/main/cpp/environment.h
 @@ -100,3 +100,4 @@
      int getPixelFormat() const;
 +    int getDeclaredPixelFormat() const { return pixelFormat; }
@@ -107,10 +98,13 @@ diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
-@@ -555,2 +555,2 @@
+@@ -555,5 +555,5 @@
              const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
 -            hdrSourceStatus.store(previous & 5u, std::memory_order_release);
 +            hdrSourceStatus.store(previous & 21u, std::memory_order_release);
+             pixelFormat = requested;
+             return true;
+         }
 diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
 --- a/src/main/cpp/environment.cpp
 +++ b/src/main/cpp/environment.cpp
