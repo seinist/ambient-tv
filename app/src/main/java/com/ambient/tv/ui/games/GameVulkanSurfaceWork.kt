@@ -128,6 +128,14 @@ internal class GameVulkanSurfaceWatchdog {
     fun shouldDemote(token: Long, fullscreen: Boolean, confirmed: Boolean): Boolean =
         token == epoch && fullscreen && !confirmed
 
+    /** A successful timeout observation is evidence even if no status poll saw it.
+     * Stale callbacks and callbacks after demotion must not seed a new recovery window.
+     */
+    fun timeoutExpired(token: Long, fullscreen: Boolean, confirmed: Boolean): Boolean {
+        if (token == epoch && fullscreen && confirmed) observeConfirmation(true)
+        return shouldDemote(token, fullscreen, confirmed)
+    }
+
     companion object {
         fun matchesMode(fullscreen: Boolean, width: Int, height: Int): Boolean =
             if (fullscreen) width > 16 && height > 16 else width == 16 && height == 16
