@@ -315,6 +315,9 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     VkDescriptorSet set{};
     const auto& program=target.scene().polygonProgram(wbuffer);
     check(arena.allocate(program,set),"scene descriptor set");
+    require(arena.used().sets==1&&arena.used().uniforms==1&&arena.used().images==3,
+            "descriptor usage did not match actual polygon layout");
+    require(!arena.hasCapacity({0,0,5}),"image descriptor limit ignored");
     VkDescriptorBufferInfo uniform{buffer,0,sizeof(config)};
     require(arena.writeUniform(program,set,0,uniform),"3D config binding");
     VkCommandPoolCreateInfo poolInfo{};
@@ -442,6 +445,8 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     check(uploads.begin(),"retire and reuse DS upload arena");
     require(uploads.used()==0&&uploads.discard(),"reset DS upload cursor");
     check(arena.recycle(fence),"retire 3D descriptors");
+    require(arena.used().sets==0&&arena.used().uniforms==0&&arena.used().images==0,
+            "retired descriptor counters were not reset");
     arena.reset();
     vkDestroyFence(device,fence,nullptr);
     vkDestroyCommandPool(device,pool,nullptr);
