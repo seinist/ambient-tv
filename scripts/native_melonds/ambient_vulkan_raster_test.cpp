@@ -988,7 +988,17 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     check(inputs.prepareMosaic(cmd,upload),"real mosaic table");
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"initial BG VRAM");
     check(inputs.updateVram(cmd,upload,true,vram.data(),vram.size(),dirty),"initial OBJ VRAM");
+    const auto beforePalette=upload.used();
+    require(inputs.updatePalettePrefix(cmd,upload,false,bgPalette.data(),256,1)==VK_ERROR_INITIALIZATION_FAILED&&
+            upload.used()==beforePalette&&!inputs.bgPalette(),"partial BG palette before initialization");
     check(inputs.updatePalette(cmd,upload,false,bgPalette.data(),bgPalette.size()),"actual BG palette");
+    const auto fullPaletteBytes=upload.used()-beforePalette;
+    const auto beforePrefix=upload.used();
+    std::fill_n(bgPalette.data(),256,uint16_t(0x7c00));
+    check(inputs.updatePalettePrefix(cmd,upload,false,bgPalette.data(),256,1),"standard BG palette update");
+    const auto prefixBytes=upload.used()-beforePrefix;
+    require((prefixBytes==512||prefixBytes==2048)&&fullPaletteBytes==65*prefixBytes,
+            "standard palette update did not use exactly one row");
     check(inputs.updatePalette(cmd,upload,true,objPalette.data(),objPalette.size()),"actual OBJ palette");
     const auto beforeDirty=upload.used();
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"clean BG VRAM");
@@ -1046,7 +1056,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
         const auto* p=bytes+(y*256+x)*4;
         const bool blank=y>=96,red=x<8&&y<8;
-        const int expected[]{blank?255:(red?248:0),blank?255:(red?0:248),blank?255:0,255};
+        const int expected[]{blank?255:(red?248:0),blank?255:0,blank?255:(red?0:248),255};
         for(unsigned c=0;c<4;++c)require(std::abs(int(p[c])-expected[c])<=1,"2D BG/OBJ/forced blank mismatch");
     }
     check(upload.begin(),"2D retired upload");require(upload.discard(),"2D discard retired upload");
