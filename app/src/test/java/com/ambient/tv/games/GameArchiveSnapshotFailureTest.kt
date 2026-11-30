@@ -116,4 +116,26 @@ class GameArchiveSnapshotFailureTest {
             }
         }
     }
+    @Test fun wrappedOrSuppressedCancellationCannotBeConvertedIntoMetadata() {
+        for (suppressed in listOf(false, true)) for (timeout in listOf(false, true)) {
+            for (cause in listOf(InterruptedIOException(), ClosedByInterruptException(),
+                InterruptedException(), CancellationException())) {
+                val media = Source()
+                val wrapper = if (timeout) SocketTimeoutException() else java.io.IOException()
+                if (suppressed) wrapper.addSuppressed(cause) else wrapper.initCause(cause)
+                try {
+                    val expected = if (cause is CancellationException) CancellationException::class.java
+                        else InterruptedIOException::class.java
+                    assertThrows(expected) {
+                        withArchiveMediaSnapshot<String>(media) { snapshot ->
+                            media.readAction = { throw wrapper }
+                            assertThrows(Exception::class.java) { snapshot.read(0, ByteArray(4), 4) }
+                            Thread.interrupted()
+                            "buffered metadata"
+                        }
+                    }
+                } finally { Thread.interrupted() }
+            }
+        }
+    }
 }
