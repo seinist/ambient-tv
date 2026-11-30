@@ -107,6 +107,35 @@ class SourcePackageTests(unittest.TestCase):
             self.assertEqual(json.loads(report.read_text())["source_sha256"], digest(output))
             self.assertEqual(list(root.glob(".core-report-*")), [])
 
+    def test_symlink_output_leaves_are_rejected_without_touching_targets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for leaf in ("archive", "report"):
+                for exists in (False, True):
+                    with self.subTest(leaf=leaf, exists=exists):
+                        output, report = root/"source.tar.gz", root/"report.json"
+                        report.write_text("{}")
+                        target = root/"unrelated"
+                        if exists:
+                            target.write_bytes(b"untouched")
+                        link = output if leaf == "archive" else report
+                        link.unlink(missing_ok=True)
+                        link.symlink_to(target)
+                        with self.assertRaisesRegex(ValueError, "must not be symlinks"):
+                            package(root, output, report)
+                        self.assertTrue(link.is_symlink())
+                        self.assertEqual(link.readlink(), target)
+                        if exists:
+                            self.assertEqual(target.read_bytes(), b"untouched")
+                        else:
+                            self.assertFalse(target.exists())
+                        if leaf == "archive":
+                            self.assertEqual(report.read_text(), "{}")
+                        else:
+                            self.assertFalse(output.exists())
+                        link.unlink()
+                        target.unlink(missing_ok=True)
+
     def test_inventory_prunes_git_objects_and_excluded_caches(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
