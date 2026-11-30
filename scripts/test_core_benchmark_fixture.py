@@ -171,7 +171,7 @@ class FixtureTest(unittest.TestCase):
             (root/'rom ü').write_bytes(b'rom')
             files, dirs = fixture.snapshot_tree(root)
             def shell(*args, capture):
-                return subprocess.check_output(args, text=True).strip()
+                return subprocess.check_output(args, text=True)
             fixture.verify_remote_tree(shell, str(root), files, dirs)
             extra = root/'extra'
             extra.touch()
@@ -209,7 +209,7 @@ class FixtureTest(unittest.TestCase):
             def shell(*args, capture):
                 if args[0] == 'sha256sum':
                     calls.append(args)
-                return subprocess.check_output(args, text=True).strip()
+                return subprocess.check_output(args, text=True)
 
             fixture.verify_remote_tree(shell, str(root), files, dirs)
             self.assertEqual([len(args)-1 for args in calls], [64, 64, 25])
@@ -218,7 +218,7 @@ class FixtureTest(unittest.TestCase):
 
             def corrupt(mode):
                 def query(*args, capture):
-                    lines = subprocess.check_output(args, text=True).strip().split('\n')
+                    lines = subprocess.check_output(args, text=True).removesuffix('\n').split('\n')
                     if mode == 'missing':
                         lines.pop()
                     elif mode == 'extra':
@@ -233,6 +233,11 @@ class FixtureTest(unittest.TestCase):
             for mode in ('missing', 'extra', 'reordered', 'wrong-path'):
                 with self.subTest(mode=mode), self.assertRaises(ValueError):
                     fixture.verify_remote_hashes(corrupt(mode), str(root), files)
+            trailing = {'z trailing ': files['z trailing ']}
+            with self.assertRaisesRegex(ValueError, 'digest mismatch'):
+                fixture.verify_remote_hashes(
+                    lambda *args, **kwargs: subprocess.check_output(args, text=True).strip(),
+                    str(root), trailing)
 
     def test_hash_batches_count_and_quoted_byte_limits(self):
         root = '/root'
@@ -264,6 +269,7 @@ class RunnerIntegrationTest(unittest.TestCase):
                                        rom='game ü.rom', frames=60, serial=None, training=False)
                 args.content.mkdir()
                 args.system.mkdir()
+                (args.system/'bios trailing ').write_bytes(b'bios')
                 (args.content/'empty').mkdir()
                 (args.content/args.rom).write_bytes(b'rom')
                 for path in (args.runner, args.binary, args.options, args.runtime):
