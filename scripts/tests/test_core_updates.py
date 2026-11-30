@@ -301,19 +301,31 @@ class CoreUpdateTest(unittest.TestCase):
 
     def test_new_core_updates_validate_real_patch_and_android_recipe(self):
         from core_hotpath_remaining import PATCHES
+        from core_vulkan_frame_contract import CORE_SOURCES, SOFTWARE_CORE_PATCHES
         catalog = json.loads(self.cores.read_text())
-        for name in ("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"):
+        for name in ("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"):
             core = next(c for c in catalog["cores"] if c["core"] == name)
             sources = {"jni/Android.mk": b"include $(BUILD_SHARED_LIBRARY)",
                        "jni/Application.mk": b"APP_ABI := all"}
             for path, old, _ in PATCHES[name]:
                 sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            if name in SOFTWARE_CORE_PATCHES:
+                path, = CORE_SOURCES[name]
+                for old, _ in SOFTWARE_CORE_PATCHES[name]:
+                    sources[path] = sources.get(path, b"") + old.encode() + b"\n"
             def fetch(url):
                 return sources[url.split(NEW + "/", 1)[1]]
             with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
                 self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
                                  set(sources))
+                if name in SOFTWARE_CORE_PATCHES:
+                    path, = CORE_SOURCES[name]
+                    original = sources[path]
+                    old, _ = SOFTWARE_CORE_PATCHES[name][-1]
+                    sources[path] = original.replace(old.encode(), b"changed renderer anchor")
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                    sources[path] = original
                 sources["jni/Android.mk"] = b""
                 self.assertFalse(updater.core_candidate_compatible(core, NEW))
                 with mock.patch.object(updater, "get_bytes", side_effect=OSError("missing Android recipe")):

@@ -113,7 +113,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files.add("Externals/mbedtls/CMakeLists.txt")
     elif name == "panda3ds":
         files.add("CMakeLists.txt")
-    elif name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}:
+    elif name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera"}:
         files.add("jni/Application.mk")
     upstream = github_repo(core["repo"])
     try:
