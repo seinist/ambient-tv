@@ -151,7 +151,7 @@ class GameCoreHistoryBudgetTest {
         val other = "arm64-v8a--opera_libretro_android.so.zip"
         val metadata = setOf("manifest.json", "manifest.json.sig")
         val builds = listOf(core to 1, other to 2)
-        assertEquals(builds.toMap(), indexCoreReleaseAssets(builds, metadata + core + other, { it.first }))
+        assertEquals(builds.associateBy { it.first }, indexCoreReleaseAssets(builds, metadata + core + other, { it.first }))
         assertTrue(indexCoreReleaseAssets(emptyList<String>(), metadata, { it }).isEmpty())
         for ((entries, assets) in listOf(
             builds to (metadata + core),
