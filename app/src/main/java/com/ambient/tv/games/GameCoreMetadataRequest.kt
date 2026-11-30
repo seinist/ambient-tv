@@ -11,11 +11,14 @@ import java.io.IOException
 internal class CoreMetadataLimitException : IOException("Core channel metadata exceeds limit")
 internal class CoreIndexNotFoundException : IOException("Core channel index not found")
 
-/** Consume bounded metadata on the HTTP worker and cancel the actual call on coroutine cancellation. */
-internal suspend fun awaitCoreMetadata(call: Call, maxBytes: Long, optional: Boolean): ByteArray =
+/** Consume the response on the HTTP worker and cancel the actual call on coroutine cancellation. */
+internal suspend fun <T> awaitCoreHttpResponse(call: Call, decode: (Response, () -> Unit) -> T): T =
     suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { call.cancel() }
         if (!continuation.isActive) return@suspendCancellableCoroutine
+        fun checkActive() {
+            if (!continuation.isActive) throw CancellationException()
+        }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
                 continuation.resumeWith(Result.failure(e))
@@ -24,24 +27,10 @@ internal suspend fun awaitCoreMetadata(call: Call, maxBytes: Long, optional: Boo
             override fun onResponse(call: Call, response: Response) {
                 val result = try {
                     response.use {
-                        if (!continuation.isActive) throw CancellationException()
-                        if (optional && it.code == 404) throw CoreIndexNotFoundException()
-                        if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
-                        val body = it.body
-                        if (body.contentLength() > maxBytes) throw CoreMetadataLimitException()
-                        val output = ByteArrayOutputStream()
-                        body.byteStream().use { input ->
-                            val buffer = ByteArray(16 * 1024)
-                            while (true) {
-                                if (!continuation.isActive) throw CancellationException()
-                                val n = input.read(buffer)
-                                if (!continuation.isActive) throw CancellationException()
-                                if (n < 0) break
-                                if (n.toLong() > maxBytes - output.size()) throw CoreMetadataLimitException()
-                                output.write(buffer, 0, n)
-                            }
-                        }
-                        Result.success(output.toByteArray())
+                        checkActive()
+                        val decoded = decode(it, ::checkActive)
+                        checkActive()
+                        Result.success(decoded)
                     }
                 } catch (e: Exception) {
                     Result.failure(e)
@@ -49,4 +38,25 @@ internal suspend fun awaitCoreMetadata(call: Call, maxBytes: Long, optional: Boo
                 continuation.resumeWith(result)
             }
         })
+    }
+
+internal suspend fun awaitCoreMetadata(call: Call, maxBytes: Long, optional: Boolean): ByteArray =
+    awaitCoreHttpResponse(call) { response, checkActive ->
+        if (optional && response.code == 404) throw CoreIndexNotFoundException()
+        if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+        val body = response.body
+        if (body.contentLength() > maxBytes) throw CoreMetadataLimitException()
+        val output = ByteArrayOutputStream()
+        body.byteStream().use { input ->
+            val buffer = ByteArray(16 * 1024)
+            while (true) {
+                checkActive()
+                val n = input.read(buffer)
+                checkActive()
+                if (n < 0) break
+                if (n.toLong() > maxBytes - output.size()) throw CoreMetadataLimitException()
+                output.write(buffer, 0, n)
+            }
+        }
+        output.toByteArray()
     }

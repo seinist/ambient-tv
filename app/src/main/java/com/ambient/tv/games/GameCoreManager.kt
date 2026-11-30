@@ -16,8 +16,9 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -43,6 +44,9 @@ class GameCoreManager @Inject constructor(
     @ApplicationContext private val context: Context,
     private val channel: GameCoreChannel,
 ) {
+    private val downloadHttp = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS).followSslRedirects(false).build()
+
     private val directory: File get() = File(context.noBackupFilesDir, "games/cores")
     private fun directory(source: GameCoreSource): File = when {
         source == GameCoreSource.BUILDBOT -> File(directory, "buildbot")
@@ -308,7 +312,7 @@ class GameCoreManager @Inject constructor(
             }
             if (found != null) {
                 val (build, url, tag) = found
-                val archive = fetchVerifiedZip(url, build.sha256, build.size, onProgress)
+                val archive = fetchCoreZip(url, CoreArchiveIntegrity(build.sha256, build.size), onProgress)
                 try {
                     return@withContext archive.inputStream().use { input ->
                         install(core, input, zipped = true, origin = (if (source.experimentalProfile != null) SOURCE_EXPERIMENT_PREFIX else SOURCE_AMBIENT_PREFIX) + tag, source = source)
@@ -331,28 +335,13 @@ class GameCoreManager @Inject constructor(
             )
         }
         val url = sourceUrl(core) ?: throw GameCoreIncompatibleException("No core build for ${Build.SUPPORTED_ABIS.joinToString()}")
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 15_000
-            readTimeout = 30_000
-            instanceFollowRedirects = true
-        }
+        val archive = fetchCoreZip(url, null, onProgress)
         try {
-            if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
-            val total = connection.contentLengthLong.takeIf { it > 0 }
-            if (total != null && total > MAX_CORE_ZIP) throw IOException("Core archive exceeds download limit")
-            var read = 0L
-            val counting = object : java.io.FilterInputStream(connection.inputStream) {
-                override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { count ->
-                    if (count > 0) {
-                        read += count
-                        if (read > MAX_CORE_ZIP) throw IOException("Core archive exceeds download limit")
-                        onProgress(total?.let { (read.toFloat() / it).coerceIn(0f, 1f) })
-                    }
-                }
+            archive.inputStream().use { input ->
+                install(core, input, zipped = true, origin = SOURCE_BUILDBOT, source = GameCoreSource.BUILDBOT)
             }
-            install(core, counting.buffered(), zipped = true, origin = SOURCE_BUILDBOT, source = GameCoreSource.BUILDBOT)
         } finally {
-            connection.disconnect()
+            archive.delete()
         }
     }
 
@@ -462,38 +451,20 @@ class GameCoreManager @Inject constructor(
         return target
     }
 
-    /**
-     * Streams signed core assets to a temporary file while hashing. Never allocates the
-     * entire ZIP on a TV with limited Java heap; a failed signature leaves no install.
-     */
-    private suspend fun fetchVerifiedZip(url: String, expectedSha: String, expectedSize: Long, onProgress: (Float?) -> Unit): File {
-        if (expectedSize !in 1..MAX_CORE_ZIP) throw GameCoreSignatureException("Invalid signed core size")
+    /** Download to a bounded, temporary archive. Open the output before handing it to the HTTP
+     * worker so a cancellation cannot recreate the file after the owner has removed it. */
+    private suspend fun fetchCoreZip(url: String, integrity: CoreArchiveIntegrity?, onProgress: (Float?) -> Unit): File {
         val coroutine = currentCoroutineContext()
         coroutine.ensureActive()
-        val temporary = File.createTempFile("libretro-signed-", ".zip", context.cacheDir)
+        val request = Request.Builder().url(url).header("Accept-Encoding", "identity").build()
+        if (!request.url.isHttps) throw IOException("Core download requires HTTPS")
+        val temporary = File.createTempFile("libretro-core-", ".zip", context.cacheDir)
         try {
-            val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15_000
-                readTimeout = 30_000
-                instanceFollowRedirects = true
+            temporary.outputStream().buffered(256 * 1024).use { output ->
+                awaitCoreArchiveDownload(downloadHttp.newCall(request), output, MAX_CORE_ZIP, integrity, onProgress)
             }
-            try {
-                coroutine.ensureActive()
-                if (connection.responseCode != HttpURLConnection.HTTP_OK) throw IOException("HTTP ${connection.responseCode}")
-                val total = connection.contentLengthLong.takeIf { it > 0 }
-                if (total != null && total != expectedSize) throw GameCoreSignatureException("Core ZIP size does not match signed manifest")
-                connection.inputStream.use { input ->
-                    temporary.outputStream().buffered(256 * 1024).use { out ->
-                        copyVerifiedCoreArchive(input, out, expectedSha, expectedSize, { onProgress(it) }) {
-                            coroutine.ensureActive()
-                        }
-                    }
-                }
-                coroutine.ensureActive()
-                return temporary
-            } finally {
-                connection.disconnect()
-            }
+            coroutine.ensureActive()
+            return temporary
         } catch (error: Exception) {
             temporary.delete()
             throw error
