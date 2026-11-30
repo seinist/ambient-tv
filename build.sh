@@ -959,7 +959,9 @@ prepare_nnedi3_quality_ladder() {
 }
 
 verify_frame_transport_apk() {
-    python3 "$ROOT_DIR/scripts/verify_frame_transport_apk.py" "$1" "$ROOT_DIR/app/src/main/jniLibs" "${@:2}"
+    local strip_tool
+    strip_tool="$(find_native_strip_tool || true)"
+    python3 "$ROOT_DIR/scripts/verify_frame_transport_apk.py" "$1" "$ROOT_DIR/app/src/main/jniLibs" "${@:2}" --strip-tool "$strip_tool"
 }
 
 build_debug() {
