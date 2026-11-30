@@ -147,8 +147,32 @@ def candidate_elf_evidence(library, abi):
 
 
 def require_empty_output(output):
-    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+    if output.is_symlink() or (output.exists() and
+                               (not output.is_dir() or any(output.iterdir()))):
         raise ValueError("Candidate output must be a new or empty directory")
+
+
+def retain_candidate(output, built_library, abi, validate_vulkan, core, root=ROOT):
+    """Expose the unpublished artifact only after both files are complete."""
+    require_empty_output(output)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix=".melonds-candidate-", dir=output.parent) as work:
+        staging = Path(work) / "artifact"
+        staging.mkdir()
+        library = staging / "melondsds_libretro_android.so"
+        shutil.copy2(built_library, library)
+        manifest = {"candidate": "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster",
+                    "publishable": False, "abi": abi, "native_vulkan_candidate": validate_vulkan,
+                    "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+                    "engine": core["melonds_engine"], "library": library.name,
+                    "sha256": digest(library), **candidate_recipe(root, core, abi)}
+        manifest["elf"] = candidate_elf_evidence(library, abi)
+        (staging / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n",
+                                                encoding="utf-8")
+        # Same filesystem: replace only a missing or empty directory. If
+        # another writer adds content, rename fails instead of deleting it.
+        require_empty_output(output)
+        os.replace(staging, output)
 
 
 def read_candidate_manifest(descriptor):
@@ -171,6 +195,8 @@ def read_candidate_manifest(descriptor):
 
 
 def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
+    if output.is_symlink() or not output.is_dir():
+        raise ValueError("Invalid candidate directory")
     if {path.name for path in output.iterdir()} != {"candidate.json", "melondsds_libretro_android.so"}:
         raise ValueError("Unexpected files in unpublished candidate directory")
     descriptor = output / "candidate.json"
@@ -342,17 +368,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         run(smoke, outputs[0], wrapper / "test/nds/tests_sys_mem_regions.nds", work)
     # Never publish this candidate as a regular core; device validation is separate.
     if output is not None:
-        require_empty_output(output)
-        output.mkdir(parents=True, exist_ok=True)
-        library = output / outputs[0].name
-        shutil.copy2(outputs[0], library)
-        manifest = {"candidate": "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster",
-                    "publishable": False, "abi": abi, "native_vulkan_candidate": validate_vulkan,
-                    "wrapper": {"repo": core["repo"], "commit": core["commit"]},
-                    "engine": engine, "library": library.name, "sha256": digest(library),
-                    **candidate_recipe(ROOT, core, abi)}
-        manifest["elf"] = candidate_elf_evidence(library, abi)
-        (output / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n")
+        retain_candidate(output, outputs[0], abi, validate_vulkan, core)
 
 
 def main():
@@ -381,7 +397,7 @@ def main():
         parser.error("--host-smoke is a test, not a publication or preparation mode")
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:
         build(Path(directory), args.abi, args.ndk.resolve(), args.prepare_only,
-              args.output.resolve() if args.output else None, args.validate_vulkan or args.host_smoke, args.host_smoke)
+              args.output.absolute() if args.output else None, args.validate_vulkan or args.host_smoke, args.host_smoke)
 
 
 if __name__ == "__main__":
