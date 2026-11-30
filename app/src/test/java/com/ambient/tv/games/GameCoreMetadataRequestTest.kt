@@ -33,6 +33,37 @@ class GameCoreMetadataRequestTest {
         assertTrue(missing is IOException && missing !is CoreIndexNotFoundException)
     }
 
+    @Test fun partialSuccessfulResponsesCannotEstablishAbsence() = runBlocking {
+        for (code in listOf(201, 202, 204, 205, 206, 226)) {
+            val error = runCatching {
+                awaitCoreMetadata(response(code, "[]".toByteArray()), 16, true)
+            }.exceptionOrNull()
+            assertTrue(error is IOException && error !is CoreIndexNotFoundException)
+        }
+        assertThrows(IOException::class.java) {
+            requireCompleteCoreMetadataResponse(200, "bytes 0-1/200")
+        }
+        requireCompleteCoreMetadataResponse(200, null)
+    }
+
+    @Test fun declaredMetadataLengthMustMatchActualBody() {
+        for (size in 0..64) {
+            val bytes = ByteArray(size) { it.toByte() }
+            for (length in listOf(-1L, size.toLong())) {
+                assertArrayEquals(bytes, readCoreMetadataBody(bytes.inputStream(), 64, length, {}))
+            }
+            for (length in 0L..64L) {
+                if (length == size.toLong()) continue
+                assertThrows(IOException::class.java) {
+                    readCoreMetadataBody(bytes.inputStream(), 64, length, {})
+                }
+            }
+        }
+        assertThrows(CoreMetadataLimitException::class.java) {
+            readCoreMetadataBody(byteArrayOf().inputStream(), 64, 65, {})
+        }
+    }
+
     @Test fun cancellationCancelsInFlightHttpCall() = runBlocking {
         ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
             val started = CountDownLatch(1)
