@@ -215,6 +215,26 @@ prove routing, padding, option ordering and rejection behavior rather
 than full upstream NES/NTSC rendering. Full Android, GPU import and
 physical device validation remain required for both cores.
 
+Nestopia load rollback now releases partially acquired resources on rejected
+ROM/BIOS loads, validates allocation and FDS BIOS status, clears stale path
+state, and frees the FDS API wrapper independently of the already unloaded
+machine type. Audio output is reused when runtime options change. The
+isolated C++98 Clang ASan/UBSan ownership harness passed 100 repetitions
+of five injected failure stages and successful/repeated unloads; it models
+resource ownership rather than a full emulator or Android load.
+
+Optimized/A57 state restoration uses a bounded read-only stream over the
+declared NST payload instead of constructing a string and a second owning
+stream buffer. The original state footer and format are unchanged. Invalid
+null/pre-load state calls are rejected in every profile. GCC and Clang
+C++98 ASan/UBSan each passed 258,000 differential stream operations,
+including seeks, reads, EOF, extreme offsets and unchanged input memory.
+The helper matches the committed FNV-1a 77d8e6c1; real ROM state playback
+and rewind still require full emulator/device qualification.
+All 28 compatibility and 37 full-profile anchors were applied to the
+pinned source and synthetic replacement fixtures.
+
+
 ### Distinct rendering guarantees
 
 - **Frontend Vulkan:** the independent #583 presenter can process software/GLES
