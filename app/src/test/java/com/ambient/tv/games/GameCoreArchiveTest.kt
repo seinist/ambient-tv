@@ -99,4 +99,66 @@ class GameCoreArchiveTest {
         }
     }
 
+    @Test fun invalidCompressedReadsNeverReachInflater() {
+        for (invalid in listOf(0, -2, Int.MAX_VALUE)) {
+            var reads = 0
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Expected bulk read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    check(++reads == 1) { "Invalid compressed read was retried" }
+                    return invalid
+                }
+            }
+            val output = ByteArrayOutputStream()
+            assertThrows(IOException::class.java) {
+                extractCoreArchive(stream, output, "core", 100, 100)
+            }
+            assertEquals(1, reads)
+            assertEquals(0, output.size())
+        }
+    }
+
+    @Test fun compressedReadsRespectBudgetAndCancellation() {
+        val bytes = archive("ignored" to ByteArray(5), "core_libretro.so" to binary)
+        for (chunk in listOf(1, 7, 257, 16384)) {
+            for (limit in listOf(0L, 5L, bytes.size.toLong())) {
+                var offset = 0
+                val stream = object : java.io.InputStream() {
+                    override fun read(): Int = error("Expected bulk read")
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        assertTrue(len > 0 && len.toLong() <= limit - offset + 1)
+                        if (offset >= bytes.size) return -1
+                        val n = minOf(chunk, len, bytes.size - offset)
+                        bytes.copyInto(b, off, offset, offset + n)
+                        offset += n
+                        return n
+                    }
+                }
+                val output = ByteArrayOutputStream()
+                if (limit == bytes.size.toLong()) {
+                    extractCoreArchive(stream, output, "core", limit, 8)
+                    assertArrayEquals(binary, output.toByteArray())
+                } else {
+                    assertThrows(IOException::class.java) {
+                        extractCoreArchive(stream, output, "core", limit, 8)
+                    }
+                    assertEquals(limit + 1, offset.toLong())
+                    assertEquals(0, output.size())
+                }
+            }
+        }
+        var cancelled = false
+        val stream = object : java.io.ByteArrayInputStream(bytes) {
+            override fun read(b: ByteArray, off: Int, len: Int): Int =
+                super.read(b, off, len).also { cancelled = true }
+        }
+        val output = ByteArrayOutputStream()
+        assertThrows(CancellationException::class.java) {
+            extractCoreArchive(stream, output, "core", bytes.size.toLong(), 8) {
+                if (cancelled) throw CancellationException()
+            }
+        }
+        assertEquals(0, output.size())
+    }
+
 }
