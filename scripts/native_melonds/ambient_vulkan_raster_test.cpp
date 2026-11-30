@@ -1702,6 +1702,37 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(ring.frame()==migrated&&ring.frame()->uploads().buffer()==migratedUpload,
         "successful resize unnecessarily evicted idle arena");
     publish();ring.reset();
+    // New slot allocation, rather than a resize, must also preserve
+    // unused migrated arenas when affordable. With the tight two-slot
+    // budget it must evict the unacquired donor and retry instead.
+    require(upload<=UINT64_MAX/3&&small<=(UINT64_MAX-3*upload)/3,
+        "three-slot budget overflow");
+    for(bool roomy:{false,true}){
+        tight.ringBytes=(roomy?3:2)*(upload+small);
+        frontend.mask=5;frontend.index=0;
+        check(ring.initialize(interface,tight),"new-slot migration budget");
+        check(ring.begin({16,16}),"new-slot surviving index");publish();
+        frontend.index=2;
+        check(ring.begin({16,16}),"new-slot donor index");
+        const auto donorUpload=ring.frame()->uploads().buffer();
+        publish();
+        check(vkQueueWaitIdle(frontend.queue),"idle for new-slot migration");
+        frontend.mask=11;frontend.index=0;
+        check(ring.begin({16,16}),"retain existing index before new allocation");publish();
+        frontend.index=3;
+        check(ring.begin({16,16}),"allocate new index with conditional idle eviction");publish();
+        frontend.index=1;
+        if(roomy){
+            check(ring.begin({16,16}),"acquire preserved new-slot donor");
+            require(ring.frame()->uploads().buffer()==donorUpload,
+                "affordable new allocation unnecessarily evicted donor");
+            publish();
+        }else{
+            require(ring.begin({16,16})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+                "tight new-slot admission exceeded two-slot budget");
+        }
+        ring.reset();
+    }
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }

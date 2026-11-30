@@ -499,9 +499,15 @@ and output-image VkDeviceMemory allocations to 256 MiB by default, using
 actual driver memory requirements (including alignment). This is a fixed
 candidate safety ceiling, not a measured device memory budget or a limit on
 all emulator allocations. Descriptor pools, engine targets and texture caches
-are accounted for separately. A sparse mask transition can reuse a retired
-arena; a resize excludes only the old retired image from the allocation
-calculation. Admission failure follows the existing software fallback contract.
+are accounted for separately. A sparse mask transition can reuse retired arenas, including a transition
+whose first acquired index survives. Never-acquired migrated slots remain
+provisional and unleased until used. A resize excludes only its old retired
+image from allocation accounting; successful resize or new-slot allocation
+does not evict other provisional arenas. Explicit device-memory exhaustion
+may release these idle reservations and retry once, with exact driver
+requirements checked again. Host-memory errors, device loss and other failures
+do not trigger a retry. Admission failure follows the existing software
+fallback contract.
 Qualify memory pressure, fallback and performance on real devices before
 changing the ceiling or making a production performance claim.
 
