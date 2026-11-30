@@ -68,6 +68,28 @@ not extra Ambient TV types. Global and game-specific selectors use the same
 public list, and storage accounting includes independently installed Buildbot
 files. Final Android UI/backup/restore/CI and device qualification are still required.
 
+Authenticated channel indices now retain a persistent high-water mark in the
+app's private no-backup directory, separately for each repository/pinned-key
+identity and each of the three public profiles. The ledger records the current
+tag, canonical UTC creation time, manifest SHA-256 and up to 4096 previously
+accepted tags per profile. It is loaded before allowing missing-index history
+fallback and atomically replaced before a newer verified index is returned.
+An exact current revision is idempotent; stale timestamps, rewritten current
+tags, historical tag reuse, corrupt ledgers and failed checkpoint writes are
+integrity errors, not an automatic downgrade to Buildbot. Existing installed
+offline binaries and explicit local binary rollback are separate from this
+remote index guard.
+
+The local ledger has a bounded binary format and an accidental-corruption
+checksum, not a second signature or a hardware-protected monotonic counter.
+This protects ordinary process restarts in the app's single-process channel
+contract, not deletion/restoration of app data, deliberate local tampering,
+trust-key/repository changes, or unqualified concurrent multi-process writers.
+The first lookup on a device with no ledger still uses the existing signed
+history fallback if the channel has no index. Atomic file replacement and
+file force are implemented; power-loss durability of directory metadata and
+Android filesystem/DI integration remain device/Gradle qualification gates.
+
 ### Whole-catalog performance audit
 
 Do not limit optimization to the new systems. The following inventory covers the
