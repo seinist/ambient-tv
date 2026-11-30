@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -152,6 +153,7 @@ class GameCoreRollbackTest {
             manager.install(core, signed.inputStream(), false, "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-2", GameCoreSource.AMBIENT)
             java.io.File(manager.file(core).parentFile, "${core.id}.previous.json").writeText(
                 """{"origin":"buildbot","installedAt":1}""")
+            assertFalse(manager.canRollback(core, GameCoreSource.AUTO))
             assertTrue(manager.canRollback(core, buildbot))
             assertTrue(manager.rollback(core, buildbot))
             assertArrayEquals(original, manager.installed(core, buildbot)!!.readBytes())
@@ -186,6 +188,52 @@ class GameCoreRollbackTest {
             assertFalse(legacy.exists())
         } finally {
             manager.remove(core, source)
+            manager.remove(core)
+        }
+    }
+
+    @Test fun autoRollbackRejectsObstructedMetadataButSupportsMissingLegacyMetadata() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("rollback_metadata_slot_fixture", "Rollback metadata slot", "MIT")
+        val previous = elf(1, manager.abi)
+        val active = elf(2, manager.abi)
+        val directory = manager.file(core).parentFile
+        val oldInfo = java.io.File(directory, "${core.id}.previous.json")
+        val currentInfo = java.io.File(directory, "${core.id}.json")
+        val previousFile = java.io.File(directory, "${core.id}_libretro_android.previous.so")
+        try {
+            manager.install(core, previous.inputStream(), false, "old")
+            manager.install(core, active.inputStream(), false, "new")
+            assertTrue(oldInfo.delete())
+            assertTrue(oldInfo.mkdir())
+            java.io.File(oldInfo, "keep").writeText("marker")
+            assertFalse(manager.canRollback(core))
+            assertFalse(manager.rollback(core))
+            assertArrayEquals(active, manager.file(core).readBytes())
+            assertArrayEquals(previous, previousFile.readBytes())
+            assertTrue(oldInfo.deleteRecursively())
+            assertTrue(manager.canRollback(core)) // Metadata-free old AUTO installs still work.
+            assertTrue(currentInfo.delete())
+            assertTrue(currentInfo.mkdir())
+            java.io.File(currentInfo, "keep").writeText("marker")
+            assertFalse(manager.rollback(core))
+            assertTrue(java.io.File(currentInfo, "keep").isFile)
+            assertArrayEquals(active, manager.file(core).readBytes())
+            assertArrayEquals(previous, previousFile.readBytes())
+            assertTrue(currentInfo.deleteRecursively())
+            val unrelated = java.io.File(directory, "unrelated.json").apply { writeText("keep") }
+            try {
+                java.nio.file.Files.createSymbolicLink(oldInfo.toPath(), unrelated.toPath())
+                assertFalse(manager.canRollback(core))
+                assertFalse(manager.rollback(core))
+                assertEquals("keep", unrelated.readText())
+                java.nio.file.Files.delete(oldInfo.toPath())
+                assertTrue(manager.rollback(core))
+                assertArrayEquals(previous, manager.installed(core)!!.readBytes())
+            } finally { unrelated.delete() }
+        } finally {
+            if (oldInfo.isDirectory) oldInfo.deleteRecursively()
+            if (currentInfo.isDirectory) currentInfo.deleteRecursively()
             manager.remove(core)
         }
     }

@@ -15,6 +15,7 @@ import java.io.InputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.nio.file.Files
+import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardCopyOption
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -223,11 +224,25 @@ class GameCoreManager @Inject constructor(
 
     }
 
+    private fun regularOrAbsent(file: File): Boolean {
+        val path = file.toPath()
+        return Files.isRegularFile(path, NOFOLLOW_LINKS) || Files.notExists(path, NOFOLLOW_LINKS)
+    }
+
+    private fun rollbackMetadataMatches(source: GameCoreSource, metadata: File): Boolean {
+        if (!regularOrAbsent(metadata)) return false
+        val origin = readInfo(metadata)?.origin
+        // AUTO uses the shared non-Buildbot slot; migration moves legacy Buildbot
+        // backups to their dedicated directory. Do not offer one as an AUTO rollback.
+        return if (source == GameCoreSource.AUTO) origin != SOURCE_BUILDBOT
+        else source.acceptsOrigin(origin)
+    }
+
     /** The previous working binary is kept until a replacement has been tested. */
     @Synchronized
     fun canRollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
         fun available(slot: File): Boolean =
-            sourceMatches(source, File(slot, "${core.id}.previous.json")) &&
+            rollbackMetadataMatches(source, File(slot, "${core.id}.previous.json")) &&
                 compatibleBinary(File(slot, "${core.id}_libretro_android.previous.so"))
         // Previous builds are independent of the directory selected for the active build.
         return available(directory(source)) ||
@@ -248,7 +263,8 @@ class GameCoreManager @Inject constructor(
         val current = File(slot, "${core.id}_libretro_android.so")
         val oldInfo = File(slot, "${core.id}.previous.json")
         val currentInfo = File(slot, "${core.id}.json")
-        if (!sourceMatches(source, oldInfo) || !compatibleBinary(old) || !old.setReadOnly()) return false
+        if (!rollbackMetadataMatches(source, oldInfo) || !regularOrAbsent(currentInfo) ||
+            !compatibleBinary(old) || !old.setReadOnly()) return false
         val stagedInfo = File(current.parentFile, "${core.id}.rollback-info.tmp")
         val savedCurrentInfo = File(current.parentFile, "${core.id}.rollback-active-info.tmp")
         var movedCurrentInfo = false
