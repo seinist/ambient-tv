@@ -557,9 +557,8 @@ private:
     }
     int resolveAuxCapture(const DisplayLineInputs& inputs) noexcept {
         if(!inputs.vram||!(GPU.VRAMMap_LCDC&(1u<<inputs.bank)))return -1;
-        const int owner=GPU.GetCaptureBlock_LCDC((inputs.bank<<17)|inputs.wordOffset*2);
-        if(owner<0||unsigned(owner)/4!=inputs.bank)return -1;
-        return coverage_.hasLargeRow(inputs.bank,unsigned(owner)%4,inputs.wordOffset)?owner:-1;
+        return resolveLargeCaptureRow(coverage_,inputs.bank,
+            GPU.GetAmbientCaptureFlags(inputs.bank,inputs.wordOffset/16384),inputs.wordOffset);
     }
     VkResult flushDisplayThrough(int end) {
         if(status_!=VK_SUCCESS)return status_;
@@ -634,12 +633,18 @@ private:
         const auto a=(registers_.capture&(1u<<24))?scene().view():main().sampledOutput().imageView;
         DsCapturePlan plan;
         if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
-        if(cpuBackedCaptures_.contains(registers_.capture)&&!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
+        const bool cpuBacked=cpuBackedCaptures_.contains(registers_.capture);
+        if(cpuBacked&&!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
             if(!coverage_.allocate(plan.dstBank,plan.dstOffset,plan.size,false))return VK_ERROR_INITIALIZATION_FAILED;
+        // Never record a capture that cannot be tracked and synchronized.
+        // CPU-backed rows intentionally lack engine GPU-ownership flags.
+        if(!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size)||
+           (!cpuBacked&&!liveCaptureOwner(plan.dstBank,plan.dstOffset,plan.size)))
+            return VK_ERROR_INITIALIZATION_FAILED;
         r=captures_.record(frame_->command(),registers_.a,registers_.capture,first,last,
             auxCapture_!=-1,captureConfig_,a,aux_.view(),frame_->uploads(),frame_->descriptors());
-        if(r==VK_SUCCESS&&coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
-            coverage_.record(plan.dstBank,plan.dstOffset,plan.size,plan.first,plan.last);
+        if(r==VK_SUCCESS&&!coverage_.record(plan.dstBank,plan.dstOffset,plan.size,plan.first,plan.last))
+            r=VK_ERROR_INITIALIZATION_FAILED;
         return r;
     }
     VkResult initializeReadback() noexcept {

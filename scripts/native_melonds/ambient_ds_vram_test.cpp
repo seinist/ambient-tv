@@ -209,6 +209,26 @@ int main(){
         assert(!coverage.fullyCovered(bank,start,size));
         assert(!coverage.rows(bank,start,(size+1)%4));
       }
+    // Physical display/source-B reads must match the actual capture size,
+    // owner bank and physical block, not just a cached owner index.
+    unsigned rowCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size){
+        CaptureCoverage coverage;
+        assert(coverage.allocate(bank,start,size,false));
+        assert(coverage.record(bank,start,size,0,CaptureCoverage::height(size)));
+        for(unsigned row=0;row<256;++row)for(unsigned advertised=0;advertised<4;++advertised){
+            const unsigned flags=0x8000u|(bank*4+start)|((advertised?advertised:1u)<<4)|(advertised<<6);
+            const unsigned logical=(row+256-start*64)%256;
+            const int expected=size&&advertised==size&&logical<size*64?int(bank*4+start):-1;
+            assert(resolveLargeCaptureRow(coverage,bank,flags,row*256)==expected);
+            assert(resolveLargeCaptureRow(coverage,bank,flags^4u,row*256)==-1);
+            assert(resolveLargeCaptureRow(coverage,bank,flags^0x8000u,row*256)==-1);
+            assert(resolveLargeCaptureRow(coverage,bank,flags,row*256+1)==-1);
+            ++rowCases;
+        }
+      }
+    std::printf("PASS %u live capture row identity configurations\n",rowCases);
     // Match the exact pinned capture flag ABI, including wrapped owner
     // starts and length. Synced/complete flags do not alter identity.
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)

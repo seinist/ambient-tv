@@ -158,6 +158,11 @@ public:
         const unsigned logical=(wordOffset/256+256-start*64)%256;
         return logical<height(e.size)&&e.rows.test(logical);
     }
+    // Require the precise live capture size as well as a valid row.
+    // The owner index alone is insufficient after a size-changing remap.
+    bool hasLargeRow(unsigned bank,unsigned start,unsigned size,unsigned wordOffset) const noexcept {
+        return size>0&&size<4&&rows(bank,start,size)&&hasLargeRow(bank,start,wordOffset);
+    }
     // Valid rows remain available to GPU sampling after CPU synchronization.
     // Only rows modified since the last successful readback need DMA.
     const Rows* dirtyRows(unsigned bank,unsigned start,unsigned size) const noexcept {
@@ -194,6 +199,17 @@ constexpr bool captureFlagsMatch(unsigned flags,unsigned bank,unsigned start,uns
     return bank<4&&start<4&&size<4&&(flags&0x8000u)&&
         (flags&15u)==(bank*4+start)&&((flags>>6)&3u)==size&&
         ((flags>>4)&3u)==(size?size:1u);
+}
+
+// Resolve one physical 256-word row only if its current flags and
+// coverage agree. Return -1 for a native VRAM snapshot otherwise.
+inline int resolveLargeCaptureRow(const CaptureCoverage& coverage,unsigned bank,
+                                  unsigned flags,unsigned wordOffset) noexcept {
+    if(bank>=4||wordOffset>=65536||wordOffset%256)return -1;
+    const unsigned start=flags&3u,size=(flags>>6)&3u,block=wordOffset/16384;
+    if(!size||!captureFlagsMatch(flags,bank,start,size)||
+       ((block+4-start)&3u)>=size)return -1;
+    return coverage.hasLargeRow(bank,start,size,wordOffset)?int(bank*4+start):-1;
 }
 
 // A readback of one physical VRAM bank can contain up to four owners.
