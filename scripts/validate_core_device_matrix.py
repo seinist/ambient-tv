@@ -13,6 +13,7 @@ from types import SimpleNamespace
 from core_build_policy import validate_catalog
 from benchmark_core_matrix import matrix
 from run_core_benchmark import sha
+from core_benchmark_fixture import snapshot_tree
 
 ROOT=Path(__file__).resolve().parents[1]
 JITS={"citra2018":"citra-arm64-jit","yabause":"yabause-arm64-jit"}
@@ -112,7 +113,7 @@ def validate(args):
             fixture_record=report.pop("fixture",{})
             report["fixture_sha256"]=hashlib.sha256(
                 json.dumps(fixture_record,sort_keys=True,separators=(",",":")).encode()).hexdigest()
-            report["app_fixture_sha256"] = app_fixture_digest(fixture_record["files"], fixture_record["bios"], report["identity"], fixture_record["device_serial"])
+            report["app_fixture_sha256"] = app_fixture_digest(fixture_record["files"], fixture_record["bios"], report["identity"], fixture_record["device_serial"], fixture_record["directories"], fixture_record["bios_directories"])
             result["results"][core]={"status":"pass","profiles":profiles,
                 "state_validation": "verified" if config["verify_states"] and config["verify_rewind"] else "limited",
                 "state_validation_limitation":limitation,"comparison":report}
@@ -131,8 +132,8 @@ def validate(args):
     return 0 if result["complete"] else 1
 
 
-def app_fixture_digest(files, bios, identity, serial):
-    value = {"files":files,"bios":bios,"content_sha256":identity["content_sha256"],
+def app_fixture_digest(files, bios, identity, serial, directories=(), bios_directories=()):
+    value = {"files":files,"bios":bios,"directories":list(directories),"bios_directories":list(bios_directories),"content_sha256":identity["content_sha256"],
              "input_sha256":identity["input_sha256"],"settings_sha256":identity["settings_sha256"],
              "device_serial":serial}
     return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(",",":")).encode()).hexdigest()
@@ -176,13 +177,16 @@ def validate_app_process(args):
         def fixture_digest():
             content, bios = Path(paths["content"]), Path(paths["system"])
             rom = (content/config["rom"]).resolve()
-            if not rom.is_relative_to(content) or any(p.is_symlink() for folder in (content,bios) for p in folder.rglob("*")):
+            if not rom.is_relative_to(content):
                 raise ValueError("Unsafe replay fixture")
-            def tree(folder):
-                return {str(p.relative_to(folder)):sha(p) for p in sorted(folder.rglob("*")) if p.is_file()}
-            identity = dict(content_sha256=sha(rom),input_sha256=sha(Path(paths["input"])),
+            files, directories = snapshot_tree(content)
+            firmware, bios_directories = snapshot_tree(bios)
+            name = rom.relative_to(content).as_posix()
+            if name not in files:
+                raise ValueError("ROM missing from replay fixture")
+            identity = dict(content_sha256=files[name],input_sha256=sha(Path(paths["input"])),
                             settings_sha256=sha(Path(paths["options"])))
-            return app_fixture_digest(tree(content),tree(bios),identity,serial)
+            return app_fixture_digest(files,firmware,identity,serial,directories,bios_directories)
         expected_fixture = comparison["app_fixture_sha256"]
         if fixture_digest() != expected_fixture:
             raise ValueError("App fixture or device differs from paired benchmark")
