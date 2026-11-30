@@ -60,7 +60,8 @@ internal class RommFirmwareDirectory(private val directory: File) {
         Files.deleteIfExists(stage.toPath())
     }
 
-    fun writeManifest(file: File, before: BasicFileAttributes?, bytes: ByteArray, checkActive: () -> Unit) {
+    fun writeManifest(file: File, before: BasicFileAttributes?, bytes: ByteArray, checkActive: () -> Unit,
+                      beforePublish: () -> Unit = {}) {
         if (bytes.isEmpty() || bytes.size > MAX_ROMM_CORE_RECORD_BYTES)
             throw IOException("Firmware manifest exceeds budget")
         checkActive()
@@ -77,6 +78,7 @@ internal class RommFirmwareDirectory(private val directory: File) {
                 channel.force(true)
             }
             val staged = snapshot(stage) ?: throw IOException("Missing firmware manifest stage")
+            beforePublish()
             checkActive()
             checkFile(file, before)
             checkFile(stage, staged)
