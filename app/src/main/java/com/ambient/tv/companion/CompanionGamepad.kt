@@ -254,7 +254,6 @@ object CompanionGamepadSession {
             ports[session]?.let { fingerprint to it }
         }.toMap()
     }
-    private val forceAutoReassignment = mutableSetOf<String>()
     private val lastPortSetting = mutableMapOf<String, Int>()
     private val handler by lazy { Handler(Looper.getMainLooper()) }
     private val deadman = LinkedHashMap<String, Runnable>()
@@ -534,8 +533,12 @@ object CompanionGamepadSession {
             return -1
         }
         ports[session]?.let { existing ->
-            if (configured in 0 until RetroPorts.COUNT && configured == existing) return existing
-            if (configured == RetroPorts.AUTO && session !in forceAutoReassignment) return existing
+            if (configured in 0 until RetroPorts.COUNT && configured == existing) {
+                // AUTO -> fixed at the same port does not replace the input owner.
+                lastPortSetting[session] = configured
+                return existing
+            }
+            if (configured == RetroPorts.AUTO && lastPortSetting[session] == RetroPorts.AUTO) return existing
             release(session) // Changed fixed/automatic assignment takes effect on this claim.
         }
         val occupiedPhones = ports.values.toSet()
@@ -551,7 +554,6 @@ object CompanionGamepadSession {
         ports[session] = port
         game.claimRevisions.claim(session)
         deviceFingerprints[session] = fingerprint
-        forceAutoReassignment.remove(session)
         lastPortSetting[session] = configured
         publishPlayerPorts()
         return port
@@ -612,7 +614,7 @@ object CompanionGamepadSession {
 
     fun menu(session: String): Boolean {
         val game = active ?: return false
-        if (!refreshClaim(session) || (!game.ready &&
+        if (!refreshClaim(session) || active !== game || (!game.ready &&
                 (game.info.interactionMode?.navigation != true || !game.info.canResume))) return false
         setInteraction(game.input, if (game.ready) CompanionGamepadInteraction.MENU else CompanionGamepadInteraction.BUSY,
             context = game.interactionContext, canResume = game.info.canResume)
@@ -657,12 +659,13 @@ object CompanionGamepadSession {
         return when (command.action) {
             in COMPANION_GAMEPAD_NAVIGATION -> if (game.info.interactionMode?.navigation == true && !game.ready) {
                 releaseConfirm(game)
+                if (active !== game || game.claimRevisions.revision(session) != command.contextRevision) return false
                 navigate(CompanionInput("key", key = command.action))
             } else false
             "ok_down" -> if (game.info.interactionMode?.navigation == true && !game.ready && game.confirm == null) {
                 val release = beginConfirm(ports.getValue(session)) ?: return false
                 if (active !== game || game.claimRevisions.revision(session) != command.contextRevision ||
-                    game.info.interactionMode?.navigation != true || game.ready) {
+                    game.info.interactionMode?.navigation != true || game.ready || game.confirm != null) {
                     release(true)
                     return false
                 }
@@ -688,17 +691,13 @@ object CompanionGamepadSession {
         val fingerprint = deviceFingerprints[session] ?: return false
         val configured = com.ambient.tv.ui.gamepad.retro.RetroInputSettings.config.ports[
             com.ambient.tv.ui.gamepad.retro.companionControllerDescriptor(fingerprint)] ?: RetroPorts.AUTO
-        if (configured != lastPortSetting[session]) {
-            if (configured == RetroPorts.AUTO) forceAutoReassignment.add(session)
-            return claim(session, fingerprint) >= 0
-        }
+        if (configured != lastPortSetting[session]) return claim(session, fingerprint) >= 0
         return session in ports
     }
 
     fun release(session: String) {
         cancelDeadman(session)
         deviceFingerprints.remove(session)
-        forceAutoReassignment.remove(session)
         lastPortSetting.remove(session)
         // Clear while this TLS session still owns its slot. clearButtons() resolves ownership
         // from ports; removing the mapping first leaked pulse gates and delayed callbacks.
@@ -722,7 +721,6 @@ object CompanionGamepadSession {
         ports.clear()
         deviceFingerprints.clear()
         publishPlayerPorts()
-        forceAutoReassignment.clear()
         lastPortSetting.clear()
         active = null
     }
