@@ -312,12 +312,31 @@ class RommGameData @Inject constructor(
             return digest
         }
         val directory = storage.systemDirectory(game)
+        val transaction = RommFirmwareDirectory(directory)
         val manifestFile = File(directory, FIRMWARE_MANIFEST)
-        val manifest = read(manifestFile, RommFirmwareManifest.serializer()) ?: RommFirmwareManifest()
+        val originalManifest = transaction.snapshot(manifestFile)
+        fun checkManifest() {
+            context.ensureActive()
+            transaction.checkFile(manifestFile, originalManifest)
+        }
+        // A corrupt or inaccessible ownership inventory is not an empty one.
+        val text = readRommCoreRecord(manifestFile, check = ::checkManifest)
+        checkManifest()
+        val manifest = if (text == null) RommFirmwareManifest() else try {
+            val root = client.json.parseToJsonElement(text) as? kotlinx.serialization.json.JsonObject
+                ?: throw IOException("Invalid firmware ownership manifest")
+            if (root.keys.any { it != "files" && it != "platforms" })
+                throw IOException("Unknown firmware ownership manifest fields")
+            client.json.decodeFromString(RommFirmwareManifest.serializer(), text)
+        } catch (error: kotlinx.serialization.SerializationException) {
+            throw IOException("Invalid firmware ownership manifest", error)
+        }
         val platformKey = ref.platformId.toString()
         val previous = manifest.platforms[platformKey].orEmpty()
         val kept = mutableMapOf<String, String>()
+        val verifiedFiles = mutableMapOf<File, java.nio.file.attribute.BasicFileAttributes>()
         val snapshot = client.firmware(account, ref.platformId)
+        checkManifest()
         val planned = snapshot.files.map { firmware ->
             val serverName = RommFiles.safeName(firmware.fileName)
                 ?: throw IOException("Invalid firmware file name")
@@ -330,31 +349,55 @@ class RommGameData @Inject constructor(
         )
         planned.forEach { (name, firmware) ->
             val target = File(directory, name)
-            context.ensureActive()
+            checkManifest()
+            val original = transaction.snapshot(target)
             val sharedHash = sharedHashes[name]
-            val digest = RommFirmwareRecord.matchingDigest(
+            val existing = RommFirmwareRecord.matchingDigest(
                 target, previous[name], firmware.sizeBytes, firmware.md5, ::readDigest,
             )?.takeIf { sharedHash == null || it.equals(sharedHash, ignoreCase = true) }
-                ?: RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5 ?: sharedHash) { partial ->
-                client.downloadFirmware(account, firmware, partial)
+            transaction.checkFile(target, original)
+            val digest: String
+            val verified: java.nio.file.attribute.BasicFileAttributes
+            if (existing != null) {
+                digest = existing
+                verified = checkNotNull(original)
+            } else {
+                digest = RommFirmwareInstall.replace(target, firmware.sizeBytes, firmware.md5 ?: sharedHash,
+                    beforePublish = ::checkManifest) { partial ->
+                    client.downloadFirmware(account, firmware, partial)
+                }
+                checkManifest()
+                verified = transaction.snapshot(target) ?: throw IOException("Published firmware disappeared")
+                if (RommFirmwareRecord.matchingDigest(target, null, firmware.sizeBytes, digest, ::readDigest) == null)
+                    throw IOException("Published firmware changed")
+                transaction.checkFile(target, verified)
             }
-            kept[name] = "${target.length()}:${target.lastModified()}:$digest"
+            kept[name] = "${verified.size()}:${verified.lastModifiedTime().toMillis()}:$digest"
+            verifiedFiles[target] = verified
         }
         // Firmware removed on the server leaves this device's copy of it, too, unless another
         // platform of the server still uses a file of that name.
         val usedElsewhere = others.values.flatMapTo(hashSetOf()) { it.keys }
-        context.ensureActive()
-        val currentPlatform = if (snapshot.complete) {
-            RommFirmwarePaths.removeStale(directory, previous, kept.keys, usedElsewhere, ::readDigest) {
+        fun checkVerifiedFiles() {
+            checkManifest()
+            for ((file, verified) in verifiedFiles) {
                 context.ensureActive()
+                transaction.checkFile(file, verified)
             }
+        }
+        checkVerifiedFiles()
+        val currentPlatform = if (snapshot.complete) {
+            RommFirmwarePaths.removeStale(directory, previous, kept.keys, usedElsewhere, ::readDigest, ::checkManifest)
             kept
         } else {
             // A wrapper without a total can contain valid new files, but cannot prove removals.
             previous + kept
         }
-        context.ensureActive()
-        write(manifestFile, RommFirmwareManifest.serializer(), RommFirmwareManifest(platforms = others + (platformKey to currentPlatform)))
+        checkVerifiedFiles()
+        val updated = RommFirmwareManifest(platforms = others + (platformKey to currentPlatform))
+        transaction.writeManifest(manifestFile, originalManifest,
+            client.json.encodeToString(RommFirmwareManifest.serializer(), updated).toByteArray(),
+            ::checkManifest, ::checkVerifiedFiles)
     }
 
     /**
