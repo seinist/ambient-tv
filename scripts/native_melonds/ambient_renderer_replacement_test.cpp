@@ -66,6 +66,7 @@ struct VulkanRenderState {
     Ring ring_;
     Presentation presentation_;
     void* interface_=this;
+    std::shared_ptr<int> health_=std::make_shared<int>(1);
     bool presentationReady_=true,failed_=false;
     unsigned scale_=3;
     bool fail(){failed_=true;return false;}
@@ -126,12 +127,13 @@ int main(){
         assert(evidence.presentationResets==unsigned(ok));
         assert(wrapper.failed_==!ok);
         assert(bool(wrapper.interface_)==!ok&&wrapper.presentationReady_==!ok);
+        assert(bool(wrapper.health_)==!ok);
         assert(wrapper.scale_==(ok?0u:3u));
         if(!ok){
             wrapper.ring_.active=false;wrapper.ring_.result=VK_SUCCESS;
             if(auto* old=dynamic_cast<avk::EmulatorRenderer*>(nds.GPU.Rend.get()))old->admit=true;
             assert(wrapper.TryRelease(ndsPresent?&nds:nullptr));
-            assert(!wrapper.failed_&&!wrapper.interface_&&!wrapper.presentationReady_&&!wrapper.scale_);
+            assert(!wrapper.failed_&&!wrapper.interface_&&!wrapper.presentationReady_&&!wrapper.scale_&&!wrapper.health_);
         }
         assert(evidence.nativeDestroyed==unsigned(hasNative));
         assert(evidence.installs==unsigned(hasNative));
