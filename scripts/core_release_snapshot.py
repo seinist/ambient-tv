@@ -68,6 +68,44 @@ def directory_identity(value):
     return (value.st_dev, value.st_ino, value.st_mode)
 
 
+def release_directory_identity(path, expected=None):
+    try:
+        value = Path(path).stat(follow_symlinks=False)
+        require(stat.S_ISDIR(value.st_mode), "Invalid release asset directory")
+        current = directory_identity(value)
+        require(expected is None or current == expected, "Release asset directory changed")
+        return current
+    except OSError as error:
+        raise ValueError("Missing or invalid release asset directory") from error
+
+
+def check_release_file_identity(path, observed):
+    try:
+        require(stat_identity(path.stat(follow_symlinks=False)) == observed,
+                f"Staged release asset hash/size or identity changed: {path.name}")
+    except OSError as error:
+        raise ValueError(f"Staged release asset changed: {path.name}") from error
+
+
+def unlink_verified_release_file(path, observed, parent_identity):
+    """Delete only the observed staged file, relative to its observed directory."""
+    release_directory_identity(path.parent, parent_identity)
+    try:
+        parent_fd = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            require(directory_identity(os.fstat(parent_fd)) == parent_identity,
+                    f"Release asset directory changed: {path.name}")
+            require(stat_identity(os.stat(path.name, dir_fd=parent_fd, follow_symlinks=False)) == observed,
+                    f"Staged release asset changed: {path.name}")
+            release_directory_identity(path.parent, parent_identity)
+            os.unlink(path.name, dir_fd=parent_fd)
+        finally:
+            os.close(parent_fd)
+    except OSError as error:
+        raise ValueError(f"Cannot remove verified staged release asset: {path.name}") from error
+    release_directory_identity(path.parent, parent_identity)
+
+
 @contextmanager
 def release_file(path, expected_size=None, observe=None):
     """Bind one regular file and its direct directory to all validation reads."""
@@ -310,11 +348,7 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
                     f"Staged release asset hash/size mismatch: {name}")
     require(observations.keys() == expected.keys(), "Incomplete release file observations")
     for name, observed in observations.items():
-        try:
-            require(stat_identity((directory / name).stat(follow_symlinks=False)) == observed,
-                    f"Staged release asset hash/size or identity changed: {name}")
-        except OSError as error:
-            raise ValueError(f"Staged release asset changed: {name}") from error
+        check_release_file_identity(directory / name, observed)
     require(stat_identity(directory.stat(follow_symlinks=False)) == root_identity,
             "Release staging directory changed during validation")
     return expected
