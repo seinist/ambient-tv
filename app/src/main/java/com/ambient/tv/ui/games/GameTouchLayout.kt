@@ -30,10 +30,16 @@ internal fun GameTouchLayout.scaledBy(scale: Float) = copy(
 
 private fun portraitClusterSize(width: Float): Float = ((width - 32f) / 2f).coerceIn(144f, 176f)
 
+// A transient zero-sized or unbounded Compose constraint is not an input surface.
+// Keep enough numeric headroom for the hundredth-dp edge rounding as well.
+internal fun usableGameTouchDimension(value: Float): Boolean =
+    value.isFinite() && value >= 1f && value <= Float.MAX_VALUE / 100f
+
 internal fun gameTouchDeckHeight(mode: GameTouchMode, width: Float = 320f,
     style: TouchControlStyle = TouchControlStyle(),
     presentation: GameTouchPresentation = GameTouchPresentation.Generic,
 ): Float {
+    if (!usableGameTouchDimension(width)) return 0f
     val scale = minOf(style.normalized().scalePercent / 100f, width / 320f).coerceAtLeast(.001f)
     val base = width / scale
     if (mode == GameTouchMode.DUAL && presentation.dualDpad) {
@@ -57,7 +63,7 @@ internal fun gamePortraitDeckHeight(
     style: TouchControlStyle,
     presentation: GameTouchPresentation,
 ): Float {
-    if (width <= 0f || availableHeight <= 1f) return 0f
+    if (!usableGameTouchDimension(width) || !usableGameTouchDimension(availableHeight) || availableHeight <= 1f) return 0f
     val preferred = gameTouchDeckHeight(mode, width, style, presentation)
     val ratio = aspect.takeIf { it.isFinite() && it > 0f } ?: (4f / 3f)
     val compactScale = minOf(.75f, width / 320f)
@@ -171,8 +177,9 @@ internal fun gameTouchLayout(mode: GameTouchMode, width: Float, height: Float, p
     style: TouchControlStyle = TouchControlStyle(),
     presentation: GameTouchPresentation = GameTouchPresentation.Generic,
 ): GameTouchLayout {
+    val empty = GameTouchLayout(null, null, null, emptyMap(), emptyList())
+    if (!usableGameTouchDimension(width) || !usableGameTouchDimension(height)) return empty
     val safeStyle = style.normalized()
-    if (width <= 0f || height <= 0f) return GameTouchLayout(null, null, null, emptyMap(), emptyList())
     fun minimumHeight(baseWidth: Float): Float =
         if (portrait) portraitMinimumHeight(mode, baseWidth, presentation) else 212f
     // Row placement changes with the actual logical width. Using the narrowest 320dp
@@ -188,7 +195,11 @@ internal fun gameTouchLayout(mode: GameTouchMode, width: Float, height: Float, p
         }
         scale = low
     }
-    val base = baseGameTouchLayout(mode, width / scale, height / scale, portrait,
+    if (scale <= 0f) return empty
+    val baseWidth = width / scale
+    val baseHeight = height / scale
+    if (!baseWidth.isFinite() || !baseHeight.isFinite()) return empty
+    val base = baseGameTouchLayout(mode, baseWidth, baseHeight, portrait,
         if (portrait) safeStyle.portraitPosition else safeStyle.landscapePosition, presentation)
     return base.scaledBy(scale)
 }

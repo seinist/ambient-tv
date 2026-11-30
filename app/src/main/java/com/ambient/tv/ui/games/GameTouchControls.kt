@@ -91,7 +91,10 @@ internal fun GameTouchControls(
         val lifecycleOwner = LocalLifecycleOwner.current
         val pulse by rememberUpdatedState(rememberGameButtonHaptic())
         val buttonHaptics by rememberUpdatedState(style.buttonHaptics)
-        val layout = remember(mode, maxWidth, maxHeight, tall, style, presentation, layoutOverride) {
+        // Only size and the active orientation's position affect geometry. Opacity,
+        // haptics and input tuning must not rebuild the layout.
+        val verticalPosition = if (tall) style.portraitPosition else style.landscapePosition
+        val layout = remember(mode, maxWidth, maxHeight, tall, style.scalePercent, verticalPosition, presentation, layoutOverride) {
             layoutOverride ?: gameTouchLayout(mode, maxWidth.value, maxHeight.value, tall, style, presentation)
         }
         // A new layout cancels every old contact before its new targets become interactive.
