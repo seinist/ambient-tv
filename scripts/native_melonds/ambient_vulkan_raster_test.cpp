@@ -1636,12 +1636,36 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     auto sharedHealth=std::make_shared<VulkanQueueHealth>();
     check(ring.initialize(interface,budget,sharedHealth),"shared health ring");
     check(ring.begin({8,8}),"shared health frame");
+    auto* const lossFrame=ring.frame();
+    require(lossFrame->queueHealth()==sharedHealth.get()&&
+        lossFrame->descriptors().hasCapacity({1,1,1}),"frame arena lost shared context identity");
+    TextureArrayPool lossTextures;
+    require(lossTextures.initialize(physical,device)&&
+        lossTextures.beginFrame(lossFrame->command(),lossFrame->uploads(),
+            nullptr,nullptr,0,nullptr,nullptr,lossFrame->queueHealth()),
+        "shared health texture pool");
+    const auto lossTexture=lossTextures.generate(8,8,2);
+    require(lossTexture,"shared health texture allocation");
+    const auto lossBytes=lossTextures.allocatedBytes();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
+    require(lossFrame->recordingStatus()==VK_ERROR_DEVICE_LOST&&
+        !lossFrame->descriptors().hasCapacity({1,1,1})&&
+        lossFrame->descriptors().discardUnsubmitted()==VK_ERROR_DEVICE_LOST,
+        "descriptor arena admitted work after shared loss");
+    uint32_t lossPixels[64]{};
+    require(!lossTextures.generate(8,8,1),"texture allocation after shared loss");
+    lossTextures.upload(lossTexture,8,8,0,lossPixels);
+    lossTextures.endFrame();
+    require(lossTextures.status()==VK_ERROR_DEVICE_LOST&&
+        lossTextures.allocatedBytes()==lossBytes&&!lossTextures.view(lossTexture)&&
+        !lossFrame->uploads().used(),"texture transfer admitted work after shared loss");
     const auto lossLocks=frontend.locks,lossWaits=frontend.waits;
     require(ring.deviceLost()&&ring.publish()==VK_ERROR_DEVICE_LOST&&
             ring.submitPartial()==VK_ERROR_DEVICE_LOST&&ring.discard()==VK_ERROR_DEVICE_LOST,
             "ring did not latch renderer device loss");
     check(ring.tryReset(),"lost-device teardown");
+    // Discard the unsubmitted command buffer before releasing its images.
+    lossTextures.reset();
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
             "lost ring called frontend or queue after device loss");
     // An abandoned recording retains its command buffer for unwinding, but

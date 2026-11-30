@@ -525,6 +525,20 @@ fallback contract.
 Qualify memory pressure, fallback and performance on real devices before
 changing the ceiling or making a production performance claim.
 
+Native per-frame descriptor arenas inherit the negotiated device health.
+Descriptor allocation and updates, fence-based recycling and capacity
+admission fail closed after observed device loss. Raw successful allocations
+remain owned by their pool even when the result cannot be exposed. Texture
+array allocation, adaptive retry, layer uploads, deferred clears, batched
+barriers and staging rollover share the same terminal state during decode.
+Images already referenced by recorded work remain owned until the caller
+discards or retires the command buffer. The host driver-injection regression
+covers both complete production classes, including a batch spanning more
+than 64 image barriers. The real Vulkan harness also injects a synthetic
+loss notification on an otherwise healthy idle device; this is not a test
+of actual driver device-loss recovery. Guards between driver calls are not
+atomic with asynchronous device loss, and do not replace retirement proof.
+
 Native 2D background updates share one immutable descriptor set and layer
 uniform across the dirty drawable backgrounds of a scanline update. Target
 admission is completed before drawing; duplicate output targets are rejected.
