@@ -45,14 +45,16 @@ jobs:
           git show "$SOURCE_SHA:cores/cores.json" > "$work/catalog.json"
           check_run() {
             gh api "repos/$GITHUB_REPOSITORY/actions/runs/$1" |
-              jq -e --arg workflow "$2" --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" '
-                .head_branch=="main" and .status=="completed" and .conclusion=="success" and
+              jq -er --arg workflow "$2" --arg repo "$GITHUB_REPOSITORY" --arg sha "$SOURCE_SHA" '
+                select(.head_branch=="main" and .status=="completed" and .conclusion=="success" and
                 .event=="workflow_dispatch" and .head_sha==$sha and
                 .head_repository.full_name==$repo and .repository.full_name==$repo and
-                .path==(".github/workflows/"+$workflow)' >/dev/null
+                .path==(".github/workflows/"+$workflow)) |
+                .run_attempt | select(type=="number" and .>0 and floor==.)'
           }
-          check_run "$CATALOG_RUN" core-catalog-validation.yml
-          check_run "$RUNNER_RUN" core-benchmark-runner.yml
+          catalog_attempt=$(check_run "$CATALOG_RUN" core-catalog-validation.yml)
+          check_run "$RUNNER_RUN" core-benchmark-runner.yml >/dev/null
+          gh run download "$CATALOG_RUN" -n catalog-build-evidence -D "$work/catalog-proof"
           IFS=, read -r -a ids <<< "$DEVICE_RUNS"
           (( ${#ids[@]} <= 256 ))
           declare -A seen=()
@@ -60,7 +62,7 @@ jobs:
           for id in "${ids[@]}"; do
             [[ -z "${seen[$id]+x}" ]]
             seen[$id]=1
-            check_run "$id" core-device-validation.yml
+            check_run "$id" core-device-validation.yml >/dev/null
             names=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts" --jq '.artifacts[] | select(.expired==false and (.name|test("^core-device-validation-summary-(arm64-v8a|armeabi-v7a|x86_64|x86)$"))) | .name')
             [[ "$names" =~ ^core-device-validation-summary-(arm64-v8a|armeabi-v7a|x86_64|x86)$ ]]
             abi="${names#core-device-validation-summary-}"
@@ -71,6 +73,7 @@ jobs:
           done
           python3 scripts/core_device_qualification.py --catalog "$work/catalog.json" \
             --source-sha "$SOURCE_SHA" --catalog-run-id "$CATALOG_RUN" --runner-run-id "$RUNNER_RUN" \
+            --catalog-run-attempt "$catalog_attempt" --build-evidence "$work/catalog-proof/catalog-build-evidence.json" \
             --output "$work/qualification.json" "${summaries[@]}"
       - uses: actions/upload-artifact@v7
         if: always()
