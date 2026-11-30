@@ -13,6 +13,7 @@ internal fun copyUnsignedCoreArchive(
     onProgress: (Float?) -> Unit,
     checkActive: () -> Unit = {},
 ) {
+    checkActive()
     if (maxBytes <= 0 || (length != null && length !in 1..maxBytes))
         throw IOException("Core archive exceeds download limit or is empty")
     val limit = length ?: maxBytes
@@ -31,6 +32,7 @@ internal fun copyUnsignedCoreArchive(
         count += n
         checkActive()
         onProgress(length?.let { (count.toDouble() / it).toFloat() })
+        checkActive()
     }
     if (count == 0L || (length != null && count != length))
         throw IOException("Incomplete core archive")
