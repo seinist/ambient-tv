@@ -174,11 +174,19 @@ internal object CompanionBackupPolicy {
     private fun JsonObject.signedIn() = text("refreshToken").isNotEmpty() || text("accessToken").isNotEmpty()
     private fun identity(p: JsonObject, type: String): String {
         val fields = when (type) {
-            "fileSources" -> listOf("kind", "host", "port", "share", "rootPath", "username", "domain", "guest", "nfsUid", "nfsGid")
+            "fileSources" -> buildList {
+                addAll(listOf("kind", "host", "port", "share", "rootPath", "username", "domain", "guest", "nfsUid", "nfsGid"))
+                // The same address/root is not the same authenticated transport if its
+                // scheme or pinned peer identity differs. Never inherit credentials across it.
+                if (p.text("kind") == "webdav") add("secure")
+                if (p.text("kind") in setOf("webdav", "sftp")) add("serverKey")
+            }
             "dlnaServers" -> listOf("udn")
             else -> listOf("host", "port", "useHttps", "basePath", "username", "userId")
         }
-        return fields.joinToString("\u0000") { key -> p.text(key).let { if (key == "host") normalizedHost(it) else it } }
+        // An encoded tuple is unambiguous even if a field contains the old NUL separator.
+        return JsonArray(fields.map { key -> JsonPrimitive(
+            p.text(key).let { if (key == "host") normalizedHost(it) else it }) }).toString()
     }
 
     /**
