@@ -76,6 +76,9 @@ public:
     bool ready() const { return chain != nullptr; }
     bool failed() const { return errorForThisPreset; }
     bool supportsBorrowedSource() const { return renderBorrowed != nullptr; }
+    // A mapped software view is sampled-only and can swizzle channels. A
+    // compiled history-copy chain cannot consume it directly.
+    bool supportsSampledOnlySource();
 
     // Called only after a real Vulkan VkDevice and presentation queue exist, outside recording.
     bool ensure(VkInstance instance, VkPhysicalDevice physicalDevice, VkDevice device,
@@ -116,6 +119,8 @@ private:
         size_t, libra_image_vk_t, VkImageView, libra_image_vk_t,
         const libra_viewport_t*, const float*, const frame_vk_opt_t*);
     RenderBorrowed renderBorrowed = nullptr;
+    using QuerySampledOnly = libra_error_t (*)(const libra_vk_filter_chain_t*, bool*);
+    QuerySampledOnly querySampledOnly = nullptr;
     PFN_libra_vk_filter_chain_free freeChain = nullptr;
     PFN_libra_error_free freeError = nullptr;
     PFN_libra_error_write writeError = nullptr;
