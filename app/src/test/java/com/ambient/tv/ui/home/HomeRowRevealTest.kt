@@ -1,52 +1,48 @@
 package com.ambient.tv.ui.home
 
 import com.ambient.tv.data.local.HomeRowDefinition
-import org.junit.Assert.assertEquals
+import org.junit.Assert.*
 import org.junit.Test
 
 class HomeRowRevealTest {
     private val definitions = listOf(
         HomeRowDefinition(system = "plex", contentKey = "continue"),
         HomeRowDefinition(system = "plex", contentKey = "recent"),
+        HomeRowDefinition(system = "jellyfin", contentKey = "recent"),
         HomeRowDefinition(system = "tvheadend", contentKey = "live"),
+        HomeRowDefinition(system = "radio", contentKey = "favorites"),
     )
 
-    private fun reveal(contentIds: List<String>, hasLive: Boolean, pending: Set<String>): List<String> {
-        val ordered = orderedHomeRowKeys(definitions, contentIds, emptyList(), hasLive, false)
-        val sources = homeRowKeySources(contentIds, emptyList(), hasLive, false)
-        return revealHomeRowsInOrder(definitions, ordered, sources, pending)
+    private fun reveal(contentIds: List<String>, hasLive: Boolean, unavailable: Set<String> = emptySet(),
+                       active: Set<String> = definitions.map { it.system }.toSet()): List<String> {
+        val visible = contentIds.filter { homeRowVisible(it, unavailable) { it in active } }
+        return orderedHomeRowKeys(definitions, visible, emptyList(),
+            hasLive && "tvheadend" !in unavailable && "tvheadend" in active, false)
     }
 
-    @Test fun liveTvWaitsWhileLibraryRowsAboveItAreStillLoading() {
-        assertEquals(emptyList<String>(), reveal(emptyList(), hasLive = true, pending = setOf("plex")))
-        assertEquals(listOf("plex.continue"),
-            reveal(listOf("plex.continue"), hasLive = true, pending = setOf("plex")))
+    @Test fun missingEarlierCachedRowDoesNotBlockLaterRows() {
+        assertEquals(listOf("jellyfin.recentlyAdded", "live-tv", "radio.favorites"),
+            reveal(listOf("jellyfin.recentlyAdded", "radio.favorites"), true))
+        assertEquals(listOf("plex.continue", "jellyfin.recentlyAdded", "live-tv"),
+            reveal(listOf("plex.continue", "jellyfin.recentlyAdded"), true))
     }
 
-    @Test fun everythingShowsOnceTheRowsAboveArrivedOrLoadingEnded() {
-        assertEquals(listOf("plex.continue", "plex.recentlyAdded", "live-tv"),
-            reveal(listOf("plex.continue", "plex.recentlyAdded"), hasLive = true, pending = setOf("plex")))
-        assertEquals(listOf("plex.continue", "live-tv"),
-            reveal(listOf("plex.continue"), hasLive = true, pending = emptySet()))
+    @Test fun unavailableProviderDisappearsWithoutChangingItsSavedCatalog() {
+        val cached = listOf("plex.continue", "plex.recentlyAdded", "jellyfin.recentlyAdded", "radio.favorites")
+        assertEquals(listOf("jellyfin.recentlyAdded", "radio.favorites"),
+            reveal(cached, true, setOf("plex", "tvheadend")))
+        assertEquals(listOf("plex.continue", "plex.recentlyAdded", "jellyfin.recentlyAdded", "live-tv", "radio.favorites"),
+            reveal(cached, true))
     }
 
-    @Test fun rowsAboveAPendingSourceAreNeverHeld() {
-        val defs = listOf(
-            HomeRowDefinition(system = "tvheadend", contentKey = "live"),
-            HomeRowDefinition(system = "plex", contentKey = "continue"),
-        )
-        val ordered = orderedHomeRowKeys(defs, emptyList(), emptyList(), true, false)
-        val sources = homeRowKeySources(emptyList(), emptyList(), true, false)
-        assertEquals(listOf("live-tv"), revealHomeRowsInOrder(defs, ordered, sources, setOf("plex")))
+    @Test fun checkingOrWakingIsNotAnOutageAndDisabledSystemsStayHidden() {
+        val cached = listOf("plex.continue", "jellyfin.recentlyAdded", "radio.favorites")
+        assertEquals(listOf("plex.continue", "jellyfin.recentlyAdded", "radio.favorites"),
+            reveal(cached, false))
+        assertEquals(listOf("radio.favorites"), reveal(cached, true, active = setOf("radio")))
     }
 
-    @Test fun disabledRowsAndRowsWithoutAPositionDoNotBlock() {
-        val defs = listOf(
-            HomeRowDefinition(system = "plex", contentKey = "continue", enabled = false),
-            HomeRowDefinition(system = "tvheadend", contentKey = "live"),
-        )
-        val ordered = orderedHomeRowKeys(defs, listOf("all.continue"), emptyList(), true, false)
-        val sources = homeRowKeySources(listOf("all.continue"), emptyList(), true, false)
-        assertEquals(ordered, revealHomeRowsInOrder(defs, ordered, sources, setOf("plex")))
+    @Test fun scheduledProgrammesRemainIndependentOfServerState() {
+        assertTrue(homeRowVisible(HOME_PROGRAMME_REMINDER_ROW, setOf("tvheadend")) { false })
     }
 }

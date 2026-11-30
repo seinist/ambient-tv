@@ -2169,6 +2169,22 @@ class AppPreferences @Inject constructor(
         get() = prefs.getBoolean(KEY_PLAYER_BACK_MINIMIZES, false)
         set(value) = prefs.edit { putBoolean(KEY_PLAYER_BACK_MINIMIZES, value) }
 
+    var handheldVideoZoomGestures: Boolean
+        get() = prefs.getBoolean("handheld_video_zoom_gestures", true)
+        set(value) = prefs.edit { putBoolean("handheld_video_zoom_gestures", value) }
+
+    var handheldVideoZoomSnap: Boolean
+        get() = prefs.getBoolean("handheld_video_zoom_snap", true)
+        set(value) = prefs.edit { putBoolean("handheld_video_zoom_snap", value) }
+
+    var handheldVideoAutoFill: Boolean
+        get() = prefs.getBoolean("handheld_video_auto_fill", false)
+        set(value) = prefs.edit { putBoolean("handheld_video_auto_fill", value) }
+
+    var handheldVideoKeepZoom: Boolean
+        get() = prefs.getBoolean("handheld_video_keep_zoom", false)
+        set(value) = prefs.edit { putBoolean("handheld_video_keep_zoom", value) }
+
     /** Live TV teletext subtitles: "off", "auto" or a decimal page such as "150". */
     var teletextSubtitleChoice: String
         get() = prefs.getString(KEY_TELETEXT_SUBTITLES, null)?.takeIf { it == "off" || it == "auto" || it.toIntOrNull() in 100..899 } ?: "off"

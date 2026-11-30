@@ -47,5 +47,24 @@ class YouTubePartialRefreshDisplayTest {
         assertSame(playerRows, youtubeRowsAfterPartialRefresh(playerRows, incoming, pinned = true))
     }
 
+    @Test fun completeHomeReloadReplacesOldMembershipAndOrder() {
+        val cache = YouTubeContentCache()
+        val home = "feed:home"
+        val previous = listOf(
+            YouTubeRow("Old", listOf(item("obsolete"))),
+            YouTubeRow("Recommended", listOf(item("a"), item("b"), item("old-tail"))),
+        )
+        cache.replace(home, previous)
+        val fresh = listOf(
+            YouTubeRow("Recommended", listOf(item("new"), item("b"), item("a"))),
+            YouTubeRow("Music", listOf(item("m"))),
+        )
+        val stored = cache.replace(home, fresh, preferIncomingOrder = true)
+        assertEquals(fresh, stored)
+        assertEquals(fresh, youtubeRowsAfterRefresh(previous, stored, pinned = false))
+        cache.adoptFreshOrder(home)
+        assertEquals(fresh, cache.get(home))
+    }
+
     private fun item(id: String) = YouTubeItem(id, id)
 }

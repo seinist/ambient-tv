@@ -17,6 +17,8 @@ class SettingsPreferenceCoverageTest {
     private fun SerialDescriptor.names(): Set<String> = (0 until elementsCount).map(::getElementName).toSet()
 
     private val nested = mapOf(
+        // Joined statistics cards are encoded in the portable per-card options.
+        "statisticsCardsCombined" to "statisticsCardOptions",
         "weatherSettings" to "weather",
         "clockSettings" to "clock",
         "showContinueWatchingRow" to "showContinueWatchingHub",
@@ -71,7 +73,7 @@ class SettingsPreferenceCoverageTest {
         assertEquals("New preferences need backup/share coverage or a specific local-state reason",
             emptySet<String>(), mutable - saved - nested.keys - localOnly.keys)
         assertEquals("Remove obsolete aliases and exclusions", emptySet<String>(), (nested.keys + localOnly.keys) - mutable)
-        assertTrue("Nested mappings must point to real backup fields", top.containsAll(nested.values))
+        assertTrue("Nested mappings must point to real backup fields", saved.containsAll(nested.values))
         assertTrue("Every exclusion needs an explanation", localOnly.values.all(String::isNotBlank))
     }
 }

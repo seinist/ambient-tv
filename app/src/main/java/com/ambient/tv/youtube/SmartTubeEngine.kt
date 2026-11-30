@@ -81,6 +81,13 @@ class SmartTubeEngine @Inject constructor(
     /** scope (feed/search key) -> row title -> latest SmartTube MediaGroup of that row. */
     private val rowContinuations = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Any>>()
     private val rowContinuationLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val continuationScopeLock = Any()
+    private var continuationScopeEpoch = 0L
+
+    private fun clearRowContinuations() = synchronized(continuationScopeLock) {
+        continuationScopeEpoch++
+        rowContinuations.clear()
+    }
 
     /** Freeze a row's upstream page handle for one player session, even if Home refreshes. */
     fun forkRowContinuation(sourceScope: String, playerScope: String, rowId: String): Boolean {
@@ -176,7 +183,7 @@ class SmartTubeEngine @Inject constructor(
     /** Keep YouTube/SmartTube metadata language independent from the app UI language. */
     fun applyMetadataLanguage() {
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         val language = LanguagePreferences.baseLanguage(LanguagePreferences.resolve(appPreferences.metadataLanguageKey))
             ?: return
         globalPreferences()?.call("setPreferredLanguage", language)
@@ -215,7 +222,7 @@ class SmartTubeEngine @Inject constructor(
     suspend fun signOut() = io {
         clearAccountAttention()
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         subscriptionOverrides.value = emptyMap()
         likeOverrides.clear()
         runCatching { signInDisposable?.call("dispose") }
@@ -263,7 +270,7 @@ class SmartTubeEngine @Inject constructor(
         check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
         if (!initialized) return // The first manager() call restores the new list.
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         val signIn = service("getSignInService")
         check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
     }
@@ -498,7 +505,7 @@ class SmartTubeEngine @Inject constructor(
 
     suspend fun requestSignInCode(): String? {
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         val observable = io { service("getSignInService").call("signInObserve") } ?: return null
         val code = CompletableDeferred<String?>()
 
@@ -1083,6 +1090,7 @@ class SmartTubeEngine @Inject constructor(
     ): List<YouTubeRow> = withContext(Dispatchers.IO) {
         requestPlaybackWarmup()
         val rowScope = coroutineContext[RowContinuationScope]?.scope
+        val scopeEpoch = synchronized(continuationScopeLock) { continuationScopeEpoch }
         val content = service("getContentService")
         onlineServices.request("youtube", isFailure = ::smartTubeServiceRequestFailed) { request ->
             var attempted = false
@@ -1100,9 +1108,13 @@ class SmartTubeEngine @Inject constructor(
                     continue
                 }
                 val accumulated = linkedMapOf<String, YouTubeRow>()
-                // Continuation handles of this load replace those of the previous load of the scope.
+                val homeFeed = rowScope == "feed:home"
+                // A failed Home refresh must not replace the handles of the last usable feed.
+                // Other progressive feeds keep their existing incremental paging behaviour.
                 val continuations = rowScope?.let { scope ->
-                    java.util.concurrent.ConcurrentHashMap<String, Any>().also { rowContinuations[scope] = it }
+                    java.util.concurrent.ConcurrentHashMap<String, Any>().also {
+                        if (!homeFeed) rowContinuations[scope] = it
+                    }
                 }
                 suspend fun publish(raw: Any?) {
                     // A provider emission proves reachability even when filtering leaves no tiles.
@@ -1124,18 +1136,19 @@ class SmartTubeEngine @Inject constructor(
                             method.contains("SubscribedChannels") ||
                             method.contains("PlaylistRows") ||
                             method.contains("PlaylistsRow")
-                        val emissionLimit = if (progressiveRowsFeed) 128 else 16
-                        var emissions = 0
+                        // Home is a finite section-list observable, unlike hot subscriptions.
+                        // Allow the complete section traversal within a larger safety budget.
+                        val emissionLimit = if (homeFeed || progressiveRowsFeed) 128 else 16
                         val finished = stream.collectBoundedSnapshot(
-                            timeoutMs = 30_000L,
+                            timeoutMs = if (homeFeed) 60_000L else 30_000L,
                             maxEmissions = emissionLimit,
-                        ) { emissions++; publish(it) }
+                        ) { publish(it) }
                         if (progressiveRowsFeed) {
                             // Subscription and playlist-row observables can emit one row at a time
                             // and may stay open after useful content. Keep a populated snapshot if
                             // the observation window ends instead of discarding already loaded rows.
                             if (!finished && accumulated.isEmpty()) throw IncompleteYouTubeFeedException()
-                        } else if (!finished || emissions >= emissionLimit) {
+                        } else if (!finished) {
                             throw IncompleteYouTubeFeedException()
                         }
                     } else {
@@ -1155,7 +1168,16 @@ class SmartTubeEngine @Inject constructor(
                     continue
                 }
                 completedEmpty = true
-                if (accumulated.isNotEmpty()) return@request accumulated.values.toList()
+                if (accumulated.isNotEmpty()) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (homeFeed && continuations != null && rowScope != null) {
+                        synchronized(continuationScopeLock) {
+                            if (scopeEpoch != continuationScopeEpoch) throw CancellationException("SmartTube account or language changed")
+                            rowContinuations[rowScope] = continuations
+                        }
+                    }
+                    return@request accumulated.values.toList()
+                }
                 Timber.d("SmartTube content method %s returned no mappable rows", method)
             }
             if (!attempted) {

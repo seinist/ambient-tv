@@ -94,18 +94,17 @@ internal fun gameCoreSample(previous: GameCoreCounter?, current: GameCoreCounter
 }
 
 @Composable
-internal fun GameCorePerformanceControls() {
+internal fun GameCorePerformanceControls(activationOnly: Boolean = false, inSettings: Boolean = false) {
     val context = LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val labels = listOf(R.string.player_off, R.string.game_frame_auto, R.string.game_frame_always, R.string.game_frame_counter)
-    PlayerDropUpSelector(icon = Icons.Filled.Speed,
-        label = stringResource(R.string.game_frame_diagnostics), value = stringResource(labels[prefs.gameFrameDiagnosticsMode]),
-        options = labels.mapIndexed { i, label -> i.toString() to stringResource(label) },
-        selectedKey = prefs.gameFrameDiagnosticsMode.toString(),
-        onSelected = { it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value; prefs.setStatisticsCardEnabled("game", value != 0) } })
-    if (prefs.gameFrameDiagnosticsMode != 0) StatisticsGraphControls(prefs, StatisticsCardKind.GAME,
-        statisticsGameGraphOptions(StatisticsCardKind.GAME), setOf("deficit"), fallback = when(prefs.gameFrameDiagnosticsMode) { 1 -> 4; 2 -> 3; else -> 0 })
-    if (prefs.gameFrameDiagnosticsMode != 0) com.ambient.tv.ui.player.StatisticsIntervalControl(prefs, StatisticsCardKind.GAME)
+    com.ambient.tv.ui.player.StatisticsOptionSelect(inSettings, stringResource(R.string.game_frame_diagnostics),
+        prefs.gameFrameDiagnosticsMode.toString(), labels.mapIndexed { i, label -> i.toString() to stringResource(label) }) {
+        it.toIntOrNull()?.let { value -> prefs.gameFrameDiagnosticsMode = value; prefs.setStatisticsCardEnabled("game", value != 0) }
+    }
+    if (!activationOnly && prefs.gameFrameDiagnosticsMode != 0) StatisticsGraphControls(prefs, StatisticsCardKind.GAME,
+        statisticsGameGraphOptions(StatisticsCardKind.GAME), setOf("deficit"), inSettings, fallback = when(prefs.gameFrameDiagnosticsMode) { 1 -> 4; 2 -> 3; else -> 0 })
+    if (!activationOnly && prefs.gameFrameDiagnosticsMode != 0) com.ambient.tv.ui.player.StatisticsIntervalControl(prefs, StatisticsCardKind.GAME, inSettings)
 }
 
 /** Counts completed core runs, not EGL swaps or display presents. Pause/seek/FF invalidate the window. */

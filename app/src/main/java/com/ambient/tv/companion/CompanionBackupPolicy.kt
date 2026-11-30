@@ -73,6 +73,7 @@ internal object CompanionBackupPolicy {
     /** Nested additions need the same explicit sharing decision as top-level settings. */
     internal val classifiedExtraFields = mapOf(
         "portable" to setOf(
+            "handheldVideoZoomGestures", "handheldVideoZoomSnap", "handheldVideoAutoFill", "handheldVideoKeepZoom",
             "allContinueSystems", "filterBarShown", "launcherIntegrationEnabled", "settingsLevelKey",
             "autoPictureInPicture", "projectmShowPresetName", "projectmPresetShuffle", "gaplessMusicEnabled",
             "teletextSubtitleChoice", "lyricsVisible", "lyricsOnlineEnabled", "frameDropOverlayHistory",

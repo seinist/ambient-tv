@@ -87,12 +87,14 @@ internal fun prepareHomePlaybackReturn(
     val source = request.source ?: return null
     if (request.target.rowId != source.id) return null
     val item = source.items.firstOrNull { request.target.ratingKey in it.allRatingKeys } ?: return null
-    val rows = if (current.rows.any { it.id == source.id }) {
-        current.rows.map { if (it.id == source.id) source else it }
-    } else current.rows + source
+    fun replaceSource(rows: List<ContentRowData>) = if (rows.any { it.id == source.id }) {
+        rows.map { if (it.id == source.id) source else it }
+    } else rows + source
+    val rows = replaceSource(current.rows)
     val rowKeys = current.rowKeys.takeIf { source.id in it } ?: (current.rowKeys + source.id)
     return current.copy(
         rows = rows,
+        retainedRows = replaceSource(current.retainedRows),
         rowKeys = rowKeys,
         focusedRatingKey = item.ratingKey,
         focusedRowId = source.id,

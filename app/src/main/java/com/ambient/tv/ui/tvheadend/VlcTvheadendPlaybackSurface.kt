@@ -74,6 +74,8 @@ import com.ambient.tv.ui.common.MetaBadge
 import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.PlayerPinchZoom
 import com.ambient.tv.ui.player.VideoPresentation
+import com.ambient.tv.ui.player.resizeKey
+import com.ambient.tv.ui.player.aspectKey
 import com.ambient.tv.ui.player.videoAspectRatio
 import com.ambient.tv.ui.player.videoResizeMode
 import com.ambient.tv.ui.player.PlayerBufferingSpinner
@@ -267,9 +269,11 @@ internal fun VlcTvheadendPlaybackSurface(
         appliedVideoVisualGate = gate
         controller.refreshEffectiveOverrides(preservePosition = !source.isLive)
     }
-    var resizeKey by remember(playbackKey) { mutableStateOf("fit") }
-    var aspectKey by remember(playbackKey) { mutableStateOf("auto") }
-    var zoomFactor by remember(playbackKey) { mutableStateOf(1f) }
+    var resizeKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
+    var aspectKey by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoomFactor by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(controller, playbackKey) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember(playbackKey) { mutableStateOf(1f) }
     LaunchedEffect(controller.bitstreamPermitted) { if (controller.bitstreamPermitted) speed = 1f }
     var sleepTimer by com.ambient.tv.ui.player.rememberPlaybackSleepTimer(controller)
@@ -387,13 +391,14 @@ internal fun VlcTvheadendPlaybackSurface(
             pinchZoom = if (audioOnlyContent) null else PlayerPinchZoom(
                 key = controller,
                 enabled = panel == UnifiedPlayerPanel.NONE,
-                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor),
+                presentation = VideoPresentation(videoResizeMode(resizeKey), videoAspectRatio(aspectKey), zoomFactor, panX, panY),
                 sourceAspectRatio = { controller.videoAspectRatio() },
                 onChanged = {
                     resizeKey = "fit"
                     aspectKey = "auto"
                     zoomFactor = it.zoom
-                    controller.setVideoPresentation(resizeKey, null, zoomFactor)
+                    panX = it.panX; panY = it.panY
+                    BackgroundPlaybackSession.setVideoPresentation(it)
                 },
             ),
         )
@@ -490,9 +495,9 @@ internal fun VlcTvheadendPlaybackSurface(
                 aspectKey = aspectKey,
                 zoomFactor = zoomFactor,
                 speed = speed,
-                onScalingChanged = { resizeKey = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
-                onAspectChanged = { aspectKey = it; controller.setVideoPresentation(resizeKey, it.takeUnless { value -> value == "auto" }, zoomFactor) },
-                onZoomChanged = { zoomFactor = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onScalingChanged = { panX = 0f; panY = 0f; resizeKey = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onAspectChanged = { panX = 0f; panY = 0f; aspectKey = it; controller.setVideoPresentation(resizeKey, it.takeUnless { value -> value == "auto" }, zoomFactor) },
+                onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it; controller.setVideoPresentation(resizeKey, aspectKey.takeUnless { value -> value == "auto" }, zoomFactor) },
                 onSpeedChanged = if (source.isLive || controller.bitstreamPermitted) null else ({ v -> speed = v; controller.setSpeed(v) }),
                 audioOptions = audioOptions,
                 selectedAudio = selectedAudio,

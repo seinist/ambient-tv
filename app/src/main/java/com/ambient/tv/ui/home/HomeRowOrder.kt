@@ -40,27 +40,11 @@ internal fun orderedHomeRowKeys(
     return groups.keys.sortedBy { order[groups[it]] ?: Int.MAX_VALUE }
 }
 
-/**
- * Cold start: rows appear top-down in the editor's order. A row stays back while an enabled row
- * above it belongs to a source in [pendingSystems] that has not produced that row yet, so fast
- * sources (Live TV, radio, shortcuts) cannot show first and then jump down when library rows
- * arrive. Rows without an editor position are never held back.
- */
-internal fun revealHomeRowsInOrder(
-    definitions: List<HomeRowDefinition>,
-    orderedKeys: List<String>,
-    keySources: Map<String, String>,
-    pendingSystems: Set<String>,
-): List<String> {
-    if (pendingSystems.isEmpty()) return orderedKeys
-    val enabled = definitions.filter { it.enabled }.distinctBy { it.system to it.contentKey }
-    val presentSources = orderedKeys.mapNotNullTo(HashSet()) { keySources[it] }
-    val firstGap = enabled.indexOfFirst {
-        it.system in pendingSystems && "${it.system}.${it.contentKey}" !in presentSources
-    }
-    if (firstGap < 0) return orderedKeys
-    val order = enabled.withIndex().associate { "${it.value.system}.${it.value.contentKey}" to it.index }
-    return orderedKeys.filter { key -> order[keySources[key]]?.let { it < firstGap } ?: true }
+/** Availability only affects visibility, never the saved source data or other shelves. */
+internal fun homeRowVisible(rowId: String, unavailable: Set<String>, systemActive: (String) -> Boolean): Boolean {
+    if (rowId == HOME_PROGRAMME_REMINDER_ROW) return true
+    val system = rowId.substringBefore('.')
+    return system !in unavailable && systemActive(system)
 }
 
 /** The widget source of every key [orderedHomeRowKeys] can produce. */
