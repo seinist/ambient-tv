@@ -2,6 +2,7 @@
 // Pass order and DS stencil rules derived from melonDS GPU3D_OpenGL.cpp,
 // Copyright 2016-2026 melonDS team.
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -29,6 +30,48 @@ struct DsDrawPacket {
         if (pass==DsPass::Mask || pass==DsPass::BackgroundMask) return 2;
         return 1;
     }
+};
+
+// Dense, collision-free indexing of the same static raster state used
+// by the Vulkan pipeline builder. Dynamic stencil IDs, masks, texture
+// bindings and index ranges never affect pipeline identity.
+constexpr size_t dsPipelineVariants=9u*3u*32u;
+constexpr size_t dsPipelineIndex(const DsDrawPacket& d,unsigned shader) noexcept {
+    const auto pass=unsigned(d.pass);
+    if(pass>=9||shader>=3)return dsPipelineVariants;
+    const unsigned flags=unsigned(d.line)|(unsigned(d.depthEqual)<<1)|
+        (unsigned(d.depthWrite)<<2)|(unsigned(d.fog)<<3)|(unsigned(d.alphaBlend)<<4);
+    return (pass*3u+shader)*32u+flags;
+}
+
+template<class Handle>
+class DsPipelineCache {
+public:
+    size_t size() const noexcept{return used_;}
+    // Publish only successfully created non-null handles. A failed
+    // creation cannot occupy a slot or return a stale handle.
+    template<class Create>
+    bool get(const DsDrawPacket& d,unsigned shader,Handle& result,Create&& create) noexcept {
+        result={};
+        const auto key=dsPipelineIndex(d,shader);
+        if(key>=entries_.size())return false;
+        auto& entry=entries_[key];
+        if(!entry){
+            Handle next{};
+            if(!create(next)||!next)return false;
+            entry=next;++used_;
+        }
+        result=entry;
+        return true;
+    }
+    template<class Destroy>
+    void reset(Destroy&& destroy) noexcept {
+        for(auto& entry:entries_)if(entry){destroy(entry);entry={};}
+        used_=0;
+    }
+private:
+    std::array<Handle,dsPipelineVariants> entries_{};
+    size_t used_=0;
 };
 
 inline bool needOpaque(const DsPolygonDraw& p) noexcept {
