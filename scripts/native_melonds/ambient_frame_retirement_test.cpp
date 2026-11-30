@@ -15,13 +15,19 @@ struct Driver {
     VkResult waitResult=VK_SUCCESS,resetResult=VK_SUCCESS,beginResult=VK_SUCCESS;
     unsigned waits=0,resets=0,begins=0,poolsDestroyed=0,fencesDestroyed=0;
     unsigned transientFailures=0;
-    VkResult recoveredResult=VK_SUCCESS;
+    VkResult recoveredResult=VK_SUCCESS,statusResult=VK_NOT_READY;
+    unsigned statusQueries=0;
 } driver;
 VkResult vkWaitForFences(unsigned device,unsigned count,const VkFence* fence,unsigned all,uint64_t) {
     assert(device&&count==1&&fence&&*fence==7&&all==VK_TRUE);
     ++driver.waits;
     if(driver.transientFailures){--driver.transientFailures;return driver.waitResult;}
     return driver.recoveredResult;
+}
+VkResult vkGetFenceStatus(unsigned device,VkFence fence){
+    assert(device&&fence==7);
+    ++driver.statusQueries;
+    return driver.statusResult;
 }
 VkResult vkResetCommandPool(unsigned device,unsigned pool,unsigned flags){
     assert(device&&pool&&!flags);++driver.resets;return driver.resetResult;
@@ -77,6 +83,25 @@ int main(){
         assert(slot.begin()==VK_SUCCESS&&driver.waits==failed+1&&driver.resets==1&&driver.begins==1);
         assert(slot.state_==Slot::State::Recording&&!slot.retired_&&slot.uploads_.recording_&&
                !slot.uploads_.fence_&&!slot.uploads_.used_&&slot.descriptors_.resets==1);
+        ++count;
+      }
+    // A failed wait is recoverable only with actual signaled-fence proof;
+    // an explicit DEVICE_LOST must not be cached as successful retirement.
+    for(auto wait:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,
+                   VK_TIMEOUT,VK_ERROR_DEVICE_LOST,VK_SUCCESS})
+      for(auto status:{VK_SUCCESS,VK_NOT_READY,VK_ERROR_DEVICE_LOST,
+                       VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY})
+      for(bool cached:{false,true}){
+        driver={};driver.waitResult=wait;driver.transientFailures=1;
+        driver.statusResult=status;Slot slot;slot.retired_=cached;
+        const bool query=!cached&&(wait==VK_ERROR_OUT_OF_HOST_MEMORY||wait==VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        const auto expected=cached?VK_SUCCESS:
+            query&&(status==VK_SUCCESS||status==VK_ERROR_DEVICE_LOST)?status:wait;
+        assert(slot.wait()==expected&&slot.retired_==(expected==VK_SUCCESS));
+        assert(driver.waits==unsigned(!cached)&&driver.statusQueries==unsigned(query));
+        if(expected==VK_SUCCESS)
+            assert(slot.wait()==VK_SUCCESS&&driver.waits==unsigned(!cached)&&
+                   driver.statusQueries==unsigned(query));
         ++count;
       }
     for(unsigned stage=0;stage<4;++stage){
