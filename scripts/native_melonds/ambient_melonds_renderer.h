@@ -74,9 +74,9 @@ public:
         status_=queue_.run([&]{return acquireHandle(pipelineCache_,[&](auto* out){
             return vkCreatePipelineCache(device,&cache,nullptr,out);});});
         if(status_==VK_SUCCESS)status_=queue_.run([&]{return captures_.initialize(physical,device,pipelineCache_,scale_,
-            generated::capture,generated::capture_downscale);});
-        if(status_==VK_SUCCESS)status_=queue_.run([&]{return display_.initialize(physical,device,pipelineCache_,scale_,generated::display);});
-        if(status_==VK_SUCCESS)status_=queue_.run([&]{return aux_.initialize(physical,device);});
+            generated::capture,generated::capture_downscale,256ull*1024*1024,queue_.health.get());});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return display_.initialize(physical,device,pipelineCache_,scale_,generated::display,queue_.health.get());});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return aux_.initialize(physical,device,queue_.health.get());});
         if(status_==VK_SUCCESS){
             VkSamplerCreateInfo ci{};
             ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -89,8 +89,8 @@ public:
         if(status_==VK_SUCCESS){
             try{
                 Rend3D=std::make_unique<EmulatorRenderer3D>(GPU.GPU3D,physical,device,pipelineCache_,scale_,better_);
-                Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_);
-                Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_);
+                Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_,queue_.health);
+                Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_,queue_.health);
             }catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
             // Preserve the actual Vulkan result from a failed child instead
             // of turning device loss into a retryable initialization error.

@@ -10,10 +10,11 @@ namespace ambient::melonds::vk {
 class DsInputTexture {
 public:
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkFormat format,
-                        VkExtent2D extent,unsigned bytes,unsigned layers=1) noexcept {
+                        VkExtent2D extent,unsigned bytes,unsigned layers=1,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(image_.image()||!bytes||(bytes&(bytes-1))||bytes>8||!layers||layers>16)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=image_.initialize(physical,device,format,extent,layers,
-            VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT);
+            VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,false,0,UINT64_MAX,nullptr,health);
         if(r==VK_SUCCESS){bytes_=bytes;layers_=layers;}
         return r;
     }
@@ -104,21 +105,22 @@ private:
 // tracking. Never sample an uninitialized palette or VRAM image.
 class Ds2DInputs {
 public:
-    VkResult initialize(VkPhysicalDevice physical,VkDevice device,unsigned engine) noexcept {
+    VkResult initialize(VkPhysicalDevice physical,VkDevice device,unsigned engine,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!physical||!device||engine>1)return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;
         bgHeight_=engine?128:512;objHeight_=engine?128:256;
-        auto r=bg_.initialize(physical,device,VK_FORMAT_R8_UINT,{1024,bgHeight_},1);
-        if(r==VK_SUCCESS)r=obj_.initialize(physical,device,VK_FORMAT_R8_UINT,{1024,objHeight_},1);
-        if(r==VK_SUCCESS)r=mosaic_.initialize(physical,device,VK_FORMAT_R8_SINT,{256,16},1);
+        auto r=bg_.initialize(physical,device,VK_FORMAT_R8_UINT,{1024,bgHeight_},1,1,health);
+        if(r==VK_SUCCESS)r=obj_.initialize(physical,device,VK_FORMAT_R8_UINT,{1024,objHeight_},1,1,health);
+        if(r==VK_SUCCESS)r=mosaic_.initialize(physical,device,VK_FORMAT_R8_SINT,{256,16},1,1,health);
         if(r==VK_SUCCESS){
             const VkFormat formats[]{VK_FORMAT_R5G5B5A1_UNORM_PACK16,VK_FORMAT_A1R5G5B5_UNORM_PACK16,
                 VK_FORMAT_R16G16B16A16_UNORM};
             r=VK_ERROR_FORMAT_NOT_SUPPORTED;
             for(const auto format:formats){
                 const unsigned bytes=format==VK_FORMAT_R16G16B16A16_UNORM?8:2;
-                r=bgPal_.initialize(physical,device,format,{256,65},bytes);
-                if(r==VK_SUCCESS)r=objPal_.initialize(physical,device,format,{256,17},bytes);
+                r=bgPal_.initialize(physical,device,format,{256,65},bytes,1,health);
+                if(r==VK_SUCCESS)r=objPal_.initialize(physical,device,format,{256,17},bytes,1,health);
                 if(r==VK_SUCCESS){paletteFormat_=format;paletteBytes_=bytes;break;}
                 bgPal_.reset();objPal_.reset();
                 if(r!=VK_ERROR_FORMAT_NOT_SUPPORTED)break;
@@ -128,6 +130,7 @@ public:
             paletteScratch_.reset(new(std::nothrow) uint16_t[256*65*paletteBytes_/2]);
             if(!paletteScratch_)r=VK_ERROR_OUT_OF_HOST_MEMORY;
         }
+        if(health)r=health->observe(r);
         if(r!=VK_SUCCESS)reset();
         return r;
     }

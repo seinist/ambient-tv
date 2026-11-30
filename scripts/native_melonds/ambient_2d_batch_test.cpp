@@ -35,7 +35,7 @@ struct Target {
     bool open=false;
     VkDeviceSize bytes=0;
     const Image& image()const{return value;}
-    VkResult initialize(unsigned,unsigned,VkExtent2D extent,unsigned,bool){
+    VkResult initialize(unsigned,unsigned,VkExtent2D extent,unsigned,bool,void* =nullptr){
         value.handle=1;bytes=uint64_t(extent.width)*extent.height*4;return VK_SUCCESS;
     }
     void reset(){value={};bytes=0;}
@@ -53,6 +53,7 @@ struct Raster {
 struct Owner {
     unsigned device_=1,physical_=1,edge_=1,uniforms=0,images=0,prepares=0;
     bool failed_=false;
+    void* health_=nullptr;
     VkDeviceSize budget_=64ull*1024*1024;
     std::array<Target,22> backgrounds_{};
     std::array<int,4> selected_{{-1,-1,-1,-1}};

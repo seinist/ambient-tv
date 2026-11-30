@@ -17,17 +17,17 @@ namespace ambient::melonds::vk {
 class EmulatorRenderer2D final : public ::melonDS::Renderer2D {
 public:
     EmulatorRenderer2D(::melonDS::GPU2D& gpu,VkPhysicalDevice physical,VkDevice device,
-                       VkPipelineCache cache,unsigned scale)
-        :Renderer2D(gpu),physical_(physical),device_(device),cache_(cache),scale_(scale) {}
+                       VkPipelineCache cache,unsigned scale,std::shared_ptr<VulkanQueueHealth> health={})
+        :Renderer2D(gpu),physical_(physical),device_(device),cache_(cache),scale_(scale),health_(std::move(health)) {}
     bool Init() override {
         if(status_==VK_ERROR_DEVICE_LOST)return false;
         if(initialized_||!physical_||!device_||!scale_||scale_>16){
             if(status_==VK_SUCCESS)status_=VK_ERROR_INITIALIZATION_FAILED;
             return false;
         }
-        status_=inputs_.initialize(physical_,device_,GPU2D.Num);
+        status_=inputs_.initialize(physical_,device_,GPU2D.Num,health_.get());
         if(status_==VK_SUCCESS)status_=targets_.initialize(physical_,device_,cache_,scale_,
-            generated::bg_layer,generated::sprite_pre,generated::sprite,generated::compositor);
+            generated::bg_layer,generated::sprite_pre,generated::sprite,generated::compositor,128ull*1024*1024,health_.get());
         if(status_!=VK_SUCCESS){targets_.reset();inputs_.reset();return false;}
         initialized_=true;clearRegisters();return true;
     }
@@ -361,6 +361,7 @@ private:
     VkDevice device_;
     VkPipelineCache cache_;
     unsigned scale_;
+    std::shared_ptr<VulkanQueueHealth> health_;
     VkResult status_=VK_SUCCESS;
     bool initialized_=false,used_=false;
     NativeFrameSlot* frame_=nullptr;

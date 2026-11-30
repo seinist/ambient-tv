@@ -19,26 +19,29 @@ public:
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkPipelineCache cache,
                         unsigned scale,const RasterSpec& bg,const RasterSpec& pre,
                         const RasterSpec& sprite,const RasterSpec& composite,
-                        VkDeviceSize budget=128ull*1024*1024) noexcept {
+                        VkDeviceSize budget=128ull*1024*1024,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(device_||!physical||!device||!scale||scale>64)return VK_ERROR_INITIALIZATION_FAILED;
         constexpr VkDeviceSize atlasBytes=1024ull*512*4;
         if(atlasBytes+256ull*192*14*scale*scale>budget)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-        device_=device;physical_=physical;scale_=scale;budget_=budget;
+        device_=device;physical_=physical;scale_=scale;budget_=budget;health_=health;
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical,&props);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS){reset();return r;}
         uniformAlign_=props.limits.minUniformBufferOffsetAlignment;
         if(!uniformAlign_)uniformAlign_=1;
         const VkExtent2D extent{256u*scale,192u*scale};
-        auto r=dummy_.initialize(physical,device,{1,1},1,false);
-        if(r==VK_SUCCESS)r=atlas_.initialize(physical,device,{1024,512},1,false);
-        if(r==VK_SUCCESS)r=sprites_.initializeSprite(physical,device,extent);
-        if(r==VK_SUCCESS)r=output_.initialize(physical,device,extent,1,false);
+        r=dummy_.initialize(physical,device,{1,1},1,false,health);
+        if(r==VK_SUCCESS)r=atlas_.initialize(physical,device,{1024,512},1,false,health);
+        if(r==VK_SUCCESS)r=sprites_.initializeSprite(physical,device,extent,health);
+        if(r==VK_SUCCESS)r=output_.initialize(physical,device,extent,1,false,health);
         if(r==VK_SUCCESS&&allocationBytes()>budget_)r=VK_ERROR_OUT_OF_DEVICE_MEMORY;
         if(r==VK_SUCCESS)r=raster_.initialize(device,cache,dummy_.pass(),atlas_.pass(),
-            sprites_.spritePass(),output_.pass(),bg,pre,sprite,composite);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,edge_);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT,repeat_);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,border_);
+            sprites_.spritePass(),output_.pass(),bg,pre,sprite,composite,health);
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,edge_);});
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT,repeat_);});
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,border_);});
         if(r!=VK_SUCCESS)reset();
         return r;
     }
@@ -103,7 +106,7 @@ public:
             const auto used=allocationBytes();
             if(used>budget_||VkDeviceSize(extent.width)*extent.height*4>budget_-used)
                 return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-            auto r=target.initialize(physical_,device_,extent,1,false);
+            auto r=target.initialize(physical_,device_,extent,1,false,health_);
             if(r!=VK_SUCCESS)return r;
             if(allocationBytes()>budget_){target.reset();return VK_ERROR_OUT_OF_DEVICE_MEMORY;}
         }
@@ -256,7 +259,7 @@ public:
         for(auto& target:backgrounds_)target.reset();
         output_.reset();sprites_.reset();atlas_.reset();dummy_.reset();
         selected_.fill(-1);device_=VK_NULL_HANDLE;physical_=VK_NULL_HANDLE;
-        scale_=0;budget_=0;uniformAlign_=1;failed_=false;
+        scale_=0;budget_=0;uniformAlign_=1;failed_=false;health_=nullptr;
     }
 private:
     static VkExtent2D backgroundExtent(unsigned i) noexcept {
@@ -293,6 +296,8 @@ private:
         return acquireHandle(sampler,[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});
     }
     VkResult fail(VkResult r) noexcept{invalidateRecording();return r;}
+    // Borrowed from the owning renderer, which outlives these targets.
+    VulkanQueueHealth* health_=nullptr;
     VkPhysicalDevice physical_=VK_NULL_HANDLE;
     VkDevice device_=VK_NULL_HANDLE;
     VkDeviceSize budget_=0,uniformAlign_=1;

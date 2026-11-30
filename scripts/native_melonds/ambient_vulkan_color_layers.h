@@ -15,32 +15,35 @@ public:
     SampledColorLayers& operator=(const SampledColorLayers&)=delete;
     ~SampledColorLayers(){reset();}
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkExtent2D extent,
-                        uint32_t layers,bool arrayView=true) noexcept {
+                        uint32_t layers,bool arrayView=true,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(device_||!physical||!device||!layers||layers>targets_.size())
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;layers_=layers;
         auto r=image_.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,layers,
             VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT|
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_TRANSFER_DST_BIT,
-            VK_IMAGE_ASPECT_COLOR_BIT,arrayView);
+            VK_IMAGE_ASPECT_COLOR_BIT,arrayView,0,UINT64_MAX,nullptr,health);
         for(unsigned i=0;i<layers&&r==VK_SUCCESS;++i){
-            r=image_.layerView(i,VK_IMAGE_ASPECT_COLOR_BIT,views_[i]);
+            r=run([&]{return image_.layerView(i,VK_IMAGE_ASPECT_COLOR_BIT,views_[i]);});
             if(r!=VK_SUCCESS)break;
             TargetAttachment a{};
             a.view=views_[i];a.format=VK_FORMAT_R8G8B8A8_UNORM;
-            r=targets_[i].initialize(device,extent,&a,1);
+            r=targets_[i].initialize(device,extent,&a,1,nullptr,health);
         }
         if(r!=VK_SUCCESS)reset();
         return r;
     }
     // Two array layers (OBJ color and flags) plus the original D16 depth
     // target. Partial scanline clears are performed by Scene2DRaster.
-    VkResult initializeSprite(VkPhysicalDevice physical,VkDevice device,VkExtent2D extent) noexcept {
+    VkResult initializeSprite(VkPhysicalDevice physical,VkDevice device,VkExtent2D extent,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_)return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=initialize(physical,device,extent,2);
+        auto r=initialize(physical,device,extent,2,true,health);
         if(r!=VK_SUCCESS)return r;
         r=depth_.initialize(physical,device,VK_FORMAT_D16_UNORM,extent,1,
-            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_IMAGE_ASPECT_DEPTH_BIT);
+            VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT,VK_IMAGE_ASPECT_DEPTH_BIT,false,0,UINT64_MAX,nullptr,health);
         if(r==VK_SUCCESS){
             TargetAttachment colors[2]{};
             for(unsigned i=0;i<2;++i){colors[i].view=views_[i];colors[i].format=VK_FORMAT_R8G8B8A8_UNORM;}
@@ -48,20 +51,21 @@ public:
             depth.view=depth_.view();depth.format=VK_FORMAT_D16_UNORM;
             depth.load=VK_ATTACHMENT_LOAD_OP_DONT_CARE;
             depth.initial=depth.final=VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL;
-            r=mrt_.initialize(device,extent,colors,2,&depth);
+            r=mrt_.initialize(device,extent,colors,2,&depth,health);
         }
         if(r!=VK_SUCCESS)reset();
         return r;
     }
     // Dual-screen display has two color attachments, no depth. Both
     // preserve previous scanline chunks and return to sampled layout.
-    VkResult initializeDisplay(VkPhysicalDevice physical,VkDevice device,VkExtent2D extent) noexcept {
+    VkResult initializeDisplay(VkPhysicalDevice physical,VkDevice device,VkExtent2D extent,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_)return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=initialize(physical,device,extent,2);
+        auto r=initialize(physical,device,extent,2,true,health);
         if(r!=VK_SUCCESS)return r;
         TargetAttachment colors[2]{};
         for(unsigned i=0;i<2;++i){colors[i].view=views_[i];colors[i].format=VK_FORMAT_R8G8B8A8_UNORM;}
-        r=mrt_.initialize(device,extent,colors,2);
+        r=mrt_.initialize(device,extent,colors,2,nullptr,health);
         if(r!=VK_SUCCESS)reset();
         return r;
     }

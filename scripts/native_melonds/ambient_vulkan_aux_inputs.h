@@ -9,15 +9,18 @@ namespace ambient::melonds::vk {
 // preserves the same normalized precision without channel-order tricks.
 class DsAuxInputs {
 public:
-    VkResult initialize(VkPhysicalDevice physical,VkDevice device) noexcept {
+    VkResult initialize(VkPhysicalDevice physical,VkDevice device,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(format_!=VK_FORMAT_UNDEFINED)return VK_ERROR_INITIALIZATION_FAILED;
         for(auto format:{VK_FORMAT_R5G5B5A1_UNORM_PACK16,VK_FORMAT_A1R5G5B5_UNORM_PACK16,
                          VK_FORMAT_R16G16B16A16_UNORM}){
             const unsigned bytes=format==VK_FORMAT_R16G16B16A16_UNORM?8:2;
-            auto r=image_.initialize(physical,device,format,{256,256},bytes,2);
+            auto r=image_.initialize(physical,device,format,{256,256},bytes,2,health);
             if(r==VK_SUCCESS){
                 scratch_.reset(new(std::nothrow) uint16_t[256*256*bytes/2]);
-                if(!scratch_){reset();return VK_ERROR_OUT_OF_HOST_MEMORY;}
+                r=scratch_?VK_SUCCESS:VK_ERROR_OUT_OF_HOST_MEMORY;
+                if(health)r=health->observe(r);
+                if(r!=VK_SUCCESS){reset();return r;}
                 format_=format;bytes_=bytes;return VK_SUCCESS;
             }
             if(r!=VK_ERROR_FORMAT_NOT_SUPPORTED)return r;

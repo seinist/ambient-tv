@@ -19,13 +19,14 @@ public:
     ~NativeDrawPass(){reset();}
     VkResult initialize(VkDevice device,VkRenderPass pass,VkPipelineCache cache,
                         const RasterSpec& spec,const RasterState* states,
-                        unsigned count=1) noexcept {
+                        unsigned count=1,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!device||!pass||!states||!count||count>pipelines_.size())
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;
-        auto r=program_.initialize(device,spec);
+        auto r=program_.initialize(device,spec,health);
         for(unsigned i=0;i<count&&r==VK_SUCCESS;++i)
-            r=program_.createPipeline(pass,0,states[i],cache,pipelines_[i]);
+            r=program_.createPipeline(pass,0,states[i],cache,pipelines_[i],health);
         if(r!=VK_SUCCESS){reset();return r;}
         count_=count;
         return VK_SUCCESS;
@@ -68,7 +69,8 @@ public:
                         VkRenderPass bgTarget,VkRenderPass spritePreTarget,
                         VkRenderPass spriteTarget,VkRenderPass compositorTarget,
                         const RasterSpec& bg,const RasterSpec& spritePre,
-                        const RasterSpec& sprite,const RasterSpec& compositor) noexcept {
+                        const RasterSpec& sprite,const RasterSpec& compositor,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(bg_.program().spec()||bg.push.size!=4||bg.colorCount!=1||bg.stride!=8||
            spritePre.push.size||spritePre.colorCount!=1||spritePre.stride!=6||
            sprite.push.size!=4||sprite.colorCount!=2||sprite.stride!=10||
@@ -76,10 +78,10 @@ public:
             return VK_ERROR_INITIALIZATION_FAILED;
         const RasterState plain;
         const auto spriteStates=spritePassStates();
-        auto r=bg_.initialize(device,bgTarget,cache,bg,&plain);
-        if(r==VK_SUCCESS)r=pre_.initialize(device,spritePreTarget,cache,spritePre,&plain);
-        if(r==VK_SUCCESS)r=sprite_.initialize(device,spriteTarget,cache,sprite,spriteStates.data(),3);
-        if(r==VK_SUCCESS)r=compositor_.initialize(device,compositorTarget,cache,compositor,&plain);
+        auto r=bg_.initialize(device,bgTarget,cache,bg,&plain,1,health);
+        if(r==VK_SUCCESS)r=pre_.initialize(device,spritePreTarget,cache,spritePre,&plain,1,health);
+        if(r==VK_SUCCESS)r=sprite_.initialize(device,spriteTarget,cache,sprite,spriteStates.data(),3,health);
+        if(r==VK_SUCCESS)r=compositor_.initialize(device,compositorTarget,cache,compositor,&plain,1,health);
         if(r!=VK_SUCCESS)reset();
         return r;
     }
@@ -169,13 +171,14 @@ class CaptureRaster {
 public:
     VkResult initialize(VkDevice device,VkPipelineCache cache,VkRenderPass captureTarget,
                         VkRenderPass downscaleTarget,const RasterSpec& capture,
-                        const RasterSpec& downscale) noexcept {
+                        const RasterSpec& downscale,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(capture_.program().spec()||capture.push.size||capture.stride!=8||capture.colorCount!=1||
            downscale.push.size!=4||downscale.stride!=8||downscale.colorCount!=1)
             return VK_ERROR_INITIALIZATION_FAILED;
         const RasterState state;
-        auto r=capture_.initialize(device,captureTarget,cache,capture,&state);
-        if(r==VK_SUCCESS)r=downscale_.initialize(device,downscaleTarget,cache,downscale,&state);
+        auto r=capture_.initialize(device,captureTarget,cache,capture,&state,1,health);
+        if(r==VK_SUCCESS)r=downscale_.initialize(device,downscaleTarget,cache,downscale,&state,1,health);
         if(r!=VK_SUCCESS)reset();
         return r;
     }

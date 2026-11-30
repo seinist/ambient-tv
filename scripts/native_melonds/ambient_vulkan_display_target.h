@@ -18,17 +18,20 @@ public:
     DisplayTarget& operator=(const DisplayTarget&)=delete;
     ~DisplayTarget(){reset();}
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkPipelineCache cache,
-                        unsigned scale,const RasterSpec& spec) noexcept {
+                        unsigned scale,const RasterSpec& spec,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(device_||!physical||!device||!scale||scale>16||spec.colorCount!=2||spec.stride!=8||spec.push.size)
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;scale_=scale;
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical,&props);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS){reset();return r;}
         alignment_=props.limits.minUniformBufferOffsetAlignment;
         if(!alignment_)alignment_=1;
-        auto r=target_.initializeDisplay(physical,device,{256u*scale,192u*scale});
-        if(r==VK_SUCCESS)r=program_.initialize(device,spec);
-        if(r==VK_SUCCESS)r=program_.createPipeline(target_.displayPass(),0,RasterState{},cache,pipeline_);
+        r=target_.initializeDisplay(physical,device,{256u*scale,192u*scale},health);
+        if(r==VK_SUCCESS)r=program_.initialize(device,spec,health);
+        if(r==VK_SUCCESS)r=program_.createPipeline(target_.displayPass(),0,RasterState{},cache,pipeline_,health);
         if(r!=VK_SUCCESS)reset();
         return r;
     }

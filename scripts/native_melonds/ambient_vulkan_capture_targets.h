@@ -19,25 +19,28 @@ public:
     ~CaptureTargets(){reset();}
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkPipelineCache cache,
                         unsigned scale,const RasterSpec& capture,const RasterSpec& downscale,
-                        VkDeviceSize budget=256ull*1024*1024) noexcept {
+                        VkDeviceSize budget=256ull*1024*1024,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(device_||!physical||!device||!scale||scale>64)return VK_ERROR_INITIALIZATION_FAILED;
         constexpr VkDeviceSize perScale=(128ull*128*16+256ull*256*5)*4;
         const VkDeviceSize minimum=perScale*scale*scale+256ull*256*4;
         if(minimum>budget)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
         device_=device;scale_=scale;
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical,&props);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS){reset();return r;}
         uniformAlignment_=props.limits.minUniformBufferOffsetAlignment;
         if(!uniformAlignment_)uniformAlignment_=1;
-        auto r=small_.initialize(physical,device,{128u*scale,128u*scale},16);
-        if(r==VK_SUCCESS)r=large_.initialize(physical,device,{256u*scale,256u*scale},4);
-        if(r==VK_SUCCESS)r=scratch_.initialize(physical,device,{256u*scale,256u*scale},1);
-        if(r==VK_SUCCESS)r=sync_.initialize(physical,device,{256,256},1,false);
+        r=small_.initialize(physical,device,{128u*scale,128u*scale},16,true,health);
+        if(r==VK_SUCCESS)r=large_.initialize(physical,device,{256u*scale,256u*scale},4,true,health);
+        if(r==VK_SUCCESS)r=scratch_.initialize(physical,device,{256u*scale,256u*scale},1,true,health);
+        if(r==VK_SUCCESS)r=sync_.initialize(physical,device,{256,256},1,false,health);
         if(r==VK_SUCCESS&&allocationBytes()>budget)r=VK_ERROR_OUT_OF_DEVICE_MEMORY;
-        if(r==VK_SUCCESS)r=raster_.initialize(device,cache,large_.pass(),sync_.pass(),capture,downscale);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,border_);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT,repeat_);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,edge_);
+        if(r==VK_SUCCESS)r=raster_.initialize(device,cache,large_.pass(),sync_.pass(),capture,downscale,health);
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,border_);});
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT,repeat_);});
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,edge_);});
         if(r!=VK_SUCCESS)reset();
         return r;
     }
