@@ -143,9 +143,7 @@ internal object GameMetadataPlatforms {
         // A PAK root may carry a meaningful engine/mission title even though every
         // physical primary file is named pak0.pak. Never reintroduce the old generic
         // artwork candidate after a meaningful lookup fails.
-        val enginePrimary = query.systemId in setOf("quake", "quake2") &&
-            query.filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
-                .removeSuffix(".zip").removeSuffix(".7z").removeSuffix(".rar").removeSuffix(".gz") == "pak0.pak"
+        val enginePrimary = isEnginePrimaryPack(query.systemId, query.filename)
         fun meaningful(name: String): Boolean = !enginePrimary ||
             name.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit) !in setOf("pak0", "pak0pak")
         val catalog = catalogTitles.asSequence().map { it.trim().take(256) }

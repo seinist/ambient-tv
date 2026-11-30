@@ -115,6 +115,19 @@ class GameMetadataPolicyTest {
             provider = GameMetadataProviderIds.LIBRETRO).providerGameId)
     }
 
+    @Test fun genericPrimaryEnginePacksNeverDeferExactIdentityProbing() {
+        for (system in listOf("quake", "quake2")) {
+            for (file in listOf("pak0.pak", "PAK0.PAK.ZIP", "pak0.pak.7z", "pak0.pak.GZ", "folder\\pak0.pak.rar")) {
+                assertTrue(file, isEnginePrimaryPack(system, file))
+                assertFalse(file, hasDescriptiveGameFilename(system, file))
+            }
+            assertFalse(isEnginePrimaryPack(system, "pak1.pak"))
+            assertFalse(isEnginePrimaryPack(system, "pak0.pak.txt"))
+            assertTrue(hasDescriptiveGameFilename(system, "The Offering.pak"))
+        }
+        assertFalse(isEnginePrimaryPack("snes", "pak0.pak"))
+    }
+
     @Test fun descriptiveFilenameIsPreferredAndOpaqueNamesStillNeedProbing() {
         assertEquals("Mario Kart DS", gameFilenameLookupTitle("nds", "0123 - Mario Kart DS (Europe).nds"))
         assertTrue(hasDescriptiveGameFilename("nds", "0123 - Mario Kart DS (Europe).nds"))

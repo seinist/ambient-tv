@@ -68,13 +68,21 @@ internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical:
     return if (canonical) gameMetadataCatalogBase(clean) else gameMetadataSearchName(clean)
 }
 
+/** A primary engine pack has an opaque basename, even in a recognized game root. */
+internal fun isEnginePrimaryPack(systemId: String, filename: String): Boolean {
+    if (systemId != "quake" && systemId != "quake2") return false
+    val basename = filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+    val extension = basename.substringAfterLast('.', "")
+    val pack = if (extension in com.ambient.tv.games.GameSystems.archiveExtensions)
+        basename.substringBeforeLast('.') else basename
+    return pack == "pak0.pak"
+}
+
 /** Remove known DS release numbering, not genuine numeric names on other platforms. */
 internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath: String? = null): String {
     // Quake engines use the same pak0 filename for different games and mission packs.
     // A recognized content root is a title hint, never a checksum-verified edition.
-    val basename = filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
-    val pack = basename.removeSuffix(".zip").removeSuffix(".7z").removeSuffix(".gz").removeSuffix(".rar")
-    if (pack == "pak0.pak" && sourcePath != null) {
+    if (isEnginePrimaryPack(systemId, filename) && sourcePath != null) {
         val parent = sourcePath.replace('\\', '/').substringBeforeLast('/', "").substringAfterLast('/')
             .lowercase(Locale.ROOT)
         val title = when (systemId) {
@@ -120,6 +128,9 @@ internal fun gameFilenameLookupTitle(systemId: String, filename: String, sourceP
 
 /** Opaque serials, numeric IDs and placeholder names still merit immediate identification. */
 internal fun hasDescriptiveGameFilename(systemId: String, filename: String): Boolean {
+    // Do not defer the only opportunity to distinguish base/mission/demo editions
+    // using a bounded local CRC just because the generic basename has three letters.
+    if (isEnginePrimaryPack(systemId, filename)) return false
     val title = gameFilenameLookupTitle(systemId, filename)
     if (title.count(Char::isLetter) < 3) return false
     if (title.matches(Regex("""(?i)(?:[A-Z]{2,6}[-_ ]?\d{3,}(?:[. _-]\d+)?|[0-9a-f]{8,}|(?:rom|game|dump|unknown|untitled|disc|disk|track|opaque|file)(?:[ _-]*\d*)?)"""))) return false
