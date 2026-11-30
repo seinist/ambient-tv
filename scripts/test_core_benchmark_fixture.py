@@ -218,6 +218,7 @@ class AppStageIntegrationTest(unittest.TestCase):
                 for folder in (content, bios, work): folder.mkdir()
                 (content/'empty').mkdir()
                 (content/'game ü.rom').write_bytes(b'game')
+                os.utime(content/'game ü.rom', (0, 0))
                 (bios/'empty').mkdir()
                 options, inputs, binary = root/'options', root/'input', root/'binary'
                 for path in (options, inputs, binary): path.write_bytes(b'file')
@@ -241,6 +242,7 @@ class AppStageIntegrationTest(unittest.TestCase):
                     self.assertEqual(set(staged.namelist()), {'core.so', 'content/', 'content/empty/', 'content/game ü.rom', 'bios/', 'bios/empty/', 'options.txt', 'input.txt'})
                     self.assertEqual(staged.read('core.so'), binary.read_bytes())
                     self.assertTrue(staged.getinfo('content/game ü.rom').flag_bits & 0x800)
+                    self.assertEqual(staged.getinfo('content/game ü.rom').date_time[0], 1980)
 
 
 if __name__ == '__main__':
