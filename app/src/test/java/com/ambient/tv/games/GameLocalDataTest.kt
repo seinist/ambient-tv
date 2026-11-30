@@ -503,4 +503,50 @@ class GameLocalDataTest {
             assertFalse(stamp == states.stamp(game, renamed))
         } finally { directory.deleteRecursively() }
     }
+
+    @Test fun freshStartPreservesUndoAndRetiresOnlyCompatibleAutomaticCheckpoint() {
+        try {
+            val original = states.save(game, GameStateKind.AUTO, byteArrayOf(1, 2, 3), null, "original")
+            states.prepareFreshStart(game, "other-core")
+            assertEquals(original, states.entry(game, GameStateKind.AUTO))
+            assertNull(states.entry(game, GameStateKind.UNDO))
+            states.prepareFreshStart(game, original.coreId)
+            assertNull(states.entry(game, GameStateKind.AUTO))
+            val undo = states.entry(game, GameStateKind.UNDO)!!
+            assertEquals(original.coreId, undo.coreId)
+            assertEquals(original.coreStamp, undo.coreStamp)
+            assertTrue(states.read(game, undo)!!.contentEquals(byteArrayOf(1, 2, 3)))
+            states.prepareFreshStart(game, original.coreId)
+            assertEquals(undo, states.entry(game, GameStateKind.UNDO))
+        } finally { storage.statesDirectory(game).deleteRecursively() }
+    }
+
+    @Test fun cancelledFreshStartKeepsAutoEvenAfterUndoWasPublished() {
+        try {
+            val original = states.save(game, GameStateKind.AUTO, byteArrayOf(4, 5), null, "original")
+            val cancelled = java.util.concurrent.CancellationException("cancelled")
+            var checks = 0
+            val error = runCatching {
+                states.prepareFreshStart(game, original.coreId) {
+                    if (++checks == 3) throw cancelled
+                }
+            }.exceptionOrNull()
+            assertTrue(error === cancelled)
+            assertEquals(original, states.entry(game, GameStateKind.AUTO))
+            val undo = states.entry(game, GameStateKind.UNDO)!!
+            assertTrue(states.read(game, undo)!!.contentEquals(byteArrayOf(4, 5)))
+            states.prepareFreshStart(game, original.coreId)
+            assertNull(states.entry(game, GameStateKind.AUTO))
+        } finally { storage.statesDirectory(game).deleteRecursively() }
+    }
+
+    @Test fun malformedAutoSlotDoesNotAuthorizeFreshStartDeletion() {
+        try {
+            val file = File(storage.statesDirectory(game), "auto.state")
+            file.writeBytes(byteArrayOf(9))
+            assertTrue(runCatching { states.prepareFreshStart(game, game.system.core.id) }.isFailure)
+            assertTrue(file.readBytes().contentEquals(byteArrayOf(9)))
+            assertNull(states.entry(game, GameStateKind.UNDO))
+        } finally { storage.statesDirectory(game).deleteRecursively() }
+    }
 }
