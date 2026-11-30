@@ -75,6 +75,34 @@ class GameEngineTraversalTest {
         }
     }
 
+    @Test fun cancelledListingsTakePriorityOverMalformedOrMissingResults() {
+        runBlocking {
+            for (missionPack in listOf(false, true)) {
+                for (oversized in listOf(false, true)) {
+                    val selected = file(if (missionPack) "games/hipnotic/pak0.pak" else "games/id1/pak0.pak")
+                    val job = kotlinx.coroutines.Job()
+                    var calls = 0
+                    try {
+                        val failure = runCatching {
+                            kotlinx.coroutines.withContext(job) {
+                                collectEngineContent(selected, "quake", 100) { _, _ ->
+                                    calls++
+                                    if (missionPack && calls == 1) page(selected)
+                                    else {
+                                        job.cancel()
+                                        FileListing(emptyList(), oversized)
+                                    }
+                                }
+                            }
+                        }.exceptionOrNull()
+                        assertTrue(failure is CancellationException)
+                        assertEquals(if (missionPack) 2 else 1, calls)
+                    } finally { job.cancel() }
+                }
+            }
+        }
+    }
+
     @Test fun depthAndCancellationRemainBounded() {
         runBlocking {
             val selected = file("id1/pak0.pak")
