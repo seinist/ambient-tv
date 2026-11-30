@@ -2809,6 +2809,18 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     else -> R.string.game_transport_pending
                                 }))
                             }
+                            if (session.vulkan || !core.hardware) {
+                                GamePanelInfo(stringResource(when (coreHdrHandshake.outcome) {
+                                    GameCoreHdrPixelHandshake.Outcome.INCONSISTENT -> R.string.game_info_hdr_core_inconsistent
+                                    GameCoreHdrPixelHandshake.Outcome.SCRGB_ACCEPTED -> R.string.game_info_hdr_core_accepts_scrgb
+                                    GameCoreHdrPixelHandshake.Outcome.HLG_ACCEPTED -> R.string.game_info_hdr_core_accepts_hlg
+                                    GameCoreHdrPixelHandshake.Outcome.PQ_ACCEPTED -> R.string.game_info_hdr_core_accepts_pq
+                                    GameCoreHdrPixelHandshake.Outcome.PQ_REJECTED -> R.string.game_info_hdr_core_rejects_pq
+                                    GameCoreHdrPixelHandshake.Outcome.SCRGB_REJECTED -> R.string.game_info_hdr_core_rejects_scrgb
+                                    GameCoreHdrPixelHandshake.Outcome.HLG_REJECTED -> R.string.game_info_hdr_core_rejects_hlg
+                                    GameCoreHdrPixelHandshake.Outcome.NOT_NEGOTIATED -> R.string.game_info_hdr_core_not_negotiated
+                                }))
+                            }
                             if (nativeOutputEligible) {
                                 GamePanelInfo(stringResource(R.string.game_info_vulkan_surface_pairs, vulkanSurfaceFormats.candidateTypesLabel()))
                                 if (session.vulkan) {
@@ -2817,13 +2829,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelInfo(if (bridgeCopies == null) stringResource(R.string.game_transport_pending)
                                     else stringResource(R.string.game_transport_copies, bridgeCopies))
                                 if (vulkanFrameStatus.directNativeSource) GamePanelInfo(stringResource(R.string.game_transport_native_source))
-                                GamePanelInfo(stringResource(when {
-                                    coreHdrHandshake.acceptedTransfer == GameVulkanTransferMode.SCRGB_LINEAR -> R.string.game_info_hdr_core_accepts_scrgb
-                                    coreHdrHandshake.acceptedTransfer == GameVulkanTransferMode.PQ_BT2020 -> R.string.game_info_hdr_core_accepts_pq
-                                    coreHdrHandshake.hdr10Requested -> R.string.game_info_hdr_core_rejects_pq
-                                    coreHdrHandshake.scrgbRequested -> R.string.game_info_hdr_core_rejects_scrgb
-                                    else -> R.string.game_info_hdr_core_not_negotiated
-                                }))
                                 if (nativeTransfer != GameVulkanTransferMode.SDR) {
                                     GamePanelInfo(stringResource(if (nativeSourceContract.supports(nativeTransfer))
                                         R.string.game_info_vulkan_hdr_core_declared

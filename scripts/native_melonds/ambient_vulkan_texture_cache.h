@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "ambient_vulkan_target.h"
+#include "ambient_ds_mapped_range.h"
 #include <cstring>
 #include <limits>
 #include <memory>
@@ -32,11 +33,18 @@ public:
         vkGetBufferMemoryRequirements(device_,buffer_,&req);
         VkMemoryAllocateInfo ai{};
         ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
+        allocationBytes_=req.size;
         coherent_=memoryType(physical,req.memoryTypeBits,
                              VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
                              ai.memoryTypeIndex);
         if(!coherent_&&!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
                                   ai.memoryTypeIndex))return fail(VK_ERROR_FEATURE_NOT_PRESENT);
+        if(!coherent_){
+            VkPhysicalDeviceProperties props{};
+            vkGetPhysicalDeviceProperties(physical,&props);
+            atom_=props.limits.nonCoherentAtomSize;
+            if(!mappedPrefixSize(bytes,allocationBytes_,atom_))return fail(VK_ERROR_INITIALIZATION_FAILED);
+        }
         r=vkAllocateMemory(device_,&ai,nullptr,&memory_);
         if(r!=VK_SUCCESS)return fail(r);
         r=vkBindBufferMemory(device_,buffer_,memory_,0);
@@ -77,11 +85,13 @@ public:
     VkResult flush() const noexcept {
         if(!recording_)return VK_ERROR_INITIALIZATION_FAILED;
         if(coherent_||!used_)return VK_SUCCESS;
-        // Whole mapped allocation satisfies nonCoherentAtomSize even on
-        // drivers whose allocation granularity exceeds the DS upload size.
+        // Flush only the occupied prefix, including its final atom.
+        // Small frames no longer flush an entire 32MiB staging allocation.
+        const auto size=mappedPrefixSize(used_,allocationBytes_,atom_);
+        if(!size)return VK_ERROR_INITIALIZATION_FAILED;
         VkMappedMemoryRange r{};
         r.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
-        r.memory=memory_;r.offset=0;r.size=VK_WHOLE_SIZE;
+        r.memory=memory_;r.offset=0;r.size=size;
         return vkFlushMappedMemoryRanges(device_,1,&r);
     }
     bool submitted(VkFence fence) noexcept {
@@ -104,7 +114,8 @@ public:
             if(memory_)vkFreeMemory(device_,memory_,nullptr);
         }
         device_=VK_NULL_HANDLE;buffer_=VK_NULL_HANDLE;memory_=VK_NULL_HANDLE;
-        mapped_=nullptr;capacity_=used_=0;recording_=coherent_=false;fence_=VK_NULL_HANDLE;
+        mapped_=nullptr;capacity_=used_=allocationBytes_=0;atom_=1;
+        recording_=coherent_=false;fence_=VK_NULL_HANDLE;
     }
 private:
     VkResult fail(VkResult r) noexcept{reset();return r;}
@@ -112,7 +123,7 @@ private:
     VkBuffer buffer_=VK_NULL_HANDLE;
     VkDeviceMemory memory_=VK_NULL_HANDLE;
     void* mapped_=nullptr;
-    VkDeviceSize capacity_=0,used_=0;
+    VkDeviceSize capacity_=0,used_=0,allocationBytes_=0,atom_=1;
     bool recording_=false,coherent_=false;
     VkFence fence_=VK_NULL_HANDLE;
 };

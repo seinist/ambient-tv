@@ -157,6 +157,23 @@ class GameVulkanHdrSourceContractTest {
         }
     }
 
+    @Test fun diagnosticsClassifyEveryHandshakeWithoutClaimingDisplayHdr() {
+        for (bits in 0..63) {
+            val mask = bits and 42
+            val expected = when {
+                mask == 2 && bits and 1 != 0 -> GameCoreHdrPixelHandshake.Outcome.PQ_ACCEPTED
+                mask == 8 && bits and 4 != 0 -> GameCoreHdrPixelHandshake.Outcome.SCRGB_ACCEPTED
+                mask == 32 && bits and 16 != 0 -> GameCoreHdrPixelHandshake.Outcome.HLG_ACCEPTED
+                mask != 0 -> GameCoreHdrPixelHandshake.Outcome.INCONSISTENT
+                bits and 1 != 0 -> GameCoreHdrPixelHandshake.Outcome.PQ_REJECTED
+                bits and 4 != 0 -> GameCoreHdrPixelHandshake.Outcome.SCRGB_REJECTED
+                bits and 16 != 0 -> GameCoreHdrPixelHandshake.Outcome.HLG_REJECTED
+                else -> GameCoreHdrPixelHandshake.Outcome.NOT_NEGOTIATED
+            }
+            assertEquals(expected, GameCoreHdrPixelHandshake(bits).outcome)
+        }
+    }
+
     @Test fun noSpeculativeHlgOrMasteringMetadata() {
         val source = GameVulkanHdrSourceEvidence.observe(
             "mednafen_psx_hw", true, beetleHdr, GameVulkanCoreSourceFormat(58), accepted)
