@@ -380,6 +380,9 @@ int main(){
             else ++dirty;
         }
         if(!legal)continue;
+        for(unsigned block=0;block<4;++block)
+            assert(liveCaptureBlock(bank,flags,block)==(flags[block]?
+                LiveCaptureBlock::Valid:LiveCaptureBlock::Unowned));
         CaptureReadbackBatch batch;
         assert(planLiveCaptureBank(bank,flags,coverage,batch)&&batch.count==dirty);
         size_t bytes=0;
@@ -408,6 +411,9 @@ int main(){
             if(size>1){
                 unsigned bad[4]{flags[0],flags[1],flags[2],flags[3]};
                 bad[block]=0;
+                // The selected row itself is missing, but another
+                // continuation still claims its physical address.
+                assert(liveCaptureBlock(bank,bad,block)==LiveCaptureBlock::Invalid);
                 CaptureReadbackBatch rejected;
                 assert(!planLiveCaptureBank(bank,bad,coverage,rejected));
                 assert(!rejected.count&&!rejected.bytes);
