@@ -2107,7 +2107,7 @@ PATCHES["flycast"] += [
     [
         "core/rend/texconv.cpp",
         "//Twiddle\nconst TexConvFP tex565_TW",
-        "// A VQ texture repeats 2x2 codebook entries. Cache the converted colors only\n// for the current texture; VRAM can change between calls.\ntemplate<typename Unpacker>\nstatic void ambient_texture_vq_rgb32(PixelBuffer<u32>* pb, const u8* p_in, u32 width, u32 height)\n{\n\tif (width < 2 || height < 2 || width > 1024 || height > 1024 ||\n\t\t(width & (width - 1)) || (height & (height - 1)) || width * height < 4096)\n\t{\n\t\ttexture_VQ<ConvertTwiddle<Unpacker>>(pb, p_in, width, height);\n\t\treturn;\n\t}\n\n\tu32 colors[256][4];\n\tbool valid[256] = {};\n\tconst u32 bcx = bitscanrev(width);\n\tconst u32 bcy = bitscanrev(height);\n\tpb->amove(0, 0);\n\tfor (u32 y = 0; y < height; y += 2)\n\t{\n\t\tconst u32 row = detwiddle[1][bcx][y];\n\t\tfor (u32 x = 0; x < width; x += 2)\n\t\t{\n\t\t\tconst u8 index = p_in[(detwiddle[0][bcy][x] + row) / 4];\n\t\t\tu32* c = colors[index];\n\t\t\tif (!valid[index])\n\t\t\t{\n\t\t\t\tconst u16* src = (const u16*)&vq_codebook[index * 8];\n\t\t\t\tfor (unsigned i = 0; i < 4; ++i)\n\t\t\t\t\tc[i] = Unpacker::unpack(src[i]);\n\t\t\t\tvalid[index] = true;\n\t\t\t}\n\t\t\tpb->prel(0, 0, c[0]);\n\t\t\tpb->prel(0, 1, c[1]);\n\t\t\tpb->prel(1, 0, c[2]);\n\t\t\tpb->prel(1, 1, c[3]);\n\t\t\tpb->rmovex(2);\n\t\t}\n\t\tpb->rmovey(2);\n\t}\n}\n\n//Twiddle\nconst TexConvFP tex565_TW"
+        "// A VQ texture repeats 2x2 codebook entries. Cache the converted colors only\n// for the current texture; VRAM can change between calls.\ntemplate<typename Converter, typename Decoder>\nstatic void ambient_texture_vq32(PixelBuffer<u32>* pb, const u8* p_in, u32 width, u32 height)\n{\n\tif (width < 2 || height < 2 || width > 1024 || height > 1024 ||\n\t\t(width & (width - 1)) || (height & (height - 1)) || width * height < 4096)\n\t{\n\t\ttexture_VQ<Converter>(pb, p_in, width, height);\n\t\treturn;\n\t}\n\n\tu32 colors[256][4];\n\tbool valid[256] = {};\n\tconst u32 bcx = bitscanrev(width);\n\tconst u32 bcy = bitscanrev(height);\n\tpb->amove(0, 0);\n\tfor (u32 y = 0; y < height; y += 2)\n\t{\n\t\tconst u32 row = detwiddle[1][bcx][y];\n\t\tfor (u32 x = 0; x < width; x += 2)\n\t\t{\n\t\t\tconst u8 index = p_in[(detwiddle[0][bcy][x] + row) / 4];\n\t\t\tu32* c = colors[index];\n\t\t\tif (!valid[index])\n\t\t\t{\n\t\t\t\tconst u16* src = (const u16*)&vq_codebook[index * 8];\n\t\t\t\tDecoder::decode(c, src);\n\t\t\t\tvalid[index] = true;\n\t\t\t}\n\t\t\tpb->prel(0, 0, c[0]);\n\t\t\tpb->prel(0, 1, c[1]);\n\t\t\tpb->prel(1, 0, c[2]);\n\t\t\tpb->prel(1, 1, c[3]);\n\t\t\tpb->rmovex(2);\n\t\t}\n\t\tpb->rmovey(2);\n\t}\n}\n\ntemplate<typename Unpacker>\nstruct AmbientVqRgb32\n{\n\tstatic void decode(u32* c, const u16* src)\n\t{\n\t\tfor (unsigned i = 0; i < 4; ++i)\n\t\t\tc[i] = Unpacker::unpack(src[i]);\n\t}\n};\n\ntemplate<typename Packer>\nstruct AmbientVqYuv32\n{\n\tstatic void decode(u32* c, const u16* src)\n\t{\n\t\tfor (unsigned row = 0; row < 2; ++row)\n\t\t{\n\t\t\tconst u16 first = src[row];\n\t\t\tconst u16 second = src[row + 2];\n\t\t\tc[row] = YUV422<Packer>(first >> 8, first & 255, second & 255);\n\t\t\tc[row + 2] = YUV422<Packer>(second >> 8, first & 255, second & 255);\n\t\t}\n\t}\n};\n\ntemplate<typename Unpacker>\nstatic void ambient_texture_vq_rgb32(PixelBuffer<u32>* pb, const u8* p_in, u32 width, u32 height)\n{\n\tambient_texture_vq32<ConvertTwiddle<Unpacker>, AmbientVqRgb32<Unpacker>>(pb, p_in, width, height);\n}\n\ntemplate<typename Packer>\nstatic void ambient_texture_vq_yuv32(PixelBuffer<u32>* pb, const u8* p_in, u32 width, u32 height)\n{\n\tambient_texture_vq32<ConvertTwiddleYUV<Packer>, AmbientVqYuv32<Packer>>(pb, p_in, width, height);\n}\n\n//Twiddle\nconst TexConvFP tex565_TW"
     ],
     [
         "core/rend/texconv.cpp",
@@ -2138,6 +2138,16 @@ PATCHES["flycast"] += [
         "core/rend/texconv.cpp",
         "texture_VQ<ConvertTwiddle<Unpacker4444_32<BGRAPacker>>>",
         "ambient_texture_vq_rgb32<Unpacker4444_32<BGRAPacker>>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_VQ<ConvertTwiddleYUV<RGBAPacker>>",
+        "ambient_texture_vq_yuv32<RGBAPacker>"
+    ],
+    [
+        "core/rend/texconv.cpp",
+        "texture_VQ<ConvertTwiddleYUV<BGRAPacker>>",
+        "ambient_texture_vq_yuv32<BGRAPacker>"
     ]
 ]
 
