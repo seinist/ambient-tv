@@ -20,7 +20,6 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.material3.*
 import com.ambient.tv.ui.input.pointerIdleVisibility
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -41,6 +40,7 @@ import com.ambient.tv.ui.games.GameTouchControls
 import com.ambient.tv.ui.games.rememberGameButtonHaptic
 import com.ambient.tv.ui.games.GameTouchOptions
 import com.ambient.tv.ui.games.gameTouchPresentation
+import com.ambient.tv.ui.games.gameTouchVariants
 import com.ambient.tv.ui.gamepad.GamepadInput
 import com.ambient.tv.ui.gamepad.GameInputMode
 import com.ambient.tv.ui.common.holdAction
@@ -139,8 +139,18 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         if (!transmitting || !info.rewindAvailable) rewindHold.clear()
     }
     var touchOptionsOpen by remember { mutableStateOf(false) }
-    val touchStyle = RetroInputSettings.config.touchStyle
-    val touchVariant = RetroInputSettings.config.touchVariant(info?.systemId)
+    val retroConfig = RetroInputSettings.config
+    val touchStyle = retroConfig.touchStyle
+    val touchGameKey = companionTouchGameKey(info?.touchGameKey)
+    val supportedVariants = remember(info?.systemId) {
+        info?.systemId?.let { gameTouchVariants(it).map { variant -> variant.first }.toSet() }.orEmpty()
+    }
+    val inheritedVariant = companionTouchSelection(null,
+        info?.touchGameVariant?.takeIf { touchGameKey != null },
+        retroConfig.touchVariant(info?.systemId), supportedVariants)
+    val touchVariant = companionTouchSelection(touchGameKey?.let(retroConfig.touchGameVariants::get),
+        info?.touchGameVariant?.takeIf { touchGameKey != null },
+        retroConfig.touchVariant(info?.systemId), supportedVariants)
     val coreActions = remember(info?.sessionId, info?.inputDescriptions, port) {
         com.ambient.tv.games.GameInputDescriptions.forPort(
             com.ambient.tv.games.GameInputDescriptions.normalized(info?.inputDescriptions.orEmpty()), port)
@@ -153,23 +163,23 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
     var hidingGamepadId by remember(info?.sessionId) { mutableStateOf<Int?>(null) }
     val hideTouchForGamepad by rememberUpdatedState(touchStyle.hideOnGamepadInput)
     val touchProfileKey = companionTouchProfileKey(state.target?.fingerprint, info?.systemId)
-    val storedTouchProfile = RetroInputSettings.config.companionTouchProfiles[touchProfileKey]
-    var modeKey by rememberSaveable(state.target?.fingerprint, info?.systemId) {
-        mutableStateOf(storedTouchProfile?.mode ?: "auto")
-    }
-    var inputKind by rememberSaveable(state.target?.fingerprint, info?.systemId) {
-        mutableStateOf(storedTouchProfile?.input ?: if (info?.pointerInput == true) "touch" else "pad")
-    }
-    var pointerRegion by rememberSaveable(state.target?.fingerprint, info?.systemId) {
-        mutableStateOf(storedTouchProfile?.region ?: companionDefaultPointerRegion(info?.systemId))
-    }
-    var motionEnabled by rememberSaveable(state.target?.fingerprint, info?.systemId) {
-        mutableStateOf(storedTouchProfile?.motion ?: false)
-    }
-    LaunchedEffect(touchProfileKey, modeKey, inputKind, pointerRegion, motionEnabled) {
-        if (touchProfileKey.isNotEmpty()) {
-            val profile = CompanionTouchProfile(modeKey, inputKind, pointerRegion, motionEnabled)
-            RetroInputSettings.update { it.withCompanionTouchProfile(touchProfileKey, profile) }
+    // The persistent profile is the single source of truth. A backup/sync reload while this
+    // screen is open must not be overwritten by a stale rememberSaveable copy.
+    val defaultTouchProfile = CompanionTouchProfile(
+        mode = "auto",
+        input = if (info?.pointerInput == true) "touch" else "pad",
+        region = companionDefaultPointerRegion(info?.systemId),
+    )
+    val touchProfile = retroConfig.companionTouchProfiles[touchProfileKey] ?: defaultTouchProfile
+    val modeKey = touchProfile.mode
+    val inputKind = touchProfile.input
+    val pointerRegion = touchProfile.region
+    val motionEnabled = touchProfile.motion
+    fun updateTouchProfile(change: (CompanionTouchProfile) -> CompanionTouchProfile) {
+        if (touchProfileKey.isEmpty()) return
+        RetroInputSettings.update { config ->
+            val current = config.companionTouchProfiles[touchProfileKey] ?: defaultTouchProfile
+            config.withCompanionTouchProfile(touchProfileKey, change(current))
         }
     }
     val mode = if (modeKey == "auto") touchPresentation.preferredMode ?: companionDefaultTouchMode(info?.systemId)
@@ -406,7 +416,9 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
             .padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = {
                 val choices = listOf("pad", "touch", "mouse", "gun")
-                inputKind = choices[(choices.indexOf(inputKind) + 1) % choices.size]
+                updateTouchProfile { current ->
+                    current.copy(input = choices[(choices.indexOf(current.input) + 1) % choices.size])
+                }
             }) {
                 Text(stringResource(when (inputKind) {
                     "touch" -> R.string.companion_gamepad_input_touch
@@ -423,14 +435,18 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
             }) { Text(stringResource(R.string.game_touch_customize)) }
             if (inputKind == "pad") TextButton(onClick = {
                 val choices = listOf("auto") + GameTouchMode.entries.map { it.key }
-                modeKey = choices[(choices.indexOf(modeKey) + 1) % choices.size]
+                updateTouchProfile { current ->
+                    current.copy(mode = choices[(choices.indexOf(current.mode) + 1) % choices.size])
+                }
             }) {
                 Icon(Icons.Default.Tune, null, Modifier.size(17.dp))
                 Text(stringResource(if (modeKey == "auto") R.string.game_touch_system_layout else mode.titleRes), maxLines = 1)
             }
             if (inputKind == "touch") TextButton(onClick = {
                 val regions = listOf("full", "lower", "upper", "left", "right")
-                pointerRegion = regions[(regions.indexOf(pointerRegion) + 1) % regions.size]
+                updateTouchProfile { current ->
+                    current.copy(region = regions[(regions.indexOf(current.region) + 1) % regions.size])
+                }
             }) {
                 Text(stringResource(when (pointerRegion) {
                     "lower" -> R.string.companion_gamepad_region_lower
@@ -440,7 +456,9 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
                     else -> R.string.companion_gamepad_region_full
                 }))
             }
-            if (motion.availableMask != 0) TextButton(onClick = { motionEnabled = !motionEnabled }) {
+            if (motion.availableMask != 0) TextButton(onClick = {
+                updateTouchProfile { it.copy(motion = !it.motion) }
+            }) {
                 Text(stringResource(if (motionEnabled) R.string.companion_gamepad_motion_on
                     else R.string.companion_gamepad_motion_off))
             }
@@ -590,7 +608,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
         title = { Text(stringResource(R.string.game_touch_customize)) },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             com.ambient.tv.ui.games.GameCoreInputActions(coreActions, touchPresentation)
-            GameTouchOptions(info?.systemId)
+            GameTouchOptions(info?.systemId, touchGameKey, gameInheritedVariant = inheritedVariant)
         } },
         confirmButton = { TextButton(onClick = { touchOptionsOpen = false }) { Text(stringResource(android.R.string.ok)) } },
     )
