@@ -67,7 +67,11 @@ internal class GameDialogInputHandler(
     fun motion(event: MotionEvent, dispatch: () -> Boolean): Boolean =
         if (!disposed && GameInputRouting.active && controller.handleMotion(event)) true else dispatch()
 
-    fun focusLost() = controller.releaseAll()
+    fun focusLost() {
+        if (disposed) return
+        if (GameInputRouting.active) GameInputRouting.transitions.quarantineHeld()
+        controller.releaseAll()
+    }
     fun dispose() {
         if (disposed) return
         disposed = true
@@ -98,7 +102,9 @@ private class GameDialogInputRegistration(val callback: Window.Callback) {
     }
 
     fun remove(old: GameDialogInputHandler): Boolean {
+        val wasActive = input === old
         if (!inputs.remove(old)) return false
+        if (wasActive && GameInputRouting.active) GameInputRouting.transitions.quarantineHeld()
         old.dispose()
         return inputs.isEmpty()
     }

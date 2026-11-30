@@ -183,8 +183,8 @@ class GameDialogInputTest {
                 input { key -> if (key.action == KeyEvent.ACTION_DOWN) seen += label; true }
             })
             fun confirm(time: Long) {
-                assertTrue(window.callback.dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, time = time)))
-                assertTrue(window.callback.dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, time)))
+                assertTrue(checkNotNull(window.callback).dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, time = time)))
+                assertTrue(checkNotNull(window.callback).dispatchKeyEvent(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, time)))
             }
             val first = install("first")
             val bridge = window.callback
@@ -201,12 +201,46 @@ class GameDialogInputTest {
                     first() // Out-of-order removal must leave the newest handler installed.
                     assertSame(bridge, window.callback)
                     confirm(300)
-                    assertTrue(window.callback.dispatchKeyEvent(event(KeyEvent.KEYCODE_A, time = 400)))
+                    assertTrue(checkNotNull(window.callback).dispatchKeyEvent(event(KeyEvent.KEYCODE_A, time = 400)))
                     assertEquals(1, native)
                 } finally { third() }
                 assertSame(delegate, window.callback)
                 assertEquals(listOf("second", "first", "third"), seen)
             } finally { second(); first() }
+        } finally { activity.pause().stop().destroy() }
+    }
+
+    @Test fun sameModeWindowHandoffQuarantinesHeldKeysUntilPhysicalRelease() {
+        val activity = org.robolectric.Robolectric.buildActivity(android.app.Activity::class.java).setup()
+        try {
+            val window = activity.get().window
+            GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
+            val seen = mutableListOf<String>()
+            fun install(label: String) = checkNotNull(registerGameDialogInput(window) {
+                input { key -> if (key.action == KeyEvent.ACTION_DOWN) seen += label; true }
+            })
+            fun key(code: Int, time: Long, action: Int = KeyEvent.ACTION_DOWN, repeat: Int = 0) {
+                assertTrue(checkNotNull(window.callback).dispatchKeyEvent(
+                    KeyEvent(time, time + repeat, action, code, repeat, 0, 7, 0, 0, InputDevice.SOURCE_GAMEPAD)))
+            }
+            val first = install("first")
+            try {
+                key(KeyEvent.KEYCODE_BUTTON_A, 100)
+                val generation = GameInputRouting.generation
+                val second = install("second")
+                try {
+                    assertEquals(generation, GameInputRouting.generation)
+                    key(KeyEvent.KEYCODE_BUTTON_A, 100, repeat = 1)
+                    key(KeyEvent.KEYCODE_BUTTON_A, 100, KeyEvent.ACTION_UP)
+                    key(KeyEvent.KEYCODE_BUTTON_A, 200)
+                } finally { second() }
+                assertEquals(generation, GameInputRouting.generation)
+                key(KeyEvent.KEYCODE_BUTTON_A, 200, repeat = 1)
+                key(KeyEvent.KEYCODE_BUTTON_A, 200, KeyEvent.ACTION_UP)
+                key(KeyEvent.KEYCODE_BUTTON_A, 300)
+                key(KeyEvent.KEYCODE_BUTTON_A, 300, KeyEvent.ACTION_UP)
+                assertEquals(listOf("first", "second", "first"), seen)
+            } finally { first() }
         } finally { activity.pause().stop().destroy() }
     }
 
