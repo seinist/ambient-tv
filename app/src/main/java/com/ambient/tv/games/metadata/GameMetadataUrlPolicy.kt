@@ -29,7 +29,7 @@ internal fun sanitizedGameMetadataUrl(input: String?): String? {
         append(uri.rawPath.orEmpty())
         if (query != null) { append('?'); append(query) }
         // Fragments can contain browser tokens and are never needed for these references.
-    }
+    }.takeIf { it.length <= 4096 }
 }
 
 /** Decoding also covers case/percent-encoded keys received from imported backups. */
