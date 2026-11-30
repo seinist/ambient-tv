@@ -40,16 +40,30 @@ def elf_identity(data):
             start = nxt
     return cls, machine, None
 
+def _strip(strip_tool, source, target):
+    result = subprocess.run(
+        [strip_tool, "--strip-unneeded", "-o", str(target), str(source)],
+        capture_output=True, text=True,
+    )
+    return result.returncode == 0
+
 def matches_stripped_library(packaged, original, strip_tool):
     if not strip_tool:
         return False
     with tempfile.TemporaryDirectory() as directory:
-        stripped = pathlib.Path(directory) / original.name
-        result = subprocess.run(
-            [strip_tool, "--strip-unneeded", "-o", str(stripped), str(original)],
-            capture_output=True, text=True,
-        )
-        return result.returncode == 0 and stripped.read_bytes() == packaged
+        root = pathlib.Path(directory)
+        stripped = root / original.name
+        if not _strip(strip_tool, original, stripped):
+            return False
+        if stripped.read_bytes() == packaged:
+            return True
+        # The release build may strip with a different llvm-strip (AGP plus the NDK pinned by
+        # the app). Normalize the packaged copy with the same tool: --strip-unneeded is
+        # idempotent, so identical sources converge to identical bytes.
+        packaged_copy = root / ("packaged-" + original.name)
+        packaged_copy.write_bytes(packaged)
+        normalized = root / ("normalized-" + original.name)
+        return _strip(strip_tool, packaged_copy, normalized) and normalized.read_bytes() == stripped.read_bytes()
 
 
 def verify(apk, source, expected_abis=None, strip_tool=None):
