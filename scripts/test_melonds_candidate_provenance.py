@@ -5,13 +5,63 @@ from pathlib import Path
 import tempfile
 import struct
 import subprocess
+import shutil
 import unittest
 from unittest.mock import patch
 
 from build_melonds_gles_candidate import candidate_recipe, checkout, digest, read_candidate_manifest, require_empty_output, verify_candidate
 
 
+from build_melonds_gles_candidate import verify_linkage, candidate_nm
+from core_build_policy import REQUIRED_EXPORTS
+
+
 class CandidateTests(unittest.TestCase):
+    def test_linkage_rechecked_with_real_elf(self):
+        cc, nm, readelf = (shutil.which(tool) for tool in ("cc", "nm", "readelf"))
+        self.assertTrue(cc and nm and readelf, "Host ELF tools are required")
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source, library = root / "core.c", root / "core.so"
+
+            def compile_core(symbols, *flags):
+                source.write_text("".join(f"void {name}(void) {{}}\n" for name in sorted(symbols)))
+                subprocess.run([cc, "-shared", "-fPIC", "-nostdlib", str(source),
+                                "-o", str(library), *flags], check=True)
+
+            compile_core(REQUIRED_EXPORTS)
+            verify_linkage(library, nm, readelf)
+            verify_linkage(library, nm)
+            for name in sorted(REQUIRED_EXPORTS):
+                with self.subTest(missing=name):
+                    compile_core(REQUIRED_EXPORTS - {name})
+                    with self.assertRaisesRegex(ValueError, name):
+                        verify_linkage(library, nm, readelf)
+            for flags in (("-Wl,-rpath,/tmp",), ("-Wl,--disable-new-dtags,-rpath,/tmp",)):
+                with self.subTest(flags=flags):
+                    compile_core(REQUIRED_EXPORTS, *flags)
+                    with self.assertRaisesRegex(ValueError, "runtime search path"):
+                        verify_linkage(library, nm, readelf)
+
+    def test_ndk_tools_must_be_unique_and_complete(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            with self.assertRaises(ValueError):
+                candidate_nm(root)
+            first = root / "toolchains/llvm/prebuilt/first/bin"
+            first.mkdir(parents=True)
+            (first / "llvm-nm").touch()
+            with self.assertRaises(ValueError):
+                candidate_nm(root)
+            (first / "llvm-readelf").touch()
+            self.assertEqual(candidate_nm(root), first / "llvm-nm")
+            second = root / "toolchains/llvm/prebuilt/second/bin"
+            second.mkdir(parents=True)
+            (second / "llvm-nm").touch()
+            (second / "llvm-readelf").touch()
+            with self.assertRaises(ValueError):
+                candidate_nm(root)
+
     def test_artifact_provenance(self):
         with tempfile.TemporaryDirectory() as work:
             root = Path(work)
