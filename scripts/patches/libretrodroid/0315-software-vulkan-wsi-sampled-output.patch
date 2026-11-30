@@ -1,0 +1,480 @@
+diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/softwarevulkanimport.h
+--- a/src/main/cpp/vulkan/softwarevulkanimport.h
++++ b/src/main/cpp/vulkan/softwarevulkanimport.h
+@@ -220,3 +220,4 @@
++    AHardwareBuffer* buffer() const noexcept { return buffer_; }
+     VkImage image() const noexcept { return image_; }
+     VkImageView view() const noexcept { return view_; }
+     VkFormat format() const noexcept { return format_; }
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -35,3 +35,7 @@
+-#include "vulkancoresyncindices.h"
+-#include "ambientcoreframe.h"
+-#include "nativepresentation.h"
++#include "vulkancoresyncindices.h"
++#include "ambientcoreframe.h"
++#include "nativepresentation.h"
++#if defined(__ANDROID__)
++#include "softwarevulkanimport.h"
++#include <array>
++#endif
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -150,2 +150,10 @@
+     bool setNativeSdrSurface(ANativeWindow* ownedWindow);
++    void setSoftwareVulkanOutputEnabled(bool enabled) noexcept {
++        softwareOutputRequested.store(enabled, std::memory_order_relaxed);
++    }
++    bool softwareOutputActive() const noexcept { return softwarePresentation; }
++#if defined(__ANDROID__)
++    bool presentSoftwareFrame(AHardwareBuffer* buffer, int pixelFormat, unsigned width,
++        unsigned height, size_t pitch, float aspect, bool pictureCompatible, unsigned transfer);
++#endif
+     // 0=SDR, 1=explicitly PQ/BT.2020, 2=explicitly HLG/BT.2020.
+diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
+--- a/src/main/cpp/vulkan/vulkanbackend.h
++++ b/src/main/cpp/vulkan/vulkanbackend.h
+@@ -500,2 +500,8 @@
+     std::atomic<bool> preferAsyncCoreBridge { false };
++    std::atomic<bool> softwareOutputRequested { false };
++    bool softwarePresentation = false;
++#if defined(__ANDROID__)
++    std::array<SoftwareVulkanImportedImage,3> softwareSources;
++    size_t softwareSourceNext = 0;
++#endif
+     std::atomic<uint32_t> coreSourceFormat { 0 };
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -608,4 +608,12 @@
+ bool VulkanBackend::setNativeSdrSurface(ANativeWindow* ownedWindow) {
++#if defined(__ANDROID__)
++    if (ownedWindow && !isStarted() && !negotiation &&
++            softwareOutputRequested.load(std::memory_order_relaxed) && !hasFatalError() && !shutdownReady) {
++        // Only a software session that explicitly requests a real WSI starts
++        // a frontend-owned Vulkan device, independently of the libretro core.
++        softwarePresentation = start();
++    }
++#endif
+     // A surface callback queued after Vulkan shutdown must release its JNI-owned
+     // reference, not leave a dangling window in the singleton.
+     if (!isStarted() || hasFatalError() || shutdownReady) {
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1850,3 +1850,10 @@
+     releaseRetainedBridge();
++#if defined(__ANDROID__)
++    // Device-idle (including device loss) above proves no pending reads.
++    for (auto& source : softwareSources) {
++        if (!source.retireRead(true) || !source.close()) return false;
++    }
++    softwareSourceNext = 0;
++#endif
+     shutdownReady = true;
+     return true;
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -1960,4 +1960,206 @@
+     return true;
+ }
+ 
++#if defined(__ANDROID__)
++bool VulkanBackend::presentSoftwareFrame(AHardwareBuffer* buffer, int pixelFormat,
++        unsigned width, unsigned height, size_t pitch, float aspect, bool pictureCompatible,
++        unsigned transfer) {
++    // True means EGL can safely publish this source, not necessarily that
++    // WSI succeeded. Never publish an image with unretired Vulkan reads.
++    invalidateNativeFrame();
++    if (!softwarePresentation || !isStarted() || !nativeSdrWindow || nativeSdrDisabled)
++        return true;
++    if (hasFatalError() || shutdownReady) return false;
++    if (!pictureCompatible || transfer != 0u || nativeOutputTransfer != 0u ||
++            !nativeSlang.requested() || !buffer || !width || !height ||
++            pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ||
++            Environment::getInstance().getScreenRotation() != 0.0F)
++        return true;
++    if (!waitForSlotFrame(frameSlot) || !waitForNativeSlangFrame()) return false;
++    if (!ensureNativeSdrSwapchain()) return !hasFatalError();
++    const float coreAspect = aspectRatioForGeometry(aspect, width, height);
++    const auto viewport = nativeViewportFor(nativeSdrExtent.width, nativeSdrExtent.height,
++        width, height, coreAspect, nativeIntegerScaling, nativeIntegerScalingAuto);
++    const SlangFrameGeometry geometry {width, height, nativeSdrExtent.width, nativeSdrExtent.height,
++        static_cast<float>(viewport.x), static_cast<float>(viewport.y), viewport.width, viewport.height};
++    if (!nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry, 0) ||
++            !nativeSlang.supportsSampledOnlySource()) {
++        disableNativeSdrSwapchain("software input requires a sampled-only Vulkan shader chain; GLES retained");
++        return !hasFatalError();
++    }
++    // Keep at most three exact imports under a separate 64 MiB cap. The
++    // acquired AHB references prevent pointer recycling while cached.
++    constexpr VkDeviceSize budget = 64ull * 1024 * 1024;
++    SoftwareVulkanImportedImage* source = nullptr;
++    VkDeviceSize used = 0;
++    for (auto& entry : softwareSources) {
++        if (entry.buffer() == buffer) source = &entry;
++        used += entry.allocationBytes();
++    }
++    if (!source) {
++        for (auto& entry : softwareSources)
++            if (!entry.buffer()) { source = &entry; break; }
++        if (!source) {
++            source = &softwareSources[softwareSourceNext++ % softwareSources.size()];
++            used -= source->allocationBytes();
++            if (!source->close()) return false;
++        }
++        if (used >= budget / 2) {
++            for (auto& entry : softwareSources)
++                if (&entry != source && !entry.close()) return false;
++            used = 0;
++        }
++        const auto instanceFn = [&](const char* name) { return vk.getInstanceProcAddr(instance, name); };
++        const auto deviceFn = [&](const char* name) { return vk.getDeviceProcAddr(device, name); };
++        SoftwareVulkanImportDispatch d{};
++        d.properties = vk.getAndroidHardwareBufferProperties;
++        d.formatProperties = vk.getPhysicalDeviceFormatProperties;
++        d.imageProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceImageFormatProperties2>(
++            instanceFn("vkGetPhysicalDeviceImageFormatProperties2"));
++        d.memoryProperties = reinterpret_cast<PFN_vkGetPhysicalDeviceMemoryProperties>(
++            instanceFn("vkGetPhysicalDeviceMemoryProperties"));
++        d.createImage = vk.createImage; d.destroyImage = vk.destroyImage;
++        d.allocateMemory = vk.allocateMemory; d.freeMemory = vk.freeMemory;
++        d.bindMemory = vk.bindImageMemory;
++        d.createView = reinterpret_cast<PFN_vkCreateImageView>(deviceFn("vkCreateImageView"));
++        d.destroyView = reinterpret_cast<PFN_vkDestroyImageView>(deviceFn("vkDestroyImageView"));
++        const auto imported = source->open(gpu, device, d, buffer, pixelFormat, width, height, pitch, budget-used);
++        if (imported != VK_SUCCESS) {
++            if (imported == VK_ERROR_DEVICE_LOST)
++                return checkFrameResult(imported, "software Vulkan image import");
++            disableNativeSdrSwapchain("software AHB Vulkan import unavailable; GLES retained");
++            return !hasFatalError();
++        }
++    }
++
++    auto& slot = frameSlot;
++    if (!slot.command || !slot.fence || !nativeAcquireState.ready(0) ||
++            !nativeSdrAcquireSlots.get(0))
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "software WSI slot");
++    uint32_t index = 0;
++    const auto acquireSemaphore = nativeSdrAcquireSlots.get(0);
++    const auto acquired = vk.acquireNextImage(device, nativeSdrSwapchain, 0,
++        acquireSemaphore, VK_NULL_HANDLE, &index);
++    if (acquired == VK_NOT_READY || acquired == VK_TIMEOUT) return true;
++    if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) {
++        if (acquired == VK_ERROR_DEVICE_LOST) return checkFrameResult(acquired, "software WSI acquire");
++        disableNativeSdrSwapchain("software WSI acquire failed; GLES retained");
++        return !hasFatalError();
++    }
++    if (!nativeAcquireState.markAcquired(0) || index >= nativeSdrImages.size() ||
++            index >= nativeSdrComplete.size())
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "software WSI acquire index");
++    if (!prepareNativePresentFence(index)) return false;
++
++    const auto commands = slot.command;
++    if (!checkFrameResult(vk.resetCommandBuffer(commands, 0), "reset software Vulkan commands")) return false;
++    VkCommandBufferBeginInfo begin {VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
++    begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
++    if (!checkFrameResult(vk.beginCommandBuffer(commands, &begin), "begin software Vulkan commands")) return false;
++    VkImageMemoryBarrier inputBarrier{};
++    // The active software pool proves CPU unlock completion and retires
++    // previous EGL reads before granting this source.
++    if (!source->beginRead(queueFamily, true, inputBarrier))
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "software Vulkan source ownership");
++    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
++        VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT, 0, 0, nullptr, 0, nullptr, 1, &inputBarrier);
++    const VkImage target = nativeSdrImages[index];
++    const VkImageSubresourceRange range {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
++    VkImageMemoryBarrier targetBarrier {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
++    targetBarrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++    targetBarrier.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++    targetBarrier.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++    targetBarrier.srcQueueFamilyIndex = targetBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
++    targetBarrier.image = target;
++    targetBarrier.subresourceRange = range;
++    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
++        0, 0, nullptr, 0, nullptr, 1, &targetBarrier);
++    VkClearColorValue black{};
++    black.float32[3] = 1.0F;
++    vk.cmdClearColorImage(commands, target, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, &black, 1, &range);
++    targetBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
++    targetBarrier.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++    targetBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
++    targetBarrier.newLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++        0, 0, nullptr, 0, nullptr, 1, &targetBarrier);
++    if (!nativeSlangUse.begin(0)) {
++        source->retireRead(false, true);
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "software Vulkan Slang ownership");
++    }
++    const bool recorded = nativeSlang.record(commands, nativeSlangFrame++, source->image(), source->format(),
++        width, height, target, nativeSdrFormat, nativeSdrExtent.width, nativeSdrExtent.height,
++        static_cast<float>(viewport.x), static_cast<float>(viewport.y), viewport.width, viewport.height,
++        coreAspect, Environment::getInstance().getGameTimingFps(), source->view());
++    // Even partially recorded shader work is submitted and retired before
++    // disabling WSI, and never presented as a completed picture.
++    VkImageMemoryBarrier release{};
++    if (!source->endRead(release)) {
++        source->retireRead(false, true);
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "release software Vulkan source");
++    }
++    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_ALL_GRAPHICS_BIT,
++        VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &release);
++    targetBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
++    targetBarrier.dstAccessMask = 0;
++    targetBarrier.oldLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
++    targetBarrier.newLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
++    vk.cmdPipelineBarrier(commands, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
++        VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0, nullptr, 1, &targetBarrier);
++    if (!checkFrameResult(vk.endCommandBuffer(commands), "end software Vulkan commands")) {
++        source->retireRead(false, true);
++        return false;
++    }
++    const VkPipelineStageFlags stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
++    const VkSemaphore finished = nativeSdrComplete[index];
++    VkSubmitInfo submit {VK_STRUCTURE_TYPE_SUBMIT_INFO};
++    submit.waitSemaphoreCount = 1; submit.pWaitSemaphores = &acquireSemaphore;
++    submit.pWaitDstStageMask = &stage;
++    submit.commandBufferCount = 1; submit.pCommandBuffers = &commands;
++    submit.signalSemaphoreCount = recorded ? 1u : 0u;
++    submit.pSignalSemaphores = recorded ? &finished : nullptr;
++    VkResult submitted;
++    { std::lock_guard<std::mutex> lock(queueMutex); submitted = vk.queueSubmit(queue, 1, &submit, slot.fence); }
++    if (submitted != VK_SUCCESS) {
++        if (submitted != VK_ERROR_OUT_OF_HOST_MEMORY && submitted != VK_ERROR_OUT_OF_DEVICE_MEMORY &&
++                submitted != VK_ERROR_DEVICE_LOST)
++            nativeAcquireState.markUncertain(0);
++        // Keep the source pinned until device-idle teardown proves safety.
++        return checkFrameResult(submitted, "submit software Vulkan frame");
++    }
++    nativeAcquireState.markSubmitted(0);
++    slot.inFlight = true;
++    if (!nativeSlangUse.markSubmitted(0))
++        return checkFrameResult(VK_ERROR_INITIALIZATION_FAILED, "submit software Vulkan Slang");
++    VkResult presented = VK_SUCCESS;
++    if (recorded) {
++        VkPresentInfoKHR present {VK_STRUCTURE_TYPE_PRESENT_INFO_KHR};
++        present.waitSemaphoreCount = 1; present.pWaitSemaphores = &finished;
++        present.swapchainCount = 1; present.pSwapchains = &nativeSdrSwapchain;
++        present.pImageIndices = &index;
++#if defined(VK_EXT_swapchain_maintenance1)
++        VkFence presentFence = VK_NULL_HANDLE;
++        VkSwapchainPresentFenceInfoEXT fenceInfo {VK_STRUCTURE_TYPE_SWAPCHAIN_PRESENT_FENCE_INFO_EXT};
++        if (nativePresentFencesEnabled) {
++            presentFence = nativePresentFences.get(index)->fence;
++            fenceInfo.swapchainCount = 1; fenceInfo.pFences = &presentFence;
++            present.pNext = &fenceInfo;
++        }
++#endif
++        { std::lock_guard<std::mutex> lock(queueMutex); presented = vk.queuePresent(queue, &present); }
++        recordNativePresentResult(index, presented);
++    }
++    if (!waitForSlotFrame(slot) || !source->retireRead(true)) return false;
++    if (!recorded || (presented != VK_SUCCESS && presented != VK_SUBOPTIMAL_KHR)) {
++        if (presented == VK_ERROR_DEVICE_LOST)
++            return checkFrameResult(presented, "present software Vulkan frame");
++        disableNativeSdrSwapchain("software Vulkan shader or present failed; GLES retained");
++        return !hasFatalError();
++    }
++    nativePresentation.didPresentFrame();
++    nativeSdrStatus.store(7u | 64u, std::memory_order_release);
++    return true;
++}
++#endif
++
+ bool VulkanBackend::presentFrame(unsigned width, unsigned height, float resolvedAspect,
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2590,2 +2590,2 @@
+-    if (!isStarted()) return true; // software/GLES core: no Vulkan index to reserve
++    if (!isStarted() || softwarePresentation) return true; // no hardware-core sync index
+     coreFrameSubmitted = false;
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -2700,2 +2700,3 @@
+     coreSync.resetAfterShutdown();
++    softwarePresentation = false;
+     spareFrameImported = false;
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -170,2 +170,3 @@
+-    bool finish(bool publishFrame) noexcept {
++    using Consumer = bool (*)(void*, AHardwareBuffer*, int, unsigned, unsigned, size_t) noexcept;
++    bool finish(bool publishFrame, Consumer consumer = nullptr, void* context = nullptr) noexcept {
+         if (writer_ < 0) return false;
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -184,6 +184,12 @@
+-        if (!slot.unlockForGpu(selected)) {
+-            failed_ = true;
+-            return false; // preserve the previously displayed source
+-        }
+-        if (!selected) return false;
++        if (!slot.unlockForGpu(selected, consumer != nullptr)) {
++            failed_ = true;
++            return false; // preserve the previously displayed source
++        }
++        if (!selected) return false;
++        // The optional Vulkan consumer runs after synchronous unlock and
++        // before any EGL publication. Stop this pool on unproven ownership.
++        if (consumer && !consumer(context, slot.buffer, slot.format, slot.width, slot.height, slot.pitch)) {
++            failed_ = true;
++            return false;
++        }
+         retireActive();
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -230,3 +230,3 @@
+-        bool unlockForGpu(bool selected) noexcept {
+-            if (!locked || !buffer) return false;
+-            const bool serverWait = selected && createProducerSync && destroyProducerSync && waitProducerSync &&
++        bool unlockForGpu(bool selected, bool forceCpuCompletion) noexcept {
++            if (!locked || !buffer) return false;
++            const bool serverWait = !forceCpuCompletion && selected && createProducerSync && destroyProducerSync && waitProducerSync &&
+diff --git a/src/main/cpp/renderers/renderer.h b/src/main/cpp/renderers/renderer.h
+--- a/src/main/cpp/renderers/renderer.h
++++ b/src/main/cpp/renderers/renderer.h
+@@ -49,3 +49,3 @@
+-    virtual bool finishSoftwareFramebuffer(bool) noexcept { return false; }
++    virtual bool finishSoftwareFramebuffer(bool, float, bool, unsigned) noexcept { return false; }
+ 
+     virtual ~Renderer() = default;
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.h b/src/main/cpp/renderers/es3/imagerendereres3.h
+--- a/src/main/cpp/renderers/es3/imagerendereres3.h
++++ b/src/main/cpp/renderers/es3/imagerendereres3.h
+@@ -56,3 +56,3 @@
+-    bool finishSoftwareFramebuffer(bool publishFrame) noexcept override;
++    bool finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible, unsigned transfer) noexcept override;
+ 
+ private:
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+--- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
++++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+@@ -18,1 +18,4 @@
+-#include "imagerendereres3.h"
++#include "imagerendereres3.h"
++#if defined(__ANDROID__)
++#include "../../vulkan/vulkanbackend.h"
++#endif
+diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+--- a/src/main/cpp/renderers/es3/imagerendereres3.cpp
++++ b/src/main/cpp/renderers/es3/imagerendereres3.cpp
+@@ -115,3 +115,25 @@
+-bool ImageRendererES3::finishSoftwareFramebuffer(bool publishFrame) noexcept {
+-    if (!sharedFrames.finish(publishFrame)) return false;
++bool ImageRendererES3::finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible, unsigned transfer) noexcept {
++#if defined(__ANDROID__)
++    auto& backend = VulkanBackend::getInstance();
++    struct Context { VulkanBackend* backend; float aspect; bool compatible; unsigned transfer; };
++    Context context{&backend, aspect, compatible, transfer};
++    const auto consume = +[](void* opaque, AHardwareBuffer* buffer, int format,
++                            unsigned w, unsigned h, size_t pitch) noexcept {
++        auto& ctx = *static_cast<Context*>(opaque);
++        try {
++            return ctx.backend->presentSoftwareFrame(buffer, format, w, h, pitch,
++                ctx.aspect, ctx.compatible, ctx.transfer);
++        } catch (...) {
++            ctx.backend->rejectBridgeImport();
++            return false;
++        }
++    };
++    const bool accepted = backend.softwareOutputActive()
++        ? sharedFrames.finish(publishFrame, consume, &context) : sharedFrames.finish(publishFrame);
++    if (!accepted && backend.softwareOutputActive()) backend.invalidateNativeFrame();
++    if (!accepted) return false;
++#else
++    (void)aspect; (void)compatible; (void)transfer;
++    if (!sharedFrames.finish(publishFrame)) return false;
++#endif
+     const auto width = static_cast<int>(sharedFrames.width());
+diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
+--- a/src/main/cpp/video.h
++++ b/src/main/cpp/video.h
+@@ -140,2 +140,2 @@
+                                   int format, unsigned transfer);
+-    void finishSoftwareFramebuffer(bool publishFrame) noexcept;
++    void finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible) noexcept;
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -1050,6 +1050,6 @@
+-void Video::finishSoftwareFramebuffer(bool publishFrame) noexcept {
+-    const int format = mappedSoftwareFormat;
+-    const auto transfer = mappedSoftwareTransfer;
+-    mappedSoftwareFormat = -1;
+-    mappedSoftwareTransfer = 0;
+-    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame && format >= 0)) return;
++void Video::finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible) noexcept {
++    const int format = mappedSoftwareFormat;
++    const auto transfer = mappedSoftwareTransfer;
++    mappedSoftwareFormat = -1;
++    mappedSoftwareTransfer = 0;
++    if (!renderer || !renderer->finishSoftwareFramebuffer(publishFrame && format >= 0, aspect, compatible, transfer)) return;
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -712,2 +712,3 @@
+     const bool vulkan = Environment::getInstance().isUseVulkan();
+-    if (vulkan && !VulkanBackend::getInstance().prepareForShutdown()) {
++    const bool softwareVulkan = VulkanBackend::getInstance().softwareOutputActive();
++    if ((vulkan || softwareVulkan) && !VulkanBackend::getInstance().prepareForShutdown()) {
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -750,4 +750,6 @@
+         if (core) core->retro_deinit();
++    } else if (softwareVulkan) {
++        VulkanBackend::getInstance().shutdown();
+     }
+ 
+     core = nullptr;
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1500,9 +1500,11 @@
+     SoftwareFramebufferScope softwareScope(
+-        SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed) ? video.get() : nullptr,
+-        [](void* owner, retro_framebuffer* frame) {
+-            return static_cast<Video*>(owner)->requestSoftwareFramebuffer(frame,
+-                Environment::getInstance().getPixelFormat());
+-        },
+-        [](void* owner, bool completed) noexcept {
+-            static_cast<Video*>(owner)->finishSoftwareFramebuffer(completed);
++        SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed) && video ? this : nullptr,
++        [](void* owner, retro_framebuffer* frame) {
++            return static_cast<LibretroDroid*>(owner)->video->requestSoftwareFramebuffer(frame,
++                Environment::getInstance().getPixelFormat());
++        },
++        [](void* owner, bool completed) noexcept {
++            auto* self = static_cast<LibretroDroid*>(owner);
++            self->video->finishSoftwareFramebuffer(completed, self->getAspectRatio(),
++                self->nativePictureCompatible() && !self->secondaryOutput.hasWindow() && !self->rewinding.load());
+         });
+diff --git a/src/main/cpp/libretrodroidjni.cpp b/src/main/cpp/libretrodroidjni.cpp
+--- a/src/main/cpp/libretrodroidjni.cpp
++++ b/src/main/cpp/libretrodroidjni.cpp
+@@ -810,3 +810,9 @@
++JNIEXPORT void JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_setSoftwareVulkanOutputEnabled(
++    JNIEnv*, jclass, jboolean enabled
++) {
++    VulkanBackend::getInstance().setSoftwareVulkanOutputEnabled(enabled == JNI_TRUE);
++}
++
+ JNIEXPORT jint JNICALL Java_com_swordfish_libretrodroid_LibretroDroid_getSoftwareFramebufferStatus(
+     JNIEnv*, jclass
+ ) {
+diff --git a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+--- a/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
++++ b/src/main/java/com/swordfish/libretrodroid/LibretroDroid.java
+@@ -136,2 +136,3 @@
+     public static native void setPreferAsyncCoreBridge(boolean enabled);
++    public static native void setSoftwareVulkanOutputEnabled(boolean enabled);
+     public static native int getSoftwareFramebufferStatus();
