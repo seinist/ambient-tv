@@ -50,7 +50,23 @@ class SharedHeaderTests(unittest.TestCase):
     }
     void Allocate()
     {
+            texArrays.resize(texArrays.size()+1);
+            TexHandleT& array = texArrays[texArrays.size()-1];
+
             u32 layers = std::min<u32>((8*1024*1024) / (width*height*4), 64);
+            // allocate new array texture
+            //printf("allocating new layer set for %d %d %d %d\\n", width, height, texArrays.size()-1, array.ImageDescriptor);
+            array = TexLoader.GenerateTexture(width, height, layers);
+
+            for (u32 i = 0; i < layers; i++)
+            {
+                freeTextures.push_back(TexArrayEntry{array, i});
+            }
+        freeTextures.pop_back();
+
+        entry.Texture = storagePlace;
+
+        TexLoader.UploadTexture(storagePlace.TextureID, width, height, storagePlace.Layer, DecodingBuffer);
     }
     void Reset()
     {
@@ -63,6 +79,9 @@ private:
         self.assertIn("layers = PreferredArrayLayers(TexLoader, width, height,", transformed)
         headers = collect_shared_headers((transformed,))
         self.assertIn("ambient_ds_texture_prune.h", headers)
+        self.assertIn("ambient_ds_texture_loader.h", headers)
+        self.assertIn("ambient::melonds::allocateTextureArray", transformed)
+        self.assertIn("ambient::melonds::uploadTextureChecked", transformed)
         start = transformed.index("    template<class Loader>")
         end = transformed.index("    melonDS::GPU& GPU;", start)
         policy = transformed[start:end]

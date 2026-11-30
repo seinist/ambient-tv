@@ -51,15 +51,9 @@ public:
 private:
     void pack(const uint16_t* words,unsigned rows) noexcept {
         auto* packed=scratch_.get();
-        for(unsigned i=0;i<256u*rows;++i){
-            const auto word=words[i];
-            if(format_==VK_FORMAT_R5G5B5A1_UNORM_PACK16)packed[i]=dsR5G5B5A1(word);
-            else if(format_==VK_FORMAT_A1R5G5B5_UNORM_PACK16)packed[i]=dsA1R5G5B5(word);
-            else{
-                for(unsigned c=0;c<3;++c)packed[i*4+c]=uint16_t((((word>>(c*5))&31u)*65535u+15u)/31u);
-                packed[i*4+3]=(word&0x8000u)?65535:0;
-            }
-        }
+        const auto packing=format_==VK_FORMAT_R5G5B5A1_UNORM_PACK16?DsPalettePacking::R5G5B5A1:
+            format_==VK_FORMAT_A1R5G5B5_UNORM_PACK16?DsPalettePacking::A1R5G5B5:DsPalettePacking::RGBA16;
+        packDsPalette(words,packed,256u*rows,packing);
     }
     DsInputTexture image_;
     std::unique_ptr<uint16_t[]> scratch_;

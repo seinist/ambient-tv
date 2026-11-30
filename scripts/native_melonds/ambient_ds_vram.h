@@ -46,6 +46,31 @@ constexpr uint16_t dsR5G5B5A1(uint16_t word) noexcept {
 constexpr uint16_t dsA1R5G5B5(uint16_t word) noexcept {
     return uint16_t((word&0x83e0u)|((word&31u)<<10)|((word&0x7c00u)>>10));
 }
+constexpr uint16_t dsExpand5(unsigned v) noexcept {
+    return uint16_t((v<<11)|(v<<6)|(v<<1)|(v>>4));
+}
+enum class DsPalettePacking { R5G5B5A1, A1R5G5B5, RGBA16 };
+template<DsPalettePacking Format>
+inline void packDsPalette(const uint16_t* src,uint16_t* dst,size_t count) noexcept {
+    for(size_t i=0;i<count;++i){
+        const auto w=src[i];
+        if constexpr(Format==DsPalettePacking::R5G5B5A1)dst[i]=dsR5G5B5A1(w);
+        else if constexpr(Format==DsPalettePacking::A1R5G5B5)dst[i]=dsA1R5G5B5(w);
+        else{
+            dst[i*4]=dsExpand5(w&31u);
+            dst[i*4+1]=dsExpand5((w>>5)&31u);
+            dst[i*4+2]=dsExpand5((w>>10)&31u);
+            dst[i*4+3]=(w&0x8000u)?65535:0;
+        }
+    }
+}
+inline void packDsPalette(const uint16_t* src,uint16_t* dst,size_t count,DsPalettePacking format) noexcept {
+    switch(format){
+    case DsPalettePacking::R5G5B5A1:packDsPalette<DsPalettePacking::R5G5B5A1>(src,dst,count);break;
+    case DsPalettePacking::A1R5G5B5:packDsPalette<DsPalettePacking::A1R5G5B5>(src,dst,count);break;
+    case DsPalettePacking::RGBA16:packDsPalette<DsPalettePacking::RGBA16>(src,dst,count);break;
+    }
+}
 inline std::array<int8_t,256*16> dsMosaicTable() noexcept {
     std::array<int8_t,256*16> out{};
     for(unsigned m=0;m<16;++m)for(unsigned x=0;x<256;++x)

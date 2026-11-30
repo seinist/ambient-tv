@@ -55,6 +55,8 @@ jobs:
           /tmp/melonds-layer-writes
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_array_budget_test.cpp -o /tmp/melonds-texture-array-budget
           /tmp/melonds-texture-array-budget
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_loader_test.cpp -o /tmp/melonds-texture-loader
+          /tmp/melonds-texture-loader
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_clear_bitmap_test.cpp -o /tmp/melonds-clear-bitmap
           /tmp/melonds-clear-bitmap
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_prune_test.cpp -o /tmp/melonds-texture-prune
