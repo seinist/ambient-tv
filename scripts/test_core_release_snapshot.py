@@ -62,7 +62,7 @@ class ReleaseSnapshotTest(unittest.TestCase):
         evidence = {"version": 1, "builds": reports, "reused": reuse, "device_validation": None}
         evidence_raw = json.dumps(evidence).encode()
         (folder / "build-evidence.json").write_bytes(evidence_raw)
-        manifest = {"version": 1, "profile": profile, "tag": tag, "cores": entries,
+        manifest = {"version": 1, "profile": profile, "tag": tag, "created": "2026-11-30T12:00:00Z", "cores": entries,
                     "build_evidence_sha256": digest(evidence_raw)}
         (folder / "manifest.json").write_text(json.dumps(manifest))
         (folder / "manifest.json.sig").write_bytes(b"fixture signature")
@@ -320,6 +320,22 @@ class ReleaseSnapshotTest(unittest.TestCase):
             path.write_bytes(corrupt)
             with self.assertRaisesRegex(ValueError, "local entry extent"):
                 installable_binary_digest(path, "core_0", len(corrupt))
+
+
+    def test_android_index_admission_precedes_release_visibility(self):
+        for profile in PROFILES:
+            for field, value in (("created", None), ("created", "2026-11-30T12:00:00+00:00"),
+                                 ("extra", "\ud800"), ("extra", {"k" * 1025: 1})):
+                args = self.fixture(profile, 1, total=1)
+                self.modify_manifest(args[0], lambda m: m.update({field: value}))
+                with self.assertRaises(ValueError):
+                    validate_snapshot(*args)
+        from unittest.mock import patch
+        args = self.fixture("baseline", 1, total=1)
+        with patch("core_channel_index.MAX_INDEX_BYTES", 1024):
+            self.modify_manifest(args[0], lambda m: m.update(extra="a" * 2048))
+            with self.assertRaisesRegex(ValueError, "size limit"):
+                validate_snapshot(*args)
 
 
 if __name__ == "__main__":
