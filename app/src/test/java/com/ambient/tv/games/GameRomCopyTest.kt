@@ -85,6 +85,26 @@ class GameRomCopyTest {
         }
     }
 
+    @Test fun exactCopiesProbeKnownLengthWithoutWritingExtraBytes() {
+        for (size in 0..64) for (delta in -1..1) {
+            if (size + delta < 0) continue
+            val bytes = ByteArray(size + delta) { it.toByte() }
+            val source = Source(bytes, 7, size.toLong())
+            val output = ByteArrayOutputStream()
+            if (delta == 0) {
+                assertEquals(size.toLong(), copyGameMedia(source, size.toLong(), size.toLong(),
+                    true, output, {}, {}))
+                assertArrayEquals(bytes, output.toByteArray())
+                assertEquals(size.toLong() + 1, source.maxEnd)
+            } else {
+                assertThrows(IOException::class.java) {
+                    copyGameMedia(source, size.toLong(), size.toLong(), true, output, {}, {})
+                }
+                assertTrue(output.size() <= size)
+            }
+        }
+    }
+
     @Test fun unknownSizeCannotExceedBudgetAndCancellationPropagates() {
         val bytes = ByteArray(257)
         for (size in listOf(0L, -1L)) {
