@@ -77,6 +77,7 @@ public:
                                const std::array<int,4>& selection,VkImageView vram,VkImageView palette,
                                TextureUploadArena& upload,DescriptorArena& descriptors,
                                VkDeviceSize rectOffset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||(mask&~15u))return VK_ERROR_INITIALIZATION_FAILED;
         unsigned draws=0,usedTargets=0;
         for(unsigned layer=0;layer<4;++layer){
@@ -110,6 +111,7 @@ public:
             if(r!=VK_SUCCESS)return r;
             if(allocationBytes()>budget_){target.reset();return VK_ERROR_OUT_OF_DEVICE_MEMORY;}
         }
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkDescriptorSet set{};
         if(draws){
             const auto& program=raster_.backgroundProgram();

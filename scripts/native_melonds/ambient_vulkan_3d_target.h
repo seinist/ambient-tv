@@ -23,7 +23,7 @@ public:
         auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(device_||!physical||!device||!extent.width||!extent.height)
             return VK_ERROR_INITIALIZATION_FAILED;
-        device_=device;
+        device_=device;health_=health;
         extent_=extent;
         constexpr auto colorUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_SAMPLED_BIT|
                                   VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
@@ -82,6 +82,7 @@ public:
                     VkBuffer rectangle,VkDeviceSize rectOffset,VkDescriptorSet bitmapSet,
                     DescriptorArena& descriptors,const VkDescriptorBufferInfo& uniform,VkSampler sampler,
                     Resolve&& resolve) {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!device_||!cmd||!rectangle||state_==State::Failed||
            (polygonCount&&(!vertices||!indices||indexOffset%2))||
            config.screen[0]!=float(extent_.width)||config.screen[1]!=float(extent_.height)||
@@ -125,6 +126,8 @@ public:
         if(r==VK_SUCCESS&&polygonCount)
             r=scene_.record(cmd,wbuffer,polygons,polygonCount,indexLimit,config.display,attr1,
                 vertices,vertexOffset,indices,indexOffset,rectangle,rectOffset,viewport,rect,resolve);
+        // A terminal loss abandons this recording; it is never submitted.
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         vkCmdEndRenderPass(cmd);
         if(r!=VK_SUCCESS)return r;
         // Original GL renderer does not execute final effects for empty
@@ -147,7 +150,7 @@ public:
         if(device_&&depthView_)vkDestroyImageView(device_,depthView_,nullptr);
         depthView_=VK_NULL_HANDLE;depth_.reset();attr_.reset();color_.reset();
         depthFormat_=VK_FORMAT_UNDEFINED;device_=VK_NULL_HANDLE;extent_={};
-        state_=State::Undefined;effects_=false;
+        state_=State::Undefined;effects_=false;health_=nullptr;
     }
 private:
     enum class State {Undefined,Sampled,Failed};
@@ -158,6 +161,7 @@ private:
         b.srcQueueFamilyIndex=b.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         b.image=image;b.subresourceRange={aspect,0,1,0,1};return b;
     }
+    VulkanQueueHealth* health_=nullptr;
     VkDevice device_=VK_NULL_HANDLE;
     VkExtent2D extent_{};
     RasterImage color_,attr_,depth_;

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ambient_ds_sprites.h"
+#include "ambient_queue_retirement.h"
 #include <array>
 #include <cassert>
 #include <cstdio>
@@ -11,7 +12,8 @@ using VkDeviceSize=uint64_t;
 using VkCommandBuffer=unsigned;
 using VkImageView=unsigned;
 using VkDescriptorSet=unsigned;
-constexpr VkResult VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2;
+constexpr VkResult VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2,VK_ERROR_DEVICE_LOST=-4,VK_ERROR_OUT_OF_HOST_MEMORY=-5;
+using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 struct VkExtent2D {unsigned width,height;};
 struct DsLayerConfig {
     struct Background {unsigned Type=0,Size[2]{256,256};} uBGConfig[4];
@@ -35,7 +37,8 @@ struct Target {
     bool open=false;
     VkDeviceSize bytes=0;
     const Image& image()const{return value;}
-    VkResult initialize(unsigned,unsigned,VkExtent2D extent,unsigned,bool,void* =nullptr){
+    VkResult initialize(unsigned,unsigned,VkExtent2D extent,unsigned,bool,VulkanQueueHealth* health=nullptr){
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         value.handle=1;bytes=uint64_t(extent.width)*extent.height*4;return VK_SUCCESS;
     }
     void reset(){value={};bytes=0;}
@@ -53,7 +56,7 @@ struct Raster {
 struct Owner {
     unsigned device_=1,physical_=1,edge_=1,uniforms=0,images=0,prepares=0;
     bool failed_=false;
-    void* health_=nullptr;
+    VulkanQueueHealth* health_=nullptr;
     VkDeviceSize budget_=64ull*1024*1024;
     std::array<Target,22> backgrounds_{};
     std::array<int,4> selected_{{-1,-1,-1,-1}};
@@ -157,6 +160,19 @@ int main(){
         assert(!owner.allocationBytes()&&!descriptors.allocations&&!owner.uniforms&&
                !owner.images&&!owner.prepares&&owner.raster_.order.empty());
         for(int selected:owner.selected_)assert(selected==-1);
+        ++admissionCases;
+    }
+    // Even a fully cached background set must not record after loss.
+    for(bool cached:{false,true}){
+        Owner owner;DsLayerConfig config;TextureUploadArena upload;DescriptorArena descriptors;
+        VulkanQueueHealth health;owner.health_=&health;
+        const std::array<int,4> selection{{2,3,4,5}};
+        if(cached)assert(owner.recordBackgrounds(1,config,15,selection,1,1,upload,descriptors,0)==VK_SUCCESS);
+        const auto calls=descriptors.allocations;const auto bytes=owner.allocationBytes();
+        const auto order=owner.raster_.order;const auto selected=owner.selected_;
+        health.observe(VK_ERROR_DEVICE_LOST);
+        assert(owner.recordBackgrounds(1,config,15,selection,1,1,upload,descriptors,0)==VK_ERROR_DEVICE_LOST);
+        assert(descriptors.allocations==calls&&owner.allocationBytes()==bytes&&owner.raster_.order==order&&owner.selected_==selected);
         ++admissionCases;
     }
     std::printf("PASS %u background admission controls\n",admissionCases);

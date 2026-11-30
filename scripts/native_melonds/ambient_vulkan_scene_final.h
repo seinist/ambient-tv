@@ -24,7 +24,7 @@ public:
         if(device_||!device||edge.colorCount!=1||fog.colorCount!=1||
            edge.push.size||fog.push.size||edge.stride!=8||fog.stride!=8)
             return VK_ERROR_INITIALIZATION_FAILED;
-        device_=device;
+        device_=device;health_=health;
         TargetAttachment attachment{};
         attachment.view=color;attachment.format=format;
         auto r=target_.initialize(device,extent,&attachment,1,nullptr,health);
@@ -67,6 +67,7 @@ public:
                     DescriptorArena& arena,const VkDescriptorBufferInfo& uniform,
                     const RasterImage& color,const RasterImage& attr,const RasterImage& depth,
                     VkSampler sampler,VkBuffer rectangle,VkDeviceSize offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!(display&0xa0u))return VK_SUCCESS;
         if(!device_||!cmd||!rectangle||!sampler||!color.image()||!attr.image()||
            !depth.image()||color.view()!=colorView_||!uniform.buffer||uniform.range<sizeof(DsShaderConfig)||
@@ -90,6 +91,7 @@ public:
                !arena.writeImages(program,sets[i],2,images+1,1))
                 return VK_ERROR_INITIALIZATION_FAILED;
         }
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkImageMemoryBarrier barriers[3]{};
         for(auto& b:barriers){
             b.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -135,9 +137,10 @@ public:
         if(device_)for(auto pipeline:pipelines_)if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
         pipelines_={};
         edge_.reset();fog_.reset();target_.reset();
-        device_=VK_NULL_HANDLE;extent_={};colorView_=VK_NULL_HANDLE;
+        device_=VK_NULL_HANDLE;extent_={};colorView_=VK_NULL_HANDLE;health_=nullptr;
     }
 private:
+    VulkanQueueHealth* health_=nullptr;
     VkDevice device_=VK_NULL_HANDLE;
     VkExtent2D extent_{};
     VkImageView colorView_=VK_NULL_HANDLE;

@@ -232,7 +232,7 @@ private:
             geometry_.wbuffer,geometry_.draws.data(),geometry_.drawCount,geometry_.indexCount,
             upload.buffer(),vertexOffset,upload.buffer(),indexOffset,upload.buffer(),rectOffset,
             bitmapSet,descriptors,uniform,samplers_[0],resolve);
-        if(r!=VK_SUCCESS)return descriptorStatus==VK_SUCCESS?r:descriptorStatus;
+        if(r!=VK_SUCCESS)return r==VK_ERROR_DEVICE_LOST||descriptorStatus==VK_SUCCESS?r:descriptorStatus;
         force_=false;return VK_SUCCESS;
     }
     VkPhysicalDevice physical_;

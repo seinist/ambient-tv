@@ -53,9 +53,9 @@ public:
     void unbindFrame() noexcept {frame_=nullptr;captures_=nullptr;scene_=nullptr;}
     void setPartialRender(bool enabled) noexcept{partial_=enabled;}
     void captureChanged() noexcept{layerDirty_=spriteConfigDirty_=spriteDirty_=true;}
-    VkResult status() const noexcept{return status_;}
+    VkResult status() const noexcept{return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:status_;}
     VkDescriptorImageInfo sampledOutput() const noexcept {
-        return status_==VK_SUCCESS?targets_.sampledOutput():VkDescriptorImageInfo{};
+        return status()==VK_SUCCESS?targets_.sampledOutput():VkDescriptorImageInfo{};
     }
     void DrawScanline(uint32_t line) override {
         if(!admit(line))return;

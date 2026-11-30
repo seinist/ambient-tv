@@ -197,6 +197,7 @@ private:
             status=program.createPipeline(pass_,0,sceneState(d),cache_,next,health_);
             return status==VK_SUCCESS;
         });
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         return ok?VK_SUCCESS:(status==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:status);
     }
     VkDevice device_=VK_NULL_HANDLE;
