@@ -13,8 +13,10 @@ internal fun copyVerifiedCoreArchive(
     onProgress: (Float) -> Unit,
     checkActive: () -> Unit = {},
 ) {
-    require(expectedSize > 0)
     checkActive()
+    if (expectedSize <= 0 || expectedSha.length != 64 ||
+        expectedSha.any { it !in '0'..'9' && it !in 'a'..'f' && it !in 'A'..'F' })
+        throw GameCoreSignatureException("Invalid signed core ZIP size or SHA-256")
     val digest = MessageDigest.getInstance("SHA-256")
     val buffer = ByteArray(minOf(256L * 1024, expectedSize).toInt())
     var count = 0L
