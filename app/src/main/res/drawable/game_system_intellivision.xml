@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Original Ambient TV icon geometry. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd" android:pathData="M14,2H50V62H14Z M19,8H45V32H19Z M22,11H27V16H22Z M29,11H34V16H29Z M36,11H41V16H36Z M22,19H27V24H22Z M29,19H34V24H29Z M36,19H41V24H36Z M32,36A10,10 0,1 0,32 56A10,10 0,1 0,32 36Z"/>
+</vector>
