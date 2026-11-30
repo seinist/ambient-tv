@@ -162,6 +162,34 @@ class GameCoreRollbackTest {
         }
     }
 
+    @Test fun migratedPreviousBuildIsVisibleWhileActiveBuildStillUsesLegacySlot() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val core = GameCore("split_buildbot_rollback_fixture", "Split Buildbot rollback", "MIT")
+        val source = GameCoreSource.BUILDBOT
+        val previous = elf(1, manager.abi)
+        val active = elf(2, manager.abi)
+        try {
+            manager.install(core, previous.inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, source)
+            manager.install(core, active.inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, source)
+            val migrated = manager.file(core, source)
+            val legacy = manager.file(core)
+            java.nio.file.Files.move(migrated.toPath(), legacy.toPath())
+            java.nio.file.Files.move(java.io.File(migrated.parentFile, "${core.id}.json").toPath(),
+                java.io.File(legacy.parentFile, "${core.id}.json").toPath())
+            assertArrayEquals(active, manager.installed(core, source)!!.readBytes())
+            assertTrue(manager.file(core, source) == legacy)
+            assertTrue(manager.canRollback(core, source))
+            assertTrue(manager.rollback(core, source))
+            assertArrayEquals(previous, manager.installed(core, source)!!.readBytes())
+            assertTrue(manager.file(core, source) == migrated)
+            assertFalse(manager.canRollback(core, source))
+            assertFalse(legacy.exists())
+        } finally {
+            manager.remove(core, source)
+            manager.remove(core)
+        }
+    }
+
     @Test fun failedAtomicRollbackPreservesThePreviousCore() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val manager = GameCoreManager(context, GameCoreChannel())

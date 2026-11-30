@@ -226,11 +226,12 @@ class GameCoreManager @Inject constructor(
     /** The previous working binary is kept until a replacement has been tested. */
     @Synchronized
     fun canRollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
-        if (source == GameCoreSource.BUILDBOT) {
-            val legacy = File(directory, "${core.id}_libretro_android.previous.so")
-            if (compatibleBinary(legacy) && sourceMatches(source, File(directory, "${core.id}.previous.json"))) return true
-        }
-        return compatibleBinary(rollbackFile(core, source)) && sourceMatches(source, rollbackInfoFile(core, source))
+        fun available(slot: File): Boolean =
+            sourceMatches(source, File(slot, "${core.id}.previous.json")) &&
+                compatibleBinary(File(slot, "${core.id}_libretro_android.previous.so"))
+        // Previous builds are independent of the directory selected for the active build.
+        return available(directory(source)) ||
+            (source == GameCoreSource.BUILDBOT && available(directory))
     }
 
     /**
@@ -240,12 +241,14 @@ class GameCoreManager @Inject constructor(
     @Synchronized
     fun rollback(core: GameCore, source: GameCoreSource = GameCoreSource.AUTO): Boolean {
         if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return false
-        val old = rollbackFile(core, source)
-        val current = file(core, source)
-        if (!canRollback(core, source) || !old.isFile || !sourceMatches(source, rollbackInfoFile(core, source))) return false
-        if (!compatibleBinary(old) || !old.setReadOnly()) return false
-        val oldInfo = rollbackInfoFile(core, source)
-        val currentInfo = infoFile(core, source)
+        // Migration above consolidates Buildbot slots. Never select rollback paths
+        // through variantDirectory(), which follows the active binary's legacy fallback.
+        val slot = directory(source)
+        val old = File(slot, "${core.id}_libretro_android.previous.so")
+        val current = File(slot, "${core.id}_libretro_android.so")
+        val oldInfo = File(slot, "${core.id}.previous.json")
+        val currentInfo = File(slot, "${core.id}.json")
+        if (!sourceMatches(source, oldInfo) || !compatibleBinary(old) || !old.setReadOnly()) return false
         val stagedInfo = File(current.parentFile, "${core.id}.rollback-info.tmp")
         val savedCurrentInfo = File(current.parentFile, "${core.id}.rollback-active-info.tmp")
         var movedCurrentInfo = false
