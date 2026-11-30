@@ -89,7 +89,13 @@ def validate(args):
     serial=subprocess.check_output([*adb,"get-serialno"],text=True).strip()
     if not serial or serial=="unknown":
         raise ValueError("No unique connected Android device")
+    expected_page = getattr(args, "expected_page_size", None)
+    if expected_page is not None:
+        from core_device_target import select_target
+        select_target(args.abi, expected_page, serial)
     result={"abi":args.abi,"requested_cores":list(targets),"results":{}}
+    if expected_page is not None:
+        result["expected_page_size"] = expected_page
     # Validate independently so a broken core cannot hide the remaining results.
     for core,profiles in targets.items():
         try:
@@ -101,6 +107,8 @@ def validate(args):
             matrix(SimpleNamespace(fixture=fixture,output=args.output/core,
                                    serial=serial,rounds=args.rounds,cooldown=args.cooldown))
             report=json.loads((args.output/core/"comparison.json").read_text())
+            if expected_page is not None and report.get("page_size") != expected_page:
+                raise ValueError("Measured Android page size differs from requested target")
             if report.get("correctness_verified") is not True:
                 raise ValueError("No functional output proof")
             if config["verify_states"] and ("state_interchange" not in report or "reverse_state_interchange" not in report):
@@ -282,6 +290,7 @@ def main():
     for key in ("fixture-root","artifacts","runner","runtime","output"):
         parser.add_argument("--"+key,type=Path)
     parser.add_argument("--serial")
+    parser.add_argument("--expected-page-size", type=int, choices=(4096, 16384))
     parser.add_argument("--rounds",type=int,default=3)
     parser.add_argument("--cooldown",type=float,default=30)
     args=parser.parse_args()
