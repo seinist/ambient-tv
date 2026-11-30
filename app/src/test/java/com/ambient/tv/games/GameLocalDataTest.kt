@@ -303,4 +303,66 @@ class GameLocalDataTest {
         } finally { directory.deleteRecursively() }
     }
 
+
+    @Test fun exactSlotOperationsDoNotTraverseUnrelatedDamagedJournals() {
+        val original = states.save(game, GameStateKind.AUTO, byteArrayOf(1), null, "build", now = 1)
+        val manual = states.save(game, GameStateKind.MANUAL, byteArrayOf(2), null, "build", now = 2)
+        val directory = storage.statesDirectory(game)
+        val unrelated = File(directory, ".state-txn-m999.pending").apply { mkdir() }
+        try {
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) { states.list(game) }
+            assertEquals(original, states.entry(game, GameStateKind.AUTO))
+            assertTrue(states.read(game, manual)!!.contentEquals(byteArrayOf(2)))
+            val renamed = states.rename(game, manual, "Keep")
+            assertEquals("Keep", renamed.label)
+            val replacement = states.save(game, GameStateKind.AUTO, byteArrayOf(3), null, "build", now = 3)
+            assertEquals(replacement, states.entry(game, GameStateKind.AUTO))
+            assertNull(states.read(game, original))
+            states.delete(game, renamed)
+            assertNull(states.read(game, renamed))
+            assertTrue(unrelated.isDirectory)
+            // Archiving a different binary still requires a trustworthy manual inventory.
+            org.junit.Assert.assertThrows(java.io.IOException::class.java) {
+                states.save(game, GameStateKind.AUTO, byteArrayOf(4), null, "another", now = 4)
+            }
+            assertEquals(replacement, states.entry(game, GameStateKind.AUTO))
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun previewLookupRejectsReplacedOrDeletedStateButAllowsRenaming() {
+        val old = states.save(game, GameStateKind.AUTO, byteArrayOf(1), null, "build", now = 1)
+        val directory = storage.statesDirectory(game)
+        try {
+            states.put(game, old, byteArrayOf(1), byteArrayOf(7))
+            assertNotNull(states.screenshot(game, old))
+            val renamed = states.rename(game, old, "Keep")
+            assertEquals(states.screenshot(game, old), states.screenshot(game, renamed))
+            val newer = states.save(game, GameStateKind.AUTO, byteArrayOf(2), null, "build", now = 2)
+            states.put(game, newer, byteArrayOf(2), byteArrayOf(8))
+            assertNull(states.screenshot(game, old))
+            assertTrue(states.screenshot(game, newer)!!.readBytes().contentEquals(byteArrayOf(8)))
+            states.delete(game, newer)
+            assertNull(states.screenshot(game, newer))
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun directSlotLookupStillRecoversItsOwnPendingTransaction() {
+        val original = states.save(game, GameStateKind.UNDO, byteArrayOf(1), null, "build", now = 1)
+        val directory = storage.statesDirectory(game)
+        val binary = File(directory, "undo.state")
+        val pending = File(directory, ".state-txn-undo.pending")
+        try {
+            val transaction = GameStateSlotTransaction(directory, "undo") {
+                if (pending.isDirectory && binary.isFile && binary.readBytes().contentEquals(byteArrayOf(2)))
+                    throw AssertionError("simulated process abort")
+            }
+            org.junit.Assert.assertThrows(AssertionError::class.java) {
+                transaction.replace(byteArrayOf(2), null, "uncommitted".toByteArray())
+            }
+            assertTrue(pending.isDirectory)
+            assertEquals(original, GameStateStore(storage).entry(game, GameStateKind.UNDO))
+            assertFalse(pending.exists())
+            assertTrue(states.read(game, original)!!.contentEquals(byteArrayOf(1)))
+        } finally { directory.deleteRecursively() }
+    }
 }
