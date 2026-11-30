@@ -49,4 +49,11 @@ internal fun gameMetadataCredentialParameter(rawName: String): Boolean {
 
 private val GAME_METADATA_CREDENTIAL_PARAMETERS = setOf("devid", "devpassword", "softname", "ssid", "sspassword", "apikey", "xapikey",
     "token", "accesstoken", "refreshtoken", "authtoken", "authorization", "auth", "key", "secret",
-    "clientsecret", "password", "passwd", "pwd", "username", "user", "login")
+    "clientsecret", "password", "passwd", "pwd", "username", "user", "login",
+    // Signed object/CDN URLs and session identifiers are credentials too. Keep
+    // public object/version parameters, but never persist the authorization.
+    "signature", "sig", "keypairid", "awsaccesskeyid", "googleaccessid",
+    "xamzcredential", "xamzsignature", "xamzsecuritytoken",
+    "xgoogcredential", "xgoogsignature", "xgoogsecuritytoken",
+    "idtoken", "bearertoken", "sessiontoken", "sessionid", "sessionkey", "securitytoken",
+    "subscriptionkey", "ocpapimsubscriptionkey", "xauthtoken", "xaccesstoken")
