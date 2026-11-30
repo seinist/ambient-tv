@@ -306,9 +306,36 @@ int main(int argc,char** argv){
         for(unsigned i=0;i<15&&!f.nonuniform;++i){run(8);drainPixels();}
         require(f.nonuniform,"no rendered bottom-screen content within 120 frames");
     };
+    // Exercise state and console transitions with live frontend consumers.
+    // In particular, never turn a stale readback into post-transition evidence.
+    auto prepareLiveTransition=[&]{
+        drainPixels();run(2);
+        require(f.consumed-f.retired==2,"transition requires two outstanding image consumers");
+        for(auto& pending:f.readbacks)pending.evidence=false;
+        return f.slotWaits;
+    };
+    auto verifyLiveTransition=[&](unsigned beforeWaits,unsigned width,unsigned height){
+        for(unsigned i=0;i<2;++i){
+            run(1);require(f.width==width&&f.height==height,"unexpected transition geometry");
+        }
+        require(f.slotWaits>=beforeWaits+2,"both prior frontend consumers must retire");
+    };
     runUntilContent();size_t size=retro_serialize_size();require(size>0&&size<128u*1024u*1024u,"save state size");
-    std::vector<uint8_t> state(size);require(retro_serialize(state.data(),size),"serialize");
-    run(8);drainPixels();require(retro_unserialize(state.data(),size),"restore");runUntilContent();
+    std::vector<uint8_t> state(size);
+    const auto beforeSaveWaits=prepareLiveTransition();
+    const auto beforeSaveFrames=f.frames,beforeSaveImages=f.images;
+    require(retro_serialize(state.data(),size),"serialize with live frontend consumers");
+    require(f.frames==beforeSaveFrames&&f.images==beforeSaveImages&&!f.image&&!f.locked,
+        "serialization published a frame or left a frontend transaction active");
+    verifyLiveTransition(beforeSaveWaits,f.width,f.height);
+    run(8);
+    const auto beforeLoadWaits=prepareLiveTransition();
+    const auto beforeLoadFrames=f.frames,beforeLoadImages=f.images;
+    require(retro_unserialize(state.data(),size),"restore with live frontend consumers");
+    require(f.frames==beforeLoadFrames&&f.images==beforeLoadImages&&!f.image&&!f.locked,
+        "restore published a frame or left a frontend transaction active");
+    verifyLiveTransition(beforeLoadWaits,f.width,f.height);
+    runUntilContent();
     const unsigned oldWidth=f.width,oldHeight=f.height;
     // Keep old-size images leased by both frontend indices at the moment
     // the core switches resolution. Each must be retired before replacement.
@@ -322,12 +349,30 @@ int main(int argc,char** argv){
     }
     require(f.slotWaits>=beforeResizeWaits+2,"both old-size frontend leases must retire");
     runUntilContent();
-    // v5 promises device idle when the sync-index mask changes. Remove
-    // index 0, keep 3, and add 5. Exercise the retained and new slots.
-    run(2);drainPixels();check(vkDeviceWaitIdle(f.context.device),"sync mask transition idle");
-    f.mask=(uint32_t(1)<<3)|(uint32_t(1)<<5);f.index=3;
-    runUntilContent();
-    require((f.seenIndices&0x29u)==0x29u,"sparse sync mask migration not exercised");
+    // v5 promises device idle when the sync-index mask changes. Retire
+    // only removed frontend slots, leaving the surviving slot's signaled
+    // consumer owned until its next index-specific wait. This tests the
+    // ring migration instead of draining all frontend bookkeeping first.
+    auto migrateMask=[&](unsigned retained,unsigned added){
+        prepareLiveTransition();
+        require(retained<32&&added<32&&retained!=added&&
+            (f.mask&(uint32_t(1)<<retained))&&!(f.mask&(uint32_t(1)<<added)),
+            "invalid mask migration test setup");
+        check(vkDeviceWaitIdle(f.context.device),"sync mask transition idle");
+        for(unsigned n=0;n<32;++n)if(n!=retained)retirePixels(n);
+        require(f.readbacks[retained].fence&&f.consumed-f.retired==1,
+            "surviving frontend consumer must remain owned");
+        const auto beforeWaits=f.slotWaits;
+        f.mask=(uint32_t(1)<<retained)|(uint32_t(1)<<added);f.index=retained;
+        run(2);
+        require(f.slotWaits==beforeWaits+1&&f.consumed-f.retired==2,
+            "mask migration must retire only the surviving consumer");
+        runUntilContent();
+    };
+    migrateMask(3,5);
+    migrateMask(5,31);
+    require((f.seenIndices&0x80000029u)==0x80000029u,
+        "sparse sync mask migration including bit 31 not exercised");
     // Shrink back while the new ring has outstanding consumers.
     run(2);require(f.consumed-f.retired==2,"downscale requires live leases");
     for(auto& pending:f.readbacks)pending.evidence=false;
@@ -336,7 +381,14 @@ int main(int argc,char** argv){
         run(1);require(f.width==oldWidth&&f.height==oldHeight,"actual 1x output geometry");
     }
     runUntilContent();
-    destroyContext();createContext();runUntilContent();retro_reset();runUntilContent();
+    destroyContext();createContext();runUntilContent();
+    const auto beforeResetWaits=prepareLiveTransition();
+    const auto beforeResetFrames=f.frames,beforeResetImages=f.images;
+    retro_reset();
+    require(f.frames==beforeResetFrames&&f.images==beforeResetImages&&!f.image&&!f.locked,
+        "console reset published a frame or left a frontend transaction active");
+    verifyLiveTransition(beforeResetWaits,oldWidth,oldHeight);
+    runUntilContent();
     // Reject a deliberately invalid frontend sync index before NDS::RunFrame.
     // The following retro_run must install a software renderer, not publish
     // an unowned image or repeatedly renegotiate Vulkan.
