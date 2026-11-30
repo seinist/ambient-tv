@@ -1021,7 +1021,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     VkDeviceSize rectOffset{};
     check(upload.append(rectangle,sizeof(rectangle),rectOffset),"2D rectangle");
     DescriptorArena arena;
-    check(arena.initialize(device,4,7,15),"2D descriptor arena");
+    check(arena.initialize(device,5,10,23),"2D descriptor arena");
     VkBufferCreateInfo bc{};
     bc.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;bc.size=pixels;
     bc.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bc.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
@@ -1049,6 +1049,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(cmd,&begin),"2D begin");
     std::vector<uint8_t> vram(128*1024,1);
+    std::fill(vram.begin()+65536,vram.end(),uint8_t(2));
     std::vector<uint16_t> bgPalette(256*65,0x03e0),objPalette(256*17,0x001f);
     uint64_t dirty[4]{};
     check(inputs.prepareMosaic(cmd,upload),"real mosaic table");
@@ -1061,6 +1062,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     const auto fullPaletteBytes=upload.used()-beforePalette;
     const auto beforePrefix=upload.used();
     std::fill_n(bgPalette.data(),256,uint16_t(0x7c00));
+    bgPalette[2]=0x001f;
     check(inputs.updatePalettePrefix(cmd,upload,false,bgPalette.data(),256,1),"standard BG palette update");
     const auto prefixBytes=upload.used()-beforePrefix;
     require((prefixBytes==512||prefixBytes==2048)&&fullPaletteBytes==65*prefixBytes,
@@ -1102,8 +1104,21 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     ambient::melonds::DsLayerConfig layers{};layers.uVRAMMask=inputs.bgMask();
     auto& bg=layers.uBGConfig[2];
     bg.Size[0]=bg.Size[1]=256;bg.Type=4;
-    check(scene.recordBackground(cmd,layers,2,4,inputs.bgVram(),inputs.bgPalette(),upload,arena,rectOffset),
-        "actual BG prerender");
+    auto& other=layers.uBGConfig[3];
+    other=bg;other.MapOffset=65536;
+    const std::array<int,4> selection{{-1,-1,4,5}};
+    const auto beforeBatch=arena.used();
+    const auto beforeUniform=upload.used();
+    check(scene.recordBackgrounds(cmd,layers,12,selection,inputs.bgVram(),inputs.bgPalette(),
+        upload,arena,rectOffset),"actual two-layer BG prerender");
+    const auto afterBatch=arena.used();
+    require(afterBatch.sets==beforeBatch.sets+1&&afterBatch.uniforms==beforeBatch.uniforms+1&&
+            afterBatch.images==beforeBatch.images+2,"background batch did not share immutable descriptors");
+    VkPhysicalDeviceProperties props{};vkGetPhysicalDeviceProperties(physical,&props);
+    const auto alignment=props.limits.minUniformBufferOffsetAlignment;
+    require(upload.used()-beforeUniform>=sizeof(layers)&&
+            upload.used()-beforeUniform<sizeof(layers)+(alignment?alignment:1),
+            "background batch duplicated layer uniform");
     require(scene.allocationBytes()>initialBytes,"background was not allocated lazily");
     ambient::melonds::DsSpriteConfig sprites{};sprites.uVRAMMask=inputs.objMask();
     auto& obj=sprites.uOAM[0];
@@ -1119,12 +1134,17 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
         line.WinRegs=0xffffffffu;
         line.BGOffset[2][1]=y*256;
         line.BGRotscale[0][0]=line.BGRotscale[0][3]=256;
+        line.BGOffset[3][1]=y*256;
+        line.BGRotscale[1][0]=line.BGRotscale[1][3]=256;
     }
     ambient::melonds::DsCompositorConfig composite{};
     for(auto& prio:composite.uBGPrio)prio=0xffffffffu;
     composite.uBGPrio[2]=1;composite.uEnableOBJ=1;
-    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,0,96,VK_NULL_HANDLE,
-          inputs.mosaic(),cap,cap,upload,arena,rectOffset),"actual BG/OBJ compositor");
+    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,0,48,VK_NULL_HANDLE,
+          inputs.mosaic(),cap,cap,upload,arena,rectOffset),"actual first BG/OBJ compositor");
+    composite.uBGPrio[2]=0xffffffffu;composite.uBGPrio[3]=1;
+    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,48,96,VK_NULL_HANDLE,
+          inputs.mosaic(),cap,cap,upload,arena,rectOffset),"actual second BG compositor");
     check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,true,96,192,VK_NULL_HANDLE,
           VK_NULL_HANDLE,cap,cap,upload,arena,rectOffset),"forced blank chunk");
     require(scene.sampledOutput().imageView&&scene.copyOutput(cmd,buffer,0,{{0,0},extent}),"2D output readback");
@@ -1147,7 +1167,9 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
         const auto* p=bytes+(y*256+x)*4;
         const bool blank=y>=96,sprite=x<8&&y<8;
-        const int expected[]{blank?255:0,blank?255:(sprite?248:0),blank?255:(sprite?0:248),255};
+        const bool second=y>=48&&!blank;
+        const int expected[]{blank?255:(second?248:0),blank?255:(sprite?248:0),
+            blank?255:(sprite||second?0:248),255};
         for(unsigned c=0;c<4;++c)require(std::abs(int(p[c])-expected[c])<=1,"2D BG/OBJ/forced blank mismatch");
     }
     check(upload.begin(),"2D retired upload");require(upload.discard(),"2D discard retired upload");
