@@ -165,6 +165,20 @@ exit 17
         for name in ("cores.yml", "cores-all.yml", "core-jit-candidates.yml", "core-catalog-validation.yml"):
             self.assertIn("- .github/workflows/cores-build-shard.yml", (WORKFLOWS / name).read_text())
 
+    def test_index_recovery_runs_before_release_creation_and_without_builds(self):
+        workflow = (WORKFLOWS / "cores.yml").read_text()
+        self.assertIn("repair-index.json", workflow)
+        self.assertIn("repair_index=$(jq -c '.repair_index // null'", workflow)
+        publish = workflow.split("\n  publish:\n", 1)[1]
+        repair = publish.split("if jq -e 'type == \"object\"' release-plan/repair-index.json", 1)[1].split("\n          fi", 1)[0]
+        self.assertIn('test "$(jq', repair)
+        self.assertIn('prepare-index-repair', repair)
+        self.assertIn("assert_current_recipe", repair)
+        self.assertIn("core_channel_index.py publish", repair)
+        self.assertIn("exit 0", repair)
+        self.assertNotIn("gh release create", repair)
+        self.assertLess(publish.index("prepare-index-repair"), publish.index("gh release create"))
+
     def test_release_device_and_pgo_isolation_contract(self):
         single = (WORKFLOWS / "cores.yml").read_text()
         device = (WORKFLOWS / "core-device-validation.yml").read_text()

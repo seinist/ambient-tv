@@ -25,17 +25,19 @@ class IndexRepairTest(unittest.TestCase):
     def response(self, manifest=None, signature=None):
         def enc(data):
             return base64.b64encode(data).decode()
-        return json.dumps({"content": enc(json.dumps({
+        return json.dumps({
             "manifest": enc(self.manifest if manifest is None else manifest),
-            "signature": enc(self.signature if signature is None else signature)}).encode())})
+            "signature": enc(self.signature if signature is None else signature)})
 
     def test_exact_index_payload_not_just_tag(self):
         refs = json.dumps([{"ref": "refs/heads/core-index-optimized", "object": {"sha": "a"*40}}])
         for payload, expected in ((self.response(), True), (self.response(b"other"), False),
-                                  (self.response(signature=b"other"), False), ('{"content":"!"}', False)):
+                                  (self.response(signature=b"other"), False), ('{"manifest":"!"}', False),
+                                  ("null", False), ("not JSON", False)):
             with self.subTest(payload=payload), patch("core_release_incremental.gh", side_effect=[refs, payload]) as gh:
                 self.assertEqual(index_matches_release("owner/repo", self.profile, self.identity), expected)
-                self.assertIn("ref=" + "a"*40, gh.call_args.args[1])
+                self.assertIn("ref=" + "a"*40, gh.call_args.args[-1])
+                self.assertIn("Accept: application/vnd.github.raw+json", gh.call_args.args)
         with patch("core_release_incremental.gh", return_value="[]"):
             self.assertFalse(index_matches_release("owner/repo", self.profile, self.identity))
         with patch("core_release_incremental.gh", side_effect=OSError("network")):

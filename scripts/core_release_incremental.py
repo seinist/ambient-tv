@@ -463,10 +463,12 @@ def index_matches_release(repo, profile, identity):
     sha = exact[0]["object"]["sha"]
     if not re.fullmatch(r"[0-9a-f]{40}", sha):
         raise ValueError("Invalid core channel index ref")
-    response = json.loads(gh("api", f"repos/{repo}/contents/index.json?ref={sha}"))
+    # The raw media type also supports index files above the Contents API's
+    # 1 MiB base64-encoding threshold as the catalog grows.
+    response = gh("api", "-H", "Accept: application/vnd.github.raw+json",
+                  f"repos/{repo}/contents/index.json?ref={sha}")
     try:
-        # GitHub's contents API wraps base64 lines; strip only whitespace.
-        payload = json.loads(base64.b64decode("".join(response["content"].split()), validate=True))
+        payload = json.loads(response)
         manifest = base64.b64decode(payload["manifest"], validate=True)
         signature = base64.b64decode(payload["signature"], validate=True)
     except (ValueError, KeyError, TypeError):
