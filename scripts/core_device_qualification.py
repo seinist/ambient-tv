@@ -123,7 +123,7 @@ def device_run_evidence(run, attempt, comparison, selected, state, limitation):
     # offline consumers may omit it. Do not invent a default for those runs.
     if "fps" in identity:
         fps = identity["fps"]
-        require(type(fps) in (int, float) and math.isfinite(fps) and 1 <= fps <= 240,
+        require(type(fps) in (int, float) and 1 <= fps <= 240,
                 "Invalid workload FPS")
         evidence["identity"]["fps"] = fps
     if state == "limited":
@@ -149,10 +149,9 @@ def device_run_evidence(run, attempt, comparison, selected, state, limitation):
                 for k in ("audio_hash", "video_hash")}
             if profile != "baseline":
                 item["reverse_state_interchange_hashes"] = {
-                    p: {k: reverse[k] for k in ("audio_hash", "video_hash")}
-                    for p, reverse in (
-                        (p, comparison["reverse_state_interchange"][profile][p])
-                        for p in ("baseline", profile))}
+                    p: {k: comparison["reverse_state_interchange"][profile][p][k]
+                        for k in ("audio_hash", "video_hash")}
+                    for p in ("baseline", profile)}
         evidence["profiles"][profile] = item
     return evidence
 
