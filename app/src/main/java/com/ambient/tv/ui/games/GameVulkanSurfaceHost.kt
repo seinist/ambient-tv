@@ -465,7 +465,10 @@ internal class GameVulkanSurfaceHost(
                 // surface. Do not query or attach it as the new source.
                 if (!surfaceWork.retireForSourceRevision(
                         retirement, nativeAttached, ::retireNativeAttachment)) {
-                    if (current() && evidenceKey() == key) presentationEvidence.record(key, false)
+                    // Even a superseded metadata poll may have attempted
+                    // native retirement for this same generation. Revoke
+                    // its positive proof immediately, not only when latest.
+                    presentationEvidence.finishAttempt(key, evidenceKey(), current(), false)
                     main.post {
                         if (current()) {
                             onFormats(GameVulkanSurfaceFormats())
