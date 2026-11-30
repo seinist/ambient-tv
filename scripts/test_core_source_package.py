@@ -49,6 +49,41 @@ class SourcePackageTests(unittest.TestCase):
             self.assertFalse(output.exists())
 
 
+    def test_filtered_hardlink_sources_and_license_aliases_are_readable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for directory in ("src", "cores", ".github/workflows", "scripts/native_core_candidates"):
+                (root/directory).mkdir(parents=True)
+            for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                         ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py"):
+                (root/name).write_text("recipe")
+            source = root/"src"
+            (source/"00-excluded.o").write_bytes(b"source bytes")
+            os.link(source/"00-excluded.o", source/"core.c")
+            os.link(source/"core.c", source/"second.c")
+            (source/"00-notice.txt").write_bytes(b"license bytes")
+            os.link(source/"00-notice.txt", source/"LICENSE")
+            report, output = root/"build.json", root/"source.tar.gz"
+            report.write_text(json.dumps({"linked_source_files": ["src/core.c", "src/second.c"]}))
+            package(root, output, report)
+            with tarfile.open(output) as archive:
+                self.assertNotIn("src/00-excluded.o", archive.getnames())
+                for name in ("src/core.c", "src/second.c"):
+                    self.assertEqual(archive.extractfile(name).read(), b"source bytes")
+                self.assertTrue(archive.getmember("src/LICENSE").isfile())
+                self.assertEqual(archive.extractfile("src/LICENSE").read(), b"license bytes")
+            self.assertIn("src/LICENSE", json.loads(report.read_text())["source_license_files"])
+
+            # Merely naming a symlink or directory cannot prove that a
+            # linked translation unit was captured as a readable file.
+            (source/"alias.c").symlink_to("missing.c")
+            (source/"folder.c").mkdir()
+            for bad in ("src/alias.c", "src/folder.c"):
+                report.write_text(json.dumps({"linked_source_files": [bad]}))
+                with self.subTest(path=bad), self.assertRaisesRegex(ValueError, "Linked source files"):
+                    package(root, output, report)
+                self.assertFalse(output.exists())
+
     def test_inventory_prunes_git_objects_and_excluded_caches(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
