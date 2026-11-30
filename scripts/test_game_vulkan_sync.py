@@ -153,6 +153,19 @@ def main():
         normalizer = cpp_function(source, "bool VulkanBackend::setSoftwareNormalizerPath(")
         (work / "software_normalizer_under_test.h").write_text(
             normalizer[normalizer.index("{")+1:normalizer.rindex("}")])
+        preset = cpp_function(source, "bool VulkanBackend::setNativeShaderPresetPath(")
+        cleanup_start = preset.index("    if (softwareCanonical.image() || softwareNormalizer.ready())")
+        cleanup_end = preset.index("#endif", cleanup_start)
+        if not (preset.index("nativeSlang.releaseGpu();") < cleanup_start
+                and preset.index("destroyNativeSdrSwapchain()") < cleanup_start
+                and cleanup_end < preset.index("nativeSlang.setPresetPath(path);")):
+            raise RuntimeError("Software canonical image must outlive the old shader chain")
+        (work / "software_preset_cleanup_under_test.h").write_text(
+            preset[cleanup_start:cleanup_end])
+        resize_start = software_present.index("    if (softwareCanonical.image() &&")
+        resize_end = software_present.index("    if (!nativeSlang.ensure(", resize_start)
+        (work / "software_canonical_resize_under_test.h").write_text(
+            software_present[resize_start:resize_end])
         # Preserve the actual C++ include scope. Including the exception header
         # inside namespace libretrodroid creates a different nested type even
         # when changing the catch spelling would make that JNI unit compile.

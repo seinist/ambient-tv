@@ -1,0 +1,28 @@
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -680,6 +680,16 @@
+     } else if (!destroyNativeSdrSwapchain() || hasFatalError()) {
+         return false;
+     }
++#if defined(__ANDROID__)
++    // The old shader chain has been retired in either branch above.
++    // Drop its software normalization allocation on preset changes;
++    // a sampled-only replacement will never need this texture again.
++    if (softwareCanonical.image() || softwareNormalizer.ready()) {
++        softwareNormalizer.releaseGpu();
++        if (!softwareCanonical.close(true)) return false;
++        softwareCanonicalWidth = softwareCanonicalHeight = 0;
++    }
++#endif
+     nativeSlangPath = path;
+     nativeSlang.setPresetPath(path);
+     nativeSlangFrame = 0;
+@@ -2077,6 +2077,7 @@
+         nativeSlang.releaseGpu();
+         softwareNormalizer.releaseGpu();
+         if (!softwareCanonical.close(true)) return false;
+         softwareCanonicalWidth = softwareCanonicalHeight = 0;
++        nativeSlangFrame = 0;
+     }
+     if (!nativeSlang.ensure(instance, gpu, device, queue, vk.getInstanceProcAddr, &geometry, transfer)) {
