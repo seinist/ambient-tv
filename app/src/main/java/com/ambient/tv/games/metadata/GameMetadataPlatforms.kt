@@ -86,10 +86,27 @@ internal object GameMetadataPlatforms {
                 else -> listOf(pcEngine, superGrafx)
             }
             "ngp" -> if (extension == "ngc") listOf(ngpc) else if (extension == "ngp") listOf(ngp) else listOf(ngp, ngpc)
-            "jaguar" -> when (extension) {
-                "cue", "cdi", "chd" -> listOf(jaguarCd)
-                "zip", "7z", "rar", "gz" -> listOfNotNull(systems["jaguar"], jaguarCd)
-                else -> listOfNotNull(systems["jaguar"])
+            "jaguar" -> {
+                // A named inner suffix (Game.chd.zip) is stronger evidence than an opaque ZIP.
+                // Keep both namespaces for archives whose content cannot be inferred.
+                var filename = query.filename
+                var suffix = extension
+                repeat(2) {
+                    if (suffix in setOf("zip", "7z", "rar", "gz")) {
+                        val inner = filename.substringBeforeLast('.')
+                        val next = inner.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                        if (next in setOf("cue", "cdi", "chd", "j64", "jag", "abs", "cof", "prg", "rom", "bin",
+                                "zip", "7z", "rar", "gz")) {
+                            filename = inner
+                            suffix = next
+                        }
+                    }
+                }
+                when (suffix) {
+                    "cue", "cdi", "chd" -> listOf(jaguarCd)
+                    "zip", "7z", "rar", "gz" -> listOfNotNull(systems["jaguar"], jaguarCd)
+                    else -> listOfNotNull(systems["jaguar"])
+                }
             }
             "wswan" -> if (extension == "wsc") listOf(wonderSwanColor) else if (extension == "ws") listOf(wonderSwan) else listOf(wonderSwan, wonderSwanColor)
             else -> listOfNotNull(systems[query.systemId])

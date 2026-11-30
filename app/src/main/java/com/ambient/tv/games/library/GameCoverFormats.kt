@@ -66,7 +66,7 @@ object GameCoverFormats {
             "vb" -> if (location == Region.JAPAN) JAPANESE_CARTRIDGE else CARTRIDGE_LANDSCAPE
             "doom", "quake", "quake2", "intellivision", "jaguar" -> PORTRAIT
             "pokemini" -> HANDHELD_BOX
-            "psx", "dreamcast", "3do" -> DISC_CASE
+            "psx", "dreamcast", "3do", "jaguarcd" -> DISC_CASE
             "saturn" -> if (location == Region.JAPAN) DISC_CASE else PORTRAIT
             "nds", "dsi", "n3ds" -> 0.9f
             "psp" -> PSP_CASE
@@ -117,6 +117,12 @@ object GameCoverFormats {
                 "wsc" -> "wswancolor"
                 "ws" -> "wswan"
                 else -> if (matches(platform, "Bandai - WonderSwan Color")) "wswancolor" else "wswan"
+            }
+            "jaguar" -> when (extension) {
+                "cue", "chd", "cdi" -> "jaguarcd"
+                "j64", "jag", "abs", "cof", "prg", "rom", "bin" -> "jaguar"
+                else -> if (matches(platform, "Atari - Jaguar CD") || matches(platform, "Atari Jaguar CD") ||
+                    matches(platform, "Jaguar CD")) "jaguarcd" else "jaguar"
             }
             "nds" -> when (extension) {
                 "dsi", "ids" -> "dsi"

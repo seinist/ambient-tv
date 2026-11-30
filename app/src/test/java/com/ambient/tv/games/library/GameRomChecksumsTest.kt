@@ -88,7 +88,7 @@ class GameRomChecksumsTest {
         assertTrue(GameRomChecksums.canHash("game.smc", 2L * 1024 * 1024))
         assertFalse(GameRomChecksums.canHash("game.smc", 128L * 1024 * 1024 + 1))
         assertFalse(GameRomChecksums.canHash("game.smc", 0))
-        for (extension in listOf("zip", "7z", "rar", "gz", "iso", "cue", "chd", "m3u", "pbp"))
+        for (extension in listOf("zip", "7z", "rar", "gz", "iso", "cue", "chd", "m3u", "pbp", "cdi"))
             assertFalse(GameRomChecksums.canHash("game.$extension", 1024))
     }
 }

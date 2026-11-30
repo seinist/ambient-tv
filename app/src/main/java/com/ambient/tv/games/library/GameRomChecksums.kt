@@ -10,7 +10,7 @@ internal object GameRomChecksums {
     data class Result(val crc32: String?, val datCrc32: String? = null)
     private val CRC = Regex("[0-9A-Fa-f]{8}")
     private val EXCLUDED = setOf("zip", "7z", "rar", "gz", "cue", "m3u", "gdi", "chd",
-        "iso", "cso", "zso", "wbfs", "rvz", "ciso", "pbp")
+        "iso", "cso", "zso", "wbfs", "rvz", "ciso", "pbp", "cdi")
 
     fun canHash(filename: String, size: Long): Boolean {
         val extension = filename.substringAfterLast('.', "").lowercase(Locale.ROOT)

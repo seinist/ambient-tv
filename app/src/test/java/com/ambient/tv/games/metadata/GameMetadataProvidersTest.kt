@@ -70,6 +70,9 @@ class GameMetadataProvidersTest {
             assertEquals(171, cd.screenScraper)
         }
         assertEquals(listOf(27, 171), GameMetadataPlatforms.forQuery(query("jaguar", "Game.zip")).map { it.screenScraper })
+        assertEquals(listOf(171), GameMetadataPlatforms.forQuery(query("jaguar", "Game.CHD.ZIP")).map { it.screenScraper })
+        assertEquals(listOf(27), GameMetadataPlatforms.forQuery(query("jaguar", "Game.J64.7Z")).map { it.screenScraper })
+        assertEquals(listOf(27, 171), GameMetadataPlatforms.forQuery(query("jaguar", "Game.v1.zip")).map { it.screenScraper })
     }
 
     @Test fun combinedSystemsUseTheRomExtensionAndNeverDefaultToUnrelatedPlatforms() {

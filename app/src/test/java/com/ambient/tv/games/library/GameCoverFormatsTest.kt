@@ -77,6 +77,17 @@ class GameCoverFormatsTest {
         assertEquals("c64", GameCoverFormats.platformId("c64", "Game.d64", "VICE x128"))
     }
 
+    @Test fun jaguarDiscAndCartridgeArtworkAreDistinguishedWithoutGuessingAnOpaqueArchive() {
+        for (file in listOf("Game.cdi", "Game.chd", "Game.cue", "Game.CHD.ZIP")) {
+            assertEquals("jaguarcd", GameCoverFormats.platformId("jaguar", file))
+            assertEquals(1f, GameCoverFormats.aspectRatio("jaguar", file), 0f)
+        }
+        assertEquals("jaguarcd", GameCoverFormats.platformId("jaguar", "Game.zip", "Atari Jaguar CD"))
+        assertEquals("jaguar", GameCoverFormats.platformId("jaguar", "Game.j64", "Atari Jaguar CD"))
+        assertEquals(2f / 3f, GameCoverFormats.aspectRatio("jaguar", "Game.j64"), 0f)
+        assertEquals("jaguar", GameCoverFormats.platformId("jaguar", "Game.zip"))
+    }
+
     @Test fun computerPackagesRemainNeutralUntilActualArtworkIsKnown() {
         for (system in listOf("c64", "c128", "vic20", "plus4", "pet", "cbm2")) {
             assertEquals(1f, GameCoverFormats.aspectRatio(system, "Game (Japan).tap"), 0f)
