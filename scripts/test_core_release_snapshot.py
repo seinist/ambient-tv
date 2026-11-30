@@ -277,5 +277,50 @@ class ReleaseSnapshotTest(unittest.TestCase):
                 validate_snapshot(*args)
 
 
+    def test_android_local_zip_layout_and_actual_deflate_stream(self):
+        import struct
+        import zlib
+        from core_release_snapshot import installable_binary_digest
+
+        args = self.fixture("baseline", 0, total=1)
+        path = args[0] / "arm64-v8a--core_0_libretro_android.so.zip"
+        member = "core_0_libretro_android.so"
+        payload = b"ABCD" * 100000
+        for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
+            with zipfile.ZipFile(path, "w", compression=method) as archive:
+                archive.writestr(member, payload)
+            raw = path.read_bytes()
+            self.assertEqual(installable_binary_digest(path, "core_0", len(raw)), digest(payload))
+            central = raw.index(b"PK\x01\x02")
+            # A central-directory-only reader can miss a contradictory local size.
+            corrupt = bytearray(raw)
+            struct.pack_into("<I", corrupt, 22, len(payload) - 1)
+            path.write_bytes(corrupt)
+            with self.assertRaisesRegex(ValueError, "headers differ"):
+                installable_binary_digest(path, "core_0", len(corrupt))
+
+            # Forge both headers and CRC to describe only a valid prefix.
+            # The actual data still expands to the original, larger payload.
+            corrupt = bytearray(raw)
+            short = 16
+            crc = zlib.crc32(payload[:short])
+            struct.pack_into("<I", corrupt, 14, crc)
+            struct.pack_into("<I", corrupt, 22, short)
+            struct.pack_into("<I", corrupt, central + 16, crc)
+            struct.pack_into("<I", corrupt, central + 24, short)
+            path.write_bytes(corrupt)
+            with self.assertRaisesRegex(ValueError, "binary exceeds Android"):
+                installable_binary_digest(path, "core_0", len(corrupt))
+
+            # A second local entry can be hidden from the central inventory.
+            extra = raw[:central]
+            corrupt = bytearray(raw[:central] + extra + raw[central:])
+            eocd = corrupt.rindex(b"PK\x05\x06")
+            struct.pack_into("<I", corrupt, eocd + 16, central + len(extra))
+            path.write_bytes(corrupt)
+            with self.assertRaisesRegex(ValueError, "local entry extent"):
+                installable_binary_digest(path, "core_0", len(corrupt))
+
+
 if __name__ == "__main__":
     unittest.main()
