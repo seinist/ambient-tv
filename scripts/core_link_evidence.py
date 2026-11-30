@@ -165,19 +165,34 @@ def source_dependencies(args, cwd):
     """
     source = compile_source(args)
     found = {(cwd / source).resolve()} if source else set()
+    # -MF alone does not generate a depfile. Never credit an old .d from
+    # a previous compilation that used different includes or flags.
+    generates_depfile = False
     dep = None
-    for i, token in enumerate(args):
-        if token == "-MF" and i + 1 < len(args):
-            dep = args[i + 1]
+    tokens = iter(args)
+    for token in tokens:
+        if token == "--":
+            break
+        if token in {"-MD", "-MMD"}:
+            generates_depfile = True
+        elif token == "-MF":
+            dep = next(tokens, None)
         elif token.startswith("-MF") and len(token) > 3:
             dep = token[3:]
+        elif token.startswith(("-Wp,-MD,", "-Wp,-MMD,")):
+            # GCC-compatible preprocessor forwarding used by some Makefiles.
+            parts = token.split(",")
+            if len(parts) == 3 and parts[2]:
+                generates_depfile = True
+                dep = parts[2]
+    if not generates_depfile:
+        return found
     if dep is None:
         output = output_file(args, cwd)
         if output is not None:
-            for candidate in (Path(str(output) + ".d"), output.with_suffix(".d")):
-                if candidate.is_file():
-                    dep = str(candidate)
-                    break
+            # Clang's implicit depfile is output.replace_suffix(".d").
+            # Do not prefer an unrelated output.o.d left in the directory.
+            dep = str(output.with_suffix(".d"))
     if dep is not None:
         file = cwd / dep
         if file.is_file():
