@@ -16,10 +16,13 @@ internal class RommSramSnapshot private constructor(
     val stamp: String get() = "${bytes.size}:$modified:$digest"
 
     /** New mirrors are content-bound; legacy mirrors retain the previous stamp semantics. */
-    fun matchesMirror(local: String?): Boolean =
-        exists && (local == "${bytes.size}:$modified" ||
-            local?.substringBefore(':') == bytes.size.toString() &&
-            local.substringAfter(':').substringAfter(':', "") == digest)
+    fun matchesMirror(local: String?): Boolean {
+        if (!exists || local == null) return false
+        if (local == "${bytes.size}:$modified") return true
+        val parts = local.split(':', limit = 4)
+        return parts.size == 3 && parts[0] == bytes.size.toString() &&
+            parts[1].toLongOrNull() != null && parts[2] == digest
+    }
 
     companion object {
         const val MAX_BYTES = 32L * 1024 * 1024
@@ -29,9 +32,10 @@ internal class RommSramSnapshot private constructor(
             check()
             val before = stat()
             val bytes = when {
-                before == null || before.size() == 0L -> ByteArray(0)
-                !before.isRegularFile || before.size() !in 1..MAX_BYTES ->
+                before == null -> ByteArray(0)
+                !before.isRegularFile || before.size() !in 0L..MAX_BYTES ->
                     throw IOException("Invalid SRAM snapshot")
+                before.size() == 0L -> ByteArray(0)
                 else -> read() ?: throw IOException("Cannot read SRAM snapshot")
             }
             check()
