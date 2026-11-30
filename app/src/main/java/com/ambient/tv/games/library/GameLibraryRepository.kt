@@ -842,6 +842,24 @@ class GameLibraryRepository @Inject constructor(
         }
     }
 
+    /** A large already-enriched library must not download its whole ZIP again on every scan.
+     * Count missing indexed image kinds without decoding images or traversing the ROM source. */
+    internal fun folderMissingArtworkCount(folderId: String, systemId: String,
+        backdrops: Boolean, titleScreens: Boolean): Int = synchronized(queryLock) {
+        val folder = ensureQueryIndex().folders[folderId] ?: return@synchronized 0
+        if (folder.systemId != "auto" && folder.systemId != systemId) return@synchronized 0
+        val missing = buildList {
+            add("q.cover_path IS NULL")
+            if (backdrops) add("NOT EXISTS(SELECT 1 FROM game_artwork a WHERE a.file_id=q.file_id AND a.kind='backdrop')")
+            if (titleScreens) add("NOT EXISTS(SELECT 1 FROM game_artwork a WHERE a.file_id=q.file_id AND a.kind='title')")
+        }.joinToString(" OR ")
+        db.readableDatabase.rawQuery("""SELECT COUNT(*) FROM game_query q WHERE q.system_id=?
+            AND EXISTS(SELECT 1 FROM game_entries g WHERE g.folder_id=? AND g.file_id=q.file_id)
+            AND ($missing)""", arrayOf(systemId, folderId)).use {
+            if (it.moveToFirst()) it.getInt(0) else 0
+        }
+    }
+
     /** Indexed point lookups keep streaming sidecar imports independent of library size. */
     fun folderGameByPath(folderId: String, path: String): LibraryGame? =
         folderGameLookup(folderId, "g.path", path)

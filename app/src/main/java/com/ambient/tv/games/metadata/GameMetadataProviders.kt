@@ -172,9 +172,9 @@ class GameMetadataProviders @Inject constructor(
         onProgress: (Int, Int) -> Unit, action: suspend () -> T): T = withContext(Dispatchers.IO) {
         val directory = File(context.cacheDir, "game_libretro_packs")
         val packs = mutableListOf<LibretroArtworkPack>()
-        try {
-            packSlot.withPermit {
-                if (!directory.isDirectory && !directory.mkdirs()) return@withPermit
+        packSlot.withPermit {
+            try {
+                if (!directory.isDirectory && !directory.mkdirs()) return@withPermit action()
                 directory.listFiles()?.filter { it.isFile && it.name.startsWith("pack-") &&
                     System.currentTimeMillis() - it.lastModified() > 24L * 60 * 60 * 1000 }
                     ?.forEach { it.delete() }
@@ -188,11 +188,14 @@ class GameMetadataProviders @Inject constructor(
                     val remaining = minOf(budget - packs.sumOf { it.bytes }, libretroPackBudget(directory.usableSpace))
                     if (remaining < 32L * 1024 * 1024) break
                     val url = libretroPackUrl(repository) ?: continue
-                    val temporary = File.createTempFile("pack-", ".zip", directory)
+                    val temporary = try { File.createTempFile("pack-", ".zip", directory) }
+                    catch (_: IOException) { break }
+                    val downloadContext = kotlinx.coroutines.currentCoroutineContext()
                     var owned = false
                     try {
                         onProgress(0, 0)
                         request(LIBRETRO_PACK_PROVIDER, url, packClient) { response ->
+                            downloadContext.ensureActive()
                             checkStatus(LIBRETRO_PACK_PROVIDER, response)
                             val body = response.body
                             val length = body.contentLength()
@@ -205,6 +208,7 @@ class GameMetadataProviders @Inject constructor(
                                 temporary.outputStream().buffered().use { output ->
                                     val buffer = ByteArray(64 * 1024)
                                     while (true) {
+                                        downloadContext.ensureActive()
                                         val count = input.read(buffer)
                                         if (count < 0) break
                                         total += count
@@ -213,6 +217,7 @@ class GameMetadataProviders @Inject constructor(
                                         val progress = (total / mib).toInt()
                                         if (progress != previous) {
                                             previous = progress
+                                            downloadContext.ensureActive()
                                             onProgress(progress, expected)
                                         }
                                     }
@@ -226,12 +231,14 @@ class GameMetadataProviders @Inject constructor(
                         owned = true
                     } catch (_: IOException) {
                         timber.log.Timber.w("Libretro artwork package unavailable; using individual downloads")
+                    } catch (_: IllegalArgumentException) {
+                        timber.log.Timber.w("Invalid Libretro artwork package; using individual downloads")
                     } finally { if (!owned) temporary.delete() }
                 }
+                withContext(LibretroArtworkPacks(packs)) { action() }
+            } finally {
+                packs.forEach { pack -> runCatching { pack.close() } }
             }
-            withContext(LibretroArtworkPacks(packs)) { action() }
-        } finally {
-            packs.forEach { pack -> runCatching { pack.close() } }
         }
     }
 

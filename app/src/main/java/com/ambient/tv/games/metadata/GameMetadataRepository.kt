@@ -702,6 +702,10 @@ class GameMetadataRepository @Inject constructor(
                                     kotlinx.coroutines.delay(750)
                                 }
                                 currentCoroutineContext().ensureActive()
+                                if (automatic && !settings.options().automatic || !settings.options().enabled) {
+                                    exhausted.set(true)
+                                    break
+                                }
                                 val game = batchLock.withLock {
                                     if (exhausted.get()) null
                                     else (if (library.folders().none { it.id == folderId }) null else queue.next())
@@ -741,8 +745,10 @@ class GameMetadataRepository @Inject constructor(
                     try {
                         if (options.provider == GameMetadataProviderIds.LIBRETRO &&
                             options.downloadThumbnailPacks && total >= 512) {
-                            val largeSystems = systems.filter { library.folderGameCount(folderId, it) >= 512 }
-                                .sortedByDescending { library.folderGameCount(folderId, it) }
+                            val largeSystems = systems.map { system ->
+                                system to library.folderMissingArtworkCount(folderId, system,
+                                    options.downloadBackdrops, options.downloadTitleScreens)
+                            }.filter { it.second >= 512 }.sortedByDescending { it.second }.map { it.first }
                             if (largeSystems.isNotEmpty())
                                 providers.withLibretroArtworkPacks(largeSystems, onPackProgress) { processQueue() }
                             else processQueue()
