@@ -234,7 +234,15 @@ public:
             if(GPU.VRAMMap_LCDC&(1u<<inputs.bank)){
                 // Partial and 128px captures are not a valid large GPU
                 // source. Synchronize before taking the raw row snapshot.
-                GPU.SyncVRAM_LCDC((inputs.bank<<17)|inputs.wordOffset*2,false);
+                const unsigned flags=GPU.GetAmbientCaptureFlags(inputs.bank,inputs.wordOffset/16384);
+                // The raw row can be coherent even when a different row
+                // of this capture is dirty. Keep the CPU's general VRAM
+                // read/write contract, but avoid a needless GPU fence for
+                // a display snapshot of unrelated native bytes.
+                const bool pending=pendingCaptureLines(inputs.bank,flags&3u,(flags>>6)&3u)&&
+                    captureReadDependsOnPendingRows(registers_,inputs,unsigned(lastCapture_),unsigned(lastDrawn_),256);
+                if(pending||captureRawRowNeedsSync(coverage_,inputs.bank,flags,inputs.wordOffset))
+                    GPU.SyncVRAM_LCDC((inputs.bank<<17)|inputs.wordOffset*2,false);
                 if(status_!=VK_SUCCESS)return;
                 std::memcpy(dst,GPU.VRAM[inputs.bank]+inputs.wordOffset*2,512);
             }else std::memset(dst,0,512);

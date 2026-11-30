@@ -212,6 +212,26 @@ inline int resolveLargeCaptureRow(const CaptureCoverage& coverage,unsigned bank,
     return coverage.hasLargeRow(bank,start,size,wordOffset)?int(bank*4+start):-1;
 }
 
+// Raw display/source-B snapshots are aligned 256-word physical rows.
+// A 128px capture packs two logical rows into one such row. Dirty data
+// elsewhere in the owner must not force a readback for an untouched row.
+// Unknown/inconsistent metadata is conservative: use the normal callback.
+inline bool captureRawRowNeedsSync(const CaptureCoverage& coverage,unsigned bank,
+                                   unsigned flags,unsigned wordOffset) noexcept {
+    if(!(flags&0x8000u))return false;
+    if(bank>=4||wordOffset>=65536||wordOffset%256)return true;
+    const unsigned start=flags&3u,size=(flags>>6)&3u,block=wordOffset/16384;
+    if(!captureFlagsMatch(flags,bank,start,size)||
+       ((block+4-start)&3u)>=(size?size:1u))return true;
+    const auto* dirty=coverage.dirtyRows(bank,start,size);
+    if(!dirty)return true;
+    const unsigned width=size?256u:128u;
+    const unsigned first=((wordOffset+65536-start*16384)&65535u)/width;
+    for(unsigned row=first;row<first+256/width&&row<CaptureCoverage::height(size);++row)
+        if(dirty->test(row))return true;
+    return false;
+}
+
 // A readback of one physical VRAM bank can contain up to four owners.
 // Keep their full-layout offsets disjoint even for sparse row transfers.
 struct CaptureReadbackBatch {
