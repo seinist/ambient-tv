@@ -78,6 +78,8 @@ class DeviceReceiptTests(unittest.TestCase):
                 self.assertEqual(len(verified), 4*n + (3*n-2 if interchange else 0))
                 retained = self.checked(item)["coverage"][0]["run_evidence"][0]
                 self.assertEqual(retained["capture_evidence_sha256"], verified)
+                self.assertEqual(retained["replay_provenance"]["verify-baseline"]["output_proof_sha256"],
+                                 verified["verify-baseline"]["capture-output.json"])
                 comparison["capture_evidence_sha256"].clear()
                 self.assertTrue(retained["capture_evidence_sha256"])
 
@@ -132,6 +134,21 @@ class DeviceReceiptTests(unittest.TestCase):
         self.assertFalse(qualify(CATALOG, [old], SHA, "10", "20")["current_capture_receipts_complete"])
         with self.assertRaisesRegex(ValueError, "Missing current capture"):
             self.checked(old)
+
+    def test_limited_rewind_still_requires_matching_state_output(self):
+        item = current_summary()
+        record = item["results"]["all"]
+        record.update(state_validation="limited", state_validation_limitation="Rewind unsupported")
+        retained = self.checked(item)["coverage"][0]["run_evidence"][0]
+        self.assertIn("restore-optimized", retained["replay_provenance"])
+        self.assertFalse(self.checked(item)["full_state_coverage"])
+        for group in ("state_interchange", "reverse_state_interchange"):
+            bad = copy.deepcopy(item)
+            c = bad["results"]["all"]["comparison"]
+            proof = c[group]["optimized"] if group == "state_interchange" else c[group]["optimized"]["optimized"]
+            proof["video_hash"] = "0"*16
+            with self.assertRaisesRegex(ValueError, "Mismatching replay proof"):
+                self.checked(bad)
 
     def test_complete_current_matrix(self):
         items = [current_summary(1, cores=["all","arm"]),
