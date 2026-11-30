@@ -13,7 +13,7 @@ from unittest.mock import patch
 from build_melonds_gles_candidate import candidate_recipe, checkout, digest, read_candidate_manifest, require_empty_output, verify_candidate
 
 
-from build_melonds_gles_candidate import verify_linkage, candidate_nm
+from build_melonds_gles_candidate import verify_linkage, candidate_nm, verify_compile_evidence
 from core_build_policy import REQUIRED_EXPORTS
 
 
@@ -180,6 +180,54 @@ class CandidateTests(unittest.TestCase):
             for output in (path, root):
                 with self.assertRaises(ValueError):
                     require_empty_output(output)
+
+
+class CompileEvidenceTests(unittest.TestCase):
+    def test_exact_sources_and_definitions(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            source, wrapper = root / "engine", root / "wrapper"
+            paths = [source / "src" / name for name in
+                     ("GPU3D_OpenGL.cpp", "GPU2D_OpenGL.cpp", "GPU_OpenGL.cpp", "OpenGLSupport.cpp")]
+            paths.append(wrapper / "src/libretro/render/opengl.cpp")
+            flags = "-DAMBIENT_GLES_RASTER_ONLY=1 -DHAVE_OPENGLES32"
+            commands = [{"directory": str(root), "file": str(path.relative_to(root)),
+                         "command": f'clang++ {flags} -c "{path}"'} for path in paths]
+            verify_compile_evidence(commands, source, wrapper, False)
+            native = source / "src/ambient_vulkan_candidate/renderer.cpp"
+            native_command = {"directory": str(source), "file": str(native.relative_to(source)),
+                              "arguments": ["clang++", "-c", str(native)]}
+            verify_compile_evidence(commands + [native_command], source, wrapper, True)
+            with self.assertRaisesRegex(RuntimeError, "Native Vulkan"):
+                verify_compile_evidence(commands + [dict(native_command, file="other/ambient_vulkan_candidate/renderer.cpp")],
+                                        source, wrapper, True)
+            with self.assertRaisesRegex(RuntimeError, "Native Vulkan"):
+                verify_compile_evidence(commands, source, wrapper, True)
+            with self.assertRaisesRegex(RuntimeError, "desktop compute"):
+                verify_compile_evidence(commands + [dict(native_command, file="src/GPU3D_Compute.cpp")],
+                                        source, wrapper, False)
+            for path_index in range(len(commands)):
+                for bad_flags in ("-DNOT_AMBIENT_GLES_RASTER_ONLY=1 -DHAVE_OPENGLES32",
+                                  "-DAMBIENT_GLES_RASTER_ONLY -DHAVE_OPENGLES32_EXTRA",
+                                  "-DAMBIENT_GLES_RASTER_ONLY=0 -DHAVE_OPENGLES32",
+                                  flags + " -UHAVE_OPENGLES32",
+                                  flags + " -D HAVE_OPENGLES32=0",
+                                  '-DOTHER="AMBIENT_GLES_RASTER_ONLY HAVE_OPENGLES32"',
+                                  "-I/tmp/AMBIENT_GLES_RASTER_ONLY/HAVE_OPENGLES32"):
+                    with self.subTest(path=path_index, flags=bad_flags):
+                        invalid = dict(commands[path_index], command=f"clang++ {bad_flags}")
+                        modified = commands.copy()
+                        modified[path_index] = invalid
+                        with self.assertRaisesRegex(RuntimeError, "GLES compile evidence"):
+                            verify_compile_evidence(modified, source, wrapper, False)
+                        with self.assertRaisesRegex(RuntimeError, "GLES compile evidence"):
+                            verify_compile_evidence(commands + [invalid], source, wrapper, False)
+                with self.assertRaisesRegex(RuntimeError, "GLES compile evidence"):
+                    verify_compile_evidence(commands[:path_index] + commands[path_index+1:],
+                                            source, wrapper, False)
+            alternate = dict(commands[0], arguments=["clang++", "-U", "HAVE_OPENGLES32",
+                             "-D", "HAVE_OPENGLES32=1", "-DAMBIENT_GLES_RASTER_ONLY"])
+            verify_compile_evidence([alternate] + commands[1:], source, wrapper, False)
 
 
 class CheckoutTests(unittest.TestCase):
