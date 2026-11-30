@@ -24,17 +24,53 @@ public:
                         const void* data) noexcept {
         return uploadLayerRows(cmd,upload,0,first,last,data);
     }
+    struct RowUpload {unsigned first,last;const void* data;};
     VkResult uploadLayerRows(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
                              unsigned first,unsigned last,const void* data) noexcept {
+        const std::array<RowUpload,1> rows{{{first,last,data}}};
+        return uploadRowBatch(cmd,upload,layer,rows,1);
+    }
+    // Stage every disjoint span before changing image layout. One copy
+    // and one barrier pair per layer, without copying clean rows.
+    template<size_t Capacity>
+    VkResult uploadRowBatch(VkCommandBuffer cmd,TextureUploadArena& upload,unsigned layer,
+                            const std::array<RowUpload,Capacity>& rows,unsigned count) noexcept {
+        static_assert(Capacity>0&&Capacity<=256);
         const auto extent=image_.extent();
-        if(!cmd||failed_||!image_.image()||layer>=layers_||first>=last||last>extent.height||!data)
+        if(!cmd||failed_||!image_.image()||layer>=layers_||count>Capacity)
             return VK_ERROR_INITIALIZATION_FAILED;
+        if(!count)return VK_SUCCESS;
         const bool prepared=(preparedMask_&(1u<<layer))!=0;
-        if(!prepared&&(first!=0||last!=extent.height))return VK_ERROR_INITIALIZATION_FAILED;
-        VkDeviceSize offset=0;
-        auto r=upload.appendAligned(data,VkDeviceSize(extent.width)*(last-first)*bytes_,
-            bytes_>4?bytes_:4,offset);
-        if(r!=VK_SUCCESS)return r;
+        if(!prepared&&(count!=1||rows[0].first!=0||rows[0].last!=extent.height))
+            return VK_ERROR_INITIALIZATION_FAILED;
+        const VkDeviceSize alignment=bytes_>4?bytes_:4;
+        const VkDeviceSize rowBytes=VkDeviceSize(extent.width)*bytes_;
+        VkDeviceSize total=0;
+        unsigned previous=0;
+        for(unsigned i=0;i<count;++i){
+            const auto& row=rows[i];
+            if(row.first<previous||row.first>=row.last||row.last>extent.height||!row.data||
+               !rowBytes||row.last>uint32_t(INT32_MAX)||
+               rowBytes>UINT64_MAX/(row.last-row.first))
+                return VK_ERROR_INITIALIZATION_FAILED;
+            const auto bytes=rowBytes*(row.last-row.first);
+            uint64_t next=0;
+            if(!uploadPlacement(total,UINT64_MAX,bytes,alignment,0,next))
+                return VK_ERROR_OUT_OF_HOST_MEMORY;
+            total=next+bytes;previous=row.last;
+        }
+        if(!upload.recording())return VK_ERROR_INITIALIZATION_FAILED;
+        if(!upload.canAppend(total,alignment))return VK_ERROR_OUT_OF_HOST_MEMORY;
+        std::array<VkBufferImageCopy,Capacity> copies;
+        for(unsigned i=0;i<count;++i){
+            const auto& row=rows[i];
+            VkDeviceSize offset=0;
+            const auto r=upload.appendAligned(row.data,rowBytes*(row.last-row.first),alignment,offset);
+            if(r!=VK_SUCCESS)return r;
+            auto& copy=copies[i];copy={};
+            copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
+            copy.imageOffset={0,int32_t(row.first),0};copy.imageExtent={extent.width,row.last-row.first,1};
+        }
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         barrier.oldLayout=prepared?VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL:VK_IMAGE_LAYOUT_UNDEFINED;
@@ -46,10 +82,7 @@ public:
         vkCmdPipelineBarrier(cmd,prepared?VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT:
             VkPipelineStageFlags(VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT),VK_PIPELINE_STAGE_TRANSFER_BIT,
             0,0,nullptr,0,nullptr,1,&barrier);
-        VkBufferImageCopy copy{};
-        copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
-        copy.imageOffset={0,int32_t(first),0};copy.imageExtent={extent.width,last-first,1};
-        vkCmdCopyBufferToImage(cmd,upload.buffer(),image_.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
+        vkCmdCopyBufferToImage(cmd,upload.buffer(),image_.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,count,copies.data());
         barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
         barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
         barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
@@ -124,13 +157,17 @@ public:
         if(bytes!=size_t(height)*1024)return VK_ERROR_INITIALIZATION_FAILED;
         if(!target.ready())return target.uploadRows(cmd,upload,0,height,data);
         if(!dirty)return VK_ERROR_INITIALIZATION_FAILED;
-        VkResult result=VK_SUCCESS;
+        // At most eight alternating runs in sixteen dirty words.
+        std::array<DsInputTexture::RowUpload,8> rows;
+        unsigned count=0;
         const bool ok=dirtyVramRows(dirty,height,[&](unsigned first,unsigned last){
-            result=target.uploadRows(cmd,upload,first,last,data+size_t(first)*1024);
-            return result==VK_SUCCESS;
+            if(count==rows.size())return false;
+            rows[count++]={first,last,data+size_t(first)*1024};
+            return true;
         });
-        if(!ok){invalidateRecording();return result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;}
-        return VK_SUCCESS;
+        const auto result=ok?target.uploadRowBatch(cmd,upload,0,rows,count):VK_ERROR_INITIALIZATION_FAILED;
+        if(result!=VK_SUCCESS)invalidateRecording();
+        return result;
     }
     VkResult updatePalette(VkCommandBuffer cmd,TextureUploadArena& upload,bool sprite,
                            const uint16_t* words,size_t count) noexcept {
