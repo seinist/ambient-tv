@@ -117,3 +117,78 @@ internal fun readSingleStageCacheRecord(marker: File, content: File, stamp: Stri
 } catch (_: SecurityException) {
     null
 }
+
+internal data class EngineCacheAsset(val path: String, val size: Long, val modified: Long)
+
+/** Stable source identity; validate the entire path graph before touching the old cache. */
+internal class EngineCacheSnapshot(assets: List<EngineCacheAsset>) {
+    private data class Kind(val spelling: String, val directory: Boolean)
+    val entries = assets.sortedBy { it.path }
+    val legacyStamp: String
+    val stamp: String
+    init {
+        if (entries.size !in 1..4096) throw IOException("Invalid engine cache entry count")
+        val paths = HashMap<String, Kind>()
+        val text = StringBuilder()
+        var bytes = 0L
+        for (asset in entries) {
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            val parts = asset.path.split('/')
+            if (asset.size < 0 || GameRomPreparer.safeRelativePath(asset.path) != asset.path ||
+                asset.path.toByteArray(Charsets.UTF_8).size > MAX_CACHE_MANIFEST_PATH_BYTES || parts.size > 64)
+                throw IOException("Invalid engine asset path or size: ${asset.path}")
+            var prefix = ""
+            for ((index, part) in parts.withIndex()) {
+                prefix = if (prefix.isEmpty()) part else "$prefix/$part"
+                val kind = Kind(prefix, index != parts.lastIndex)
+                val previous = paths.putIfAbsent(prefix.lowercase(Locale.ROOT), kind)
+                if (previous != null && (previous != kind || !kind.directory))
+                    throw IOException("Colliding engine asset path: $prefix")
+            }
+            val line = "${asset.path}\t${asset.size}\t${asset.modified}"
+            bytes += line.toByteArray(Charsets.UTF_8).size + if (text.isEmpty()) 0 else 1
+            if (bytes > MAX_CACHE_MANIFEST_BYTES) throw IOException("Engine cache manifest exceeds size limit")
+            if (text.isNotEmpty()) text.append('\n')
+            text.append(line)
+        }
+        legacyStamp = text.toString()
+        val digest = java.security.MessageDigest.getInstance("SHA-256").digest(legacyStamp.toByteArray(Charsets.UTF_8))
+        stamp = "engine-v2:" + digest.joinToString("") { "%02x".format(Locale.ROOT, it) }
+    }
+
+    /** Ignore unrecorded core-created config files, but require every source asset exactly once. */
+    fun matches(marker: File, content: File): Boolean {
+        val recorded = readGameCacheManifest(marker, content, stamp, 4096)
+        if (recorded != null) {
+            val expected = entries.associate { it.path to it.size }
+            return recorded.size == expected.size && recorded.all {
+                expected[it.relativeTo(content).invariantSeparatorsPath] == it.length()
+            }
+        }
+        // Existing caches use the literal sorted source metadata as their marker.
+        val legacy = try {
+            readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES) == legacyStamp && verifiedFiles(content).size == entries.size
+        } catch (error: InterruptedIOException) {
+            throw error
+        } catch (_: IOException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
+        if (legacy) publish(marker, content)
+        return legacy
+    }
+
+    private fun verifiedFiles(content: File): List<File> {
+        val root = cacheManifestRoot(content)
+        return entries.map { asset ->
+            if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+            val file = manifestFile(root, asset.path)
+            if (file.length() != asset.size) throw IOException("Engine asset size changed: ${asset.path}")
+            File(content, asset.path)
+        }
+    }
+
+    fun publish(marker: File, content: File) =
+        writeGameCacheManifest(marker, content, stamp, verifiedFiles(content), 4096)
+}

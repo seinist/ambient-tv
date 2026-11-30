@@ -248,10 +248,12 @@ class GameRomPreparer @Inject constructor(
         val folded = hashSetOf<String>()
         var visited = 0
         suspend fun collect(remote: String, relative: String, depth: Int) {
+            currentCoroutineContext().ensureActive()
             if (depth > 8) throw IOException("Engine content directory is too deeply nested")
             val listing = access.list(source, remote, 4096) { true }
             if (listing.more) throw IOException("Engine content directory has too many entries")
             for (child in listing.entries) {
+                currentCoroutineContext().ensureActive()
                 if (++visited > 4096) throw IOException("Engine content has too many entries")
                 val name = safeRelativePath(child.name)
                     ?.takeIf { it == child.name && '/' !in it }
@@ -289,22 +291,21 @@ class GameRomPreparer @Inject constructor(
         }
         val folder = gameFolder(key)
         val marker = File(folder, ".engine.complete")
-        val stamp = assets.toSortedMap().entries.joinToString("\n") { (name, asset) ->
-            "$name\t${asset.size}\t${asset.modified}"
-        }
+        val snapshot = EngineCacheSnapshot(assets.map { (name, asset) ->
+            EngineCacheAsset(name, asset.size, asset.modified)
+        })
         val content = File(folder, "content")
-        val valid = marker.isFile && marker.readText() == stamp && assets.all { (name, asset) ->
-            File(content, name).let { it.isFile && it.length() == asset.size }
-        }
+        val valid = snapshot.matches(marker, content)
         if (!valid) {
             if (!deleteGameCacheTree(folder) || !content.mkdirs())
                 throw IOException("Cannot recreate engine cache")
             val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
             if (total <= 0 || total > free) throw IOException("Insufficient cache space for engine data")
             var copied = 0L
+            val outputPaths = GameArchivePaths(content)
             for ((name, asset) in assets) {
-                val target = File(content, name)
-                target.parentFile?.mkdirs()
+                currentCoroutineContext().ensureActive()
+                val target = outputPaths.file(name)
                 val budget = minOf(CACHE_LIMIT_BYTES - copied,
                     StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES)
                 if (budget < 0 || asset.size > budget) throw IOException("Engine content exceeds cache budget")
@@ -316,7 +317,8 @@ class GameRomPreparer @Inject constructor(
                 copied += actual
             }
             requireEngineContentSize(total, copied)
-            marker.writeText(stamp)
+            currentCoroutineContext().ensureActive()
+            snapshot.publish(marker, content)
         }
         folder.setLastModified(System.currentTimeMillis())
         trim(keep = folder)
