@@ -343,13 +343,17 @@ class RommGameData @Inject constructor(
         // Firmware removed on the server leaves this device's copy of it, too, unless another
         // platform of the server still uses a file of that name.
         val usedElsewhere = others.values.flatMapTo(hashSetOf()) { it.keys }
+        context.ensureActive()
         val currentPlatform = if (snapshot.complete) {
-            RommFirmwarePaths.removeStale(directory, previous, kept.keys, usedElsewhere, ::readDigest)
+            RommFirmwarePaths.removeStale(directory, previous, kept.keys, usedElsewhere, ::readDigest) {
+                context.ensureActive()
+            }
             kept
         } else {
             // A wrapper without a total can contain valid new files, but cannot prove removals.
             previous + kept
         }
+        context.ensureActive()
         write(manifestFile, RommFirmwareManifest.serializer(), RommFirmwareManifest(platforms = others + (platformKey to currentPlatform)))
     }
 
