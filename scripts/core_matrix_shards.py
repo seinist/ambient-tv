@@ -2,6 +2,8 @@
 import argparse
 import hashlib
 import json
+import math
+import os
 import re
 import stat
 import tempfile
@@ -11,6 +13,9 @@ MAX_JOBS = 128
 # GitHub limits a job's outputs to 1 MiB, approximated in UTF-16.
 MAX_OUTPUT_BYTES = 900_000
 MAX_SHARDS = 256
+# Logical files may be pretty-printed; retain the full 256-shard capacity.
+MAX_PLAN_FILE_BYTES = 256 * 1024 * 1024
+MAX_PLAN_TOTAL_BYTES = 384 * 1024 * 1024
 
 
 def encode(jobs):
@@ -21,6 +26,8 @@ def partition(matrix):
     if not isinstance(matrix, dict) or not isinstance(matrix.get("include"), list):
         raise ValueError("Core matrix include must be a list")
     jobs = matrix["include"]
+    if len(jobs) > MAX_JOBS * MAX_SHARDS:
+        raise ValueError("Too many core matrix shards")
     artifacts = []
     for job in jobs:
         if not isinstance(job, dict):
@@ -59,6 +66,8 @@ def partition(matrix):
 def write_shards(matrix, output):
     shards = partition(matrix)
     output.mkdir(parents=True, exist_ok=True)
+    if not stat.S_ISDIR(output.lstat().st_mode):
+        raise ValueError("Non-directory core plan output")
     names = {f"shard-{index}.json" for index in range(len(shards))}
     # The plan artifact also contains matrix.json, reuse.json and repair-index.json.
     # Inspect only the reserved canonical namespace before modifying any files.
@@ -86,28 +95,110 @@ PLAN_FILES = ("matrix.json", "reuse.json", "repair-index.json")
 PLAN_NAME = re.compile(r"release-plan-([a-z0-9][a-z0-9-]*)-([1-9][0-9]*)-([0-9a-f]{64})")
 
 
-def read_plan_file(path):
-    if not stat.S_ISREG(path.lstat().st_mode):
-        raise ValueError(f"Non-regular core plan file: {path.name}")
-    return path.read_bytes()
+def snapshot_identity(attrs):
+    return (attrs.st_dev, attrs.st_ino, attrs.st_mode, attrs.st_size,
+            attrs.st_mtime_ns, attrs.st_ctime_ns)
+
+
+def read_plan_file(path, limit=MAX_PLAN_FILE_BYTES, *, dir_fd=None, observed=None):
+    """Read exactly the observed regular file, without following a final link."""
+    try:
+        before = os.stat(path, dir_fd=dir_fd, follow_symlinks=False)
+        if not stat.S_ISREG(before.st_mode):
+            raise ValueError(f"Non-regular core plan file: {path}")
+        identity = snapshot_identity(before)
+        if observed is not None and observed != identity:
+            raise ValueError(f"Core plan file changed before read: {path}")
+        if before.st_size > limit:
+            raise ValueError(f"Core plan file exceeds byte limit: {path}")
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=dir_fd)
+        with os.fdopen(fd, "rb") as stream:
+            if snapshot_identity(os.fstat(stream.fileno())) != identity:
+                raise ValueError(f"Core plan file changed before read: {path}")
+            data = stream.read(before.st_size + 1)
+            if len(data) != before.st_size or snapshot_identity(os.fstat(stream.fileno())) != identity:
+                raise ValueError(f"Core plan file changed during read: {path}")
+        if snapshot_identity(os.stat(path, dir_fd=dir_fd, follow_symlinks=False)) != identity:
+            raise ValueError(f"Core plan file changed during read: {path}")
+        return data
+    except OSError as error:
+        raise ValueError(f"Cannot read core plan file: {path}") from error
+
+
+def strict_plan_json(raw):
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError("Duplicate core plan JSON key")
+            result[key] = value
+        return result
+
+    def finite(value):
+        parsed = float(value)
+        if not math.isfinite(parsed):
+            raise ValueError("Non-finite core plan JSON number")
+        return parsed
+
+    def reject_constant(value):
+        raise ValueError("Non-finite core plan JSON number: " + value)
+
+    try:
+        return json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+                          parse_float=finite, parse_constant=reject_constant)
+    except RecursionError as error:
+        raise ValueError("Core plan JSON nesting exceeds parser limit") from error
+
+
+def plan_inventory(fd):
+    observed = {}
+    with os.scandir(fd) as entries:
+        for entry in entries:
+            if len(observed) >= len(PLAN_FILES) + MAX_SHARDS:
+                raise ValueError("Unexpected core plan file count")
+            attrs = entry.stat(follow_symlinks=False)
+            if not stat.S_ISREG(attrs.st_mode):
+                raise ValueError(f"Non-regular core plan file: {entry.name}")
+            observed[entry.name] = snapshot_identity(attrs)
+    return observed
 
 
 def validate_plan_bundle(output):
     """Bind the logical plan and every worker matrix to the same exact input."""
-    raw = [read_plan_file(output / name) for name in PLAN_FILES]
-    matrix, reuse, repair = (json.loads(value.decode("utf-8")) for value in raw)
-    if not isinstance(reuse, list) or not (repair is None or isinstance(repair, dict)):
-        raise ValueError("Invalid core reuse or repair plan")
-    shards = partition(matrix)
-    expected = set(PLAN_FILES) | {f"shard-{index}.json" for index in range(len(shards))}
-    if {path.name for path in output.iterdir()} != expected:
-        raise ValueError("Incomplete or unexpected core plan files")
-    for index, batch in enumerate(shards):
-        if read_plan_file(output / f"shard-{index}.json") != encode(batch).encode("utf-8"):
-            raise ValueError(f"Core matrix shard {index} differs from logical plan")
-    # Fixed order, fixed-size component digests; no delimiter ambiguity.
-    digest = hashlib.sha256(b"".join(hashlib.sha256(value).digest() for value in raw)).hexdigest()
-    return digest, shards, matrix, reuse, repair
+    try:
+        before = snapshot_identity(output.lstat())
+        fd = os.open(output, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            if snapshot_identity(os.fstat(fd)) != before:
+                raise ValueError("Core plan directory changed before read")
+            inventory = plan_inventory(fd)
+            if not set(PLAN_FILES) <= inventory.keys():
+                raise ValueError("Incomplete core plan files")
+            if sum(item[3] for item in inventory.values()) > MAX_PLAN_TOTAL_BYTES:
+                raise ValueError("Core plan bundle exceeds total byte limit")
+            raw = [read_plan_file(name, dir_fd=fd, observed=inventory[name]) for name in PLAN_FILES]
+            matrix, reuse, repair = (strict_plan_json(value) for value in raw)
+            if not isinstance(reuse, list) or not (repair is None or isinstance(repair, dict)):
+                raise ValueError("Invalid core reuse or repair plan")
+            shards = partition(matrix)
+            expected = set(PLAN_FILES) | {f"shard-{index}.json" for index in range(len(shards))}
+            if inventory.keys() != expected:
+                raise ValueError("Incomplete or unexpected core plan files")
+            for index, batch in enumerate(shards):
+                name = f"shard-{index}.json"
+                if read_plan_file(name, MAX_OUTPUT_BYTES // 2, dir_fd=fd,
+                                  observed=inventory[name]) != encode(batch).encode("utf-8"):
+                    raise ValueError(f"Core matrix shard {index} differs from logical plan")
+            if (plan_inventory(fd) != inventory or snapshot_identity(os.fstat(fd)) != before
+                    or snapshot_identity(output.lstat()) != before):
+                raise ValueError("Core plan bundle changed during verification")
+            # Fixed order, fixed-size component digests; no delimiter ambiguity.
+            digest = hashlib.sha256(b"".join(hashlib.sha256(value).digest() for value in raw)).hexdigest()
+            return digest, shards, matrix, reuse, repair
+        finally:
+            os.close(fd)
+    except OSError as error:
+        raise ValueError("Cannot verify core plan bundle") from error
 
 
 def plan_artifact_name(output, profile, attempt):
@@ -189,7 +280,7 @@ def main():
     if args.publication is not None and (args.verify_plan is None or args.shard is not None):
         parser.error("--publication requires --verify-plan without --shard")
     if args.matrix_file:
-        print(json.dumps(write_shards(json.loads(args.matrix_file.read_text()), args.output),
+        print(json.dumps(write_shards(strict_plan_json(read_plan_file(args.matrix_file)), args.output),
                          separators=(",", ":")))
     elif args.name_plan:
         print(plan_artifact_name(args.output, *args.name_plan))
