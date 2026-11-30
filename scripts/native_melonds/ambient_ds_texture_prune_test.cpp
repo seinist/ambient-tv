@@ -8,6 +8,11 @@
 using namespace ambient::melonds;
 struct Slot {uint32_t TextureID,Layer;};
 struct Entry {Slot Texture;};
+struct CountingCache : std::unordered_map<uint64_t,Entry> {
+    unsigned begins=0,ends=0;
+    auto begin(){++begins;return std::unordered_map<uint64_t,Entry>::begin();}
+    auto end(){++ends;return std::unordered_map<uint64_t,Entry>::end();}
+};
 int main(){
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
@@ -128,5 +133,22 @@ int main(){
             assert(f[x][y][i].TextureID==1&&!c.count(base+f[x][y][i].Layer));
         ++layerCases;
       }
+    // Count both lookup end() checks and traversal end() checks. All
+    // resident entries are cold, so each scanned entry satisfies a deficit.
+    unsigned scanCases=0;
+    for(unsigned demand=0;demand<=8;++demand)for(unsigned available=0;available<=8;++available){
+        CountingCache c;
+        std::vector<Slot> f[8][8];
+        std::vector<uint64_t> required;
+        for(unsigned i=0;i<256;++i)c.emplace(i,Entry{{1,i}});
+        for(unsigned i=0;i<available;++i)f[0][0].push_back({2,i});
+        for(unsigned i=0;i<demand;++i)required.push_back(1024+i);
+        const unsigned deficit=demand>available?demand-available:0;
+        assert(recycleColdTextureLayers(c,f,required.data(),required.size())==deficit);
+        assert(c.begins==unsigned(deficit!=0)&&c.ends==demand+deficit);
+        assert(c.size()==256-deficit&&f[0][0].size()==available+deficit);
+        ++scanCases;
+    }
+    std::printf("PASS %u bounded cache scan cases\n",scanCases);
     std::printf("PASS %u array reclamation, %u protected scene configurations, %u key cases, %u layer recycling cases\n",count,pressureCases,keyCases,layerCases);
 }
