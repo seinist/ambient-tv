@@ -6,6 +6,7 @@ import java.io.InterruptedIOException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.Path
+import java.nio.file.NoSuchFileException
 import java.nio.file.attribute.BasicFileAttributes
 
 internal fun checkRommDataInterrupted() {
@@ -35,12 +36,15 @@ internal fun rommDataPath(root: Path, relative: String): Path {
     for ((index, part) in parts.withIndex()) {
         checkRommDataInterrupted()
         current = current.resolve(part)
-        if (!current.startsWith(root) || Files.isSymbolicLink(current))
-            throw IOException("Unsafe core data path")
-        if (Files.exists(current, NOFOLLOW_LINKS)) {
-            val valid = if (index == parts.lastIndex) Files.isRegularFile(current, NOFOLLOW_LINKS)
-                else Files.isDirectory(current, NOFOLLOW_LINKS)
-            if (!valid) throw IOException("Conflicting core data path")
+        if (!current.startsWith(root)) throw IOException("Unsafe core data path")
+        val info = try {
+            Files.readAttributes(current, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) {
+            null
+        }
+        if (info != null) {
+            val valid = if (index == parts.lastIndex) info.isRegularFile else info.isDirectory
+            if (!valid || info.isSymbolicLink) throw IOException("Conflicting core data path")
         }
     }
     return current
@@ -50,6 +54,14 @@ internal fun rommDataAttributes(path: Path): BasicFileAttributes =
     Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS).also {
         if (!it.isRegularFile) throw IOException("Invalid core data file")
     }
+
+/** Only a genuine missing file is absent; I/O failures must not erase mirror ownership. */
+internal fun rommDataFilePresent(path: Path): Boolean = try {
+    rommDataAttributes(path)
+    true
+} catch (_: NoSuchFileException) {
+    false
+}
 
 /** A scan must be complete or fail: a partial inventory can misattribute saves or delete ownership. */
 internal fun scanRommData(root: File, maxFiles: Int, maxVisited: Int,
