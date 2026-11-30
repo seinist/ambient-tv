@@ -23,6 +23,12 @@ static int64_t filestream_read(RFILE *f, void *ptr, size_t count)
    f->offset+=n;
    return n;
 }
+static unsigned closes, logs;
+static const char *last_log;
+static void filestream_close(RFILE *) { ++closes; }
+enum { RETRO_LOG_INFO };
+static void record_log(int, const char *message) { ++logs; last_log=message; }
+static void (*log_cb)(int,const char *)=record_log;
 """
 HARNESS = r"""int main()
 {
@@ -42,6 +48,33 @@ HARNESS = r"""int main()
             assert(f.calls==(written+step-1)/step+(valid?0:1));
             ++cases;
          }
+   unsigned char active[192], fallback[192];
+   for(unsigned i=0;i<192;++i)fallback[i]=(i*7+11)&255;
+   for(unsigned size=0;size<=193;++size)
+      for(unsigned step=1;step<=193;++step)
+         for(unsigned mode=0;mode<3;++mode)
+         {
+            // A previous valid palette must not survive an unsuccessful reload.
+            memset(active,0xa5,sizeof(active));
+            RFILE f={size,0,step,mode,0};
+            const unsigned before=closes, before_log=logs;
+            load_palette(&f,active,fallback);
+            assert(closes==before+1 && logs==before_log+1);
+            for(unsigned i=0;i<192;++i)
+               assert(active[i]==(size>=192?i:fallback[i]));
+            assert(strstr(last_log,size>=192?"loaded from":"unavailable or incomplete"));
+            ++cases;
+         }
+   const unsigned before=closes, before_log=logs;
+   load_palette(NULL,active,fallback);
+   assert(closes==before && logs==before_log+1);
+   assert(!memcmp(active,fallback,sizeof(active)));
+   log_cb=NULL;
+   memset(active,0xa5,sizeof(active));
+   load_palette(NULL,active,fallback);
+   assert(closes==before && logs==before_log+1);
+   assert(!memcmp(active,fallback,sizeof(active)));
+   cases+=2;
    printf("%u palette read checks passed\n",cases);
 }
 """
@@ -57,7 +90,12 @@ class NestopiaPaletteTest(unittest.TestCase):
         self.assertIsNotNone(cxx)
         with tempfile.TemporaryDirectory() as temp:
             path=Path(temp)/"palette.cpp"
-            path.write_text(PREAMBLE+helper+HARNESS)
+            fallback_path, fallback_old, fallback_new = next(
+                p for p in PATCHES["nestopia"] if p[2].startswith("   bool palette_loaded = false;"))
+            self.assertTrue(remaining_compatibility_patch("nestopia",fallback_path,fallback_old))
+            wrapper = ("static void load_palette(RFILE *custompalette, unsigned char (&custpal)[192], "
+                       "const unsigned char (&royaltea_palette)[192])\n{\n"+fallback_new+"\n}\n")
+            path.write_text(PREAMBLE+helper+wrapper+HARNESS)
             subprocess.run([cxx,"-std=c++98","-O1","-Wall","-Wextra","-Werror",
                             "-fsanitize=address,undefined","-fno-sanitize-recover=all",
                             "-no-pie",str(path),"-o",str(path.with_suffix(""))],check=True)
