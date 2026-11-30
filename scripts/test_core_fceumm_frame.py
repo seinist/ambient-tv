@@ -90,6 +90,12 @@ END = r"""
         video_cb(target,width,height,pitch);
     }
 }
+static void load_game_fixture(void) {
+   /* Attempt to fetch extended game info */
+}
+void retro_unload_game(void)
+{
+}
 int main(void) {
     enum { CAP=(NES_NTSC_WIDTH+32)*NES_HEIGHT };
     bpp_t *heap=malloc(CAP*sizeof(bpp_t)),*loan=malloc(CAP*sizeof(bpp_t));
@@ -157,6 +163,12 @@ int main(void) {
     unsigned old=probes,pitch=16;
     active_pixformat=RETRO_PIXEL_FORMAT_UNKNOWN;
     assert(ambient_fceumm_target(heap,4,4,&pitch)==heap && pitch==16 && probes==old);
+    active_pixformat=RETRO_PIXEL_FORMAT_XRGB8888;
+    load_game_fixture();
+    assert(active_pixformat==RETRO_PIXEL_FORMAT_UNKNOWN);
+    active_pixformat=RETRO_PIXEL_FORMAT_RGB565;
+    retro_unload_game();
+    assert(active_pixformat==RETRO_PIXEL_FORMAT_UNKNOWN);
     free(heap);free(loan);
 }
 """
