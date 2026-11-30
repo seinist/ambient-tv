@@ -14,7 +14,9 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
     def setUp(self):
         self.catalog = {"abis": list(ABIS), "cores": [
             {"core": f"core_{i}", "commit": f"{i:040x}",
-             **({"abis": ["arm64-v8a"]} if i < 5 else {})}
+             **({"abis": ["arm64-v8a"]} if i < 2 else
+                {"abis": ["arm64-v8a", "x86_64"]} if i < 6 else
+                {"abis": ["arm64-v8a", "armeabi-v7a", "x86_64"]} if i == 6 else {})}
             for i in range(60)
         ]}
         self.raw = json.dumps(self.catalog).encode()
@@ -52,6 +54,12 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
             self.assertEqual(report["core_count"], 60)
             self.assertEqual(report["profiles"], {"baseline": 225, "optimized": 225, "optimized-a57": 60})
             self.assertEqual(report["build_count"], 510)
+            self.assertEqual(report["abi_profiles"], {
+                "arm64-v8a": {"baseline": 60, "optimized": 60, "optimized-a57": 60},
+                "armeabi-v7a": {"baseline": 54, "optimized": 54, "optimized-a57": 0},
+                "x86_64": {"baseline": 58, "optimized": 58, "optimized-a57": 0},
+                "x86": {"baseline": 53, "optimized": 53, "optimized-a57": 0},
+            })
             self.assertEqual(set(report["builds"]), set(self.jobs))
             self.assertEqual({row["run_attempt"] for row in report["builds"].values()}, {1, 2})
 
@@ -92,7 +100,8 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
             for key, value in (("commit", "b"*40), ("ndk", "1.2.3"), ("profile", "baseline"),
                                ("elf_machine", 3), ("export_count", 24), ("binary_bytes", True),
                                ("unresolved_local_inputs", ["missing.o"]), ("thinlto_compiles", 1),
-                               ("cortex_a57_compiles", 1), ("patched_source_evidence", {"src.c": False})):
+                               ("cortex_a57_compiles", 1), ("thinlto_links", True),
+                               ("patched_source_evidence", {"src.c": False})):
                 with self.subTest(key=key, value=value):
                     report = json.loads(original["report_json"])
                     report[key] = value
