@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from core_hotpath_patches import (VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD,
-                                  VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW, patched_sources)
+                                  VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW, VB_PRESCALE_NEW, patched_sources)
 
 PREAMBLE = r"""
 #include <stdint.h>
@@ -17,6 +17,9 @@ PREAMBLE = r"""
 #include <stdio.h>
 typedef int32_t int32;
 typedef uint32_t uint32;
+typedef uint8_t uint8;
+static uint32 VBPrescale,VBSBS_Separation,HLILUT[256];
+static bool VidSettingsDirty;
 static uint8_t BRTA,BRTB,BRTC,REST,Repeat;
 static int32 BrightnessCache[4];
 static uint32 BrightCLUT[2][4],ColorLUT[2][256],AnaSlowColorLUT[256][256];
@@ -50,7 +53,30 @@ static void lut_check(unsigned mode,unsigned non_rgb,unsigned reverse,unsigned l
    if(expected)assert(!memcmp(expected_slow,AnaSlowColorLUT,sizeof expected_slow));
    else for(unsigned i=0;i<256;++i)for(unsigned j=0;j<256;++j)assert(AnaSlowColorLUT[i][j]==0xa5a5a5a5);
 }
+static void prescale_check(void) {
+   for(unsigned mode=0;mode<6;++mode)
+      for(unsigned scale=0;scale<64;++scale) {
+         memset(HLILUT,0xa5,sizeof HLILUT);
+         VidSettingsDirty=false;
+         VIP_Set3DMode(mode,true,scale,8);
+         assert(VidSettingsDirty && VB3DMode==mode && VB3DReverse==1 &&
+                VBPrescale==scale && VBSBS_Separation==8);
+         for(unsigned p=0;p<256;++p) {
+            uint32 expected=0xa5a5a5a5;
+            if(mode==VB3DMODE_HLI && scale<=4) {
+               expected=0;
+               for(unsigned i=0;i<4;++i)
+                  for(unsigned r=0;r<scale;++r)
+                     expected|=(uint32)((p>>(i*2))&3) << (2*(i*scale+r));
+            }
+            assert(HLILUT[p]==expected);
+         }
+      }
+   VIP_Set3DMode(VB3DMODE_HLI,false,UINT32_MAX,0);
+   assert(VBPrescale==UINT32_MAX);
+}
 int main(void) {
+   prescale_check();
    for(unsigned e=0;e<2;++e)for(unsigned i=0;i<256;++i)ColorLUT[e][i]=random_word();
    for(unsigned a=0;a<16;++a)for(unsigned b=0;b<16;++b)
       for(unsigned c=0;c<16;++c)for(unsigned rest=0;rest<16;++rest)
@@ -77,7 +103,7 @@ class VirtualBoyVipTest(unittest.TestCase):
         lut=VB_LUT_OLD.replace("MakeColorLUT","OriginalLUT",1)
         with tempfile.TemporaryDirectory() as tmp:
             src=Path(tmp)/"vip.c";exe=Path(tmp)/"vip"
-            src.write_text(PREAMBLE+original+"\n"+VB_BRIGHT_NEW+"\n"+lut+"\n"+VB_LUT_NEW+"\n"+HARNESS)
+            src.write_text(PREAMBLE+original+"\n"+VB_BRIGHT_NEW+"\n"+lut+"\n"+VB_LUT_NEW+"\n"+VB_PRESCALE_NEW+"\n"+HARNESS)
             subprocess.run([compiler,"-std=c99","-O2",str(src),"-lm","-o",str(exe)],check=True)
             subprocess.run([str(exe)],check=True)
 

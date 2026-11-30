@@ -305,6 +305,10 @@ VB_CALL_OLD = "      MakeColorLUT();\n      Recalc3DModeStuff(espec->surface->fo
 VB_CALL_NEW = "      const bool non_rgb = espec->surface->format.colorspace != MDFN_COLORSPACE_RGB;\n      MakeColorLUT(ambient_vb_needs_slow_lut(non_rgb));\n      Recalc3DModeStuff(non_rgb);"
 
 
+VB_PRESCALE_OLD = "void VIP_Set3DMode(uint32 mode, bool reverse, uint32 prescale, uint32 sbs_separation)\n{\n   uint32_t p;\n\n   VB3DMode         = mode;\n   VB3DReverse      = reverse ? 1 : 0;\n   VBPrescale       = prescale;\n   VBSBS_Separation = sbs_separation;\n\n   VidSettingsDirty = true;\n\n   for(p = 0; p < 256; p++)\n   {\n      unsigned i, ps, shifty;\n      uint8 s[4];\n      uint32 v   = 0;\n\n      s[0] = (p >> 0) & 0x3;\n      s[1] = (p >> 2) & 0x3;\n      s[2] = (p >> 4) & 0x3;\n      s[3] = (p >> 6) & 0x3;\n\n      for(i = 0, shifty = 0; i < 4; i++)\n      {\n         for(ps = 0; ps < prescale; ps++)\n         {\n            v |= s[i] << shifty;\n            shifty += 2;\n         }\n      }\n\n      HLILUT[p] = v;\n   }\n}"
+VB_PRESCALE_NEW = "void VIP_Set3DMode(uint32 mode, bool reverse, uint32 prescale, uint32 sbs_separation)\n{\n   uint32_t p;\n\n   VB3DMode         = mode;\n   VB3DReverse      = reverse ? 1 : 0;\n   VBPrescale       = prescale;\n   VBSBS_Separation = sbs_separation;\n\n   VidSettingsDirty = true;\n\n   /* The wide prescale renderer expands pixels directly. A 32-bit table\n    * cannot represent more than four repeats of each 2-bit pixel. */\n   if (mode != VB3DMODE_HLI || prescale > 4)\n      return;\n\n   for(p = 0; p < 256; p++)\n   {\n      unsigned i, ps, shifty;\n      uint8 s[4];\n      uint32 v   = 0;\n\n      s[0] = (p >> 0) & 0x3;\n      s[1] = (p >> 2) & 0x3;\n      s[2] = (p >> 4) & 0x3;\n      s[3] = (p >> 6) & 0x3;\n\n      for(i = 0, shifty = 0; i < 4; i++)\n      {\n         for(ps = 0; ps < prescale; ps++)\n         {\n            v |= (uint32)s[i] << shifty;\n            shifty += 2;\n         }\n      }\n\n      HLILUT[p] = v;\n   }\n}"
+
+
 def prepare_fixed_states(root, core):
     state = root / ("mednafen/state.cpp" if core == "mednafen_lynx" else "mednafen/state.c")
     header = root / "mednafen/state.h"
@@ -343,7 +347,8 @@ def prepare_fixed_states(root, core):
         graphics = root / "mednafen/vb/vip.c"
         pixels = graphics.read_bytes().decode("utf-8")
         for old, new in ((VB_BRIGHT_OLD, VB_BRIGHT_NEW), (VB_LUT_OLD, VB_LUT_NEW),
-                         (VB_SELECT_OLD, VB_SELECT_NEW), (VB_CALL_OLD, VB_CALL_NEW)):
+                         (VB_SELECT_OLD, VB_SELECT_NEW), (VB_CALL_OLD, VB_CALL_NEW),
+                         (VB_PRESCALE_OLD, VB_PRESCALE_NEW)):
             pixels = replace_once(pixels, old, new, core + " VIP brightness/LUT")
         pending[graphics] = pixels
     for path, content in pending.items():
