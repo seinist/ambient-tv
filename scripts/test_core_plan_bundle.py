@@ -316,3 +316,25 @@ class CorePlanBundleTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertEqual(result.stdout, "")
             self.assertEqual((directory / "shard-0.json").read_bytes(), old_shard)
+
+    def test_inventory_preflight_rejects_before_any_payload_read(self):
+        from unittest.mock import patch
+        import core_matrix_shards as shards
+
+        for mutation in ("logical-budget", "shard-budget", "unexpected"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as temp:
+                directory = Path(temp)
+                self.make_plan(directory, 1)
+                if mutation == "logical-budget":
+                    limit = (directory / "matrix.json").stat().st_size - 1
+                    budget = patch.object(shards, "MAX_PLAN_FILE_BYTES", limit)
+                elif mutation == "shard-budget":
+                    limit = (directory / "shard-0.json").stat().st_size * 2 - 1
+                    budget = patch.object(shards, "MAX_OUTPUT_BYTES", limit)
+                else:
+                    (directory / "unrelated.json").write_text("{}")
+                    budget = patch.object(shards, "MAX_PLAN_TOTAL_BYTES", 384 * 1024 * 1024)
+                with budget, patch.object(shards, "read_plan_file") as read:
+                    with self.assertRaises(ValueError):
+                        plan_artifact_name(directory, "baseline", "1")
+                    read.assert_not_called()
