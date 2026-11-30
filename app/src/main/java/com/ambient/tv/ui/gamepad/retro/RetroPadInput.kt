@@ -42,28 +42,24 @@ class RetroPadInput(
         val menuKeys = mutableSetOf<Int>()
         /** Held rewind hotkeys. */
         val rewindKeys = mutableSetOf<Int>()
-        var axisButtons = 0
-        var digitalAxisButtons = 0
+        val motion = RetroPhysicalMotion()
         var pulseButtons = 0
-        val analog = IntArray(4)
-        val triggers = IntArray(2)
-        val triggerAxisSeen = BooleanArray(2)
         var profileSettings: RetroInputConfig? = null
         var profile: RetroInputProfile? = null
 
         fun digitalButtons(): Int {
-            var result = digitalAxisButtons or pulseButtons
+            var result = motion.hatButtons or pulseButtons
             for ((code, button) in keys) {
                 // Android may emit a binary key alongside the same analog trigger. Keep the
                 // axis' pressure and threshold authoritative once this device has reported it.
-                if (code == KeyEvent.KEYCODE_BUTTON_L2 && triggerAxisSeen[0]) continue
-                if (code == KeyEvent.KEYCODE_BUTTON_R2 && triggerAxisSeen[1]) continue
+                if (code == KeyEvent.KEYCODE_BUTTON_L2 && motion.leftAxisSeen) continue
+                if (code == KeyEvent.KEYCODE_BUTTON_R2 && motion.rightAxisSeen) continue
                 result = result or button.mask
             }
             return result
         }
 
-        fun buttons(): Int = axisButtons or digitalButtons()
+        fun buttons(): Int = motion.axisButtons or digitalButtons()
     }
 
     private val devices = mutableMapOf<Int, DeviceState>()
@@ -169,7 +165,7 @@ class RetroPadInput(
     /** Main thread: active, enabled physical gameplay input, excluding touch/Companion holds. */
     fun hasActiveGamepad(deviceId: Int): Boolean = devices[deviceId]?.let {
         it.info.kind == RetroInputKind.GAMEPAD && port(it.info) != null &&
-            (it.buttons() != 0 || it.analog.any { axis -> axis != 0 } || it.triggers.any { value -> value != 0 })
+            (it.buttons() != 0 || it.motion.hasAnalog())
     } ?: false
 
     /** Reserve a phone's port so automatically assigned physical controllers skip it. */
@@ -524,30 +520,29 @@ class RetroPadInput(
         if (hatX >= 0.5f) buttons = buttons or mapped(KeyEvent.KEYCODE_DPAD_RIGHT)
         if (hatY <= -0.5f) buttons = buttons or mapped(KeyEvent.KEYCODE_DPAD_UP)
         if (hatY >= 0.5f) buttons = buttons or mapped(KeyEvent.KEYCODE_DPAD_DOWN)
-        state.digitalAxisButtons = buttons
+        val hat = buttons
         val left = pressure(state.layout.leftTriggerValue(event))
         val right = pressure(state.layout.rightTriggerValue(event))
-        if (left > 0) state.triggerAxisSeen[0] = true
-        if (right > 0) state.triggerAxisSeen[1] = true
-        state.triggers.fill(0)
+        var mappedLeft = 0
+        var mappedRight = 0
         fun trigger(code: Int, value: Int) {
             val target = profile.button(code) ?: return
             if (profile.opensMenu(code) || profile.holdOpensMenu(code) || profile.rewinds(code) || profile.fastForwards(code)) return
             if (value >= (ANALOG_MAX + 1) / 2) buttons = buttons or target.mask
             when (target) {
-                RetroPadButton.L2 -> state.triggers[0] = maxOf(state.triggers[0], value)
-                RetroPadButton.R2 -> state.triggers[1] = maxOf(state.triggers[1], value)
+                RetroPadButton.L2 -> mappedLeft = maxOf(mappedLeft, value)
+                RetroPadButton.R2 -> mappedRight = maxOf(mappedRight, value)
                 else -> Unit
             }
         }
         trigger(KeyEvent.KEYCODE_BUTTON_L2, left)
         trigger(KeyEvent.KEYCODE_BUTTON_R2, right)
-        state.axisButtons = buttons
-        state.analog[0] = stick(event.getAxisValue(MotionEvent.AXIS_X))
-        state.analog[1] = stick(event.getAxisValue(MotionEvent.AXIS_Y))
-        state.analog[2] = stick(state.layout.rightStickX(event))
-        state.analog[3] = stick(state.layout.rightStickY(event))
-        update(state)
+        if (state.motion.update(
+                buttons, hat, stick(event.getAxisValue(MotionEvent.AXIS_X)),
+                stick(event.getAxisValue(MotionEvent.AXIS_Y)),
+                stick(state.layout.rightStickX(event)), stick(state.layout.rightStickY(event)),
+                mappedLeft, mappedRight, left, right,
+            )) update(state)
         return true
     }
 
@@ -609,11 +604,8 @@ class RetroPadInput(
             state.holds.clear()
             state.pulses.clear()
             state.keys.clear()
-            state.axisButtons = 0
-            state.digitalAxisButtons = 0
+            state.motion.resetAll()
             state.pulseButtons = 0
-            state.analog.fill(0)
-            state.triggers.fill(0)
         }
         touchButtons = 0
         touchAnalog.fill(0)
@@ -659,10 +651,8 @@ class RetroPadInput(
                 state.pulses.clear()
                 state.keys.clear()
                 state.rewindKeys.clear()
-                state.axisButtons = 0
-                state.digitalAxisButtons = 0
+                state.motion.resetActions()
                 state.pulseButtons = 0
-                state.triggers.fill(0)
                 // Physical stick axes are independent of button mappings.
                 changed = true
             }
@@ -717,13 +707,14 @@ class RetroPadInput(
         for (state in devices.values) {
             if (port(state.info) != port) continue
             val digital = state.digitalButtons()
-            buttons = buttons or state.axisButtons or digital
-            leftX = strongest(leftX, state.analog[0])
-            leftY = strongest(leftY, state.analog[1])
-            rightX = strongest(rightX, state.analog[2])
-            rightY = strongest(rightY, state.analog[3])
-            leftTrigger = maxOf(leftTrigger, state.triggers[0], digitalPressure(digital, RetroPadButton.L2))
-            rightTrigger = maxOf(rightTrigger, state.triggers[1], digitalPressure(digital, RetroPadButton.R2))
+            val motion = state.motion
+            buttons = buttons or motion.axisButtons or digital
+            leftX = strongest(leftX, motion.leftX)
+            leftY = strongest(leftY, motion.leftY)
+            rightX = strongest(rightX, motion.rightX)
+            rightY = strongest(rightY, motion.rightY)
+            leftTrigger = maxOf(leftTrigger, motion.leftTrigger, digitalPressure(digital, RetroPadButton.L2))
+            rightTrigger = maxOf(rightTrigger, motion.rightTrigger, digitalPressure(digital, RetroPadButton.R2))
         }
         // Preserve physical-device priority for equal opposing travel, then remote, then touch.
         leftX = strongest(leftX, remoteAnalog[at])
