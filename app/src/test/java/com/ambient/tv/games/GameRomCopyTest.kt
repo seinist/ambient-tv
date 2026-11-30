@@ -123,4 +123,72 @@ class GameRomCopyTest {
                 { if (++checks == 3) throw CancellationException() }, {})
         }
     }
+
+    @Test fun cancellationAfterBackendCallbacksTakesPriorityOverInvalidReadOrSize() {
+        for (interrupt in listOf(false, true)) for (phase in listOf("size", "read", "eof")) {
+            for (result in listOf(-2, -1, 0, 1, 2)) {
+                var cancelled = false
+                fun cancel() {
+                    cancelled = true
+                    if (interrupt) Thread.currentThread().interrupt()
+                }
+                val source = object : SeekableMedia {
+                    override val size: Long get() {
+                        if (phase == "size") cancel()
+                        return 1L
+                    }
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                        if (phase == "read" || (phase == "eof" && position == 1L)) {
+                            cancel()
+                            return result
+                        }
+                        buffer[0] = 7
+                        return 1
+                    }
+                    override fun close() = Unit
+                }
+                val output = ByteArrayOutputStream()
+                try {
+                    val check = { if (!interrupt && cancelled) throw CancellationException() }
+                    if (interrupt) assertThrows(java.io.InterruptedIOException::class.java) {
+                        copyGameMedia(source, 1, 1, true, output, check, {})
+                    } else assertThrows(CancellationException::class.java) {
+                        copyGameMedia(source, 1, 1, true, output, check, {})
+                    }
+                    assertEquals(if (phase == "eof") 1 else 0, output.size())
+                } finally { Thread.interrupted() }
+            }
+        }
+    }
+
+    @Test fun cancellationAfterWriteDoesNotReportProgressAndEmptyEngineChecksEof() {
+        var progress = 0
+        val output = object : ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                super.write(b, off, len)
+                Thread.currentThread().interrupt()
+            }
+        }
+        try {
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                copyGameMedia(Source(byteArrayOf(7), 1), 1, 1, true, output, {}, { progress++ })
+            }
+            assertEquals(1, output.size())
+            assertEquals(0, progress)
+        } finally { Thread.interrupted() }
+
+        val empty = object : SeekableMedia {
+            override val size = 0L
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                Thread.currentThread().interrupt()
+                return 0
+            }
+            override fun close() = Unit
+        }
+        try {
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                copyGameMedia(empty, 0, 0, true, ByteArrayOutputStream(), {}, {})
+            }
+        } finally { Thread.interrupted() }
+    }
 }
