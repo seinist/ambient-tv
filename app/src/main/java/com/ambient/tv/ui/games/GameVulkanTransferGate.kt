@@ -30,7 +30,7 @@ internal object GameVulkanTransferGate {
      * the Vulkan device/surface can be probed. This is NOT an active HDR signal
      * The native frontend checks the actual GLES version before accepting software FP16.
      * The v1 contract uses 1 for PQ and 2 for linear scRGB, not the native
-     * WSI transfer codes. A configured mode is not proof of actual presentation.
+     * WSI transfer codes. Internal mode 3 enables the experimental software HLG source (not a v1 output_mode). A configured mode is not proof of actual presentation.
      */
     fun configuredCoreOutputMode(
         input: GameHdrToneMap,
@@ -41,6 +41,7 @@ internal object GameVulkanTransferGate {
     ): Int = when {
         input == GameHdrToneMap.SCRGB && (vulkanCore || softwareCore) -> 2
         (vulkanCore || (softwareCore && softwareNativeOutput)) && input == GameHdrToneMap.PQ && display.hdr10 -> 1
+        softwareCore && !vulkanCore && softwareNativeOutput && input == GameHdrToneMap.HLG && display.hlg -> 3
         else -> 0
     }
 

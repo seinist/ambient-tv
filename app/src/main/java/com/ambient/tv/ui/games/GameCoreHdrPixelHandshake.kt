@@ -13,12 +13,16 @@ internal data class GameCoreHdrPixelHandshake(val bits: Int = 0) {
     val hdr10Accepted: Boolean get() = bits and 3 == 3
     val scrgbRequested: Boolean get() = bits and 4 != 0
     val scrgbAccepted: Boolean get() = bits and 12 == 12
+    val hlgRequested: Boolean get() = bits and 16 != 0
+    val hlgAccepted: Boolean get() = bits and 48 == 48
 
     val description: String get() = when {
         scrgbAccepted -> "scRGB FP16 Vulkan core format accepted"
+        hlgAccepted -> "HLG packed software core pixel format accepted"
         hdr10Accepted -> "HDR10/PQ core pixel format accepted"
         hdr10Requested -> "HDR10/PQ core pixel format rejected"
         scrgbRequested -> "scRGB FP16 core pixel format rejected"
+        hlgRequested -> "HLG packed software core pixel format rejected"
         else -> "No verified core HDR pixel-format handshake"
     }
 }

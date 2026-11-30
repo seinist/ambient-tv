@@ -28,9 +28,9 @@ internal object GameHdrToneMapShader {
      * prefix, so while the HDR conversion occupies it the effect is left out.
      */
     fun forConfig(
-        filter: ShaderConfig, input: GameHdrToneMap, vulkan: Boolean, pixel: Boolean = false, effect: GameShader? = null,
+        filter: ShaderConfig, input: GameHdrToneMap, vulkan: Boolean, pixel: Boolean = false, effect: GameShader? = null, softwareHdr: Boolean = false,
     ): ShaderConfig {
-        if (input == GameHdrToneMap.OFF || (!vulkan && input != GameHdrToneMap.SCRGB))
+        if (input == GameHdrToneMap.OFF || (!vulkan && !softwareHdr && input != GameHdrToneMap.SCRGB))
             return GamePictureEffect.apply(filter, effect, pixel)
         // Convert PQ/HLG to SDR in a prefix, then execute the exact original
         // native CRT/LCD/CUT3/Sharp/Pixel picture shader chain unchanged.

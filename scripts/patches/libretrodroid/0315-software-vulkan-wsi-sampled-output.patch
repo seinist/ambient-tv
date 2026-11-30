@@ -9,7 +9,7 @@ diff --git a/src/main/cpp/vulkan/softwarevulkanimport.h b/src/main/cpp/vulkan/so
 diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbackend.h
 --- a/src/main/cpp/vulkan/vulkanbackend.h
 +++ b/src/main/cpp/vulkan/vulkanbackend.h
-@@ -35,4 +35,8 @@
+@@ -35,3 +35,7 @@
  #include "vulkancoresyncindices.h"
  #include "ambientcoreframe.h"
  #include "nativepresentation.h"
@@ -84,7 +84,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
 --- a/src/main/cpp/vulkan/vulkanbackend.cpp
 +++ b/src/main/cpp/vulkan/vulkanbackend.cpp
-@@ -1960,4 +1960,304 @@
+@@ -1960,4 +1960,307 @@
      return true;
  }
  
@@ -100,6 +100,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    };
 +    if (!path.empty() && !suffix("/software-pixel.slangp") &&
 +            !suffix("/sharp-bilinear-pq.slangp") &&
++            !suffix("/sharp-bilinear-hlg.slangp") &&
 +            !suffix("/sharp-bilinear-scrgb.slangp")) return false;
 +    softwareNormalizer.releaseGpu();
 +    nativeSlang.releaseGpu();
@@ -127,12 +128,14 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        (handshake & 12u) == 12u;
 +    const bool pq = transfer == 1u && pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 &&
 +        (handshake & 3u) == 3u;
++    const bool hlg = transfer == 2u && pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 &&
++        (handshake & 48u) == 48u;
 +    const bool sdr = transfer == 0u && (pixelFormat == RETRO_PIXEL_FORMAT_XRGB8888 ||
 +        pixelFormat == RETRO_PIXEL_FORMAT_RGB565 ||
 +        pixelFormat == SoftwareVulkanSourceFormat::GlesRgba8);
-+    setFrameTransferEvidence(linear ? 3u : pq ? 1u : 0u);
++    setFrameTransferEvidence(linear ? 3u : pq ? 1u : hlg ? 2u : 0u);
 +    if (hasFatalError() || shutdownReady) return false;
-+    if (!pictureCompatible || (!linear && !pq && !sdr) || nativeOutputTransfer != transfer ||
++    if (!pictureCompatible || (!linear && !pq && !hlg && !sdr) || nativeOutputTransfer != transfer ||
 +            !nativeSlang.requested() || !buffer || !width || !height ||
 +            Environment::getInstance().getScreenRotation() != 0.0F)
 +        return true;
@@ -146,7 +149,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +    // Resizing the canonical image must first destroy all filter-chain
 +    // views and history that could still reference its old allocation.
 +    const VkFormat canonicalFormat = linear ? VK_FORMAT_R16G16B16A16_SFLOAT :
-+        pq ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
++        (pq || hlg) ? VK_FORMAT_A2B10G10R10_UNORM_PACK32 : VK_FORMAT_R8G8B8A8_UNORM;
 +    if (softwareCanonical.image() && (softwareCanonicalWidth != width ||
 +            softwareCanonicalHeight != height || softwareCanonical.format() != canonicalFormat)) {
 +        nativeSlang.releaseGpu();
@@ -383,7 +386,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanb
 +        return !hasFatalError();
 +    }
 +    nativePresentation.didPresentFrame();
-+    nativeSdrStatus.store(7u | 64u | (linear ? 128u : pq ? 16u : 0u), std::memory_order_release);
++    nativeSdrStatus.store(7u | 64u | (linear ? 128u : pq ? 16u : hlg ? 32u : 0u), std::memory_order_release);
 +    return true;
 +}
 +#endif
@@ -502,7 +505,7 @@ diff --git a/src/main/cpp/renderers/es3/imagerendereres3.cpp b/src/main/cpp/rend
 diff --git a/src/main/cpp/video.h b/src/main/cpp/video.h
 --- a/src/main/cpp/video.h
 +++ b/src/main/cpp/video.h
-@@ -140,3 +140,3 @@
+@@ -140,2 +140,2 @@
                                    int format, unsigned transfer);
 -    void finishSoftwareFramebuffer(bool publishFrame) noexcept;
 +    void finishSoftwareFramebuffer(bool publishFrame, float aspect, bool compatible) noexcept;

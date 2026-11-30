@@ -410,7 +410,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val nativeOutputEligible = sessionOutputRenderer != GamePresentationRenderer.GLES &&
         (session.vulkan || (glesNativeOutput && nativeTransfer == GameVulkanTransferMode.SDR) || (softwareNativeOutput &&
             (nativeTransfer == GameVulkanTransferMode.SDR || nativeTransfer == GameVulkanTransferMode.SCRGB_LINEAR ||
-                nativeTransfer == GameVulkanTransferMode.PQ_BT2020)))
+                nativeTransfer == GameVulkanTransferMode.PQ_BT2020 || nativeTransfer == GameVulkanTransferMode.HLG_BT2020)))
     val effect = GameShaderPackPicturePolicy.effectiveEffect(selectedPack, storedEffect, toneMap != GameHdrToneMap.OFF)
     val aspect = settings.aspect(system, game.saveKey)
     val integerScaling = settings.integerScaling(system, game.saveKey)
@@ -459,9 +459,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             when (nativeTransfer) {
                 GameVulkanTransferMode.SDR -> GameVulkanSlangPresets.prepare(
                     context.applicationContext, GameShader.PIXEL, null, nativeTransfer, true)
-                GameVulkanTransferMode.PQ_BT2020, GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanSlangPresets.prepare(
+                GameVulkanTransferMode.PQ_BT2020, GameVulkanTransferMode.HLG_BT2020, GameVulkanTransferMode.SCRGB_LINEAR -> GameVulkanSlangPresets.prepare(
                     context.applicationContext, GameShader.SHARP_BILINEAR, null, nativeTransfer, true)
-                else -> null
             }
         }
     }
@@ -702,7 +701,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             this.shader = GameHdrToneMapShader.forConfig(
                 selectedPackConfig ?: fallbackShader.config(shaderIntensity),
                 toneMap, session.vulkan, pixel = selectedPackConfig == null && fallbackShader == GameShader.PIXEL,
-                effect = effect,
+                effect = effect, softwareHdr = softwareNativeOutput,
             )
             rumbleEventsEnabled = true
             preferLowLatencyAudio = true
@@ -790,7 +789,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             retroView.shader = GameHdrToneMapShader.forConfig(
                 selectedPackConfig ?: fallbackShader.config(shaderIntensity),
                 toneMap, session.vulkan, pixel = selectedPackConfig == null && fallbackShader == GameShader.PIXEL,
-                effect = effect,
+                effect = effect, softwareHdr = softwareNativeOutput,
             )
         }
     }
@@ -2515,7 +2514,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 if (hdrOption != null) GamePanelText(stringResource(R.string.game_picture_hdr_steps))
                                 GameHdrToneMap.entries.filter {
                                     if (!core.hardware) it == GameHdrToneMap.OFF || it == GameHdrToneMap.SCRGB ||
-                                        (softwareNativeOutput && displayHdr.hdr10 && it == GameHdrToneMap.PQ)
+                                        (softwareNativeOutput && ((displayHdr.hdr10 && it == GameHdrToneMap.PQ) ||
+                                            (displayHdr.hlg && it == GameHdrToneMap.HLG) || it == toneMap))
                                     else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
                                 }.forEach { choice ->
                                     GamePanelChoice(

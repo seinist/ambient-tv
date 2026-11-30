@@ -372,7 +372,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
         return when {
             core.hardware && core.supportsVulkan -> mode
             !core.hardware && (mode == GameHdrToneMap.SCRGB ||
-                (mode == GameHdrToneMap.PQ && softwareNativePresentation(core, true))) -> mode
+                ((mode == GameHdrToneMap.PQ || mode == GameHdrToneMap.HLG) && softwareNativePresentation(core, true))) -> mode
             else -> GameHdrToneMap.OFF
         }
     }
@@ -380,7 +380,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withHdrToneMap(core: GameCore, mode: GameHdrToneMap): GameSettingsState =
         if ((core.hardware && core.supportsVulkan) ||
             (!core.hardware && (mode == GameHdrToneMap.OFF || mode == GameHdrToneMap.SCRGB ||
-                (mode == GameHdrToneMap.PQ && softwareNativePresentation(core, true)))))
+                ((mode == GameHdrToneMap.PQ || mode == GameHdrToneMap.HLG) && softwareNativePresentation(core, true)))))
             set("hdr.${core.id}", mode.key.takeIf { mode != GameHdrToneMap.OFF })
         else this
 

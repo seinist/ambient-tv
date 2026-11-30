@@ -1,0 +1,161 @@
+diff --git a/src/main/cpp/libretro/libretro-common/include/libretro.h b/src/main/cpp/libretro/libretro-common/include/libretro.h
+--- a/src/main/cpp/libretro/libretro-common/include/libretro.h
++++ b/src/main/cpp/libretro/libretro-common/include/libretro.h
+@@ -505,4 +505,5 @@
+ #define RETRO_HDR_SOURCE_FORMAT_HDR10_2101010 (1u << 0)
+ #define RETRO_HDR_SOURCE_FORMAT_SCRGB_RGBA16F (1u << 1)
++#define RETRO_HDR_SOURCE_FORMAT_HLG_2101010 (1u << 2)
+ 
+ /* Environment commands. */
+diff --git a/src/main/cpp/libretro/libretro-common/include/libretro.h b/src/main/cpp/libretro/libretro-common/include/libretro.h
+--- a/src/main/cpp/libretro/libretro-common/include/libretro.h
++++ b/src/main/cpp/libretro/libretro-common/include/libretro.h
+@@ -3200,3 +3200,5 @@
+    RETRO_PIXEL_FORMAT_SCRGB_RGBA16F = 5,
++   /* Ambient experimental software HLG / BT.2020, X:R10:G10:B10. */
++   RETRO_PIXEL_FORMAT_HLG_2101010 = 6,
+ 
+    /* Ensure sizeof() == sizeof(int). */
+diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
+--- a/src/main/cpp/environment.h
++++ b/src/main/cpp/environment.h
+@@ -85,3 +85,4 @@
+     bool canNegotiateScRgb() const;
+     bool canNegotiateHdr10() const;
+-    /** Atomic handshake: bit 0 requested HDR10, bit 1 accepted HDR10, bit 2 requested scRGB. */
++    bool canNegotiateHlg() const;
++    /** Request/accept bit pairs: PQ 0/1, scRGB 2/3, HLG 4/5. */
+diff --git a/src/main/cpp/environment.h b/src/main/cpp/environment.h
+--- a/src/main/cpp/environment.h
++++ b/src/main/cpp/environment.h
+@@ -100,3 +100,4 @@
+     int getPixelFormat() const;
++    int getDeclaredPixelFormat() const { return pixelFormat; }
+     bool isUseHwAcceleration() const;
+     bool isUseVulkan() const;
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -55,4 +55,4 @@
+ void Environment::setConfiguredHdrOutput(unsigned mode) {
+-    configuredHdrOutput = mode <= 2u ? mode : 0u;
++    configuredHdrOutput = mode <= 3u ? mode : 0u;
+     hdrSourceStatus.store(0u, std::memory_order_release);
+ }
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -95,2 +95,8 @@
++bool Environment::canNegotiateHlg() const {
++    auto& backend = libretrodroid::VulkanBackend::getInstance();
++    return configuredHdrOutput == 3u && !useHWAcceleration && !useVulkan &&
++        softwareScRgbAvailable && backend.isAvailable() && backend.softwareOutputEnabled();
++}
++
+ bool Environment::canNegotiateScRgb() const {
+     if (configuredHdrOutput != 2u) return false;
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -180,3 +180,4 @@
++    if (pixelFormat == RETRO_PIXEL_FORMAT_HLG_2101010) return false;
+     if ((pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F ||
+          pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010) &&
+             hw_render_callback->context_type != RETRO_HW_CONTEXT_VULKAN) return false;
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -350,5 +350,6 @@
+ int Environment::getPixelFormat() const {
+-    return pixelFormat;
++    // Identical packed storage, distinct negotiated transfer and public ABI.
++    return pixelFormat == RETRO_PIXEL_FORMAT_HLG_2101010 ? RETRO_PIXEL_FORMAT_HDR10_2101010 : pixelFormat;
+ }
+ 
+ bool Environment::isUseHwAcceleration() const {
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -510,3 +510,3 @@
+                 const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
+-                hdrSourceStatus.store(accepted ? ((previous & 5u) | 3u) : (previous | 1u),
++                hdrSourceStatus.store(accepted ? ((previous & 21u) | 3u) : (previous | 1u),
+                     std::memory_order_release);
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -530,3 +530,3 @@
+                 const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
+-                hdrSourceStatus.store(accepted ? ((previous & 5u) | 12u) : (previous | 4u),
++                hdrSourceStatus.store(accepted ? ((previous & 21u) | 12u) : (previous | 4u),
+                     std::memory_order_release);
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -550,2 +550,11 @@
++            if (requested == RETRO_PIXEL_FORMAT_HLG_2101010) {
++                const bool accepted = canNegotiateHlg();
++                const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
++                hdrSourceStatus.store(accepted ? ((previous & 21u) | 48u) : (previous | 16u),
++                    std::memory_order_release);
++                if (!accepted) return false;
++                pixelFormat = requested;
++                return true;
++            }
+             // An SDR fallback revokes HDR acceptance but preserves the fact
+             // that the core requested HDR; useful for diagnostics after a
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -555,2 +555,2 @@
+             const unsigned previous = hdrSourceStatus.load(std::memory_order_acquire);
+-            hdrSourceStatus.store(previous & 5u, std::memory_order_release);
++            hdrSourceStatus.store(previous & 21u, std::memory_order_release);
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -570,3 +570,5 @@
+             if (canNegotiateHdr10())
+                 state.source_formats = RETRO_HDR_SOURCE_FORMAT_HDR10_2101010;
++            if (canNegotiateHlg())
++                state.source_formats = RETRO_HDR_SOURCE_FORMAT_HLG_2101010;
+             if (canNegotiateScRgb())
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -640,2 +640,3 @@
++            if (canNegotiateHlg()) state.hdr.source_formats = RETRO_HDR_SOURCE_FORMAT_HLG_2101010;
+             // A v1 output_mode has no HLG enum; do not falsely call HLG PQ.
+             // The platform EOTF mask can truthfully report HLG capability.
+diff --git a/src/main/cpp/environment.cpp b/src/main/cpp/environment.cpp
+--- a/src/main/cpp/environment.cpp
++++ b/src/main/cpp/environment.cpp
+@@ -700,3 +700,4 @@
+             if (pixelFormat == RETRO_PIXEL_FORMAT_HDR10_2101010 && !canNegotiateHdr10()) return false;
+             if (pixelFormat == RETRO_PIXEL_FORMAT_SCRGB_RGBA16F && !canNegotiateScRgb()) return false;
++            if (pixelFormat == RETRO_PIXEL_FORMAT_HLG_2101010 && !canNegotiateHlg()) return false;
+             return libretrodroid::SoftwareFramebufferScope::provide(data);
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1504,4 +1504,7 @@
+             if (!SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed)) return false;
+-            return static_cast<LibretroDroid*>(owner)->video->requestSoftwareFramebuffer(frame,
+-                Environment::getInstance().getPixelFormat());
++            auto& environment = Environment::getInstance();
++            if (!static_cast<LibretroDroid*>(owner)->video->requestSoftwareFramebuffer(frame,
++                    environment.getPixelFormat())) return false;
++            frame->format = static_cast<retro_pixel_format>(environment.getDeclaredPixelFormat());
++            return true;
+         },
+diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
+--- a/src/main/cpp/libretrodroid.cpp
++++ b/src/main/cpp/libretrodroid.cpp
+@@ -1780,3 +1780,7 @@
+             if (softwareImage) {
++                if (environment.getDeclaredPixelFormat() == RETRO_PIXEL_FORMAT_HLG_2101010) {
++                    if ((environment.getHdrSourceStatus() & 48u) != 48u) return;
++                    nextSourceTransfer = 2u;
++                }
+                 if (video->queueSoftwareSourceFrame(data, width, height, pitch,
+                         environment.getPixelFormat(), nextSourceTransfer)) return;

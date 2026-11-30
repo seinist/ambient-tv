@@ -38,17 +38,23 @@ internal object GameVulkanHdrSourceEvidence {
      * successful native WSI frame are separately checked before promotion.
      */
     fun observeSoftwareNegotiation(handshake: GameCoreHdrPixelHandshake): GameVulkanHdrSourceContract = when {
-        handshake.scrgbAccepted && !handshake.hdr10Accepted -> GameVulkanHdrSourceContract(
+        handshake.scrgbAccepted && !handshake.hdr10Accepted && !handshake.hlgAccepted -> GameVulkanHdrSourceContract(
             transfer = GameVulkanTransferMode.SCRGB_LINEAR,
             origin = "Negotiated software RGBA16F framebuffer",
             primariesH273 = 1,
             transferH273 = 8,
         )
-        handshake.hdr10Accepted && !handshake.scrgbAccepted -> GameVulkanHdrSourceContract(
+        handshake.hdr10Accepted && !handshake.scrgbAccepted && !handshake.hlgAccepted -> GameVulkanHdrSourceContract(
             transfer = GameVulkanTransferMode.PQ_BT2020,
             origin = "Negotiated software packed XRGB2101010 PQ framebuffer",
             primariesH273 = 9,
             transferH273 = 16,
+        )
+        handshake.hlgAccepted && !handshake.hdr10Accepted && !handshake.scrgbAccepted -> GameVulkanHdrSourceContract(
+            transfer = GameVulkanTransferMode.HLG_BT2020,
+            origin = "Negotiated software packed XRGB2101010 HLG framebuffer",
+            primariesH273 = 9,
+            transferH273 = 18,
         )
         else -> GameVulkanHdrSourceContract()
     }
