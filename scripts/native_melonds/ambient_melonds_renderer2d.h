@@ -145,12 +145,13 @@ private:
         for(unsigned i=0;i<4;++i)
             if(selected_[i]<0&&layers_.uBGConfig[i].Type!=6)config.uBGPrio[i]=0xffffffffu;
         VkDeviceSize rectangle{};
-        auto r=appendRect(rectangle);
-        if(r!=VK_SUCCESS)return r;
         // When display data is not needed, the later master-brightness/
         // display-mode stage discards this output. Avoid invalid sampling
         // before the first active scanline has populated VRAM textures.
         const bool available=enabled_&&(blank_||(screenNeeded_&&inputs_.mosaic()&&bgUploaded_&&bgPaletteUploaded_));
+        // A clear-only compositor never consumes geometry or descriptors.
+        auto r=available&&!blank_?appendRect(rectangle):VK_SUCCESS;
+        if(r!=VK_SUCCESS)return r;
         r=targets_.recordCompositor(frame_->command(),layers_,scanlines_,config,GPU2D.Num,
             available,blank_,lastLine_,end,scene_->view(),inputs_.mosaic(),
             captures_->sampled128(),captures_->sampled256(),frame_->uploads(),frame_->descriptors(),rectangle);
@@ -304,16 +305,21 @@ private:
             bgPaletteUploaded_=true;
         }
         GPU.PaletteDirty&=~paletteMask;
-        if(dirtyLayers){
+        unsigned backgroundMask=0,backgroundDraws=0;
+        for(unsigned i=0;i<4;++i){
+            if(!(dirtyLayers&(1u<<i))||selected_[i]<0)continue;
+            backgroundMask|=1u<<i;
+            if(layers_.uBGConfig[i].Type<6)backgroundDraws|=1u<<i;
+        }
+        if(backgroundMask){
             VkDeviceSize rectangle{};
-            r=appendRect(rectangle);
-            if(r!=VK_SUCCESS)return r;
-            for(unsigned i=0;i<4;++i){
-                if(!(dirtyLayers&(1u<<i))||selected_[i]<0)continue;
-                r=targets_.recordBackground(frame_->command(),layers_,i,unsigned(selected_[i]),
-                    inputs_.bgVram(),inputs_.bgPalette(),frame_->uploads(),frame_->descriptors(),rectangle);
+            if(backgroundDraws){
+                r=appendRect(rectangle);
                 if(r!=VK_SUCCESS)return r;
             }
+            r=targets_.recordBackgrounds(frame_->command(),layers_,backgroundMask,selected_,
+                inputs_.bgVram(),inputs_.bgPalette(),frame_->uploads(),frame_->descriptors(),rectangle);
+            if(r!=VK_SUCCESS)return r;
         }
         if(spriteDirty_){
             // DrawSprites normally made OBJ VRAM coherent before this
