@@ -174,6 +174,32 @@ These are host integration regressions, not actual GitHub release publication,
 Android binary/ELF builds, device execution or final combined-head CI. Those
 acceptance gates remain outstanding.
 
+### Shared direct ROM mount resources
+
+Remote direct-ROM mounts (single-file discs or the GDI descriptor plus at most
+eight tracks) now share one proxy callback worker and one four-block LRU cache.
+The default retained data budget is 1 MiB plus one lazy 256 KiB short-read
+scratch buffer per mount, rather than per file. Cache identity includes the
+individual file owner; failed or interrupted fills cannot publish recycled
+bytes belonging to another track. Closing a file discards its cache entries.
+Local SAF mounts continue to use original seekable provider descriptors and
+do not start a proxy worker.
+
+Mount construction is all-or-nothing: a failed open, size mismatch, total
+size overflow or cancellation closes all acquired descriptors. Each remote
+descriptor owns a close-once lease until its release callback, including
+after native FD detachment. The worker is stopped only after the builder and
+all descriptor leases are released. A failing remote close does not stop
+callbacks for other tracks.
+
+Host regressions covered nine-file cache sharing, short reads, offsets beyond
+5 GiB, interrupted reads and concurrent lease release. The complete mount
+class was also exercised with modeled Android FD callbacks. Real Android
+FUSE/SAF and NAS behavior, including release timing, throughput, latency,
+cache hit rate and core-specific direct VFS compatibility, must still be
+measured on devices. Sharing a worker serializes track I/O, so this is a
+bounded resource improvement, not a measured throughput improvement.
+
 ### Whole-catalog performance audit
 
 Do not limit optimization to the new systems. The following inventory covers the
