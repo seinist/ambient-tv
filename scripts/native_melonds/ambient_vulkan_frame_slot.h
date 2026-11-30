@@ -162,7 +162,8 @@ public:
     // can supply this proof without querying a fence. It belongs to the
     // current submission, never to a future recording. Loss stays terminal.
     void noteDeviceIdle() noexcept {
-        if(state_==State::Submitted&&!deviceLost_)retired_=true;
+        const auto* owner=queueHealth();
+        if(state_==State::Submitted&&!deviceLost_&&!(owner&&owner->lost()))retired_=true;
     }
     bool retirementKnown() const noexcept {
         return state_!=State::Submitted||retired_;

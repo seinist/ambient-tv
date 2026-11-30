@@ -119,11 +119,19 @@ int main(){
       }
     // Teardown uses the same bound state via its implicit wait. Device loss
     // is destruction proof, not successful readable retirement.
-    {driver={};VulkanQueueHealth owner,other;owner.observe(VK_ERROR_DEVICE_LOST);
-     Slot slot;slot.owner=&owner;
-     assert(slot.wait(UINT64_MAX,&other)==VK_ERROR_DEVICE_LOST&&!other.lost()&&!driver.waits);
-     assert(slot.tryReset()==VK_SUCCESS&&!driver.waits&&driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
-     ++sharedCases;}
+    for(bool cached:{false,true})for(bool explicitOther:{false,true})
+      for(bool lost:{false,true}){
+        driver={};VulkanQueueHealth owner,other;Slot slot;
+        slot.owner=&owner;slot.retired_=cached;
+        if(lost)owner.observe(VK_ERROR_DEVICE_LOST);
+        slot.noteDeviceIdle();
+        assert(slot.retired_==(cached||!lost));
+        if(explicitOther)assert(slot.wait(UINT64_MAX,&other)==
+            (lost?VK_ERROR_DEVICE_LOST:VK_SUCCESS));
+        assert(slot.tryReset()==VK_SUCCESS&&!driver.waits&&!driver.statusQueries);
+        assert(driver.poolsDestroyed==1&&driver.fencesDestroyed==1&&!other.lost());
+        ++sharedCases;
+      }
     std::printf("PASS %u shared frame recycle, wait and discard health cases\n",sharedCases);
     // Retryable failed waits are never cached. A later successful wait proves
     // retirement, and both begin and repeated waits reuse that proof.
