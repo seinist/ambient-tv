@@ -396,6 +396,27 @@ class GameArchiveOptimizationsTest {
         assertEquals("A/game.gba", GameArchives.choose(listOf("Z\\game.gba", "A/game.gba")) { it })
     }
 
+    @Test fun fullSevenZipExtractionRetainsEmptyRegularFiles() {
+        val root = Files.createTempDirectory("ambient-seven-empty").toFile()
+        try {
+            val archive = File(root, "game.7z")
+            SevenZOutputFile(archive).use { output ->
+                output.putArchiveEntry(SevenZArchiveEntry().apply { name = "game.gba" })
+                output.write(byteArrayOf(1, 2, 3))
+                output.closeArchiveEntry()
+                output.putArchiveEntry(SevenZArchiveEntry().apply { name = "assets/empty.cfg" })
+                output.closeArchiveEntry()
+            }
+            val content = File(root, "content")
+            val files = GameArchives.extract(archive, content, 3)
+            assertEquals(setOf("game.gba", "assets/empty.cfg"),
+                files.map { it.relativeTo(content).invariantSeparatorsPath }.toSet())
+            assertArrayEquals(byteArrayOf(1, 2, 3), File(content, "game.gba").readBytes())
+            assertTrue(File(content, "assets/empty.cfg").isFile)
+            assertEquals(0L, File(content, "assets/empty.cfg").length())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun fullExtractionAcceptsMixedCaseGzipSuffix() {
         val root = Files.createTempDirectory("ambient-gzip-case").toFile()
         try {

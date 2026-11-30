@@ -325,7 +325,8 @@ object GameArchives {
     fun extract(archive: File, folder: File, maxOutputBytes: Long = MAX_BYTES): List<File> {
         require(maxOutputBytes in 1..MAX_BYTES)
         folder.mkdirs()
-        var total = 0L
+        val budget = GameArchiveExtractionBudget(maxOutputBytes)
+        val buffer by lazy { ByteArray(minOf(256L * 1024, maxOutputBytes).toInt()) }
         var entries = 0
         val names = mutableSetOf<String>()
         val files = mutableListOf<File>()
@@ -337,11 +338,7 @@ object GameArchives {
             if (++entries > MAX_EXTRACT_ENTRIES)
                 throw GameArchiveException("${archive.name}: too many archive entries")
         }
-        fun verifySize(name: String, expected: Long, actual: Long) {
-            if (expected >= 0L && actual != expected)
-                throw GameArchiveException("${archive.name}: incorrect extracted size for $name")
-        }
-        fun target(name: String, size: Long): File? {
+        fun target(name: String): File {
             // Keep safe relative paths: a CUE in Game/disc.cue must find its tracks
             // in Game/tracks/, without flattening unrelated names onto each other.
             val relative = GameRomPreparer.safeRelativePath(name)
@@ -349,32 +346,20 @@ object GameArchives {
             if (!names.add(relative.lowercase(java.util.Locale.ROOT))) {
                 throw GameArchiveException("${archive.name}: duplicate extracted file $relative")
             }
-            if (size >= 0 && size > maxOutputBytes - total) {
-                throw GameArchiveException("${archive.name}: extracted data too large")
-            }
             val out = File(folder, relative)
             if (out.parentFile?.mkdirs() == false && out.parentFile?.isDirectory != true) {
                 throw GameArchiveException("${archive.name}: cannot prepare extracted folder")
             }
             return out.also(files::add)
         }
-        fun checkedWrite(out: OutputStream, bytes: ByteArray, off: Int, length: Int) {
-            checkInterrupted()
-            if (length < 0 || length.toLong() > maxOutputBytes - total) {
-                throw GameArchiveException("${archive.name}: extracted data exceeds limit")
-            }
-            out.write(bytes, off, length)
-            total += length
-        }
-        fun copyChecked(input: InputStream, out: OutputStream, crc: CRC32? = null) {
-            val buffer = ByteArray(256 * 1024)
+        fun copyChecked(out: OutputStream, read: (ByteArray) -> Int) {
             while (true) {
                 checkInterrupted()
-                val count = input.read(buffer)
-                if (count < 0) break
-                if (count == 0) throw GameArchiveException("${archive.name}: archive read made no progress")
-                checkedWrite(out, buffer, 0, count)
-                crc?.update(buffer, 0, count)
+                val count = read(buffer)
+                if (count == -1) break
+                if (count !in 1..buffer.size)
+                    throw GameArchiveException("${archive.name}: invalid or stalled archive read")
+                budget.write(out, buffer, 0, count)
             }
         }
         when (GameSystems.extension(archive.name)) {
@@ -389,13 +374,10 @@ object GameArchives {
                     if (entry.usesZstandard()) {
                         throw GameArchiveException("${archive.name}: Zstandard ZIP entry is not supported: ${entry.name}")
                     }
-                    val out = target(entry.name, entry.size) ?: return@forEach
-                    val start = total
-                    val crc = CRC32()
-                    zip.getInputStream(entry).use { input -> out.outputStream().use { copyChecked(input, it, crc) } }
-                    verifySize(entry.name, entry.size, total - start)
-                    if (entry.crc in 0..0xffffffffL && crc.value != entry.crc)
-                        throw GameArchiveException("${archive.name}: ZIP checksum mismatch for ${entry.name}")
+                    budget.beginEntry(entry.name, entry.size, entry.crc.takeIf { it in 0..0xffffffffL })
+                    val out = target(entry.name)
+                    zip.getInputStream(entry).use { input -> out.outputStream().use { copyChecked(it, input::read) } }
+                    budget.finishEntry()
                 }
             }
             "7z" -> SevenZFile.builder().setFile(archive)
@@ -404,20 +386,14 @@ object GameArchives {
                     checkInterrupted()
                     val entry = seven.nextEntry ?: break
                     visitEntry()
-                    if (entry.isDirectory || !entry.hasStream()) continue
-                    val out = target(entry.name, entry.size) ?: continue
-                    val start = total
+                    if (entry.isDirectory || entry.isAntiItem) continue
+                    budget.beginEntry(entry.name, entry.size,
+                        if (entry.hasCrc) entry.crcValue.takeIf { it in 0..0xffffffffL } else null)
+                    val out = target(entry.name)
                     out.outputStream().buffered(256 * 1024).use { stream ->
-                        val buffer = ByteArray(256 * 1024)
-                        while (true) {
-                            checkInterrupted()
-                            val count = seven.read(buffer)
-                            if (count < 0) break
-                            if (count == 0) throw GameArchiveException("${archive.name}: archive read made no progress")
-                            checkedWrite(stream, buffer, 0, count)
-                        }
+                        if (entry.hasStream()) copyChecked(stream, seven::read)
                     }
-                    verifySize(entry.name, entry.size, total - start)
+                    budget.finishEntry()
                 }
             }
             "rar" -> try {
@@ -444,20 +420,20 @@ object GameArchives {
                     rar.fileHeaders.forEach { header ->
                         visitEntry()
                         if (header.isDirectory) return@forEach
-                        val out = target(header.fileName.replace('\\', '/'), header.fullUnpackSize) ?: return@forEach
-                        val start = total
+                        budget.beginEntry(header.fileName, header.fullUnpackSize, null)
+                        val out = target(header.fileName.replace('\\', '/'))
                         out.outputStream().buffered(256 * 1024).use { stream ->
                             val capped = object : FilterOutputStream(stream) {
                                 override fun write(value: Int) {
-                                    checkedWrite(stream, byteArrayOf(value.toByte()), 0, 1)
+                                    budget.writeByte(stream, value)
                                 }
                                 override fun write(b: ByteArray, off: Int, len: Int) {
-                                    checkedWrite(stream, b, off, len)
+                                    budget.write(stream, b, off, len)
                                 }
                             }
                             rar.extractFile(header, capped)
                         }
-                        verifySize(header.fileName, header.fullUnpackSize, total - start)
+                        budget.finishEntry()
                     }
                 }
             } catch (error: UnsupportedRarVersionException) {
@@ -465,10 +441,13 @@ object GameArchives {
             }
             "gz" -> {
                 visitEntry()
-                val out = target(archive.name.substringBeforeLast('.'), 0) ?: throw GameArchiveException(archive.name)
+                val name = archive.name.substringBeforeLast('.')
+                budget.beginEntry(name, -1L, null)
+                val out = target(name)
                 GZIPInputStream(archive.inputStream().buffered(256 * 1024)).use { input ->
-                    out.outputStream().use { stream -> copyChecked(input, stream) }
+                    out.outputStream().use { stream -> copyChecked(stream, input::read) }
                 }
+                budget.finishEntry()
             }
             else -> throw GameArchiveException(archive.name)
         }
