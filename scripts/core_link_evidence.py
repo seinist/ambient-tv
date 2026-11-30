@@ -306,6 +306,48 @@ def dependency_file(args, cwd):
     return (cwd / dep).resolve() if dep is not None and dep != "-" else None
 
 
+DEPFILE_BYTE_LIMIT = 16 * 1024 * 1024
+DEPFILE_WORD_LIMIT = 250_000
+DEPFILE_PATH_LIMIT = 4096
+
+
+def read_depfile(file):
+    # A generated Make rule can be large, but it is never an unbounded
+    # input. Open nonblocking so an unexpected FIFO cannot hang the audit.
+    fd = os.open(file, os.O_RDONLY | os.O_NONBLOCK)
+    try:
+        before = os.fstat(fd)
+        if not stat.S_ISREG(before.st_mode) or before.st_size > DEPFILE_BYTE_LIMIT:
+            raise ValueError(f"Invalid compiler dependency file size/type: {file}")
+        chunks = bytearray()
+        while len(chunks) <= before.st_size:
+            chunk = os.read(fd, min(65536, before.st_size + 1 - len(chunks)))
+            if not chunk:
+                break
+            chunks.extend(chunk)
+        after = os.fstat(fd)
+        if (len(chunks) != before.st_size
+                or before.st_size != after.st_size
+                or before.st_mtime_ns != after.st_mtime_ns
+                or before.st_ctime_ns != after.st_ctime_ns):
+            raise ValueError(f"Compiler dependency file changed during read: {file}")
+    finally:
+        os.close(fd)
+    return chunks.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
+
+
+def custom_dependency_target(args):
+    # -MT/-MQ may deliberately name a target other than the object.
+    # Preserve that compiler feature; still require the primary source.
+    for token, _ in driver_options(args):
+        if token.startswith(("-MT", "-MQ")):
+            return True
+        if token.startswith("-Wp,") and any(
+                part.startswith(("-MT", "-MQ")) for part in token[4:].split(",")):
+            return True
+    return False
+
+
 def source_dependencies(args, cwd):
     """Read the compiler-generated Make depfile for this exact linked object."""
     source = compile_source(args)
