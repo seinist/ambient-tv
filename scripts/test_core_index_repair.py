@@ -16,7 +16,8 @@ class IndexRepairTest(unittest.TestCase):
         self.tag = "core-experiments-optimized--20261130-123-1"
         self.entry = {"core": "mgba", "abi": "arm64-v8a"}
         self.record = {"tag": self.tag, "entry": self.entry}
-        self.manifest = json.dumps({"tag": self.tag, "profile": self.profile}).encode()
+        self.manifest = json.dumps({"version": 1, "tag": self.tag, "profile": self.profile,
+                                    "created": "2026-11-30T12:00:00Z", "cores": []}).encode()
         self.signature = b"signature fixture"
         self.identity = {"tag": self.tag, "manifest_sha256": hashlib.sha256(self.manifest).hexdigest(),
                          "signature_sha256": hashlib.sha256(self.signature).hexdigest()}
@@ -88,6 +89,20 @@ class IndexRepairTest(unittest.TestCase):
             with patch("core_release_incremental.gh", side_effect=tampered):
                 with self.assertRaisesRegex(ValueError, "payload changed"):
                     prepare_index_repair("owner/repo", self.profile, self.identity, [self.record], target)
+
+
+    def test_exact_digests_do_not_bypass_current_client_admission(self):
+        refs = json.dumps([{"ref": "refs/heads/core-index-optimized", "object": {"sha": "a"*40}}])
+        valid = json.loads(self.manifest)
+        for malformed in (dict(valid, cores=None), dict(valid, created=None),
+                          dict(valid, extra="\ud800"), dict(valid, extra={"x"*1025: 1})):
+            raw = json.dumps(malformed).encode()
+            identity = dict(self.identity, manifest_sha256=hashlib.sha256(raw).hexdigest())
+            with patch("core_release_incremental.gh", side_effect=[refs, self.response(manifest=raw)]):
+                self.assertFalse(index_matches_release("owner/repo", self.profile, identity))
+        with patch("core_channel_index.MAX_INDEX_BYTES", 1), \
+             patch("core_release_incremental.gh", side_effect=[refs, self.response()]):
+            self.assertFalse(index_matches_release("owner/repo", self.profile, self.identity))
 
 
 if __name__ == "__main__":
