@@ -20,6 +20,7 @@ object GameGamelistReader {
     private val genreSeparator = Regex("\\s*[,;/|]\\s*")
     private val fields = setOf("path", "name", "desc", "releasedate", "genre", "developer", "publisher",
         "players", "region", "image", "thumbnail", "fanart", "screenshot")
+    private val referenceFields = setOf("path", "image", "thumbnail", "fanart", "screenshot")
 
     suspend fun parse(input: InputStream, receive: suspend (GameGamelistEntry) -> Unit): Int {
         val parser = XmlPullParserFactory.newInstance().newPullParser()
@@ -37,6 +38,7 @@ object GameGamelistReader {
         var gameDepth = -1
         var field: String? = null
         val values = mutableMapOf<String, StringBuilder>()
+        val ambiguousReferences = mutableSetOf<String>()
         var entries = 0
         while (true) {
             guarded.ensureActive()
@@ -53,9 +55,23 @@ object GameGamelistReader {
                     if (parser.name == "game" && gameDepth < 0) {
                         gameDepth = depth
                         values.clear()
+                        ambiguousReferences.clear()
                     } else if (gameDepth >= 0 && depth == gameDepth + 1 && parser.name in fields) {
-                        field = parser.name
-                        values.putIfAbsent(parser.name, StringBuilder())
+                        val name = parser.name
+                        if (name in referenceFields && values.containsKey(name)) {
+                            // Never concatenate distinct paths into a different valid ROM/image.
+                            ambiguousReferences.add(name)
+                            field = null
+                        } else {
+                            field = name
+                            values.putIfAbsent(name, StringBuilder())
+                        }
+                    } else if (gameDepth >= 0 && depth > gameDepth + 1) {
+                        field?.takeIf { it in referenceFields }?.let {
+                            // Reference fields must be plain text, not partial mixed content.
+                            ambiguousReferences.add(it)
+                            field = null
+                        }
                     }
                 }
                 XmlPullParser.TEXT, XmlPullParser.CDSECT, XmlPullParser.ENTITY_REF -> {
@@ -69,7 +85,7 @@ object GameGamelistReader {
                 }
                 XmlPullParser.END_TAG -> {
                     if (depth == gameDepth && parser.name == "game") {
-                        fun value(name: String) = values[name]?.toString()?.trim().orEmpty()
+                        fun value(name: String) = if (name in ambiguousReferences) "" else values[name]?.toString()?.trim().orEmpty()
                         val path = value("path")
                         if (path.isNotBlank()) {
                             if (++entries > 50_000) throw IOException("Game metadata XML contains too many entries")
