@@ -580,6 +580,50 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
 
+    def test_melonds_shared_software_frame_contract(self):
+        from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
+        from core_hotpath_patches import patched_sources
+        core = "melondsds"
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "src/libretro/render"
+            path.mkdir(parents=True)
+            header = ("        void CopyScreen(const uint32_t* src,\n"
+                      "        void DrawCursor(const InputState& input,\n"
+                      "        void CombineScreens(\n")
+            source = ('#include "software.hpp"\n'
+                      "// TODO: Consider using RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER\n"
+                      "    PrepareBuffers(config, screenLayout);\n"
+                      "    CombineScreens(top, bottom, screenLayout);\n"
+                      "    DrawCursor(input, config, screenLayout);\n"
+                      "    PrepareBuffers(config, screenLayout);\n"
+                      "    CombineScreens(top, bottom, screenLayout);\n"
+                      "    buffer.Stride(), buffer.Stride());\n"
+                      "void SoftwareRenderState::CopyScreen(const uint32_t* src, other) {}\n"
+                      "void SoftwareRenderState::DrawCursor(const InputState& input, other) {}\n"
+                      "void SoftwareRenderState::CombineScreens(\n    other) { CopyScreen(top, other); }\n")
+            (path / "software.hpp").write_text(header)
+            (path / "software.cpp").write_text(source)
+            prepare_vulkan_frame_contract(root, core)
+            patched = (path / "software.cpp").read_text()
+            self.assertEqual(patched.count("OutputFrame buffer(this->buffer);"), 2)
+            self.assertIn("RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER", patched)
+            self.assertIn("frame.format == RETRO_PIXEL_FORMAT_XRGB8888", patched)
+            self.assertIn("frame.pitch % sizeof(uint32_t) == 0", patched)
+            self.assertIn("CopyRows(src, dst, glm::uvec2(NDS_SCREEN_WIDTH, NDS_SCREEN_HEIGHT))", patched)
+            self.assertIn("buffer.Width() * sizeof(uint32_t), buffer.Stride());", patched)
+            self.assertIn("CombineScreens(buffer, top, bottom, screenLayout);", patched)
+            self.assertIn("CopyScreen(buffer, top, other);", patched)
+            self.assertIn("class OutputFrame;", (path / "software.hpp").read_text())
+            self.assertTrue(CORE_SOURCES[core] <= patched_sources(core, "arm64-v8a", "baseline"))
+            broken = source.replace("PrepareBuffers(config, screenLayout);", "wrong();", 1)
+            (path / "software.cpp").write_text(broken)
+            (path / "software.hpp").write_text(header)
+            with self.assertRaises(ValueError):
+                prepare_vulkan_frame_contract(root, core)
+            self.assertEqual((path / "software.cpp").read_text(), broken)
+            self.assertEqual((path / "software.hpp").read_text(), header)
+
     def test_mupen_vulkan_scanout_contract(self):
         from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
         from core_hotpath_patches import patched_sources
