@@ -111,9 +111,22 @@ internal fun NextUpOverlay(
                 }
             }
         }.focusGroup()
+    val countdownTrack: @Composable () -> Unit = {
+        // The label is intentionally rounded; the bar follows the millisecond clock.
+        key(candidate.source, candidate.mediaId, creditsCountdown, leadSeconds, countdownSeekVersion, countdownPlaying) {
+            val target = nextUpProgressFraction(remainingMs, leadSeconds)
+            val progress by animateFloatAsState(
+                targetValue = target,
+                animationSpec = if (countdownPlaying && interactive && target > 0f)
+                    tween(durationMillis = 250, easing = LinearEasing) else snap(),
+                label = "NextUp countdown",
+            )
+            PlayerOsdProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth())
+        }
+    }
     if (minimal) {
         MinimalNextUpCard(candidate, secondsRemaining, autoplay, stillWatching,
-            onPlayNow, onDismiss, modifier, playFocus, interactive, actionModifier, footerButtons)
+            onPlayNow, onDismiss, modifier, playFocus, interactive, actionModifier, footerButtons, countdownTrack)
         return
     }
     val shape = RoundedCornerShape(14.dp)
@@ -156,17 +169,7 @@ internal fun NextUpOverlay(
             Text(countdownText, color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
         if (countdown == NextUpCountdown.COUNTDOWN) {
-            // The label is intentionally rounded; the bar follows the millisecond clock.
-            key(candidate.source, candidate.mediaId, creditsCountdown, leadSeconds, countdownSeekVersion, countdownPlaying) {
-                val target = nextUpProgressFraction(remainingMs, leadSeconds)
-                val progress by animateFloatAsState(
-                    targetValue = target,
-                    animationSpec = if (countdownPlaying && interactive && target > 0f)
-                        tween(durationMillis = 250, easing = LinearEasing) else snap(),
-                    label = "NextUp countdown",
-                )
-                PlayerOsdProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth())
-            }
+            countdownTrack()
         }
         Row(horizontalArrangement = Arrangement.spacedBy(if (handheld) 12.dp else 16.dp), verticalAlignment = Alignment.CenterVertically) {
             NextUpImage(candidate, compact = handheld)
@@ -270,6 +273,7 @@ private fun MinimalNextUpCard(
     interactive: Boolean,
     actionModifier: Modifier,
     footerButtons: DialogButtonFocusScope,
+    countdownTrack: @Composable () -> Unit,
 ) {
     val shape = RoundedCornerShape(14.dp)
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
@@ -281,7 +285,8 @@ private fun MinimalNextUpCard(
         episode.ifBlank { candidate.subtitle.trim().takeUnless { it == candidate.title }.orEmpty() }
     }
     val heading = stringResource(if (stillWatching) R.string.next_up_still_watching else R.string.next_up_title)
-    val countdownText = when (nextUpCountdown(autoplay, stillWatching, secondsRemaining)) {
+    val countdown = nextUpCountdown(autoplay, stillWatching, secondsRemaining)
+    val countdownText = when (countdown) {
         // The question and Continue action already provide the complete confirmation prompt.
         NextUpCountdown.CONFIRMATION -> ""
         NextUpCountdown.DISABLED -> stringResource(R.string.next_up_autoplay_off_short)
@@ -311,6 +316,7 @@ private fun MinimalNextUpCard(
                 Text(countdownText, color = Color.White, fontSize = 13.sp)
             }
         }
+        if (countdown == NextUpCountdown.COUNTDOWN) countdownTrack()
         Text(candidate.title, color = Color.White, fontSize = if (handheld) 18.sp else 20.sp,
             fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
         CompositionLocalProvider(LocalDialogButtonFocus provides footerButtons) {
