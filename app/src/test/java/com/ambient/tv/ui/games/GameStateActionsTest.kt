@@ -186,4 +186,31 @@ class GameStateActionsTest {
         rule.onNodeWithText(rule.activity.getString(R.string.game_state_load)).assertDoesNotExist()
         rule.runOnIdle { assertFalse(dialog) }
     }
+
+    @Test fun replacementWithSameTimestampClosesStaleActionsButRenameKeepsThemOpen() {
+        var current by mutableStateOf(entry.copy(localRevision = "a".repeat(32)))
+        var selected: GameStateEntry? = null
+        var dialog = false
+        rule.setContent {
+            CompositionLocalProvider(LocalHandheldUi provides true) {
+                AmbientTvTheme {
+                    GameStateStrip(open = true, states = listOf(current), coreId = "core",
+                        title = { "State 1" }, screenshot = { null }, onLoad = { selected = it },
+                        onDelete = {}, onRename = { _, _ -> }, onClose = {}, canLoad = { true },
+                        onDialogVisibilityChanged = { dialog = it })
+                }
+            }
+        }
+        val load = rule.activity.getString(R.string.game_state_load)
+        rule.onNodeWithText("State 1").performTouchInput { click() }
+        rule.onNodeWithText(load).assertIsDisplayed()
+        rule.runOnIdle { current = current.copy(label = "Renamed") }
+        rule.onNodeWithText(load).assertIsDisplayed()
+        rule.runOnIdle { current = current.copy(localRevision = "b".repeat(32)) }
+        rule.onNodeWithText(load).assertDoesNotExist()
+        rule.runOnIdle { assertFalse(dialog); assertEquals(null, selected) }
+        rule.onNodeWithText("State 1").performTouchInput { click() }
+        rule.onNodeWithText(load).performTouchInput { click() }
+        rule.runOnIdle { assertEquals(current, selected) }
+    }
 }
