@@ -72,8 +72,10 @@ def publish(release, profile):
         if prior["tag"] == incoming["tag"]:
             if prior_manifest != incoming_manifest:
                 raise ValueError("Refusing to replace signed manifest under the same release tag")
-            if json.loads(previous) == json.loads(payload):
-                return  # Idempotent promotion, including retry after success.
+            # Both signatures have been verified over the exact same manifest.
+            # ECDSA re-signing can produce different bytes; preserve the existing
+            # authenticated ref rather than creating a redundant promotion.
+            return
         elif prior_created >= incoming_created:
             raise ValueError("Refusing to roll the channel index backward")
     blob = git("hash-object","-w","--stdin",input=payload)
