@@ -153,10 +153,7 @@ fun rememberMpvPlaybackController(
     val resolutionKey = mpvHdrGpuResolutionKey(profileMetadata)
     // Keep failures scoped to the actual media/variant instead of all codecs on this device.
     // Unknown resolutions still have a per-media scope. Do not put credentials in the scope.
-    val zeroCopyScope = metadata?.let {
-        listOf(it.source, it.mediaId, it.route.substringBefore('?'), it.liveTvSourceId.orEmpty(),
-            resolutionKey.orEmpty(), it.handheldHdrStandard?.name.orEmpty()).joinToString("|")
-    }
+    val zeroCopyScope = mpvZeroCopyScope(metadata, resolutionKey)
     val hdrFailure = MpvHdrGpuSession.failure(mediaKey, resolutionKey, displayKey)
     // The player's own HDR "direct" (automaticHdrDirect) is no explicit choice.
     val explicitDirect = mpvHdrGpuExplicitDirect(BackgroundPlaybackSession.videoSettingsOverride(metadata)?.mpvOutput,
