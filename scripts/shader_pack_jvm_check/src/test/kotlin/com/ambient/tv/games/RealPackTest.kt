@@ -9,6 +9,28 @@ import java.io.IOException
 import java.nio.file.Files
 
 class RealPackTest {
+    @Test fun graphSymbolsCannotOverrideNativePassDirectives() {
+        val hash = "0".repeat(64)
+        val pass = GameShaderGraphPass(hash, "viewport", "viewport", 1.0, 1.0)
+        val graph = GameShaderNativeGraph(listOf(pass))
+        for (prefix in listOf("scale", "scale_type", "mipmap", "mipmap_input", "repeat_mode", "texture_wrap_mode")) {
+            for (index in listOf("0", "00", "1", "15", "999999999999999999999")) {
+                for (symbol in listOf(prefix + index, prefix.uppercase() + index)) {
+                    assertFalse(symbol, GameShaderGraphPolicy.valid(graph.copy(parameters = mapOf(symbol to 1.0))))
+                    assertFalse(symbol, GameShaderGraphPolicy.valid(graph.copy(passes = listOf(pass.copy(alias = symbol)))))
+                    assertFalse(symbol, GameShaderGraphPolicy.valid(graph.copy(textures = listOf(GameShaderGraphTexture(symbol, hash)))))
+                }
+            }
+        }
+        val safe = graph.copy(parameters = mapOf("scale" to 0.5, "Strength" to -1.2e-4),
+            textures = listOf(GameShaderGraphTexture("LUT", hash)))
+        assertTrue(GameShaderGraphPolicy.valid(safe))
+        val descriptor = GameShaderGraphPolicy.descriptor(safe)
+        assertTrue(descriptor.contains("scale = 0.5\n"))
+        assertTrue(descriptor.contains("LUT_mipmap = false\n"))
+        assertTrue(descriptor.contains("scale_x0 = 1.0\n"))
+    }
+
     @Test fun offlineImportRequiresCompleteSignedPackageAndKeepsExistingContent() {
         val fixtures = File(checkNotNull(System.getenv("SHADER_PACK_FIXTURES")))
         BuildConfig.CORES_PUBLIC_KEY = File(fixtures, "public.pem").readLines()
