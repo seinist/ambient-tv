@@ -504,6 +504,16 @@ class BuildModeTests(unittest.TestCase):
                 self.assertEqual(build.call_args.args[3:], (prepare, output, vulkan, smoke))
                 self.assertFalse(build.call_args.kwargs)
 
+    def test_host_smoke_requires_native_vulkan_before_checkout(self):
+        import build_melonds_gles_candidate as candidate
+
+        with patch.object(candidate, "checkout") as checkout, \
+                patch.object(candidate, "validate_catalog") as catalog:
+            with self.assertRaisesRegex(ValueError, "requires the native Vulkan candidate"):
+                candidate.build(None, "arm64-v8a", None, host_smoke=True)
+            checkout.assert_not_called()
+            catalog.assert_not_called()
+
     def test_conflicting_modes_fail_before_build_or_checkout(self):
         import contextlib
         import io
