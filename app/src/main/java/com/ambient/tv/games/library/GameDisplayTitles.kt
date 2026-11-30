@@ -28,17 +28,19 @@ internal fun gameTitlePresentation(title: String): GameTitlePresentation {
     // The usual unannotated title needs no suffix lists, splitting or case folding.
     val last = title.indexOfLast { !it.isWhitespace() }
     if (last < 0 || (title[last] != ')' && title[last] != ']')) return GameTitlePresentation(title)
-    var prefix = if (last == title.lastIndex) title else title.substring(0, last + 1)
+    // Walk the original string with an exclusive end offset. Copying the remaining
+    // prefix on every annotation makes long imported metadata quadratic.
+    var end = last + 1
     val suffixes = mutableListOf<GameTitleSuffix>()
-    while (prefix.isNotEmpty()) {
-        val opening = when (prefix.last()) {
+    while (end > 0) {
+        val opening = when (title[end - 1]) {
             ')' -> '('
             ']' -> '['
             else -> break
         }
-        val start = prefix.lastIndexOf(opening, prefix.lastIndex - 1)
+        val start = title.lastIndexOf(opening, end - 2)
         if (start < 0) break
-        val content = prefix.substring(start + 1, prefix.lastIndex)
+        val content = title.substring(start + 1, end - 1)
         // A nested or unmatched title annotation is not a simple ROM locale tag.
         if (content.any { it in "()[]" }) break
         val parts = content.split(',', '/', '+').map(String::trim)
@@ -55,9 +57,10 @@ internal fun gameTitlePresentation(title: String): GameTitlePresentation {
             }
         }
         // Unknown/mixed annotations stay whole: never drop one word from a real title.
-        suffixes += if (recognized) GameTitleSuffix(prefix.substring(start), regions, languages)
-            else GameTitleSuffix(prefix.substring(start))
-        prefix = prefix.substring(0, start).trimEnd()
+        suffixes += if (recognized) GameTitleSuffix(title.substring(start, end), regions, languages)
+            else GameTitleSuffix(title.substring(start, end))
+        end = start
+        while (end > 0 && title[end - 1].isWhitespace()) end--
     }
     if (suffixes.none { it.removable }) return GameTitlePresentation(title)
     val orderedSuffixes = suffixes.asReversed()
@@ -66,7 +69,7 @@ internal fun gameTitlePresentation(title: String): GameTitlePresentation {
     val languages = orderedSuffixes.flatMap { it.languages }.distinct()
     if (regions.isEmpty() && languages.isEmpty()) return GameTitlePresentation(title)
     val display = buildString {
-        append(prefix)
+        append(title, 0, end)
         orderedSuffixes.filterNot { it.removable }.forEach { suffix ->
             if (isNotEmpty()) append(' ')
             append(suffix.text)
