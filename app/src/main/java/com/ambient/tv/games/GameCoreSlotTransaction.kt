@@ -174,6 +174,34 @@ internal class GameCoreSlotTransaction(
         }
     }
 
+    /** Remove complete selected pairs under the same journal as install and rollback. */
+    fun remove(activeSlot: Boolean, previousSlot: Boolean) {
+        recover()
+        if (!directoryExists(root) || (!activeSlot && !previousSlot)) return
+        val selected = buildList {
+            if (activeSlot) add(info to active)
+            if (previousSlot) add(previousInfo to previous)
+        }
+        // Validate both selected pairs before deciding whether a journal is necessary.
+        var present = false
+        for ((metadata, binary) in selected) {
+            if (regularExists(metadata)) present = true
+            if (regularExists(binary)) present = true
+        }
+        if (!present) return
+        mutate {
+            for ((metadata, binary) in selected) {
+                // Remove the origin before its binary, so an interrupted mutation cannot
+                // advertise a file under stale metadata. Recovery restores both together.
+                checkActive()
+                unlink(metadata)
+                checkActive()
+                unlink(binary)
+                checkActive()
+            }
+        }
+    }
+
     fun rollback() {
         mutate {
             if (!regularExists(previous)) throw IOException("Missing rollback core")
