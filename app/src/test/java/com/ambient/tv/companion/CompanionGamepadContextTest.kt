@@ -136,6 +136,41 @@ class CompanionGamepadContextTest {
         assertEquals(RetroPadButton.B.mask, pad.buttons(1))
     }
 
+    @Test fun explicitClaimUsesSamePortPolicyAsLiveInputAndIsIdempotent() {
+        mode(CompanionGamepadInteraction.PLAYING)
+        val initial = info().contextRevision
+        val descriptor = companionControllerDescriptor("primary")
+        RetroInputSettings.update { it.withPort(descriptor, 0) }
+        assertEquals(0, CompanionGamepadSession.claim("one", "primary"))
+        assertEquals(initial, info().contextRevision)
+        assertEquals(-1, CompanionGamepadSession.claim("one", "different-fingerprint"))
+        assertEquals(0, CompanionGamepadSession.port("one"))
+        RetroInputSettings.update { it.withPort(descriptor, 2) }
+        assertEquals(2, CompanionGamepadSession.claim("one", "primary"))
+        val fixedRevision = info().contextRevision
+        assertTrue(fixedRevision > initial)
+        RetroInputSettings.update { it.withPort(descriptor, RetroPorts.AUTO) }
+        assertEquals(0, CompanionGamepadSession.claim("one", "primary"))
+        val automatic = info().contextRevision
+        assertTrue(automatic > fixedRevision)
+        assertEquals(0, CompanionGamepadSession.claim("one", "primary"))
+        assertEquals(automatic, info().contextRevision)
+    }
+
+    @Test fun confirmCallbackWhichChangesContextCannotInstallAnObsoleteHold() {
+        mode(CompanionGamepadInteraction.MENU)
+        val releases = mutableListOf<Boolean>()
+        val begin: (Int) -> ((Boolean) -> Unit)? = {
+            CompanionGamepadSession.setInteraction(pad, CompanionGamepadInteraction.DIALOG, "next")
+            val release: (Boolean) -> Unit = { cancelled -> releases += cancelled }
+            release
+        }
+        assertFalse(CompanionGamepadSession.command("one", command("ok_down"), begin) { true })
+        assertEquals(listOf(true), releases)
+        advance(2_000)
+        assertEquals(listOf(true), releases)
+    }
+
     @Test fun staleMenuCommandCannotNavigateAfterClaimChange() {
         mode(CompanionGamepadInteraction.MENU)
         val old = command("down")
