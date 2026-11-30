@@ -5,10 +5,12 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 from core_benchmark_capture import DIRECT, MAIN, frame_window, snapshot, validate_thermal
 from compare_core_profiles import compare
-from benchmark_core_matrix import validate_workload
+from benchmark_core_matrix import matrix_once, validate_workload
 
 
 def trace(count=65, duration=10_000_000, native=True):
@@ -59,9 +61,11 @@ class CaptureTests(unittest.TestCase):
         validate_thermal(thermal([(first,0)]), first, last, False)
         for rows in ([], [(first,0)], [(first,0),(last,0),(last,3)], [(first,0),(last+1,0)],
                      [(first,0),(last,2)], [(first,0),(2_000_000_000,3),(last,0)],
-                     [(first,0),(last,0),(-1,0)], [(first,0),(last,0),(last+1,7)]):
+                     [(first,0),(last,0),(-1,0)], [(first,0),(last,0),(last+1,7)], [(last,0),(first,0)]):
             with self.subTest(rows=rows), self.assertRaises(ValueError):
                 validate_thermal(thermal(rows), first, last, True)
+        with patch("core_benchmark_capture.MAX_THERMAL_SAMPLES", 1), self.assertRaises(ValueError):
+            validate_thermal(thermal([(first,0),(last,0)]), first, last, True)
 
     def test_exact_bytes_and_safe_paths(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -133,6 +137,96 @@ class CaptureTests(unittest.TestCase):
                 validate_workload([base,dict(candidate,**changes)],5,60,diagnostic=True)
         with self.assertRaises(ValueError):
             validate_workload([base,candidate,dict(base,round=2)],5,60,diagnostic=True)
+
+
+    def test_matrix_replay_provenance(self):
+        profiles = ['baseline', 'optimized', 'optimized-a57']
+        for fault in (None, 'baseline-replaced', 'candidate-replaced', 'during-replay',
+                      'wrong-state-metadata', 'changed-report', 'short-trace', 'empty-state', 'wrong-window'):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
+                              required_profiles=profiles, content='content', system='bios', runner='runner',
+                              input='input', options='options', rom='game.rom', frames=60, warmup_frames=5,
+                              verify_states=True, verify_output=True, verify_rewind=True)
+                fixture = root/'fixture.json'
+                fixture.write_text(json.dumps(config))
+                output = root/'results'
+                calls = []
+
+                def simulate(args):
+                    target = args.output
+                    target.mkdir()
+                    calls.append(target.name)
+                    profile = args.report.stem
+                    index = profiles.index(profile)
+                    build = dict(core='mgba', abi='arm64-v8a', commit='a'*40, ndk='30', profile=profile,
+                                 binary_sha256=str(index+4)*64)
+                    state_input = getattr(args, 'state_input', None)
+                    state_digest = hashlib.sha256(state_input.read_bytes()).hexdigest() if state_input else None
+                    meta = dict(build=build, device_fingerprint='device', device_serial='serial',
+                                content_sha256='1'*64, input_sha256='2'*64, settings_sha256='3'*64,
+                                runner_sha256='4'*64, runtime_sha256=None, fixture_files={'game.rom':'1'*64},
+                                bios_files={}, fixture_directories=[], bios_directories=[],
+                                frames=65, warmup_frames=5, measured_frames=60,
+                                verify_output=getattr(args,'verify_output',False),
+                                verify_rewind=getattr(args,'verify_rewind',False), state_input_sha256=state_digest)
+                    summary = dict(frames=65, warmup_frames=5, measured_frames=60, video_frames=60,
+                                   fresh_frames=60, duplicate_frames=0, audio_frames=48000, width=320,
+                                   height=240, hardware=False, av_hash='a'*16, sample_rate=48000,
+                                   fps=60, state_valid=True, state_hash='b'*16, renderer='software', page_size=4096)
+                    (target/'build.json').write_text(json.dumps(build))
+                    (target/'capture.csv').write_bytes(csv_bytes(trace(duration=10_000_000-index*1_000_000)))
+                    (target/'capture-thermal.csv').write_text('ts,status\n0,0\n1100000000,1\n')
+                    if getattr(args,'verify_output',False):
+                        proof = dict(audio_hash='c'*16, video_hash='d'*16, state_loaded=state_input is not None,
+                                     rewind_checked=4, rewind_history_frames=4)
+                        (target/'capture-output.json').write_text(json.dumps(proof))
+                    if getattr(args,'export_state',False):
+                        (target/'capture-state.bin').write_bytes(profile.encode())
+                    if target.name == 'verify-optimized':
+                        if fault == 'baseline-replaced':
+                            (output/'verify-baseline/capture-state.bin').write_bytes(b'changed')
+                        elif fault == 'changed-report':
+                            (target/'build.json').write_text(json.dumps(build)+' ')
+                        elif fault == 'short-trace':
+                            (target/'capture.csv').write_bytes(csv_bytes(trace(count=64)))
+                        elif fault == 'empty-state':
+                            (target/'capture-state.bin').write_bytes(b'')
+                        elif fault == 'wrong-window':
+                            summary['warmup_frames'] = 4
+                    if target.name == 'verify-optimized-a57' and fault == 'candidate-replaced':
+                        (output/'verify-optimized/capture-state.bin').write_bytes(b'changed')
+                    if target.name == 'restore-optimized':
+                        if fault == 'during-replay':
+                            state_input.write_bytes(b'changed')
+                        elif fault == 'wrong-state-metadata':
+                            meta['state_input_sha256'] = '0'*64
+                    (target/'metadata.json').write_text(json.dumps(meta))
+                    (target/'capture-summary.json').write_text(json.dumps(summary))
+
+                args = SimpleNamespace(fixture=fixture, output=output, serial='serial', rounds=3, cooldown=0)
+                with patch('benchmark_core_matrix.run', side_effect=simulate):
+                    if fault:
+                        with self.assertRaises(ValueError):
+                            matrix_once(args)
+                        self.assertFalse((output/'comparison.json').exists())
+                        continue
+                    matrix_once(args)
+                result = json.loads((output/'comparison.json').read_text())
+                self.assertEqual(len(calls),19)
+                self.assertTrue(result['correctness_verified'])
+                exported = result['output_correctness']
+                baseline = exported['baseline']['state_output_sha256']
+                self.assertEqual(baseline, hashlib.sha256(b'baseline').hexdigest())
+                for profile in profiles:
+                    self.assertEqual(result['state_interchange'][profile]['state_input_sha256'],baseline)
+                    self.assertEqual(exported[profile]['build_report_sha256'],result['profiles'][profile]['runs'][0]['build_report_sha256'])
+                    if profile != 'baseline':
+                        expected = exported[profile]['state_output_sha256']
+                        reverse = result['reverse_state_interchange'][profile]
+                        self.assertEqual(reverse['baseline']['state_input_sha256'],expected)
+                        self.assertEqual(reverse[profile]['state_input_sha256'],expected)
 
 
 if __name__ == '__main__':
