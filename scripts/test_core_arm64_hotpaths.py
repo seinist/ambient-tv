@@ -165,6 +165,8 @@ NATIVE_ARM64_CASES = (
     "test_core_hotpath_remaining.RemainingCoreHotpathTests.test_dolphin_texture_upload_packing_and_bounds",
     "test_core_o2em_audio.O2emAudioTest.test_native_scalar_and_neon_when_available",
     "test_core_opera_scanline.OperaScanlineTest.test_scalar_tail_and_guards",
+    "test_core_ds_software_loans.DsSoftwareLoanTest.test_native",
+    "test_core_software_loan_bounds.SoftwareLoanBoundsTest.test_native",
 )
 
 
