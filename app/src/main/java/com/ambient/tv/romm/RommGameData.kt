@@ -540,8 +540,14 @@ class RommGameData @Inject constructor(
                 }
             }
             // Only a positively matched newest copy in a complete listing can retire old copies.
-            if (snapshot.complete && matched)
-                copies.getValue(id).drop(1).forEach { superseded.add(it.second.id) }
+            if (snapshot.complete && matched) {
+                val ordered = copies.getValue(id)
+                val dates = ordered.map { RommLibrary.parseInstant(it.second.updatedAt) }
+                val newest = dates.firstOrNull()
+                // An invalid or tied timestamp cannot prove which copy was superseded.
+                if (newest != null && dates.drop(1).all { it != null && it < newest })
+                    ordered.drop(1).forEach { superseded.add(it.second.id) }
+            }
         }
         if (snapshot.complete) {
             // Absence is authoritative only for a complete inventory. A known ID whose name
@@ -580,17 +586,21 @@ class RommGameData @Inject constructor(
         var changed = false
         // Lazily obtain one complete remote inventory before deleting an old known asset.
         // Another client may already have replaced that ID since the last mirror match.
-        var retirementInventory: RommSaveAssetListing.Snapshot? = null
-        suspend fun retire(known: RommMirrorEntry): Boolean {
-            val inventory = retirementInventory ?: client.stateAssets(account, ref.romId).also {
-                retirementInventory = it
+        var retirementInventory: Pair<Boolean, Map<Long, RommAsset>>? = null
+        suspend fun retire(known: RommMirrorEntry, stillAllowed: () -> Boolean = { true }): Boolean {
+            val inventory = retirementInventory ?: client.stateAssets(account, ref.romId).let {
+                (it.complete to it.assets.associateBy { asset -> asset.id }).also { indexed -> retirementInventory = indexed }
             }
-            if (!inventory.complete) return false
-            val remote = inventory.assets.firstOrNull { it.id == known.serverId } ?: return true
-            if (remote.fileName != known.fileName || remote.updatedAt != known.updatedAt) return false
             context.ensureActive()
-            client.deleteStates(account, listOf(known.serverId))
-            return true
+            if (!stillAllowed()) return false
+            return when (RommSaveAssetListing.retirement(inventory.first, inventory.second, known)) {
+                RommSaveAssetListing.Retirement.UNCONFIRMED -> false
+                RommSaveAssetListing.Retirement.ABSENT -> true
+                RommSaveAssetListing.Retirement.MATCHED -> {
+                    client.deleteStates(account, listOf(known.serverId))
+                    true
+                }
+            }
         }
         for (listed in local) {
             context.ensureActive()
@@ -630,7 +640,7 @@ class RommGameData @Inject constructor(
                 changed = true
                 continue
             }
-            if (!retire(known)) {
+            if (!retire(known) { states.syncVersion(game, id) == null }) {
                 changed = true
                 continue
             }
