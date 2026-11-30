@@ -47,8 +47,9 @@ internal fun rommDataAttributes(path: Path): BasicFileAttributes =
 /** A scan must be complete or fail: a partial inventory can misattribute saves or delete ownership. */
 internal fun scanRommData(root: File, maxFiles: Int, maxVisited: Int,
     descend: (String) -> Boolean, tracked: (String) -> Boolean,
+    check: () -> Unit = ::checkRommDataInterrupted,
 ): Map<String, String> {
-    checkRommDataInterrupted()
+    check()
     val base = rommDataRoot(root)
     val result = linkedMapOf<String, String>()
     var visited = 0
@@ -56,22 +57,23 @@ internal fun scanRommData(root: File, maxFiles: Int, maxVisited: Int,
         if (depth > 64) throw IOException("Core data directory depth exceeds limit")
         Files.newDirectoryStream(directory).use { children ->
             for (child in children) {
-                checkRommDataInterrupted()
+                check()
                 if (++visited > maxVisited) throw IOException("Core data scan exceeds limit")
                 val name = child.fileName.toString()
-                if (name.startsWith(".") || Files.isSymbolicLink(child)) continue
+                if (name.startsWith(".")) continue
+                val info = Files.readAttributes(child, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
+                if (info.isSymbolicLink) continue
                 val relative = prefix + name
-                if (Files.isDirectory(child, NOFOLLOW_LINKS)) {
+                if (info.isDirectory) {
                     if (descend(name)) walk(child, "$relative/", depth + 1)
-                } else if (Files.isRegularFile(child, NOFOLLOW_LINKS) && tracked(relative)) {
+                } else if (info.isRegularFile && tracked(relative)) {
                     if (result.size >= maxFiles) throw IOException("Too many core data files")
-                    val info = rommDataAttributes(child)
                     result[relative] = "${info.size()}:${info.lastModifiedTime().toMillis()}"
                 }
             }
         }
     }
     walk(base, "", 0)
-    checkRommDataInterrupted()
+    check()
     return result
 }
