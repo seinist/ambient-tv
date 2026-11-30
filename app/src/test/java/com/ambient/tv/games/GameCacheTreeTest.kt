@@ -144,4 +144,115 @@ class GameCacheTreeTest {
         } finally { deleteGameCacheTree(base) }
     }
 
+
+    @Test fun physicalAdmissionRechecksSpaceAndProtectsEveryActiveFolder() {
+        val base = Files.createTempDirectory("game-cache-admission").toFile()
+        try {
+            val cache = File(base, "cache").apply { mkdir() }
+            val outside = File(base, "outside").apply { writeText("save") }
+            fun game(name: String, date: Long) = File(cache, name).apply {
+                mkdir()
+                File(this, "rom").writeBytes(ByteArray(128))
+                assertTrue(setLastModified(date))
+            }
+            val old = game("old", 1000)
+            val reserved = game("reserved", 2000)
+            val active = game("active", 3000)
+            val next = game("next", 4000)
+            val recent = game("recent", 5000)
+            Files.createLink(File(old, "hardlink").toPath(), outside.toPath())
+            val reads = mutableListOf<Long>()
+            val free = {
+                // Model a deletion that releases no physical blocks (e.g. a hardlink).
+                (if (!next.exists()) 120L else 10L).also { reads.add(it) }
+            }
+            assertEquals(120L, reclaimGameCacheSpace(cache, File(cache, "./active"), 100L,
+                setOf("reserved"), freeBytes = free))
+            assertEquals(listOf(10L, 10L, 120L), reads)
+            assertFalse(old.exists())
+            assertFalse(next.exists())
+            assertTrue(reserved.exists())
+            assertTrue(active.exists())
+            assertTrue(recent.exists())
+            assertEquals("save", outside.readText())
+            reads.clear()
+            assertEquals(120L, reclaimGameCacheSpace(cache, active, 100L,
+                setOf("reserved"), freeBytes = free))
+            assertEquals(listOf(120L), reads)
+            assertTrue(recent.exists())
+        } finally { deleteGameCacheTree(base) }
+    }
+
+    @Test fun logicalTrimIncludesRootFilesAndUsesStableTieOrdering() {
+        val base = Files.createTempDirectory("game-cache-root-files").toFile()
+        try {
+            val cache = File(base, "cache").apply { mkdir() }
+            val a = File(cache, "a").apply { writeBytes(ByteArray(50)); assertTrue(setLastModified(1000)) }
+            val b = File(cache, "b").apply { writeBytes(ByteArray(50)); assertTrue(setLastModified(1000)) }
+            val active = File(cache, "active").apply { mkdir(); File(this, "rom").writeBytes(ByteArray(20)) }
+            val protected = File(cache, "protected").apply { writeBytes(ByteArray(30)) }
+            assertEquals(150L, gameCacheTreeBytes(cache))
+            trimGameCacheTree(cache, active, 100L, setOf("protected"))
+            assertFalse(a.exists())
+            assertTrue(b.exists())
+            assertEquals(100L, gameCacheTreeBytes(cache))
+            trimGameCacheTree(cache, active, 0L, setOf("protected"))
+            assertFalse(b.exists())
+            assertTrue(active.exists())
+            assertTrue(protected.exists())
+            assertEquals(50L, gameCacheTreeBytes(cache))
+        } finally { deleteGameCacheTree(base) }
+    }
+
+    @Test fun cancellationDuringScanOrDeletionStopsBeforeUnrelatedEntriesAreRemoved() {
+        val base = Files.createTempDirectory("game-cache-abort").toFile()
+        try {
+            val cache = File(base, "cache").apply { mkdir() }
+            val active = File(cache, "active").apply { mkdir() }
+            val old = File(cache, "old").apply {
+                mkdir()
+                repeat(100) { File(this, "part-$it").writeText("data") }
+                assertTrue(setLastModified(1000))
+            }
+            val recent = File(cache, "recent").apply { mkdir(); File(this, "rom").writeText("recent"); assertTrue(setLastModified(2000)) }
+            var checks = 0
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                gameCacheTreeBytes(cache) {
+                    if (++checks == 10) throw java.io.InterruptedIOException("scan cancelled")
+                }
+            }
+            assertEquals(100, old.list()!!.size)
+            assertEquals("recent", File(recent, "rom").readText())
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                reclaimGameCacheSpace(cache, active, 100L, freeBytes = { 0L }) {
+                    if (old.list()!!.size < 100) throw java.io.InterruptedIOException("eviction cancelled")
+                }
+            }
+            assertTrue(old.list()!!.size in 1..99)
+            assertTrue(active.exists())
+            assertEquals("recent", File(recent, "rom").readText())
+        } finally { deleteGameCacheTree(base) }
+    }
+
+    @Test fun admissionNeverUsesSymlinkRootAndReportsUnreclaimableSpace() {
+        val base = Files.createTempDirectory("game-cache-unreclaimable").toFile()
+        try {
+            val outside = File(base, "outside").apply { mkdir() }
+            val save = File(outside, "save").apply { writeText("keep") }
+            val link = File(base, "link")
+            Files.createSymbolicLink(link.toPath(), outside.toPath())
+            assertEquals(0L, reclaimGameCacheSpace(link, File(link, "active"), 100L, freeBytes = { -10L }))
+            assertEquals("keep", save.readText())
+            assertTrue(Files.isSymbolicLink(link.toPath()))
+            val cache = File(base, "cache").apply { mkdir() }
+            val active = File(cache, "active").apply { mkdir() }
+            val reserved = File(cache, "reserved").apply { mkdir() }
+            val old = File(cache, "old").apply { writeText("old") }
+            assertEquals(2L, reclaimGameCacheSpace(cache, active, 100L, setOf("reserved"), freeBytes = { 2L }))
+            assertFalse(old.exists())
+            assertTrue(active.exists())
+            assertTrue(reserved.exists())
+        } finally { deleteGameCacheTree(base) }
+    }
+
 }
