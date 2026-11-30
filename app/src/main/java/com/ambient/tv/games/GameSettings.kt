@@ -521,23 +521,11 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
 
     internal fun migrateCoreSource(): GameSettingsState {
         // Keep emulator IDs, saves, unrelated settings and inheritance intact.
-        // Legacy performance selections map to Optimized/A57 at every scope;
-        // old binaries stay in their own origin slots and are not relabeled.
-        var migrated = this
-        for ((key, value) in values) {
-            if (key != "core_source" && !key.startsWith("syscoresource.") &&
-                !key.startsWith("gamecoresource.")) continue
-            val previous = GameCoreSource.entries.firstOrNull { it.key == value } ?: continue
-            val replacement = previous.publicReplacement()
-            if (previous != replacement) {
-                migrated = migrated.set(key, replacement.key)
-                if (key.startsWith("syscoresource."))
-                    migrated = migrated.set("syscoreexact." + key.removePrefix("syscoresource."), null)
-                if (key.startsWith("gamecoresource."))
-                    migrated = migrated.set("gamecoreexact." + key.removePrefix("gamecoresource."), null)
-            }
-        }
-        return migrated
+        // Old binaries stay in their own origin slots and are not relabeled.
+        val migrated = migrateGameCoreSourceSelections(values, GameCoreSource.entries.associate {
+            it.key to it.publicReplacement().key
+        })
+        return if (migrated === values) this else copy(values = migrated)
     }
 
     val coreExperimentsEnabled: Boolean get() = values["core_experiments"] == "1"
