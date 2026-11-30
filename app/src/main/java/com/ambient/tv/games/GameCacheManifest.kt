@@ -263,3 +263,18 @@ internal fun publishCopiedGameCache(marker: File, main: File, sourceStamp: Strin
     if (main.length() <= 0L) throw IOException("Empty cached game")
     writeGameCacheManifest(marker, root, "copy-v1:$sourceStamp", listOf(main.absoluteFile), 1)
 }
+
+/** Inspect the version/root stamp before requesting any old companion from a remote source. */
+internal fun readGameCacheManifestStamp(marker: File): String? = try {
+    checkCacheMarkerInterrupt()
+    readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES).lineSequence().firstOrNull()
+        .also { checkCacheMarkerInterrupt() }
+} catch (error: InterruptedIOException) {
+    throw error
+} catch (_: IOException) {
+    checkCacheMarkerInterrupt()
+    null
+} catch (_: SecurityException) {
+    checkCacheMarkerInterrupt()
+    null
+}
