@@ -280,6 +280,12 @@ class GameArchiveOptimizationsTest {
         assertTrue(automatic != GameArchives.singleStageCacheStamp("123:457", null))
     }
 
+    @Test fun fullExtractionCacheVersionRejectsLegacyUncheckedContent() {
+        assertTrue(GameArchives.fullExtractionCacheStamp(123) != "123")
+        assertTrue(GameArchives.fullExtractionCacheStamp(123) != GameArchives.fullExtractionCacheStamp(124))
+        assertEquals(GameArchives.fullExtractionCacheStamp(123), GameArchives.fullExtractionCacheStamp(123))
+    }
+
     @Test fun fullExtractionRejectsCorruptZipChecksum() {
         val root = Files.createTempDirectory("ambient-extract-crc").toFile()
         try {

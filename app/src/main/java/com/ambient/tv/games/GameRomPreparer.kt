@@ -400,8 +400,9 @@ class GameRomPreparer @Inject constructor(
     private fun unpack(archive: File, folder: File, systemId: String?, originalPath: String): File {
         val content = File(folder, "content")
         val done = File(folder, ".unpacked")
+        val extractionStamp = GameArchives.fullExtractionCacheStamp(archive.length())
         val recorded = runCatching { done.readLines() }.getOrNull()
-        val files = if (content.isDirectory && recorded != null && recorded.firstOrNull() == archive.length().toString() &&
+        val files = if (content.isDirectory && recorded != null && recorded.firstOrNull() == extractionStamp &&
             recorded.size > 1 && recorded.drop(1).all { line ->
                 val parts = line.split('\t', limit = 2)
                 parts.size == 2 && safeRelativePath(parts[0]) == parts[0] &&
@@ -410,18 +411,25 @@ class GameRomPreparer @Inject constructor(
         ) {
             recorded.drop(1).map { line -> File(content, line.substringBefore('\t')) }
         } else {
-            content.deleteRecursively()
-            done.delete()
+            // A failed refresh must never leave the old completion marker next to new files.
+            if (done.exists() && !done.delete()) throw IOException("Cannot invalidate extracted game")
+            if (!content.deleteRecursively()) throw IOException("Cannot clear extracted game")
             val used = folder.walkTopDown().filter { it.isFile }.sumOf { it.length() }
             val free = StatFs(context.cacheDir.absolutePath).availableBytes - CACHE_RESERVE_BYTES
             val budget = minOf(GameArchives.MAX_BYTES, CACHE_LIMIT_BYTES - used, free)
             if (budget <= 0) throw IOException("Insufficient cache space for extracted game")
-            GameArchives.extract(archive, content, budget).also { extracted ->
-                done.writeText(
-                    (listOf(archive.length().toString()) +
-                        extracted.map { file -> "${file.relativeTo(content).invariantSeparatorsPath}\t${file.length()}" }
-                    ).joinToString("\n")
-                )
+            try {
+                GameArchives.extract(archive, content, budget).also { extracted ->
+                    done.writeText(
+                        (listOf(extractionStamp) +
+                            extracted.map { file -> "${file.relativeTo(content).invariantSeparatorsPath}\t${file.length()}" }
+                        ).joinToString("\n")
+                    )
+                }
+            } catch (failure: Exception) {
+                done.delete()
+                content.deleteRecursively()
+                throw failure
             }
         }
         return GameArchives.choose(files, systemId, originalPath) { it.relativeTo(content).invariantSeparatorsPath }

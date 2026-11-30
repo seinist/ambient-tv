@@ -247,6 +247,9 @@ object GameArchives {
     /** Limit directory-only and zero-byte entries independently from the decompression budget. */
     internal const val MAX_EXTRACT_ENTRIES = 16_384
 
+    // Invalidate materializations produced before the full integrity/entry-count policy.
+    internal fun fullExtractionCacheStamp(archiveBytes: Long): String = "full-v2:$archiveBytes"
+
     /** Unpacks [archive] into [folder] (safe relative paths) and returns the unpacked files. */
     fun extract(archive: File, folder: File, maxOutputBytes: Long = MAX_BYTES): List<File> {
         require(maxOutputBytes in 1..MAX_BYTES)
