@@ -220,4 +220,86 @@ class GameCoreLocalMetadataTest {
         assertTrue(readCoreLocalMetadata(target, 128 * 1024) in values)
         assertEquals(listOf(target), root.listFiles()!!.toList())
     }
+
+    @Test fun callerCancellationAtEachCheckpointPreservesOldSnapshot() = withDirectory { root ->
+        val file = File(root, "options.json")
+        val original = "old"
+        val replacement = "é".repeat(8193)
+        writeCoreLocalMetadata(file, original, 20000)
+        var checkpoints = 0
+        writeCoreLocalMetadata(file, replacement, 20000) { checkpoints++ }
+        assertTrue(checkpoints >= 7)
+        for (point in 1..checkpoints) {
+            writeCoreLocalMetadata(file, original, 20000)
+            val cancellation = java.util.concurrent.CancellationException("cancelled $point")
+            var calls = 0
+            assertTrue(runCatching {
+                writeCoreLocalMetadata(file, replacement, 20000) {
+                    if (++calls == point) throw cancellation
+                }
+            }.exceptionOrNull() === cancellation)
+            assertEquals(original, readCoreLocalMetadata(file, 20000))
+            assertEquals(listOf(file), root.listFiles()!!.toList())
+        }
+    }
+
+    @Test fun stageMutationAndTargetObstructionCannotPublishOverOriginal() = withDirectory { root ->
+        val file = File(root, "options.json")
+        writeCoreLocalMetadata(file, "old", 64)
+        var modified = false
+        assertThrows(IOException::class.java) {
+            writeCoreLocalMetadata(file, "new", 64) {
+                val stage = root.listFiles()!!.singleOrNull { it.name.startsWith("core-metadata-") }
+                if (!modified && stage?.length() == 3L) {
+                    stage.writeText("bad")
+                    modified = true
+                }
+            }
+        }
+        assertTrue(modified)
+        assertEquals("old", readCoreLocalMetadata(file, 64))
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+        val external = File(root, "external").apply { writeText("keep") }
+        val saved = File(root, "saved")
+        var obstructed = false
+        assertThrows(IOException::class.java) {
+            writeCoreLocalMetadata(file, "new", 64) {
+                val stage = root.listFiles()!!.singleOrNull { it.name.startsWith("core-metadata-") }
+                if (!obstructed && stage?.length() == 3L) {
+                    Files.move(file.toPath(), saved.toPath())
+                    Files.createSymbolicLink(file.toPath(), external.toPath())
+                    obstructed = true
+                }
+            }
+        }
+        assertTrue(obstructed)
+        assertTrue(Files.isSymbolicLink(file.toPath()))
+        assertEquals("old", saved.readText())
+        assertEquals("keep", external.readText())
+        assertFalse(root.listFiles()!!.any { it.name.startsWith("core-metadata-") })
+    }
+
+    @Test fun directoryReplacementDoesNotPublishOrCleanForeignStage() = withDirectory { root ->
+        val slot = File(root, "slot").apply { mkdir() }
+        val file = File(slot, "options.json")
+        val detached = File(root, "detached")
+        writeCoreLocalMetadata(file, "old", 64)
+        var movedStage: String? = null
+        assertThrows(IOException::class.java) {
+            writeCoreLocalMetadata(file, "new", 64) {
+                val stage = slot.listFiles()!!.singleOrNull { it.name.startsWith("core-metadata-") }
+                if (movedStage == null && stage?.length() == 3L) {
+                    movedStage = stage.name
+                    Files.move(slot.toPath(), detached.toPath())
+                    check(slot.mkdir())
+                    File(slot, stage.name).writeText("foreign")
+                    file.writeText("foreign target")
+                }
+            }
+        }
+        assertTrue(movedStage != null)
+        assertEquals("old", File(detached, file.name).readText())
+        assertEquals("foreign target", file.readText())
+        assertEquals("foreign", File(slot, checkNotNull(movedStage)).readText())
+    }
 }
