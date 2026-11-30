@@ -162,7 +162,7 @@ data class CompanionGamepadState(
     /** Optional context ticket. Legacy senders are still limited by the current ready gate. */
     val sessionId: String = "",
     val contextRevision: Long? = null,
-    /** Optional transport ordering hint, not an additional core input or capability. */
+    /** Optional ordering/retention hint for observed digital stick travel; never a new core input. */
     val touchDirections: Int = 0,
 ) {
     fun validate() {
@@ -365,7 +365,7 @@ object CompanionGamepadSession {
         handler.postDelayed(task, 1_500L)
     }
 
-    private fun clearButtons(port: Int) {
+    private fun clearPadEdges(port: Int) {
         ports.filterValues { it == port }.keys.forEach { session ->
             padEdges.remove(session)?.let {
                 it.buttons.clear()
@@ -376,7 +376,7 @@ object CompanionGamepadSession {
         }
     }
 
-    private fun scheduleButtonRelease(session: String, game: Active, port: Int, revision: Long) {
+    private fun schedulePadRelease(session: String, game: Active, port: Int, revision: Long) {
         if (!ownsInput(game, session, port, revision)) return
         val edges = padEdges[session] ?: return
         val now = android.os.SystemClock.uptimeMillis()
@@ -400,7 +400,7 @@ object CompanionGamepadSession {
                 val mask = edges.buttons.settle(at)
                 edges.sticks.settle(at)
                 edges.publish(game.input, port, mask)
-                if (padEdges[session] === edges) scheduleButtonRelease(session, game, port, revision)
+                if (padEdges[session] === edges) schedulePadRelease(session, game, port, revision)
             }
         }
         edges.releaseTask = task
@@ -412,7 +412,7 @@ object CompanionGamepadSession {
         if (releaseMenu && game.confirm?.session?.let { ports[it] == port } == true) releaseConfirm(game)
         if (game.rewindSession?.let { ports[it] == port } == true) stopRewind(game)
         ports.entries.firstOrNull { it.value == port }?.key?.let(::cancelDeadman)
-        clearButtons(port)
+        clearPadEdges(port)
         game.input.clearRemotePort(port, suppressHeld = suppressHeld)
         game.onPointer(port, null)
         game.onMotion(port, null)
@@ -626,8 +626,8 @@ object CompanionGamepadSession {
         edges.publish(game.input, port, visibleButtons)
         // A mapped menu button can synchronously change interaction inside remoteState.
         // Never re-arm timers or publish the pointer/sensor tail of that obsolete packet.
-        if (!ownsInput(game, session, port, revision)) return true
-        scheduleButtonRelease(session, game, port, revision)
+        if (!ownsInput(game, session, port, revision) || padEdges[session] !== edges) return true
+        schedulePadRelease(session, game, port, revision)
         // Relative mouse movement is an event, not an absolute position: identical consecutive
         // deltas are still distinct movement and must not disappear in deduplication.
         if (packet.pointer != previousPointer[port] || packet.pointer?.let {
@@ -735,7 +735,7 @@ object CompanionGamepadSession {
         cancelDeadman(session)
         deviceFingerprints.remove(session)
         lastPortSetting.remove(session)
-        // Clear while this TLS session still owns its slot. clearButtons() resolves ownership
+        // Clear while this TLS session still owns its slot. clearPadEdges() resolves ownership
         // from ports; removing the mapping first leaked pulse gates and delayed callbacks.
         val port = ports[session] ?: run { publishPlayerPorts(); return }
         active?.let { releaseInputs(it, port); it.input.reserveRemotePort(port, false) }
