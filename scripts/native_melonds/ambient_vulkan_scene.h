@@ -88,7 +88,7 @@ public:
         return r;
     }
     const RasterProgram& polygonProgram(bool wbuffer) const noexcept{return wbuffer?w_:z_;}
-    size_t pipelineCount() const noexcept{return used_;}
+    size_t pipelineCount() const noexcept{return pipelines_.size();}
     const RasterProgram& bitmapProgram() const noexcept{return bitmap_;}
 
     // Clear the real color, attributes, depth and stencil in the same pass
@@ -170,37 +170,29 @@ public:
                       rectangle,rectOffset,viewport,scissor,resolve);
     }
     void reset() noexcept {
-        if(device_)for(size_t i=0;i<used_;++i)
-            vkDestroyPipeline(device_,entries_[i].pipeline,nullptr);
-        used_=0;
+        pipelines_.reset([&](VkPipeline pipeline){
+            if(device_)vkDestroyPipeline(device_,pipeline,nullptr);
+        });
         if(device_)for(auto& pipeline:clearPipelines_)if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
         clearPipelines_={};
         bitmap_.reset();clear_.reset();z_.reset();w_.reset();
         device_=VK_NULL_HANDLE;pass_=VK_NULL_HANDLE;cache_=VK_NULL_HANDLE;
     }
 private:
-    struct Entry{uint32_t key=0;VkPipeline pipeline=VK_NULL_HANDLE;};
     VkResult getPipeline(const RasterProgram& program,const DsDrawPacket& d,unsigned shader,
                          VkPipeline& result) noexcept {
-        // Stencil reference and masks are dynamic; polygon IDs never create
-        // new pipelines. No hash of padded Vulkan structs or pointer fields.
-        const uint32_t key=uint32_t(d.pass)|(shader<<4)|(uint32_t(d.line)<<6)|
-            (uint32_t(d.depthEqual)<<7)|(uint32_t(d.depthWrite)<<8)|
-            (uint32_t(d.fog)<<9)|(uint32_t(d.alphaBlend)<<10);
-        for(size_t i=0;i<used_;++i)if(entries_[i].key==key){
-            result=entries_[i].pipeline;return VK_SUCCESS;
-        }
-        if(used_==entries_.size())return VK_ERROR_OUT_OF_HOST_MEMORY;
-        const auto status=program.createPipeline(pass_,0,sceneState(d),cache_,result);
-        if(status==VK_SUCCESS)entries_[used_++]={key,result};
-        return status;
+        VkResult status=VK_ERROR_INITIALIZATION_FAILED;
+        const bool ok=pipelines_.get(d,shader,result,[&](VkPipeline& next){
+            status=program.createPipeline(pass_,0,sceneState(d),cache_,next);
+            return status==VK_SUCCESS;
+        });
+        return ok?VK_SUCCESS:(status==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:status);
     }
     VkDevice device_=VK_NULL_HANDLE;
     VkRenderPass pass_=VK_NULL_HANDLE;
     VkPipelineCache cache_=VK_NULL_HANDLE;
     RasterProgram clear_,z_,w_,bitmap_;
     std::array<VkPipeline,2> clearPipelines_{};
-    std::array<Entry,512> entries_{};
-    size_t used_=0;
+    DsPipelineCache<VkPipeline> pipelines_;
 };
 } // namespace ambient::melonds::vk
