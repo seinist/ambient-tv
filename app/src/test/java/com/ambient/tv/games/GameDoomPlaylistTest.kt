@@ -301,4 +301,67 @@ class GameDoomPlaylistTest {
             } finally { Thread.interrupted() }
         }
     }
+
+    @Test fun malformedRemotePlaylistIsNotAFormatErrorWhenSizeDrifts() {
+        for (raw in listOf(ByteArray(0), "invalid.pk3".toByteArray(), byteArrayOf(0xc3.toByte(), 0x28))) {
+            for (changed in listOf(false, true)) {
+                val media = object : SeekableMedia {
+                    var observations = 0
+                    override val size: Long
+                        get() {
+                            val final = if (raw.isEmpty()) 2 else 3
+                            return raw.size.toLong() + if (++observations == final && changed) 1 else 0
+                        }
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                        raw.copyInto(buffer, 0, position.toInt(), position.toInt() + count)
+                        return count
+                    }
+                    override fun close() = Unit
+                }
+                val error = assertThrows(IOException::class.java) { readDoomPlaylistReferences(media) }
+                assertEquals(!changed, error is DoomPlaylistFormatException)
+                if (changed) assertTrue(error.suppressed.single() is DoomPlaylistFormatException)
+            }
+        }
+    }
+
+    @Test fun largeCommentAndBlankLinePlaylistsKeepExistingEntrySemantics() {
+        val expected = listOf("base.wad", "mod.pk3", "mod.pk3")
+        for (prefix in listOf("\n".repeat(250000), "# comment\r\n".repeat(20000), " \t\n".repeat(80000))) {
+            assertEquals(expected, doomPlaylistReferences(
+                (prefix + " base.wad\t\r\nmod.pk3\nmod.pk3\n").toByteArray()))
+        }
+        assertEquals(32, doomPlaylistReferences(List(32) { "base.wad" }.joinToString("\n").toByteArray()).size)
+        assertThrows(DoomPlaylistFormatException::class.java) {
+            doomPlaylistReferences(List(33) { "base.wad" }.joinToString("\n").toByteArray())
+        }
+        assertThrows(DoomPlaylistFormatException::class.java) {
+            doomPlaylistReferences(("base.wad\n#" + "é".repeat(512)).toByteArray())
+        }
+    }
+
+    @Test fun launchRejectsLinkedAndNonregularCompanionsWithoutRejectingStableRootAlias() {
+        val root = Files.createTempDirectory("doom-entry-identity").toFile()
+        try {
+            val actual = File(root, "actual").apply { mkdir() }
+            val wad = File(actual, "base.wad").apply {
+                writeBytes(ByteBuffer.allocate(28).order(ByteOrder.LITTLE_ENDIAN)
+                    .put("IWAD".toByteArray()).putInt(1).putInt(12).putInt(0).putInt(0)
+                    .put("MAP01".toByteArray().copyOf(8)).array())
+            }
+            val playlist = File(actual, "game.m3u").apply { writeText("base.wad") }
+            val alias = File(root, "alias")
+            Files.createSymbolicLink(alias.toPath(), actual.toPath())
+            requireDoomPlaylist(File(alias, "game.m3u"))
+            val linked = File(actual, "linked.wad")
+            Files.createSymbolicLink(linked.toPath(), wad.toPath())
+            playlist.writeText("base.wad\nlinked.wad")
+            assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
+            File(actual, "directory.deh").mkdir()
+            playlist.writeText("base.wad\ndirectory.deh")
+            assertThrows(IOException::class.java) { requireDoomPlaylist(playlist) }
+            Files.delete(linked.toPath())
+            Files.delete(alias.toPath())
+        } finally { root.deleteRecursively() }
+    }
 }
