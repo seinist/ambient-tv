@@ -97,6 +97,43 @@ def install_native_headers(source, native, headers):
         shutil.copy2(header, native / header.name)
 
 
+def digest(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def candidate_recipe(root, core, abi):
+    paths = [root / "scripts/build_melonds_gles_candidate.py",
+             root / "scripts/core_build_policy.py",
+             root / "scripts/core_melonds_gles.py",
+             root / "scripts/core_melonds_vulkan.py",
+             root / "scripts/core_melonds_vulkan_wrapper.py",
+             root / "scripts/native_melonds/translate_gles_shader.cpp",
+             *sorted((root / "scripts/native_melonds").glob("ambient_*.h"))]
+    return {"core_sha256": hashlib.sha256(json.dumps(core, sort_keys=True,
+                separators=(",", ":")).encode()).hexdigest(),
+            "abi_args": shlex.split(core.get("abi_args", {}).get(abi, "")),
+            "args": shlex.split(core.get("args", "")),
+            "recipe_sha256": {str(path.relative_to(root)): digest(path) for path in paths}}
+
+
+def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
+    manifest = json.loads((output / "candidate.json").read_text())
+    mode = "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster"
+    if (manifest.get("candidate") != mode or manifest.get("publishable") is not False
+            or manifest.get("abi") != abi
+            or manifest.get("native_vulkan_candidate") is not validate_vulkan
+            or manifest.get("wrapper") != {"repo": core["repo"], "commit": core["commit"]}
+            or manifest.get("engine") != core["melonds_engine"]
+            or manifest.get("library") != "melondsds_libretro_android.so"
+            or any(manifest.get(key) != value
+                   for key, value in candidate_recipe(root, core, abi).items())):
+        raise ValueError("Candidate provenance or non-publication contract mismatch")
+    library = output / manifest["library"]
+    if not library.is_file() or library.is_symlink() or digest(library) != manifest.get("sha256"):
+        raise ValueError("Candidate library integrity mismatch")
+    return manifest
+
+
 def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False, host_smoke=False):
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
     _, entries, _ = validate_catalog(catalog)
@@ -206,16 +243,11 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         output.mkdir(parents=True, exist_ok=True)
         library = output / outputs[0].name
         shutil.copy2(outputs[0], library)
-        def digest(path):
-            return hashlib.sha256(path.read_bytes()).hexdigest()
-        recipe_files = [ROOT / "scripts/core_melonds_gles.py", Path(__file__).resolve(),
-                        ROOT / "scripts/core_melonds_vulkan.py",
-                        ROOT / "scripts/core_melonds_vulkan_wrapper.py",
-                        *sorted((ROOT / "scripts/native_melonds").glob("ambient_*.h"))]
-        manifest = {"candidate": "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster", "publishable": False,
-                    "abi": abi, "native_vulkan_candidate": validate_vulkan, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+        manifest = {"candidate": "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster",
+                    "publishable": False, "abi": abi, "native_vulkan_candidate": validate_vulkan,
+                    "wrapper": {"repo": core["repo"], "commit": core["commit"]},
                     "engine": engine, "library": library.name, "sha256": digest(library),
-                    "recipe_sha256": {str(p.relative_to(ROOT)): digest(p) for p in recipe_files}}
+                    **candidate_recipe(ROOT, core, abi)}
         (output / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
@@ -226,8 +258,19 @@ def main():
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--validate-vulkan", action="store_true", help="Build the unpublished native Vulkan candidate and its experimental core option")
     parser.add_argument("--output", type=Path, help="Retain unpublished candidate and provenance for device testing")
+    parser.add_argument("--verify-output", type=Path, help="Verify an unpublished Android candidate against the current catalog and recipe")
     parser.add_argument("--host-smoke", action="store_true", help="Run the real unpublished native core against a Vulkan test frontend")
     args = parser.parse_args()
+    if args.verify_output:
+        if args.host_smoke or args.prepare_only or args.output:
+            parser.error("--verify-output cannot be combined with build modes")
+        _, entries, _ = validate_catalog(json.loads((ROOT / "cores/cores.json").read_text()))
+        core = next(c for c in entries if c["core"] == "melondsds")
+        if args.abi not in core["abis"]:
+            parser.error("Unsupported melonDS ABI")
+        verify_candidate(args.verify_output, args.abi, args.validate_vulkan, core)
+        print("PASS unpublished Android candidate provenance and library integrity")
+        return
     if args.host_smoke and (args.prepare_only or args.output):
         parser.error("--host-smoke is a test, not a publication or preparation mode")
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:

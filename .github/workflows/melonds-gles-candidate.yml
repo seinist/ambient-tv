@@ -152,6 +152,7 @@ jobs:
       fail-fast: false
       matrix:
         abi: [arm64-v8a, armeabi-v7a, x86_64]
+        mode: [gles, vulkan]
     steps:
       - uses: actions/checkout@v5
       - name: Install build tools
@@ -163,15 +164,19 @@ jobs:
           yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
           "$sdkmanager" "ndk;30.0.16248370" ||
             "$sdkmanager" --channel=3 "ndk;30.0.16248370"
-      - name: Build unpublished GLES/Vulkan raster core and verify libretro ABI
+      - name: Build unpublished ${{ matrix.mode }} raster core and verify libretro ABI
         env:
           ABI: ${{ matrix.abi }}
+          MODE: ${{ matrix.mode }}
         run: |
           set -euo pipefail
-          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI" --validate-vulkan
+          flags=()
+          if [ "$MODE" = vulkan ]; then flags+=(--validate-vulkan); fi
+          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI" "${flags[@]}"
+          python3 scripts/build_melonds_gles_candidate.py --verify-output "candidate/$ABI" --abi "$ABI" "${flags[@]}"
       - uses: actions/upload-artifact@v4
         with:
-          name: melonds-gpu-candidate-${{ matrix.abi }}
+          name: ${{ matrix.mode == 'vulkan' && format('melonds-gpu-candidate-{0}', matrix.abi) || format('melonds-gles-candidate-{0}', matrix.abi) }}
           path: candidate/${{ matrix.abi }}
           if-no-files-found: error
           retention-days: 7
