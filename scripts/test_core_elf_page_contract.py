@@ -8,7 +8,8 @@ import subprocess
 import tempfile
 import unittest
 
-from check_elf_pages import MIN_ALIGN, load_alignments, main
+from check_elf_pages import (MIN_ALIGN, PROGRAM_HEADER_BATCH_BYTES, load_alignments,
+                             main, stream_load_alignments)
 
 
 def elf_fixture(bits, endian="<", *, offset=0, vaddr=0, filesz=128, memsz=128,
@@ -96,6 +97,64 @@ class CoreElfPageContractTest(unittest.TestCase):
                 self.assertTrue(all(value >= page for value in values))
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(main([binary]), 0 if page == MIN_ALIGN else 1)
+
+    def test_batched_program_headers_preserve_order_and_bounded_reads(self):
+        class CountingStream(io.BytesIO):
+            def __init__(self, blob, chunk):
+                super().__init__(blob)
+                self.requests = []
+                self.chunk = chunk
+
+            def read(self, size=-1):
+                self.requests.append(size)
+                return super().read(min(size, self.chunk))
+
+        for bits in (32, 64):
+            header, stride = (64, 56) if bits == 64 else (52, 32)
+            batch = PROGRAM_HEADER_BATCH_BYTES // stride
+            for endian in ("<", ">"):
+                for count in (1, batch, batch + 1, 2 * batch + 3, 65534):
+                    blob = elf_fixture(bits, endian, count=count, segment_type=2)
+                    expected = []
+                    for index in sorted({0, min(batch - 1, count - 1), min(batch, count - 1), count - 1}):
+                        alignment = MIN_ALIGN << (len(expected) % 3)
+                        member = elf_fixture(bits, endian, align=alignment)
+                        start = header + index * stride
+                        blob[start:start + stride] = member[header:header + stride]
+                        expected.append(alignment)
+                    with self.subTest(bits=bits, endian=endian, count=count):
+                        normal = CountingStream(blob, PROGRAM_HEADER_BATCH_BYTES)
+                        self.assertEqual(stream_load_alignments(normal, "fixture"), expected)
+                        self.assertEqual(len(normal.requests), 1 + (count + batch - 1) // batch)
+                        self.assertLessEqual(max(normal.requests), PROGRAM_HEADER_BATCH_BYTES)
+                        if count < 65534:
+                            for chunk in (1, 7, 97):
+                                short = CountingStream(blob, chunk)
+                                self.assertEqual(stream_load_alignments(short, "fixture"), expected)
+                                self.assertTrue(all(0 < n <= PROGRAM_HEADER_BATCH_BYTES for n in short.requests))
+                        # An earlier valid LOAD cannot mask malformed geometry in the final batch.
+                        align_offset = 48 if bits == 64 else 28
+                        struct.pack_into(endian + ("Q" if bits == 64 else "I"), blob,
+                                         header + (count - 1) * stride + align_offset, 24576)
+                        with self.assertRaisesRegex(ValueError, "alignment/congruence"):
+                            stream_load_alignments(CountingStream(blob, PROGRAM_HEADER_BATCH_BYTES), "fixture")
+
+    def test_program_header_short_eof_after_size_observation(self):
+        class TruncatedStream(io.BytesIO):
+            def __init__(self, blob, end):
+                super().__init__(blob)
+                self.end = end
+
+            def read(self, size=-1):
+                return super().read(min(size, max(0, self.end - self.tell()), 113))
+
+        for bits in (32, 64):
+            header, stride = (64, 56) if bits == 64 else (52, 32)
+            count = PROGRAM_HEADER_BATCH_BYTES // stride + 2
+            blob = elf_fixture(bits, count=count)
+            for end in (header + 1, header + stride, len(blob) - 1):
+                with self.subTest(bits=bits, end=end), self.assertRaisesRegex(ValueError, "truncated ELF program header|identification"):
+                    stream_load_alignments(TruncatedStream(blob, end), "fixture")
 
 
 if __name__ == "__main__":
