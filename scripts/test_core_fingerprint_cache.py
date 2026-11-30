@@ -85,9 +85,10 @@ class FingerprintCacheTest(unittest.TestCase):
         ):
             with self.subTest(unsafe=unsafe):
                 primary.write_text(original + unsafe)
-                self.assertNotEqual(before["other"], fingerprints()["other"])
+                conservative = fingerprints()
+                self.assertNotEqual(before["other"], conservative["other"])
                 self.patches.write_text(recipe.replace('"fast"', '"slow"'))
-                self.assertNotEqual(before["other"], fingerprints()["other"])
+                self.assertNotEqual(conservative["other"], fingerprints()["other"])
                 self.patches.write_text(recipe)
 
     def test_vulkan_cache_uses_content_not_path_and_does_not_mutate_tree(self):
