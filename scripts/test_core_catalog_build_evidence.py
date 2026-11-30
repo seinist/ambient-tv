@@ -1,11 +1,15 @@
 """Exercise full catalog reconciliation, selective reruns and failure gates."""
 import copy
+from contextlib import nullcontext
 import hashlib
 import json
 from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
+
+import core_catalog_build_evidence as evidence
 
 from core_catalog_build_evidence import (ABIS, PROFILES, context, digest,
                                         expected_jobs, make_proof, reconcile)
@@ -164,6 +168,146 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
                                                           binary_bytes=len(invalid))))
                         with self.assertRaisesRegex(ValueError, message):
                             make_proof(self.raw, self.identity, artifact, report, binary)
+
+    def test_worker_rejects_late_binary_or_report_mutation(self):
+        for abi in ABIS:
+            artifact, job = next((name, row) for name, row in self.jobs.items() if row["abi"] == abi)
+            for case in ("binary", "report", "replacement", "symlink"):
+                with self.subTest(abi=abi, case=case), tempfile.TemporaryDirectory() as temp:
+                    root = Path(temp)
+                    report, binary = root/"build.json", root/"core.so"
+                    payload = elf_binary(abi)
+                    binary.write_bytes(payload)
+                    report.write_text(json.dumps(dict(self.report(job), binary_sha256=digest(payload),
+                                                      binary_bytes=len(payload))))
+                    original = evidence.stream_load_alignments
+
+                    def mutate(stream, path):
+                        alignments = original(stream, path)
+                        if case == "replacement" or case == "symlink":
+                            old = root/"old.so"
+                            binary.rename(old)
+                            if case == "symlink":
+                                binary.symlink_to(old)
+                            else:
+                                binary.write_bytes(payload)
+                        else:
+                            target = binary if case == "binary" else report
+                            with target.open("ab") as output:
+                                output.write(b"x")
+                        return alignments
+
+                    with patch.object(evidence, "stream_load_alignments", side_effect=mutate):
+                        with self.assertRaises((ValueError, OSError)):
+                            make_proof(self.raw, self.identity, artifact, report, binary)
+
+    def test_aggregate_rechecks_earlier_proofs_and_directory(self):
+        for case in ("proof", "folder", "root"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)/"builds"
+                root.mkdir()
+                self.populate(root)
+                first = sorted(root.iterdir())[0]
+                victim = first/"proof.json"
+                original = evidence.read_snapshot
+                count = 0
+
+                def mutate(path):
+                    nonlocal count
+                    raw = original(path)
+                    count += 1
+                    if count == 2:
+                        if case == "proof":
+                            with victim.open("ab") as output:
+                                output.write(b" ")
+                        elif case == "folder":
+                            (first/"extra").touch()
+                        else:
+                            (root/"extra").mkdir()
+                    return raw
+
+                with patch.object(evidence, "read_snapshot", side_effect=mutate):
+                    with self.assertRaises(ValueError):
+                        reconcile(self.raw, self.identity, root)
+
+    def test_aggregate_rejects_symlink_root_and_catalog_identity_mismatch(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            real = root/"proofs"
+            real.mkdir()
+            self.populate(real)
+            alias = root/"alias"
+            alias.symlink_to(real, target_is_directory=True)
+            with self.assertRaises(ValueError):
+                reconcile(self.raw, self.identity, alias)
+            with self.assertRaisesRegex(ValueError, "Catalog digest"):
+                reconcile(self.raw, dict(self.identity, catalog_sha256="0"*64), real)
+
+    def test_atomic_output_keeps_old_result_on_late_mutation(self):
+        for case in ("input", "output", "stage", "replace_error"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                source, output = root/"input.json", root/"result.json"
+                source.write_bytes(b"input")
+                output.write_bytes(b"old")
+                observed = {}
+                evidence.remember_path(observed, source)
+                original = evidence.recheck_paths
+
+                def mutate(paths):
+                    if case == "input":
+                        source.write_bytes(b"changed")
+                    elif case == "output":
+                        output.write_bytes(b"foreign")
+                    elif case == "stage":
+                        stage, = root.glob(".catalog-evidence-*")
+                        stage.rename(root/"old-stage")
+                        stage.write_bytes(b"foreign")
+                    original(paths)
+
+                replace_failure = (patch.object(evidence.os, "replace", side_effect=OSError("replace failed"))
+                                   if case == "replace_error" else nullcontext())
+                with patch.object(evidence, "recheck_paths", side_effect=mutate), replace_failure:
+                    with self.assertRaises((ValueError, OSError)):
+                        evidence.publish_output(output, b"new", observed)
+                self.assertEqual(output.read_bytes(), b"foreign" if case == "output" else b"old")
+                stages = list(root.glob(".catalog-evidence-*"))
+                if case == "stage":
+                    self.assertEqual(len(stages), 1)
+                    self.assertEqual(stages[0].read_bytes(), b"foreign")
+                else:
+                    self.assertEqual(stages, [])
+
+    def test_atomic_output_rejects_overlaps_and_publishes_success(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            inputs = root/"inputs"
+            inputs.mkdir()
+            source = inputs/"source.json"
+            source.write_bytes(b"input")
+            observed = {}
+            evidence.remember_path(observed, inputs)
+            evidence.remember_path(observed, source)
+            for target in (source, inputs/"new"):
+                with self.assertRaisesRegex(ValueError, "overlaps"):
+                    evidence.publish_output(target, b"new", observed)
+            alias = root/"alias"
+            alias.symlink_to(source)
+            with self.assertRaises(ValueError):
+                evidence.publish_output(alias, b"new", observed)
+            output = root/"result.json"
+            output.write_bytes(b"old")
+            evidence.publish_output(output, b"new", observed)
+            self.assertEqual(output.read_bytes(), b"new")
+            self.assertEqual(source.read_bytes(), b"input")
+
+    def test_report_rejects_float_elf_and_optimization_counts(self):
+        job = next(row for row in self.jobs.values() if row["profile"] == "optimized")
+        for changed in ({"elf_class": float(ABIS[job["abi"]][0])},
+                        {"elf_machine": float(ABIS[job["abi"]][1])},
+                        {"optimization_levels": {"-O3": 2.0}}):
+            with self.subTest(changed=changed), self.assertRaises(ValueError):
+                evidence.verify_report(dict(self.report(job), **changed), job, self.identity["ndk"])
 
     def test_catalog_duplicates_and_abi_restrictions(self):
         for invalid in (["arm64-v8a", "arm64-v8a"], ["other"], []):

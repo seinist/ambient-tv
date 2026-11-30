@@ -7,12 +7,17 @@ This gate does not attest gameplay, performance, or device/renderer correctness.
 import argparse
 import hashlib
 import json
+import os
+import stat
+import tempfile
 from pathlib import Path
 import re
 import struct
 import sys
 
-from check_elf_pages import MIN_ALIGN, load_alignments
+from check_elf_pages import MIN_ALIGN, stream_load_alignments
+from core_artifact_snapshot import (directory_identity, read_snapshot, remember_path,
+                                    recheck_paths, snapshot, stat_identity)
 from core_catalog_artifacts import artifact_reference, bind_inventory, proof_ids
 
 ABIS = {"arm64-v8a": (64, 183), "armeabi-v7a": (32, 40),
@@ -103,7 +108,8 @@ def verify_report(report, job, ndk):
     abi, profile = job["abi"], job["profile"]
     elf_class, elf_machine = ABIS[abi]
     if (any(report.get(key) != value for key, value in identity.items())
-            or report.get("elf_class") != elf_class or report.get("elf_machine") != elf_machine
+            or type(report.get("elf_class")) is not int or report["elf_class"] != elf_class
+            or type(report.get("elf_machine")) is not int or report["elf_machine"] != elf_machine
             or not matches(HEX, report.get("binary_sha256")) or not positive(report.get("binary_bytes"))
             or not positive(report.get("export_count")) or report["export_count"] < 25
             or not positive(report.get("linked_compile_commands"))
@@ -129,7 +135,10 @@ def verify_report(report, job, ndk):
                 or not isinstance(simd, list) or any(not isinstance(s, str) for s in simd)
                 or len(set(simd)) != len(simd) or (simd and job["core"] != "dolphin")
                 or compiles < offsets + len(simd)
-                or report.get("optimization_levels") != {"-O3": compiles}
+                or not isinstance(report.get("optimization_levels"), dict)
+                or set(report["optimization_levels"]) != {"-O3"}
+                or type(report["optimization_levels"]["-O3"]) is not int
+                or report["optimization_levels"]["-O3"] != compiles
                 or report.get("thinlto_compiles") != compiles - offsets - len(simd)
                 or report.get("thinlto_links") != links
                 or (profile == "optimized-a57" and report.get("cortex_a57_compiles") != compiles)):
@@ -143,44 +152,61 @@ def valid_alignments(alignments):
 
 
 def make_proof(catalog_bytes, identity, artifact, report_path, binary):
+    if identity.get("catalog_sha256") != digest(catalog_bytes):
+        raise ValueError("Catalog digest differs from run identity")
     jobs = expected_jobs(strict_json(catalog_bytes.decode("utf-8")))
     if artifact not in jobs:
         raise ValueError("Unexpected public build artifact")
-    report_bytes = report_path.read_bytes()
+    observed = {}
+    remember_path(observed, report_path)
+    remember_path(observed, binary)
+    report_bytes = read_snapshot(report_path)
     report_text = report_bytes.decode("utf-8")
     report = strict_json(report_text)
     verify_report(report, jobs[artifact], identity["ndk"])
-    with binary.open("rb") as stream:
+    elf_class, elf_machine = ABIS[jobs[artifact]["abi"]]
+    with snapshot(binary, allow_empty=True) as (stream, size):
+        if size != report["binary_bytes"]:
+            raise ValueError("Actual build binary does not match report")
         actual = hashlib.file_digest(stream, "sha256").hexdigest()
+        if actual != report["binary_sha256"]:
+            raise ValueError("Actual build binary does not match report")
         stream.seek(0)
         header = stream.read(64)
-    if actual != report["binary_sha256"] or binary.stat().st_size != report["binary_bytes"]:
-        raise ValueError("Actual build binary does not match report")
-    elf_class, elf_machine = ABIS[jobs[artifact]["abi"]]
-    if (len(header) < (64 if elf_class == 64 else 52)
-            or header[:7] != b"\x7fELF" + bytes((elf_class // 32, 1, 1))
-            or struct.unpack_from("<HHI", header, 16) != (3, elf_machine, 1)):
-        raise ValueError("Actual build binary ELF identity mismatch")
-    alignments = load_alignments(binary)
-    if not valid_alignments(alignments):
-        raise ValueError("Actual build binary lacks 16 KiB PT_LOAD alignment")
+        if (len(header) < (64 if elf_class == 64 else 52)
+                or header[:7] != b"\x7fELF" + bytes((elf_class // 32, 1, 1))
+                or struct.unpack_from("<HHI", header, 16) != (3, elf_machine, 1)):
+            raise ValueError("Actual build binary ELF identity mismatch")
+        alignments = stream_load_alignments(stream, binary)
+        if not valid_alignments(alignments):
+            raise ValueError("Actual build binary lacks 16 KiB PT_LOAD alignment")
+    recheck_paths(observed)
     return dict(schema=1, **identity, artifact=artifact, pt_load_alignments=alignments,
                 report_sha256=digest(report_bytes), report_json=report_text)
 
 
-def reconcile(catalog_bytes, identity, directory):
+def reconcile(catalog_bytes, identity, directory, observed=None):
+    if identity.get("catalog_sha256") != digest(catalog_bytes):
+        raise ValueError("Catalog digest differs from run identity")
     jobs = expected_jobs(strict_json(catalog_bytes.decode("utf-8")))
+    if observed is None:
+        observed = {}
+    remember_path(observed, directory)
+    directory_identity(directory)
     found = {}
     for folder in sorted(directory.iterdir()):
         if not folder.name.startswith("catalog-proof-") or folder.is_symlink() or not folder.is_dir():
             raise ValueError(f"Unexpected evidence directory: {folder.name}")
+        remember_path(observed, folder)
+        directory_identity(folder)
         artifact = folder.name.removeprefix("catalog-proof-")
         if artifact not in jobs or artifact in found:
             raise ValueError(f"Unexpected or duplicate build evidence: {artifact}")
         proof_path = folder / "proof.json"
         if proof_path.is_symlink() or not proof_path.is_file() or set(folder.iterdir()) != {proof_path}:
             raise ValueError(f"Invalid evidence artifact contents: {artifact}")
-        proof = strict_json(proof_path.read_text(encoding="utf-8"))
+        remember_path(observed, proof_path)
+        proof = strict_json(read_snapshot(proof_path).decode("utf-8"))
         # Selective job reruns may reuse successful proofs from earlier attempts
         # of this exact run and checkout; never accept another run or revision.
         attempt = proof.get("run_attempt")
@@ -208,6 +234,7 @@ def reconcile(catalog_bytes, identity, directory):
             if type(reference["id"]) is not int or normalized != reference:
                 raise ValueError(f"Noncanonical artifact reference: {artifact}")
             found[artifact]["artifact_ref"] = normalized
+    recheck_paths(observed)
     missing = sorted(jobs.keys() - found.keys())
     if missing:
         raise ValueError(f"Missing {len(missing)} public build proofs: {', '.join(missing)}")
@@ -218,6 +245,62 @@ def reconcile(catalog_bytes, identity, directory):
     return dict(schema=1, **identity, core_count=len({j["core"] for j in jobs.values()}),
                 build_count=len(jobs), profiles=totals, abi_profiles=abi_profiles, builds=found,
                 scope="Android build/link evidence only; no gameplay, performance or device qualification")
+
+
+def publish_output(path, data, observed):
+    """Publish only a complete result after the final input identity check."""
+    target = path.absolute()
+    parent = target.parent
+    # A CLI result must not overwrite an input, alias an input, or alter the
+    # proof directory whose inventory it just verified.
+    resolved = target.resolve()
+    for source, identity in observed.items():
+        source_resolved = source.resolve()
+        if resolved == source_resolved or (stat.S_ISDIR(identity[2]) and resolved.is_relative_to(source_resolved)):
+            raise ValueError("Evidence output overlaps an input")
+    parent_before = parent.lstat()
+    parent_key = (parent_before.st_dev, parent_before.st_ino, parent_before.st_mode)
+    if not stat.S_ISDIR(parent_before.st_mode):
+        raise ValueError("Invalid evidence output directory")
+    try:
+        initial = target.lstat()
+    except FileNotFoundError:
+        initial = None
+    if initial is not None and (not stat.S_ISREG(initial.st_mode) or initial.st_nlink != 1):
+        raise ValueError("Evidence output must be an unshared regular file")
+    expected = None if initial is None else stat_identity(initial)
+    staged = None
+    owner = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="wb", dir=parent, prefix=".catalog-evidence-",
+                                         delete=False) as stream:
+            staged = Path(stream.name)
+            owner = stat_identity(os.fstat(stream.fileno()))[:3]
+            if stream.write(data) != len(data):
+                raise OSError("Short catalog evidence write")
+            stream.flush()
+            complete = stat_identity(os.fstat(stream.fileno()))
+        recheck_paths(observed)
+        current_parent = parent.lstat()
+        if (current_parent.st_dev, current_parent.st_ino, current_parent.st_mode) != parent_key:
+            raise ValueError("Evidence output directory changed")
+        try:
+            current = stat_identity(target.lstat())
+        except FileNotFoundError:
+            current = None
+        if current != expected or stat_identity(staged.lstat()) != complete:
+            raise ValueError("Evidence output changed before publication")
+        os.replace(staged, target)
+        staged = None
+    finally:
+        if staged is not None:
+            try:
+                current_parent = parent.lstat()
+                if ((current_parent.st_dev, current_parent.st_ino, current_parent.st_mode) == parent_key
+                        and stat_identity(staged.lstat())[:3] == owner):
+                    staged.unlink()
+            except FileNotFoundError:
+                pass
 
 
 def main():
@@ -237,32 +320,38 @@ def main():
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    catalog = args.catalog.read_bytes()
+    observed = {}
+    remember_path(observed, args.catalog)
+    catalog = read_snapshot(args.catalog)
     identity = context(catalog, args.head, args.run_id, args.attempt, args.ndk)
     if args.action == "proof-ids":
         if args.inventory is None:
             parser.error("proof-ids requires --inventory")
         jobs = expected_jobs(strict_json(catalog.decode("utf-8")))
-        ids = proof_ids(jobs, identity["run_id"], strict_json(args.inventory.read_bytes().decode("utf-8"), object_only=False))
-        args.output.write_text(",".join(map(str, ids)) + "\n", encoding="ascii")
+        remember_path(observed, args.inventory)
+        ids = proof_ids(jobs, identity["run_id"], strict_json(read_snapshot(args.inventory).decode("utf-8"), object_only=False))
+        publish_output(args.output, (",".join(map(str, ids)) + "\n").encode("ascii"), observed)
         return
     if args.action == "proof":
         if (not args.artifact or args.report is None or args.binary is None
                 or not args.artifact_id or not args.artifact_digest):
             parser.error("proof requires --artifact, --report, --binary, --artifact-id and --artifact-digest")
+        remember_path(observed, args.report)
+        remember_path(observed, args.binary)
         result = make_proof(catalog, identity, args.artifact, args.report, args.binary)
         result["artifact_ref"] = artifact_reference(args.artifact_id, args.artifact_digest)
     else:
         if args.directory is None or args.inventory is None:
             parser.error("reconcile requires --directory and --inventory")
-        result = reconcile(catalog, identity, args.directory)
-        inventory = args.inventory.read_bytes()
+        remember_path(observed, args.inventory)
+        result = reconcile(catalog, identity, args.directory, observed)
+        inventory = read_snapshot(args.inventory)
         # REST pagination returns an array of pages; reject duplicate keys and
         # nonfinite numbers within the entire listing.
         pages = strict_json(inventory.decode("utf-8"), object_only=False)
         result = bind_inventory(result, pages)
         result["artifact_inventory_sha256"] = digest(inventory)
-    args.output.write_text(json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
+    publish_output(args.output, (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"), observed)
 
 
 if __name__ == "__main__":

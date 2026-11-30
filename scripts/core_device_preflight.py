@@ -2,82 +2,17 @@
 import argparse
 import hashlib
 import json
-import os
 import re
-import stat
-from contextlib import contextmanager
 from pathlib import Path
 import struct
 
 from check_elf_pages import MIN_ALIGN, stream_load_alignments
+from core_artifact_snapshot import (directory_identity, read_snapshot, remember_path,
+                                    recheck_paths, snapshot, unchanged_directory)
 from core_device_qualification import JITS, PUBLIC, bind_catalog_builds, decode_json, expected_matrix, profiles_for
 
 MACHINES = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40),
             "x86_64": (2, 62), "x86": (1, 3)}
-
-
-def artifact_stat(path):
-    try:
-        return path.lstat()
-    except FileNotFoundError as exc:
-        raise ValueError(f"Missing artifact: {path.name}") from exc
-
-
-def stat_identity(info):
-    return (info.st_dev, info.st_ino, info.st_mode, info.st_size,
-            info.st_mtime_ns, info.st_ctime_ns)
-
-
-def directory_identity(path):
-    info = artifact_stat(path)
-    if not stat.S_ISDIR(info.st_mode):
-        raise ValueError(f"Invalid artifact directory: {path.name}")
-    return stat_identity(info)
-
-
-def remember_path(observed, path):
-    current = stat_identity(artifact_stat(path))
-    previous = observed.setdefault(path, current)
-    if current != previous:
-        raise ValueError(f"Artifact changed during preflight: {path.name}")
-
-
-def recheck_paths(observed):
-    for path in observed:
-        remember_path(observed, path)
-
-
-def unchanged_directory(path, expected):
-    if directory_identity(path) != expected:
-        raise ValueError(f"Artifact directory changed during preflight: {path.name}")
-
-
-@contextmanager
-def snapshot(path):
-    """Bind all checks to one regular file and reject observable replacement/mutation."""
-    before = artifact_stat(path)
-    if not stat.S_ISREG(before.st_mode) or before.st_size <= 0:
-        raise ValueError(f"Missing regular nonempty artifact: {path.name}")
-    # O_NONBLOCK also avoids hanging on a FIFO swapped in between lstat and open.
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-    try:
-        with os.fdopen(fd, "rb", closefd=False) as stream:
-            expected = stat_identity(before)
-            if stat_identity(os.fstat(fd)) != expected:
-                raise ValueError(f"Artifact changed before preflight: {path.name}")
-            yield stream, before.st_size
-            if stat_identity(os.fstat(fd)) != expected or stat_identity(artifact_stat(path)) != expected:
-                raise ValueError(f"Artifact changed during preflight: {path.name}")
-    finally:
-        os.close(fd)
-
-
-def read_snapshot(path):
-    with snapshot(path) as (stream, size):
-        data = stream.read(size + 1)
-        if len(data) != size:
-            raise ValueError(f"Artifact size changed during preflight: {path.name}")
-        return data
 
 
 def elf_stream(stream, path, abi, executable=False):
