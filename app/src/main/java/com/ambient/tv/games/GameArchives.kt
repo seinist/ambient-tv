@@ -59,20 +59,7 @@ object GameArchives {
     private const val MAX_SEVEN_ZIP_PROBE_HASH_BYTES = 128L * 1024 * 1024
 
     // Metadata probing is best-effort, but cancellation must never be treated as missing metadata.
-    private inline fun <T> probeOrNull(block: () -> T): T? = try {
-        block()
-    } catch (cancelled: java.util.concurrent.CancellationException) {
-        throw cancelled
-    } catch (interrupted: java.io.InterruptedIOException) {
-        if (interrupted is java.net.SocketTimeoutException && !Thread.currentThread().isInterrupted) null
-        else throw interrupted
-    } catch (interrupted: InterruptedException) {
-        Thread.currentThread().interrupt()
-        throw interrupted
-    } catch (_: Exception) {
-        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-        null
-    }
+    private inline fun <T> probeOrNull(block: () -> T): T? = gameArchiveProbeOrNull(block)
 
     /** Read a small fixed-width field from media that may return fewer bytes per request. */
     internal fun readExactField(media: SeekableMedia, position: Long, length: Int): ByteArray? {
@@ -341,7 +328,7 @@ object GameArchives {
         GzipCompressorInputStream.builder().setInputStream(input).setDecompressConcatenated(true).get()
 
     /** Unpacks [archive] into [folder] (safe relative paths) and returns the unpacked files. */
-    fun extract(archive: File, folder: File, maxOutputBytes: Long = MAX_BYTES): List<File> {
+    fun extract(archive: File, folder: File, maxOutputBytes: Long = MAX_BYTES): List<File> = gameMediaIo {
         require(maxOutputBytes in 1..MAX_BYTES)
         if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
         folder.mkdirs()
@@ -412,7 +399,8 @@ object GameArchives {
                     try {
                         java.io.DataInputStream(input).readFully(signature)
                         signature.contentEquals(rar5Signature)
-                    } catch (_: java.io.EOFException) {
+                    } catch (error: java.io.EOFException) {
+                        rethrowDirectGameCancellation(error)
                         false
                     }
                 }
@@ -448,6 +436,7 @@ object GameArchives {
                     }
                 }
             } catch (error: UnsupportedRarVersionException) {
+                rethrowDirectGameCancellation(error)
                 throw GameArchiveException("${archive.name}: unsupported RAR version")
             }
             "gz" -> {
@@ -465,7 +454,7 @@ object GameArchives {
             else -> throw GameArchiveException(archive.name)
         }
         checkInterrupted()
-        return files
+        files
     }
 
     /**
