@@ -428,4 +428,48 @@ class GameCoreRollbackTest {
         }
     }
 
+    @Test fun localReleaseZipImportNeverClaimsSignedOriginAndRejectsAmbiguousUpdate() = runBlocking {
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        fun archive(vararg entries: Pair<String, ByteArray>): ByteArray =
+            java.io.ByteArrayOutputStream().apply {
+                java.util.zip.ZipOutputStream(this).use { zip ->
+                    for ((name, data) in entries) {
+                        zip.putNextEntry(java.util.zip.ZipEntry(name))
+                        zip.write(data)
+                        zip.closeEntry()
+                    }
+                }
+            }.toByteArray()
+
+        for (id in listOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv",
+            "virtualjaguar", "opera", "vecx", "o2em", "gearcoleco")) {
+            val name = (manager.abi ?: "arm64-v8a") + "--" + id + "_libretro_android.so.zip"
+            val core = checkNotNull(GameSystems.coreForFile(name))
+            assertTrue(core.id == id)
+            val library = id + "_libretro_android.so"
+            val old = elf(1, manager.abi)
+            val current = elf(2, manager.abi)
+            try {
+                manager.install(core, archive(library to old).inputStream(), true, name)
+                manager.install(core, archive(library to current).inputStream(), true, name)
+                assertArrayEquals(current, manager.installed(core)!!.readBytes())
+                assertTrue(manager.info(core)!!.origin == name)
+                // A release-shaped filename is not a signature verification.
+                assertTrue(manager.installed(core, GameCoreSource.AMBIENT) == null)
+                assertTrue(manager.canRollback(core))
+                val ambiguous = archive(library to elf(3, manager.abi),
+                    "alternate/" + id + "_libretro.so" to elf(4, manager.abi))
+                assertTrue(runCatching {
+                    manager.install(core, ambiguous.inputStream(), true, name)
+                }.exceptionOrNull() is GameCoreIncompatibleException)
+                assertArrayEquals(current, manager.installed(core)!!.readBytes())
+                assertTrue(manager.info(core)!!.origin == name)
+                assertTrue(manager.rollback(core))
+                assertArrayEquals(old, manager.installed(core)!!.readBytes())
+            } finally {
+                manager.remove(core)
+            }
+        }
+    }
+
 }
