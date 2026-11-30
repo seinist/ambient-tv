@@ -151,7 +151,7 @@ Ambient TV entsteht in der Freizeit, aus Liebe zu einem guten Fernsehabend. Wenn
 <td valign="top">
 
 ### 🎮 Spiele
-- **libretro-Spiele-Player** für 31 Konsolen – von NES bis PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn und die Commodore-Familie; Cores werden bei Bedarf geladen (eigene signierte Builds oder libretro-Buildserver), mehrere je System, vorheriger Core wiederherstellbar
+- **libretro-Spiele-Player** für 36 Spielsysteme – von NES bis PlayStation 2, GameCube/Wii/Wii U, DS/3DS, PSP, Dreamcast, Saturn und die Commodore-Familie; Cores werden bei Bedarf geladen (eigene signierte Builds oder libretro-Buildserver), mehrere je System, vorheriger Core wiederherstellbar
 - **Spielebibliothek** aus lokalen, USB- und NAS-Ordnern: eigenes Spiele-Menü, Konsolen, Favoriten, Zuletzt gespielt, A–Z und Home-Reihen; Metadaten und Cover (Libretro, optional ScreenScraper/TheGamesDB)
 - **RomM** als eigenes System – Bibliothek, Firmware, Speicherstände, Spielstände, Memory Cards und Favoriten verwaltet der Server, Anmeldung per Code, offline aus der letzten Kopie spielbar
 - **Spielstände wie Kapitel**, Zurückspulen, Vorspulen, Cheats, RetroAchievements, LAN-Spiel mit einem zweiten Ambient TV
@@ -309,7 +309,7 @@ Ambient TV entsteht aus Leidenschaft – für alle, die mehr aus ihrem Medienset
 - Keine Garantie für jede Codec-/Filter-Kombination auf jedem Gerät; Bildfilter brauchen eine GPU-Videoausgabe
 - Dateien: kein NFS-Kerberos, kein NFSv4.1+, keine NetBIOS-Suche, kein FTP; WebDAV mit Basic- oder Digest-Anmeldung
 - DLNA-Renderer: kein Google Cast, keine DRM-Inhalte, keine Bilder
-- Spiele: Die Cores für PlayStation 2, Wii U und Ymir (Saturn) sind experimentell; neuere Cores brauchen noch Tests auf weiteren Geräten. GameCube, Wii, Wii U, 3DS und PlayStation 2 brauchen ein 64-Bit-Gerät, 32-Bit-TVs (armeabi-v7a) spielen also 26 der 31 Systeme. Die Cores für DS, 3DS, GameCube, Wii, Wii U, PSP, PlayStation 2, Dreamcast, Saturn, Atari 5200/7800 und die Commodore-Rechner kommen vom libretro-Buildserver, nicht aus dem signierten eigenen Build. ROMs, BIOS-Dateien und Spieledatenbanken sind nicht enthalten
+- Spiele: Die Cores für PlayStation 2, Wii U und Ymir (Saturn) sind experimentell; neuere Cores brauchen noch Tests auf weiteren Geräten. GameCube, Wii, Wii U, 3DS und PlayStation 2 brauchen ein 64-Bit-Gerät, 32-Bit-TVs (armeabi-v7a) können nur die für diese ABI verfügbaren Cores verwenden. Die Core-Auswahl und signierten Builds sind vom jeweiligen Core und dessen ABI-Unterstützung abhängig. ROMs, BIOS-Dateien und Spieledatenbanken sind nicht enthalten
 
 ## Dokumentation
 

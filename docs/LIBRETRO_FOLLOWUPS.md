@@ -30,6 +30,8 @@ catalog, HDR prefix, device-acceptance checklist and deferred optional-pack supp
 
 ## Deep audit hardening (2026-11-21, PR #433)
 
+Expanded engine and console systems share the same local/companion touch presentation. PrBoom exposes Doom, Heretic and Hexen modern/classic layouts; TyrQuake exposes modern/classic/classic-alt; vitaQuake II uses dual sticks and inventory D-pad actions. PokeMini includes Shake/C/Power, and FreeIntv includes a disc, keypad and action controls. The core's runtime descriptors select the automatic variant. The manual overlay variant is visual only, while the core device selection controls the actual emulated device. Catalog tests reject systems with no explicit touch presentation; geometry tests cover screen sizes, orientations and scaling. Physical gameplay and sensor testing remains required.
+
 The Games hardening branch introduces stable controller port assignments across hotplug,
 a non-removable long-Back emergency menu path, forced rumble release, SHA-256 core
 identities (including legacy state migration), strict state compatibility before

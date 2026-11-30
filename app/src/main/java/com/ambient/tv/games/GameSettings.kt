@@ -127,7 +127,7 @@ enum class GameTouchMode(val key: String, @StringRes val titleRes: Int) {
         fun defaultForSystem(systemId: String?): GameTouchMode = when (systemId) {
             "n64", "psp", "dreamcast", "n3ds" -> HYBRID
             "a5200" -> ANALOG
-            "psx", "ps2", "gamecube", "wiiu" -> DUAL
+            "psx", "ps2", "gamecube", "wiiu", "doom", "quake", "quake2", "intellivision" -> DUAL
             else -> DPAD
         }
     }
@@ -144,8 +144,8 @@ enum class GameOptionOrigin { DEFAULT, CORE, GAME }
 private const val NO_EFFECT = "none"
 
 object GamePictureDefaults {
-    private val handhelds = setOf("gb", "gba", "ngp", "wswan", "lynx")
-    private val polygonal = setOf("n64", "gamecube", "wii", "wiiu", "ps2", "psp", "dreamcast")
+    private val handhelds = setOf("gb", "gba", "ngp", "wswan", "lynx", "pokemini")
+    private val polygonal = setOf("n64", "gamecube", "wii", "wiiu", "ps2", "psp", "dreamcast", "quake", "quake2")
 
     fun shader(system: GameSystem): GameShader = when (system.id) {
         "gba" -> GameShader.GBA_COLOR
