@@ -9,6 +9,48 @@ import java.io.InterruptedIOException
 import java.util.zip.CRC32
 
 class GameArchiveStageCopyTest {
+    @Test fun publishWaitsForDecoderCloseAndRejectsBadSizeWithoutIo() {
+        val root = java.nio.file.Files.createTempDirectory("stage-close").toFile()
+        val target = java.io.File(root, "rom.bin")
+        val bytes = byteArrayOf(1, 2, 3)
+        try {
+            for (mode in 0..2) {
+                val input = object : ByteArrayInputStream(bytes) {
+                    override fun close() {
+                        assertFalse(target.exists())
+                        if (mode == 1) throw java.io.IOException("decoder close failure")
+                        if (mode == 2) Thread.currentThread().interrupt()
+                    }
+                }
+                try {
+                    if (mode == 0) {
+                        assertEquals(target, publishStagedGameRom(input, { target }, 3, 3, null) {})
+                        assertArrayEquals(bytes, target.readBytes())
+                        assertTrue(target.delete())
+                    } else {
+                        assertThrows(java.io.IOException::class.java) {
+                            publishStagedGameRom(input, { target }, 3, 3, null) {}
+                        }
+                    }
+                } finally { Thread.interrupted() }
+                assertFalse(target.exists())
+                assertEquals(0, root.listFiles()!!.size)
+            }
+            for (size in listOf(Long.MIN_VALUE, -2L, 0L, 4L)) {
+                var closed = false
+                val input = object : InputStream() {
+                    override fun read(): Int = error("Invalid size must not read")
+                    override fun close() { closed = true }
+                }
+                assertThrows(GameArchiveException::class.java) {
+                    publishStagedGameRom(input, { error("Invalid size must not create target") }, size, 3, null) {}
+                }
+                assertTrue(closed)
+                assertEquals(0, root.listFiles()!!.size)
+            }
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun exactCopiesAndChecksumAcrossShortReads() {
         val bytes = ByteArray(257) { it.toByte() }
         val crc = CRC32().apply { update(bytes) }.value
