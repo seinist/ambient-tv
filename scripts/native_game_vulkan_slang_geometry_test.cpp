@@ -362,6 +362,29 @@ int main() {
             graph.parse(file.string());
             assert(!graph.validForAdmission());
         }
+        // Upstream gives combined scale directives precedence and trims
+        // whitespace before parsing keys. The typed snapshot never emits them.
+        for (const std::string prefix : {"scale", "scale_type", "mipmap",
+                "mipmap_input", "repeat_mode", "texture_wrap_mode"}) {
+            for (const std::string suffix : {"0","00","1","15","999999999999999999999"}) {
+                { std::ofstream out(file); out << canonical << prefix << suffix << " = 4\n"; }
+                graph.parse(file.string());
+                assert(!graph.validForAdmission());
+            }
+        }
+        for (const std::string line : {" scale_x0 = 4", "\tscale_type0 = source",
+                "scale_x0  = 4", "float_framebuffer0 = true # comment",
+                "#reference = other.slangp", "/* = x", "X = \"foo\"", "X = a/b",
+                "X = a//b", "X = ", "X = a b", "X = a\r"}) {
+            { std::ofstream out(file); out << canonical << line << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
+        { std::ofstream out(file); out << canonical << "filter_linear0 = true\nwrap_mode0 = clamp_to_edge\n"
+            "parameters = Strength;scale\nStrength = -1.2E-4\nscale = 0.5\n"
+            "textures = LUT\nLUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n"; }
+        graph.parse(file.string());
+        assert(graph.validForAdmission());
         for (unsigned count=1;count<=16;++count) {
             std::string descriptor = "shaders = " + std::to_string(count) + "\n";
             for (unsigned i=0;i<count;++i) {

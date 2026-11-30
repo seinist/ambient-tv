@@ -97,6 +97,26 @@ class SlangGraphBudget {
         out = n;
         return true;
     }
+    // Only the typed writer's ASCII assignment grammar is admitted.
+    // librashader also accepts whitespace, references, comments and quoted
+    // values; those must not hide a second meaning from the budget parser.
+    static bool canonicalAssignment(std::string_view key, std::string_view value) noexcept {
+        const auto letter = [](char c) {
+            return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_';
+        };
+        const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+        if (key.empty() || !letter(key.front()) || value.empty()) return false;
+        for (char c : key) if (!letter(c) && !digit(c)) return false;
+        for (char c : value)
+            if (!letter(c) && !digit(c) && c != '.' && c != ';' && c != '+' && c != '-') return false;
+        return true;
+    }
+    static bool indexedAlias(std::string_view key, std::string_view prefix) noexcept {
+        if (key.size() <= prefix.size() || key.substr(0,prefix.size()) != prefix) return false;
+        const auto suffix = key.substr(prefix.size());
+        for (char c : suffix) if (c < '0' || c > '9') return false;
+        return true;
+    }
     static bool number(std::string_view s, double& out) {
         if (s.empty() || s.size() > 20) return false;
         // Decimal only. Reject exponent, NaN and locale-dependent input.
@@ -153,6 +173,12 @@ public:
             if (eq == std::string::npos) return;
             const std::string_view key(line.data(), eq);
             const std::string_view value(line.data() + eq + 3, line.size() - eq - 3);
+            if (!canonicalAssignment(key,value)) return;
+            // Upstream gives combined scale/type priority over both axes.
+            // Legacy mipmap and wrap aliases are not emitted by our writer.
+            for (const std::string_view alias : {"scale", "scale_type", "mipmap",
+                    "mipmap_input", "repeat_mode", "texture_wrap_mode"})
+                if (indexedAlias(key,alias)) return;
             if (key == "shaders") {
                 unsigned n = 0;
                 if (count || !canonicalIndex(value, unsigned(passes.size()), n) || !n) return;
