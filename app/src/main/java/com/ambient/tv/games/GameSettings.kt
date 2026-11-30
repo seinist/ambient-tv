@@ -410,7 +410,10 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun withRumble(on: Boolean): GameSettingsState = set("rumble", "0".takeIf { !on })
 
     /** The libretro device type of player [port] with [core] (e.g. analog pad, mouse), null = core default. */
-    fun controllerType(core: GameCore, port: Int): Int? = values["device.${core.id}.$port"]?.toIntOrNull()
+    fun controllerType(core: GameCore, port: Int): Int? =
+        values["device.${core.id}.$port"]?.toIntOrNull()
+            // RETRO_DEVICE_SUBCLASS(RETRO_DEVICE_ANALOG, 2): modern dual-stick profile.
+            ?: 773.takeIf { port == 0 && core.id in setOf("prboom", "tyrquake") }
 
     fun withControllerType(core: GameCore, port: Int, type: Int?): GameSettingsState = set("device.${core.id}.$port", type?.toString())
 

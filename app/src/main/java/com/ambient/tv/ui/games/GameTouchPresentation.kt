@@ -211,8 +211,10 @@ internal fun gameTouchPresentation(systemId: String?, variant: String = ""): Gam
         6 -> GameTouchFaceShape.SIX
         else -> GameTouchFaceShape.DIAMOND
     }, dualDpad = (systemId in setOf("psx", "ps2", "wiiu") && selected != "digital") ||
-        systemId == "n3ds" && selected == "new3ds" || systemId == "wii" && selected in setOf("classic", "classicpro"),
+        systemId == "n3ds" && selected == "new3ds" || systemId == "wii" && selected in setOf("classic", "classicpro") ||
+            systemId in setOf("doom", "quake", "quake2", "intellivision"),
         preferredMode = when {
+            systemId in setOf("doom", "quake", "quake2", "intellivision") -> GameTouchMode.DUAL
             systemId == "a5200" -> GameTouchMode.HYBRID
             systemId == "psx" && selected == "digital" -> GameTouchMode.DPAD
             systemId == "saturn" && selected == "analog" -> GameTouchMode.HYBRID

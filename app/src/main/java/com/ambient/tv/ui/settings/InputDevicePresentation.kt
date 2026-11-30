@@ -60,7 +60,7 @@ internal val supportedConsoleArtworkIds: Set<String> = setOf(
     "nes", "snes", "gb", "gba", "megadrive", "pce", "ngp", "wswan", "lynx",
     "a2600", "vb", "n64", "psx", "nds", "n3ds", "gamecube", "wii", "wiiu",
     "psp", "dreamcast", "saturn", "ps2", "c64", "c128", "vic20", "plus4",
-    "pet", "cbm2", "a7800", "a5200", "sega32x",
+    "pet", "cbm2", "a7800", "a5200", "sega32x", "doom", "quake", "quake2", "pokemini", "intellivision",
 )
 
 /**
@@ -124,7 +124,7 @@ private fun retroKeyRows(): List<InputArtworkKey> = listOf(
 /**
  * Core platform IDs are resolved by GameSystems before this call.
  * Templates show familiar *positions*, not guaranteed core-provided button descriptors.
- * All 31 registered systems have explicit artwork; a generic fallback handles future cores.
+ * All registered systems have explicit artwork; a generic fallback handles future cores.
  */
 internal fun consoleArtwork(systemId: String, variant: String = ""): InputArtwork =
     originalConsoleArtwork(systemId, variant).withConsoleVector(systemId, variant)
@@ -161,6 +161,11 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
         "cbm2" -> "Commodore CBM-II"
         "a7800" -> "Atari 7800"
         "a5200" -> "Atari 5200"
+        "doom" -> "Doom"
+        "quake" -> "Quake"
+        "quake2" -> "Quake II"
+        "pokemini" -> "Pokémon Mini"
+        "intellivision" -> "Intellivision"
         "sega32x" -> "Sega 32X"
         else -> systemId.ifBlank { "Libretro RetroPad" }
     }
@@ -283,6 +288,35 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
                 key("l2", "L", .24f, .22f, RetroPadButton.L2),
                 key("r2", "R", .76f, .22f, RetroPadButton.R2),
             ) + startSelect("Start", ""))
+        "doom" -> InputArtwork(title, InputArtworkShape.PAD,
+            direction() + fourFace("Next", "Msg", "Prev", "Use") + shoulderPair("Load", "Save")
+                + listOf(key("l2", "Run", .21f, .12f, RetroPadButton.L2),
+                    key("r2", "Fire", .79f, .12f, RetroPadButton.R2),
+                    key("l3", "Run", .34f, .76f, RetroPadButton.L3),
+                    key("r3", "180°", .66f, .76f, RetroPadButton.R3))
+                + startSelect("Menu", "Map"))
+        "quake" -> InputArtwork(title, InputArtworkShape.PAD,
+            direction() + fourFace("Right", "Down", "Left", "Up") + shoulderPair("Prev", "Next")
+                + listOf(key("l2", "Jump", .21f, .12f, RetroPadButton.L2),
+                    key("r2", "Fire", .79f, .12f, RetroPadButton.R2))
+                + startSelect("Menu", "Score"))
+        "quake2" -> InputArtwork(title, InputArtworkShape.PAD,
+            direction() + fourFace("OK", "Back", "", "Next").filter { it.label.isNotEmpty() }
+                + shoulderPair("Run", "Crouch")
+                + listOf(key("l2", "Jump", .21f, .12f, RetroPadButton.L2),
+                    key("r2", "Fire", .79f, .12f, RetroPadButton.R2),
+                    key("r3", "Drop", .66f, .76f, RetroPadButton.R3))
+                + startSelect("Menu", "Help"))
+        "pokemini" -> InputArtwork(title, InputArtworkShape.HANDHELD,
+            direction() + retroPair() + shoulderPair("Shake", "C") +
+                listOf(key("select", "Power", .5f, .78f, RetroPadButton.SELECT, true)))
+        "intellivision" -> InputArtwork(title, InputArtworkShape.PAD,
+            direction() + fourFace("Right", "Left", "Key", "Top") + shoulderPair("Keypad", "Keypad")
+                + listOf(key("l2", "Clear", .21f, .12f, RetroPadButton.L2),
+                    key("r2", "Enter", .79f, .12f, RetroPadButton.R2),
+                    key("l3", "0", .34f, .76f, RetroPadButton.L3),
+                    key("r3", "5", .66f, .76f, RetroPadButton.R3))
+                + startSelect("Pause", "Swap"))
         "c64", "c128", "vic20", "plus4", "pet", "cbm2" ->
             InputArtwork("$title · Tastatur/Joystick", InputArtworkShape.KEYBOARD, retroKeyRows())
         "a7800" -> InputArtwork(title, InputArtworkShape.JOYSTICK, listOf(
