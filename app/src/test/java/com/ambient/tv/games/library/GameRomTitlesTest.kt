@@ -187,7 +187,7 @@ class GameRomTitlesTest {
         val decode = GameRomTitles::class.java.getDeclaredMethod("decodeLz4Block",
             ByteArray::class.java, Int::class.javaPrimitiveType).apply { isAccessible = true }
         for (distance in 1..14) {
-            for (match in listOf(4, 5, 18, 19, 20, 255, 256, 511, 1024)) {
+            for (match in listOf(4, 5, 18, 19, 20, 63, 64, 65, 255, 256, 511, 1024)) {
                 val prefix = ByteArray(distance) { (it + 1).toByte() }
                 val input = java.io.ByteArrayOutputStream().apply {
                     write((distance shl 4) or minOf(match - 4, 15))
