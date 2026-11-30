@@ -82,4 +82,24 @@ class GameProviderLabelCacheTest {
             }
         } finally { top.deleteRecursively() }
     }
+    @Test fun replacedStageIsNeitherWrittenNorRemoved() {
+        val top = Files.createTempDirectory("labels-stage-swap").toFile()
+        try {
+            val cache = GameProviderLabelCache(top, 65536, 1000)
+            val previous = byteArrayOf(7, 8)
+            check(cache.write("platforms", previous) {})
+            val target = File(top, "tgdb_platforms.json")
+            var calls = 0
+            var foreign: File? = null
+            check(!cache.write("platforms", ByteArray(65536)) {
+                if (++calls == 2) {
+                    val stage = top.listFiles()!!.single { it.name.endsWith(".part") }
+                    Files.move(stage.toPath(), File(top, "original-stage").toPath())
+                    foreign = stage.apply { writeText("foreign") }
+                }
+            })
+            check(foreign!!.readText() == "foreign")
+            check(target.readBytes().contentEquals(previous))
+        } finally { top.deleteRecursively() }
+    }
 }
