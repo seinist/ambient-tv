@@ -69,7 +69,7 @@ archive_sha=$(sha256sum "$archive" | cut -d ' ' -f1)
 adb -s "$serial" push "$archive" "$remote"
 adb -s "$serial" shell chmod 600 "$remote"
 adb -s "$serial" shell input keyevent KEYCODE_WAKEUP
-result=$(adb -s "$serial" shell am instrument -w -e coreDevice true -e coreSha "$sha" -e rom64 "$rom64" \
+result=$(adb -s "$serial" shell am instrument -w -r -e coreDevice true -e coreSha "$sha" -e rom64 "$rom64" \
     -e renderer "$renderer" -e jit "$jit" -e fixturePath "$remote" -e fixtureArchiveSha "$archive_sha" "$pkg.test/com.ambient.tv.ui.player.PlaybackAuditInstrumentation")
 printf '%s\n' "$result"
 [[ "$result" == *"CORE APP PROCESS AUDIT PASSED"* && "$result" == *"CORE APP EVIDENCE sha=$sha"* && "$result" != *"FAIL:"* ]]
