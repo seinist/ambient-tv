@@ -22,6 +22,27 @@ internal fun gameSidecarFilenameFallback(reference: String, localSaf: Boolean): 
     return gameSidecarRelativePath(reference)?.takeIf { '/' !in it }
 }
 
+/** A network path must be relative to the selected root; SAF can expose opaque document IDs. */
+internal fun gameSidecarMediaPath(path: String, folderPath: String, filename: String, localSaf: Boolean): String? {
+    val prefix = folderPath.trimEnd('/') + "/"
+    val rawRelative = when {
+        folderPath.isEmpty() -> path
+        path.startsWith(prefix) -> path.removePrefix(prefix)
+        else -> null
+    }
+    val relative = rawRelative?.let(::gameSidecarRelativePath)
+    if (!localSaf) return relative
+    // A SAF document ID is not necessarily a filesystem path. Only trust path-like IDs
+    // when the final segment agrees with the actual display name.
+    if (relative != null && relative.substringAfterLast('/') == filename) return relative
+    return gameSidecarFilenameFallback(filename, localSaf = true)
+}
+
+internal fun gameSidecarMediaStem(relative: String): String {
+    val name = relative.substringAfterLast('/')
+    return relative.dropLast(name.length) + name.substringBeforeLast('.')
+}
+
 /**
  * Imports sidecars only during an explicit folder scan. One source lease and cached directory
  * listings are reused. Images are copied into app ownership; their originals are never changed.
@@ -63,6 +84,7 @@ class GameMetadataLocalImporter @Inject constructor(
                         val ticket = library.metadataTicket(game.fileId, folderId, originToken) ?: return@parse
                         val previous = library.metadata(game.fileId)
                         val imported = mergeLocalFields(previous, entry.metadata)
+                        if (!resolver.sourceCurrent()) return@parse
                         if (!library.saveMetadata(ticket, imported, imported.lockedFields)) return@parse
                         importImage(game, GameArtworkKind.COVER, entry.cover, resolver)
                         importImage(game, GameArtworkKind.BACKDROP, entry.backdrop, resolver)
@@ -82,12 +104,14 @@ class GameMetadataLocalImporter @Inject constructor(
                     for (game in page) {
                         currentCoroutineContext().ensureActive()
                         if (!resolver.sourceCurrent()) return
-                        val relative = relativeGamePath(game, folder.path)
+                        val relative = gameSidecarMediaPath(game.path, folder.path, game.filename,
+                            source.kind == "local") ?: continue
                         // Opaque SAF IDs cannot identify the media subfolder. A duplicate
                         // basename must not attach one region's image to a different ROM.
                         if (relative == game.filename && source.kind == "local" &&
                             library.folderGameByUniqueFilename(folderId, game.filename)?.fileId != game.fileId) continue
-                        val base = gameSidecarRelativePath(relative)?.substringBeforeLast('.') ?: continue
+                        val base = gameSidecarMediaStem(relative)
+                        if (base.isBlank() || base.endsWith('/')) continue
                         for (kind in listOf(GameArtworkKind.COVER, GameArtworkKind.BACKDROP)) {
                             if (library.artworkPath(game.fileId, kind) != null) continue
                             val directory = if (kind == GameArtworkKind.COVER) "covers" else "screenshots"
@@ -107,12 +131,6 @@ class GameMetadataLocalImporter @Inject constructor(
                 }
             }
         }
-    }
-
-    private fun relativeGamePath(game: LibraryGame, folderPath: String): String {
-        if (folderPath.isEmpty()) return game.path
-        val prefix = folderPath.trimEnd('/') + "/"
-        return if (game.path.startsWith(prefix)) game.path.removePrefix(prefix) else game.filename
     }
 
     private suspend fun importImage(
