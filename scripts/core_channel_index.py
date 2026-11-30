@@ -6,15 +6,18 @@ from pathlib import Path
 import re
 import subprocess
 
-PROFILES = {"baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"}
+# Public release channels only. JIT/PGO/renderer candidates remain artifacts.
+PROFILES = {"baseline", "optimized", "optimized-a57"}
 
 def encode(release, profile):
+    if profile not in PROFILES:
+        raise ValueError("Internal core profile is not publishable")
     manifest = (release/"manifest.json").read_bytes()
     signature = (release/"manifest.json.sig").read_bytes()
     data = json.loads(manifest)
     tag = data["tag"]
     prefix = "cores-" if profile=="baseline" else "core-experiments-"+profile+"--"
-    if (profile not in PROFILES or data.get("profile")!=profile or not tag.startswith(prefix)
+    if (data.get("profile")!=profile or not tag.startswith(prefix)
             or not re.fullmatch(r"[a-z0-9-]{1,160}",tag) or not signature):
         raise ValueError("Invalid channel index manifest")
     return (json.dumps({"manifest":base64.b64encode(manifest).decode(),

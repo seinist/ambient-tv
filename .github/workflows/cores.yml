@@ -59,7 +59,7 @@ on:
         type: boolean
         default: false
       publish_experimental:
-        description: Publish a separate signed experimental channel (main only)
+        description: Publish Optimized or A57 signed channel (main only)
         type: boolean
         default: false
       force_rebuild:
@@ -143,8 +143,7 @@ jobs:
           set -euo pipefail
           if [ "$PUBLISH_EXPERIMENTAL" = true ]; then
             [[ ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push ) && "$GITHUB_REF" == refs/heads/main &&
-               "$PUBLISH" != true && ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ||
-                 ( "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ) ) ) && "$COMPARISON" == none ]] ||
+               "$PUBLISH" != true && ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) && "$COMPARISON" == none ]] ||
               { echo "::error::Experimental publishing requires main, a permitted profile, and no production publish/comparison"; exit 1; }
           fi
           if [[ "$PUBLISH_EXPERIMENTAL" == true && ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) ]]; then
@@ -242,8 +241,8 @@ jobs:
 
   build:
     needs: plan
-    # JIT releases reuse the exact device-tested candidate; public profiles build changed jobs.
-    if: needs.plan.outputs.count != '0' && !(inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))
+    # Public releases build changed jobs; JIT candidates remain artifact-only.
+    if: needs.plan.outputs.count != '0'
     strategy:
       fail-fast: false
       max-parallel: 2
@@ -268,11 +267,10 @@ jobs:
       always() && needs.plan.result == 'success' &&
       needs.plan.outputs.publish == 'true' &&
       (needs.build.result == 'success' ||
-       (needs.build.result == 'skipped' && (needs.plan.outputs.count == '0' ||
-        (inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))))) &&
+       (needs.build.result == 'skipped' && needs.plan.outputs.count == '0')) &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && inputs.publish && inputs.profile == 'baseline') ||
-       ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && inputs.publish_experimental && !inputs.publish && (inputs.profile == 'optimized' || inputs.profile == 'optimized-a57' || (github.event_name == 'workflow_dispatch' && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))) && inputs.comparison == 'none') ||
+       ((github.event_name == 'workflow_dispatch' || github.event_name == 'push') && inputs.publish_experimental && !inputs.publish && (inputs.profile == 'optimized' || inputs.profile == 'optimized-a57') && inputs.comparison == 'none') ||
        (github.event_name == 'push' && !inputs.publish_experimental && (inputs.profile || 'baseline') == 'baseline'))
     runs-on: ubuntu-latest
     steps:
@@ -283,7 +281,7 @@ jobs:
           name: ${{ needs.plan.outputs.plan_artifact }}
           path: release-plan
       - uses: actions/download-artifact@v7
-        if: needs.plan.outputs.count != '0' && !(inputs.publish_experimental && (inputs.profile == 'citra-arm64-jit' || inputs.profile == 'yabause-arm64-jit'))
+        if: needs.plan.outputs.count != '0'
         with:
           pattern: ${{ needs.plan.outputs.artifact_pattern }}
           path: artifacts
@@ -306,6 +304,10 @@ jobs:
           PROFILE: ${{ inputs.profile || 'baseline' }}
         run: |
           set -euo pipefail
+          case "$PROFILE" in
+            baseline|optimized|optimized-a57) ;;
+            *) echo "::error::Internal core profiles cannot be published"; exit 1 ;;
+          esac
           [ -n "$SIGNING_KEY" ] || { echo "::error::CORES_SIGNING_KEY is not set (scripts/cores_signing_key.sh)"; exit 1; }
           [ -f cores/signing-public.pem ] || { echo "::error::cores/signing-public.pem is missing (scripts/cores_signing_key.sh)"; exit 1; }
           EXPECTED_MATRIX=release-plan/matrix.json
@@ -317,11 +319,6 @@ jobs:
             git fetch --no-tags --depth=1 origin refs/heads/main
             if [ "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" ]; then
               return
-            fi
-            # A device proof is source-commit-specific, including its workflow.
-            if [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
-              echo "::error::main changed since the device validation; dispatch a fresh validation"
-              exit 1
             fi
             current=$(mktemp -d "$RUNNER_TEMP/core-current.XXXXXX")
             git archive FETCH_HEAD -- cores/cores.json cores/signing-public.pem \
@@ -341,65 +338,9 @@ jobs:
           assert_current_recipe
           proof_file="$RUNNER_TEMP/core-device-proof.json"
           printf 'null\n' > "$proof_file"
-          if [[ "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ]]; then
-            # Find a trusted successful same-commit device run with complete proof.
-            # Sign its exact tested binary, not a separately compiled approximation.
-            work=$(mktemp -d "$RUNNER_TEMP/core-jit-proof.XXXXXX")
-            trusted_runs() {
-              gh api --paginate "repos/$GITHUB_REPOSITORY/actions/workflows/$1/runs?head_sha=$GITHUB_SHA&status=success&per_page=100" |
-                jq -r --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" '
-                  .workflow_runs[] | select(.event=="workflow_dispatch" and .head_branch=="main" and
-                    .head_sha==$sha and .head_repository.full_name==$repo and .conclusion=="success") | .id'
-            }
-            trusted_runs core-device-validation.yml > "$work/device-runs"
-            trusted_runs core-jit-candidates.yml > "$work/jit-runs"
-            found=false
-            while IFS= read -r run; do
-              [[ "$run" =~ ^[0-9]+$ ]] || exit 1
-              mkdir "$work/$run"
-              if ! gh run download "$run" -n core-device-validation-summary-arm64-v8a -D "$work/$run"; then continue; fi
-              if ! python3 - "$work/$run/summary.json" "$GITHUB_SHA" "$run" "$PROFILE" > "$proof_file" <<'PY'
-          import json, sys
-          sys.path.insert(0, "scripts")
-          from validate_core_device_matrix import jit_release_proof
-          with open(sys.argv[1]) as stream:
-              print(json.dumps(jit_release_proof(json.load(stream), *sys.argv[2:])))
-          PY
-              then continue; fi
-              jit_run=$(jq -r '.jit_run_id' "$proof_file")
-              if ! grep -Fxq "$jit_run" "$work/jit-runs"; then continue; fi
-              core=$(jq -r '.core' "$proof_file")
-              artifact="candidate-$PROFILE-$core-arm64-v8a"
-              mkdir "$work/$run/candidate"
-              if ! gh run download "$jit_run" -n "$artifact" -D "$work/$run/candidate"; then continue; fi
-              binary="$work/$run/candidate/${core}_libretro_android.so"
-              report="$work/$run/candidate/build.json"
-              test -s "$binary" && test -s "$report" && test -s "$work/$run/candidate/source.tar.gz" || continue
-              expected_sha=$(jq -r '.binary_sha256' "$proof_file")
-              [[ "$(sha256sum "$binary" | cut -d' ' -f1)" == "$expected_sha" ]] || continue
-              jq -e --arg sha "$expected_sha" '.binary_sha256==$sha' "$report" >/dev/null || continue
-              expected_report=$(jq -r '.build_report_sha256' "$proof_file")
-              [[ "$(sha256sum "$report" | cut -d' ' -f1)" == "$expected_report" ]] || continue
-              fp=$(jq -er --arg a "$artifact" '.include[] | select(.artifact==$a) | .fingerprint' "$EXPECTED_MATRIX")
-              # The validated artifact was built on the identical source SHA.
-              # Bind it to the release recipe, then run the ordinary ELF/report gate.
-              mkdir -p "artifacts/$artifact"
-              cp "$binary" "artifacts/$artifact/"
-              cp "$report" "artifacts/$artifact/build.json"
-              cp "$work/$run/candidate/source.tar.gz" "artifacts/$artifact/source.tar.gz"
-              # Fingerprint belongs to the release plan, not the original test report.
-              jq --arg fp "$fp" '. + {release_fingerprint:$fp}' "$proof_file" > "$proof_file.tmp"
-              mv "$proof_file.tmp" "$proof_file"
-              found=true
-              break
-            done < "$work/device-runs"
-            rm -rf "$work"
-            [[ "$found" == true ]] || { echo "::error::JIT publication requires successful same-commit Android device and exact artifact validation"; exit 1; }
-          fi
           # Require every planned artifact, and ensure the profile cannot cross channels.
           if [ "$EXPERIMENT" = true ]; then
-            [[ ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) && ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push ) ||
-               "$GITHUB_EVENT_NAME" == workflow_dispatch && ( "$PROFILE" == citra-arm64-jit || "$PROFILE" == yabause-arm64-jit ) ]] || exit 1
+            [[ ( "$PROFILE" == optimized || "$PROFILE" == optimized-a57 ) && ( "$GITHUB_EVENT_NAME" == workflow_dispatch || "$GITHUB_EVENT_NAME" == push ) ]] || exit 1
             prefix="candidate-$PROFILE-"
             tag="core-experiments-$PROFILE--$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           else
