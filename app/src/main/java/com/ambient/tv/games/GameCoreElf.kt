@@ -45,6 +45,9 @@ internal fun validateCoreElf(file: File, pageSize: Long, expectedAbi: String?) {
             phOffset < headerSize || phOffset > length || phCount * phEntrySize > length - phOffset)
             invalid("Invalid ELF program headers")
         val ph = ByteBuffer.wrap(phBytes).order(order)
+        // PT_LOAD's end is rounded up to a device page by the loader. The widened
+        // Kotlin Long must not hide an ELF32 address wrap (nor a rounded ELF64 overflow).
+        val maxPageEnd = (if (is64) Long.MAX_VALUE else 0xffff_ffffL) and -pageSize
         var foundLoad = false
         for (index in 0L until phCount) {
             // Read only the fixed ELF header prefix, honoring a larger declared entry stride.
@@ -60,7 +63,7 @@ internal fun validateCoreElf(file: File, pageSize: Long, expectedAbi: String?) {
             if (align < pageSize || (align and (align - 1)) != 0L)
                 invalid("Core has invalid alignment $align for device pages of $pageSize bytes")
             if (offset < 0 || offset > length || filesz < 0 || filesz > length - offset ||
-                memsz < filesz || vaddr < 0 || memsz > Long.MAX_VALUE - vaddr)
+                memsz < filesz || vaddr < 0 || vaddr > maxPageEnd || memsz > maxPageEnd - vaddr)
                 invalid("Invalid ELF load segment bounds")
             if ((offset and (align - 1)) != (vaddr and (align - 1)))
                 invalid("ELF load segment offset and address are not congruent")
