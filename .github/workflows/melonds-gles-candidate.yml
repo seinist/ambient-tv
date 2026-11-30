@@ -53,4 +53,10 @@ jobs:
           ABI: ${{ matrix.abi }}
         run: |
           set -euo pipefail
-          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370"
+          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: melonds-gles32-candidate-${{ matrix.abi }}
+          path: candidate/${{ matrix.abi }}
+          if-no-files-found: error
+          retention-days: 7
