@@ -1656,12 +1656,28 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     SampledColorLayers lossLayers;
     check(lossLayers.initialize(physical,device,{8,8},2,true,sharedHealth.get()),"shared health color layers");
     require(lossLayers.prepare(lossFrame->command())&&lossLayers.ready(),"shared health color initialization");
+    CaptureTargets lossCapture;
+    check(lossCapture.initialize(physical,device,VK_NULL_HANDLE,1,generated::capture,
+        generated::capture_downscale,256ull*1024*1024,sharedHealth.get()),"shared health capture");
+    require(lossCapture.checkpointSubmitted()&&lossCapture.hasSubmittedCheckpoint(),"capture layout checkpoint");
+    DisplayTarget lossDisplay;
+    check(lossDisplay.initialize(physical,device,VK_NULL_HANDLE,1,generated::display,sharedHealth.get()),"shared health display");
+    Scene2DTargets lossScene;
+    check(lossScene.initialize(physical,device,VK_NULL_HANDLE,1,generated::bg_layer,generated::sprite_pre,
+        generated::sprite,generated::compositor,128ull*1024*1024,sharedHealth.get()),"shared health 2D scene");
     const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
     bool lostCheckpoint=false;
     require(!lossLayers.ready()&&!lossLayers.prepare(lossFrame->command())&&
         !lossLayers.begin(lossFrame->command(),0)&&!lossLayers.checkpointColorState(lostCheckpoint),
         "color layers admitted work after shared loss");
+    require(!lossCapture.hasSubmittedCheckpoint()&&!lossCapture.restoreSubmitted()&&
+        !lossCapture.checkpointSubmitted()&&!lossCapture.prepare(lossFrame->command())&&
+        !lossDisplay.beginFrame()&&!lossScene.prepare(lossFrame->command()),"capture/display admitted work after loss");
+    DsSpriteConfig lostSprites{};
+    require(lossScene.recordSpritePre(lossFrame->command(),lostSprites,0,VK_NULL_HANDLE,VK_NULL_HANDLE,
+        lossFrame->uploads(),lossFrame->descriptors())==VK_ERROR_DEVICE_LOST,
+        "empty sprite batch masked device loss");
     uint16_t lossWords[256]{};
     const std::bitset<256> noDirtyRows;
     require(!lossInputs.mosaic()&&
@@ -1688,6 +1704,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(ring.tryReset(),"lost-device teardown");
     // Discard the unsubmitted command buffer before releasing its images.
     lossTextures.reset();lossAux.reset();lossInputs.reset();lossLayers.reset();
+    lossScene.reset();lossDisplay.reset();lossCapture.reset();
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
             "lost ring called frontend or queue after device loss");
     // An abandoned recording retains its command buffer for unwinding, but

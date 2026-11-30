@@ -51,7 +51,7 @@ public:
         return n;
     }
     bool prepare(VkCommandBuffer cmd) noexcept {
-        return device_&&!failed_&&dummy_.prepare(cmd)&&atlas_.prepare(cmd)&&sprites_.prepare(cmd)&&output_.prepare(cmd);
+        return (!health_||!health_->lost())&&device_&&!failed_&&dummy_.prepare(cmd)&&atlas_.prepare(cmd)&&sprites_.prepare(cmd)&&output_.prepare(cmd);
     }
     VkDescriptorImageInfo sampledOutput() const noexcept {
         return {edge_,!failed_&&output_.ready()?output_.image().view():VK_NULL_HANDLE,
@@ -65,6 +65,7 @@ public:
                               unsigned targetIndex,VkImageView vram,VkImageView palette,
                               TextureUploadArena& upload,DescriptorArena& descriptors,
                               VkDeviceSize rectOffset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(layer>=4||targetIndex>unsigned(INT32_MAX))return VK_ERROR_INITIALIZATION_FAILED;
         std::array<int,4> selection{{-1,-1,-1,-1}};
         selection[layer]=int(targetIndex);
@@ -119,10 +120,11 @@ public:
             if(r==VK_SUCCESS)r=writeUniform(program,set,4,config,upload,descriptors);
             if(r!=VK_SUCCESS)return r;
             if(!writeImage(program,set,11,vram,edge_,descriptors)||
-               !writeImage(program,set,12,palette,edge_,descriptors))return VK_ERROR_INITIALIZATION_FAILED;
+               !writeImage(program,set,12,palette,edge_,descriptors))return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
             if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
         }
         for(unsigned layer=0;layer<4;++layer){
+            if(health_&&health_->lost())return fail(VK_ERROR_DEVICE_LOST);
             if(!(mask&(1u<<layer)))continue;
             if(!(draws&(1u<<layer))){selected_[layer]=-1;continue;}
             const auto index=unsigned(selection[layer]);
@@ -138,6 +140,7 @@ public:
     VkResult recordSpritePre(VkCommandBuffer cmd,const DsSpriteConfig& config,int count,
                              VkImageView vram,VkImageView palette,
                              TextureUploadArena& upload,DescriptorArena& descriptors) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||!upload.recording()||count<0||count>128)
             return VK_ERROR_INITIALIZATION_FAILED;
         // Only the emitted prefix is uploaded; avoid clearing unused vertices.
@@ -154,7 +157,7 @@ public:
         if(r==VK_SUCCESS)r=writeUniform(program,set,7,config,upload,descriptors);
         if(r!=VK_SUCCESS)return r;
         if(!writeImage(program,set,11,vram,edge_,descriptors)||
-           !writeImage(program,set,12,palette,edge_,descriptors))return VK_ERROR_INITIALIZATION_FAILED;
+           !writeImage(program,set,12,palette,edge_,descriptors))return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
         if(!prepare(cmd)||!atlas_.begin(cmd,0))return fail(VK_ERROR_INITIALIZATION_FAILED);
         const bool ok=raster_.recordSpritePre(cmd,set,upload.buffer(),offset,n);
         const bool ended=atlas_.end(cmd);
@@ -165,6 +168,7 @@ public:
                            int first,int last,const VkDescriptorImageInfo& capture128,
                            const VkDescriptorImageInfo& capture256,TextureUploadArena& upload,
                            DescriptorArena& descriptors) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||!upload.recording()||first<0||last>192||first>=last)
             return VK_ERROR_INITIALIZATION_FAILED;
         std::array<uint16_t,maxSpriteVertices*5> normal,windows;
@@ -201,6 +205,7 @@ public:
                               const VkDescriptorImageInfo& capture128,const VkDescriptorImageInfo& capture256,
                               TextureUploadArena& upload,DescriptorArena& descriptors,
                               VkDeviceSize rectOffset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||!upload.recording()||engine>1||first<0||last>192||first>=last)
             return VK_ERROR_INITIALIZATION_FAILED;
         if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
@@ -297,7 +302,7 @@ private:
         ci.borderColor=VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
         return acquireHandle(sampler,[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});
     }
-    VkResult fail(VkResult r) noexcept{invalidateRecording();return r;}
+    VkResult fail(VkResult r) noexcept{invalidateRecording();return health_?health_->observe(r):r;}
     // Borrowed from the owning renderer, which outlives these targets.
     VulkanQueueHealth* health_=nullptr;
     VkPhysicalDevice physical_=VK_NULL_HANDLE;
