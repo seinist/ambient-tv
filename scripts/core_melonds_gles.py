@@ -797,6 +797,9 @@ def prepare_texcache(source):
         "    uint64_t RequiredTextureBytes(const uint64_t* keys, size_t count) const\n    {\n"
         "        return ambient::melonds::requiredTextureBytes(Cache, FreeTextures, keys, count);\n"
         "    }\n\n"
+        "    ambient::melonds::TextureDemand RequiredTextureDemand(const uint64_t* keys, size_t count) const\n    {\n"
+        "        return ambient::melonds::requiredTextureDemand(Cache, FreeTextures, keys, count);\n"
+        "    }\n\n"
         "    size_t RecycleColdLayers(const uint64_t* keys, size_t count)\n    {\n"
         "        return ambient::melonds::recycleColdTextureLayers(Cache, FreeTextures, keys, count);\n"
         "    }\n\n    void Reset()\n    {",
