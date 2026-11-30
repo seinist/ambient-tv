@@ -96,6 +96,46 @@ PREAMBLE="#include <stdint.h>\n"
 
 
 class ViceCropTest(unittest.TestCase):
+    def test_registry_and_incremental_scope(self):
+        import ast
+        from core_hotpath_patches import patched_sources
+        from core_release_incremental import hotpath_fingerprint
+        cores = ("vice_x64sc", "vice_x64", "vice_xscpu64", "vice_x128", "vice_xvic",
+                 "vice_xplus4", "vice_xpet", "vice_xcbm2", "vice_xcbm5x0")
+        scripts = Path(__file__).resolve().parent
+        source = (scripts / "core_hotpath_remaining.py").read_text()
+        nodes = []
+        for node in ast.parse(source).body:
+            if not isinstance(node, ast.AugAssign) or not isinstance(node.target, ast.Subscript):
+                continue
+            target = node.target
+            if not isinstance(target.value, ast.Name) or target.value.id != "PATCHES":
+                continue
+            if not isinstance(target.slice, ast.Constant) or target.slice.value not in cores:
+                continue
+            if not isinstance(node.value, ast.List):
+                continue
+            patches = ast.literal_eval(node.value)
+            if patches and patches[0][0:2] == ["retrodep/video.c", "#define CROP_DEBUG 0"]:
+                nodes.append((target.slice.value, node, patches))
+        self.assertCountEqual([core for core, _, _ in nodes], cores)
+        for core, _, patches in nodes:
+            self.assertEqual(patches, nodes[0][2])
+            self.assertEqual(PATCHES[core][-len(patches):], patches)
+            for profile in ("optimized", "optimized-a57"):
+                self.assertIn("retrodep/video.c", patched_sources(core, "arm64-v8a", profile))
+        removed = {line for _, node, _ in nodes for line in range(node.lineno, node.end_lineno + 1)}
+        before = "".join(line for i, line in enumerate(source.splitlines(keepends=True), 1) if i not in removed)
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "scripts").mkdir()
+            shutil.copyfile(scripts / "core_hotpath_patches.py", root / "scripts/core_hotpath_patches.py")
+            (root / "scripts/core_hotpath_remaining.py").write_text(before)
+            for core in cores:
+                self.assertNotEqual(hotpath_fingerprint(core, root), hotpath_fingerprint(core, scripts.parent))
+            for core in ("gambatte", "handy", "mesen", "mednafen_vb"):
+                self.assertEqual(hotpath_fingerprint(core, root), hotpath_fingerprint(core, scripts.parent))
+
     def test_native(self):
         cc=shutil.which("cc")
         self.assertIsNotNone(cc)
