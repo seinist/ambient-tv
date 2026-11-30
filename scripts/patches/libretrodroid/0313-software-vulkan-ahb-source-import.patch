@@ -269,3 +269,13 @@ new file mode 100644
 +};
 +
 +} // namespace libretrodroid
+diff --git a/src/main/cpp/vulkan/vulkanbackend.cpp b/src/main/cpp/vulkan/vulkanbackend.cpp
+--- a/src/main/cpp/vulkan/vulkanbackend.cpp
++++ b/src/main/cpp/vulkan/vulkanbackend.cpp
+@@ -17,3 +17,6 @@
+ #include "vulkanbackend.h"
++#if defined(__ANDROID__)
++#include "softwarevulkanimport.h"
++#endif
+ #include "../ambientgametrace.h"
+ #include <unistd.h>
