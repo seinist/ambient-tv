@@ -48,13 +48,24 @@ def linker_tokens(args):
     while i < len(args):
         arg = args[i]
         i += 1
-        if arg.startswith("-Wl,"):
-            pieces.extend(arg[4:].split(","))
-        elif arg == "-Xlinker":
+        if arg == "--":
+            # Driver options stop here; preserve literal input paths, including
+            # those beginning with a dash, without reinterpreting them as options.
+            pieces.extend("./" + item if item.startswith("-") else item for item in args[i:])
+            break
+        if arg in DRIVER_VALUE_OPTIONS:
             if i == len(args):
-                raise ValueError("Missing -Xlinker argument")
-            pieces.append(args[i])
+                raise ValueError(f"Missing compiler argument for {arg}")
+            operand = args[i]
             i += 1
+            if arg == "-Xlinker":
+                pieces.append(operand)
+            elif arg in {"-L", "-l"}:
+                pieces.extend((arg, operand))
+            # Other driver-level operands (e.g. -include, -MT, -o) do not
+            # contribute object files or linker search requests.
+        elif arg.startswith("-Wl,"):
+            pieces.extend(arg[4:].split(","))
         else:
             pieces.append(arg)
     return pieces
@@ -79,7 +90,7 @@ def library_inputs(args, cwd, archives, links):
     """
     directories = []
     requests = []
-    static = "-static" in args
+    static = any(token == "-static" for token, _ in driver_options(args))
     states = []
     tokens = iter(linker_tokens(args))
     for token in tokens:
