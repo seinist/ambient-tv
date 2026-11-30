@@ -129,8 +129,8 @@ def encode(release, profile):
 def git(*args, input=None):
     return subprocess.check_output(["git",*args],input=input).decode().strip()
 
-def verified_payload(payload, profile, public_key=Path("cores/signing-public.pem")):
-    """Authenticate exact index bytes before trusting their tag or timestamp."""
+def decode_index_envelope(payload):
+    """Validate the client-facing envelope before using its byte identities."""
     if len(payload) > MAX_INDEX_BYTES or (isinstance(payload, str) and len(payload.encode("utf-8")) > MAX_INDEX_BYTES):
         raise ValueError("Channel index exceeds Android size limit")
     data = strict_json(payload)
@@ -139,6 +139,14 @@ def verified_payload(payload, profile, public_key=Path("cores/signing-public.pem
         raise ValueError("Invalid channel index envelope")
     manifest = base64.b64decode(data["manifest"], validate=True)
     signature = base64.b64decode(data["signature"], validate=True)
+    if not manifest or not signature:
+        raise ValueError("Invalid channel index envelope")
+    return manifest, signature
+
+
+def verified_payload(payload, profile, public_key=Path("cores/signing-public.pem")):
+    """Authenticate exact index bytes before trusting their tag or timestamp."""
+    manifest, signature = decode_index_envelope(payload)
     with tempfile.TemporaryDirectory(prefix="core-index-verify-") as directory:
         root = Path(directory)
         (root / "manifest.json").write_bytes(manifest)
