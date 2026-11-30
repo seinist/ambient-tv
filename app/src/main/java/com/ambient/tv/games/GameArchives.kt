@@ -76,18 +76,21 @@ object GameArchives {
     /** Read a small fixed-width field from media that may return fewer bytes per request. */
     internal fun readExactField(media: SeekableMedia, position: Long, length: Int): ByteArray? {
         require(position >= 0L && length in 1..64)
-        if (position > media.size || length.toLong() > media.size - position) return null
+        val source = GameArchiveMediaSnapshot(media)
+        val size = source.checkedSize()
+        if (position > size || length.toLong() > size - position) return null
         val result = ByteArray(length)
         val scratch = ByteArray(length)
         var filled = 0
         while (filled < length) {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
             val remaining = length - filled
-            val count = media.read(position + filled, scratch, remaining)
+            val count = source.read(position + filled, scratch, remaining, allowShortFailure = true)
             if (count !in 1..remaining) return null
             scratch.copyInto(result, filled, 0, count)
             filled += count
         }
+        source.checkedSize()
         return result
     }
 
@@ -99,6 +102,7 @@ object GameArchives {
             if (result.size >= MAX_PROBE_ENTRIES) return null
             result.add(entry)
         }
+        checkArchiveReadInterrupted()
         return result
     }
 
@@ -127,10 +131,12 @@ object GameArchives {
         while (total < buffer.size) {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
             val got = input.read(buffer, total, buffer.size - total)
+            checkArchiveReadInterrupted()
             if (got == -1) break
             if (got !in 1..buffer.size - total) throw GameArchiveException("Invalid or stalled archive prefix read")
             total += got
         }
+        checkArchiveReadInterrupted()
         return buffer.copyOf(total)
     }
 
@@ -200,6 +206,7 @@ object GameArchives {
                     while (count < buffer.size) {
                         if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
                         val n = seven.read(buffer, count, buffer.size - count)
+                        checkArchiveReadInterrupted()
                         if (n == -1) break
                         if (n !in 1..buffer.size - count) throw GameArchiveException("Invalid or stalled archive prefix read")
                         count += n
@@ -224,10 +231,12 @@ object GameArchives {
                     if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
                     val wanted = minOf(buffer.size.toLong(), entry.size - read).toInt()
                     val count = seven.read(buffer, 0, wanted)
+                    checkArchiveReadInterrupted()
                     if (count !in 1..wanted) throw GameArchiveException("ROM checksum read truncated or invalid")
                     checksum.update(buffer, 0, count)
                     read += count
                 }
+                checkArchiveReadInterrupted()
                 crc = GameRomChecksums.hex(checksum.value)
             }
             Metadata(entry.name, system, title, crc,
@@ -271,13 +280,15 @@ object GameArchives {
 
     // The SeekableMedia interface writes at array index zero. Reuse a bounded buffer
     // per reader; never expose stale bytes after a short read or an early EOF.
-    private class MediaScratch(private val media: SeekableMedia) {
+    private class MediaScratch(media: SeekableMedia) {
+        private val source = GameArchiveMediaSnapshot(media)
         private var buffer = ByteArray(0)
+        fun size(): Long = source.checkedSize()
         fun read(position: Long, count: Int, consume: (ByteArray, Int) -> Unit): Int {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
             require(position >= 0L && count in 1..MEDIA_CHUNK)
             if (buffer.size < count) buffer = ByteArray(maxOf(8192, count))
-            val read = media.read(position, buffer, count)
+            val read = source.read(position, buffer, count)
             if (read <= 0 || read > count)
                 throw GameArchiveException("Archive source ended early or returned an invalid read length")
             consume(buffer, read)
@@ -297,9 +308,10 @@ object GameArchives {
         override fun read(bytes: ByteArray, offset: Int, length: Int): Int {
             if (offset < 0 || length < 0 || offset > bytes.size - length) throw IndexOutOfBoundsException()
             if (length == 0) return 0
-            if (position >= media.size) return -1
+            val size = scratch.size()
+            if (position >= size) return -1
             if (position >= cap) throw GameArchiveException("GZIP metadata probe exceeded compressed limit")
-            val allowed = minOf(length.toLong(), cap - position, media.size - position, MEDIA_CHUNK.toLong()).toInt()
+            val allowed = minOf(length.toLong(), cap - position, size - position, MEDIA_CHUNK.toLong()).toInt()
             val got = scratch.read(position, allowed) { buffer, count -> buffer.copyInto(bytes, offset, 0, count) }
             position += got
             return got
@@ -307,7 +319,7 @@ object GameArchives {
         // Some Android/JVM gzip decoders consult available() at a member boundary.
         // Report unread compressed data even when the probe cap is exhausted: the
         // next read must fail with the limit error, not masquerade as a clean EOF.
-        override fun available(): Int = if (position < media.size) 1 else 0
+        override fun available(): Int = if (position < scratch.size()) 1 else 0
         // The caller owns the source handle.
         override fun close() { scratch.clear() }
     }
@@ -618,8 +630,9 @@ object GameArchives {
             checkOpen()
             if (!dst.hasRemaining()) return 0
             if (dst.isReadOnly) throw java.nio.ReadOnlyBufferException()
-            if (position >= media.size) return -1
-            val count = minOf(dst.remaining().toLong(), media.size - position, MEDIA_CHUNK.toLong()).toInt()
+            val size = scratch.size()
+            if (position >= size) return -1
+            val count = minOf(dst.remaining().toLong(), size - position, MEDIA_CHUNK.toLong()).toInt()
             val read = scratch.read(position, count) { buffer, length -> dst.put(buffer, 0, length) }
             position += read
             return read
@@ -632,7 +645,7 @@ object GameArchives {
             require(newPosition >= 0L)
             position = newPosition
         }
-        override fun size(): Long { checkOpen(); return media.size }
+        override fun size(): Long { checkOpen(); return scratch.size() }
         override fun truncate(size: Long): SeekableByteChannel { checkOpen(); throw NonWritableChannelException() }
         override fun isOpen(): Boolean = open
         override fun close() {
