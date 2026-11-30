@@ -28,7 +28,7 @@ struct EmulatorQueue {
     }
     VkResult submit(NativeFrameSlot& frame) const noexcept {
         if(lost())return VK_ERROR_DEVICE_LOST;
-        return observe(frame.submit(queue,handle,lock,unlock));
+        return observe(frame.submit(queue,handle,lock,unlock,health.get()));
     }
 };
 
