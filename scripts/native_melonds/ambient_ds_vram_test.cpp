@@ -394,6 +394,9 @@ int main(){
         ++liveBankCases;
         for(unsigned block=0;block<4;++block)if(flags[block]){
             for(unsigned fault:{4u,0x10u,0x40u,0x80u}){
+                // Size 0 and size 1 share the same single physical
+                // block. Flipping only that bit can be a valid map.
+                if(fault==0x40u&&((flags[block]>>6)&3u)<2)continue;
                 unsigned bad[4]{flags[0],flags[1],flags[2],flags[3]};
                 bad[block]^=fault;
                 CaptureReadbackBatch rejected;
