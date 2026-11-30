@@ -1,0 +1,12 @@
+# TEMPORARY: PR #592 focused diagnostic run; remove before merging.
+# Previously failing classes and changed/new test classes since CI 46386657007.
+com.ambient.tv.companion.CompanionSettingsCompletenessTest
+com.ambient.tv.data.local.SettingsPreferenceCoverageTest
+com.ambient.tv.ui.common.PlayerPanelNavigationTest
+com.ambient.tv.ui.games.GamePanelNavigationTest
+com.ambient.tv.ui.player.PlaybackFrameDropOverlayTest
+com.ambient.tv.ui.player.PlayerOverlayTouchTest
+com.ambient.tv.ui.player.PlayerPanelAutoHideTest
+com.ambient.tv.ui.player.PlayerPinchZoomGestureTest
+com.ambient.tv.ui.player.PlayerPinchZoomResizeTest
+com.ambient.tv.ui.player.StatisticsPanelCapabilitiesTest
