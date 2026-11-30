@@ -51,5 +51,42 @@ jobs:
       publish: false
       publish_experimental: false
       shared_policy_validated: true
+      catalog_validation: true
     secrets:
       CORES_SIGNING_KEY: ${{ secrets.CORES_SIGNING_KEY }}
+  catalog-evidence:
+    if: ${{ always() }}
+    needs: [core-policy, catalog]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require every build matrix and shared policy job
+        env:
+          POLICY_RESULT: ${{ needs.core-policy.result }}
+          CATALOG_RESULT: ${{ needs.catalog.result }}
+        run: |
+          set -euo pipefail
+          test "$POLICY_RESULT" = success
+          test "$CATALOG_RESULT" = success
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: catalog-proof-*
+          path: catalog-evidence
+          merge-multiple: false
+      - name: Reconcile all public core, ABI and profile evidence
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          ndk=$(sed -nE 's/^  NDK_VERSION: "([0-9.]+)"$/\1/p' .github/workflows/cores.yml)
+          python3 scripts/core_catalog_build_evidence.py reconcile \
+            --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
+            --ndk "$ndk" --directory catalog-evidence --output catalog-build-evidence.json
+          jq '{core_count, build_count, profiles, scope}' catalog-build-evidence.json
+      - uses: actions/upload-artifact@v7
+        with:
+          name: catalog-build-evidence
+          path: catalog-build-evidence.json
+          overwrite: true
+          if-no-files-found: error
+          retention-days: 14
