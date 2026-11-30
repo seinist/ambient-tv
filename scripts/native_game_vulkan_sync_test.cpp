@@ -2897,6 +2897,43 @@ void softwareVulkanTransferContracts() {
     std::puts("PASS software Vulkan transfer ABI and exclusive current HDR acceptance");
 }
 
+void softwareImportMemoryTypeContracts() {
+    using Import = libretrodroid::SoftwareVulkanImportedImage;
+    const VkMemoryPropertyFlags flags[] = {
+        0, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+        VK_MEMORY_PROPERTY_PROTECTED_BIT, VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_PROTECTED_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT,
+        VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT | VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT
+    };
+    for (auto a : flags) for (auto b : flags) for (auto c : flags) {
+        VkPhysicalDeviceMemoryProperties properties{};
+        properties.memoryTypeCount = 3;
+        properties.memoryTypes[0].propertyFlags = a;
+        properties.memoryTypes[1].propertyFlags = b;
+        properties.memoryTypes[2].propertyFlags = c;
+        for (uint32_t bits = 0; bits < 8; ++bits) {
+            uint32_t expected = VK_MAX_MEMORY_TYPES;
+            int bestRank = 0;
+            for (uint32_t i = 0; i < 3; ++i) {
+                const auto f = properties.memoryTypes[i].propertyFlags;
+                const int rank = !(bits & (1u << i)) ||
+                    (f & (VK_MEMORY_PROPERTY_PROTECTED_BIT | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT))
+                    ? 0 : (f & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT) ? 2 : 1;
+                if (rank > bestRank) { bestRank = rank; expected = i; }
+            }
+            assert(Import::selectMemoryType(properties,bits) == expected);
+        }
+    }
+    VkPhysicalDeviceMemoryProperties properties{};
+    properties.memoryTypeCount = VK_MAX_MEMORY_TYPES + 1;
+    properties.memoryTypes[31].propertyFlags = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+    assert(Import::selectMemoryType(properties,1u << 31) == 31u);
+    properties.memoryTypeCount = 0;
+    assert(Import::selectMemoryType(properties,~0u) == VK_MAX_MEMORY_TYPES);
+    std::puts("PASS software AHB memory type rejects protected/lazy allocations");
+}
+
 void softwareVulkanImportContracts() {
     using namespace libretrodroid;
     static_assert(!std::is_copy_constructible_v<SoftwareVulkanImportedImage>);
@@ -3136,6 +3173,7 @@ int main() {
     nativePresentDeviceLossBeforeFenceWait();
     softwareMappedConsumerAdmission();
     softwareVulkanTransferContracts();
+    softwareImportMemoryTypeContracts();
     softwareVulkanImportContracts();
     softwareCanonicalHistoryContracts();
     frameSlotAllocationContracts();
