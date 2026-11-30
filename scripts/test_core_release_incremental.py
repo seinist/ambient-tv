@@ -72,6 +72,24 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
         self.assertEqual(result["rebuilt"], len(self.catalog["abis"]))
         self.assertEqual(len(result["reuse"]) + result["rebuilt"], len(self.keys))
 
+    def test_engine_only_update_rebuilds_melonds_in_all_public_profiles(self):
+        from copy import deepcopy
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            with self.subTest(profile=profile):
+                old = plan(self.catalog, "push", "refs/heads/main", False, profile=profile)
+                records = {key(j): {"entry": {"fingerprint": fingerprint(j, self.ndk)}}
+                           for j in old["include"]}
+                catalog = deepcopy(self.catalog)
+                engine = next(c for c in catalog["cores"] if c["core"] == "melondsds")["melonds_engine"]
+                engine["update_ref"] = "refs/heads/future-engine"
+                self.assertEqual(old, plan(catalog, "push", "refs/heads/main", False, profile=profile))
+                engine["commit"] = "b"*40
+                new = plan(catalog, "push", "refs/heads/main", False, profile=profile)
+                result = select(new, records, set(records), profile, self.ndk)
+                self.assertEqual({j["core"] for j in result["matrix"]["include"]}, {"melondsds"})
+                self.assertEqual(result["rebuilt"], 1 if profile == "optimized-a57" else 3)
+                self.assertEqual(len(result["reuse"]) + result["rebuilt"], len(records))
+
     def test_failed_or_missing_build_is_retried(self):
         missing = dict(self.records)
         k = ("mgba", "arm64-v8a")
