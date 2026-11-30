@@ -9,7 +9,8 @@ import struct
 import zipfile
 import zlib
 
-from core_channel_index import PROFILES, MAX_CORE_ZIP_BYTES, strict_json
+from core_channel_index import (PROFILES, MAX_CORE_ZIP_BYTES, strict_json, bounded_index_file,
+                                validate_publishable_manifest, validate_index_payload_size)
 
 HEX = re.compile(r"[0-9a-f]{64}")
 TAG = re.compile(r"[a-z0-9][a-z0-9-]{0,159}")
@@ -154,8 +155,11 @@ def validate_snapshot(directory, matrix, reuse, desired, profile, tag):
                 and valid_digest(job.get("fingerprint")), f"Build recipe differs from full catalog: {key}")
     require(not directory.is_symlink() and directory.is_dir(), "Invalid release staging directory")
     manifest_path = regular(directory / "manifest.json")
-    manifest_raw = manifest_path.read_bytes()
+    manifest_raw = bounded_index_file(manifest_path)
     manifest = strict_json(manifest_raw)
+    signature_raw = bounded_index_file(regular(directory / "manifest.json.sig"))
+    validate_index_payload_size(manifest_raw, signature_raw)
+    validate_publishable_manifest(manifest, profile)
     require(type(manifest.get("version")) is int and manifest["version"] == 1
             and manifest.get("tag") == tag and manifest.get("profile") == profile,
             "Manifest release identity mismatch")
