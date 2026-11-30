@@ -142,15 +142,21 @@ internal fun PlaybackFrameDropOverlay(visible: Boolean) {
     val playback by BackgroundPlaybackSession.snapshot.collectAsState()
     val handle = BackgroundPlaybackSession.activeHandle()
     val session = playbackProfileAudio(handle)
+    val visibility = remember { MutableTransitionState(false) }
+    val eligible = (visible || session?.showFrameDropOverlay == true) &&
+        playback.metadata?.hasVideo == true && session?.audioOnly != true &&
+        (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
+    // Without eligible video playback nothing is read: panels also host this outside the app graph.
+    if (!eligible && !visibility.currentState) {
+        visibility.targetState = false
+        return
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { videoImagePreferences(context) }
     val selection = statisticsCardSelection(prefs, StatisticsCardKind.DROPS)
     val graphMode = prefs.statisticsGraphMode("drops", if (session?.showFrameDropHistory == true) 1 else 0)
     val graphRequested = graphMode != 0
-    val visibility = remember { MutableTransitionState(false) }
-    visibility.targetState = (selection.hasMetrics || graphRequested) && (visible || session?.showFrameDropOverlay == true) &&
-        playback.metadata?.hasVideo == true && session?.audioOnly != true &&
-        (handle is MpvPlaybackController || handle is VlcPlaybackController || handle is Media3PlaybackHandle)
+    visibility.targetState = (selection.hasMetrics || graphRequested) && eligible
     if (!visibility.currentState && !visibility.targetState) return
     val frameSource = rememberSharedFrameDropSource()
     DisposableEffect(frameSource) {

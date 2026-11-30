@@ -22,6 +22,8 @@ class SettingsPreferenceCoverageTest {
         "showContinueWatchingRow" to "showContinueWatchingHub",
         "showRecentHomeRows" to "showRecentHomeHubs",
         "showCollectionHomeRows" to "showCollectionHomeHubs",
+        // Joined statistics cards are the hardware:joined entry of the card options.
+        "statisticsCardsCombined" to "statisticsCardOptions",
         // These properties edit the selected account; backing up the profile list includes them.
         "host" to "servers", "port" to "servers", "plexUseHttps" to "servers",
         "macAddress" to "servers", "autoWakeEnabled" to "servers",

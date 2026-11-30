@@ -218,7 +218,11 @@ class CompanionSettingsCompletenessTest {
             assertEquals(portable.copy(gameLibraryOptions = target.gameLibraryOptions, gameLibraryOverrides = emptyList(), gameLibraryFolders = emptyList(), moonlightStreamProfile = target.moonlightStreamProfile,
                 moonlightLibraryView = target.moonlightLibraryView,
                 moonlightGridColumns = target.moonlightGridColumns, moonlightListRows = target.moonlightListRows,
-                moonlightSortKey = target.moonlightSortKey, moonlightSortDescending = target.moonlightSortDescending), restored.extras?.portable)
+                moonlightSortKey = target.moonlightSortKey, moonlightSortDescending = target.moonlightSortDescending,
+                // Not part of the incoming payload: the target keeps and reports its own statistics cards.
+                statisticsCardPositions = target.statisticsCardPositions, statisticsCardLevels = target.statisticsCardLevels,
+                statisticsCardMetrics = target.statisticsCardMetrics, statisticsCardActivation = target.statisticsCardActivation,
+                statisticsCardOptions = target.statisticsCardOptions, statisticsProfiles = target.statisticsProfiles), restored.extras?.portable)
             assertEquals(setOf("jellyfin"), target.allContinueSystems)
             assertFalse(target.filterBarShown)
             assertTrue(target.launcherIntegrationEnabled)
