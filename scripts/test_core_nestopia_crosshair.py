@@ -79,17 +79,20 @@ class NestopiaCrosshairTest(unittest.TestCase):
 
     def test_default_profile_patch(self):
         self.assertIn("nestopia",COMPATIBILITY_HOTPATH_CORES)
-        selected=[(old,new) for relative,old,new in PATCHES["nestopia"]
-                  if remaining_compatibility_patch("nestopia",relative,old)]
-        old="\n/* fixture */\n".join(old for old,_ in selected)
-        new="\n/* fixture */\n".join(new for _,new in selected)
+        files={}
+        for relative,old,new in PATCHES["nestopia"]:
+            if remaining_compatibility_patch("nestopia",relative,old):
+                files.setdefault(relative,[]).append((old,new))
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp)
-            source=root/"libretro/libretro.cpp"
-            source.parent.mkdir()
-            source.write_text(old)
+            for relative,selected in files.items():
+                source=root/relative
+                source.parent.mkdir(parents=True,exist_ok=True)
+                source.write_text("\n/* fixture */\n".join(old for old,_ in selected))
             prepare_remaining(root,"nestopia",replace_once,compatibility_only=True)
-            self.assertEqual(source.read_text(),new)
+            for relative,selected in files.items():
+                self.assertEqual((root/relative).read_text(),
+                                 "\n/* fixture */\n".join(new for _,new in selected))
 
 
 if __name__=="__main__":

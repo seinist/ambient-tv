@@ -66,9 +66,9 @@ static uint32_t pixel(unsigned x,unsigned y){return 0x00123456u+x+603*y;}
 struct Emu {
     int Execute(Api::Video::Output *out,Audio *a,void*) {
         assert(a->length[0]==audio_spf);
-        if(is_nsf)return 0;
+        if(is_nsf || !out)return 0;
         assert(out->pitch>=(long)video_width*4);
-        if(fail){static_cast<uint32_t*>(out->pixels)[0]=pixel(0,0);return -1;}
+        if(fail || mode==16){static_cast<uint32_t*>(out->pixels)[0]=pixel(0,0);not_ready=mode==16;return fail?-1:0;}
         for(unsigned y=0;y<240;y++){
             uint32_t *row=(uint32_t*)((char*)out->pixels+y*out->pitch);
             for(unsigned x=0;x<(unsigned)video_width;x++)row[x]=pixel(x,y);
@@ -207,8 +207,7 @@ int main(){
     video_buffer=heap.data();
     Api::Video::Output output(video_buffer,pitch);video=&output;
     unsigned cases=0;
-    for(unsigned w: {256u,602u})for(unsigned c=0;c<2;c++)for(mode=0;mode<16;mode++){
-        if(mode==14 && !LOANS)continue;
+    for(unsigned w: {256u,602u})for(unsigned c=0;c<2;c++)for(mode=0;mode<17;mode++){
         // Force a real old->new geometry transition each time.
         video_width=w==256?602:256;
         pitch=video_width*4;output.pitch=pitch;
@@ -235,12 +234,16 @@ int main(){
         retro_run();
         assert(video_width==(int)w && output.pixels==heap.data() && output.pitch==(long)w*4);
         assert(probes-before==(unsigned)(LOANS && !cropped && mode!=12 && mode!=13));
-        const bool direct=LOANS && !cropped && (mode==1 || mode==14 || mode==15);
+        const bool direct=LOANS && !cropped && (mode==1 || mode==14 || mode==15 || mode==16);
         const size_t actual_stride=direct?stride:w;
         uint32_t *target=direct?loan.data():heap.data();
         uint32_t *untouched=direct?heap.data():loan.data();
         assert(shown_pitch==actual_stride*4);
-        if(fail){
+        if(mode==12 || mode==13){
+            assert(shown==NULL);
+            for(uint32_t v:heap)assert(v==guard);
+            for(uint32_t v:loan)assert(v==guard);
+        }else if(fail || mode==16){
             assert(shown==NULL);
             assert(target[0]==pixel(0,0));
             for(size_t i=1;i<cap;i++)assert(target[i]==guard);
@@ -288,7 +291,9 @@ class NestopiaFrameTest(unittest.TestCase):
                     source = replace_once(source, old, new, "Nestopia frame fixture")
                     applied.append(old)
             self.assertIn("void retro_run(void)\n{\n", applied)
-            self.assertEqual("static void reload_image(void);" in applied, not compatibility)
+            self.assertIn("static void reload_image(void);", applied)
+            self.assertIn("   emulator.Execute(video, audio, input);", applied)
+            self.assertEqual("#define AMBIENT_NESTOPIA_FRAME_LOANS 1" in source, not compatibility)
             with tempfile.TemporaryDirectory() as temp:
                 path = Path(temp) / "frame.cpp"
                 path.write_text(source)

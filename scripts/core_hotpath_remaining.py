@@ -13,49 +13,112 @@ PATCHES = {
   "pokemini": [["libretro/libretro.c","static void AudioUpmix(int16_t *buf_in, int16_t *buf_out, int32_t length)\n{\n   do\n   {\n      *buf_out++ = *buf_in;\n      *buf_out++ = *buf_in++;\n   }\n   while (--length);\n}","static void AudioUpmix(int16_t *buf_in, int16_t *buf_out, int32_t length)\n{\n   /* Mono and stereo are separate allocated buffers. A counted loop\n    * lets Clang vectorize the exact duplicate-channel conversion. */\n   const int16_t * restrict input = buf_in;\n   int16_t * restrict output = buf_out;\n   for (int32_t i = 0; i < length; ++i)\n   {\n      output[2 * i] = input[i];\n      output[2 * i + 1] = input[i];\n   }\n}"],["libretro/libretro.c","// Set specified area of array to zero\nstatic void ZeroArray(uint16_t array[], int size)\n{\n\tint i;\n\tfor (i = 0; i < size; i++)\n\t\tarray[i] = 0;\n}\n\n///////////////////////////////////////////////////////////\n\n// Classic 'reverse' function, from 'Programming Pearls' by Jon Bentley\nstatic void ReverseArray(uint16_t array[], int size)\n{\n\tint i, j;\n\tfor (i = 0, j = size; i < j; i++, j--)\n\t{\n\t\tuint16_t tmp = array[i];\n\t\tarray[i] = array[j];\n\t\tarray[j] = tmp;\n\t}\n}\n\n///////////////////////////////////////////////////////////\n\n// Apply screen shake effect\nstatic void SetPixelOffset(void)\n{\n\tif (CommandLine.rumblelvl)\n\t{\n\t\tint row_offset = PokeMini_GenRumbleOffset(pix_pitch) * video_scale;\n\t\tint buffer_size = video_width * video_height;\n\t\t\n\t\t// Derived from the classic 'rotate array' technique\n\t\t// from 'Programming Pearls' by Jon Bentley\n\t\tif (row_offset < 0)\n\t\t{\n\t\t\trow_offset = buffer_size + row_offset;\n\t\t\tZeroArray(video_buffer, buffer_size - row_offset - 1);\n\t\t\tReverseArray(video_buffer + buffer_size - row_offset, row_offset - 1);\n\t\t}\n\t\telse\n\t\t{\n\t\t\tReverseArray(video_buffer, buffer_size - row_offset - 1);\n\t\t\tZeroArray(video_buffer + buffer_size - row_offset, row_offset - 1);\n\t\t}\n\n\t\tReverseArray(video_buffer, buffer_size - 1);\n\t}\n}\n\n///////////////////////////////////////////////////////////\n\n","/* Shift once, clear the entire exposed border, and never form an out-of-range pointer. */\nstatic void ambient_pm_shift_pixels(uint16_t *pixels, size_t count, int64_t offset)\n{\n   if (!pixels || !count || !offset)\n      return;\n   const uint64_t distance = offset < 0 ? (uint64_t)(-(offset + 1)) + 1 : (uint64_t)offset;\n   if (distance >= count)\n   {\n      memset(pixels, 0, count * sizeof(*pixels));\n      return;\n   }\n   const size_t shift = (size_t)distance;\n   const size_t remaining = count - shift;\n   if (offset < 0)\n   {\n      memmove(pixels, pixels + shift, remaining * sizeof(*pixels));\n      memset(pixels + remaining, 0, shift * sizeof(*pixels));\n   }\n   else\n   {\n      memmove(pixels + shift, pixels, remaining * sizeof(*pixels));\n      memset(pixels, 0, shift * sizeof(*pixels));\n   }\n}\n\n///////////////////////////////////////////////////////////\n\n// Apply screen shake effect\nstatic void SetPixelOffset(void)\n{\n   if (CommandLine.rumblelvl)\n   {\n      const int64_t offset = (int64_t)PokeMini_GenRumbleOffset(pix_pitch) * video_scale;\n      ambient_pm_shift_pixels(video_buffer, (size_t)video_width * video_height, offset);\n   }\n}\n\n///////////////////////////////////////////////////////////\n\n"],["libretro/libretro.c","static void DeinitialiseAudio(void)\n{\n\tif (retro_audio.samples_mono)\n\t\tfree(retro_audio.samples_mono);\n\tretro_audio.samples_mono = NULL;\n\n\tif (retro_audio.samples_stereo)\n\t\tfree(retro_audio.samples_stereo);\n\tretro_audio.samples_stereo = NULL;\n\n\tretro_audio.samples_pos          = 0;\n\tretro_audio.per_frame_72hz_index = 0;\n}\n\n///////////////////////////////////////////////////////////\n\nstatic void InitialiseAudio(void)\n{\n\tuint16_t samples_size;\n\n\tDeinitialiseAudio();\n\n\t// Native refresh rate: 72Hz\n\t// Audio sample rate: 44100Hz\n\t// - 612.5 samples per frame\n\t// - Have to alternate between 612 and 613\n\t//   samples on successive frames\n\tretro_audio.samples_per_frame_72hz[0] = AUDIO_SAMPLES_PER_FRAME_MIN;\n\tretro_audio.samples_per_frame_72hz[1] = AUDIO_SAMPLES_PER_FRAME_MAX;\n\n\t// Get expected number of samples per frame\n\t// in 60Hz mode\n\t// > Round down - any excess samples will be read\n\t//   out at the end of each 5/6 frame cycle\n\tretro_audio.samples_per_frame_60hz = ((uint16_t)(MINX_AUDIOFREQ /\n\t\t\tRETRO_60HZ_FPS));\n\n\t// - At native 72Hz, mono buffer must be large enough\n\t//   to hold AUDIO_SAMPLES_PER_FRAME_MAX samples\n\t// - At 60Hz, mono buffer must be large enough to\n\t//   cache two frames worth of data:\n\t//   AUDIO_SAMPLES_PER_FRAME_MAX + AUDIO_SAMPLES_PER_FRAME_MIN\n\tsamples_size = retro_60hz_enabled ?\n\t\t\t(AUDIO_SAMPLES_PER_FRAME_MAX + AUDIO_SAMPLES_PER_FRAME_MIN) :\n\t\t\tAUDIO_SAMPLES_PER_FRAME_MAX;\n\n\t// Allocate buffers\n\t// > Stereo must be twice the size of mono\n\tretro_audio.samples_mono   = (int16_t*)malloc(\n\t\t\tsamples_size * sizeof(int16_t));\n\tretro_audio.samples_stereo = (int16_t*)malloc(\n\t\t\t(samples_size << 1) * sizeof(int16_t));\n}\n\n///////////////////////////////////////////////////////////\n\n","static void DeinitialiseAudio(void)\n{\n   retro_audio.samples_mono = NULL;\n   retro_audio.samples_stereo = NULL;\n   retro_audio.samples_pos = 0;\n   retro_audio.per_frame_72hz_index = 0;\n}\n\nstatic void InitialiseAudio(void)\n{\n   /* The 60 Hz scheduler caches at most two native 72 Hz frames. Keep one\n    * fixed pair of buffers for either mode; no heap allocation on a toggle. */\n   static int16_t mono[AUDIO_SAMPLES_PER_FRAME_MAX + AUDIO_SAMPLES_PER_FRAME_MIN];\n   static int16_t stereo[2 * (AUDIO_SAMPLES_PER_FRAME_MAX + AUDIO_SAMPLES_PER_FRAME_MIN)];\n   DeinitialiseAudio();\n   retro_audio.samples_per_frame_72hz[0] = AUDIO_SAMPLES_PER_FRAME_MIN;\n   retro_audio.samples_per_frame_72hz[1] = AUDIO_SAMPLES_PER_FRAME_MAX;\n   retro_audio.samples_per_frame_60hz = (uint16_t)(MINX_AUDIOFREQ / RETRO_60HZ_FPS);\n   retro_audio.samples_mono = mono;\n   retro_audio.samples_stereo = stereo;\n}\n\n"],["libretro/libretro.c","static void SyncCoreOptionsWithCommandLine(bool startup)","static int32_t ambient_pm_filter_percent(const char *text)\n{\n   char *end;\n   long value;\n   if (!text || !*text)\n      return 60;\n   value = strtol(text, &end, 10);\n   if (end == text || *end != '\\0')\n      return 60;\n   return value < 0 ? 0 : value > 100 ? 100 : (int32_t)value;\n}\n\nstatic void SyncCoreOptionsWithCommandLine(bool startup)"],["libretro/libretro.c","\t\tlow_pass_range = (strtol(variables.value, NULL, 10) * 65536) / 100;","\t\tlow_pass_range = (ambient_pm_filter_percent(variables.value) * 65536) / 100;"],["libretro/libretro.c","static void ApplyLowPassFilterUpmix(int16_t *buf_in, int16_t *buf_out, int32_t length)\n{\n   /* Restore previous sample */\n   int32_t low_pass = low_pass_prev;\n\n   /* Single-pole low-pass filter (6 dB/octave) */\n   int32_t factor_a = low_pass_range;\n   int32_t factor_b = 0x10000 - factor_a;\n\n   do\n   {\n      /* Apply low-pass filter */\n      low_pass = (low_pass * factor_a) + (*buf_in++ * factor_b);\n\n      /* 16.16 fixed point */\n      low_pass >>= 16;\n\n      /* Update sound buffer\n       * > Note: Sound is mono, converted to\n       *   stereo by duplicating the left/right\n       *   channels */\n      *buf_out++ = (int16_t)low_pass;\n      *buf_out++ = (int16_t)low_pass;\n   }\n   while (--length);\n\n   /* Save last sample for next frame */\n   low_pass_prev = low_pass;\n}\n","static void ApplyLowPassFilterUpmix(int16_t *buf_in, int16_t *buf_out, int32_t length)\n{\n   /* Restore previous sample */\n   int32_t low_pass = low_pass_prev;\n\n   /* Single-pole low-pass filter (6 dB/octave) */\n   int32_t factor_a = low_pass_range;\n   int32_t factor_b = 0x10000 - factor_a;\n\n   if (length <= 0)\n      return;\n\n   do\n   {\n      /* Apply low-pass filter */\n      low_pass = (low_pass * factor_a) + (*buf_in++ * factor_b);\n\n      /* 16.16 fixed point */\n      low_pass >>= 16;\n\n      /* Update sound buffer\n       * > Note: Sound is mono, converted to\n       *   stereo by duplicating the left/right\n       *   channels */\n      *buf_out++ = (int16_t)low_pass;\n      *buf_out++ = (int16_t)low_pass;\n   }\n   while (--length);\n\n   /* Save last sample for next frame */\n   low_pass_prev = low_pass;\n}\n"]],
   "freeintv": [["src/libretro.c","\t\t\tc = 0;\r\n\t\t\twhile (j < k)\r\n\t\t\t\tc += PSGBuffer[j++];","\t\t\tc = 0;\r\n\t\t\t/* Four independent samples per loop, with scalar tail. */\r\n\t\t\twhile (k - j >= 4)\r\n\t\t\t{\r\n\t\t\t\tc += PSGBuffer[j];\r\n\t\t\t\tc += PSGBuffer[j + 1];\r\n\t\t\t\tc += PSGBuffer[j + 2];\r\n\t\t\t\tc += PSGBuffer[j + 3];\r\n\t\t\t\tj += 4;\r\n\t\t\t}\r\n\t\t\twhile (j < k)\r\n\t\t\t\tc += PSGBuffer[j++];"]],
   "nestopia": [
-    ["libretro/libretro.cpp","   bool updated = false;\n   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)\n   {\n      check_variables();\n\n      /* The system is only read while the image is being parsed */\n      if (machine && (loadedsys != favsystem || loadedforced != (forcesys != 0)))\n         reload_image();\n\n      delete video;\n      video = 0;\n      video = new Api::Video::Output(video_buffer, video_width * sizeof(uint32_t));\n   }\n\n",""],
-    ["libretro/libretro.cpp","void retro_run(void)\n{\n","void retro_run(void)\n{\n   /* Apply render and audio options before producing the frame.\n    * Publishing an old frame with new NTSC/overscan geometry corrupts its stride. */\n   bool updated = false;\n   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)\n   {\n      check_variables();\n\n      /* The system is only read while the image is being parsed */\n      if (machine && (loadedsys != favsystem || loadedforced != (forcesys != 0)))\n         reload_image();\n\n      video->pixels = video_buffer;\n      video->pitch = pitch;\n   }\n\n"],
-    [
-      "libretro/libretro.cpp",
-      "   std::string state = ss.str();\n   if (state.size() + tracked_input_state_size_bytes > size)\n      return false;\n\n   std::copy(state.begin(), state.end(), reinterpret_cast<char*>(data));",
-      "   // Read the existing stream buffer directly into frontend storage.\n   ss.seekg(0, std::ios::end);\n   const std::streamoff length = ss.tellg();\n   if (!data || length < 0 || size < tracked_input_state_size_bytes ||\n       static_cast<uint64_t>(length) > size - tracked_input_state_size_bytes)\n      return false;\n   const size_t state_length = static_cast<size_t>(length);\n   ss.seekg(0, std::ios::beg);\n   if (!ss.read(reinterpret_cast<char*>(data), length))\n      return false;"
-    ],
-    [
-      "libretro/libretro.cpp",
-      "reinterpret_cast<unsigned char*>(data) + state.size();",
-      "reinterpret_cast<unsigned char*>(data) + state_length;"
-    ],
-    [
-      "libretro/libretro.cpp",
-      "size - state.size() - 8",
-      "size - state_length - 8"
-    ],
-    [
-      "libretro/libretro.cpp",
-      "#include <stdint.h>",
-      "#include <stdint.h>\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#define AMBIENT_NESTOPIA_NEON 1\n#endif\n\nstatic inline void ambient_nestopia_stereo(const int16_t *mono, int16_t *stereo, unsigned frames)\n{\n   unsigned i = 0;\n#ifdef AMBIENT_NESTOPIA_NEON\n   for (; frames - i >= 8; i += 8)\n   {\n      const int16x8_t samples = vld1q_s16(mono + i);\n      const int16x8x2_t pairs = {{samples, samples}};\n      vst2q_s16(stereo + 2 * i, pairs);\n   }\n#endif\n   for (; i < frames; ++i)\n      stereo[2 * i] = stereo[2 * i + 1] = mono[i];\n}"
-    ],
-    [
-      "libretro/libretro.cpp",
-      "   for (unsigned i = 0; i < frames; i++)\n      audio_stereo_buffer[i << 1] = audio_stereo_buffer[(i << 1) + 1] = audio_buffer[i];",
-      "   ambient_nestopia_stereo(audio_buffer, audio_stereo_buffer, frames);"
-    ],
-    [
-      "libretro/libretro.cpp",
-      "void draw_crosshair(int x, int y)\n{\n   uint32_t w = 0xFFFFFFFF;\n   uint32_t b = 0x00000000;\n   int current_width = 256;\n\n   if (blargg_ntsc){\n      x *= 2.36;\n      current_width = 602;\n   }\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -x); i <= MIN(CROSSHAIR_SIZE, current_width - x); i++) {\n     video_buffer[current_width * y + x + i] = i % 2 == 0 ? w : b;\n   }\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -y); i <= MIN(CROSSHAIR_SIZE, 239 - y); i++) {\n     video_buffer[current_width * (y + i) + x] = i % 2 == 0 ? w : b;\n   }\n}",
-      "void draw_crosshair(int x, int y, uint32_t *target = video_buffer, size_t stride = 0)\n{\n   const uint32_t w = 0xFFFFFFFF;\n   const uint32_t b = 0x00000000;\n   const int current_width = video_width;\n   const int height = Api::Video::Output::HEIGHT;\n\n   // Use actual output geometry; an option change/NSF mode may differ\n   // from the requested filter. Validate before scaling or indexing.\n   if (!target || x < 0 || x >= Api::Video::Output::WIDTH ||\n       y < 0 || y >= height ||\n       (current_width != Api::Video::Output::WIDTH &&\n        current_width != Api::Video::Output::NTSC_WIDTH))\n      return;\n\n   if (!stride)\n      stride = current_width;\n   if (stride < (size_t)current_width || stride > SIZE_MAX / (size_t)height)\n      return;\n\n   if (current_width == Api::Video::Output::NTSC_WIDTH)\n      x *= 2.36;\n\n   if (x >= current_width)\n      return;\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -x); i <= MIN(CROSSHAIR_SIZE, current_width - 1 - x); i++) {\n     target[(size_t)y * stride + (size_t)(x + i)] = i % 2 == 0 ? w : b;\n   }\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -y); i <= MIN(CROSSHAIR_SIZE, height - 1 - y); i++) {\n     target[(size_t)(y + i) * stride + (size_t)x] = i % 2 == 0 ? w : b;\n   }\n}"
-    ],
-    ["libretro/libretro.cpp","#include <string.h>\n","#include <string.h>\n#include <limits.h>\n"],
-    ["libretro/libretro.cpp","static void reload_image(void);","/* A frontend software framebuffer belongs to this retro_run only.\n * NSF needs the persistent heap screen; cropped frames expose an offset\n * pointer which cannot be submitted as a frontend-owned framebuffer. */\nstatic uint32_t *ambient_nestopia_frame_target(size_t *frame_pitch)\n{\n   if (is_nsf || overscan_v_top || overscan_v_bottom ||\n       overscan_h_left || overscan_h_right || !environ_cb ||\n       (video_width != Api::Video::Output::WIDTH &&\n        video_width != Api::Video::Output::NTSC_WIDTH))\n      return video_buffer;\n\n   // A rejected SetRenderState can leave the renderer without a filter.\n   Api::Video::RenderState state;\n   if (NES_FAILED(Api::Video(emulator).GetRenderState(state)) ||\n       state.width != (unsigned)video_width ||\n       state.height != Api::Video::Output::HEIGHT ||\n       state.bits.count != 32 || state.bits.mask.r != 0x00ff0000 ||\n       state.bits.mask.g != 0x0000ff00 || state.bits.mask.b != 0x000000ff ||\n       state.filter != (video_width == Api::Video::Output::NTSC_WIDTH ?\n            Api::Video::RenderState::FILTER_NTSC : Api::Video::RenderState::FILTER_NONE))\n      return video_buffer;\n\n   struct retro_framebuffer fb;\n   memset(&fb, 0, sizeof(fb));\n   fb.width = video_width;\n   fb.height = Api::Video::Output::HEIGHT;\n   fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n   if (!environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) ||\n       !fb.data || fb.width != (unsigned)video_width ||\n       fb.height != Api::Video::Output::HEIGHT ||\n       fb.format != RETRO_PIXEL_FORMAT_XRGB8888 ||\n       !(fb.access_flags & RETRO_MEMORY_ACCESS_WRITE) ||\n       (uintptr_t)fb.data % sizeof(uint32_t) || fb.pitch % sizeof(uint32_t) ||\n       fb.pitch < (size_t)video_width * sizeof(uint32_t) ||\n       fb.pitch > (size_t)LONG_MAX || fb.pitch > SIZE_MAX / fb.height)\n      return video_buffer;\n\n   *frame_pitch = fb.pitch;\n   return static_cast<uint32_t*>(fb.data);\n}\n\nstatic void reload_image(void);"],
-    ["libretro/libretro.cpp","   emulator.Execute(video, audio, input);","   size_t frame_pitch = pitch;\n   uint32_t *const frame_pixels = ambient_nestopia_frame_target(&frame_pitch);\n   video->pixels = frame_pixels;\n   video->pitch = static_cast<long>(frame_pitch);\n   const bool rendered = !NES_FAILED(emulator.Execute(video, audio, input));\n   // Never retain borrowed storage in the persistent output object.\n   video->pixels = video_buffer;\n   video->pitch = static_cast<long>(pitch);"],
-    ["libretro/libretro.cpp","   if (show_crosshair == SHOW_CROSSHAIR_ON)\n      draw_crosshair(crossx, crossy);","   if (rendered && show_crosshair == SHOW_CROSSHAIR_ON)\n      draw_crosshair(crossx, crossy, frame_pixels, frame_pitch / sizeof(uint32_t));"],
-    ["libretro/libretro.cpp","   video->pixels = video_buffer;\n\n   size_t vboffset = (video_width * overscan_v_top) +\n      mask_to_frame(overscan_h_left);\n\n   video_cb(video_buffer + vboffset,\n      get_frame_width(),\n      get_frame_height(),\n      pitch);","   const size_t vboffset = (frame_pitch / sizeof(uint32_t)) * overscan_v_top +\n       mask_to_frame(overscan_h_left);\n\n   // A failed execution may have written only part of a borrowed frame.\n   video_cb(rendered || is_nsf ? frame_pixels + vboffset : NULL,\n      get_frame_width(),\n      get_frame_height(),\n      frame_pitch);"],
-    ["libretro/libretro.cpp","static inline int mask_to_frame(int mask)\n{","static int ambient_nestopia_overscan(const char *text, unsigned limit, int previous)\n{\n   if (!text || !*text)\n      return previous;\n   unsigned value = 0;\n   for (; *text; ++text)\n   {\n      if (*text < '0' || *text > '9')\n         return previous;\n      const unsigned digit = (unsigned)(*text - '0');\n      if (digit > limit || value > (limit - digit) / 10)\n         return previous;\n      value = value * 10 + digit;\n   }\n   return (int)value;\n}\n\nstatic inline int mask_to_frame(int mask)\n{"],
-    ["libretro/libretro.cpp","overscan_v_top = atoi(var.value);","overscan_v_top = ambient_nestopia_overscan(var.value, 24, overscan_v_top);"],
-    ["libretro/libretro.cpp","overscan_v_bottom = atoi(var.value);","overscan_v_bottom = ambient_nestopia_overscan(var.value, 24, overscan_v_bottom);"],
-    ["libretro/libretro.cpp","overscan_h_left = atoi(var.value);","overscan_h_left = ambient_nestopia_overscan(var.value, 16, overscan_h_left);"],
-    ["libretro/libretro.cpp","overscan_h_right = atoi(var.value);","overscan_h_right = ambient_nestopia_overscan(var.value, 16, overscan_h_right);"]
+  [
+    "libretro/libretro.cpp",
+    "   bool updated = false;\n   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)\n   {\n      check_variables();\n\n      /* The system is only read while the image is being parsed */\n      if (machine && (loadedsys != favsystem || loadedforced != (forcesys != 0)))\n         reload_image();\n\n      delete video;\n      video = 0;\n      video = new Api::Video::Output(video_buffer, video_width * sizeof(uint32_t));\n   }\n\n",
+    ""
   ],
+  [
+    "libretro/libretro.cpp",
+    "void retro_run(void)\n{\n",
+    "void retro_run(void)\n{\n   /* Apply render and audio options before producing the frame.\n    * Publishing an old frame with new NTSC/overscan geometry corrupts its stride. */\n   bool updated = false;\n   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)\n   {\n      check_variables();\n\n      /* The system is only read while the image is being parsed */\n      if (machine && (loadedsys != favsystem || loadedforced != (forcesys != 0)))\n         reload_image();\n\n      video->pixels = video_buffer;\n      video->pitch = pitch;\n   }\n\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   std::string state = ss.str();\n   if (state.size() + tracked_input_state_size_bytes > size)\n      return false;\n\n   std::copy(state.begin(), state.end(), reinterpret_cast<char*>(data));",
+    "   // Read the existing stream buffer directly into frontend storage.\n   ss.seekg(0, std::ios::end);\n   const std::streamoff length = ss.tellg();\n   if (!data || length < 0 || size < tracked_input_state_size_bytes ||\n       static_cast<uint64_t>(length) > size - tracked_input_state_size_bytes)\n      return false;\n   const size_t state_length = static_cast<size_t>(length);\n   ss.seekg(0, std::ios::beg);\n   if (!ss.read(reinterpret_cast<char*>(data), length))\n      return false;"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "reinterpret_cast<unsigned char*>(data) + state.size();",
+    "reinterpret_cast<unsigned char*>(data) + state_length;"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "size - state.size() - 8",
+    "size - state_length - 8"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "#include <stdint.h>",
+    "#include <stdint.h>\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#define AMBIENT_NESTOPIA_NEON 1\n#endif\n\nstatic inline void ambient_nestopia_stereo(const int16_t *mono, int16_t *stereo, unsigned frames)\n{\n   unsigned i = 0;\n#ifdef AMBIENT_NESTOPIA_NEON\n   for (; frames - i >= 8; i += 8)\n   {\n      const int16x8_t samples = vld1q_s16(mono + i);\n      const int16x8x2_t pairs = {{samples, samples}};\n      vst2q_s16(stereo + 2 * i, pairs);\n   }\n#endif\n   for (; i < frames; ++i)\n      stereo[2 * i] = stereo[2 * i + 1] = mono[i];\n}"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   for (unsigned i = 0; i < frames; i++)\n      audio_stereo_buffer[i << 1] = audio_stereo_buffer[(i << 1) + 1] = audio_buffer[i];",
+    "   ambient_nestopia_stereo(audio_buffer, audio_stereo_buffer, frames);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "void draw_crosshair(int x, int y)\n{\n   uint32_t w = 0xFFFFFFFF;\n   uint32_t b = 0x00000000;\n   int current_width = 256;\n\n   if (blargg_ntsc){\n      x *= 2.36;\n      current_width = 602;\n   }\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -x); i <= MIN(CROSSHAIR_SIZE, current_width - x); i++) {\n     video_buffer[current_width * y + x + i] = i % 2 == 0 ? w : b;\n   }\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -y); i <= MIN(CROSSHAIR_SIZE, 239 - y); i++) {\n     video_buffer[current_width * (y + i) + x] = i % 2 == 0 ? w : b;\n   }\n}",
+    "void draw_crosshair(int x, int y, uint32_t *target = video_buffer, size_t stride = 0)\n{\n   const uint32_t w = 0xFFFFFFFF;\n   const uint32_t b = 0x00000000;\n   const int current_width = video_width;\n   const int height = Api::Video::Output::HEIGHT;\n\n   // Use actual output geometry; an option change/NSF mode may differ\n   // from the requested filter. Validate before scaling or indexing.\n   if (!target || x < 0 || x >= Api::Video::Output::WIDTH ||\n       y < 0 || y >= height ||\n       (current_width != Api::Video::Output::WIDTH &&\n        current_width != Api::Video::Output::NTSC_WIDTH))\n      return;\n\n   if (!stride)\n      stride = current_width;\n   if (stride < (size_t)current_width || stride > SIZE_MAX / (size_t)height)\n      return;\n\n   if (current_width == Api::Video::Output::NTSC_WIDTH)\n      x *= 2.36;\n\n   if (x >= current_width)\n      return;\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -x); i <= MIN(CROSSHAIR_SIZE, current_width - 1 - x); i++) {\n     target[(size_t)y * stride + (size_t)(x + i)] = i % 2 == 0 ? w : b;\n   }\n\n   for (int i = MAX(-CROSSHAIR_SIZE, -y); i <= MIN(CROSSHAIR_SIZE, height - 1 - y); i++) {\n     target[(size_t)(y + i) * stride + (size_t)x] = i % 2 == 0 ? w : b;\n   }\n}"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "#include <string.h>\n",
+    "#include <string.h>\n#include <limits.h>\n#define AMBIENT_NESTOPIA_FRAME_LOANS 1\n"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "static void reload_image(void);",
+    "static bool ambient_nestopia_render_ready()\n{\n   if (video_width != Api::Video::Output::WIDTH &&\n       video_width != Api::Video::Output::NTSC_WIDTH)\n      return false;\n   Api::Video::RenderState state;\n   return !NES_FAILED(Api::Video(emulator).GetRenderState(state)) &&\n       state.width == (unsigned)video_width &&\n       state.height == Api::Video::Output::HEIGHT &&\n       state.bits.count == 32 && state.bits.mask.r == 0x00ff0000 &&\n       state.bits.mask.g == 0x0000ff00 && state.bits.mask.b == 0x000000ff &&\n       state.filter == (video_width == Api::Video::Output::NTSC_WIDTH ?\n            Api::Video::RenderState::FILTER_NTSC : Api::Video::RenderState::FILTER_NONE);\n}\n\n/* A frontend software framebuffer belongs to this retro_run only.\n * NSF needs the persistent heap screen; cropped frames expose an offset\n * pointer which cannot be submitted as a frontend-owned framebuffer. */\nstatic uint32_t *ambient_nestopia_frame_target(size_t *frame_pitch, bool ready)\n{\n#ifdef AMBIENT_NESTOPIA_FRAME_LOANS\n   if (!ready || is_nsf || overscan_v_top || overscan_v_bottom ||\n       overscan_h_left || overscan_h_right || !environ_cb ||\n       (video_width != Api::Video::Output::WIDTH &&\n        video_width != Api::Video::Output::NTSC_WIDTH))\n      return video_buffer;\n\n   struct retro_framebuffer fb;\n   memset(&fb, 0, sizeof(fb));\n   fb.width = video_width;\n   fb.height = Api::Video::Output::HEIGHT;\n   fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n   if (!environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb) ||\n       !fb.data || fb.width != (unsigned)video_width ||\n       fb.height != Api::Video::Output::HEIGHT ||\n       fb.format != RETRO_PIXEL_FORMAT_XRGB8888 ||\n       !(fb.access_flags & RETRO_MEMORY_ACCESS_WRITE) ||\n       (uintptr_t)fb.data % sizeof(uint32_t) || fb.pitch % sizeof(uint32_t) ||\n       fb.pitch < (size_t)video_width * sizeof(uint32_t) ||\n       fb.pitch > (size_t)LONG_MAX || fb.pitch > SIZE_MAX / fb.height)\n      return video_buffer;\n\n   *frame_pitch = fb.pitch;\n   return static_cast<uint32_t*>(fb.data);\n#else\n   (void)frame_pitch;\n   (void)ready;\n   return video_buffer;\n#endif\n}\n\nstatic void reload_image(void);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   emulator.Execute(video, audio, input);",
+    "   const bool ready = is_nsf || ambient_nestopia_render_ready();\n   size_t frame_pitch = pitch;\n   uint32_t *const frame_pixels = ambient_nestopia_frame_target(&frame_pitch, ready);\n   video->pixels = frame_pixels;\n   video->pitch = static_cast<long>(frame_pitch);\n   const bool executed = !NES_FAILED(emulator.Execute(ready && !is_nsf ? video : NULL, audio, input));\n   // Renderer filter regeneration may fail during Execute even if it was ready before.\n   const bool rendered = executed && ready && (is_nsf || ambient_nestopia_render_ready());\n   // Never retain borrowed storage in the persistent output object.\n   video->pixels = video_buffer;\n   video->pitch = static_cast<long>(pitch);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   if (show_crosshair == SHOW_CROSSHAIR_ON)\n      draw_crosshair(crossx, crossy);",
+    "   if (rendered && show_crosshair == SHOW_CROSSHAIR_ON)\n      draw_crosshair(crossx, crossy, frame_pixels, frame_pitch / sizeof(uint32_t));"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   video->pixels = video_buffer;\n\n   size_t vboffset = (video_width * overscan_v_top) +\n      mask_to_frame(overscan_h_left);\n\n   video_cb(video_buffer + vboffset,\n      get_frame_width(),\n      get_frame_height(),\n      pitch);",
+    "   const size_t vboffset = (frame_pitch / sizeof(uint32_t)) * overscan_v_top +\n       mask_to_frame(overscan_h_left);\n\n   // A failed execution may have written only part of a borrowed frame.\n   video_cb(rendered ? frame_pixels + vboffset : NULL,\n      get_frame_width(),\n      get_frame_height(),\n      frame_pitch);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "static inline int mask_to_frame(int mask)\n{",
+    "static int ambient_nestopia_overscan(const char *text, unsigned limit, int previous)\n{\n   if (!text || !*text)\n      return previous;\n   unsigned value = 0;\n   for (; *text; ++text)\n   {\n      if (*text < '0' || *text > '9')\n         return previous;\n      const unsigned digit = (unsigned)(*text - '0');\n      if (digit > limit || value > (limit - digit) / 10)\n         return previous;\n      value = value * 10 + digit;\n   }\n   return (int)value;\n}\n\nstatic inline int mask_to_frame(int mask)\n{"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "overscan_v_top = atoi(var.value);",
+    "overscan_v_top = ambient_nestopia_overscan(var.value, 24, overscan_v_top);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "overscan_v_bottom = atoi(var.value);",
+    "overscan_v_bottom = ambient_nestopia_overscan(var.value, 24, overscan_v_bottom);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "overscan_h_left = atoi(var.value);",
+    "overscan_h_left = ambient_nestopia_overscan(var.value, 16, overscan_h_left);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "overscan_h_right = atoi(var.value);",
+    "overscan_h_right = ambient_nestopia_overscan(var.value, 16, overscan_h_right);"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   unsigned frames = audio->length[0];",
+    "   unsigned frames = executed ? audio->length[0] : 0;"
+  ],
+  [
+    "libretro/libretro.cpp",
+    "   if (is_nsf)\n   {\n      /* Stopping a tune",
+    "   if (is_nsf && executed)\n   {\n      /* Stopping a tune"
+  ],
+  [
+    "source/core/NstVideoRenderer.cpp",
+    "\t\t\t\t\tif (state.update)\n\t\t\t\t\t\tUpdateFilter( input );\n\n\t\t\t\t\tif (Output::lockCallback( output ))",
+    "\t\t\t\t\tif (state.update)\n\t\t\t\t\t\tUpdateFilter( input );\n\n\t\t\t\t\t// UpdateFilter may destroy the old filter and fail to allocate its replacement.\n\t\t\t\t\tif (!filter)\n\t\t\t\t\t\treturn;\n\n\t\t\t\t\tif (Output::lockCallback( output ))"
+  ]
+],
   "snes9x": [
     [
       "libretro/libretro.cpp",
@@ -1630,7 +1693,15 @@ def remaining_compatibility_patch(core, relative, old):
                              "void retro_run(void)\n{\n",
                              "static inline int mask_to_frame(int mask)",
                              "overscan_v_top = atoi(", "overscan_v_bottom = atoi(",
-                             "overscan_h_left = atoi(", "overscan_h_right = atoi("))) or
+                             "overscan_h_left = atoi(", "overscan_h_right = atoi(",
+                             "static void reload_image(void);",
+                             "   emulator.Execute(video, audio, input);",
+                             "   if (show_crosshair == SHOW_CROSSHAIR_ON)\n",
+                             "   video->pixels = video_buffer;\n\n   size_t vboffset",
+                             "   unsigned frames = audio->length[0];",
+                             "   if (is_nsf)\n   {\n      /* Stopping a tune"))) or
+            (core == "nestopia" and relative == "source/core/NstVideoRenderer.cpp" and
+             old.startswith("\t\t\t\t\tif (state.update)\n")) or
             (core == "mednafen_psx_hw" and relative == "mednafen/psx/gpu.c" and
              old.startswith(("static INLINE void ReorderRGB_Var(",
                              "static INLINE void ScanoutRow("))) or
