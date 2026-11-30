@@ -545,6 +545,37 @@ class CoreBuildPolicyTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 list(compiler_commands("clang @../outside.rsp", root, root, strict=True))
 
+    def test_response_file_aggregate_limits_and_cycles(self):
+        import core_acceleration_audit as audit
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "leaf.rsp").write_text("x 'two words' #literal")
+            (root / "nested.rsp").write_text("@leaf.rsp -c @leaf.rsp")
+            expected = ["x", "two words", "#literal", "-c", "x", "two words", "#literal"]
+            self.assertEqual(audit.expand_response(["@nested.rsp"], root, root), expected)
+            with patch.object(audit, "RESPONSE_TOTAL_LIMIT", 42):
+                self.assertEqual(audit.expand_response(["@leaf.rsp"] * 2, root, root),
+                                 expected[:3] * 2)
+                with self.assertRaisesRegex(ValueError, "byte budget"):
+                    audit.expand_response(["@leaf.rsp"] * 3, root, root)
+            with patch.object(audit, "RESPONSE_FILE_LIMIT", 20):
+                with self.assertRaisesRegex(ValueError, "byte budget"):
+                    audit.expand_response(["@leaf.rsp"], root, root)
+            with patch.object(audit, "RESPONSE_TOKEN_LIMIT", 8):
+                self.assertEqual(audit.expand_response(["@leaf.rsp"] * 2, root, root),
+                                 expected[:3] * 2)
+                with self.assertRaisesRegex(ValueError, "argument count"):
+                    audit.expand_response(["@leaf.rsp"] * 3, root, root)
+            (root / "a.rsp").write_text("@b.rsp")
+            (root / "b.rsp").write_text("@a.rsp")
+            with self.assertRaisesRegex(ValueError, "cycle"):
+                audit.expand_response(["@a.rsp"], root, root)
+            (root / "empty.rsp").write_text("")
+            with patch.object(audit, "RESPONSE_TOKEN_LIMIT", 4):
+                self.assertEqual(audit.expand_response(["@empty.rsp"] * 4, root, root), [])
+                with self.assertRaisesRegex(ValueError, "argument count"):
+                    audit.expand_response(["@empty.rsp"] * 5, root, root)
+
     def test_compiler_log_diagnostics_do_not_trip_strict_parser(self):
         # Clang diagnostics can quote source text containing a tool path. That is
         # not a compiler invocation and must not fail an otherwise valid audit.
