@@ -60,6 +60,13 @@ internal object RommFirmwareInstall {
             context.ensureActive()
             transaction.checkFile(target, original)
             transaction.checkFile(stage, before)
+            // A same-size in-place change with its timestamp restored during
+            // the guard cannot be authorized by attributes alone.
+            if (GameBiosManager.md5(stage) != digest)
+                throw IOException("Firmware content changed before publication")
+            context.ensureActive()
+            transaction.checkFile(target, original)
+            transaction.checkFile(stage, before)
             Files.move(path, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
             published = true
             digest
