@@ -1,0 +1,42 @@
+#!/usr/bin/env python3
+"""Exercise the actual candidate engine patch with an isolated VRAM fixture."""
+import ast
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+HERE = Path(__file__).resolve().parent
+
+
+def main():
+    source = ast.parse((ROOT / "scripts/core_melonds_vulkan_wrapper.py").read_text())
+    assignments = [
+        ast.literal_eval(node.value)
+        for node in source.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "NATIVE_ENGINE_PATCHES"
+                for target in node.targets)
+    ]
+    if len(assignments) != 1:
+        raise RuntimeError("Missing or ambiguous native engine patch list")
+    prefix = "void GPU::PrepareAmbientCaptureBankRemap("
+    suffix = "\n\nvoid GPU::CheckCaptureStart()"
+    hooks = [new.split(suffix, 1)[0] for path, _, new in assignments[0]
+             if path == "src/GPU.cpp" and new.startswith(prefix) and suffix in new]
+    if len(hooks) != 1:
+        raise RuntimeError("Missing or ambiguous remap hook")
+    with tempfile.TemporaryDirectory(prefix="ambient-capture-remap-") as work:
+        work = Path(work)
+        (work / "ambient_capture_remap_hook.inc").write_text(hooks[0] + "\n")
+        executable = work / "capture-remap-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_ds_remap_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+
+if __name__ == "__main__":
+    main()

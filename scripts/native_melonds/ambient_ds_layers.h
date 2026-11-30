@@ -3,6 +3,7 @@
 #pragma once
 #include <cstdint>
 #include <cstddef>
+#include "ambient_ds_capture_range.h"
 namespace ambient::melonds {
 
 struct alignas(16) DsLayerConfig {
@@ -187,21 +188,7 @@ void extractLayers(Config& config,Gpu2D& gpu,uint32_t display,Ranges& ranges,Sel
                     int capblock = -1;
                     if ((cfg.Size[0] == 128) || (cfg.Size[0] == 256))
                     {
-                        // if this is a direct color bitmap, and the width is 128 or 256
-                        // then it might be a display capture
-                        uint32_t startaddr = mapoffset;
-                        uint32_t endaddr = startaddr + mapsz;
-
-                        startaddr >>= 14;
-                        endaddr = (endaddr + 0x3FFF) >> 14;
-
-                        for (uint32_t b = startaddr; b < endaddr; b++)
-                        {
-                            int blk = captureinfo[b & capturemask];
-                            if (blk == -1) continue;
-
-                            capblock = blk;
-                        }
+                        capblock=selectCaptureRange(captureinfo,capturemask,14,mapoffset,mapsz,cfg.Size[0]);
                     }
 
                     if (capblock != -1)
@@ -441,21 +428,10 @@ bool extractOam(Config& cfg,Gpu2D& gpu,const uint16_t* oam,int ystart,int yend,
                     tilestride = 128 * 2;
                 }
 
-                // if this is a direct color bitmap, and the width is 128 or 256
-                // then it might be a display capture
-                uint32_t startaddr = tileoffset;
-                uint32_t endaddr = startaddr + (height * tilestride);
-
-                startaddr >>= 14;
-                endaddr = (endaddr + 0x3FFF) >> 14;
-
-                for (uint32_t b = startaddr; b < endaddr; b++)
-                {
-                    int blk = captureinfo[b & capturemask];
-                    if (blk == -1) continue;
-
-                    capblock = blk;
-                }
+                // A sprite may start mid-row; only row-aligned layouts
+                // can be represented by the capture shader without aliasing.
+                capblock=selectCaptureRange(captureinfo,capturemask,14,tileoffset,
+                    (height-1)*tilestride+width*2,is256?256u:128u);
 
                 if (capblock != -1)
                 {

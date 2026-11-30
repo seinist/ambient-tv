@@ -24,11 +24,18 @@ int main(){
     assert(layer.uBGConfig[0].Type==6&&ranges[0][0]==0xffffffffu);
     assert(layer.uBGConfig[1].Size[0]==256&&selected[1]==3);
     gpu.DispCnt=5;
-    gpu.BGCnt[2]=0x84;
-    gpu.captures[0]=3;
+    gpu.BGCnt[2]=0x684;
+    gpu.captures[6]=gpu.captures[7]=0x8000|0x10|3;
     extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
     assert(layer.uBGConfig[2].Type==7&&layer.uBGConfig[2].TileOffset==3);
     assert(ranges[2][3]==0x8000);
+    gpu.captures[7]=-1;
+    extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
+    assert(layer.uBGConfig[2].Type==5);
+    gpu.captures[7]=0x8000|0x10|3;
+    gpu.captures[6]|=0x40; // width mismatch
+    extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
+    assert(layer.uBGConfig[2].Type==5);
     gpu.DispCnt=6;gpu.BGCnt[2]=0;
     extractLayers(layer,gpu,gpu.DispCnt,ranges,select);
     assert(layer.uBGConfig[2].Size[0]==512&&ranges[2][2]==0);

@@ -93,11 +93,28 @@ int main(){
            frame->config.toon[0][0]==1&&frame->config.fogDensity[0][0]==1);
     assert(clearPlane(gpu.RenderClearAttr1,gpu.RenderClearAttr2)[0]==0xffffff);
     assert(clearBitmapColor(0x801f)==0x1f00003f&&clearBitmapDepth(0xffff)==0x1ffffff);
-    // Capture texture wraps at the physical texture VRAM boundary.
-    p.TexParam=(7u<<26)|(4u<<20)|(4u<<23)|0xffffu;capture[0]=5;
+    // A row-aligned 128x128 texture wholly backed by one capture.
+    p.TexParam=(7u<<26)|(4u<<20)|(4u<<23)|0x1000u;
+    capture[1]=0x8000|0x10|5;
     DsTextureResolver resolver;DsTextureSelection selected;
     assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
     assert(selected.handle==dsCapture128&&(selected.layer&0xffffu)==5&&cache.reads==1);
+    // A range spanning different physical owners must use coherent raw VRAM.
+    p.TexParam=(7u<<26)|(5u<<20)|(4u<<23)|0x1000u;
+    capture[2]=0x8000|0x10|6;
+    assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
+    assert(selected.handle==7&&cache.reads==2);
+    // A texture crossing the logical texture-ring boundary is not wholly
+    // captured just because one of the covered blocks contains a capture.
+    p.TexParam=(7u<<26)|(4u<<20)|(4u<<23)|0xffffu;
+    capture[0]=0x8000|0x10|0;
+    assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
+    assert(selected.handle==7&&cache.reads==3);
+    // Width-mismatched capture uses the raw decoder even for one block.
+    p.TexParam=(7u<<26)|(4u<<20)|(4u<<23)|0x2000u;
+    capture[2]=0x8000|0x50|6;
+    assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
+    assert(selected.handle==7&&cache.reads==4);
     gpu.RenderPolygonRAM[1]=nullptr;
     assert(!frame->prepare(gpu,cache,capture,1,false)&&!frame->valid);
     std::puts("PASS DS packed polygons, center fan, wireframe, line deduplication, capacity, render keys and emulator frame data");
