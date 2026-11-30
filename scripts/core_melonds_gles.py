@@ -287,7 +287,8 @@ endif()""", "GLES candidate opt-in")
     r = r[:i]+"#ifndef AMBIENT_GLES_RASTER_ONLY\n"+r[i:j]+"#endif\n\n"+r[j:]
     r = replace(r, """    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
 
-    // Only the compute renderer needs checking:""", """    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
+    {
+        ZoneScopedN("gl_check_capability");""", """    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
 #ifdef AMBIENT_GLES_RASTER_ONLY
     const auto* glVersion = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     GLint drawBuffers=0, attachments=0, uboBindings=0;
@@ -300,7 +301,20 @@ endif()""", "GLES candidate opt-in")
         throw opengl_not_initialized_exception();
 #endif
 
-    // Only the compute renderer needs checking:""", "GLES capability admission")
+    {
+        ZoneScopedN("gl_check_capability");""", "GLES capability admission")
+    # The wrapper previously relied on the default single fragment output.
+    # Supply its real name so the same GLES translator can bind location zero.
+    r = replace(r, """            {"vTexcoord", 1},
+        }
+    );
+
+    if (!shaderCompiled)""", """            {"vTexcoord", 1},
+        },
+        {{"oColor", 0}}
+    );
+
+    if (!shaderCompiled)""", "wrapper screen fragment output")
     for p,s in ((build,b),(features,f),(header,h),(renderer,r),(libretro_build,link)):
         p.write_text(s)
 
