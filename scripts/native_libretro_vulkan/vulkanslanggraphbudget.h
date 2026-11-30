@@ -194,11 +194,26 @@ public:
         }
         valid = true;
     }
-    bool allows(const SlangFrameGeometry& g, uint32_t deviceLimit) const {
+    // Account for actual reflected original history, independently of source
+    // spelling. Count old and new allocations across resize, plus one
+    // canonical normalization image (software ingress). Use worst-case FP16.
+    static uint64_t historyBytes(const SlangFrameGeometry& g, uint32_t count) noexcept {
+        if (count == 0) return 0;
+        if (count > 2 || !g.sourceWidth || !g.sourceHeight ||
+            g.sourceWidth > SlangGeometryPolicy::maxDimension ||
+            g.sourceHeight > SlangGeometryPolicy::maxDimension)
+            return UINT64_MAX;
+        const uint64_t row = ((uint64_t(g.sourceWidth) * 8 + 255) / 256) * 256;
+        const uint64_t allocation = ((row * g.sourceHeight + 65535) / 65536) * 65536;
+        return allocation * (2 * count + 1);
+    }
+    bool allows(const SlangFrameGeometry& g, uint32_t deviceLimit, uint32_t historyCount = 0) const {
+        const uint64_t history = historyBytes(g, historyCount);
+        if (history > 32ull * 1024 * 1024) return false;
         if (!external) return true;
         if (!valid || !SlangGeometryPolicy::allows(SlangGeometryPolicy::Budget::Ordinary, g, deviceLimit)) return false;
         const uint64_t limit = std::min(deviceLimit, SlangGeometryPolicy::maxDimension);
-        uint64_t w = g.sourceWidth, h = g.sourceHeight, total = 0;
+        uint64_t w = g.sourceWidth, h = g.sourceHeight, total = history;
         // LUTs are capped at four 1024x1024 textures; reserve 16 MiB even if absent.
         constexpr uint64_t budget = SlangGeometryPolicy::maxIntermediateBytes - 16ull * 1024 * 1024;
         for (unsigned i = 0; i < count; ++i) {
