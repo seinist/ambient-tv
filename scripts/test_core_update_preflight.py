@@ -139,5 +139,55 @@ class CoreUpdatePreflightTest(unittest.TestCase):
                                      for entry in (core, other) for profile in preflight.PUBLIC_PROFILES])
 
 
+    def test_jit_public_and_candidate_recipes_use_clean_git_checkout(self):
+        import subprocess
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "upstream"
+            source.mkdir()
+            def git(*args):
+                return subprocess.check_output(["git", "-C", str(source), *args],
+                                               text=True).strip()
+            git("init", "-q")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "Test")
+            (source / "tracked").write_bytes(b"upstream")
+            git("add", "tracked")
+            git("commit", "-qm", "fixture")
+            revision = git("rev-parse", "HEAD")
+            for name in ("citra2018", "yabause"):
+                core = dict(self.core(name), repo=str(source), build="cmake" if name == "citra2018" else "ndk")
+                for fail in (None, *preflight.PUBLIC_PROFILES, "jit"):
+                    with self.subTest(core=name, fail=fail):
+                        calls = []
+                        def public(root, candidate, profile):
+                            self.assertEqual(candidate, core)
+                            self.assertEqual((root / "tracked").read_bytes(), b"upstream")
+                            self.assertFalse((root / "untracked").exists())
+                            (root / "tracked").write_bytes(profile.encode())
+                            (root / "untracked").write_bytes(b"temporary")
+                            calls.append(profile)
+                            if fail == profile:
+                                raise ValueError("drift")
+                        def jit(root):
+                            self.assertEqual((root / "tracked").read_bytes(), b"upstream")
+                            self.assertFalse((root / "untracked").exists())
+                            calls.append("jit")
+                            if fail == "jit":
+                                raise ValueError("drift")
+                        with mock.patch.object(updater, "github_repo"), \
+                                mock.patch.object(updater, "prepare_public_source", side_effect=public), \
+                                mock.patch("core_hotpath_patches.prepare_hotpaths"), \
+                                mock.patch("core_citra_arm64.prepare", side_effect=jit), \
+                                mock.patch("core_yabause_arm64.prepare", side_effect=jit), \
+                                mock.patch("core_build_policy.prepare_cmake"), \
+                                mock.patch("core_build_policy.prepare_ndk"), \
+                                mock.patch("core_build_policy.ndk_flags"):
+                            self.assertEqual(updater.core_candidate_compatible(core, revision), fail is None)
+                        expected = [*preflight.PUBLIC_PROFILES, "jit"]
+                        self.assertEqual(calls, expected if fail is None else expected[:expected.index(fail)+1])
+                        self.assertEqual((source / "tracked").read_bytes(), b"upstream")
+                        self.assertEqual(git("status", "--porcelain"), "")
+
+
 if __name__ == "__main__":
     unittest.main()
