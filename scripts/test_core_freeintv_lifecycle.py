@@ -25,8 +25,15 @@ static void *multi_screen_buffer;
 static int overlay_loaded,controller_base_loaded,banner_loaded;
 static char current_rom_path[512];
 static int hotspot_pressed[12],toggle_button_pressed,last_toggle_button_state;
+static bool paused,keyboardDown,keyboardChange;
+static int keyboardState,joypad0[20],joypad1[20],joypre0[20],joypre1[20];
+static double audioBufferPos,ivoiceBufferPos;
+static unsigned int frame[352*224];
+static unsigned psg_count,voice_count;
 static void Reset(void){++reset_count;}
 static void MemoryInit(void){++reset_count;}
+static void PSGInit(void){assert(reset_count==2*(psg_count+1));++psg_count;}
+static int ivoice_init(int pal,double scale){assert(!pal&&scale==1.0&&psg_count==voice_count+1);++voice_count;return 0;}
 #define malloc tracked_malloc
 #define free tracked_free
 """
@@ -47,14 +54,22 @@ int main(void) {
         overlay_loaded=controller_base_loaded=banner_loaded=1;
         strcpy(current_rom_path,"game.rom");memset(hotspot_pressed,1,sizeof hotspot_pressed);
         toggle_button_pressed=last_toggle_button_state=1;
+        paused=keyboardDown=keyboardChange=true;keyboardState=13;
+        memset(joypad0,1,sizeof joypad0);memset(joypad1,2,sizeof joypad1);
+        memset(joypre0,3,sizeof joypre0);memset(joypre1,4,sizeof joypre1);
+        memset(frame,0xcd,sizeof frame);audioBufferPos=123.5;ivoiceBufferPos=345.5;
         quit(0);quit(0);
         assert(!overlay_buffer&&!controller_base&&!banner_buffer&&!multi_screen_buffer);
         assert(!overlay_loaded&&!controller_base_loaded&&!banner_loaded&&!current_rom_path[0]);
         assert(!toggle_button_pressed&&!last_toggle_button_state);
         for(unsigned j=0;j<12;++j)assert(!hotspot_pressed[j]);
+        assert(!paused&&!keyboardDown&&!keyboardChange&&!keyboardState);
+        assert(audioBufferPos==0.0&&ivoiceBufferPos==0.0);
+        for(unsigned j=0;j<20;++j)assert(!joypad0[j]&&!joypad1[j]&&!joypre0[j]&&!joypre1[j]);
+        for(unsigned j=0;j<352*224;++j)assert(!frame[j]);
         assert(decode_count==decode_freed&&alloc_count==free_count);
     }
-    assert(reset_count==4096);
+    assert(reset_count==4096&&psg_count==2048&&voice_count==2048);
     puts("1024 ownership/failure/unload cycles; 6144 decode allocations released");
 }
 """
@@ -181,7 +196,7 @@ int main(void){
                         sources.add(path)
                 self.assertEqual(patched_sources("freeintv","arm64-v8a",profile), sources)
                 self.assertEqual("src/stic.c" in sources, profile != "baseline")
-                self.assertTrue({"src/cart.c","src/intv.c","src/intv.h","src/libretro.c"} <= sources)
+                self.assertTrue({"src/cart.c","src/intv.c","src/intv.h","src/libretro.c","src/psg.c","src/ivoice.c"} <= sources)
                 for path,source in files.items():
                     target = root / path
                     target.parent.mkdir(parents=True,exist_ok=True)
