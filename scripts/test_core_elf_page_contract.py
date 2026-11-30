@@ -55,7 +55,7 @@ class CoreElfPageContractTest(unittest.TestCase):
                         dict(offset=1, filesz=0),
                         dict(align=MIN_ALIGN+4096),
                         dict(filesz=0, vaddr=ceiling-MIN_ALIGN, memsz=MIN_ALIGN+1),
-                        dict(filesz=0, vaddr=ceiling+MIN_ALIGN),
+                        dict(filesz=0, vaddr=ceiling+1),
                         dict(count=65535),
                     ):
                         with self.subTest(bits=bits, endian=endian, kwargs=kwargs):
