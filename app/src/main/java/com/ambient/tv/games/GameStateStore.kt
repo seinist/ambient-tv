@@ -49,8 +49,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     private fun validIdentity(entry: GameStateEntry): Boolean = when (entry.kind) {
         GameStateKind.AUTO -> entry.id == "auto"
         GameStateKind.UNDO -> entry.id == "undo"
-        GameStateKind.MANUAL -> entry.id.length in 2..20 && entry.id[0] == 'm' &&
-            entry.id.substring(1).all { it in '0'..'9' } && entry.id.substring(1).toLongOrNull() != null
+        GameStateKind.MANUAL -> entry.id.startsWith('m') && validGameStateSlotId(entry.id)
     }
 
     private fun metadataBytes(entry: GameStateEntry): ByteArray {
@@ -62,6 +61,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
 
     @Synchronized fun list(game: PreparedGame): List<GameStateEntry> {
         val directory = storage.statesDirectory(game)
+        GameStateSlotTransaction.recoverAll(directory)
         val entries = mutableListOf<GameStateEntry>()
         Files.newDirectoryStream(directory.toPath()).use { files ->
             var visited = 0
@@ -117,9 +117,11 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         return storage.read(state, MAX_STATE_BYTES)
     }
 
-    fun screenshot(game: PreparedGame, entry: GameStateEntry): File? {
+    @Synchronized fun screenshot(game: PreparedGame, entry: GameStateEntry): File? {
         if (!validIdentity(entry)) return null
-        val file = File(storage.statesDirectory(game), "${entry.id}.jpg")
+        val directory = storage.statesDirectory(game)
+        GameStateSlotTransaction(directory, entry.id).recover()
+        val file = File(directory, "${entry.id}.jpg")
         val size = storage.stat(file)?.size() ?: return null
         return file.takeIf { size in 1..MAX_STATE_BYTES }
     }
@@ -157,19 +159,20 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
             )
             else -> GameStateEntry(kind.name.lowercase(), kind, now, coreId, coreStamp)
         }
-        val metadata = metadataBytes(entry)
-        val binary = File(directory, "${entry.id}.state")
-        val image = File(directory, "${entry.id}.jpg")
-        storage.preflightWrite(binary, image, File(directory, "${entry.id}.json"))
-        storage.write(binary, bytes)
-        if (screenshot != null) runCatching {
-            val encoded = java.io.ByteArrayOutputStream().use { output ->
-                check(screenshot.compress(Bitmap.CompressFormat.JPEG, 85, output))
-                output.toByteArray()
+        val encoded = screenshot?.let { bitmap ->
+            try {
+                java.io.ByteArrayOutputStream().use { output ->
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG, 85, output))
+                    output.toByteArray().takeIf { it.size.toLong() <= MAX_STATE_BYTES }
+                }
+            } catch (error: java.io.InterruptedIOException) {
+                throw error
+            } catch (_: Exception) {
+                null // The optional preview must not prevent a valid checkpoint.
             }
-            storage.write(image, encoded)
-        }.onFailure { image.delete() } else image.delete()
-        storage.write(File(directory, "${entry.id}.json"), metadata)
+        }
+        checkGameStateInterrupted()
+        put(game, entry, bytes, encoded)
         // Oldest manual states go once there are too many.
         existing.filter { it.kind == GameStateKind.MANUAL }
             .sortedWith(compareByDescending<GameStateEntry> { it.createdAt }.thenByDescending { it.number })
@@ -201,18 +204,17 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         val metadata = metadataBytes(entry)
         require(screenshotJpeg == null || screenshotJpeg.size.toLong() <= MAX_STATE_BYTES) { "Save screenshot exceeds limit" }
         val directory = storage.statesDirectory(game)
-        val binary = File(directory, "${entry.id}.state")
-        val image = File(directory, "${entry.id}.jpg")
-        storage.preflightWrite(binary, image, File(directory, "${entry.id}.json"))
-        storage.write(binary, bytes)
-        if (screenshotJpeg != null && screenshotJpeg.isNotEmpty()) storage.write(image, screenshotJpeg) else image.delete()
-        storage.write(File(directory, "${entry.id}.json"), metadata)
+        val transaction = GameStateSlotTransaction(directory, entry.id)
+        transaction.recover()
+        storage.preflightWrite(*listOf("state", "jpg", "json").map { File(directory, "${entry.id}.$it") }.toTypedArray())
+        transaction.replace(bytes, screenshotJpeg, metadata)
     }
 
     /** Size and date of the files behind [entry], to tell whether it changed since it was mirrored. */
     @Synchronized fun stamp(game: PreparedGame, entry: GameStateEntry): String {
         require(validIdentity(entry)) { "Invalid state id for slot kind" }
         val directory = storage.statesDirectory(game)
+        GameStateSlotTransaction(directory, entry.id).recover()
         return listOf("state", "jpg", "json").joinToString("|") { extension ->
             val attrs = storage.stat(File(directory, "${entry.id}.$extension"))
             if (attrs == null) "0:0" else "${attrs.size()}:${attrs.lastModifiedTime().toMillis()}"
@@ -234,7 +236,7 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
     @Synchronized fun delete(game: PreparedGame, entry: GameStateEntry) {
         if (currentEntry(game, entry) == null) return
         val directory = storage.statesDirectory(game)
-        listOf("state", "jpg", "json").forEach { File(directory, "${entry.id}.$it").delete() }
+        GameStateSlotTransaction(directory, entry.id).delete()
     }
 
     companion object {
