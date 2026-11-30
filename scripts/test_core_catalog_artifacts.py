@@ -3,7 +3,7 @@ import copy
 import hashlib
 import unittest
 
-from core_catalog_artifacts import artifact_reference, bind_inventory
+from core_catalog_artifacts import MAX_ARTIFACT_ID, artifact_reference, bind_inventory, proof_ids
 
 
 def pages(items):
@@ -50,7 +50,11 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
         self.assertEqual(len(items), 1532)
         self.assertEqual(len(pages(items)), 16)
         for ordering in (items, list(reversed(items)), items[::2] + items[1::2]):
-            result = bind_inventory(evidence, pages(ordering))
+            listing = pages(ordering)
+            result = bind_inventory(evidence, listing)
+            self.assertEqual(proof_ids(evidence["builds"], evidence["run_id"], listing),
+                             [result["builds"][name]["proof_artifact_ref"]["id"]
+                              for name in sorted(evidence["builds"])])
             self.assertEqual(result["build_count"], 510)
             self.assertEqual(result["artifact_inventory_count"], 1020)
             self.assertIs(result["artifact_inventory_bound"], True)
@@ -60,10 +64,10 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
 
     def test_normalize_upload_action_identity(self):
         sha = "a" * 64
-        for artifact_id in (1, "1", 1234567890123456789, "1234567890123456789"):
+        for artifact_id in (1, "1", MAX_ARTIFACT_ID, str(MAX_ARTIFACT_ID)):
             for digest in (sha, "sha256:" + sha):
                 self.assertEqual(artifact_reference(artifact_id, digest), {"id": int(artifact_id), "sha256": sha})
-        for artifact_id in (None, True, 0, -1, 1.0, "01", " 1", "1\n", "+1", "9" * 30):
+        for artifact_id in (None, True, 0, -1, 1.0, "01", " 1", "1\n", "+1", "9" * 30, MAX_ARTIFACT_ID + 1, str(MAX_ARTIFACT_ID + 1)):
             with self.subTest(artifact_id=artifact_id), self.assertRaises(ValueError):
                 artifact_reference(artifact_id, sha)
         for digest in (None, 42, "", "g" * 64, "A" * 64, sha + "\n", "sha256:sha256:" + sha):
@@ -76,6 +80,8 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
         for index in range(len(listing)):
             with self.subTest(page=index), self.assertRaisesRegex(ValueError, "Incomplete paginated"):
                 bind_inventory(evidence, listing[:index] + listing[index + 1:])
+            with self.assertRaisesRegex(ValueError, "Incomplete paginated"):
+                proof_ids(evidence["builds"], evidence["run_id"], listing[:index] + listing[index + 1:])
         for index, item in enumerate(items):
             if item["name"] in evidence["builds"] or item["name"].startswith("catalog-proof-"):
                 with self.subTest(name=item["name"]), self.assertRaisesRegex(ValueError, "Missing 1"):
@@ -105,10 +111,12 @@ class CoreCatalogArtifactsTest(unittest.TestCase):
     def test_selective_rerun_rejects_stale_binary_upload(self):
         evidence, items = fixture()
         name = items[0]["name"]
-        replaced = dict(items[0], id=99999, digest="sha256:" + "b" * 64)
-        items[0] = replaced
-        with self.assertRaisesRegex(ValueError, "differs from worker proof"):
-            bind_inventory(evidence, pages(items))
+        original = items[0]
+        for replaced in (dict(original, id=99999), dict(original, digest="sha256:" + "b" * 64),
+                         dict(original, id=99999, digest="sha256:" + "b" * 64)):
+            items[0] = replaced
+            with self.assertRaisesRegex(ValueError, "differs from worker proof"):
+                bind_inventory(evidence, pages(items))
         evidence["builds"][name]["artifact_ref"] = artifact_reference(replaced["id"], replaced["digest"])
         bound = bind_inventory(evidence, pages(items))
         self.assertEqual(bound["builds"][name]["artifact_ref"]["id"], 99999)
