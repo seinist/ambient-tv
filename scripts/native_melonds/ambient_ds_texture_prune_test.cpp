@@ -16,7 +16,7 @@ struct CountingCache : std::unordered_map<uint64_t,Entry> {
     auto begin() const {++constBegins;return std::unordered_map<uint64_t,Entry>::begin();}
     auto end() const {++constEnds;return std::unordered_map<uint64_t,Entry>::end();}
     auto find(uint64_t key) const {++constFinds;return std::unordered_map<uint64_t,Entry>::find(key);}
-    using std::unordered_map<uint64_t,Entry>::find;
+    auto find(uint64_t key) {return std::unordered_map<uint64_t,Entry>::find(key);}
 };
 struct PressureCache {
     std::unordered_map<uint64_t,Entry> cache;
