@@ -263,6 +263,9 @@
     <string name="game_info_hdr_core_rejects_pq">Der Core hat HDR10 angefordert, das Frontend hat das Quellformat jedoch abgelehnt. Natives HDR ist nicht verfügbar.</string>
     <string name="game_info_hdr_core_rejects_scrgb">Der Core hat scRGB FP16 angefordert; die Quellformat-Aushandlung wurde abgelehnt.</string>
     <string name="game_info_hdr_core_accepts_scrgb">Lineares scRGB-FP16-Quellformat ausgehandelt (kein Nachweis eines HDR-Ausgangssignals).</string>
+    <string name="game_info_hdr_core_accepts_hlg">HLG-Quellformat ausgehandelt (kein Nachweis eines HDR-Ausgangssignals).</string>
+    <string name="game_info_hdr_core_rejects_hlg">Der Core hat HLG angefordert; die Quellformat-Aushandlung wurde abgelehnt.</string>
+    <string name="game_info_hdr_core_inconsistent">Widersprüchliche HDR-Quellformat-Aushandlung. Kein verifiziertes HDR-Quellformat.</string>
     <string name="game_info_hdr_core_not_negotiated">Der Core hat kein HDR-Quellformat ausgehandelt. Die Quellkodierung bleibt unbekannt.</string>
     <string name="game_shader_cut2">CUT2-Upscaling</string>
     <string name="game_shader_cut2_hint">Schärfere Kanten beim Vergrößern (mittlere Last)</string>
