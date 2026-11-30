@@ -37,12 +37,16 @@ class GameCoreRollbackTest {
                 putShort(0x36, 0x38)
                 putShort(0x38, 1)
                 putInt(0x40, 1)
+                putLong(0x40 + 0x20, capacity().toLong()) // p_filesz
+                putLong(0x40 + 0x28, capacity().toLong()) // p_memsz
                 putLong(0x40 + 0x30, 16_384)
             } else {
                 putInt(0x1c, 0x34)
                 putShort(0x2a, 0x20)
                 putShort(0x2c, 1)
                 putInt(0x34, 1)
+                putInt(0x34 + 0x10, capacity()) // p_filesz
+                putInt(0x34 + 0x14, capacity()) // p_memsz
                 putInt(0x34 + 0x1c, 16_384)
             }
             put(0x78, marker.toByte())
