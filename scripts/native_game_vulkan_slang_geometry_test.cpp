@@ -553,6 +553,23 @@ int main() {
                         (override=="srgb_framebuffer0 = true\n" || (override.empty() && small)));
                 }
             }
+            // The Kotlin signed-source validator accepts whitespace around
+            // pragma tokens. A second noncanonical format must not be hidden
+            // behind a first, cheaper canonical directive.
+            for (const std::string prefix : {"# pragma\tformat ", "#\tpragma  format ",
+                    "#pragma\tformat\t", "#pragma\nformat\t"}) {
+                for (const std::string prior : {"", "#pragma format R8_UNORM\n"}) {
+                    for (const std::string format : {"R8_UNORM", "R32G32B32A32_SFLOAT"}) {
+                        { std::ofstream out(dir/"pass0.slang"); out << "#version 450\n"
+                            << prior << prefix << format << "\n"; }
+                        { std::ofstream out(file); out << twoPass; }
+                        graph.parse(file.string());
+                        assert(graph.validForAdmission());
+                        assert(graph.allows(largeSource,8192) ==
+                            (prior.empty() && format=="R8_UNORM"));
+                    }
+                }
+            }
             { std::ofstream out(dir/"pass0.slang"); out << "#version 450\n"; }
             { std::ofstream out(dir/"pass1.slang"); out << "#version 450\n"; }
             { std::ofstream out(dir/"pass2.slang"); out << "#version 450\n"; }
