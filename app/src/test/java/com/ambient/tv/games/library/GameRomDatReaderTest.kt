@@ -193,4 +193,51 @@ class GameRomDatReaderTest {
             assertThrows(java.io.IOException::class.java) { GameRomDatReader.parse(stream) { } }
         }
     }
+
+    @Test fun datReadBudgetLimitsUpstreamRequestsAndStaysFailedAfterOverflow() {
+        for (limit in 0..64) {
+            for (extra in 0..1) {
+                val source = object : ByteArrayInputStream(ByteArray(limit + extra)) {
+                    var requested = 0
+                    var calls = 0
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        requested = len
+                        calls++
+                        return super.read(b, off, len)
+                    }
+                }
+                val input = GameDatInput(source, limit.toLong())
+                val bytes = ByteArray(128)
+                if (extra == 0) {
+                    assertEquals(if (limit == 0) -1 else limit, input.read(bytes, 2, 100))
+                    assertEquals(limit + 1, source.requested)
+                    assertEquals(-1, input.read(bytes))
+                    assertEquals(1, source.requested)
+                } else {
+                    assertThrows(java.io.IOException::class.java) { input.read(bytes, 2, 100) }
+                    assertEquals(limit + 1, source.requested)
+                    val calls = source.calls
+                    assertThrows(java.io.IOException::class.java) { input.read(bytes) }
+                    assertThrows(java.io.IOException::class.java) { input.read() }
+                    assertEquals(calls, source.calls)
+                }
+            }
+        }
+    }
+
+    @Test fun datBudgetAlsoAppliesToSingleByteAndSkipReads() {
+        val single = GameDatInput(ByteArrayInputStream(byteArrayOf(1, 2)), 1)
+        assertEquals(1, single.read())
+        assertThrows(java.io.IOException::class.java) { single.read() }
+        assertThrows(java.io.IOException::class.java) { single.read() }
+
+        val skipped = GameDatInput(ByteArrayInputStream(ByteArray(5)), 4)
+        assertEquals(4L, skipped.skip(4))
+        assertThrows(java.io.IOException::class.java) { skipped.skip(1) }
+
+        val unbounded = GameDatInput(ByteArrayInputStream(byteArrayOf(1, 2)), Long.MAX_VALUE)
+        assertEquals(2, unbounded.read(ByteArray(8)))
+        assertEquals(-1, unbounded.read())
+    }
+
 }
