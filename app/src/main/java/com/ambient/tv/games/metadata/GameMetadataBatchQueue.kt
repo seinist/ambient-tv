@@ -20,7 +20,7 @@ internal class GameMetadataBatchQueue<T>(
     private val priorityBurst: Int = 3,
 ) {
     private val pending = ArrayDeque<T>()
-    private val attemptedAhead = hashSetOf<String>()
+    private val attemptedAhead = java.util.TreeSet<String>()
     private var after: String? = null
     private var promotedInRow = 0
     private var lastPriorities = emptyList<String>()
@@ -29,8 +29,10 @@ internal class GameMetadataBatchQueue<T>(
     init { require(pageSize > 0 && maxAhead > 0 && priorityBurst > 0) }
 
     fun next(): T? {
-        val priorities = prioritizedFileIds().asSequence().filter(String::isNotBlank)
-            .distinct().take(maxAhead).toList()
+        val requested = prioritizedFileIds()
+        // lastPriorities owns a bounded snapshot; never retain the caller's mutable list.
+        val priorities = if (requested == lastPriorities) lastPriorities else
+            requested.asSequence().filter(String::isNotBlank).distinct().take(maxAhead).toList()
         if (priorities != lastPriorities) {
             lastPriorities = priorities
             unavailable.clear()
@@ -62,7 +64,8 @@ internal class GameMetadataBatchQueue<T>(
             val alreadyAttempted = attemptedAhead.remove(id)
             // A promoted ROM may have been removed since it was processed. It must not occupy
             // the bounded ledger forever merely because no sequential row now exists for it.
-            attemptedAhead.removeAll { it <= id }
+            while (attemptedAhead.isNotEmpty() && attemptedAhead.first() < id)
+                attemptedAhead.pollFirst()
             if (!alreadyAttempted) return game
         }
     }
