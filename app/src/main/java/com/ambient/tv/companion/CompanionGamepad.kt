@@ -486,9 +486,14 @@ object CompanionGamepadSession {
             session == null -> game.info.inputDescriptions
             else -> game.input.remoteInputDescriptions(ports[session] ?: -1, game.info.inputDescriptions.orEmpty())
         }
+        // Game-specific identity is only needed by a controller with a current port claim.
+        // Do not include it in general remote status or unclaimed companion replies.
+        val claimed = session != null && session in ports
         game.info.copy(ready = game.ready, inputDescriptions = descriptions,
             rewindAvailable = game.ready && game.info.rewindAvailable &&
-                (session == null || ports[session] == 0))
+                (session == null || ports[session] == 0),
+            touchGameKey = game.info.touchGameKey.takeIf { claimed },
+            touchGameVariant = game.info.touchGameVariant.takeIf { claimed })
     }
     fun port(session: String): Int = ports[session] ?: -1
 
