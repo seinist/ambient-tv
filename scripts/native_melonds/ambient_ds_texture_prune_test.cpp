@@ -16,6 +16,24 @@ struct CountingCache : std::unordered_map<uint64_t,Entry> {
     auto begin() const {++constBegins;return std::unordered_map<uint64_t,Entry>::begin();}
     auto end() const {return std::unordered_map<uint64_t,Entry>::end();}
 };
+struct PressureCache {
+    std::unordered_map<uint64_t,Entry> cache;
+    std::vector<uint32_t> arrays[8][8];
+    std::vector<Slot> free[8][8];
+    unsigned retired=0,recycles=0;
+    TextureDemand RequiredTextureDemand(const uint64_t* keys,size_t count) const {
+        return requiredTextureDemand(cache,free,keys,count);
+    }
+    size_t PruneUnusedArrays(const uint64_t* keys,size_t count){
+        return pruneUnusedTextureArrays(cache,arrays,free,[&](uint32_t){++retired;},keys,count);
+    }
+    size_t PruneUnneededArrays(const uint64_t* keys,size_t count){
+        return pruneUnneededTextureArrays(cache,arrays,free,keys,count,[&](uint32_t){++retired;},true);
+    }
+    size_t RecycleColdLayers(const uint64_t* keys,size_t count){
+        ++recycles;return recycleColdTextureLayers(cache,free,keys,count);
+    }
+};
 int main(){
     {
     unsigned membershipCases=0;
@@ -126,7 +144,43 @@ int main(){
             pressure?TexturePressureAction::Unused:TexturePressureAction::None;
         assert(action==expected);++actionCases;
     }
-    std::printf("PASS %u texture demand, %u proactive pressure action cases\\n",demandCases,actionCases);
+    std::printf("PASS %u texture demand, %u proactive pressure action cases\n",demandCases,actionCases);
+    // Real cache/free-list integration: required resident layers survive,
+    // free capacity is not thrown away, and cold reuse avoids retirement.
+    unsigned reliefCases=0;
+    for(unsigned demand=0;demand<=8;++demand)
+    for(unsigned available=0;available<=4;++available)
+    for(unsigned cold=0;cold<=4;++cold)
+    for(unsigned pressure=0;pressure<3;++pressure)
+    for(unsigned spare=0;spare<2;++spare){
+        PressureCache c;
+        c.arrays[0][0]={1,2};
+        c.cache.emplace(0,Entry{{1,0}});
+        for(unsigned i=0;i<cold;++i)c.cache.emplace(16+i,Entry{{1,16+i}});
+        for(unsigned i=0;i<available;++i)c.free[0][0].push_back({2,i});
+        if(spare){
+            c.arrays[1][0].push_back(3);
+            c.cache.emplace(1u<<20,Entry{{3,0}});
+            c.free[1][0].push_back({3,1});
+        }
+        std::vector<uint64_t> required{0};
+        for(unsigned i=0;i<demand;++i)required.push_back(128+i);
+        const auto initial=c.RequiredTextureDemand(required.data(),required.size());
+        const auto result=relieveTexturePressure(c,required.data(),required.size(),256,8,
+            pressure!=0,pressure==2);
+        assert(result==c.retired);
+        assert(c.cache.count(0)==1);
+        assert(c.RequiredTextureDemand(required.data(),required.size()).bytes<=initial.bytes);
+        if(demand<=available&&demand)assert(c.free[0][0].size()>=demand);
+        if(demand>available&&demand<=available+cold){
+            assert(result==0&&c.recycles==1);
+            assert(c.RequiredTextureDemand(required.data(),required.size()).bytes==0);
+        }
+        for(const auto& slot:c.free[0][0])
+            assert(std::find(c.arrays[0][0].begin(),c.arrays[0][0].end(),slot.TextureID)!=c.arrays[0][0].end());
+        ++reliefCases;
+    }
+    std::printf("PASS %u scene-aware texture relief cases\n",reliefCases);
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
         std::unordered_map<uint64_t,Entry> cache;
