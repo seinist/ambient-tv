@@ -308,19 +308,24 @@ class RommGameData @Inject constructor(
         val platformKey = ref.platformId.toString()
         val previous = manifest.platforms[platformKey].orEmpty()
         val kept = mutableMapOf<String, String>()
-        client.firmware(account, ref.platformId).forEach { firmware ->
-            val serverName = RommFiles.safeName(firmware.fileName) ?: return@forEach
+        val planned = client.firmware(account, ref.platformId).map { firmware ->
+            val serverName = RommFiles.safeName(firmware.fileName)
+                ?: throw IOException("Invalid firmware file name")
             // A known dump goes where the cores look for it, whatever RomM calls the file.
             val known = game.system.bios.firstOrNull { bios ->
                 bios.file.equals(serverName, ignoreCase = true) ||
                     (firmware.md5 != null && bios.md5.equals(firmware.md5, ignoreCase = true))
             }
-            val name = known?.file ?: serverName
+            (known?.file ?: serverName) to firmware
+        }
+        RommFirmwarePaths.validateTargets(directory, planned.map { it.first })
+        planned.forEach { (name, firmware) ->
             val target = File(directory, name)
             val recorded = previous[name]
-            val current = if (target.isFile) "${target.length()}:${target.lastModified()}" else null
+            val regular = RommFirmwarePaths.isRegular(target)
+            val current = if (regular) "${target.length()}:${target.lastModified()}" else null
             val sizeMatches = firmware.sizeBytes <= 0L || target.length() == firmware.sizeBytes
-            val upToDate = target.isFile && sizeMatches && recorded != null &&
+            val upToDate = regular && sizeMatches && recorded != null &&
                 recorded.substringBeforeLast(':') == current &&
                 (firmware.md5 == null || recorded.substringAfterLast(':').equals(firmware.md5, ignoreCase = true))
             val digest = if (upToDate) firmware.md5 ?: GameBiosManager.md5(target)
@@ -333,7 +338,7 @@ class RommGameData @Inject constructor(
         // platform of the server still uses a file of that name.
         val others = manifest.platforms - platformKey
         val usedElsewhere = others.values.flatMapTo(hashSetOf()) { it.keys }
-        (previous.keys - kept.keys - usedElsewhere).forEach { File(directory, it).delete() }
+        RommFirmwarePaths.removeStale(directory, previous.keys, kept.keys, usedElsewhere)
         write(manifestFile, RommFirmwareManifest.serializer(), RommFirmwareManifest(platforms = others + (platformKey to kept)))
     }
 
