@@ -6,11 +6,12 @@ from pathlib import Path
 import re
 import time
 from types import SimpleNamespace
-from run_core_benchmark import run
+from run_core_benchmark import run, sha
+from core_benchmark_capture import MAX_REPORT_BYTES, snapshot, frame_window
 from core_benchmark_fixture import validate_output_location
 from compare_core_profiles import compare, PUBLIC
 
-def validate_workload(results, warmup=None, measured=None):
+def validate_workload(results, warmup=None, measured=None, diagnostic=False):
     """Reject apparent speedups caused by less rendering or missing audio."""
     def counts(row):
         if warmup is not None and (row.get("warmup_frames"), row.get("measured_frames"), row.get("frames")) != (warmup, measured, warmup+measured):
@@ -19,10 +20,22 @@ def validate_workload(results, warmup=None, measured=None):
         if any(type(n) is not int or n < 0 for n in values):
             raise ValueError("Invalid workload counters")
         video, fresh, duplicate, audio = values
-        if not fresh or fresh + duplicate != video or not row["width"] or not row["height"]:
+        if not fresh or fresh + duplicate != video or any(type(row[k]) is not int or row[k] <= 0 for k in ("width", "height")) or type(row["hardware"]) is not bool:
             raise ValueError("Incomplete rendered workload")
+        if diagnostic:
+            if not isinstance(row.get('av_hash'), str) or not re.fullmatch(r'[0-9a-f]{16}', row['av_hash']) or any(type(row.get(k)) not in (int, float) or not math.isfinite(row[k]) or not 0 < row[k] <= limit for k, limit in (('fps', 240), ('sample_rate', 384000))):
+                raise ValueError('Missing or invalid diagnostic A/V configuration')
+            if type(row.get('state_valid')) is not bool or not isinstance(row.get('state_hash'), str) or not re.fullmatch(r'[0-9a-f]{16}', row['state_hash']):
+                raise ValueError('Invalid diagnostic state evidence')
         return video, fresh, audio
 
+    pairs = {(r["round"], r["profile"]) for r in results}
+    if not results or len(pairs) != len(results):
+        raise ValueError("Missing or duplicate paired workload")
+    rounds = {n for n, _ in pairs}
+    profiles = {p for _, p in pairs}
+    if pairs != {(n, p) for n in rounds for p in profiles}:
+        raise ValueError("Incomplete paired workload")
     baselines = {r["round"]: r for r in results if r["profile"] == "baseline"}
     for row in results:
         baseline = baselines.get(row["round"])
@@ -33,6 +46,8 @@ def validate_workload(results, warmup=None, measured=None):
             raise ValueError("Incomparable render geometry or hardware mode")
         if (row.get("av_hash"), row.get("sample_rate")) != (baseline.get("av_hash"), baseline.get("sample_rate")):
             raise ValueError("Incomparable dynamic A/V configuration")
+        if diagnostic and row["fps"] != baseline["fps"]:
+            raise ValueError("Incomparable diagnostic FPS")
         for actual, expected, tolerance in zip(counts(row), counts(baseline), (0.01, 0.01, 0.02)):
             # Allow modest asynchronous boot/scheduling variation, not
             # skipped frames, half-rate rendering or silent audio.
@@ -190,13 +205,13 @@ def matrix_once(args):
                          "binary_sha256":build["binary_sha256"],
                          "build_report":name+"/build.json","slices":name+"/capture.csv",
                          "thermal":name+"/capture-thermal.csv"})
-            results.append({"round":i+1,"profile":profile,**summary})
-            manifest={**identity,"profiles":ordered,"warmup_frames":warmup,"frames":measured,"runs":runs}
+            results.append({**summary,"round":i+1,"profile":profile})
+            manifest={**identity,"profiles":ordered,"warmup_frames":warmup,"frames":measured,"runs":runs,"diagnostic_runner":True}
             (out/"manifest.json").write_text(json.dumps(manifest,indent=2)+"\n")
             (out/"workload-results.json").write_text(json.dumps(results,indent=2)+"\n")
             if args.cooldown:
                 time.sleep(args.cooldown)
-    validate_workload(results,warmup,measured)
+    validate_workload(results,warmup,measured,diagnostic=True)
     result=compare(manifest,out)
     result["page_size"]=identity["page_size"]
     result["performance_acceptance"]=validate_performance(result)
@@ -212,6 +227,7 @@ def matrix_once(args):
     if correctness_requested(config):
         def correctness(profile, target, state_input=None, export_state=False, verify_rewind=False):
             record=profiles[profile]
+            expected_state = sha(state_input) if state_input else None
             run(SimpleNamespace(
                 runner=resolve(config["runner"]),binary=resolve(record["binary"]),
                 report=resolve(record["report"]),content=resolve(config["content"]),
@@ -237,9 +253,16 @@ def matrix_once(args):
                 meta["bios_directories"]!=initial_fixture["bios_directories"] or
                 meta["runner_sha256"]!=initial_fixture["runner"] or meta["runtime_sha256"]!=initial_fixture["runtime"] or
                 meta["input_sha256"]!=identity["input_sha256"] or meta["settings_sha256"]!=identity["settings_sha256"] or
-                summary["renderer"]!=identity["renderer"] or summary["page_size"]!=identity["page_size"]):
+                summary["renderer"]!=identity["renderer"] or summary["page_size"]!=identity["page_size"] or
+                meta.get("state_input_sha256") != expected_state or
+                (state_input is not None and sha(state_input) != expected_state)):
                 raise ValueError("Correctness replay identity mismatch")
-            validate_workload([{"round":0,"profile":"baseline",**summary}],warmup,measured)
+            _, report_hash = snapshot(target, "build.json", MAX_REPORT_BYTES)
+            if any(row["build_report_sha256"] != report_hash for row in result["profiles"][profile]["runs"]):
+                raise ValueError("Correctness build report differs from measured report")
+            trace, _ = snapshot(target, "capture.csv")
+            frame_window(trace, summary["fps"], warmup, measured, diagnostic=True)
+            validate_workload([{**summary,"round":0,"profile":"baseline"}],warmup,measured,diagnostic=True)
             proof=json.loads((target/"capture-output.json").read_text())
             counters=target/"jit-counters.json"
             if counters.is_file():
@@ -252,7 +275,7 @@ def matrix_once(args):
         def compare_replay(records, state_loaded=False):
             proofs={p:record[0] for p,record in records.items()}
             validate_output_proofs(proofs,require_video,state_loaded)
-            validate_workload([{"round":0,"profile":p,**record[1]} for p,record in records.items()],warmup,measured)
+            validate_workload([{**record[1],"round":0,"profile":p} for p,record in records.items()],warmup,measured,diagnostic=True)
             return proofs
         require_video=bool(config.get("require_video_hash",True))
         interchange=bool(config.get("verify_states"))
