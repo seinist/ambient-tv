@@ -221,7 +221,14 @@ private fun baseGameTouchLayout(mode: GameTouchMode, width: Float, height: Float
                 buttons[face] = rect(x + index % 3 * size, y + (index / 3 + .5f) * size, size, size)
             }
             GameTouchFaceShape.ROW -> presentation.faces.forEachIndexed { index, face ->
-                buttons[face] = rect(x + index * size, y + (1.4f - index * .2f) * size, size, size)
+                // The shared cluster is three keys wide. Vectrex has four numbered
+                // buttons: use a centered two-by-two grid instead of clipping #4.
+                if (presentation.faces.size == 4) {
+                    buttons[face] = rect(x + (.5f + index % 2) * size,
+                        y + (.5f + index / 2) * size, size, size)
+                } else {
+                    buttons[face] = rect(x + index * size, y + (1.4f - index * .2f) * size, size, size)
+                }
             }
             GameTouchFaceShape.PAIR -> presentation.faces.forEachIndexed { index, face ->
                 buttons[face] = rect(x + (.3f + index * 1.4f) * size,
