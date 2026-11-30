@@ -133,15 +133,12 @@ def verify_remote_hashes(shell, root, files):
     for batch in hash_batches(root, files):
         output = shell('sha256sum', *(path for path, _ in batch), capture=True)
         # Only LF separates records; Unicode line separators can occur in names.
-        lines = output.split('\n')
+        lines = output.removesuffix('\n').split('\n')
         if len(lines) != len(batch):
             raise ValueError('Transferred fixture digest count differs')
-        for index, (line, (path, digest)) in enumerate(zip(lines, batch)):
+        for line, (path, digest) in zip(lines, batch):
             fields = line.split(maxsplit=1)
-            # The existing shell wrapper strips outer whitespace. Only the
-            # final filename can consequently lose trailing whitespace.
-            allowed_paths = (path, path.rstrip()) if index == len(batch) - 1 else (path,)
-            if len(fields) != 2 or fields[0] != digest or fields[1] not in allowed_paths:
+            if len(fields) != 2 or fields[0] != digest or fields[1] != path:
                 raise ValueError('Transferred content/BIOS digest mismatch: ' + path)
 
 
