@@ -44,13 +44,14 @@ internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxE
     val canonical = cacheManifestRoot(root)
     val lines = readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES).lineSequence().iterator()
     if (!lines.hasNext() || lines.next() != stamp) throw IOException("Stale game cache marker")
-    val paths = HashSet<String>()
+    val paths = GameArchivePathIndex()
     val files = ArrayList<File>()
     while (lines.hasNext()) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         if (files.size >= maxEntries) throw IOException("Too many cached game files")
         val fields = lines.next().split('\t', limit = 2)
-        if (fields.size != 2 || !paths.add(fields[0].lowercase(Locale.ROOT))) throw IOException("Invalid game cache record")
+        if (fields.size != 2) throw IOException("Invalid game cache record")
+        paths.add(fields[0])
         val file = manifestFile(canonical, fields[0])
         val expected = fields[1].toLongOrNull()
         if (expected == null || expected < 0L || expected != file.length()) throw IOException("Cached game length changed")
@@ -69,14 +70,14 @@ internal fun readGameCacheManifest(marker: File, root: File, stamp: String, maxE
 internal fun writeGameCacheManifest(marker: File, root: File, stamp: String, files: List<File>, maxEntries: Int) {
     if (files.size !in 1..maxEntries || stamp.contains('\n') || stamp.contains('\r')) throw IOException("Invalid game cache manifest")
     val canonical = cacheManifestRoot(root)
-    val paths = HashSet<String>()
+    val paths = GameArchivePathIndex()
     val text = StringBuilder(stamp)
     var bytes = stamp.toByteArray(Charsets.UTF_8).size.toLong()
     for (file in files) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val relative = file.absoluteFile.toRelativeString(root.absoluteFile).replace(File.separatorChar, '/')
         val verified = manifestFile(canonical, relative)
-        if (!paths.add(relative.lowercase(Locale.ROOT))) throw IOException("Duplicate cached game file: $relative")
+        paths.add(relative)
         val line = "\n$relative\t${verified.length()}"
         bytes += line.toByteArray(Charsets.UTF_8).size
         if (bytes > MAX_CACHE_MANIFEST_BYTES) throw IOException("Game cache manifest exceeds size limit")
@@ -122,29 +123,19 @@ internal data class EngineCacheAsset(val path: String, val size: Long, val modif
 
 /** Stable source identity; validate the entire path graph before touching the old cache. */
 internal class EngineCacheSnapshot(assets: List<EngineCacheAsset>) {
-    private data class Kind(val spelling: String, val directory: Boolean)
     val entries = assets.sortedBy { it.path }
     val legacyStamp: String
     val stamp: String
     init {
         if (entries.size !in 1..4096) throw IOException("Invalid engine cache entry count")
-        val paths = HashMap<String, Kind>()
+        val paths = GameArchivePathIndex()
         val text = StringBuilder()
         var bytes = 0L
         for (asset in entries) {
             if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
-            val parts = asset.path.split('/')
-            if (asset.size < 0 || GameRomPreparer.safeRelativePath(asset.path) != asset.path ||
-                asset.path.toByteArray(Charsets.UTF_8).size > MAX_CACHE_MANIFEST_PATH_BYTES || parts.size > 64)
+            if (asset.size < 0 || GameRomPreparer.safeRelativePath(asset.path) != asset.path)
                 throw IOException("Invalid engine asset path or size: ${asset.path}")
-            var prefix = ""
-            for ((index, part) in parts.withIndex()) {
-                prefix = if (prefix.isEmpty()) part else "$prefix/$part"
-                val kind = Kind(prefix, index != parts.lastIndex)
-                val previous = paths.putIfAbsent(prefix.lowercase(Locale.ROOT), kind)
-                if (previous != null && (previous != kind || !kind.directory))
-                    throw IOException("Colliding engine asset path: $prefix")
-            }
+            paths.add(asset.path)
             val line = "${asset.path}\t${asset.size}\t${asset.modified}"
             bytes += line.toByteArray(Charsets.UTF_8).size + if (text.isEmpty()) 0 else 1
             if (bytes > MAX_CACHE_MANIFEST_BYTES) throw IOException("Engine cache manifest exceeds size limit")

@@ -37,6 +37,37 @@ class GameCacheManifestTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun legacyManifestCannotBypassTheSharedPathGraph() {
+        val base = Files.createTempDirectory("game-cache-path-graph").toFile()
+        try {
+            val root = File(base, "content").apply { mkdir() }
+            val marker = File(base, ".unpacked")
+            for (i in 0..15) {
+                val a = File(root, "Game$i/Tracks/track.bin").apply { parentFile.mkdirs(); writeText("a") }
+                val b = File(root, "game$i/Tracks/other.bin").apply { parentFile.mkdirs(); writeText("b") }
+                // Case-insensitive hosts cannot materialize the conflicting directory pair.
+                if (a.parentFile.canonicalFile == b.parentFile.canonicalFile) continue
+                for (files in listOf(listOf(a, b), listOf(b, a))) {
+                    marker.writeText("stamp\n" + files.joinToString("\n") {
+                        it.relativeTo(root).invariantSeparatorsPath + "\t1"
+                    })
+                    assertNull(readGameCacheManifest(marker, root, "stamp", 2))
+                    assertThrows(IOException::class.java) {
+                        writeGameCacheManifest(marker, root, "stamp", files, 2)
+                    }
+                    assertThrows(IOException::class.java) {
+                        EngineCacheSnapshot(files.map {
+                            EngineCacheAsset(it.relativeTo(root).invariantSeparatorsPath, 1, 1)
+                        })
+                    }
+                }
+                val c = File(a.parentFile, "other.bin").apply { writeText("c") }
+                writeGameCacheManifest(marker, root, "stamp", listOf(a, c), 2)
+                assertEquals(listOf(a, c), readGameCacheManifest(marker, root, "stamp", 2))
+            }
+        } finally { base.deleteRecursively() }
+    }
+
     @Test fun recordsRejectTruncationDuplicatesTraversalAndOversizedMetadata() {
         val base = Files.createTempDirectory("game-cache-manifest").toFile()
         try {
