@@ -283,6 +283,104 @@ individually and record why a proposed optimization is unsafe or slower.
 | vice_x64sc, vice_x64, vice_xscpu64, vice_x128, vice_xvic, vice_xplus4, vice_xpet, vice_xcbm2, vice_xcbm5x0 | Per-machine CPU/video/audio hotpaths, state/I/O and framebuffer ownership |
 | prboom, tyrquake, vitaquake2, pokemini, freeintv, virtualjaguar, opera, vecx, o2em, gearcoleco | Per-core input, scanline/palette/audio optimizations, verified direct output; native Vulkan only where technically justified |
 
+#### Per-core completion decisions (static recipe evidence)
+
+Reviewed repository snapshot: `4117ef8c1f66edd1f90c82a9bf6f22f80291c456`. All 60 catalog IDs are present in
+the compiler-evidence registry; 52 have literal source-patch entries and eight
+use the dedicated source-patch helpers. The table records the **existing
+source-level implementation and decision**, not a claim that the pinned source
+has been built or executed on the final combined head. Source paths are
+representative anchors, not the complete linker dependency graph; the
+authoritative per-ABI/profile contracts are
+[`patched_sources()`](../scripts/core_hotpath_patches.py),
+[`requirements()`](../scripts/core_acceleration_audit.py) and the
+[pinned catalog](../cores/cores.json). Actual patch application and link evidence
+remain mandatory.
+
+**Profile key:** O = Optimized, A = A57 (ARM64 only), D safety = the
+Default compatibility subset is explicitly registered for this core, not the
+whole optimized patch set. F = a separate frontend-frame contract is listed in
+`core_vulkan_frame_contract.py`; that flag alone does not establish a native
+GPU image or zero-copy. All 60 cores retain Default for supported ABIs.
+Compiler/JIT options remain subject to the actual recipe and candidate gates.
+For every row below the decision is to retain the implemented path and
+qualify it, not to start another source rewrite without a reproduced
+abnahme-relevant defect or measured bottleneck. A missing Android/device
+result is a qualification gap, not evidence that an implementation is missing.
+
+| Core | Representative source anchors | Recipe scope | Implemented optimization and decision |
+|---|---|---|---|
+| `nestopia` | `libretro/libretro.cpp`; `source/core/NstVideoRenderer.cpp`; `source/core/NstState.cpp` | O/A; D safety | Audio/video option ordering, frame geometry, output buffers, state and renderer hotpaths. Retain renderer/state semantics; require the integrated option-transition and gameplay tests. |
+| `snes9x` | `libretro/libretro.cpp` | O/A | NEON RGB565 high-resolution blending with scalar tail; CPU/DSP compiler evidence. Retain exact blend arithmetic; qualify frame output and DSP timing before changing the PPU. |
+| `gambatte` | `libgambatte/libretro/libretro.cpp` | O/A; D safety | Packed-pixel ghosting blend; RGB565/resampler build evidence; audio compatibility subset. Retain history and resampler semantics; compare temporal output and audio. |
+| `mgba` | `src/platform/libretro/libretro.c`; `src/platform/libretro/libretro-audio.c` | O/A; F | RGB565 temporal blending, guarded color-LUT path, audio conversion and software frame loan. Keep LUT path scalar where gathers are unsuitable; qualify frame and audio paths. |
+| `genesis_plus_gx` | `core/sound/sound.c` | O/A | Unity-gain FM mixing fast path; RGB565 and ARM32 assembly recipe. Preserve fixed-point rounding and audio output; require game-level comparison. |
+| `mednafen_pce_fast` | `libretro.c`; `mednafen/pce_fast/vdc.c` | O/A | Digital input, VDC sprite blend and SAT DMA. Keep priority and timing rules; qualify output rather than introducing a new renderer. |
+| `mednafen_ngp` | `mednafen/state.c`; `mednafen/ngp/gfx.c` | O/A | Fixed-capacity serialization, AV transition and NEON scanline conversion. Preserve savestate format and palette/geometry transitions. |
+| `mednafen_wswan` | `mednafen/state.c`; `mednafen/wswan/tcache.c`; `mednafen/wswan/gfx.c` | O/A | Fixed-capacity serialization, tiled rotation, compact bitplane and color tile composition. Preserve state layout and display orientation/priority. |
+| `handy` | `libretro/libretro.cpp` | O/A; D safety | Packed-pixel temporal blend; CRC loader and Blip/stereo audio compiler evidence. Preserve exact packed rounding and state/media behavior. |
+| `stella2014` | `libretro.cxx` | O/A | Palette/ghosting packed-pixel SIMD and scalar fallback; 6502/TIA build evidence. Preserve decay arithmetic and frame history. |
+| `mednafen_vb` | `mednafen/state.c`; `mednafen/vb/vip.c` | O/A | Fixed-capacity serialization and VIP brightness/LUT/prescale path. Retain existing display modes; no native Vulkan claim. |
+| `mupen64plus_next_gles3` | `custom/mupen64plus-core/plugin/emulate_game_controller_via_libretro.c` | O/A; F | Idle-stick/deadzone fast path; per-ABI dynarec, ARM ParaLLEl RSP/RDP and frame-contract path. Preserve controller response and the ABI-specific GLES/RDP fallbacks. |
+| `pcsx_rearmed` | `frontend/libretro.c`; `frontend/cspace.c` | O/A; D safety | Peripheral input dispatch, BGR555/BGR888 conversions, wrapped-row tails; async GPU/CD and per-ABI dynarec evidence. Preserve lightgun/mouse and VRAM wrapping; do not replace the proven renderer without measurements. |
+| `fceumm` | `src/drivers/libretro/libretro.c` | O/A; F | Digital turbo input mask, NEON audio processing and direct software output contract. Retain scalar fallback and exact NTSC/audio behavior. |
+| `mesen` | `Libretro/libretro.cpp`; `Core/DefaultVideoFilter.cpp` | O/A | Tail-only state zeroing and per-frame 512-entry scanline palette. Preserve state bytes and current-frame palette; qualify software output. |
+| `snes9x2010` | `libretro/libretro.c` | O/A | In-place high-resolution blend with safe direction/tail; threaded PPU build contract for optimized profiles. Require timing/audio/state parity for threaded PPU; retain baseline fallback. |
+| `bsnes` | `bsnes/target-libretro/libretro.cpp`; `bsnes/target-libretro/program.cpp`; `libco/arm.c` | O/A | Per-poll joypad snapshots and ARM32 libco switch changes. Keep ARM32-only coroutine change and other ABI/device fallbacks. |
+| `sameboy` | `libretro/libretro.c` | O/A; D safety | Bounded audio-buffer growth/upload and multidevice frame row copying. Retain backpressure and multidevice layout; avoid changes to emulated timing. |
+| `gpsp` | `libretro/libretro.c` | O/A | NEON packed-pixel temporal mixing; scalar LUT where gather is unavailable; dynarec evidence. Keep exact scalar color correction and verify JIT/geometry on each ABI. |
+| `picodrive` | `cpu/sh2/compiler.c`; `pico/sound/mix.c` | O/A | SH2 block hash and stereo mixing; ABI/profile-specific SH2 dynarec compiler evidence. Keep interpreter where the recipe does not enable SH2 JIT; qualify timing/state before promotion. |
+| `mednafen_supergrafx` | `libretro.cpp`; `mednafen/pce_fast/vdc.cpp`; `mednafen/pce_fast/vpc_mix_inner.inc` | O/A | Digital input, VDC tile/sprite/SAT DMA and VPC priority mixer. Preserve dual-VDC priority/overlap semantics and linked inner-mixer evidence. |
+| `race` | `libretro/libretro.c`; `graphics.c` | O/A; D safety | Clipped 2-bit sprite-row/palette fast path; software graphics. Retain clipped row and priority rules; check persistent scanline lifetime before any frame-loan change. |
+| `mednafen_lynx` | `mednafen/state.cpp`; `mednafen/lynx/mikie.cpp`; `mednafen/lynx/susie.cpp` | O/A | Fixed-capacity serialization, per-scanline palette and Suzy collision read-modify-write. Preserve state and collision behavior; qualify both pixel modes. |
+| `parallel_n64` | `mupen64plus-core/src/plugin/emulate_game_controller_via_libretro.c` | O/A; F | Squared-radius deadzone and ParaLLEl RSP/RDP frame contract. Preserve RSP/RDP and ABI-specific dynarec behavior; validate native-image lifetime. |
+| `swanstation` | `src/libretro/libretro_host_interface.cpp`; `src/core/gpu_sw.cpp` | O/A; D safety; F | RGB24 wrapped VRAM scanout and native Vulkan frame contract; per-ABI recompiler/FastMem evidence. Retain exact crop/odd-byte semantics and non-recompiler fallback. |
+| `mednafen_psx_hw` | `libretro.c`; `mednafen/psx/gpu.c` | O/A; D safety; F | VRAM copy/readback avoidance and native Vulkan frame contract; threaded Lightrec evidence. Preserve overlap/wrap ordering and software readback when required. |
+| `melondsds` | `src/libretro/render/software.cpp` | O/A; F | Software compositor RGB inversion/clear avoidance, direct frame contract; JIT/FastMem build rules. Retain software/GLES fallback; native Vulkan remains a separate unqualified candidate. |
+| `noods` | `src/libretro/libretro.cpp`; `src/memfile.h`; `src/libretro/savestate.cpp` | O/A; D safety; F | NEON software pixel expansion, bounded direct state serialization/load and software frame contract. Keep state format and scalar fallback; qualify DS screen geometry and audio. |
+| `citra2018` | `src/audio_core/libretro_sink.cpp`; `src/video_core/renderer_opengl/gl_shader_util.cpp`; `src/video_core/renderer_opengl/gl_shader_util.h` | O/A | Small audio stack buffers, bounded shader source cache; separate ARM64 Dynarmic candidate. Keep public recipe distinct from internal JIT candidate; no promotion without native proof. |
+| `panda3ds` | `src/libretro_core.cpp`; `include/PICA/dynapica/shader_rec.hpp`; `src/core/PICA/dynapica/shader_rec.cpp` | O/A | Bounded ARM64 shader-emitter cache, frontend input; Dynarmic and shader JIT compiler rules. Qualify eviction and executable-memory use; avoid broader JIT changes without measurements. |
+| `dolphin` | `Source/Core/DolphinLibretro/Input.cpp`; `Source/Core/VideoCommon/VideoConfig.cpp`; `Source/Core/VideoCommon/AsyncShaderCompiler.cpp` | O/A | Per-port input snapshots, async shader-worker wake/queue and Vulkan texture packing. Preserve renderer lifecycle and PowerPC JIT selection; verify GameCube/Wii input. |
+| `cemu` | `src/libretro/CemuLibretro.cpp`; `src/Cafe/HW/Latte/Renderer/Vulkan/VulkanPipelineStableCache.cpp` | O/A | Bounded async Vulkan pipeline compilation and frontend scheduling; PowerPC backend compiler rules. Preserve emulation/presentation headroom and backend selection. |
+| `ppsspp` | `libretro/libretro.cpp`; `Common/Thread/ThreadManager.cpp`; `Common/Thread/ThreadManager.h` | O/A | Audio handoff and cpuset-aware worker dispatch; IR/native JIT and Vulkan presentation sources. Preserve stable worker indices and image lifetime; qualify scheduling on real devices. |
+| `flycast` | `shell/libretro/audiostream.cpp`; `core/rend/texconv.cpp` | O/A; F | Bounded AICA SPSC audio, texture conversions and native Vulkan frame contract. Preserve audio order/overflow semantics and exact texture decoding; qualify lease synchronization. |
+| `mednafen_saturn` | `mednafen/ss/vdp2_render.c`; `jni/Android.mk` | O/A | ARM64 VDP2 mask SIMD; optimized ARM64 DSP-JIT recipe. Preserve VDP priority and DSP timing; keep non-ARM64 fallback. |
+| `yabasanshiro` | `yabause/src/libretro/libretro.c` | O/A | Unsigned input-bitmask snapshot fix; ARM SH2 DevMiyax dynarec build rule. Retain upstream SH2 backend and input mapping; qualify gameplay timing. |
+| `yabause` | `yabause/src/libretro/libretro.c`; `yabause/src/sh2int.c` | O/A | Input snapshot and separation of SH1 CD DMA accounting from SH2 execution; internal ARM64 block-JIT candidate. Keep internal JIT gated and preserve SH1/SH2 timing; no public promotion. |
+| `ymir` | `apps/ymir-libretro/src/libretro.cpp`; `libs/ymir-core/src/ymir/hw/vdp/renderer/vdp_renderer_sw.cpp`; `libs/ymir-core/include/ymir/hw/scsp/scsp.hpp` | O/A | Input masks, SIMD software VDP and batched SCSP audio path. Preserve lane arithmetic and SCSP synchronization; qualify software presentation. |
+| `armsx2` | `pcsx2-libretro/Main.cpp`; `pcsx2/GS/Renderers/Vulkan/GSTextureVK.cpp` | O/A | Input snapshots and bounded Vulkan texture/block-row upload; ARM64 EE/VIF/SPU2 compiler evidence. Preserve compressed-format geometry and scalar/copy fallback behavior. |
+| `vice_x64sc` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=x64sc. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_x64` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=x64. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_xscpu64` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=xscpu64. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_x128` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=x128. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_xvic` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=xvic. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_xplus4` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=xplus4. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_xpet` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=xpet. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_xcbm2` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=xcbm2. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `vice_xcbm5x0` | `libretro/libretro-mapper.c`; `libretro/libretro-core.c`; `retrodep/snapshot_stream.c` | O/A | Mapped hotkey snapshot and little-endian bulk snapshot I/O; machine identity bound by CORE_NAME=xcbm5x0. Keep this machine's timing/video/state format; verify the distinct ABI builds rather than infer coverage from another VICE variant. |
+| `prosystem` | `core/libretro.c` | O/A; D safety; F | TIA/POKEY audio mix/resampling and direct framebuffer contract. Preserve interpolation endpoints and frame pitch; qualify BupChip audio. |
+| `a5200` | `libretro/libretro.c` | O/A | Packed ghosting and low-pass audio arithmetic; ANTIC/GTIA/POKEY build evidence. Preserve signed arithmetic and temporal output. |
+| `prboom` | `libretro/libretro.c` | O/A; F | Mouse-button snapshot and direct software framebuffer bounds. Keep software engine output and WAD/DEH staging; a native Vulkan rewrite is not required. |
+| `tyrquake` | `common/libretro.c` | O/A; F | Unrolled RGB565 palette conversion and bounded direct frame loan. Keep exact palette and Quake content layout; no blanket GPU-port requirement. |
+| `vitaquake2` | `libretro/libretro.c` | O/A; F | Contiguous audio-ring copies and direct RGB565 frame contract. Keep ring ordering, padding and duplicate-frame fallback; qualify Quake II content and audio. |
+| `pokemini` | `libretro/libretro.c` | O/A; D safety; F | Counted mono upmix, fixed audio buffers, bounded screen shift and LCD frame loan. Keep rumble and 60/72 Hz fallback; qualify timing and audio. |
+| `freeintv` | `src/libretro.c` | O/A; D safety; F | Unrolled PSG accumulation and bounded multiframe software compositor loan. Retain persistent STIC/OSD frame and keypad/disc semantics. |
+| `virtualjaguar` | `libretro.c` | O/A | Only sample mapped analog axes; persistent partially updated frame. Keep core-owned persistent pixels; transient frame loan is not established. |
+| `opera` | `lr_input.c`; `libopera/opera_vdlp.c` | O/A | Per-port digital snapshot and fixed-CLUT NEON scanline conversion. Keep persistent output and dynamic scanline width/VRAM semantics; no transient-loan claim. |
+| `vecx` | `libretro.c` | O/A; D safety | Two-pad bitmask snapshots; GLES/cartridge/state/mesh improvements in the patch registry. Keep GLES source and safe frontend bridge; native Vulkan is not established. |
+| `o2em` | `libretro.c` | O/A; D safety | NEON frame mix, virtual keyboard/media and audio fixes with scalar fallback. Keep existing software output; direct loan is not established and not required without measured benefit. |
+| `gearcoleco` | `src/TMS9918A.cpp`; `src/F18A.cpp` | O/A; D safety | TMS9918A/F18A palette/tile/sprite fast paths; bounded loader and RGB565 frame loan. Keep core-owned persistent storage and padded-stride fallback. |
+
+**Completion boundary:** these decisions account for all 60 IDs individually.
+The ten additional engines/consoles remain the agreed scope. No additional
+core cohort or universal Vulkan port is required. Native Vulkan melonDS
+remains a candidate; Vectrex remains a GLES source; O2EM direct software loan
+is not established; persistent Jaguar/Opera and RACE scanline behavior
+must not be treated as transient GPU leases. The concrete remaining work is
+combined-head patch/build/link validation, renderer and application integration,
+and representative real-device qualification. If an actual integration defect
+is found, correct that specific defect and repeat its affected validation.
+
 Acceptance per core/ABI/profile: compile and link the actual selected hotpaths,
 differential correctness, representative gameplay, frame-time percentiles,
 sustained speed, audio underruns, memory, input latency, measured copy/lease
