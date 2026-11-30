@@ -14,7 +14,6 @@ import java.io.IOException
 import java.io.InputStream
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.io.RandomAccessFile
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.net.HttpURLConnection
@@ -522,59 +521,8 @@ class GameCoreManager @Inject constructor(
          * Checks that [file] is an ELF shared object whose loadable segments fit [pageSize]: a core
          * built for 4 KB pages fails to load on a 16 KB device.
          */
-        fun checkElf(file: File, pageSize: Long, expectedAbi: String? = null) {
-            RandomAccessFile(file, "r").use { elf ->
-                val ident = ByteArray(16)
-                elf.readFully(ident)
-                if (ident[0] != 0x7f.toByte() || ident[1] != 'E'.code.toByte() || ident[2] != 'L'.code.toByte() || ident[3] != 'F'.code.toByte()) {
-                    throw GameCoreIncompatibleException("Not an ELF library")
-                }
-                if (ident[4].toInt() !in 1..2 || ident[5].toInt() !in 1..2)
-                    throw GameCoreIncompatibleException("Invalid ELF class or endian format")
-                val is64 = ident[4].toInt() == 2
-                val little = ident[5].toInt() == 1
-                fun u16(at: Long): Int { elf.seek(at); val b0 = elf.read(); val b1 = elf.read(); return if (little) b0 or (b1 shl 8) else (b0 shl 8) or b1 }
-                fun u32(at: Long): Long {
-                    elf.seek(at)
-                    val bytes = IntArray(4) { elf.read() }
-                    val ordered = if (little) bytes.reversedArray() else bytes
-                    return ordered.fold(0L) { acc, b -> (acc shl 8) or b.toLong() }
-                }
-                fun u64(at: Long): Long = if (little) u32(at) or (u32(at + 4) shl 32) else (u32(at) shl 32) or u32(at + 4)
-                if (u16(0x10) != 3) throw GameCoreIncompatibleException("ELF is not a shared library")
-                val machine = u16(0x12)
-                val expected = when (expectedAbi) {
-                    "arm64-v8a" -> 183 to true
-                    "armeabi-v7a" -> 40 to false
-                    "x86_64" -> 62 to true
-                    "x86" -> 3 to false
-                    else -> null
-                }
-                if (expected != null && (machine != expected.first || is64 != expected.second || !little)) {
-                    throw GameCoreIncompatibleException("Core ELF architecture does not match $expectedAbi")
-                }
-                val phOffset = if (is64) u64(0x20) else u32(0x1C)
-                val phEntrySize = u16(if (is64) 0x36L else 0x2AL)
-                val phCount = u16(if (is64) 0x38L else 0x2CL)
-                if (phCount <= 0 || phEntrySize < (if (is64) 56 else 32) ||
-                    phOffset < 0 || phOffset > elf.length() ||
-                    phCount.toLong() * phEntrySize > elf.length() - phOffset) {
-                    throw GameCoreIncompatibleException("Invalid ELF program headers")
-                }
-                var foundLoad = false
-                for (index in 0 until phCount) {
-                    val header = phOffset + index.toLong() * phEntrySize
-                    if (u32(header) != PT_LOAD) continue
-                    foundLoad = true
-                    val align = if (is64) u64(header + 0x30) else u32(header + 0x1C)
-                    if (align < pageSize) {
-                        throw GameCoreIncompatibleException("Core is aligned to $align bytes, device pages are $pageSize")
-                    }
-                }
-                if (!foundLoad) throw GameCoreIncompatibleException("ELF has no loadable segments")
-            }
-        }
+        fun checkElf(file: File, pageSize: Long, expectedAbi: String? = null) =
+            validateCoreElf(file, pageSize, expectedAbi)
 
-        private const val PT_LOAD = 1L
     }
 }
