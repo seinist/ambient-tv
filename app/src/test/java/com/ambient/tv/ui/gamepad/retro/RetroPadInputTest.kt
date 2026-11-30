@@ -832,4 +832,33 @@ class RetroPadInputTest {
         assertEquals(1, input.port(RetroInputDevice(2, RetroInputKind.GAMEPAD, "dev-2", "Remaining")))
     }
 
+
+    @Test fun wholeTouchFrameNotifiesNativeOnceAndRetainsPhysicalInput() {
+        config = config.withPort("dev-1", 0)
+        press(1, KeyEvent.KEYCODE_BUTTON_A)
+        val physical = input.buttons(0)
+        assertTrue(physical != 0)
+        val publications = mutableListOf<List<Int>>()
+        input.onPortChanged = { port ->
+            assertEquals(0, port)
+            publications += listOf(input.buttons(port), input.analog(port, 0, 0),
+                input.analog(port, 0, 1), input.analog(port, 1, 0), input.analog(port, 1, 1),
+                input.trigger(port, 0), input.trigger(port, 1))
+        }
+        val touch = RetroTouchFrame(RetroPadButton.L2.mask or RetroPadButton.UP.mask,
+            1f, -1f, -.5f, .5f)
+        input.touchState(touch)
+        input.touchState(touch)
+        assertEquals(1, publications.size)
+        assertEquals(listOf(physical or touch.buttons, 32767, -32767, -16383, 16384, 32767, 0),
+            publications.single())
+        input.touchState(touch.copy(buttons = RetroPadButton.RIGHT.mask,
+            leftX = Float.NaN, leftY = Float.POSITIVE_INFINITY, rightX = 0f, rightY = 1f))
+        assertEquals(2, publications.size)
+        assertEquals(listOf(physical or RetroPadButton.RIGHT.mask, 0, 0, 0, 32767, 0, 0),
+            publications.last())
+        input.touchState(RetroTouchFrame())
+        assertEquals(3, publications.size)
+        assertEquals(listOf(physical, 0, 0, 0, 0, 0, 0), publications.last())
+    }
 }
