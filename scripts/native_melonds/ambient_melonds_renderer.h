@@ -240,11 +240,14 @@ public:
     // A successful submission is ordered with all earlier submissions
     // on the same queue. Save only CPU-side coverage/layout metadata.
     void captureSubmissionAccepted() noexcept {
-        if(status()!=VK_SUCCESS)return;
-        // Even when the layout checkpoint fails, retain evidence of
-        // accepted dirty rows. A failed checkpoint is not a successful sync.
-        (void)captures_.checkpointSubmitted();
+        // A raw accepted submission is evidence of pending writes even
+        // if shared device loss was reported after queue acceptance.
+        // Never overwrite the previous ledger from a locally failed,
+        // potentially speculative recording.
+        if(status_!=VK_SUCCESS)return;
         submittedCoverage_=coverage_;
+        if(status()==VK_SUCCESS)(void)captures_.checkpointSubmitted();
+        else captures_.invalidateSubmittedCheckpoint();
     }
     // A discarded command buffer may contain transitions which never
     // executed. Recover only previously submitted rows while the device

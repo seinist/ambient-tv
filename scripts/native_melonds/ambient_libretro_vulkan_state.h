@@ -163,7 +163,7 @@ public:
         const bool discarded=frame!=nullptr;
         // A queue submission may have succeeded before bookkeeping or
         // the subsequent wait reported an error. Preserve that distinction.
-        if(r&&frame&&frame->submissionAccepted()&&cause!=VK_ERROR_DEVICE_LOST)
+        if(r&&frame&&frame->submissionAccepted())
             r->captureSubmissionAccepted();
         if(discarded){
             const auto retirement=ring_.discard();

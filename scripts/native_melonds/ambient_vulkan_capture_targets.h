@@ -206,13 +206,16 @@ public:
         // An accepted new submission supersedes the older layout ledger,
         // even if its own checkpoint cannot be established. Never restore
         // layouts from an earlier generation after newer GPU writes.
-        haveSubmitted_=false;submittedPrepared_={};
+        invalidateSubmittedCheckpoint();
         std::array<bool,4> prepared{};
         if(failed_||!small_.checkpointColorState(prepared[0])||
            !large_.checkpointColorState(prepared[1])||
            !scratch_.checkpointColorState(prepared[2])||
            !sync_.checkpointColorState(prepared[3]))return false;
         submittedPrepared_=prepared;haveSubmitted_=true;return true;
+    }
+    void invalidateSubmittedCheckpoint() noexcept {
+        haveSubmitted_=false;submittedPrepared_={};
     }
     bool hasSubmittedCheckpoint() const noexcept{return haveSubmitted_;}
     // Caller must permanently abandon the unsubmitted recording and

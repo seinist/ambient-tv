@@ -11,9 +11,10 @@ struct Coverage {
 };
 struct Targets {
     bool checkpoint=true,checkpointResult=true;
-    unsigned checkpoints=0;
+    unsigned checkpoints=0,invalidations=0;
     bool hasSubmittedCheckpoint() const noexcept{return checkpoint;}
     bool checkpointSubmitted() noexcept{++checkpoints;return checkpoint=checkpointResult;}
+    void invalidateSubmittedCheckpoint() noexcept{++invalidations;checkpoint=false;}
 };
 struct Base {
     virtual ~Base()=default;
@@ -25,7 +26,10 @@ struct Renderer final:Base {
     void* frame_=nullptr;
     bool initialized_=true,sharedLost=false,recoveryAttempted_=true,recoverySucceeds=false;
     VkResult status_=VK_SUCCESS,failure=VK_ERROR_OUT_OF_HOST_MEMORY;
-    unsigned failureBank=4,banks=0,recoveries=0;
+    unsigned failureBank=4,banks=0,recoveries=0,aborts=0,unbinds=0;
+    VkResult abortCause=VK_SUCCESS;
+    void abortFrame(VkResult cause){++aborts;abortCause=cause;fail(cause);frame_=nullptr;}
+    void unbindFrame(){++unbinds;frame_=nullptr;}
     VkResult status() const noexcept{return sharedLost?VK_ERROR_DEVICE_LOST:status_;}
     void SyncAmbientCaptureBank(unsigned bank) noexcept {
         assert(bank<4&&bank==banks&&!frame_&&status()==VK_SUCCESS);
@@ -43,6 +47,32 @@ struct Renderer final:Base {
     }
 #include "ambient_capture_transfer_hook.inc"
 #include "ambient_capture_accepted_hook.inc"
+};
+namespace avk {using EmulatorRenderer=Renderer;}
+namespace melonDS {
+struct Other final:Base {bool PrepareCaptureTransfer(bool,bool,bool&) noexcept override{return true;}};
+struct NDS {Renderer renderer;Other other;bool native=true;Base& GetRenderer(){return native?static_cast<Base&>(renderer):other;}};
+}
+struct Frame {bool accepted=false;bool submissionAccepted() const{return accepted;}};
+struct Ring {
+    Renderer* renderer=nullptr;Frame slot;bool active=true;
+    VkResult discardResult=VK_SUCCESS;
+    unsigned discards=0,observations=0;
+    Frame* frame(){return active?&slot:nullptr;}
+    VkResult noteResult(VkResult result){
+        ++observations;
+        if(result==VK_ERROR_DEVICE_LOST)renderer->sharedLost=true;
+        return renderer->sharedLost?VK_ERROR_DEVICE_LOST:result;
+    }
+    VkResult discard(){
+        ++discards;active=false;
+        if(discardResult==VK_ERROR_DEVICE_LOST)renderer->sharedLost=true;
+        return discardResult;
+    }
+};
+struct Wrapper {
+    Ring ring_;
+#include "ambient_wrapper_abort_hook.inc"
 };
 int main(){
     unsigned count=0;
@@ -90,11 +120,43 @@ int main(){
         Renderer r;r.status_=status;r.sharedLost=lost;r.captures_.checkpointResult=checkpoint;
         r.submittedCoverage_.mask=accepted;r.coverage_.mask=current;
         r.captureSubmissionAccepted();
-        const bool admitted=status==VK_SUCCESS&&!lost;
-        assert(r.captures_.checkpoints==unsigned(admitted));
+        const bool admitted=status==VK_SUCCESS;
+        assert(r.captures_.checkpoints==unsigned(admitted&&!lost));
+        assert(r.captures_.invalidations==unsigned(admitted&&lost));
         assert(r.submittedCoverage_.mask==(admitted?current:accepted));
-        if(admitted)assert(r.captures_.checkpoint==checkpoint);
+        if(admitted)assert(r.captures_.checkpoint==(!lost&&checkpoint));
         ++count;
       }
-    std::printf("PASS %u capture transfer and accepted-write cases\n",count);
+    // Exercise the real wrapper abort, including a loss after raw
+    // submission acceptance but before publication or fence retirement.
+    unsigned abortCases=0;
+    for(bool native:{false,true})for(bool active:{false,true})for(bool accepted:{false,true})
+      for(bool lost:{false,true})
+      for(auto status:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST})
+      for(auto cause:{VK_SUCCESS,VK_ERROR_INITIALIZATION_FAILED,VK_ERROR_DEVICE_LOST})
+      for(auto discard:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST})
+      for(unsigned previous=0;previous<16;++previous)for(unsigned current=0;current<16;++current){
+        melonDS::NDS nds;nds.native=native;auto& r=nds.renderer;
+        r.sharedLost=lost;r.status_=status;r.coverage_.mask=current;r.submittedCoverage_.mask=previous;
+        Wrapper w;w.ring_.renderer=&r;w.ring_.active=active;w.ring_.slot.accepted=accepted;w.ring_.discardResult=discard;
+        const bool lossBefore=lost||cause==VK_ERROR_DEVICE_LOST||(native&&status==VK_ERROR_DEVICE_LOST);
+        const bool recorded=native&&active&&accepted&&status==VK_SUCCESS;
+        const auto finalCause=lossBefore||(active&&discard==VK_ERROR_DEVICE_LOST)?
+            VK_ERROR_DEVICE_LOST:cause;
+        w.Abort(nds,cause);
+        assert(w.ring_.observations==1&&w.ring_.discards==unsigned(active)&&!w.ring_.active);
+        assert(r.submittedCoverage_.mask==(recorded?current:previous));
+        assert(r.captures_.checkpoints==unsigned(recorded&&!lossBefore));
+        assert(r.captures_.invalidations==unsigned(recorded&&lossBefore));
+        const bool abort=native&&(active||finalCause==VK_ERROR_DEVICE_LOST);
+        assert(r.aborts==unsigned(abort)&&r.unbinds==unsigned(native&&!abort));
+        if(abort)assert(r.abortCause==(finalCause==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:finalCause));
+        if(native&&finalCause==VK_ERROR_DEVICE_LOST){
+            bool discarded=false;
+            assert(r.PrepareCaptureTransfer(true,false,discarded));
+            assert(discarded==(r.submittedCoverage_.mask!=0));
+        }
+        ++abortCases;
+      }
+    std::printf("PASS %u capture transfer and accepted-write cases; %u wrapper abort cases\n",count,abortCases);
 }

@@ -189,6 +189,9 @@ def main():
             start = engine.index(prefix)
             end = engine.index(suffix, start)
             (work / name).write_text(engine[start:end])
+        start = wrapper.index("    void Abort(melonDS::NDS&")
+        end = wrapper.index("    // Ordinary settings changes", start)
+        (work / "ambient_wrapper_abort_hook.inc").write_text(wrapper[start:end])
         executable = work / "capture-transfer-test"
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
