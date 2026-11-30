@@ -131,6 +131,43 @@ internal class GameSaveFileIO(root: File) {
         }
     }
 
+    /** Compare a previously captured version without allocating another full payload. */
+    fun matches(file: File, expected: BasicFileAttributes?, bytes: ByteArray,
+                check: () -> Unit): Boolean {
+        checkActive()
+        check()
+        val path = target(file)
+        val before = optionalAttributes(path)
+        if (expected == null) return before == null
+        if (before == null || !sameFirmwareFileSnapshot(expected, before) || before.size() != bytes.size.toLong())
+            return false
+        FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
+            if (channel.size() != before.size()) return false
+            val scratch = ByteArray(minOf(IO_CHUNK, maxOf(1, bytes.size)))
+            val buffer = ByteBuffer.wrap(scratch)
+            var offset = 0
+            while (offset < bytes.size) {
+                checkActive()
+                check()
+                buffer.clear()
+                buffer.limit(minOf(scratch.size, bytes.size - offset))
+                val count = channel.read(buffer)
+                checkActive()
+                check()
+                if (count <= 0) return false
+                for (i in 0 until count) if (scratch[i] != bytes[offset + i]) return false
+                offset += count
+            }
+            buffer.clear()
+            buffer.limit(1)
+            if (channel.read(buffer) != -1 || channel.size() != before.size()) return false
+        }
+        checkActive()
+        check()
+        val after = optionalAttributes(target(file)) ?: return false
+        return sameFirmwareFileSnapshot(before, after)
+    }
+
     /** Reject known invalid destinations before a caller changes any files in a save slot. */
     fun preflightWrite(files: Collection<File>) {
         for (file in files) {
