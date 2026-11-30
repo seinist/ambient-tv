@@ -11,7 +11,7 @@ import shutil
 import subprocess
 import tempfile
 
-from core_build_policy import validate_catalog, verify_elf_abi, REQUIRED_EXPORTS, exports, dynamic_dependencies
+from core_build_policy import validate_catalog, verify_elf_abi, REQUIRED_EXPORTS, dynamic_dependencies
 from core_build_policy import file_digest as digest
 from check_elf_pages import load_alignments, MIN_ALIGN
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
@@ -124,7 +124,22 @@ def candidate_recipe(root, core, abi):
 
 
 def verify_linkage(library, nm, readelf=None):
-    missing = REQUIRED_EXPORTS - exports(str(nm), library)
+    # A libretro entry point must be callable, not just a dynamic symbol
+    # with a matching name. POSIX nm output works with GNU and NDK LLVM nm.
+    lines = subprocess.check_output([str(nm), "-D", "--defined-only", "--format=posix",
+                                     str(library)], text=True).splitlines()
+    callable_exports = set()
+    for line in lines:
+        fields = line.split()
+        if len(fields) < 2 or fields[1] not in ("T", "W"):
+            continue
+        name = fields[0]
+        # dlsym can resolve the unversioned name or its default version,
+        # not a symbol exported solely under a non-default version.
+        if "@" in name and "@@" not in name:
+            continue
+        callable_exports.add(name.split("@", 1)[0])
+    missing = REQUIRED_EXPORTS - callable_exports
     if missing:
         raise ValueError(f"Missing libretro ABI exports: {sorted(missing)}")
     if readelf is not None:
