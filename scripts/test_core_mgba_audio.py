@@ -244,7 +244,7 @@ class MgbaAudioTest(unittest.TestCase):
             (root/"string.h").write_text("")
             path=root/"audio.c"
             path.write_text(candidate_source())
-            for target,flags in (("aarch64-none-elf",[]),("armv7-none-eabi",["-mfpu=neon"])):
+            for target,flags in (("aarch64-none-elf",[]),("armv7-none-eabi",["-mfpu=neon", "-mfloat-abi=softfp"])):
                 with self.subTest(target=target):
                     asm=root/(target+".s")
                     subprocess.run([clang,"--target="+target,"-ffreestanding","-O2","-I",str(root),
