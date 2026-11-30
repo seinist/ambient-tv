@@ -55,6 +55,10 @@ on:
         description: Caller has a successful same-run core-policy gate; artifact-only builds may reuse it
         type: boolean
         default: false
+      catalog_validation:
+        description: Emit compact evidence for the full public catalog gate
+        type: boolean
+        default: false
     secrets:
       CORES_SIGNING_KEY:
         required: true
@@ -260,6 +264,7 @@ jobs:
       plan_artifact: ${{ needs.plan.outputs.plan_artifact }}
       shard: ${{ matrix.shard }}
       ndk_version: ${{ needs.plan.outputs.ndk_version }}
+      catalog_validation: ${{ inputs.catalog_validation || false }}
       pgo_run_id: ${{ inputs.pgo_run_id || '' }}
       pgo_sha256: ${{ inputs.pgo_sha256 || '' }}
 
