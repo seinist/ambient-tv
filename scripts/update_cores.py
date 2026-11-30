@@ -216,16 +216,21 @@ def preflight_melonds_pair(core: dict, wrapper_revision: str, engine_revision: s
     """
     from core_melonds_gles import (ENGINE_SOURCES, WRAPPER_SOURCES,
                                   prepare_engine_sources, prepare_core_wrapper_sources)
-    from core_melonds_vulkan_wrapper import NATIVE_WRAPPER_SOURCES, prepare_native_wrapper
+    from core_melonds_vulkan_wrapper import (NATIVE_WRAPPER_SOURCES, prepare_native_wrapper,
+                                             NATIVE_ENGINE_SOURCES, prepare_native_engine)
     def prepare_wrapper(target):
         prepare_core_wrapper_sources(target)
         prepare_native_wrapper(target)
+    def prepare_engine(target):
+        prepare_engine_sources(target)
+        prepare_native_engine(target)
     wrapper_sources = tuple(dict.fromkeys((*WRAPPER_SOURCES, *NATIVE_WRAPPER_SOURCES)))
+    engine_sources = tuple(dict.fromkeys((*ENGINE_SOURCES, *NATIVE_ENGINE_SOURCES)))
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-update-") as directory:
         root = Path(directory)
         for label, repo, revision, sources, prepare in (
                 ("wrapper", core["repo"], wrapper_revision, wrapper_sources, prepare_wrapper),
-                ("engine", core["melonds_engine"]["repo"], engine_revision, ENGINE_SOURCES, prepare_engine_sources)):
+                ("engine", core["melonds_engine"]["repo"], engine_revision, engine_sources, prepare_engine)):
             if not re.fullmatch(r"[0-9a-f]{40}", revision):
                 raise ValueError("Invalid melonDS dependency candidate")
             upstream = github_repo(repo)

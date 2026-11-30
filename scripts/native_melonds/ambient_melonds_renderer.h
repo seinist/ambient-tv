@@ -85,8 +85,28 @@ public:
         release();status_=VK_SUCCESS;
         if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
+    void PreSavestate() override {
+        hadCaptureAtSave_=false;
+        for(unsigned block=0;block<16;++block)
+            hadCaptureAtSave_|=GPU.GetCaptureBlock_LCDC(block<<15)>=0;
+    }
     void PostSavestate() override{Reset();}
-    void Stop() override{Reset();}
+    void PostSavestate(bool saving) override {
+        if(!saving){Reset();return;}
+        // Saving already synchronized capture VRAM and cleared its high-
+        // resolution mapping flags. Do not recreate GPU pipelines, images
+        // or texture pools on every rewind snapshot. The next 2D/3D work
+        // must resolve the now ordinary VRAM sources again.
+        if(hadCaptureAtSave_){
+            if(Rend2D_A)main().captureChanged();
+            if(Rend2D_B)sub().captureChanged();
+            if(Rend3D)scene().captureChanged();
+        }
+        coverage_.reset();hadCaptureAtSave_=false;
+    }
+    // Stop can happen from inside NDS::RunFrame. The current frame's
+    // resources must survive until the wrapper has submitted/retired it.
+    void Stop() override{}
     void SetRenderSettings(::melonDS::RendererSettings& settings) override {
         const auto scale=unsigned(settings.ScaleFactor);
         if(scale==scale_&&settings.BetterPolygons==better_)return;
@@ -126,6 +146,15 @@ public:
         outputView_=display_.view();
         unbindFrame();
         return outputView_!=VK_NULL_HANDLE;
+    }
+    // A discarded command buffer may contain transitions which never
+    // executed. Prevent SyncVRAMCapture during fallback from using that
+    // speculative layout ledger. The failed renderer must be replaced.
+    void abortFrame() noexcept {
+        fail(VK_ERROR_INITIALIZATION_FAILED);
+        captures_.invalidateRecording();
+        display_.invalidateRecording();
+        unbindFrame();
     }
     void unbindFrame() noexcept {
         if(Rend3D)scene().unbindFrame();
@@ -199,18 +228,37 @@ public:
     void Restart3DRendering() override {
         if(frame_)Start3DRendering();else restart3D_=true;
     }
-    void AllocCapture(uint32_t,uint32_t,uint32_t) override {
+    void AllocCapture(uint32_t bank,uint32_t start,uint32_t size) override {
+        AllocCapture(bank,start,size,false);
+    }
+    void AllocCapture(uint32_t bank,uint32_t start,uint32_t size,bool preserve) override {
+        if(!coverage_.allocate(bank,start,size,preserve)){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();
+    }
+    bool CaptureSyncPending(uint32_t bank,uint32_t start,uint32_t len) const noexcept override {
+        return initialized_&&status_==VK_SUCCESS&&
+            (coverage_.pending(bank,start,len)||pendingCaptureLines(bank,start,len));
     }
     void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
         if(!initialized_||status_!=VK_SUCCESS)return;
         // The upstream callback can also occur during save-state or
         // renderer switching, outside retro_run. Use a separate slot then.
-        // Incomplete captures are read from the currently committed GPU
-        // chunks, matching the original hardware renderer's contract.
+        // Do not overwrite VRAM with rows that the capture has not produced.
         (void)complete;
+        // The CPU can read an LCDC capture before the VBlank batch.
+        // Flush only the already emulated scanlines, keeping the rest
+        // of the frame's compositor and capture ordering intact.
+        if(pendingCaptureLines(bank,start,len)){
+            const int end=std::min(lastDrawn_,int(CaptureCoverage::height(len)));
+            auto result=main().flushThrough(end);
+            if(result==VK_SUCCESS)result=recordCapture(lastCapture_,end);
+            if(result!=VK_SUCCESS){fail(result);return;}
+            lastCapture_=end;
+        }
+        const auto* rows=coverage_.rows(bank,start,len);
+        if(!rows||rows->none())return;
         auto* slot=frame_?frame_:&syncFrame_;
         bool standalone=!frame_;
         auto r=standalone?slot->begin():VK_SUCCESS;
@@ -228,10 +276,11 @@ public:
             range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;range.size=VK_WHOLE_SIZE;
             r=vkInvalidateMappedMemoryRanges(queue_.device,1,&range);
         }
-        if(r==VK_SUCCESS&&!applyVramSync(bank,start,len,static_cast<const uint8_t*>(readbackMap_),
+        if(r==VK_SUCCESS&&!applyVramSyncSelected(bank,start,len,*rows,static_cast<const uint8_t*>(readbackMap_),
             vramSyncBytes(plan),GPU.VRAM[bank],128*1024,[&](unsigned first,unsigned n){
                 for(unsigned i=first;i<first+n;++i)GPU.VRAMDirty[bank][i]=true;
             }))r=VK_ERROR_INITIALIZATION_FAILED;
+        if(r==VK_SUCCESS)coverage_.synchronized(bank,start,len);
         if(r==VK_SUCCESS&&!standalone)r=slot->begin();
         if(r!=VK_SUCCESS){
             if(standalone&&slot->command())(void)slot->discard();
@@ -240,6 +289,13 @@ public:
     }
 
 private:
+    bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
+        if(!frame_||!frame_->command()||!GPU.CaptureEnable||
+           !coverage_.rows(bank,start,size)||!(GPU.VRAMMap_LCDC&(1u<<bank)))return false;
+        const auto c=registers_.capture;
+        return ((c>>16)&3u)==bank&&((c>>18)&3u)==start&&((c>>20)&3u)==size&&
+            lastCapture_<std::min(lastDrawn_,int(CaptureCoverage::height(size)));
+    }
     EmulatorRenderer2D& main() noexcept{return static_cast<EmulatorRenderer2D&>(*Rend2D_A);}
     EmulatorRenderer2D& sub() noexcept{return static_cast<EmulatorRenderer2D&>(*Rend2D_B);}
     EmulatorRenderer3D& scene() noexcept{return static_cast<EmulatorRenderer3D&>(*Rend3D);}
@@ -255,7 +311,7 @@ private:
     }
     void fail(VkResult r) noexcept{if(status_==VK_SUCCESS)status_=r;outputView_=VK_NULL_HANDLE;}
     void clearRegisters() noexcept {
-        registers_={};displayConfig_={};captureConfig_={};
+        registers_={};displayConfig_={};captureConfig_={};coverage_.reset();
         for(auto& words:auxWords_)words.fill(0);
         lastLine_=lastCapture_=lastDrawn_=0;auxUsage_=auxDirty_=0;auxCapture_=-1;
         outputView_=VK_NULL_HANDLE;restart3D_=true;
@@ -307,8 +363,14 @@ private:
         auto r=updateAux();
         if(r!=VK_SUCCESS)return r;
         const auto a=(registers_.capture&(1u<<24))?scene().view():main().sampledOutput().imageView;
-        return captures_.record(frame_->command(),registers_.a,registers_.capture,first,last,
+        DsCapturePlan plan;
+        if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
+        if(!(GPU.VRAMMap_LCDC&(1u<<plan.dstBank)))return VK_SUCCESS;
+        r=captures_.record(frame_->command(),registers_.a,registers_.capture,first,last,
             auxCapture_!=-1,captureConfig_,a,aux_.view(),frame_->uploads(),frame_->descriptors());
+        if(r==VK_SUCCESS&&coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
+            coverage_.record(plan.dstBank,plan.dstOffset,plan.size,plan.first,plan.last);
+        return r;
     }
     VkResult initializeReadback() noexcept {
         VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
@@ -343,7 +405,7 @@ private:
     EmulatorQueue queue_;
     unsigned scale_;bool better_;
     VkResult status_=VK_SUCCESS;
-    bool initialized_=false,used_=false,restart3D_=true;
+    bool initialized_=false,used_=false,restart3D_=true,hadCaptureAtSave_=false;
     NativeFrameSlot* frame_=nullptr;
     NativeFrameSlot syncFrame_;
     VkPipelineCache pipelineCache_=VK_NULL_HANDLE;
@@ -354,6 +416,7 @@ private:
     DisplayRegisters registers_{};
     DsDisplayConfig displayConfig_{};
     DsCaptureConfig captureConfig_{};
+    CaptureCoverage coverage_;
     std::array<std::array<uint16_t,256*256>,2> auxWords_{};
     int lastLine_=0,lastCapture_=0,lastDrawn_=0,auxCapture_=-1;
     unsigned auxUsage_=0,auxDirty_=0;

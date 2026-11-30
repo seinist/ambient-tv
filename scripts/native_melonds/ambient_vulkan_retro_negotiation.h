@@ -18,6 +18,9 @@ public:
                        retro_vulkan_create_device_wrapper_t createDevice,void* opaque) noexcept {
         accepted_=VK_NULL_HANDLE;
         if(!out||!instance||!gpu||!get||!createDevice)return false;
+        // The current candidate links the system Vulkan loader. Do not
+        // submit a custom driver's handles through that loader.
+        if(get!=vkGetInstanceProcAddr)return false;
         const auto features=reinterpret_cast<PFN_vkGetPhysicalDeviceFeatures>(get(instance,"vkGetPhysicalDeviceFeatures"));
         const auto properties=reinterpret_cast<PFN_vkGetPhysicalDeviceProperties>(get(instance,"vkGetPhysicalDeviceProperties"));
         const auto families=reinterpret_cast<PFN_vkGetPhysicalDeviceQueueFamilyProperties>(get(instance,"vkGetPhysicalDeviceQueueFamilyProperties"));

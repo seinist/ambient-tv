@@ -23,6 +23,28 @@ class GameVulkanTransferGateTest {
         assertFalse(GameVulkanTransferGate.supported(GameVulkanTransferMode.SCRGB_LINEAR, allDisplay.copy(hdr10 = false, hlg = false), allSurface))
     }
 
+    @Test fun sessionInputModeMatchesAvailableCoreAndFrontendPaths() {
+        for (input in GameHdrToneMap.entries) {
+            assertEquals(input, GameVulkanTransferGate.sessionInputMode(input, true, false, false))
+            assertEquals(input, GameVulkanTransferGate.sessionInputMode(input, false, true, true))
+            assertEquals(GameHdrToneMap.OFF, GameVulkanTransferGate.sessionInputMode(input, false, false, false))
+            assertEquals(if (input == GameHdrToneMap.SCRGB) input else GameHdrToneMap.OFF,
+                GameVulkanTransferGate.sessionInputMode(input, false, true, false))
+        }
+    }
+
+    @Test fun softwareChoicesUseNextStartCapabilitiesWithoutHidingActiveInput() {
+        for (active in GameHdrToneMap.entries) for (choice in GameHdrToneMap.entries) {
+            assertEquals(choice == active || choice == GameHdrToneMap.OFF || choice == GameHdrToneMap.SCRGB,
+                GameVulkanTransferGate.softwareInputChoiceAvailable(choice, active, false, allDisplay))
+            assertTrue(GameVulkanTransferGate.softwareInputChoiceAvailable(choice, active, true, allDisplay))
+        }
+        assertFalse(GameVulkanTransferGate.softwareInputChoiceAvailable(
+            GameHdrToneMap.PQ, GameHdrToneMap.OFF, true, allDisplay.copy(hdr10 = false)))
+        assertFalse(GameVulkanTransferGate.softwareInputChoiceAvailable(
+            GameHdrToneMap.HLG, GameHdrToneMap.OFF, true, allDisplay.copy(hlg = false)))
+    }
+
     @Test fun earlyLibretroHdr10CapabilityIsNeverConfusedWithHdrActiveOutput() {
         assertEquals(1, GameVulkanTransferGate.configuredCoreOutputMode(
             GameHdrToneMap.PQ, allDisplay, vulkanCore = true))

@@ -393,10 +393,6 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             }
         }
     }
-    // A remembered Vulkan input mode must not suppress GLES SDR-as-HDR output
-    // after switching the same core back to OpenGL ES.
-    val toneMap = if (session.vulkan || !core.hardware) settings.hdrToneMap(core) else GameHdrToneMap.OFF
-    val nativeTransfer = GameVulkanTransferMode.forInput(toneMap)
     // Presentation preference is fixed for this session, independently
     // of the core's graphics API and any live direct-transport changes.
     val sessionOutputRenderer = remember(session) { settings.presentationRenderer(core) }
@@ -406,6 +402,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val glesNativeOutput = remember(session) {
         settings.glesNativePresentation(core, session.vulkan, BuildConfig.LIBRASHADER_NATIVE)
     }
+    // Pixel-format negotiation and the matching GLES conversion are fixed at
+    // core startup. Live frame-transport changes may change the copying path,
+    // but must not remove conversion from an already negotiated PQ/HLG frame.
+    val toneMap = remember(session) {
+        GameVulkanTransferGate.sessionInputMode(settings.hdrToneMap(core), session.vulkan,
+            softwareCore = !core.hardware, softwareNativeOutput = softwareNativeOutput)
+    }
+    val nativeTransfer = GameVulkanTransferMode.forInput(toneMap)
     val frontendNativeOutput = softwareNativeOutput || glesNativeOutput
     val nativeOutputEligible = sessionOutputRenderer != GamePresentationRenderer.GLES &&
         (session.vulkan || (glesNativeOutput && nativeTransfer == GameVulkanTransferMode.SDR) || (softwareNativeOutput &&
@@ -805,6 +809,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             onFullscreenLost = { nativeSdrFullscreenRequested = false },
             onDiagnosticLost = {
                 nativeSdrDiagnostic = false
+                nativeSdrFullscreenRequested = false
                 nativeOutputPromotionPending = false
             },
         ) else null
@@ -2520,10 +2525,11 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                 GamePanelHeading(stringResource(R.string.game_picture_hdr))
                                 if (hdrOption != null) GamePanelText(stringResource(R.string.game_picture_hdr_steps))
                                 GameHdrToneMap.entries.filter {
-                                    if (!core.hardware) it == GameHdrToneMap.OFF || it == GameHdrToneMap.SCRGB ||
-                                        (softwareNativeOutput && ((displayHdr.hdr10 && it == GameHdrToneMap.PQ) ||
-                                            (displayHdr.hlg && it == GameHdrToneMap.HLG) || it == toneMap))
-                                    else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
+                                    if (!core.hardware) GameVulkanTransferGate.softwareInputChoiceAvailable(
+                                        it, toneMap,
+                                        settings.softwareNativePresentation(core, BuildConfig.LIBRASHADER_NATIVE),
+                                        displayHdr,
+                                    ) else it != GameHdrToneMap.HLG || toneMap == GameHdrToneMap.HLG
                                 }.forEach { choice ->
                                     GamePanelChoice(
                                         text = stringResource(choice.titleRes),

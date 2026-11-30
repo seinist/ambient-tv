@@ -78,6 +78,23 @@ jobs:
           set -euo pipefail
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_gles_driver_test.cpp -lEGL -lGLESv2 -o /tmp/melonds-gles-driver
           /tmp/melonds-gles-driver
+  libretro-rom-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install host Vulkan and GLES build dependencies
+        run: sudo apt-get update && sudo apt-get install -y ninja-build glslang-tools spirv-tools libvulkan-dev mesa-vulkan-drivers vulkan-validationlayers libegl1-mesa-dev libgles2-mesa-dev libgl1-mesa-dri pkg-config libglib2.0-dev
+      - name: Execute upstream homebrew through native Vulkan Libretro core
+        env:
+          VK_INSTANCE_LAYERS: VK_LAYER_KHRONOS_validation
+          VK_LAYER_ENABLES: VK_VALIDATION_FEATURE_ENABLE_SYNCHRONIZATION_VALIDATION_EXT
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          MELONDSDS_SKIP_ERROR_SCREEN: "1"
+        run: |
+          set -euo pipefail
+          python3 scripts/build_melonds_gles_candidate.py --abi x86_64 --host-smoke 2>&1 | tee /tmp/melonds-rom-smoke.log
+          ! grep -E 'Validation Error|VUID-|SYNC-HAZARD' /tmp/melonds-rom-smoke.log
   raster:
     runs-on: ubuntu-latest
     timeout-minutes: 45

@@ -44,7 +44,7 @@ public:
     }
     void unbindFrame() noexcept {frame_=nullptr;captures_=nullptr;scene_=nullptr;}
     void setPartialRender(bool enabled) noexcept{partial_=enabled;}
-    void captureChanged() noexcept{layerDirty_=spriteConfigDirty_=true;}
+    void captureChanged() noexcept{layerDirty_=spriteConfigDirty_=spriteDirty_=true;}
     VkResult status() const noexcept{return status_;}
     VkDescriptorImageInfo sampledOutput() const noexcept {
         return status_==VK_SUCCESS?targets_.sampledOutput():VkDescriptorImageInfo{};
@@ -65,6 +65,12 @@ public:
         if(status_==VK_SUCCESS){lastLine_=lastSpriteLine_=0;}
     }
     void VBlankEnd() override {}
+    VkResult flushThrough(int end) {
+        if(status_!=VK_SUCCESS||!frame_||end<0||end>192)return VK_ERROR_INITIALIZATION_FAILED;
+        if(end>lastSpriteLine_)status_=flushSprites(end);
+        if(status_==VK_SUCCESS&&end>lastLine_)status_=flushScreen(end);
+        return status_;
+    }
 private:
     bool admit(uint32_t line) noexcept {
         if(status_!=VK_SUCCESS)return false;
@@ -90,10 +96,9 @@ private:
         const uint16_t brightness=GPU2D.Num?GPU.MasterBrightnessB:GPU.MasterBrightnessA;
         const unsigned mode=brightness>>14;
         if((mode==1||mode==2)&&(brightness&31u)>=16&&!GPU.CaptureEnable)return false;
-        const auto layers=GPU2D.LayerEnable|0x20;
-        const auto effect=(GPU2D.BlendCnt>>6)&3;
-        if((effect==2||effect==3)&&(GPU2D.BlendCnt&layers&0x3f)==layers&&
-           GPU2D.EVY>=16&&!(GPU2D.DispCnt&0xe000)&&!GPU.CaptureEnable)return false;
+        // Full BLDCNT brightness alone is not sufficient to skip the
+        // compositor: translucent OBJ and 3D blending can take priority.
+        // Only final master brightness guarantees a constant visible result.
         const auto display=(GPU2D.DispCnt>>16)&3u;
         return display==1||(!GPU2D.Num&&GPU.CaptureEnable);
     }

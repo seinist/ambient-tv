@@ -141,3 +141,61 @@ def prepare_native_wrapper(root):
         changes[path] = replace(source, old, new, f"Vulkan wrapper {relative}")
     for path, source in changes.items():
         path.write_text(source)
+
+
+# Candidate-only engine ABI extension. This is intentionally separate from
+# the GLES-only patcher so regular builds retain their original ABI.
+NATIVE_ENGINE_PATCHES = [
+    [
+        "src/GPU.h",
+        "    virtual void PostSavestate() {}",
+        "    virtual void PostSavestate() {}\n    // Preserve existing renderer hooks; native renderers can distinguish save and load.\n    virtual void PostSavestate(bool saving) { (void)saving; PostSavestate(); }"
+    ],
+    [
+        "src/GPU.cpp",
+        "    Rend->PostSavestate();",
+        "    Rend->PostSavestate(file->Saving);"
+    ],
+    [
+        "src/GPU.h",
+        "    virtual void AllocCapture(u32 bank, u32 start, u32 len) = 0;",
+        "    virtual void AllocCapture(u32 bank, u32 start, u32 len) = 0;\n    virtual void AllocCapture(u32 bank, u32 start, u32 len, bool preserve) {\n        (void)preserve; AllocCapture(bank, start, len);\n    }"
+    ],
+    [
+        "src/GPU.cpp",
+        "    // mark involved VRAM blocks as being a new capture\n",
+        "    const u16 previous = cbflags[dstoff];\n    const bool preserve = (previous & CBFlag_IsCapture) && (previous & 3) == dstoff && ((previous >> 6) & 3) == size;\n\n    // mark involved VRAM blocks as being a new capture\n"
+    ],
+    [
+        "src/GPU.cpp",
+        "    Rend->AllocCapture(dstbank, dstoff, size);",
+        "    Rend->AllocCapture(dstbank, dstoff, size, preserve);"
+    ],
+    [
+        "src/GPU.h",
+        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;",
+        "    virtual void SyncVRAMCapture(u32 bank, u32 start, u32 len, bool complete) = 0;\n    virtual bool CaptureSyncPending(u32 bank, u32 start, u32 len) const noexcept {\n        (void)bank; (void)start; (void)len; return false;\n    }"
+    ],
+    [
+        "src/GPU.cpp",
+        "    if (flags & CBFlag_Synced)\n    {\n        if (write)",
+        "    if ((flags & CBFlag_Synced) && !Rend->CaptureSyncPending(bank, start, len))\n    {\n        if (write)"
+    ],
+    [
+        "src/GPU.cpp",
+        "        if (flags & CBFlag_Synced)\n            continue;\n\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n\n        Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n        VRAMCBFlagsClear(bank, start);",
+        "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n        if (!(flags & CBFlag_Synced) || Rend->CaptureSyncPending(bank, start, len))\n            Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n\n        // SyncAll is used before replacing the renderer and saving state.\n        // Even a previously synced capture must lose its GPU mapping.\n        VRAMCBFlagsClear(bank, start);"
+    ]
+]
+NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)
+
+
+def prepare_native_engine(root):
+    root = Path(root)
+    changes = {}
+    for relative, old, new in NATIVE_ENGINE_PATCHES:
+        path = root / relative
+        source = changes[path] if path in changes else path.read_text()
+        changes[path] = replace(source, old, new, f"Vulkan engine {relative}")
+    for path, source in changes.items():
+        path.write_text(source)
