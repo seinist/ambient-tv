@@ -47,7 +47,6 @@ public:
     }
     VkResult begin(uint64_t timeout=UINT64_MAX) noexcept {
         if(deviceLost_)return VK_ERROR_DEVICE_LOST;
-        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
         if(!device_||state_==State::Recording||state_==State::Failed)
             return VK_ERROR_INITIALIZATION_FAILED;
         const bool submitted=state_==State::Submitted;
@@ -58,7 +57,6 @@ public:
             // signaled fence again in both resource arenas.
             r=descriptors_.discardUnsubmitted();
             // A retired fence does not make a subsequently lost device usable.
-            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
             if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
             if(r!=VK_SUCCESS)return r;
         }
