@@ -117,6 +117,62 @@ class QualificationTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.qualify(full)
 
+    def test_performance_is_recomputed_from_paired_runs(self):
+        def changed(metric, values):
+            def mutate(comparison):
+                for row, value in zip(comparison["profiles"]["optimized"]["runs"], values):
+                    row[metric] = value
+            return mutate
+
+        mutations = [
+            changed("p50_ms", [1.12, 1.12, 1.12]),
+            changed("p95_ms", [2.22, 2.22, 2.22]),
+            changed("p99_ms", [3.48, 3.48, 3.48]),
+            changed("p50_ms", [1, 1, 1.26]),
+            changed("p95_ms", [2, 2, 2.62]),
+            changed("p99_ms", [3, 3, 4.23]),
+            changed("p50_ms", [0.6, 1, 1]),
+            changed("overruns", [2, 2, 2]),
+            changed("overruns", [0, 0, 3]),
+            lambda c: c.update(rounds=[2, 1, 3]),
+        ]
+        for i, mutate in enumerate(mutations):
+            with self.subTest(case=i):
+                full = self.complete()
+                comparison = full[0]["results"]["all"]["comparison"]
+                mutate(comparison)
+                self.assertTrue(comparison["performance_acceptance"]["verified"])
+                with self.assertRaises(ValueError):
+                    self.qualify(full)
+
+        # Paired ratios must not be replaced by a ratio of unpaired medians.
+        full = self.complete()
+        comparison = full[0]["results"]["all"]["comparison"]
+        for profile in comparison["profiles"].values():
+            for scale, row in zip((1, 2, 4), profile["runs"]):
+                for key in ("p50_ms", "p95_ms", "p99_ms"):
+                    row[key] *= scale
+        for row in comparison["profiles"]["optimized"]["runs"]:
+            row["p50_ms"] *= 1.09
+        self.assertTrue(self.qualify(full)["shell_matrix_complete"])
+
+    def test_optional_jit_cannot_bypass_performance_checks(self):
+        catalog = {"abis": list(ABIS), "cores": [
+            {"core": "citra2018", "commit": PIN, "abis": [ABIS[0]]}]}
+        item = summary(1, ABIS[0], 4096, ["citra2018"])
+        entry = item["results"]["citra2018"]
+        comparison = entry["comparison"]
+        jit = "citra-arm64-jit"
+        entry["profiles"].append(jit)
+        comparison["profiles"][jit] = copy.deepcopy(comparison["profiles"]["optimized"])
+        comparison["output_correctness"][jit] = proof(False)
+        report = qualify(catalog, [item], SHA, "10", "20")
+        self.assertEqual(report["covered_profile_cells"], 3)
+        self.assertEqual(len(report["binaries"]), 3)
+        comparison["profiles"][jit]["runs"][0]["p50_ms"] = 1.9
+        with self.assertRaises(ValueError):
+            qualify(catalog, [item], SHA, "10", "20")
+
     def test_catalog_scale_and_strict_json(self):
         catalog = {"abis": list(ABIS), "cores": [{"core": "core_"+str(i), "commit": PIN} for i in range(100)]}
         self.assertEqual(len(expected_matrix(catalog)[1]), 500)
