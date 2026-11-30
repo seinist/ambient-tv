@@ -165,6 +165,16 @@ PATCHES = {
       "src/drivers/libretro/libretro.c",
       "               if (input_cb(player, RETRO_DEVICE_JOYPAD, 0, turbomap[i].retro) || input_cb(player, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3))",
       "               if (libretro_supports_bitmasks ?\n                     (ret & ((1u << turbomap[i].retro) | (1u << RETRO_DEVICE_ID_JOYPAD_R3))) != 0 :\n                     (input_cb(player, RETRO_DEVICE_JOYPAD, 0, turbomap[i].retro) ||\n                      input_cb(player, RETRO_DEVICE_JOYPAD, 0, RETRO_DEVICE_ID_JOYPAD_R3)))"
+    ],
+    [
+      "src/drivers/libretro/libretro.c",
+      "#include <stdint.h>\n",
+      "#include <stdint.h>\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n#include <arm_neon.h>\n#endif\n"
+    ],
+    [
+      "src/drivers/libretro/libretro.c",
+      "      for (k = 0; k < run; k++)\n      {\n         int32_t cur        = sound_buffer[i + k];\n         uint16_t dly       = ring[pos + k];\n         ring[pos + k]      = (uint16_t)cur;\n         sound_buffer[i + k] = STEREO_PACK_PAIR(cur, dly);\n      }",
+      "      k = 0;\n#if defined(__aarch64__) || defined(__ARM_NEON) || defined(__ARM_NEON__)\n      for (; k + 8 <= run; k += 8)\n      {\n         const uint16x8_t cur = vcombine_u16(vmovn_u32(vreinterpretq_u32_s32(vld1q_s32(sound_buffer + i + k))),\n                                             vmovn_u32(vreinterpretq_u32_s32(vld1q_s32(sound_buffer + i + k + 4))));\n         const uint16x8_t dly = vld1q_u16(ring + pos + k);\n         vst1q_u16(ring + pos + k, cur);\n#ifdef MSB_FIRST\n         const uint16x8_t high = dly, low = cur;\n#else\n         const uint16x8_t high = cur, low = dly;\n#endif\n         const uint32x4_t a = vorrq_u32(vshll_n_u16(vget_low_u16(high), 16), vmovl_u16(vget_low_u16(low)));\n         const uint32x4_t b = vorrq_u32(vshll_n_u16(vget_high_u16(high), 16), vmovl_u16(vget_high_u16(low)));\n         vst1q_s32(sound_buffer + i + k, vreinterpretq_s32_u32(a));\n         vst1q_s32(sound_buffer + i + k + 4, vreinterpretq_s32_u32(b));\n      }\n#endif\n      for (; k < run; k++)\n      {\n         int32_t cur        = sound_buffer[i + k];\n         uint16_t dly       = ring[pos + k];\n         ring[pos + k]      = (uint16_t)cur;\n         sound_buffer[i + k] = STEREO_PACK_PAIR(cur, dly);\n      }"
     ]
   ],
   "gpsp": [
