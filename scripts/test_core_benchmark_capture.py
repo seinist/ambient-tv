@@ -363,7 +363,8 @@ class CaptureTests(unittest.TestCase):
                       'late-trace-change','late-thermal-change','missing-receipt','post-transfer-summary',
                       'post-transfer-trace','post-transfer-thermal','post-transfer-output','post-transfer-state',
                       'duplicate-output-json','injected-proof','post-transfer-report',
-                      'replay-av-timing','restored-av-timing','replay-thermal','replay-overlap','wrong-rewind-flag'):
+                      'replay-av-timing','restored-av-timing','replay-thermal','replay-overlap','wrong-rewind-flag',
+                      'late-replay-output','late-replay-metadata','late-replay-state','late-timed-summary'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
@@ -481,6 +482,14 @@ class CaptureTests(unittest.TestCase):
                             path = target/changed
                             path.write_bytes(path.read_bytes()+b'\n')
                     (target/'metadata.json').write_text(json.dumps(meta))
+                    if target.name == 'restore-base-from-optimized-a57':
+                        changed = {'late-replay-output':'verify-baseline/capture-output.json',
+                                   'late-replay-metadata':'verify-baseline/metadata.json',
+                                   'late-replay-state':'verify-baseline/capture-state.bin',
+                                   'late-timed-summary':'round-01-baseline/capture-summary.json'}.get(fault)
+                        if changed:
+                            path = output/changed
+                            path.write_bytes(path.read_bytes()+b'\n')
 
                 args = SimpleNamespace(fixture=fixture, output=output, serial=None, rounds=3, cooldown=0)
                 with patch('benchmark_core_matrix.run', side_effect=simulate):
@@ -493,13 +502,17 @@ class CaptureTests(unittest.TestCase):
                 result = json.loads((output/'comparison.json').read_text())
                 self.assertEqual(len(calls),19)
                 self.assertTrue(result['correctness_verified'])
+                self.assertEqual(len(result['capture_evidence_sha256']),len(calls))
+                for name, receipt in result['capture_evidence_sha256'].items():
+                    for file, digest in receipt.items():
+                        self.assertEqual(digest,hashlib.sha256((output/name/file).read_bytes()).hexdigest())
                 exported = result['output_correctness']
                 baseline = exported['baseline']['state_output_sha256']
                 self.assertEqual(baseline, hashlib.sha256(b'baseline').hexdigest())
                 for profile in profiles:
                     self.assertEqual(result['state_interchange'][profile]['state_input_sha256'],baseline)
                     self.assertEqual(exported[profile]['build_report_sha256'],result['profiles'][profile]['runs'][0]['build_report_sha256'])
-                    self.assertEqual(exported[profile]['timing_sha256'], exported['baseline']['timing_sha256'])
+                    self.assertEqual(exported[profile]['timing_sha256'], result['measured_timing_sha256'])
                     self.assertEqual(exported[profile]['thermal_sha256'], hashlib.sha256((output/('verify-'+profile)/'capture-thermal.csv').read_bytes()).hexdigest())
                     if profile != 'baseline':
                         expected = exported[profile]['state_output_sha256']
