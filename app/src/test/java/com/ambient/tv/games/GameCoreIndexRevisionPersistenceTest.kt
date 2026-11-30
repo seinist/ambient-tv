@@ -110,4 +110,131 @@ class GameCoreIndexRevisionPersistenceTest {
         guard.accept("optimized", tag("optimized", 1), time(1), hash)
         check(store.load("optimized")!!.tags.size == 1)
     }
+
+    private fun anchor(root: File, profile: String) = File(root.parentFile, "${root.name}.$profile.anchor")
+
+    @Test fun missingOrReplayedPrimaryCannotResetAnchorAfterRestart() = fixture { root ->
+        for (profile in profiles) {
+            fun guard() = CoreIndexRevisionGuard(store = FileCoreIndexRevisionStore(root))
+            guard().accept(profile, tag(profile, 1), time(1), hash)
+            val primary = File(root, "$profile.bin")
+            val old = primary.readBytes()
+            guard().accept(profile, tag(profile, 2), time(2), hash)
+            val latest = primary.readBytes()
+            check(anchor(root, profile).readBytes().contentEquals(latest))
+            check(primary.delete())
+            rejected { guard().checkMissing(profile) }
+            rejected { guard().accept(profile, tag(profile, 3), time(3), hash) }
+            primary.writeBytes(old)
+            rejected { guard().accept(profile, tag(profile, 1), time(1), hash) }
+            rejected { guard().accept(profile, tag(profile, 3), time(3), hash) }
+            check(anchor(root, profile).readBytes().contentEquals(latest))
+            primary.writeBytes(latest)
+            guard().accept(profile, tag(profile, 2), time(2), hash)
+        }
+        check(root.deleteRecursively())
+        for (profile in profiles) rejected {
+            CoreIndexRevisionGuard(store = FileCoreIndexRevisionStore(root)).checkMissing(profile)
+        }
+        check(!root.exists())
+    }
+
+    @Test fun forwardPrimaryRepairsAnchorAfterInterruptedPublicationAndMigratesOldLedger() = fixture { root ->
+        val profile = "baseline"
+        fun guard() = CoreIndexRevisionGuard(store = FileCoreIndexRevisionStore(root))
+        guard().accept(profile, tag(profile, 1), time(1), hash)
+        val primary = File(root, "$profile.bin")
+        val witness = anchor(root, profile)
+        val first = witness.readBytes()
+        // The old ACI1 layout had no independent anchor.
+        check(witness.delete())
+        guard().accept(profile, tag(profile, 1), time(1), hash)
+        check(witness.readBytes().contentEquals(first))
+        guard().accept(profile, tag(profile, 2), time(2), hash)
+        guard().accept(profile, tag(profile, 3), time(3), hash)
+        val latest = primary.readBytes()
+        // Simulate process interruption after primary replacement, before anchor replacement.
+        witness.writeBytes(first)
+        guard().accept(profile, tag(profile, 3), time(3), hash)
+        check(witness.readBytes().contentEquals(latest))
+        rejected { guard().accept(profile, tag(profile, 2), time(4), hash) }
+    }
+
+    @Test fun divergentOrRewrittenPrimaryAndCorruptAnchorFailClosed() = fixture { root ->
+        val profile = "baseline"
+        fun guard() = CoreIndexRevisionGuard(store = FileCoreIndexRevisionStore(root))
+        guard().accept(profile, "cores-1", time(1), hash)
+        guard().accept(profile, "cores-2", time(2), hash)
+        val primary = File(root, "$profile.bin")
+        val witness = anchor(root, profile)
+        val latest = primary.readBytes()
+        val alternative = File(root.parentFile, "alternative")
+        val alternateStore = FileCoreIndexRevisionStore(alternative)
+        alternateStore.save(profile, CoreIndexRevisionSnapshot("cores-3", time(3), hash, setOf("cores-1", "cores-3")))
+        primary.writeBytes(File(alternative, "$profile.bin").readBytes())
+        rejected { guard().checkMissing(profile) }
+        check(witness.readBytes().contentEquals(latest))
+        val rewrite = File(root.parentFile, "rewrite")
+        FileCoreIndexRevisionStore(rewrite).save(profile,
+            CoreIndexRevisionSnapshot("cores-2", time(2), "b".repeat(64), setOf("cores-1", "cores-2")))
+        primary.writeBytes(File(rewrite, "$profile.bin").readBytes())
+        rejected { guard().accept(profile, "cores-2", time(2), "b".repeat(64)) }
+        primary.writeBytes(latest)
+        for (index in latest.indices) {
+            witness.writeBytes(latest.copyOf().also { it[index] = (it[index].toInt() xor 1).toByte() })
+            rejected { guard().accept(profile, "cores-3", time(3), hash) }
+        }
+        witness.writeBytes(latest)
+        guard().accept(profile, "cores-2", time(2), hash)
+        val external = File(root.parentFile, "external-anchor").apply { writeBytes(latest) }
+        check(witness.delete())
+        Files.createSymbolicLink(witness.toPath(), external.toPath())
+        rejected { guard().checkMissing(profile) }
+        check(external.readBytes().contentEquals(latest))
+        check(witness.delete())
+        check(witness.mkdir())
+        rejected { guard().accept(profile, "cores-3", time(3), hash) }
+    }
+
+    @Test fun directStoreCallsAreLockedAndCannotRewriteAcceptedHistory() = fixture { root ->
+        val profile = "baseline"
+        val store = FileCoreIndexRevisionStore(root)
+        val first = CoreIndexRevisionSnapshot("cores-1", time(1), hash, setOf("cores-1"))
+        val second = CoreIndexRevisionSnapshot("cores-2", time(2), hash, setOf("cores-1", "cores-2"))
+        store.withLock(profile) {
+            check(store.load(profile) == null)
+            store.save(profile, first)
+            store.save(profile, second)
+            check(store.load(profile) == second)
+        }
+        check(runCatching { store.save(profile, first) }.exceptionOrNull() is IOException)
+        check(runCatching { store.save(profile, second.copy(digest = "b".repeat(64))) }.exceptionOrNull() is IOException)
+        check(store.load(profile) == second)
+        check(root.listFiles()!!.none { it.name.endsWith(".tmp") })
+        check(root.parentFile.listFiles()!!.none { it.name.endsWith(".tmp") })
+    }
+
+    @Test fun independentGuardsSerializeConcurrentProfileUpdates() = fixture { root ->
+        val profile = "baseline"
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(8)
+        try {
+            val tasks = (1..80).map { n ->
+                pool.submit<Boolean> {
+                    try {
+                        CoreIndexRevisionGuard(store = FileCoreIndexRevisionStore(root))
+                            .accept(profile, tag(profile, n), time(n), hash)
+                        true
+                    } catch (_: GameCoreSignatureException) { false }
+                }
+            }
+            val accepted = tasks.mapIndexedNotNull { i, future ->
+                (i + 1).takeIf { future.get(30, java.util.concurrent.TimeUnit.SECONDS) }
+            }
+            check(80 in accepted)
+            val snapshot = checkNotNull(FileCoreIndexRevisionStore(root).load(profile))
+            check(snapshot.tag == tag(profile, 80))
+            check(snapshot.tags == accepted.map { tag(profile, it) }.toSet())
+            check(anchor(root, profile).readBytes().contentEquals(File(root, "$profile.bin").readBytes()))
+        } finally { pool.shutdownNow() }
+    }
 }
