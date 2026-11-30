@@ -1815,10 +1815,13 @@ class GameLibraryRepository @Inject constructor(
                                             val text = reader().readText(entry.path, 256 * 1024)
                                             GameDiscGrouping.referenced(entry.path, text)
                                         }.getOrElse { error ->
-                                            if (error is InterruptedException || error is kotlinx.coroutines.CancellationException) throw error
+                                            if (error is InterruptedException || error is kotlinx.coroutines.CancellationException ||
+                                                error is java.io.InterruptedIOException || error is java.nio.channels.ClosedByInterruptException ||
+                                                error is Error) throw error
+                                            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
                                             emptySet()
                                         }
-                                        if (refs.isNotEmpty()) descriptors[entry.path] = refs
+                                        recordGameScanDescriptor(descriptors, entry.path, refs)
                                     }
                                     val last = previous[entry.id]
                                     val unchanged = last != null && last.size == entry.size &&
@@ -1926,17 +1929,39 @@ class GameLibraryRepository @Inject constructor(
                 workers.awaitAll()
             } } finally { flushPreview(force = true) }
 
-            val selected = results.flatMapTo(ArrayList<IndexedGame>()) { it.first }
-            val references = results.flatMap { it.second.entries }
-                .associate { it.key to it.value }
+            val identities = GameScanIdentity<IndexedGame>({ it.entry.id }, { it.entry.path })
+            val references = HashMap<String, Set<String>>()
+            for ((games, descriptors) in results) {
+                for (game in games) {
+                    scanContext.ensureActive()
+                    identities.add(game)
+                }
+                for ((path, children) in descriptors) {
+                    scanContext.ensureActive()
+                    recordGameScanDescriptor(references, path, children)
+                }
+            }
+            val selected = identities.values()
+            val systems = HashMap<String, String>(selected.size)
+            val engines = HashMap<String, String>()
+            val mods = HashSet<String>()
+            for (game in selected) {
+                scanContext.ensureActive()
+                val path = game.entry.path
+                systems[path] = game.systemId
+                val ext = GameSystems.extension(game.entry.name)
+                if (game.systemId in setOf("quake", "quake2") && ext == "pak") engines[path] = game.systemId
+                if (game.systemId == "doom" && ext == "m3u") mods += path
+            }
             val visible = GameDiscGrouping.visiblePaths(
-                selected.mapTo(hashSetOf()) { it.entry.path }, references,
-                selected.asSequence().filter { it.systemId in setOf("quake", "quake2") &&
-                    GameSystems.extension(it.entry.name) == "pak" }.associate { it.entry.path to it.systemId },
-                modPlaylists = selected.asSequence().filter { it.systemId == "doom" &&
-                    GameSystems.extension(it.entry.name) == "m3u" }.map { it.entry.path }.toSet())
-            selected.removeAll { it.entry.path !in visible }
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                systems.keys, references, engines, modPlaylists = mods,
+                systems = systems, protectedPaths = manualSystems.keys,
+                checkActive = { scanContext.ensureActive() })
+            selected.removeAll {
+                scanContext.ensureActive()
+                it.entry.path !in visible
+            }
+            scanContext.ensureActive()
             val discardedPaths = mutableListOf<String>()
             val changedSystems = hashSetOf<Pair<String, String>>()
             var abandoned = emptySet<String>()
