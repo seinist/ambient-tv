@@ -183,6 +183,7 @@ def translate(name, source, wbuffer=False):
 # Match the pinned engine's actual packed vertex arrays, not the expanded
 # GLSL input types. Location numbers are the translated Vulkan ABI.
 VERTEX_LAYOUTS = {
+    "melondsds.vert": (20, ((0, "R32G32_SFLOAT", 0), (1, "R32G32B32_SFLOAT", 8))),
     "3DRenderVS": (28, ((0, "R16G16B16A16_UINT", 0), (1, "R8G8B8A8_UINT", 8),
                         (2, "R16G16_SINT", 12), (3, "R32G32B32_SINT", 16))),
     "2DSpritePreVS": (6, ((0, "R16G16_SINT", 0), (4, "R16_SINT", 4))),
@@ -193,12 +194,12 @@ VERTEX_LAYOUTS = {
 PUSH_SIZE = {"uint": 4, "int": 4, "vec2": 8, "uvec4": 16}
 
 
-def write_native_abi(records, output):
+def write_native_abi(records, output, namespace="generated", header="raster_abi.h"):
     """Emit the actual compiled shader words and layouts consumed by C++."""
     import struct
     lines = ["// Generated from the catalog engine; do not edit.",
              "#pragma once", '#include "ambient_vulkan_raster.h"',
-             "namespace ambient::melonds::vk {", "namespace generated {"]
+             "namespace ambient::melonds::vk {", f"namespace {namespace} {{"]
     for program in records:
         name = program["program"].replace("-", "_")
         vs, fs = program["stages"]
@@ -252,8 +253,8 @@ def write_native_abi(records, output):
                      f'{{{flags},0,{size}}}, {len(outputs)}}};')
     lines.append("inline constexpr const RasterSpec* programs[] = {")
     lines.extend("    &" + p["program"].replace("-", "_") + "," for p in records)
-    lines += ["};", "} // namespace generated", "} // namespace ambient::melonds::vk"]
-    (output / "raster_abi.h").write_text("\n".join(lines) + "\n")
+    lines += ["};", f"}} // namespace {namespace}", "} // namespace ambient::melonds::vk"]
+    (output / header).write_text("\n".join(lines) + "\n")
 
 
 def compile_raster(engine, output):
@@ -302,6 +303,65 @@ def compile_raster(engine, output):
     write_native_abi(records, output)
     (output / "raster.json").write_text(json.dumps(manifest, indent=2) + "\n")
     print(f"PASS {len(records)} DS Vulkan raster/display shader programs compiled, validated and linked")
+
+
+
+def compile_wrapper_screen(wrapper, output):
+    """Preserve the actual libretro layout and cursor shader on Vulkan."""
+    entry = catalog_entry()
+    verify_checkout(wrapper, entry["commit"])
+    output.mkdir(parents=True, exist_ok=True)
+    stages = []
+    combined = {}
+    counts = {}
+    for stage in ("vert", "frag"):
+        path = wrapper / "src/libretro/glsl" / f"melondsds.{stage}"
+        original = path.read_text()
+        source = replace_once(original, "#version 140", "#version 450", path.name)
+        source = replace_once(source, "layout(std140) uniform uConfig",
+                              "layout(std140,set=0,binding=0) uniform uConfig", path.name)
+        bindings = {0: "uniform-buffer:uConfig"}
+        interfaces = {"in": {}, "out": {}}
+        locations = {"vPosition": 0, "vTexcoord": 1, "fTexcoord": 0, "oColor": 0}
+        def io(m):
+            indent, qualifier, direction, kind, identifier = m.groups()
+            location = locations[identifier]
+            if location in interfaces[direction]:
+                raise ValueError("Duplicate wrapper shader location")
+            interfaces[direction][location] = {"name": identifier, "type": kind,
+                                               "interpolation": (qualifier or "").strip()}
+            return f"{indent}layout(location={location}) {qualifier or ''}{direction} {kind} {identifier};"
+        source = IO_DECL.sub(io, source)
+        if stage == "vert":
+            source = replace_once(source, "    fpos.y *= -1;", "", path.name)
+        else:
+            source = replace_once(source, "uniform sampler2DArray ScreenTex;",
+                                  "layout(set=0,binding=1) uniform sampler2DArray ScreenTex;", path.name)
+            source = replace_once(source, "vec2(gl_FragCoord.x, uScreenSize.y - gl_FragCoord.y)",
+                                  "gl_FragCoord.xy", path.name)
+            bindings[1] = "combined-image-sampler:ScreenTex:sampler2DArray"
+        target = output / f"wrapper-screen.{stage}"
+        binary = output / f"wrapper-screen.{stage}.spv"
+        target.write_text(source)
+        subprocess.run(["glslangValidator", "-V", "--target-env", "vulkan1.1",
+                        "-S", stage, "-o", str(binary), str(target)], check=True)
+        subprocess.run(["spirv-val", "--target-env", "vulkan1.1", str(binary)], check=True)
+        combined.update(bindings)
+        counts.update({binding: 1 for binding in bindings})
+        stages.append({"stage": stage, "source": path.name, "spirv": binary.name,
+                       "source_sha256": hashlib.sha256(original.encode()).hexdigest(),
+                       "sha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
+                       "bindings": bindings, "descriptor_counts": {binding: 1 for binding in bindings},
+                       "push_layout": (), "interfaces": interfaces})
+    subprocess.run(["glslangValidator", "-V", "--target-env", "vulkan1.1", "-l",
+                    "-o", str(output / "wrapper-screen.linked.spv"),
+                    str(output / "wrapper-screen.vert"), str(output / "wrapper-screen.frag")], check=True)
+    records = [{"program": "wrapper-screen", "stages": stages, "bindings": combined,
+                "descriptor_counts": counts}]
+    write_native_abi(records, output, "wrapper_generated", "wrapper_abi.h")
+    (output / "wrapper.json").write_text(json.dumps({"wrapper": entry["commit"],
+        "publishable": False, "programs": records}, indent=2) + "\n")
+    print("PASS original libretro screen/cursor Vulkan shader compiled, validated and linked")
 
 
 def main():

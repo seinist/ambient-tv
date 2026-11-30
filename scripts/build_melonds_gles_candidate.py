@@ -12,7 +12,7 @@ import tempfile
 
 from core_build_policy import validate_catalog
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
-from core_melonds_vulkan import compile_raster
+from core_melonds_vulkan import compile_raster, compile_wrapper_screen
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -101,6 +101,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     if validate_vulkan:
         vulkan = work / "vulkan-shaders"
         compile_raster(source, vulkan)
+        compile_wrapper_screen(wrapper, vulkan)
     prepare_engine(source, engine["commit"])
     if validate_vulkan:
         native = source / "src/ambient_vulkan_candidate"
@@ -108,8 +109,10 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         for header in sorted((ROOT / "scripts/native_melonds").glob("ambient_*.h")):
             shutil.copy2(header, native / header.name)
         shutil.copy2(vulkan / "raster_abi.h", native / "raster_abi.h")
+        shutil.copy2(vulkan / "wrapper_abi.h", native / "wrapper_abi.h")
         (native / "renderer.cpp").write_text(
             '#include "ambient_melonds_renderer.h"\n'
+            '#include "ambient_vulkan_presentation.h"\n'
             'namespace ambient::melonds::vk {\n'
             'std::unique_ptr<::melonDS::Renderer> makeNativeRenderer(\n'
             '    ::melonDS::NDS& nds,EmulatorQueue queue,\n'
