@@ -275,4 +275,36 @@ class GameRomDatReaderTest {
         }
     }
 
+
+    @Test fun datBudgetCannotBeReusedAfterUncertainSourcePosition() {
+        for (interrupt in listOf(false, true)) {
+            for (bulk in listOf(false, true)) {
+                val source = object : java.io.InputStream() {
+                    var calls = 0
+                    override fun read(): Int {
+                        calls++
+                        if (interrupt) {
+                            Thread.currentThread().interrupt()
+                            return 1
+                        }
+                        throw java.io.IOException("Source failed after consuming bytes")
+                    }
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        b[off] = read().toByte()
+                        return 1
+                    }
+                }
+                val input = GameDatInput(source, 1)
+                try {
+                    assertThrows(java.io.IOException::class.java) {
+                        if (bulk) input.read(ByteArray(8)) else input.read()
+                    }
+                } finally { Thread.interrupted() }
+                assertThrows(java.io.IOException::class.java) { input.read() }
+                assertThrows(java.io.IOException::class.java) { input.read(ByteArray(8)) }
+                assertEquals(1, source.calls)
+            }
+        }
+    }
+
 }
