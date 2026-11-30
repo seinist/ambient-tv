@@ -241,9 +241,9 @@ class GameDiscGroupingTest {
         val snapshot = GameScanIdentity<Row>(Row::id, Row::path)
         val first = Row("1", "game.cue", 10)
         val second = Row("2", "track.bin", 20)
-        snapshot.add(first)
-        snapshot.add(first.copy())
-        snapshot.add(second)
+        assertTrue(snapshot.add(first))
+        assertFalse(snapshot.add(first.copy()))
+        assertTrue(snapshot.add(second))
         for (bad in listOf(first.copy(size = 11), first.copy(path = "other.cue"),
             first.copy(id = "3"), second.copy(id = first.id))) {
             org.junit.Assert.assertThrows(java.io.IOException::class.java) { snapshot.add(bad) }
@@ -256,6 +256,29 @@ class GameDiscGroupingTest {
             recordGameScanDescriptor(descriptors, "game.cue", setOf("track.bin"))
         }
         assertEquals(mapOf("game.cue" to emptySet<String>()), descriptors)
+    }
+
+    @Test fun scanSystemSnapshotOnlyInvalidatesForChangedMappings() {
+        val mappings = mutableMapOf("game.chd" to "psx")
+        val snapshot = GameScanSystemSnapshot("initial", mappings)
+        var reads = 0
+        fun verify(revision: String, current: Map<String, String>): Boolean =
+            snapshot.matches(revision) { reads++; current }
+        assertTrue(verify("initial", emptyMap()))
+        assertEquals(0, reads)
+        assertTrue(verify("renamed", mappings))
+        assertEquals(1, reads)
+        assertTrue(verify("renamed", emptyMap()))
+        assertEquals(1, reads)
+        mappings["game.chd"] = "saturn"
+        assertFalse(verify("reassigned", mappings))
+        assertFalse(verify("reassigned", mappings))
+        assertEquals(3, reads)
+        assertFalse(verify("removed", emptyMap()))
+        assertFalse(verify("new", mapOf("game.chd" to "psx", "other.chd" to "psx")))
+        assertTrue(verify("restored", mapOf("game.chd" to "psx")))
+        assertTrue(verify("restored", emptyMap()))
+        assertEquals(6, reads)
     }
 
 }
