@@ -52,6 +52,20 @@ def optimized_proof(summary, source, run, job, attempt):
                 performance_acceptance=comparison["performance_acceptance"])
 
 
+def combine_page_proofs(pages, required):
+    """Retain page-specific evidence and report only state coverage shared by all pages."""
+    selected = [pages[page] for page in sorted(required)]
+    proof = dict(max(selected, key=lambda p: int(p["device_run_id"])))
+    proof["qualified_page_sizes"] = sorted(required)
+    proof["device_page_evidence"] = [dict(p) for p in selected]
+    limited = [p for p in selected if p["state_validation"] != "verified"]
+    proof["state_validation"] = "limited" if limited else "verified"
+    proof["state_validation_limitation"] = "; ".join(
+        f'{p["page_size"]} bytes: {p["state_validation_limitation"]}' for p in limited
+    ) if limited else None
+    return proof
+
+
 def gh(*args):
     return subprocess.check_output(["gh", *args], text=True)
 
@@ -122,12 +136,18 @@ def collect(repo, source, matrix, directory, catalog_path=None):
                         gh("run", "download", runner_run, "--repo", repo, "-n", "core-benchmark-runner-" + abi, "-D", str(runner_root / abi))
                         runner_paths.add((runner_run, abi))
                     bind_runner_artifacts(report, runner_root, runners[runner_run])
+                    qualified_cells = {(cell["core"], cell["page_size"]): cell["run_evidence"][0]
+                                       for cell in report["coverage"]}
                 except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError):
                     continue
                 for name, job in list(needed.items()):
                     try:
                         proof = optimized_proof(summary, source, run, job, devices[run])
-                        proof.update(runner_run_id=runner_run, runner_run_attempt=runners[runner_run],
+                        cell = qualified_cells[(job["core"], proof["page_size"])]
+                        workload = {k: v for k, v in cell.items() if k != "profiles"}
+                        workload["profiles"] = {p: cell["profiles"][p] for p in ("baseline", job["profile"])}
+                        proof.update(qualification_evidence=workload,
+                                     runner_run_id=runner_run, runner_run_attempt=runners[runner_run],
                                      runner_sha256=report["runner_sha256_by_abi"][abi],
                                      catalog_run_attempt=candidates[catalog_run],
                                      catalog_build_evidence_sha256=evidence_sha)
@@ -140,9 +160,7 @@ def collect(repo, source, matrix, directory, catalog_path=None):
                     required = pages_by_pair[(job["core"], abi)]
                     if not required <= pages.keys():
                         continue
-                    proof = dict(max((pages[page] for page in required), key=lambda p: int(p["device_run_id"])))
-                    proof["qualified_page_sizes"] = sorted(required)
-                    proof["device_page_evidence"] = [dict(pages[page]) for page in sorted(required)]
+                    proof = combine_page_proofs(pages, required)
                     target = directory / name
                     target.mkdir()
                     gh("run", "download", proof["catalog_run_id"], "--repo", repo, "-n", name, "-D", str(target))
