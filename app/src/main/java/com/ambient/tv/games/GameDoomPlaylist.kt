@@ -3,6 +3,8 @@ package com.ambient.tv.games
 import java.io.File
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.Locale
 import java.util.zip.ZipFile
 
@@ -14,8 +16,20 @@ private val doomPlaylistExtensions = setOf("wad", "iwad", "pwad", "pk3", "zip", 
 internal fun doomPlaylistReferences(file: File): List<String> {
     if (file.length() !in 1L..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong())
         throw IOException("Invalid Doom playlist size")
-    val names = file.readText().lineSequence().map { it.trim(' ', '\t', '\r', '\n') }
-        .filter { it.isNotEmpty() && !it.startsWith('#') }.toList()
+    // Match rfgets/strlen in the pinned core: LF delimits records, CR is only
+    // allowed as a CRLF terminator. Reject truncated lines (including comments),
+    // NUL and malformed UTF-8 rather than validating a different path from PrBoom.
+    val bytes = file.readBytes()
+    if (bytes.size !in 1..GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES)
+        throw IOException("Invalid Doom playlist size")
+    val text = Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString()
+    val names = text.split('\n').map { line ->
+        val raw = line.removeSuffix("\r")
+        if (raw.any { it == '\u0000' || it == '\r' } ||
+            raw.toByteArray(Charsets.UTF_8).size > 1024 || raw.startsWith('\uFEFF'))
+            throw IOException("Invalid Doom playlist line")
+        raw.trim(' ', '\t')
+    }.filter { it.isNotEmpty() && !it.startsWith('#') }
     if (names.size !in 1..DOOM_MAX_ENTRIES) throw IOException("Doom playlists require 1 to 32 entries")
     for (name in names) {
         if (GameRomPreparer.safeRelativePath(name) != name || name.toByteArray(Charsets.UTF_8).size > 1024 ||
@@ -48,18 +62,26 @@ private fun doomPlaylistEntryIsBase(file: File): Boolean {
         if (count !in 1..DOOM_MAX_LUMPS || offset < 12 || offset > input.length() ||
             count.toLong() * 16 > input.length() - offset) throw IOException("Invalid Doom WAD directory")
         input.seek(offset)
-        val record = ByteArray(16)
+        val length = input.length()
+        val block = ByteArray(minOf(count, 4096) * 16)
+        val bounds = ByteBuffer.wrap(block).order(ByteOrder.LITTLE_ENDIAN)
+        val playpal = "PLAYPAL".toByteArray(Charsets.US_ASCII)
         var base = type == "IWAD"
-        repeat(count) {
+        var remaining = count
+        while (remaining > 0) {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
-            input.readFully(record)
-            val bounds = java.nio.ByteBuffer.wrap(record).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            val start = bounds.int.toLong()
-            val size = bounds.int.toLong()
-            // Zero-length marker lumps can have no meaningful offset.
-            if (size < 0 || (size > 0 && (start < 12 || start > input.length() || size > input.length() - start)))
-                throw IOException("Invalid Doom WAD lump bounds")
-            if (String(record, 8, 7, Charsets.US_ASCII) == "PLAYPAL") base = true
+            val entries = minOf(remaining, block.size / 16)
+            input.readFully(block, 0, entries * 16)
+            for (index in 0 until entries) {
+                val pos = index * 16
+                val start = bounds.getInt(pos).toLong()
+                val size = bounds.getInt(pos + 4).toLong()
+                // Zero-length marker lumps can have no meaningful offset.
+                if (size < 0 || (size > 0 && (start < 12 || start > length || size > length - start)))
+                    throw IOException("Invalid Doom WAD lump bounds")
+                if (!base && playpal.indices.all { block[pos + 8 + it] == playpal[it] }) base = true
+            }
+            remaining -= entries
         }
         return base
     }
@@ -68,7 +90,8 @@ private fun doomPlaylistEntryIsBase(file: File): Boolean {
 internal fun requireDoomPlaylist(file: File) {
     val root = file.absoluteFile.parentFile?.canonicalFile ?: throw IOException("Missing Doom directory")
     var base = false
-    for (name in doomPlaylistReferences(file)) {
+    // Validate shared WADs only once, without changing the original load order.
+    for (name in doomPlaylistReferences(file).distinct()) {
         val entry = File(root, name)
         if (entry.canonicalFile != entry) throw IOException("Unsafe Doom playlist entry: $name")
         // Evaluate every entry even after finding the primary IWAD.
