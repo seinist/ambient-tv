@@ -490,18 +490,9 @@ class GameRomPreparer @Inject constructor(
         internal fun cachedCompanionsComplete(main: File): Boolean = validateDiscCompanions(main)
 
         /** Reject traversal and absolute paths, but preserve safe nested disc tracks. */
-        internal fun safeRelativePath(name: String): String? {
-            val normalized = name.replace('\\', '/')
-            if (normalized.isBlank() || normalized.startsWith('/') || ':' in normalized) return null
-            val parts = normalized.split('/')
-            if (parts.any { it.isBlank() || it == "." || it == ".." ||
-                    it.startsWith(".") || safeName(it) != it }) return null
-            return parts.joinToString("/")
-        }
+        internal fun safeRelativePath(name: String): String? = safeGameCacheRelativePath(name)
 
-        internal fun safeName(name: String): String =
-            name.substringAfterLast('/').substringAfterLast('\\').replace(Regex("[\\u0000-\\u001f:*?\"<>|]"), "_")
-                .ifBlank { "game" }
+        internal fun safeName(name: String): String = safeGameCacheName(name)
 
         /** File names a CUE sheet refers to (`FILE "name.bin" BINARY`). */
         internal fun cueFiles(cue: String): List<String> = cue.lineSequence().mapNotNull { line ->
