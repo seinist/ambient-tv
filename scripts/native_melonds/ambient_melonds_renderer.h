@@ -194,6 +194,15 @@ public:
             if(status_!=VK_SUCCESS)return;
         }
         const auto inputs=displayLineInputs(next,line,GPU.CaptureEnable,GPU.GPU3D.GetRenderXPos());
+        // Before choosing a GPU source or taking a raw VRAM snapshot,
+        // materialize any earlier capture rows this scanline will read.
+        // Non-overlapping same-bank captures still use the batched path.
+        if(captureMapped_&&captureReadDependsOnPendingRows(registers_,inputs,
+                unsigned(lastCapture_),line,((next.a>>16)&3u)==2?256u:((next.capture>>20)&3u)?256u:128u)){
+            auto r=flushDisplayThrough(int(line));
+            if(r==VK_SUCCESS)r=flushCaptureThrough(int(line));
+            if(r!=VK_SUCCESS){fail(r);return;}
+        }
         const int nextAux=resolveAuxCapture(inputs);
         auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
         if(auxCapture_!=nextAux){

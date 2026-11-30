@@ -1,6 +1,7 @@
 #include "ambient_ds_display.h"
 #include <cassert>
 #include <cstdio>
+#include <initializer_list>
 using namespace ambient::melonds;
 int main(){
     DisplayRegisters old{},next{};
@@ -54,6 +55,26 @@ int main(){
         assert(p.vram==(mode==2||(cap!=0&&!(sel&2))));
         assert(p.fifo==(mode==3||(cap!=0&&(sel&2))));
         assert(p.captureA==(cap!=1)&&p.captureX==((sel&1)?-1.f/256:0));
+      }
+    // Compare the circular interval dependency test against explicit
+    // source/destination word membership, including 128px packing,
+    // wrapped captures and display reads wider than the capture itself.
+    for(unsigned size=0;size<4;++size)for(unsigned dst=0;dst<4;++dst)
+      for(unsigned src=0;src<4;++src)for(unsigned mode:{0u,2u}){
+        DisplayRegisters r{mode<<16,0,(size<<20)|(dst<<18)|(src<<26)|(1u<<29),0,0};
+        const unsigned width=size?256:128,height=size?size*64:128;
+        for(unsigned line=0;line<192;++line)for(unsigned first:{0u,1u,31u,63u,127u,191u}){
+            const auto input=displayLineInputs(r,line,true,0);
+            bool expected=false;
+            const unsigned last=line<height?line:height;
+            for(unsigned x=0;x<(mode==2?256u:width);++x){
+                const unsigned logical=(input.wordOffset+x+65536u-dst*16384u)&65535u;
+                expected|=first<last&&logical>=first*width&&logical<last*width;
+            }
+            assert(captureReadDependsOnPendingRows(r,input,first,line,mode==2?256u:width)==expected);
+            auto other=input;other.bank=1;
+            assert(!captureReadDependsOnPendingRows(r,other,first,line,mode==2?256u:width));
+        }
       }
     assert(!displayLineInputs({},192,true,0).vram);
     std::puts("PASS DS display register boundaries, brightness, capture source, FIFO and wrap");
