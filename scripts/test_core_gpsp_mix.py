@@ -75,7 +75,7 @@ class GpspMixTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("uhadd","ursra")),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("vhadd.u16","vrsra.u16"))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("vhadd.u16","vrsra.u16"))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path=Path(temp)/"mix.c"
                 path.write_text(kernels())
