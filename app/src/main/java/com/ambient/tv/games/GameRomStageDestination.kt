@@ -9,7 +9,6 @@ import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption.ATOMIC_MOVE
 import java.nio.file.StandardCopyOption.REPLACE_EXISTING
-import java.nio.file.StandardOpenOption.TRUNCATE_EXISTING
 import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
 
@@ -35,8 +34,9 @@ internal class GameRomStageDestination(target: File, prefix: String) : Closeable
         checkArchiveReadInterrupted()
         verifyDestination()
         partial = Files.createTempFile(parent, prefix, ".partial")
+        // Without an observed identity, cleanup must not unlink an unknown file.
+        original = attributes(partial)
         try {
-            original = attributes(partial)
             if (!original.isRegularFile) throw GameArchiveException("Unsafe ROM stage")
             verifyDestination()
         } catch (error: Throwable) {
@@ -51,7 +51,7 @@ internal class GameRomStageDestination(target: File, prefix: String) : Closeable
     private fun verifyParent() {
         val current = attributes(parent)
         if (!current.isDirectory || parent.toRealPath() != realParent ||
-            (parentIdentity.fileKey() != null && parentIdentity.fileKey() != current.fileKey()))
+            !sameIdentity(parentIdentity, current))
             throw GameArchiveException("ROM destination directory changed")
     }
 
@@ -63,9 +63,13 @@ internal class GameRomStageDestination(target: File, prefix: String) : Closeable
         return current
     }
 
+    private fun sameIdentity(expected: BasicFileAttributes, current: BasicFileAttributes): Boolean =
+        if (expected.fileKey() != null || current.fileKey() != null) expected.fileKey() == current.fileKey()
+        else expected.creationTime() == current.creationTime()
+
     private fun sameFile(expected: BasicFileAttributes, current: BasicFileAttributes): Boolean =
-        expected.size() == current.size() && expected.lastModifiedTime() == current.lastModifiedTime() &&
-            (expected.fileKey() == null || expected.fileKey() == current.fileKey())
+        expected.isRegularFile && current.isRegularFile && sameIdentity(expected, current) &&
+            expected.size() == current.size() && expected.lastModifiedTime() == current.lastModifiedTime()
 
     private fun verifyDestination() {
         val current = destinationAttributes()
@@ -76,7 +80,7 @@ internal class GameRomStageDestination(target: File, prefix: String) : Closeable
     private fun verifiedStage(): BasicFileAttributes {
         verifyDestination()
         val current = attributes(partial)
-        if (!current.isRegularFile || (original.fileKey() != null && original.fileKey() != current.fileKey()))
+        if (!current.isRegularFile || !sameIdentity(original, current))
             throw GameArchiveException("ROM stage identity changed")
         checkArchiveReadInterrupted()
         return current
@@ -85,8 +89,8 @@ internal class GameRomStageDestination(target: File, prefix: String) : Closeable
     fun openOutput(): OutputStream {
         check(state == State.NEW)
         state = State.FAILED // failures may not be retried on the same stage
-        verifiedStage()
-        val stream = Files.newOutputStream(partial, WRITE, TRUNCATE_EXISTING, NOFOLLOW_LINKS).buffered(256 * 1024)
+        if (!sameFile(original, verifiedStage())) throw GameArchiveException("ROM stage changed before writing")
+        val stream = Files.newOutputStream(partial, WRITE, NOFOLLOW_LINKS).buffered(256 * 1024)
         state = State.OPEN
         return object : OutputStream() {
             private var closed = false
@@ -143,7 +147,9 @@ internal class GameRomStageDestination(target: File, prefix: String) : Closeable
             // Never clean up through that path. The detached original can be reclaimed later.
             try {
                 verifyParent()
-                Files.deleteIfExists(partial)
+                val current = attributes(partial)
+                if (current.isRegularFile && original.isRegularFile && sameIdentity(original, current))
+                    Files.deleteIfExists(partial)
             } catch (_: java.io.IOException) { } catch (_: SecurityException) { }
         }
     }
