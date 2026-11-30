@@ -47,7 +47,7 @@ class GameLibraryWork @Inject constructor(
         }
 
     internal data class Request(val folderId: String, val scanFiles: Boolean, val systemId: String? = null,
-                                val indexed: Boolean = false)
+                                val indexed: Boolean = false, val requestId: String = java.util.UUID.randomUUID().toString())
     private val storage = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val requests = decode(storage.getString(KEY, null)).toMutableList()
     private var active: Request? = null
@@ -258,18 +258,20 @@ class GameLibraryWork @Inject constructor(
         internal fun encode(requests: List<Request>): String = JSONArray().apply {
             requests.forEach { request ->
                 put(JSONObject().put("folder", request.folderId).put("scan", request.scanFiles)
-                    .put("system", request.systemId ?: "").put("indexed", request.indexed))
+                    .put("system", request.systemId ?: "").put("indexed", request.indexed)
+                    .put("id", request.requestId))
             }
         }.toString()
 
         internal fun decode(value: String?): List<Request> = runCatching {
             val array = JSONArray(value ?: "[]")
             buildList {
-                for (i in 0 until array.length().coerceAtMost(400)) {
+                for (i in 0 until array.length()) {
                     val item = array.getJSONObject(i)
                     val folder = item.getString("folder")
                     if (folder.isNotBlank()) add(Request(folder, item.getBoolean("scan"),
-                        item.optString("system").takeIf(String::isNotBlank), item.optBoolean("indexed")))
+                        item.optString("system").takeIf(String::isNotBlank), item.optBoolean("indexed"),
+                        item.optString("id").takeIf(String::isNotBlank) ?: java.util.UUID.randomUUID().toString()))
                 }
             }.distinct()
         }.getOrDefault(emptyList())

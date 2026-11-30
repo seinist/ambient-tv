@@ -149,6 +149,8 @@ class GameLibraryViewModel @Inject constructor(
     private fun applyScanProgress(forceFeedback: Boolean = false) {
         mutable.update { state ->
             val progress = work.progress.value
+            if ((forceFeedback || progress.scanning || state.scanning) && progress.error != null)
+                libraryReadError = null
             state.copy(scanning = progress.scanning, busy = if (progress.scanning) true
                 else if (state.scanning) false else state.busy,
                 scanPhase = progress.scanPhase, scanProcessed = progress.scanProcessed,
@@ -164,6 +166,7 @@ class GameLibraryViewModel @Inject constructor(
 
     init {
         work.resumePending()
+        applyScanProgress(forceFeedback = true)
         viewModelScope.launch {
             var wasScanning = work.progress.value.scanning
             work.progress.collect {

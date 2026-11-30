@@ -570,9 +570,10 @@ class GameMetadataRepository @Inject constructor(
                 for (game in page) {
                     currentCoroutineContext().ensureActive()
                     withGame<Unit>(game) { current ->
-                        val ticket = library.metadataTicket(current.fileId) ?: return@withGame
+                        if (!current.verifiedTitle.isNullOrBlank()) return@withGame
                         val previous = library.metadata(current.fileId)
                         catalogDisplayMetadata(current, previous, localCatalogMatches(current, previous))?.let {
+                            val ticket = library.metadataTicket(current.fileId) ?: return@withGame
                             currentCoroutineContext().ensureActive()
                             library.saveMetadata(ticket, it)
                         }
@@ -608,7 +609,7 @@ class GameMetadataRepository @Inject constructor(
                     val game = library.folderGame(folderId, id, systemId = systemId) ?: continue
                     val stored = library.metadata(id)
                     if (game.verifiedTitle.isNullOrBlank() &&
-                        (stored?.provider != GameMetadataProviderIds.LIBRETRO || stored.canonicalTitle.isBlank())) continue
+                        (stored == null || stored.provider != GameMetadataProviderIds.LIBRETRO || stored.canonicalTitle.isBlank())) continue
                     if (game.coverPath?.let { File(it).isFile } == true) continue
                     try { refresh(game, allowRomFallback = false) }
                     catch (error: IOException) {
@@ -660,8 +661,9 @@ class GameMetadataRepository @Inject constructor(
                     }
                     if (automatic && !options.automatic) return@coroutineScope
                     val total = library.folderGameCount(folderId, systemId)
-                    if (options.provider == GameMetadataProviderIds.LIBRETRO && total >= 256)
-                        providers.prepareLibretroArtworkIndexes(systems)
+                    // The index is an optimization, not a prerequisite for the first cover.
+                    val indexJob = if (options.provider == GameMetadataProviderIds.LIBRETRO && total >= 256)
+                        launch { providers.prepareLibretroArtworkIndexes(systems) } else null
                     var completed = 0
                     var failed = 0
                     var firstFailure: IOException? = null
@@ -685,8 +687,10 @@ class GameMetadataRepository @Inject constructor(
                         // Authenticated API requests retain their separate serial limits.
                         val batchLock = Mutex()
                         val exhausted = java.util.concurrent.atomic.AtomicBoolean()
+                        val lowRam = context.getSystemService(android.app.ActivityManager::class.java)?.isLowRamDevice == true
+                        val workerCap = if (lowRam) 2 else if (Runtime.getRuntime().availableProcessors() <= 4) 4 else 6
                         val parallelism = if (options.provider == GameMetadataProviderIds.LIBRETRO)
-                            maxParallelism.coerceIn(1, 6) else 1
+                            maxParallelism.coerceIn(1, workerCap) else 1
                         suspend fun worker(lane: Int) {
                             while (true) {
                                 // Keep one guaranteed-progress lane during active playback;
@@ -731,7 +735,7 @@ class GameMetadataRepository @Inject constructor(
                         else (0 until parallelism).map { lane -> async { worker(lane) } }.awaitAll()
                         onProgress(completed, total)
                         firstFailure?.let { throw GameMetadataBatchException(failed, completed, it) }
-                    } finally { publisher.cancel() }
+                    } finally { publisher.cancel(); indexJob?.cancel() }
                 } finally { library.endMetadataBatch(); unregister(folderId, job) }
             }
         }

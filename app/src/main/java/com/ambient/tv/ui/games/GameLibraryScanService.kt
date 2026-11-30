@@ -63,7 +63,8 @@ class GameLibraryScanService : Service() {
                         AppNotifications.dismiss(NOTICE)
                         stopSelf()
                     } else {
-                        manager.notify(NOTIFICATION, notification(state))
+                        try { manager.notify(NOTIFICATION, notification(state)) }
+                        catch (error: SecurityException) { timber.log.Timber.w(error, "ROM scan notification restricted") }
                         if (preferences.gameMetadataOptions.showScanProgress) AppNotifications.post(AppNotice(
                             key = NOTICE, message = R.string.game_library_global_progress,
                             args = listOf(gameLibraryProgressMessage(this@GameLibraryScanService, state)),

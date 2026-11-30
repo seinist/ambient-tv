@@ -466,6 +466,10 @@ class GameMetadataProviders @Inject constructor(
     }
 
     private suspend fun <T> request(provider: String, url: HttpUrl, http: OkHttpClient = client, consume: (Response) -> T): T {
+        if (provider == GameMetadataProviderIds.LIBRETRO) {
+            val remaining = (cooldowns[credentialScope(provider)] ?: 0L) - System.currentTimeMillis()
+            if (remaining > 0) throw GameMetadataProviderException(GameMetadataFailure.RATE_LIMIT, remaining)
+        }
         if (url.host in setOf("api.screenscraper.fr", "api.thegamesdb.net")) {
             val scope = credentialScope(provider)
             val until = cooldowns[scope] ?: 0L
