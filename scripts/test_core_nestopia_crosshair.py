@@ -11,6 +11,7 @@ from core_build_policy import COMPATIBILITY_HOTPATH_CORES
 
 PREAMBLE = r"""
 #include <stdint.h>
+#include <stddef.h>
 #include <limits.h>
 #include <cassert>
 #include <vector>
