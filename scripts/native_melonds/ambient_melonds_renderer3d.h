@@ -129,15 +129,9 @@ private:
             size_t count=0;
             if(!DsFrameGeometry::requiredTextures(GPU3D,capture,required,count))
                 return VK_ERROR_INITIALIZATION_FAILED;
-            const auto demand=texcache_.RequiredTextureDemand(required.data(),count);
-            const auto action=texturePressureAction(demand,textures_.remainingBytes(),
-                textures_.remainingArrays(),textures_.pressured(),textures_.criticallyPressured());
-            if(action==TexturePressureAction::Scene){
-                retired=texcache_.PruneUnneededArrays(required.data(),count);
-                texcache_.RecycleColdLayers(required.data(),count);
-            }else if(action==TexturePressureAction::Unused){
-                retired=texcache_.PruneUnusedArrays();
-            }
+            retired=relieveTexturePressure(texcache_,required.data(),count,
+                textures_.remainingBytes(),textures_.remainingArrays(),
+                textures_.pressured(),textures_.criticallyPressured());
             if(retired){
                 const auto result=rollover_(rolloverContext_);
                 if(result!=VK_SUCCESS)return result;
