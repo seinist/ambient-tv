@@ -1,5 +1,8 @@
 """Inspect emitted compiler commands for architecture-specific core acceleration."""
 from pathlib import Path
+import hashlib
+import os
+import stat
 import posixpath
 import re
 import shlex
@@ -24,14 +27,50 @@ RESPONSE_TOKEN_LIMIT = 1_000_000
 RESPONSE_REFERENCE_LIMIT = 4096
 
 
+def response_identity(attrs):
+    return (attrs.st_dev, attrs.st_ino, attrs.st_mode, attrs.st_size,
+            attrs.st_mtime_ns, attrs.st_ctime_ns)
+
+
+def resolve_response(alias, root):
+    try:
+        path = alias.resolve(strict=True)
+        if not path.is_relative_to(root):
+            raise ValueError(f"Cannot audit compiler response file: {alias}")
+        attrs = path.lstat()
+        if not stat.S_ISREG(attrs.st_mode):
+            raise ValueError(f"Cannot audit compiler response file: {alias}")
+        return path, response_identity(attrs)
+    except (OSError, RuntimeError) as error:
+        raise ValueError(f"Cannot audit compiler response file: {alias}") from error
+
+
+def read_response_snapshot(path, identity, limit):
+    if identity[3] > limit:
+        raise ValueError("Compiler response file exceeds audit byte budget")
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if response_identity(os.fstat(stream.fileno())) != identity:
+            raise ValueError("Compiler response file changed before read")
+        data = stream.read(identity[3] + 1)
+        if len(data) != identity[3] or response_identity(os.fstat(stream.fileno())) != identity:
+            raise ValueError("Compiler response file changed during read")
+    if response_identity(path.lstat()) != identity:
+        raise ValueError("Compiler response file changed during read")
+    return data
+
+
 def expand_response(tokens, cwd, root, depth=0):
     # Bound cumulative work, not just individual files: repeated references
     # can otherwise amplify a small nested response file exponentially.
     result = []
     active = set()
+    observed = {}
+    aliases = {}
     remaining_bytes = RESPONSE_TOTAL_LIMIT
     remaining_tokens = RESPONSE_TOKEN_LIMIT
     remaining_references = RESPONSE_REFERENCE_LIMIT
+    root = root.resolve()
 
     def expand(items, level):
         nonlocal remaining_bytes, remaining_tokens, remaining_references
@@ -47,31 +86,39 @@ def expand_response(tokens, cwd, root, depth=0):
             remaining_references -= 1
             if remaining_references < 0:
                 raise ValueError("Compiler response reference count exceeds audit limit")
-            path = (cwd / token[1:]).resolve()
-            if not path.is_relative_to(root) or not path.is_file():
-                raise ValueError(f"Cannot audit compiler response file: {path}")
-            if path in active:
+            alias = cwd / token[1:]
+            path, identity = resolve_response(alias, root)
+            inode = identity[:2]
+            if inode in active:
                 raise ValueError("Compiler response-file cycle")
+            previous = aliases.get(alias)
+            if previous is not None and previous != (path, identity):
+                raise ValueError("Compiler response alias changed during expansion")
+            aliases[alias] = (path, identity)
             limit = min(RESPONSE_FILE_LIMIT, remaining_bytes)
-            if path.stat().st_size > limit:
-                raise ValueError("Compiler response file exceeds audit byte budget")
-            with path.open("rb") as stream:
-                data = stream.read(limit + 1)
-            if len(data) > limit:
-                raise ValueError("Compiler response file exceeds audit byte budget")
+            data = read_response_snapshot(path, identity, limit)
+            if resolve_response(alias, root) != (path, identity):
+                raise ValueError("Compiler response alias changed during read")
+            proof = (identity, hashlib.sha256(data).digest())
+            if inode in observed and observed[inode] != proof:
+                raise ValueError("Compiler response file changed during expansion")
+            observed[inode] = proof
             remaining_bytes -= len(data)
             # Preserve the universal-newline behavior of Path.read_text().
             decoded = data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n")
             lexer = shlex.shlex(decoded, posix=True)
             lexer.whitespace_split = True
             lexer.commenters = ""
-            active.add(path)
+            active.add(inode)
             try:
                 expand(lexer, level + 1)
             finally:
-                active.remove(path)
+                active.remove(inode)
 
     expand(tokens, depth)
+    for alias, expected in aliases.items():
+        if resolve_response(alias, root) != expected:
+            raise ValueError("Compiler response file changed during expansion")
     return result
 
 
