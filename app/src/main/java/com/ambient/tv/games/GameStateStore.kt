@@ -158,8 +158,10 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
             else -> GameStateEntry(kind.name.lowercase(), kind, now, coreId, coreStamp)
         }
         val metadata = metadataBytes(entry)
-        storage.write(File(directory, "${entry.id}.state"), bytes)
+        val binary = File(directory, "${entry.id}.state")
         val image = File(directory, "${entry.id}.jpg")
+        storage.preflightWrite(binary, image, File(directory, "${entry.id}.json"))
+        storage.write(binary, bytes)
         if (screenshot != null) runCatching {
             val encoded = java.io.ByteArrayOutputStream().use { output ->
                 check(screenshot.compress(Bitmap.CompressFormat.JPEG, 85, output))
@@ -199,8 +201,10 @@ class GameStateStore @Inject constructor(private val storage: GameStorage) {
         val metadata = metadataBytes(entry)
         require(screenshotJpeg == null || screenshotJpeg.size.toLong() <= MAX_STATE_BYTES) { "Save screenshot exceeds limit" }
         val directory = storage.statesDirectory(game)
-        storage.write(File(directory, "${entry.id}.state"), bytes)
+        val binary = File(directory, "${entry.id}.state")
         val image = File(directory, "${entry.id}.jpg")
+        storage.preflightWrite(binary, image, File(directory, "${entry.id}.json"))
+        storage.write(binary, bytes)
         if (screenshotJpeg != null && screenshotJpeg.isNotEmpty()) storage.write(image, screenshotJpeg) else image.delete()
         storage.write(File(directory, "${entry.id}.json"), metadata)
     }
