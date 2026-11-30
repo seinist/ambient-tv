@@ -1,0 +1,90 @@
+"""Content-keyed caching must never hide changes to a core build recipe."""
+import ast
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import core_release_incremental as release
+
+
+class FingerprintCacheTest(unittest.TestCase):
+    def setUp(self):
+        for cache in (release.parse_recipe, release.cached_hotpath_fingerprint,
+                      release.cached_vulkan_fingerprint):
+            cache.cache_clear()
+            self.addCleanup(cache.cache_clear)
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.scripts = self.root / "scripts"
+        self.scripts.mkdir()
+        (self.scripts / "core_hotpath_patches.py").write_text(
+            "def replace_once(a, b, c): return a.replace(b, c)\n")
+        self.patches = self.scripts / "core_hotpath_remaining.py"
+        self.patches.write_text(
+            'PATCHES = {"sameboy": [["libretro/libretro.c", "fix", "new"], '
+            '["libretro/libretro.c", "optional", "fast"]], '
+            '"other": [["other.c", "old", "new"]]}\n'
+            'def noods_compatibility_patch(relative, old): return False\n'
+            'def remaining_compatibility_patch(core, relative, old): return old == "fix"\n')
+        self.vulkan = self.scripts / "core_vulkan_frame_contract.py"
+        self.vulkan.write_text(
+            'CORE_SOURCES = {"sameboy": {"frame.c"}}\n'
+            'def prepare_frame(root): return "old"\n'
+            'def prepare_vulkan_frame_contract(root, core):\n'
+            '    if core == "sameboy": prepare_frame(root)\n')
+
+    def test_hotpath_cache_preserves_semantics_and_compatibility_scope(self):
+        first = release.hotpath_fingerprint("sameboy", self.root)
+        baseline = release.hotpath_fingerprint("sameboy", self.root, True)
+        self.assertNotEqual(first, baseline)
+        for _ in range(4):
+            self.assertEqual(first, release.hotpath_fingerprint("sameboy", self.root))
+            self.assertEqual(baseline, release.hotpath_fingerprint("sameboy", self.root, True))
+        self.assertEqual(release.cached_hotpath_fingerprint.cache_info().hits, 8)
+        self.assertEqual(release.cached_hotpath_fingerprint.cache_info().misses, 2)
+        old = self.patches.read_text()
+        stamp = self.patches.stat()
+        changed = old.replace('"fast"', '"slow"')
+        self.assertEqual(len(old), len(changed))
+        self.patches.write_text(changed)
+        os.utime(self.patches, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        self.assertNotEqual(first, release.hotpath_fingerprint("sameboy", self.root))
+        self.assertEqual(baseline, release.hotpath_fingerprint("sameboy", self.root, True))
+        self.patches.write_text(old)
+        self.assertEqual(first, release.hotpath_fingerprint("sameboy", self.root))
+
+    def test_vulkan_cache_uses_content_not_path_and_does_not_mutate_tree(self):
+        first = release.vulkan_fingerprint("sameboy", self.root)
+        untouched = release.vulkan_fingerprint("other", self.root)
+        before = ast.dump(release.recipe_tree(self.vulkan))
+        for _ in range(4):
+            self.assertEqual(first, release.vulkan_fingerprint("sameboy", self.root))
+        self.assertEqual(release.cached_vulkan_fingerprint.cache_info().hits, 4)
+        self.assertEqual(ast.dump(release.recipe_tree(self.vulkan)), before)
+        second = self.root / "copy"
+        (second / "scripts").mkdir(parents=True)
+        other = second / "scripts" / self.vulkan.name
+        other.write_bytes(self.vulkan.read_bytes())
+        self.assertEqual(first, release.vulkan_fingerprint("sameboy", second))
+        other.write_text(other.read_text().replace('"old"', '"new"'))
+        self.assertNotEqual(first, release.vulkan_fingerprint("sameboy", second))
+        self.assertEqual(untouched, release.vulkan_fingerprint("other", second))
+        self.assertEqual(first, release.vulkan_fingerprint("sameboy", self.root))
+
+    def test_parser_cache_is_bounded_and_reads_changed_contents(self):
+        with patch("core_release_incremental.ast.parse", wraps=ast.parse) as parse:
+            for _ in range(8):
+                release.syntax(self.patches)
+            self.assertEqual(parse.call_count, 1)
+            for index in range(20):
+                self.patches.write_text(f"PATCHES = {{'core{index}': []}}\n")
+                release.syntax(self.patches)
+            self.assertEqual(parse.call_count, 21)
+        self.assertLessEqual(release.parse_recipe.cache_info().currsize, 12)
+
+
+if __name__ == "__main__":
+    unittest.main()

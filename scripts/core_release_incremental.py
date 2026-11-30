@@ -4,6 +4,7 @@ import ast
 import base64
 import copy
 import hashlib
+from functools import lru_cache
 import json
 import os
 from pathlib import Path
@@ -26,8 +27,19 @@ def key(entry):
     return entry["core"], entry["abi"]
 
 
+@lru_cache(maxsize=12)
+def parse_recipe(source):
+    # Source text, not path or mtime, is the cache key. Treat the returned
+    # tree as read-only; transformations must work on a copy.
+    return ast.parse(source)
+
+
+def recipe_tree(path):
+    return parse_recipe(path.read_text())
+
+
 def syntax(path):
-    return ast.parse(path.read_text()).body
+    return recipe_tree(path).body
 
 
 def semantic(nodes):
@@ -139,8 +151,16 @@ def compatibility_patch_nodes(core, entry, executor):
 
 
 def hotpath_fingerprint(core, root, compatibility_only=False):
-    primary = syntax(root / "scripts/core_hotpath_patches.py")
-    remaining = syntax(root / "scripts/core_hotpath_remaining.py")
+    return cached_hotpath_fingerprint(
+        core, recipe_tree(root / "scripts/core_hotpath_patches.py"),
+        recipe_tree(root / "scripts/core_hotpath_remaining.py"), compatibility_only)
+
+
+@lru_cache(maxsize=128)
+def cached_hotpath_fingerprint(core, primary_tree, remaining_tree, compatibility_only):
+    # Reuse the same result for every ABI with identical recipe inputs.
+    primary = primary_tree.body
+    remaining = remaining_tree.body
     tables = [n for n in remaining if named(n) == "PATCHES"]
     if len(tables) != 1 or not isinstance(tables[0].value, ast.Dict):
         raise ValueError("Unexpected core patch table")
@@ -212,13 +232,18 @@ def acceleration_fingerprint(job, root):
 
 
 def vulkan_fingerprint(core, root):
+    return cached_vulkan_fingerprint(core, recipe_tree(root / "scripts/core_vulkan_frame_contract.py"))
+
+
+@lru_cache(maxsize=128)
+def cached_vulkan_fingerprint(core, tree):
     """Hash the chosen source patch and its actual global dependencies.
 
     Unknown dispatch shapes fall back to the full recipe, never to an
     incomplete key. Adding a simple branch for another core does not change
     the selected recipe or require rebuilding unrelated cores.
     """
-    nodes = syntax(root / "scripts/core_vulkan_frame_contract.py")
+    nodes = tree.body
     definitions = {named(n): n for n in nodes if named(n)}
     dispatch = definitions.get("prepare_vulkan_frame_contract")
     table = definitions.get("CORE_SOURCES")
