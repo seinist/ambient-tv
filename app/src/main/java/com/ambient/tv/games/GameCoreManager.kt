@@ -92,7 +92,8 @@ class GameCoreManager @Inject constructor(
         for ((binaryName, infoName) in pairs) {
             val binary = File(directory, binaryName)
             val info = File(directory, infoName)
-            if (!binary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, info)) continue
+            if (!Files.isRegularFile(binary.toPath(), NOFOLLOW_LINKS) ||
+                !Files.isRegularFile(info.toPath(), NOFOLLOW_LINKS) || !sourceMatches(GameCoreSource.BUILDBOT, info)) continue
             target.mkdirs()
             val newBinary = File(target, binaryName)
             val newInfo = File(target, infoName)
@@ -376,7 +377,7 @@ class GameCoreManager @Inject constructor(
                         checkElf(partial, pageSize(), currentAbi)
                         if (!partial.setReadOnly()) throw IOException("Cannot protect core binary")
                         job?.ensureActive()
-                        replaceInstalled(core, actualSource, partial, origin)
+                        replaceInstalled(core, actualSource, partial, origin) { job?.ensureActive() }
                     } finally {
                         partial.delete()
                     }
@@ -385,9 +386,13 @@ class GameCoreManager @Inject constructor(
         }
 
     @Synchronized
-    private fun replaceInstalled(core: GameCore, source: GameCoreSource, partial: File, origin: String): File {
+    private fun replaceInstalled(
+        core: GameCore, source: GameCoreSource, partial: File, origin: String, checkActive: () -> Unit,
+    ): File {
+        checkActive()
         if (source.experimentalProfile == null) migrateLegacyBuildbot(core)
         recoverCoreSlots(core, source)
+        checkActive()
         val slot = directory(source)
         val target = File(slot, "${core.id}_libretro_android.so")
         val backupActive = compatibleBinary(target)
@@ -396,7 +401,7 @@ class GameCoreManager @Inject constructor(
             stagedInfo.writeBytes(encodeCoreLocalMetadata(
                 json.encodeToString(GameCoreInfo.serializer(), GameCoreInfo(origin, System.currentTimeMillis())),
                 MAX_CORE_INFO_BYTES))
-            GameCoreSlotTransaction(slot, core.id).install(partial, stagedInfo, backupActive)
+            GameCoreSlotTransaction(slot, core.id, checkActive).install(partial, stagedInfo, backupActive)
         } finally {
             stagedInfo.delete()
         }
