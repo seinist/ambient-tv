@@ -207,6 +207,32 @@ class SourcePackageTests(unittest.TestCase):
                 with self.subTest(path=bad), self.assertRaisesRegex(ValueError, "outside build tree"):
                     dependency_sources(root, {"core": "cemu", "external_archive_evidence": {bad: {}}})
 
+    def test_dependency_inventory_skips_symlink_sources_and_licenses(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            first = root/"src/dependencies/vcpkg/buildtrees/openssl/src"
+            second = root/"build/vcpkg_buildtrees/openssl/src"
+            first.mkdir(parents=True)
+            second.mkdir(parents=True)
+            (second/"crypto.c").write_text("real source")
+            (second/"LICENSE").write_text("real license")
+            (first/"alias.c").symlink_to(second/"crypto.c")
+            (first/"LICENSE").symlink_to(second/"LICENSE")
+            self.assertEqual(scan_dependency_tree(first), (False, []))
+            self.assertEqual(scan_dependency_tree(second), (True, [second/"LICENSE"]))
+            alias = root/"alias"
+            alias.symlink_to(second, target_is_directory=True)
+            self.assertEqual(scan_dependency_tree(alias), (False, []))
+
+            library = root/"build/installed/lib/libcrypto.a"
+            library.parent.mkdir(parents=True)
+            library.write_bytes(b"fixture")
+            name = str(library.relative_to(root))
+            data = {"core": "cemu", "external_archive_evidence": {name: {"sha256": digest(library)}}}
+            inventory = dependency_sources(root, data)
+            self.assertEqual(inventory[name]["source_root"], str(second.relative_to(root)))
+            self.assertEqual(inventory[name]["licenses"], [str((second/"LICENSE").relative_to(root))])
+
     def test_streaming_hash_and_write_boundary(self):
         stream = io.BytesIO()
         writer = BoundedAssetWriter(stream, 7)
