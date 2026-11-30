@@ -142,12 +142,22 @@ internal class GameSaveFileIO(root: File) {
 
     /** Unique private stage; failed writes or moves cannot replace a complete previous save. */
     fun write(file: File, bytes: ByteArray) {
+        publish(file, bytes) { true }
+    }
+
+    /** Serialize the final compare/rename with other app-owned publications to this path.
+     * The condition must not publish another file or suspend. */
+    fun writeIfUnchanged(file: File, bytes: ByteArray, condition: () -> Boolean): Boolean =
+        publish(file, bytes, condition)
+
+    private fun publish(file: File, bytes: ByteArray, condition: () -> Boolean): Boolean {
         checkActive()
-        if (bytes.isEmpty()) return
+        if (bytes.isEmpty()) return false
         if (bytes.size.toLong() > MAX_BYTES) throw IOException("Save file exceeds limit")
         val path = target(file, createParent = true)
         val parent = attributes(path.parent)
         val stage = Files.createTempFile(path.parent, ".save-", ".partial")
+        var published = false
         try {
             val original = attributes(stage)
             if (!original.isRegularFile) throw IOException("Unsafe save stage")
@@ -165,25 +175,36 @@ internal class GameSaveFileIO(root: File) {
                 channel.force(true)
             }
             checkActive()
-            target(file)
-            val after = attributes(stage)
-            if (!sameIdentity(parent, attributes(path.parent)) ||
-                !after.isRegularFile || !sameIdentity(original, after) || after.size() != bytes.size.toLong())
-                throw IOException("Save stage changed before publication")
-            checkActive()
-            Files.move(stage, path, ATOMIC_MOVE, REPLACE_EXISTING)
+            return synchronized(PUBLICATION_LOCKS[(path.hashCode() and Int.MAX_VALUE) % PUBLICATION_LOCKS.size]) {
+                target(file)
+                val after = attributes(stage)
+                if (!sameIdentity(parent, attributes(path.parent)) ||
+                    !after.isRegularFile || !sameIdentity(original, after) || after.size() != bytes.size.toLong())
+                    throw IOException("Save stage changed before publication")
+                checkActive()
+                if (!condition()) return@synchronized false
+                checkActive()
+                target(file)
+                if (!sameIdentity(parent, attributes(path.parent)) ||
+                    !sameFirmwareFileSnapshot(after, attributes(stage)))
+                    throw IOException("Save stage changed during publication guard")
+                Files.move(stage, path, ATOMIC_MOVE, REPLACE_EXISTING)
+                published = true
+                true
+            }
         } catch (error: ClosedByInterruptException) {
             Thread.currentThread().interrupt()
             throw InterruptedIOException("Save file I/O interrupted").apply { initCause(error) }
         } finally {
             // Do not unlink a same-named entry in a replaced parent directory.
             val current = optionalAttributes(path.parent)
-            if (current?.isDirectory == true && sameIdentity(parent, current)) Files.deleteIfExists(stage)
+            if (!published && current?.isDirectory == true && sameIdentity(parent, current)) Files.deleteIfExists(stage)
         }
     }
 
     companion object {
         const val MAX_BYTES = 64L * 1024 * 1024
         private const val IO_CHUNK = 64 * 1024
+        private val PUBLICATION_LOCKS = Array(64) { Any() }
     }
 }
