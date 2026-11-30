@@ -11,6 +11,17 @@ internal class GameVulkanSurfaceWork<C> {
     private var attachedFormats: Formats<C>? = null
     private data class Attachment(val revision: Long, val diagnostic: Long, val window: Long)
     private var attachment: Attachment? = null
+    private var retiredSourceRevision = 0L
+
+    /** GL-thread only. A source change may require actual WSI retirement
+     * even if the Android Surface revision is unchanged. Record the new
+     * revision only on confirmed retirement (or when no window is owned). */
+    fun retireForSourceRevision(revision: Long, nativeAttached: Boolean, retire: () -> Boolean): Boolean {
+        if (retiredSourceRevision == revision) return true
+        if (nativeAttached && !retire()) return false
+        retiredSourceRevision = revision
+        return true
+    }
 
     fun cachedFormats(revision: Long, capabilities: C, window: Long = 0L): Int? =
         formats?.takeIf { it.revision == revision && it.window == window && it.capabilities == capabilities }?.bits
