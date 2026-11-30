@@ -90,7 +90,7 @@ class RacePlotTest(unittest.TestCase):
 void plot(uint16_t *dst,const uint16_t *pal,uint16_t pattern,int flip){ambient_race_plot8(dst,pal,pattern,flip);}
 """)
             for target,flags,expected in (("aarch64-none-elf",[],("tbl","bsl")),
-                    ("armv7a-none-eabi",["-mfpu=neon"],("vtbl.8","vbsl"))):
+                    ("armv7a-none-eabi",["-mfpu=neon", "-mfloat-abi=softfp"],("vtbl.8","vbsl"))):
                 asm=path.with_suffix(".s")
                 subprocess.run([clang,"--target="+target,*flags,"-ffreestanding","-std=c99","-O2","-S",str(path),"-o",str(asm)],check=True)
                 for token in expected:
