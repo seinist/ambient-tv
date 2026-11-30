@@ -668,4 +668,37 @@ class GameCoreRollbackTest {
             manager.remove(core)
         }
     }
+
+    @Test fun nonregularMigrationTargetCannotCauseLegacyPairToBeRetired() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = GameCoreManager(context, GameCoreChannel(context))
+        val core = GameCore("remove_legacy_obstruction", "Legacy obstruction", "MIT")
+        val buildbot = GameCoreSource.BUILDBOT
+        val valid = elf(31, manager.abi)
+        manager.install(core, valid.inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, buildbot)
+        val dedicated = manager.file(core, buildbot)
+        val legacy = manager.file(core)
+        val dedicatedInfo = java.io.File(dedicated.parentFile, "${core.id}.json")
+        val legacyInfo = java.io.File(legacy.parentFile, "${core.id}.json")
+        val external = java.io.File(dedicated.parentFile, "obstruction-fixture").apply { writeBytes(valid) }
+        try {
+            java.nio.file.Files.move(dedicated.toPath(), legacy.toPath())
+            java.nio.file.Files.copy(dedicatedInfo.toPath(), legacyInfo.toPath())
+            // Even a legacy binary incompatible with this device must not be discarded
+            // merely because an unrelated symlink appears to be a migrated file.
+            check(legacy.delete())
+            legacy.writeText("legacy bytes")
+            java.nio.file.Files.createSymbolicLink(dedicated.toPath(), external.toPath())
+            manager.remove(core, GameCoreSource.AMBIENT)
+            assertEquals("legacy bytes", legacy.readText())
+            assertTrue(legacyInfo.isFile)
+            assertTrue(java.nio.file.Files.isSymbolicLink(dedicated.toPath()))
+            assertArrayEquals(valid, external.readBytes())
+        } finally {
+            java.nio.file.Files.deleteIfExists(dedicated.toPath())
+            external.delete()
+            manager.remove(core, buildbot)
+            manager.remove(core)
+        }
+    }
 }
