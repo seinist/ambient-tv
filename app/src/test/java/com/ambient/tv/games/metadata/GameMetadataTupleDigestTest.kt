@@ -56,7 +56,7 @@ class GameMetadataTupleDigestTest {
     @Test fun productionLookupIdentityBindsSourcePathAndEveryQueryField() {
         val game = LibraryGame(fileId = "rom", folderId = "folder", sourceId = "nas",
             path = "Games/A.sfc", filename = "A.sfc", systemId = "snes", title = "A",
-            size = 10, modified = 12, favorite = false, lastPlayed = 0)
+            internalTitle = null, size = 10, modified = 12, favorite = false, lastPlayed = 0)
         val query = GameMetadataQuery("snes", "A", "A.sfc", 10)
         val key = gameMetadataFingerprint(game, query)
         for (changed in listOf(game.copy(sourceId = "other"), game.copy(path = "Games/B.sfc"),
