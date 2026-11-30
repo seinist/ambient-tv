@@ -95,6 +95,64 @@ struct Aux {
     DsInputTexture image_;
 #include "ambient_aux_dirty_batch_hook.inc"
 };
+#include "ambient_palette_plan_hook.inc"
+struct PaletteOwner {
+    unsigned device_=1,paletteFormat_=1,paletteBytes_=2;
+    bool failed_=false;
+    std::unique_ptr<uint16_t[]> paletteScratch_;
+    DsInputTexture objPal_,bgPal_;
+#include "ambient_palette_batch_hook.inc"
+};
+template<unsigned ExtendedRows>
+unsigned testPalette(){
+    unsigned cases=0;
+    std::vector<uint16_t> words((ExtendedRows+1)*256);
+    for(unsigned i=0;i<words.size();++i)words[i]=uint16_t(i*17);
+    for(unsigned format=1;format<=3;++format)
+    for(unsigned pattern=0;pattern<64;++pattern)
+    for(bool full:{false,true}){
+        PaletteOwner owner;
+        owner.paletteFormat_=format;owner.paletteBytes_=format==3?8:2;
+        owner.paletteScratch_.reset(new uint16_t[65*256*owner.paletteBytes_/2]);
+        auto& image=ExtendedRows==16?owner.objPal_:owner.bgPal_;
+        image.image_.size={256,ExtendedRows+1};image.bytes_=owner.paletteBytes_;
+        image.preparedMask_=full?0:1;image.layers_=1;
+        uint64_t extended=0;
+        for(unsigned row=0;row<ExtendedRows;++row)
+            if((row+pattern)%((pattern%7)+2)==0)extended|=uint64_t(1)<<row;
+        if(pattern==63)extended=uint64_t(1)<<(ExtendedRows-1);
+        const bool standard=(pattern&1)!=0;
+        PaletteUploadPlan<ExtendedRows> plan(!full,true,standard,extended);
+        TextureUploadArena staged;sink={};
+        assert(owner.updatePalettePlan(1,staged,plan,words.data())==VK_SUCCESS);
+        assert(sink.copies==1&&sink.barriers.size()==2);
+        std::bitset<ExtendedRows+1> seen;
+        for(const auto& region:sink.regions){
+            const auto first=unsigned(region.imageOffset.y),count=region.imageExtent.height;
+            const auto components=owner.paletteBytes_/2;
+            for(unsigned y=first;y<first+count;++y){
+                assert(!seen.test(y));seen.set(y);
+                for(unsigned x=0;x<256;++x)for(unsigned j=0;j<components;++j){
+                    uint16_t actual;
+                    const size_t offset=region.bufferOffset+((y-first)*256+x)*owner.paletteBytes_+j*2;
+                    std::memcpy(&actual,staged.data.data()+offset,2);
+                    assert(actual==uint16_t(words[y*256+x]^(0x1234u*(j+1)+format-1)));
+                }
+            }
+        }
+        for(unsigned y=0;y<=ExtendedRows;++y)
+            assert(seen.test(y)==(full||(y?bool(extended&(uint64_t(1)<<(y-1))):standard)));
+        assert(image.preparedMask_==1);
+        if(full)assert(sink.barriers[0].oldLayout==VK_IMAGE_LAYOUT_UNDEFINED);
+        ++cases;
+    }
+    PaletteOwner owner;
+    owner.paletteScratch_.reset(new uint16_t[65*256]);
+    TextureUploadArena staged;sink={};
+    PaletteUploadPlan<ExtendedRows> empty(true,true,false,0);
+    assert(owner.updatePalettePlan(1,staged,empty,words.data())==VK_SUCCESS&&!sink.copies&&!staged.calls);
+    return cases;
+}
 int main(){
     unsigned cases=0;
     for(unsigned width:{1u,7u,16u})for(unsigned bytes:{1u,2u,4u,8u})
@@ -181,4 +239,6 @@ int main(){
         assert(rows==dirty.count());++auxCases;
     }
     std::printf("PASS %u upload batch configurations and %u sparse auxiliary conversion configurations\n",cases,auxCases);
+    const auto paletteCases=testPalette<16>()+testPalette<64>();
+    std::printf("PASS %u sparse and initial palette batch configurations\n",paletteCases);
 }
