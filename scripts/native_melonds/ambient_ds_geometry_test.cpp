@@ -118,12 +118,33 @@ int main(){
     // Changing metadata ABI must invalidate the resolver's cached
     // selection even when the DS texture registers remain identical.
     capture[2]=6;
+    // A changed capture snapshot requires a new frame-local resolver.
+    resolver=DsTextureResolver{};
     assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected,false));
     assert(selected.handle==dsCapture128&&(selected.layer&0xffffu)==6&&cache.reads==4);
     assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected,false));
     assert(selected.handle==dsCapture128&&cache.reads==4);
     assert(resolver.resolve(p.TexParam,0,true,capture,cache,selected));
     assert(selected.handle==7&&cache.reads==5);
+    // Repeated non-adjacent polygon textures reuse a frame-local result.
+    // The compressed texture's transparency flag and direct-color
+    // palette are ignored by upstream Texcache; sampler bits are too.
+    DsTextureResolver repeated;
+    const unsigned before=cache.reads;
+    const uint32_t a=(5u<<26)|11u,b=(7u<<26)|23u;
+    assert(repeated.resolve(a,7,true,capture,cache,selected));
+    assert(repeated.resolve(b,9,true,capture,cache,selected));
+    for(unsigned i=0;i<256;++i){
+        assert(repeated.resolve(a|(1u<<29)|((i&15u)<<16),7,true,capture,cache,selected));
+        assert(selected.handle==7);
+        assert(repeated.resolve(b,i,true,capture,cache,selected));
+        assert(selected.handle==7);
+    }
+    assert(cache.reads==before+2);
+    // Disabled or format-zero textures must not call the decoder.
+    assert(repeated.resolve(a,99,false,capture,cache,selected)&&selected.handle==0);
+    assert(repeated.resolve(0,123,true,capture,cache,selected)&&selected.handle==0);
+    assert(cache.reads==before+2);
     gpu.RenderPolygonRAM[1]=nullptr;
     assert(!frame->prepare(gpu,cache,capture,1,false)&&!frame->valid);
     std::puts("PASS DS packed polygons, center fan, wireframe, line deduplication, capacity, render keys and emulator frame data");
