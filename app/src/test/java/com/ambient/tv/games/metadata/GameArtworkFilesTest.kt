@@ -89,4 +89,84 @@ class GameArtworkFilesTest {
         assertFalse("An empty orphan directory is removed", orphan.parentFile!!.exists())
         assertTrue("The original outside app-owned storage is never touched", original.isFile)
     }
+
+    @Test fun invalidArtworkStreamsFailWithoutLeavingStageFiles() {
+        val context = storageContext(temporary.newFolder("invalid-streams"))
+        val files = GameArtworkFiles(context)
+        val stage = File(context.cacheDir, "game_artwork_staging")
+        for (invalid in listOf(0, -2, 32769)) {
+            var calls = 0
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Unexpected single-byte read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    calls++
+                    check(calls <= 2)
+                    return if (calls == 1) 1 else invalid
+                }
+            }
+            assertThrows(java.io.IOException::class.java) { files.stage(stream) }
+            assertEquals(2, calls)
+            assertTrue(stage.listFiles().orEmpty().isEmpty())
+        }
+    }
+
+    @Test fun artworkCopyHandlesShortReadsAndExactSizeLimit() {
+        val bytes = ByteArray(123456) { (it * 31).toByte() }
+        var offset = 0
+        val stream = object : java.io.InputStream() {
+            override fun read(): Int = error("Unexpected single-byte read")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (offset == bytes.size) return -1
+                val count = minOf(len, 107, bytes.size - offset)
+                bytes.copyInto(b, off, offset, offset + count)
+                offset += count
+                return count
+            }
+        }
+        val output = java.io.ByteArrayOutputStream()
+        assertEquals(bytes.size.toLong(), copyGameArtwork(stream, output))
+        assertArrayEquals(bytes, output.toByteArray())
+        val limit = GameArtworkFiles.MAX_IMAGE_BYTES
+        val sink = object : java.io.OutputStream() {
+            var written = 0L
+            override fun write(b: Int) { written++ }
+            override fun write(b: ByteArray, off: Int, len: Int) { written += len }
+        }
+        fun zeros(size: Long) = object : java.io.InputStream() {
+            var remaining = size
+            override fun read(): Int = error("Unexpected single-byte read")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                if (remaining == 0L) return -1
+                val count = minOf(len.toLong(), remaining).toInt()
+                remaining -= count
+                return count
+            }
+        }
+        assertEquals(limit, copyGameArtwork(zeros(limit), sink))
+        assertEquals(limit, sink.written)
+        sink.written = 0
+        assertEquals(GameArtworkFailure.BYTES, assertThrows(GameArtworkValidationException::class.java) {
+            copyGameArtwork(zeros(limit + 1), sink)
+        }.kind)
+        assertEquals(limit, sink.written)
+    }
+
+    @Test fun interruptionDuringArtworkReadPreventsPublicationAndCleansStage() {
+        val context = storageContext(temporary.newFolder("interrupted-stream"))
+        val files = GameArtworkFiles(context)
+        val stage = File(context.cacheDir, "game_artwork_staging")
+        val stream = object : java.io.InputStream() {
+            override fun read(): Int = error("Unexpected single-byte read")
+            override fun read(b: ByteArray, off: Int, len: Int): Int {
+                Thread.currentThread().interrupt()
+                return 1
+            }
+        }
+        try {
+            assertThrows(InterruptedException::class.java) { files.stage(stream) }
+        } finally {
+            Thread.interrupted()
+        }
+        assertTrue(stage.listFiles().orEmpty().isEmpty())
+    }
 }
