@@ -95,3 +95,27 @@ internal class CoreReleaseHistoryPageGuard(
 internal fun requireCoreReleasePublished(published: String?): java.time.Instant =
     published?.let(::parseCoreIndexCreated)
         ?: throw IOException("Invalid core release publication time")
+
+/**
+ * Bind every signed build to the observed release inventory before publishing a cache entry.
+ * The caller has already checked manifest identities and compacted the asset inventory.
+ */
+internal fun <T> indexCoreReleaseAssets(
+    entries: List<T>, assets: Set<String>, asset: (T) -> String, checkActive: () -> Unit = {},
+): Map<String, T> {
+    checkActive()
+    if ("manifest.json" !in assets || "manifest.json.sig" !in assets)
+        throw GameCoreSignatureException("Missing release manifest or signature")
+    if (entries.size != assets.size - 2)
+        throw GameCoreSignatureException("Core release inventory does not match signed manifest")
+    val indexed = HashMap<String, T>()
+    for (entry in entries) {
+        checkActive()
+        val name = asset(entry)
+        if (!name.endsWith("_libretro_android.so.zip") || name !in assets || indexed.containsKey(name))
+            throw GameCoreSignatureException("Core release asset does not match signed manifest")
+        indexed[name] = entry
+    }
+    checkActive()
+    return indexed
+}
