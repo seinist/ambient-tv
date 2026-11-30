@@ -148,6 +148,36 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "old.c"):
                 target_commands(log, root, root, root / "core.so", ("old.c",))
 
+    def test_symbol_only_linker_input_is_not_compiled_code(self):
+        compiler, nm = shutil.which("clang"), shutil.which("nm")
+        if compiler is None or nm is None:
+            self.skipTest("clang or nm unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            (root / "src/live.c").write_text("int live(void) { return 1; }\n")
+            (root / "src/phantom.c").write_text("int phantom(void) { return 2; }\n")
+            log = []
+            def run(*args):
+                command = [compiler, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+            run("-fPIC", "-c", "src/live.c", "-o", "live.o")
+            run("-fPIC", "-c", "src/phantom.c", "-o", "phantom.o")
+            for flags in (("-Wl,--just-symbols,phantom.o",),
+                          ("-Wl,-R,phantom.o",),
+                          ("-Xlinker", "--just-symbols", "-Xlinker", "phantom.o")):
+                with self.subTest(flags=flags):
+                    run("-shared", "live.o", *flags, "-o", "core.so")
+                    symbols = subprocess.check_output([nm, "-D", str(root / "core.so")], text=True)
+                    self.assertIn(" T live", symbols)
+                    self.assertNotIn(" T phantom", symbols)
+                    _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("live.c",))
+                    self.assertNotIn("src/phantom.c", graph["linked_source_files"])
+                    with self.assertRaisesRegex(ValueError, "phantom.c"):
+                        target_commands("\n".join(log), root, root, root / "core.so", ("phantom.c",))
+                    log.pop()
+
     def test_real_compiler_include_is_required_in_selected_link(self):
         compiler = shutil.which("clang++")
         if compiler is None:
