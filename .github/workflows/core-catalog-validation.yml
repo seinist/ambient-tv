@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - cores/cores.json
+      - cores/signing-public.pem
+      - scripts/release_titles.sh
+      - scripts/prepare_core_app_audit.py
+      - scripts/validate_core_device_matrix.py
+      - scripts/run_core_benchmark.py
+      - scripts/benchmark_core_matrix.py
       - app/src/main/java/com/ambient/tv/games/GameSystems.kt
       - scripts/core_*.py
       - scripts/test_core_*.py
