@@ -1653,8 +1653,15 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(lossInputs.mosaic(),"prepared mosaic view unavailable");
     DsAuxInputs lossAux;
     check(lossAux.initialize(physical,device,sharedHealth.get()),"shared health auxiliary inputs");
+    SampledColorLayers lossLayers;
+    check(lossLayers.initialize(physical,device,{8,8},2,true,sharedHealth.get()),"shared health color layers");
+    require(lossLayers.prepare(lossFrame->command())&&lossLayers.ready(),"shared health color initialization");
     const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
+    bool lostCheckpoint=false;
+    require(!lossLayers.ready()&&!lossLayers.prepare(lossFrame->command())&&
+        !lossLayers.begin(lossFrame->command(),0)&&!lossLayers.checkpointColorState(lostCheckpoint),
+        "color layers admitted work after shared loss");
     uint16_t lossWords[256]{};
     const std::bitset<256> noDirtyRows;
     require(!lossInputs.mosaic()&&
@@ -1680,7 +1687,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
             "ring did not latch renderer device loss");
     check(ring.tryReset(),"lost-device teardown");
     // Discard the unsubmitted command buffer before releasing its images.
-    lossTextures.reset();lossAux.reset();lossInputs.reset();
+    lossTextures.reset();lossAux.reset();lossInputs.reset();lossLayers.reset();
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
             "lost ring called frontend or queue after device loss");
     // An abandoned recording retains its command buffer for unwinding, but

@@ -64,6 +64,7 @@ struct Target {
     void reset(){d.drop(handle);}
 };
 struct Layers {
+    VulkanQueueHealth* health_=nullptr;
     unsigned device_=0,layers_=0;Image image_,depth_;Target mrt_;
     std::array<Target,16> targets_{};std::array<unsigned,16> views_{};
 #include "layers.inc"
@@ -92,6 +93,7 @@ struct CaptureRaster {
     void reset(){d.drop(handle);}
 };
 struct Capture {
+    VulkanQueueHealth* health_=nullptr;
     unsigned device_=0,scale_=0,uniformAlignment_=1,border_=0,repeat_=0,edge_=0;
     Layers small_,large_,scratch_,sync_;CaptureRaster raster_;
 #include "capture.inc"
@@ -101,6 +103,7 @@ struct Capture {
         d.drop(border_);d.drop(repeat_);d.drop(edge_);device_=scale_=0;}
 };
 struct Display {
+    VulkanQueueHealth* health_=nullptr;
     unsigned device_=0,scale_=0,alignment_=1,pipeline_=0;Layers target_;RasterProgram program_;
 #include "display.inc"
     void reset(){d.drop(pipeline_);program_.reset();target_.reset();device_=scale_=0;}
