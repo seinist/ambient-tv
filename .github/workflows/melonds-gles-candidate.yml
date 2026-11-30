@@ -47,6 +47,8 @@ jobs:
           /tmp/melonds-descriptor-budget
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_descriptor_cache_test.cpp -o /tmp/melonds-descriptor-cache
           /tmp/melonds-descriptor-cache
+          c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_mapped_range_test.cpp -o /tmp/melonds-mapped-range
+          /tmp/melonds-mapped-range
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_display_test.cpp -o /tmp/melonds-display
           /tmp/melonds-display
           python3 scripts/native_melonds/test_capture_remap.py

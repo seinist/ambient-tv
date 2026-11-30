@@ -454,8 +454,9 @@ private:
         if(r==VK_SUCCESS)r=slot->wait();
         if(r==VK_SUCCESS&&!readbackCoherent_){
             VkMappedMemoryRange range{};
-            range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;range.size=VK_WHOLE_SIZE;
-            r=vkInvalidateMappedMemoryRanges(queue_.device,1,&range);
+            range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;
+            range.size=mappedPrefixSize(batch.bytes,readbackAllocationBytes_,readbackAtom_);
+            r=range.size?vkInvalidateMappedMemoryRanges(queue_.device,1,&range):VK_ERROR_INITIALIZATION_FAILED;
         }
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
@@ -675,10 +676,18 @@ private:
         if(r!=VK_SUCCESS)return r;
         VkMemoryRequirements req{};vkGetBufferMemoryRequirements(queue_.device,readback_,&req);
         VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
+        readbackAllocationBytes_=req.size;
         readbackCoherent_=memoryType(queue_.physical,req.memoryTypeBits,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex);
         if(!readbackCoherent_&&!memoryType(queue_.physical,req.memoryTypeBits,
             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,ai.memoryTypeIndex))return VK_ERROR_FEATURE_NOT_PRESENT;
+        if(!readbackCoherent_){
+            VkPhysicalDeviceProperties props{};
+            vkGetPhysicalDeviceProperties(queue_.physical,&props);
+            readbackAtom_=props.limits.nonCoherentAtomSize;
+            if(!mappedPrefixSize(readbackBytes_,readbackAllocationBytes_,readbackAtom_))
+                return VK_ERROR_INITIALIZATION_FAILED;
+        }
         r=vkAllocateMemory(queue_.device,&ai,nullptr,&readbackMemory_);
         if(r==VK_SUCCESS)r=vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);
         if(r==VK_SUCCESS)r=vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,&readbackMap_);
@@ -694,6 +703,7 @@ private:
         if(sampler_)vkDestroySampler(queue_.device,sampler_,nullptr);
         if(pipelineCache_)vkDestroyPipelineCache(queue_.device,pipelineCache_,nullptr);
         readbackMap_=nullptr;readback_=VK_NULL_HANDLE;readbackMemory_=VK_NULL_HANDLE;
+        readbackAllocationBytes_=0;readbackAtom_=1;
         sampler_=VK_NULL_HANDLE;pipelineCache_=VK_NULL_HANDLE;
         initialized_=used_=false;outputView_=VK_NULL_HANDLE;
     }
@@ -724,6 +734,7 @@ private:
     VkBuffer readback_=VK_NULL_HANDLE;
     VkDeviceMemory readbackMemory_=VK_NULL_HANDLE;
     void* readbackMap_=nullptr;
+    VkDeviceSize readbackAllocationBytes_=0,readbackAtom_=1;
     bool readbackCoherent_=false;
 };
 } // namespace ambient::melonds::vk
