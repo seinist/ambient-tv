@@ -27,6 +27,10 @@ def main():
              if path == "src/GPU.cpp" and new.startswith(prefix) and suffix in new]
     if len(hooks) != 1:
         raise RuntimeError("Missing or ambiguous remap hook")
+    sync_all = [new for path, _, new in assignments[0]
+                if path == "src/GPU.cpp" and new.startswith("void GPU::SyncAllVRAMCaptures()")]
+    if len(sync_all) != 1:
+        raise RuntimeError("Missing or ambiguous full capture sync hook")
     with tempfile.TemporaryDirectory(prefix="ambient-capture-remap-") as work:
         work = Path(work)
         (work / "ambient_capture_remap_hook.inc").write_text(hooks[0] + "\n")
@@ -34,6 +38,13 @@ def main():
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
                         str(HERE / "ambient_ds_remap_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+        (work / "ambient_capture_sync_all_hook.inc").write_text(sync_all[0])
+        executable = work / "capture-sync-all-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_ds_sync_all_test.cpp"), "-o", str(executable)],
                        check=True)
         subprocess.run([str(executable)], check=True)
 
