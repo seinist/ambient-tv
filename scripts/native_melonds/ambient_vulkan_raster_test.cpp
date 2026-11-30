@@ -1816,6 +1816,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     ring.reset();
     // The layout can change between mask migration and first acquisition
     // of an unused donor. Both migrated images should survive the exchange.
+    require(large<=UINT64_MAX-3*(upload+small),"selective eviction budget overflow");
     tight.ringBytes=3*upload+2*small+large;
     frontend.mask=21;frontend.index=0;
     check(ring.initialize(interface,tight),"provisional extent exchange ring");
@@ -1843,7 +1844,6 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
 
     // Three original slots: after the retained index resizes, only one
     // provisional arena is needed to satisfy its exact allocation deficit.
-    require(large<=UINT64_MAX-3*(upload+small),"selective eviction budget overflow");
     tight.ringBytes=3*upload+2*small+large;
     frontend.mask=21;frontend.index=0;
     check(ring.initialize(interface,tight),"selective eviction ring");

@@ -82,7 +82,7 @@ int main(){
         const auto uploadStatus=create!=VK_SUCCESS?create:!upload?VK_ERROR_INITIALIZATION_FAILED:
             !visible?VK_ERROR_FEATURE_NOT_PRESENT:VK_SUCCESS;
         const auto expected=uploadStatus!=VK_SUCCESS?uploadStatus:image!=VK_SUCCESS?image:
-            output>UINT64_MAX-upload?VK_ERROR_OUT_OF_DEVICE_MEMORY:VK_SUCCESS;
+            output>UINT64_MAX-upload?VK_ERROR_INITIALIZATION_FAILED:VK_SUCCESS;
         assert(Slot::probeRequired(Interface{},{256,384},FrameBudget{},required)==expected);
         assert(required==(expected==VK_SUCCESS?upload+output:0));
         assert(driver.creates==1&&driver.requirements==unsigned(create==VK_SUCCESS)&&
@@ -101,5 +101,13 @@ int main(){
         assert(required==(image==VK_SUCCESS?336u:0u)&&!driver.creates&&driver.images==1);
         ++cases;
     }
+    for(uint64_t upload:{uint64_t(0),uint64_t(1),uint64_t(80),UINT64_MAX})
+      for(uint64_t output:{uint64_t(0),uint64_t(1),uint64_t(256),UINT64_MAX}){
+        VkDeviceSize required=17;
+        const bool valid=upload&&output&&output<=UINT64_MAX-upload;
+        assert(Slot::combineRequirement(upload,output,required)==
+            (valid?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED));
+        assert(required==(valid?upload+output:0));++cases;
+      }
     std::printf("PASS %u production frame allocation requirement cases\n",cases);
 }

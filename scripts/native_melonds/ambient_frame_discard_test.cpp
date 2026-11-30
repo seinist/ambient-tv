@@ -28,6 +28,7 @@ struct Driver {
     uint64_t allocationLimit=0,requiredOutput=0;
     VkResult requirementResult=VK_SUCCESS;
     VkResult allocationResult=VK_SUCCESS;
+    VulkanQueueHealth* loseOnReset=nullptr;
     VkResult failure=VK_SUCCESS,final=VK_SUCCESS,proof=VK_NOT_READY;
 } driver;
 void lock(void*){assert(!driver.locked);driver.locked=true;++driver.locks;}
@@ -64,7 +65,10 @@ struct Frame {
         return result;
     }
     VkResult discard(VulkanQueueHealth* =nullptr){++discards;return result;}
-    void reset(VkResult proof){assert(!driver.locked);++driver.resets;driver.proof=proof;}
+    void reset(VkResult proof){
+        assert(!driver.locked);++driver.resets;driver.proof=proof;
+        if(driver.loseOnReset)driver.loseOnReset->observe(VK_ERROR_DEVICE_LOST);
+    }
 };
 struct VkExtent2D {unsigned width,height;};
 struct Image {VkExtent2D size{256,384};VkDeviceSize bytes=0;
@@ -89,7 +93,7 @@ struct Slot {
     static VkResult probeRequired(const Interface&,VkExtent2D,const FrameBudget& budget,VkDeviceSize& required){
         ++driver.requirementProbes;required=0;
         if(driver.requirementResult!=VK_SUCCESS)return driver.requirementResult;
-        if(driver.requiredOutput>UINT64_MAX-budget.uploadBytes)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+        if(driver.requiredOutput>UINT64_MAX-budget.uploadBytes)return VK_ERROR_INITIALIZATION_FAILED;
         required=budget.uploadBytes+driver.requiredOutput;return VK_SUCCESS;
     }
     VkResult initialize(const Interface&,VkExtent2D extent,const FrameBudget& budget,VkDeviceSize limit,VkDeviceSize* required=nullptr,VulkanQueueHealth* =nullptr){
@@ -98,8 +102,8 @@ struct Slot {
         if(driver.allocationResult!=VK_SUCCESS)return driver.allocationResult;
         if(budget.uploadBytes>limit)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
         if(driver.requiredOutput>limit-budget.uploadBytes){
-            if(required&&driver.requiredOutput<=UINT64_MAX-budget.uploadBytes)
-                *required=driver.requiredOutput+budget.uploadBytes;
+            if(driver.requiredOutput>UINT64_MAX-budget.uploadBytes)return VK_ERROR_INITIALIZATION_FAILED;
+            if(required)*required=driver.requiredOutput+budget.uploadBytes;
             return VK_ERROR_OUT_OF_DEVICE_MEMORY;
         }
         frame={false,VK_SUCCESS};frame.bytes=budget.uploadBytes;
@@ -561,6 +565,44 @@ int main(){
         assert(ring.deviceLost()==(expected==VK_ERROR_DEVICE_LOST));
         ++probeCases;
       }
+    // Terminal loss can be reported while an independently retired
+    // donor is being destroyed. Preserve terminal status and suppress
+    // the second allocation even though memory was successfully freed.
+    unsigned terminalReclaim=0;
+    for(bool newSlot:{false,true})for(bool lost:{false,true}){
+        driver={};driver.requiredOutput=32;
+        Interface interface;Ring ring{nullptr,false,false,false};ring.interface_=&interface;
+        ring.budget_.ringBytes=newSlot?48:64;
+        if(!newSlot){
+            ring.slots_[0]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+            ring.slots_[0]->frontendLease=false;
+            ring.slots_[0]->frame.bytes=16;ring.slots_[0]->image.bytes=8;
+        }
+        ring.slots_[3]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+        ring.slots_[3]->frontendLease=false;ring.slots_[3]->provisional=true;
+        ring.slots_[3]->frame.bytes=16;ring.slots_[3]->image.bytes=32;
+        if(lost)driver.loseOnReset=ring.health_.get();
+        const auto result=newSlot?ring.allocate(0,{512,768}):ring.resize(ring.slots_[0],{512,768});
+        assert(result==(lost?VK_ERROR_DEVICE_LOST:VK_SUCCESS));
+        assert(driver.resets==1&&!ring.slots_[3]&&ring.deviceLost()==lost);
+        if(newSlot)assert(driver.allocationCalls==unsigned(!lost)&&bool(ring.slots_[0])==!lost);
+        else assert(ring.slots_[0]->resizes==1+unsigned(!lost));
+        driver.loseOnReset=nullptr;++terminalReclaim;
+    }
+    // A mathematically unrepresentable combined requirement cannot be
+    // made allocatable by any amount of provisional eviction.
+    for(bool early:{false,true}){
+        driver={};driver.requiredOutput=UINT64_MAX;
+        Interface interface;Ring ring{nullptr,false,false,false};ring.interface_=&interface;
+        ring.slots_[3]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+        ring.slots_[3]->frontendLease=false;ring.slots_[3]->provisional=true;
+        ring.slots_[3]->frame.bytes=16;ring.slots_[3]->image.bytes=32;
+        ring.budget_.ringBytes=early?48:80;
+        assert(ring.allocate(0,{512,768})==VK_ERROR_INITIALIZATION_FAILED);
+        assert(!ring.slots_[0]&&ring.slots_[3]&&!driver.resets);
+        ++terminalReclaim;
+    }
+    std::printf("PASS %u terminal loss and unrepresentable demand cases\n",terminalReclaim);
     // Exhaust exact accounting on sparse rings, including a replacing
     // slot that must never be treated as reclaimable. The reference
     // sums retained bytes independently before deciding if reclaim

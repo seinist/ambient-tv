@@ -86,18 +86,18 @@ public:
             // do not depend on extent. Keep them instead of allocating a
             // fresh (normally 32 MiB) upload arena for each layout change.
             VkDeviceSize required=0;
-            const auto resized=allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
+            const auto resized=noteResult(allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
                 return noteResult(health_->run([&]{
                     return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()),&required,health_.get());
                 }));
             },[&]{
-                return reclaimAllocation(index,required,slot.get());
-            });
+                return reclaimAllocation(index,required,slot.get())&&!deviceLost();
+            }));
             if(resized!=VK_SUCCESS){poisoned_=true;return resized;}
         }
         if(!slot){
             VkDeviceSize required=0;
-            const auto allocated=allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
+            const auto allocated=noteResult(allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
                 // Avoid constructing a slot when its nominal upload
                 // allocation cannot fit. Driver size is checked separately.
                 if(deviceLost())return VK_ERROR_DEVICE_LOST;
@@ -122,8 +122,8 @@ public:
                 if(result==VK_SUCCESS)slot=std::move(next);
                 return result;
             },[&]{
-                return reclaimAllocation(index,required);
-            });
+                return reclaimAllocation(index,required)&&!deviceLost();
+            }));
             if(allocated!=VK_SUCCESS)return allocated;
         }
         const auto r=noteResult(health_->run([&]{return slot->frame.begin(UINT64_MAX,health_.get());}));
@@ -306,6 +306,14 @@ private:
         ~Slot(){frame.reset();target.reset();image.reset();}
         static constexpr VkImageUsageFlags outputUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|
             VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
+        static VkResult combineRequirement(VkDeviceSize upload,VkDeviceSize output,
+                                           VkDeviceSize& required) noexcept {
+            required=0;
+            // An unrepresentable or invalid total is not an unknown
+            // device OOM: releasing reservations cannot repair it.
+            if(!upload||!output||output>UINT64_MAX-upload)return VK_ERROR_INITIALIZATION_FAILED;
+            required=upload+output;return VK_SUCCESS;
+        }
         static VkResult completeRequirement(const Interface& i,VkExtent2D extent,VkDeviceSize upload,
                                             VkDeviceSize& required) noexcept {
             required=0;
@@ -313,8 +321,7 @@ private:
             const auto r=RasterImage::probeAllocation(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
                 outputUsage,output,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT);
             if(r!=VK_SUCCESS)return r;
-            if(output>UINT64_MAX-upload)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-            required=upload+output;return VK_SUCCESS;
+            return combineRequirement(upload,output,required);
         }
         static VkResult probeRequired(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
                                       VkDeviceSize& required) noexcept {
@@ -342,8 +349,12 @@ private:
             if(upload>remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
             VkDeviceSize outputRequired=0;
             const auto result=resizeOutput(i,extent,remaining-upload,&outputRequired,health);
-            if(budgetRequired&&outputRequired&&outputRequired<=UINT64_MAX-upload)
-                *budgetRequired=upload+outputRequired;
+            if(outputRequired){
+                VkDeviceSize combined=0;
+                const auto status=combineRequirement(upload,outputRequired,combined);
+                if(status!=VK_SUCCESS)return status;
+                if(budgetRequired)*budgetRequired=combined;
+            }
             return result;
         }
         // Both frontend lease and core submission must be retired before
