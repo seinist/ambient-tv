@@ -97,48 +97,117 @@ def validate_checkout_links(root, staged):
             raise ValueError("Tracked source link escapes source tree")
 
 
+SOURCE_COPY_CHUNK = 256 * 1024
+
+
+def copy_regular_source(source_fd, target_fd, name, observed, limit):
+    """Stream exactly the observed bytes through regular, exclusive file FDs."""
+    size = observed[3]
+    if size > limit:
+        raise ValueError(f"Invalid or oversized required upstream file: {name}")
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=source_fd)
+    with os.fdopen(fd, "rb") as source:
+        if source_identity(os.fstat(source.fileno())) != observed:
+            raise ValueError("Upstream source changed before copy")
+        output = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                         0o600, dir_fd=target_fd)
+        with os.fdopen(output, "wb") as target:
+            remaining = size
+            while remaining:
+                chunk = source.read(min(SOURCE_COPY_CHUNK, remaining))
+                if not chunk:
+                    raise ValueError("Upstream source truncated during copy")
+                if target.write(chunk) != len(chunk):
+                    raise OSError("Short preflight source copy")
+                remaining -= len(chunk)
+            if source.read(1) or source_identity(os.fstat(source.fileno())) != observed:
+                raise ValueError("Upstream source changed during copy")
+            target.flush()
+            os.fchmod(target.fileno(), stat.S_IMODE(observed[2]) & 0o777)
+            copied = source_identity(os.fstat(target.fileno()))
+        if copied[3] != size or source_identity(os.stat(name, dir_fd=target_fd,
+                                                       follow_symlinks=False)) != copied:
+            raise ValueError("Preflight destination changed during copy")
+    if source_identity(os.stat(name, dir_fd=source_fd, follow_symlinks=False)) != observed:
+        raise ValueError("Upstream source changed during copy")
+    return size
+
+
 def copy_source_tree(pristine, target, expected=None):
-    """Copy the small raw-source preflight tree without importing links or aliases."""
+    """Copy the raw-source tree via directory FDs, with bounded streaming reads."""
+    if target.resolve().is_relative_to(pristine.resolve()):
+        raise ValueError("Profile copy must be outside pristine sources")
     total = count = 0
     observed = {}
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
 
-    def visit(source, destination, depth):
+    def visit(source_fd, target_fd, source, depth, identity):
         nonlocal total, count
-        before = source.lstat()
-        if not stat.S_ISDIR(before.st_mode):
-            raise ValueError("Invalid preflight source directory")
-        observed[source] = source_identity(before)
-        destination.mkdir()
-        with os.scandir(source) as entries:
+        if source_identity(os.fstat(source_fd)) != identity:
+            raise ValueError("Preflight source directory changed before copy")
+        observed[source] = identity
+        with os.scandir(source_fd) as entries:
             for entry in entries:
                 count += 1
                 if count > MAX_SOURCE_ENTRIES or depth >= MAX_SOURCE_DEPTH:
                     raise ValueError("Preflight source tree exceeds entry/depth budget")
-                path = Path(entry.path)
-                child = destination / entry.name
+                name = entry.name
+                path = source / name
                 attrs = entry.stat(follow_symlinks=False)
+                member = source_identity(attrs)
                 if stat.S_ISDIR(attrs.st_mode):
-                    visit(path, child, depth + 1)
-                    if source_identity(path.lstat()) != source_identity(attrs):
+                    child_fd = os.open(name, flags, dir_fd=source_fd)
+                    try:
+                        if source_identity(os.fstat(child_fd)) != member:
+                            raise ValueError("Preflight source directory changed before copy")
+                        os.mkdir(name, dir_fd=target_fd)
+                        child_target = os.open(name, flags, dir_fd=target_fd)
+                        try:
+                            visit(child_fd, child_target, path, depth + 1, member)
+                            child = os.fstat(child_target)
+                            named = os.stat(name, dir_fd=target_fd, follow_symlinks=False)
+                            if (child.st_dev, child.st_ino) != (named.st_dev, named.st_ino):
+                                raise ValueError("Preflight destination directory changed")
+                        finally:
+                            os.close(child_target)
+                    finally:
+                        os.close(child_fd)
+                    if source_identity(os.stat(name, dir_fd=source_fd, follow_symlinks=False)) != member:
                         raise ValueError("Preflight source directory changed")
                 elif stat.S_ISREG(attrs.st_mode):
-                    limit = min(MAX_SOURCE_FILE_BYTES, MAX_SOURCE_TREE_BYTES - total)
-                    identity = source_identity(attrs)
-                    data = read_source_snapshot(path, limit, identity)
-                    observed[path] = identity
-                    total += len(data)
-                    child.write_bytes(data)
-                    child.chmod(stat.S_IMODE(attrs.st_mode) & 0o777)
+                    total += copy_regular_source(source_fd, target_fd, name, member,
+                                                 min(MAX_SOURCE_FILE_BYTES, MAX_SOURCE_TREE_BYTES - total))
+                    observed[path] = member
                 else:
                     raise ValueError("Preflight source tree contains a link or special file")
-        if source_identity(source.lstat()) != source_identity(before):
+        if source_identity(os.fstat(source_fd)) != identity:
             raise ValueError("Preflight source directory changed")
 
-    visit(pristine, target, 0)
-    if any(source_identity(path.lstat()) != identity for path, identity in observed.items()):
-        raise ValueError("Preflight source tree changed during copy")
-    if expected is not None and observed != expected:
-        raise ValueError("Preflight source tree changed between profiles")
+    attrs = pristine.lstat()
+    if not stat.S_ISDIR(attrs.st_mode):
+        raise ValueError("Invalid preflight source directory")
+    root_identity = source_identity(attrs)
+    source_fd = os.open(pristine, flags)
+    try:
+        if source_identity(os.fstat(source_fd)) != root_identity:
+            raise ValueError("Preflight source directory changed before copy")
+        target.mkdir()
+        target_fd = os.open(target, flags)
+        try:
+            visit(source_fd, target_fd, pristine, 0, root_identity)
+            # Root-first order also checks ancestor replacements before leaves.
+            if any(source_identity(path.lstat()) != identity for path, identity in observed.items()):
+                raise ValueError("Preflight source tree changed during copy")
+            if expected is not None and observed != expected:
+                raise ValueError("Preflight source tree changed between profiles")
+            child = os.fstat(target_fd)
+            named = target.lstat()
+            if (child.st_dev, child.st_ino) != (named.st_dev, named.st_ino):
+                raise ValueError("Preflight destination directory changed")
+        finally:
+            os.close(target_fd)
+    finally:
+        os.close(source_fd)
     return observed
 
 
