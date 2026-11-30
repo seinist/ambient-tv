@@ -155,6 +155,31 @@ class GameVulkanSurfaceWorkTest {
         assertEquals(0, work.rememberFormats(2, "sdr", 0))
     }
 
+    @Test fun rejectedAttachmentAlwaysAttemptsNativeRetirementAndDropsProof() {
+        for (gateFails in listOf(false, true)) for (detachResult in 0..2) {
+            val work = GameVulkanSurfaceWork<String>()
+            work.rememberFormats(1, "hdr", 7, window = 3)
+            work.attached(1, 2, window = 3)
+            val calls = mutableListOf<String>()
+            val retired = work.retireAttachment(
+                disableFullscreen = {
+                    calls += "gate"
+                    if (gateFails) error("gate failure")
+                },
+                detach = {
+                    calls += "detach"
+                    if (detachResult == 2) error("detach failure")
+                    detachResult == 1
+                },
+            )
+            assertEquals(listOf("gate", "detach"), calls)
+            assertEquals(detachResult == 1, retired)
+            assertTrue(work.needsAttachment(1, 2, window = 3))
+            assertNull(work.cachedFormats(1, "hdr", window = 3))
+            assertEquals(0, work.rememberFormats(2, "hdr", 0, window = 3))
+        }
+    }
+
     @Test fun failedProbeIsNotCachedAndDetachDropsBothOwners() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(1)

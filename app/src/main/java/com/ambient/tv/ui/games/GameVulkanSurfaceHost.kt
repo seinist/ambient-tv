@@ -351,15 +351,23 @@ internal class GameVulkanSurfaceHost(
         probeSurface.layoutParams = LayoutParams(1, 1, Gravity.BOTTOM or Gravity.END)
     }
 
+    /** Only the GL thread may retire the actual native window. */
+    private fun retireNativeAttachment() {
+        val retired = surfaceWork.retireAttachment(
+            disableFullscreen = { LibretroDroid.setNativeVulkanFullscreenActive(false) },
+            detach = { LibretroDroid.setNativeSdrVulkanSurface(null) },
+        )
+        if (retired) nativeAttached = false
+        else if (nativeAttached) Timber.w("Native Vulkan window retirement was rejected")
+    }
+
     private fun detachNativeSdrSurface(): CountDownLatch? {
         if (!canProbe) return null
         val done = CountDownLatch(1)
         return runCatching { retro.queueEvent {
             try {
-                LibretroDroid.setNativeVulkanFullscreenActive(false)
-                if (LibretroDroid.setNativeSdrVulkanSurface(null)) nativeAttached = false
+                retireNativeAttachment()
             } finally {
-                surfaceWork.detached()
                 done.countDown()
             }
         } }.map { done }.getOrNull()
@@ -453,8 +461,10 @@ internal class GameVulkanSurfaceHost(
                     if (current() && evidenceKey() == key) {
                         presentationEvidence.record(key, accepted)
                         if (!accepted) {
-                            surfaceWork.detached()
-                            runCatching { LibretroDroid.setNativeVulkanFullscreenActive(false) }
+                            // A rejected setter/attachment can leave the old
+                            // swapchain alive. Do not keep rendering that
+                            // unacknowledged preset into the previous window.
+                            retireNativeAttachment()
                         }
                     }
                 }

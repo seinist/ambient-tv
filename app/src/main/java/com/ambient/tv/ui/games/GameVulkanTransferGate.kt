@@ -62,7 +62,6 @@ internal object GameVulkanTransferGate {
         active, GameHdrToneMap.OFF, GameHdrToneMap.SCRGB -> true
         GameHdrToneMap.PQ -> nextNativeOutput && display.hdr10
         GameHdrToneMap.HLG -> nextNativeOutput && display.hlg
-        else -> false
     }
 
     /**
