@@ -125,6 +125,22 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Compile the complete production descriptor and texture pools
+        # against a deterministic driver with asynchronous loss injection.
+        descriptors = (HERE / "ambient_vulkan_descriptors.h").read_text()
+        start = descriptors.index("class DescriptorArena {")
+        end = descriptors.index("} // namespace", start)
+        (work / "render_descriptor_arena.inc").write_text(descriptors[start:end])
+        start = uploads.index("class TextureArrayPool {")
+        end = uploads.index("// Matches Texcache", start)
+        (work / "render_texture_pool.inc").write_text(uploads[start:end])
+        executable = work / "render-health-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_render_health_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
         # Extract actual emulator lifecycle methods for terminal-device tests.
         for prefix, suffix, name in (
             ("    ~EmulatorRenderer() override", "    bool Init() override", "ambient_renderer_destructor_hook.inc"),
