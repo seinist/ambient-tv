@@ -37,6 +37,31 @@ class GameMetadataProviderParsingBudgetTest {
         assertEquals("513", gamesDb(wrongDb.dropLast(1) + gamesDbGame(513)).single().metadata.providerGameId)
     }
 
+    @Test fun selectedImageRequestIdsAreExactlyParserIds() {
+        val rows = (1..80).map { gamesDbGame(it, 99) } +
+            (1..40).flatMap { listOf(gamesDbGame(it), gamesDbGame(it)) }
+        val payload = Json.parseToJsonElement("""{"data":{"games":[${rows.joinToString(",")}]}}""").jsonObject
+        val ids = selectTheGamesDbRecords(payload, setOf("4"), null).map { it.text("id") }
+        assertEquals((1..24).map(Int::toString), ids)
+        assertEquals(ids, gamesDb(rows).map { it.metadata.providerGameId })
+    }
+
+    @Test fun pinnedProviderIdNeverAcceptsAnotherGameAsExact() {
+        val pinned = query.copy(providerGameId = "42")
+        val screenPayload = Json.parseToJsonElement("""{"response":{"jeux":[${screenGame(1)},${screenGame(42)}]}}""").jsonObject
+        val dbPayload = Json.parseToJsonElement("""{"data":{"games":[${gamesDbGame(1)},${gamesDbGame(42)}]}}""").jsonObject
+        val screenResult = parseScreenScraper(screenPayload, pinned, setOf(9), true)
+        val dbResult = parseTheGamesDb(dbPayload, null, pinned, setOf("4"), emptyMap(), emptyMap(), emptyMap(), true)
+        assertEquals("42", screenResult.single().metadata.providerGameId)
+        assertEquals("42", dbResult.single().metadata.providerGameId)
+        assertTrue(screenResult.single().exactMatch)
+        assertTrue(dbResult.single().exactMatch)
+        val absent = pinned.copy(providerGameId = "99")
+        assertTrue(parseScreenScraper(screenPayload, absent, setOf(9), true).isEmpty())
+        assertTrue(selectTheGamesDbRecords(dbPayload, setOf("4"), "99").isEmpty())
+        assertTrue(parseTheGamesDb(dbPayload, null, absent, setOf("4"), emptyMap(), emptyMap(), emptyMap(), true).isEmpty())
+    }
+
     @Test fun artworkBudgetIsGlobalAndEmptyDuplicatesDoNotHideLaterArt() {
         fun art(id: Int, count: Int) = (1..count).joinToString(",") {
             """{"type":"box-2D","region":"eu","url":"https://media.screenscraper.fr/$id-$it.png"}"""
