@@ -1569,15 +1569,25 @@ class GameLibraryRepository @Inject constructor(
         folderId: String,
         systemId: String?,
         onProgress: (processed: Int, discovered: Int) -> Unit = { _, _ -> },
+    ): Int = scanWithIndexed(folderId, systemId, {}, onProgress)
+
+    /** Confirmed new rows may start online work while listing/probing continues.
+     * The callback must not block or touch the source. */
+    internal suspend fun scanWithIndexed(
+        folderId: String,
+        systemId: String?,
+        onIndexed: (List<String>) -> Unit,
+        onProgress: (processed: Int, discovered: Int) -> Unit,
     ): Int = scanLock.withLock {
         activeFolderScans.incrementAndGet()
-        try { scanFolderLocked(folderId, systemId, onProgress) }
+        try { scanFolderLocked(folderId, systemId, onIndexed, onProgress) }
         finally { activeFolderScans.decrementAndGet() }
     }
 
     private suspend fun scanFolderLocked(
         folderId: String,
         systemId: String?,
+        onIndexed: (List<String>) -> Unit,
         onProgress: (processed: Int, discovered: Int) -> Unit,
     ): Int {
         return withContext(Dispatchers.IO) {
@@ -1623,6 +1633,9 @@ class GameLibraryRepository @Inject constructor(
                     changed()
                 }
             }
+            // Keep local sidecar priority. The root listing establishes whether local
+            // metadata/media exists before any online image is queued.
+            val earlyArtworkAllowed = java.util.concurrent.atomic.AtomicBoolean(false)
             // New files may be published before the complete snapshot. Existing files are
             // never removed or overwritten until successful validation of the whole scan.
             fun publishAdditions(batch: List<IndexedGame>) = synchronized(queryLock) {
@@ -1658,6 +1671,12 @@ class GameLibraryRepository @Inject constructor(
                 if (ids.isNotEmpty()) {
                     pendingPreviewChange = true
                     flushPreview()
+                    if (earlyArtworkAllowed.get()) {
+                        val committed = ids.toHashSet()
+                        val confirmed = batch.filter { it.probeVersion > 0 && it.entry.id in committed }
+                            .map { it.entry.id }
+                        if (confirmed.isNotEmpty()) onIndexed(confirmed)
+                    }
                 }
             }
             // Disc grouping and ISO signatures need the complete verified snapshot.
@@ -1697,15 +1716,22 @@ class GameLibraryRepository @Inject constructor(
                                     "Game folder scan limit reached"
                                 }
                                 var limit = 20_000
-                                var listing = session.list(path, limit, ::candidate)
+                                fun listingCandidate(entry: FileEntry): Boolean = candidate(entry) ||
+                                    (depth == 0 && !entry.directory && entry.name.equals("gamelist.xml", true))
+                                var listing = session.list(path, limit, ::listingCandidate)
                                 while (listing.more && limit < 200_000) {
                                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                                     limit = (limit * 2).coerceAtMost(200_000)
-                                    listing = session.list(path, limit, ::candidate)
+                                    listing = session.list(path, limit, ::listingCandidate)
                                 }
                                 if (listing.more) throw IOException(
                                     "Directory exceeds 200000 entries; the existing catalog was not changed"
                                 )
+                                if (depth == 0) earlyArtworkAllowed.set(listing.entries.none { entry ->
+                                    if (entry.directory) entry.name.lowercase(java.util.Locale.ROOT) in
+                                        setOf("images", "covers", "screenshots", "media", "downloaded_media")
+                                    else entry.name.equals("gamelist.xml", true)
+                                })
                                 for (entry in listing.entries) {
                                     if (entry.directory) {
                                         if (folder.recursive) pending.add(entry.path to depth + 1)

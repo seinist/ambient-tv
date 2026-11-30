@@ -586,6 +586,54 @@ class GameMetadataRepository @Inject constructor(
         } finally { library.endMetadataBatch() }
     }
 
+    /**
+     * Opportunistic online lane for confirmed new rows with locally resolved names.
+     * Never opens ROMs or delays scanning; unqueued/cancelled items are picked up by
+     * the complete final metadata pass. Local-media folders do not publish early IDs.
+     */
+    internal suspend fun scanWithEarlyArtwork(folderId: String, systemId: String?,
+        onProgress: (Int, Int) -> Unit): Int = coroutineScope {
+        val options = settings.options()
+        if (!options.enabled || !options.automatic || options.provider != GameMetadataProviderIds.LIBRETRO ||
+            providers.availableProviders().any { it != GameMetadataProviderIds.LIBRETRO })
+            return@coroutineScope library.scan(folderId, systemId, onProgress)
+        val pending = Channel<String>(256)
+        val worker = launch(Dispatchers.IO) {
+            library.beginMetadataBatch()
+            var lastPulse = System.nanoTime()
+            try {
+                for (id in pending) {
+                    currentCoroutineContext().ensureActive()
+                    if (!settings.options().automatic || settings.options().provider != GameMetadataProviderIds.LIBRETRO) break
+                    val game = library.folderGame(folderId, id, systemId = systemId) ?: continue
+                    val stored = library.metadata(id)
+                    if (game.verifiedTitle.isNullOrBlank() &&
+                        (stored?.provider != GameMetadataProviderIds.LIBRETRO || stored.canonicalTitle.isBlank())) continue
+                    if (game.coverPath?.let { File(it).isFile } == true) continue
+                    try { refresh(game, allowRomFallback = false) }
+                    catch (error: IOException) {
+                        // Do not repeatedly hit a failing service. The final pass owns
+                        // retries, visible error reporting and durable checkpoints.
+                        timber.log.Timber.w("Early ROM artwork paused")
+                        break
+                    }
+                    if (System.nanoTime() - lastPulse >= 500_000_000L) {
+                        library.flushMetadataBatch()
+                        lastPulse = System.nanoTime()
+                    }
+                }
+            } finally { library.endMetadataBatch() }
+        }
+        try {
+            library.scanWithIndexed(folderId, systemId, { ids ->
+                ids.forEach { pending.trySend(it) }
+            }, onProgress)
+        } finally {
+            pending.cancel()
+            worker.cancelAndJoin()
+        }
+    }
+
     /** Explicit folder work feeds this bounded queue; visible cards only reorder an active batch. */
     suspend fun enrichFolder(folderId: String, automatic: Boolean = false,
                              prioritizedFileIds: () -> List<String> = SharedGameArtworkPriority::prioritizedFileIds,

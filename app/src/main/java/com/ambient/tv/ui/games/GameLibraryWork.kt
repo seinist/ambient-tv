@@ -184,7 +184,7 @@ class GameLibraryWork @Inject constructor(
             // A remote catalog download must never delay the first raster.
             val remote = files.sources().firstOrNull { it.id == folder.sourceId }?.kind != "local"
             if (assigned != null && !remote) metadata.prepareNameCatalogs(listOf(assigned), automatic = true)
-            library.scan(folder.id, systemId = systemId) { processed, known ->
+            metadata.scanWithEarlyArtwork(folder.id, systemId) { processed, known ->
                 progress.update { it.copy(scanProcessed = processed, scanDiscovered = known) }
             }
             if ((assigned == null || remote) && library.folders().any { it.id == folder.id }) {
