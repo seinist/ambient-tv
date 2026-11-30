@@ -87,4 +87,35 @@ class RommGameCacheRecordTest {
         } finally { deleteGameCacheTree(base) }
     }
 
+    @Test fun legacyLineEndingsAndReadCancellation() {
+        val root = Files.createTempDirectory("ambient-romm-marker-read").toFile()
+        try {
+            val main = File(root, "game.iso").apply { writeBytes(ByteArray(32)) }
+            val marker = File(root, ".complete")
+            for (separator in listOf("\n", "\r\n", "\r")) {
+                for (ending in listOf("", separator)) {
+                    marker.writeText("old" + separator + main.name + ending)
+                    assertEquals(main, readRommGameCacheRecord(root, "old", false))
+                    assertEquals(main, readRommGameCacheRecord(root, "other", true))
+                    marker.writeText(encodeRommGameCacheRecord("old", main).replace("\n", separator) + ending)
+                    assertEquals(main, readRommGameCacheRecord(root, "old", false))
+                }
+            }
+            val stamp = "x".repeat(16 * 1024 - main.name.length - 1)
+            marker.writeText("$stamp\n${main.name}")
+            assertEquals(16 * 1024L, marker.length())
+            assertEquals(main, readRommGameCacheRecord(root, stamp, false))
+            marker.appendText("\n")
+            assertNull(readRommGameCacheRecord(root, stamp, true))
+            marker.writeText("old\n${main.name}")
+            try {
+                Thread.currentThread().interrupt()
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    readRommGameCacheRecord(root, "old", true)
+                }
+            } finally { Thread.interrupted() }
+            assertEquals(main, readRommGameCacheRecord(root, "old", false))
+        } finally { deleteGameCacheTree(root) }
+    }
+
 }
