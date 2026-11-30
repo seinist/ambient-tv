@@ -546,4 +546,65 @@ class GameCoreRollbackTest {
         }
     }
 
+
+    @Test fun interruptedCoreUpdateRecoversBeforeTrustedReadsAcrossPublicSources() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = GameCoreManager(context, GameCoreChannel(context))
+        val core = GameCore("journal_recovery_fixture", "Journal recovery", "MIT")
+        val sources = GameCoreSource.regular.filter { source ->
+            manager.abi?.let { source.supportsCore(core, it) } ?: (source != GameCoreSource.OPTIMIZED_A57)
+        }
+        fun origin(source: GameCoreSource, revision: Int): String = when (source) {
+            GameCoreSource.AUTO -> "manual-$revision"
+            GameCoreSource.AMBIENT -> "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-$revision"
+            GameCoreSource.BUILDBOT -> GameCoreManager.SOURCE_BUILDBOT
+            else -> "${GameCoreManager.SOURCE_EXPERIMENT_PREFIX}core-experiments-${source.experimentalProfile}--$revision"
+        }
+        for ((index, source) in sources.withIndex()) {
+            manager.remove(core, source)
+            val old = elf(41, manager.abi)
+            val current = elf(42, manager.abi)
+            val third = elf(43, manager.abi)
+            try {
+                manager.install(core, old.inputStream(), false, origin(source, 1), source)
+                manager.install(core, current.inputStream(), false, origin(source, 2), source)
+                val root = manager.file(core, source).parentFile!!
+                val binary = java.io.File.createTempFile("interrupted-", ".so", root)
+                val metadata = java.io.File.createTempFile("interrupted-", ".json", root)
+                try {
+                    binary.writeBytes(third)
+                    check(binary.setReadOnly())
+                    metadata.writeText("""{"origin":"${origin(source, 3)}","installedAt":3}""")
+                    var checks = 0
+                    val abrupt = object : Error("simulated process termination") {}
+                    check(runCatching {
+                        GameCoreSlotTransaction(root, core.id) {
+                            if (++checks == 11) throw abrupt
+                        }.install(binary, metadata, backupActive = true)
+                    }.exceptionOrNull() === abrupt)
+                    val reopened = GameCoreManager(context, GameCoreChannel(context))
+                    // Each of the trusted read entrypoints must perform recovery, not just installed().
+                    when (index % 3) {
+                        0 -> assertArrayEquals(current, reopened.installed(core, source)!!.readBytes())
+                        1 -> assertEquals(origin(source, 2), reopened.info(core, source)!!.origin)
+                        else -> assertTrue(reopened.canRollback(core, source))
+                    }
+                    assertArrayEquals(current, reopened.installed(core, source)!!.readBytes())
+                    assertEquals(origin(source, 2), reopened.info(core, source)!!.origin)
+                    assertTrue(reopened.canRollback(core, source))
+                    assertTrue(reopened.rollback(core, source))
+                    assertArrayEquals(old, reopened.installed(core, source)!!.readBytes())
+                    assertEquals(origin(source, 1), reopened.info(core, source)!!.origin)
+                    assertFalse(reopened.canRollback(core, source))
+                    check(root.listFiles()!!.none { it.name.startsWith(".core-${core.id}.") })
+                } finally {
+                    binary.delete()
+                    metadata.delete()
+                }
+            } finally {
+                manager.remove(core, source)
+            }
+        }
+    }
+
 }
