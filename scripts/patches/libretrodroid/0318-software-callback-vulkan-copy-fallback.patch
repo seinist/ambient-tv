@@ -73,7 +73,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
 --- a/src/main/cpp/renderers/es3/softwareahbframes.h
 +++ b/src/main/cpp/renderers/es3/softwareahbframes.h
-@@ -180,3 +180,19 @@
+@@ -180,3 +180,20 @@
 +    // No core-side negotiation is necessary for this fallback. Never
 +    // overwrite a live core-owned lease, even if its callback used another
 +    // pointer. Pool pressure and missing AHB capability keep the GLES path.
@@ -86,6 +86,7 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 +        frame.width = w; frame.height = h;
 +        frame.access_flags = RETRO_MEMORY_ACCESS_WRITE;
 +        if (!request(&frame,target,linear)) return -1;
++        copiedWriter_ = true;
 +        if (!SoftwareCopyFrame::copy(data,w,h,pitch,format,frame.data,frame.pitch)) return -1;
 +        selected_ = true;
 +        return target;
@@ -205,3 +206,24 @@ diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
 +        [](void* owner, retro_framebuffer* frame) {
 +            if (!SoftwareFramebufferScope::enabled.load(std::memory_order_relaxed)) return false;
              return static_cast<LibretroDroid*>(owner)->video->requestSoftwareFramebuffer(frame,
+diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/renderers/es3/softwareahbframes.h
+--- a/src/main/cpp/renderers/es3/softwareahbframes.h
++++ b/src/main/cpp/renderers/es3/softwareahbframes.h
+@@ -190,4 +190,5 @@
+         if (display == EGL_NO_DISPLAY || context == EGL_NO_CONTEXT) return false;
+         if (writer_ >= 0) {
++            if (copiedWriter_) return false; // private frontend staging lease
+             const auto& slot = slots_[writer_];
+             if (slot.width != frame->width || slot.height != frame->height ||
+@@ -280,4 +281,5 @@
+         const int index = writer_;
+         writer_ = -1;
++        copiedWriter_ = false;
+         const bool selected = selected_ && publishFrame;
+         selected_ = false;
+@@ -510,4 +512,4 @@
+     int active_ = -1, writer_ = -1;
+     unsigned unavailableFormats_ = 0;
+-    bool selected_ = false, failed_ = false;
++    bool selected_ = false, failed_ = false, copiedWriter_ = false;
+ #else
