@@ -20,7 +20,6 @@ import java.util.Locale
 import java.nio.ByteBuffer
 import java.nio.channels.NonWritableChannelException
 import java.nio.channels.SeekableByteChannel
-import java.util.zip.GZIPInputStream
 import java.util.zip.CRC32
 
 class GameArchiveException(message: String) : IOException(message)
@@ -247,9 +246,7 @@ object GameArchives {
             val hashLimit = if (!hashable) 0L else if (requestedHash) 128L * 1024 * 1024 else 256L * 1024
             val compressedLimit = if (requestedHash) 128L * 1024 * 1024 else 2L * 1024 * 1024
             val decoded = if (media.size >= 18 && (length > 0 || hashLimit > 0L)) probeOrNull {
-                GzipCompressorInputStream.builder()
-                    .setInputStream(BoundedMediaInput(media, compressedLimit).buffered(64 * 1024))
-                    .setDecompressConcatenated(true).get().use {
+                gzipStream(BoundedMediaInput(media, compressedLimit).buffered(64 * 1024)).use {
                         readGzipMetadata(it, length, hashLimit)
                     }
             } else null
@@ -322,7 +319,11 @@ object GameArchives {
     internal const val MAX_EXTRACT_ENTRIES = 16_384
 
     // Invalidate materializations produced before the full integrity/entry-count policy.
-    internal fun fullExtractionCacheStamp(archiveBytes: Long): String = "full-v2:$archiveBytes"
+    internal fun fullExtractionCacheStamp(archiveBytes: Long, archiveName: String = ""): String =
+        if (GameSystems.extension(archiveName) == "gz") "full-gz-v3:$archiveBytes" else "full-v2:$archiveBytes"
+
+    private fun gzipStream(input: InputStream): GzipCompressorInputStream =
+        GzipCompressorInputStream.builder().setInputStream(input).setDecompressConcatenated(true).get()
 
     /** Unpacks [archive] into [folder] (safe relative paths) and returns the unpacked files. */
     fun extract(archive: File, folder: File, maxOutputBytes: Long = MAX_BYTES): List<File> {
@@ -358,14 +359,15 @@ object GameArchives {
                 val directory = zip.entries.asSequence().take(MAX_EXTRACT_ENTRIES + 1).toList()
                 if (directory.size > MAX_EXTRACT_ENTRIES)
                     throw GameArchiveException("${archive.name}: too many archive entries")
+                val preflight = GameArchivePreflight(MAX_EXTRACT_ENTRIES, maxOutputBytes)
+                directory.forEach { entry ->
+                    preflight.entry(entry.name, entry.size, !entry.isDirectory)
+                    if (!entry.isDirectory && !zip.canReadGameEntry(entry))
+                        throw GameArchiveException("${archive.name}: unsupported or unsafe ZIP entry: ${entry.name}")
+                }
                 directory.forEach { entry ->
                     visitEntry()
                     if (entry.isDirectory) return@forEach
-                    if (entry.isUnixSymlink)
-                        throw GameArchiveException("Symbolic link in game archive: ${entry.name}")
-                    if (entry.usesZstandard()) {
-                        throw GameArchiveException("${archive.name}: Zstandard ZIP entry is not supported: ${entry.name}")
-                    }
                     budget.beginEntry(entry.name, entry.size, entry.crc.takeIf { it in 0..0xffffffffL })
                     val out = target(entry.name)
                     zip.getInputStream(entry).use { input -> out.outputStream().use { copyChecked(it, input::read) } }
@@ -374,6 +376,9 @@ object GameArchives {
             }
             "7z" -> SevenZFile.builder().setFile(archive)
                 .setMaxMemoryLimitKiB(128 * 1024).get().use { seven ->
+                val preflight = GameArchivePreflight(MAX_EXTRACT_ENTRIES, maxOutputBytes)
+                for (entry in seven.entries)
+                    preflight.entry(entry.name, entry.size, !entry.isDirectory && !entry.isAntiItem)
                 while (true) {
                     checkInterrupted()
                     val entry = seven.nextEntry ?: break
@@ -409,6 +414,9 @@ object GameArchives {
                     }
                     if (rar.fileHeaders.size > MAX_EXTRACT_ENTRIES)
                         throw GameArchiveException("${archive.name}: too many archive entries")
+                    val preflight = GameArchivePreflight(MAX_EXTRACT_ENTRIES, maxOutputBytes)
+                    for (header in rar.fileHeaders)
+                        preflight.entry(header.fileName, header.fullUnpackSize, !header.isDirectory)
                     rar.fileHeaders.forEach { header ->
                         visitEntry()
                         if (header.isDirectory) return@forEach
@@ -436,8 +444,10 @@ object GameArchives {
                 val name = archive.name.substringBeforeLast('.')
                 budget.beginEntry(name, -1L, null)
                 val out = target(name)
-                GZIPInputStream(archive.inputStream().buffered(256 * 1024)).use { input ->
-                    out.outputStream().use { stream -> copyChecked(stream, input::read) }
+                archive.inputStream().buffered(256 * 1024).use { raw ->
+                    gzipStream(raw).use { input ->
+                        out.outputStream().use { stream -> copyChecked(stream, input::read) }
+                    }
                 }
                 budget.finishEntry()
             }
@@ -536,8 +546,9 @@ object GameArchives {
             "gz" -> {
                 val name = archiveName.substringBeforeLast('.')
                 if (!eligible(name)) null
-                else write(name, -1L, GZIPInputStream(BoundedMediaInput(media, media.size)
-                    .buffered(128 * 1024)), null)
+                else BoundedMediaInput(media, media.size).buffered(128 * 1024).use { raw ->
+                    write(name, -1L, gzipStream(raw), null)
+                }
             }
             else -> null
         }
@@ -574,8 +585,8 @@ object GameArchives {
 
     // Old entries and entries staged under another assignment must be re-evaluated.
     internal fun singleStageCacheStamp(stamp: String, systemId: String?, archiveName: String = ""): String {
-        // Only gzip stages need invalidating after the concatenated-member read fix.
-        val version = if (GameSystems.extension(archiveName) == "gz") "single-gz-v3" else "single-v2"
+        // Only gzip stages need invalidating after strict concatenated-stream verification.
+        val version = if (GameSystems.extension(archiveName) == "gz") "single-gz-v4" else "single-v2"
         return "$version:$stamp:${systemId?.takeUnless { it.isBlank() || it == "auto" } ?: "auto"}"
     }
 

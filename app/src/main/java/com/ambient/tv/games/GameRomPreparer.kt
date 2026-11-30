@@ -391,7 +391,7 @@ class GameRomPreparer @Inject constructor(
     private fun unpack(archive: File, folder: File, systemId: String?, originalPath: String): File {
         val content = File(folder, "content")
         val done = File(folder, ".unpacked")
-        val extractionStamp = GameArchives.fullExtractionCacheStamp(archive.length())
+        val extractionStamp = GameArchives.fullExtractionCacheStamp(archive.length(), archive.name)
         val recorded = readGameCacheManifest(done, content, extractionStamp, GameArchives.MAX_EXTRACT_ENTRIES)
         val files = if (recorded != null) {
             recorded

@@ -458,6 +458,58 @@ class GameArchiveOptimizationsTest {
         } finally { root.deleteRecursively() }
     }
 
+    @Test fun fullExtractionPreflightsLatePathAndSizeConflictsBeforeWriting() {
+        val root = Files.createTempDirectory("archive-preflight").toFile()
+        try {
+            val archive = File(root, "game.zip")
+            for ((i, other) in listOf("DIR/other.bin", "../escape.bin", "dir/game.gba/child").withIndex()) {
+                archive.writeBytes(zip("dir/game.gba" to gba("TEST ROM"), other to byteArrayOf(1)))
+                val output = File(root, "out-$i")
+                assertThrows(GameArchiveException::class.java) { GameArchives.extract(archive, output, 8192) }
+                assertTrue(output.walkTopDown().none(File::isFile))
+            }
+            archive.writeBytes(zip("first.gba" to ByteArray(4096), "second.gba" to ByteArray(4096)))
+            val output = File(root, "budget")
+            assertThrows(GameArchiveException::class.java) { GameArchives.extract(archive, output, 8191) }
+            assertTrue(output.walkTopDown().none(File::isFile))
+            val seven = File(root, "game.7z")
+            SevenZOutputFile(seven).use { out ->
+                for (name in listOf("first.gba", "second.gba")) {
+                    out.putArchiveEntry(SevenZArchiveEntry().apply { this.name = name })
+                    out.write(ByteArray(4096))
+                    out.closeArchiveEntry()
+                }
+            }
+            val sevenOutput = File(root, "seven-budget")
+            assertThrows(GameArchiveException::class.java) { GameArchives.extract(seven, sevenOutput, 8191) }
+            assertTrue(sevenOutput.walkTopDown().none(File::isFile))
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test fun gzipLaunchRejectsTrailingGarbageAndInvalidatesOnlyGzipStages() {
+        val root = Files.createTempDirectory("gzip-launch-integrity").toFile()
+        try {
+            val packed = ByteArrayOutputStream().also { out ->
+                GZIPOutputStream(out).use { it.write(gba("TEST ROM")) }
+            }.toByteArray()
+            val bad = packed + byteArrayOf(1, 2, 3)
+            val stage = File(root, "stage")
+            assertThrows(java.io.IOException::class.java) {
+                GameArchives.stageSingle("game.gba.gz", Bytes(bad), stage, 8192) { }
+            }
+            assertTrue(stage.walkTopDown().none(File::isFile))
+            val archive = File(root, "game.gba.gz").apply { writeBytes(bad) }
+            assertThrows(java.io.IOException::class.java) {
+                GameArchives.extract(archive, File(root, "full"), 8192)
+            }
+            assertEquals(GameArchives.fullExtractionCacheStamp(123),
+                GameArchives.fullExtractionCacheStamp(123, "game.zip"))
+            assertTrue(GameArchives.fullExtractionCacheStamp(123) !=
+                GameArchives.fullExtractionCacheStamp(123, "game.GZ"))
+            assertTrue(GameArchives.singleStageCacheStamp("1:2", null, "game.gz").startsWith("single-gz-v4:"))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun fullExtractionAcceptsMixedCaseGzipSuffix() {
         val root = Files.createTempDirectory("ambient-gzip-case").toFile()
         try {
