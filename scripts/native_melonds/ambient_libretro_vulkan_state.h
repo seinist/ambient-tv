@@ -131,7 +131,8 @@ public:
         VkResult result=VK_SUCCESS;
         if(nds.IsLidClosed()){
             VkClearColorValue clear{};clear.float32[3]=1;
-            if(!ring_.beginOutput(clear)||!ring_.endOutput())result=VK_ERROR_INITIALIZATION_FAILED;
+            result=health_->run([&]{return ring_.beginOutput(clear)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+            if(result==VK_SUCCESS)result=health_->run([&]{return ring_.endOutput()?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
         }else{
             std::array<avk::ScreenVertex,18> vertices{};
             const auto count=BuildVertices(layout,vertices);
@@ -153,7 +154,7 @@ public:
                                 std::max(p0.x,p1.x),std::max(p0.y,p1.y)};
                 uniform.cursorVisible=1;
             }
-            result=presentation_.record(ring_,renderer->outputView(),vertices.data(),count,uniform);
+            result=presentation_.record(ring_,renderer->outputView(),vertices.data(),count,uniform,health_.get());
         }
         if(result!=VK_SUCCESS){
             // The engine's command buffer has completed recording. Even
