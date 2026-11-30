@@ -1379,6 +1379,8 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "invalid sparse sync index accepted");
     frontend.index=0;
     check(ring.begin({16,16}),"first libretro slot");
+    const auto firstUpload=ring.frame()->uploads().buffer();
+    auto* const firstSlot=ring.frame();
     uint32_t data=7;VkDeviceSize offset{};
     check(ring.frame()->uploads().append(&data,sizeof(data),offset),"partial frame upload");
     check(ring.submitPartial(),"submit and retire partial capture readback frame");
@@ -1489,11 +1491,19 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(frontend.image==first&&frontend.image->create_info.image==firstImage,"stable slot not reused");
     check(ring.begin({32,16}),"resize retired slot");
     require(ring.outputExtent().width==32,"output size not recreated");
+    require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload,
+        "resize discarded reusable native frame resources");
     require(ring.beginOutput(clear),"discard active output");
     check(ring.discard(),"discard unsubmitted render pass");
     check(ring.begin({32,16}),"begin after discard");
     publish();
     check(vkQueueWaitIdle(frontend.queue),"frontend idle for mask change");
+    frontend.mask=3;frontend.index=0;
+    check(ring.begin({32,16}),"retain overlapping sync index");
+    require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload,
+        "mask change discarded surviving frame resources");
+    check(ring.discard(),"discard retained sync-index frame");
+    check(vkQueueWaitIdle(frontend.queue),"frontend idle for second mask change");
     frontend.mask=2;frontend.index=1;
     check(ring.begin({8,8}),"reconfigure sync mask");
     publish();
@@ -1508,7 +1518,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "terminal submission did not retire exactly once without publishing");
     require(ring.begin({8,8})==VK_ERROR_INITIALIZATION_FAILED,"terminal ring reused");
     ring.reset();
-    require(frontend.images==5&&frontend.waits==7&&frontend.locks==frontend.unlocks&&!frontend.locked,
+    require(frontend.images==5&&frontend.waits==8&&frontend.locks==frontend.unlocks&&!frontend.locked,
         "frontend lifecycle callbacks unbalanced");
     // Exercise the abort path after the queue accepted commands, but
     // before publication. No reset of the pending buffer is permitted.
