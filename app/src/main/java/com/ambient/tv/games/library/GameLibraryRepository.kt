@@ -672,8 +672,10 @@ class GameLibraryRepository @Inject constructor(
                              remote: Boolean): GameRomChecksums.Result {
         // Never read a large remote ROM end-to-end merely to populate library artwork.
         if (!GameRomChecksums.canHashDuringScan(entry.name, entry.size, remote)) return GameRomChecksums.Result(null)
-        return session().open(entry.path).use { media ->
-            GameRomChecksums.read(systemId, entry.size, media)
+        return gameCatalogIo {
+            session().open(entry.path).use { media ->
+                GameRomChecksums.read(systemId, entry.size, media)
+            }
         }
     }
 
@@ -2190,26 +2192,16 @@ class GameLibraryRepository @Inject constructor(
             val result = try {
                 kotlinx.coroutines.runInterruptible {
                     if ((!titleRead && !hash) || current.size <= 0L) null to GameRomChecksums.Result(null)
-                    else access.gameScanSession(source).use { session ->
-                        session.open(current.path).use { media ->
-                            if (media.size != current.size) throw IOException("ROM size changed")
-                            // The parser intentionally converts invalid headers to null. Keep
-                            // actual transport failures separate so they do not complete the probe.
-                            var readFailure: IOException? = null
-                            val title = if (titleRead) GameRomTitles.extract(current.systemId, current.filename) { offset, count ->
-                                if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                                if (offset < 0L || count <= 0 || count > 64 * 1024 || offset > media.size - count) null
-                                else try {
-                                    ByteArray(count).also {
-                                        if (media.read(offset, it, count) != count) throw IOException("ROM header read truncated")
-                                    }
-                                } catch (error: IOException) { readFailure = error; throw error }
-                            } else null
-                            if (Thread.currentThread().isInterrupted) throw InterruptedException()
-                            readFailure?.let { throw it }
-                            val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media)
-                                else GameRomChecksums.Result(null)
-                            title to crc
+                    else gameCatalogIo {
+                        access.gameScanSession(source).use { session ->
+                            session.open(current.path).use { media ->
+                                val title = if (titleRead) readRomProbeTitle(
+                                    media, current.size, current.systemId, current.filename,
+                                ) else null
+                                val crc = if (hash) GameRomChecksums.read(current.systemId, current.size, media)
+                                    else GameRomChecksums.Result(null)
+                                title to crc
+                            }
                         }
                     }
                 }
@@ -2260,16 +2252,16 @@ class GameLibraryRepository @Inject constructor(
         val ext = GameSystems.extension(entry.name)
         if (ext in GameSystems.archiveExtensions || ext in setOf("cue", "m3u", "gdi", "chd",
                 "wbfs", "rvz", "ciso") || (ext in setOf("cso", "zso") && system != "psp")) return null
-        return runCatching {
-            session().open(entry.path).use { media ->
-                GameRomTitles.extract(system, entry.name) { offset, count ->
-                    if (offset < 0L || count <= 0 || count > 64 * 1024 ||
-                        offset + count > media.size) null
-                    else ByteArray(count).takeIf { media.read(offset, it, count) == count }
+        return try {
+            gameCatalogIo {
+                session().open(entry.path).use { media ->
+                    readRomProbeTitle(media, entry.size, system, entry.name)
                 }
             }
-        }.getOrElse { error ->
+        } catch (error: Exception) {
             if (error is InterruptedException || error is kotlinx.coroutines.CancellationException) throw error
+            // Internal labels are optional during an automatic scan; explicit identification
+            // uses the same reader but refuses to cache a negative result on transport failure.
             null
         }
     }
