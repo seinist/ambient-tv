@@ -820,6 +820,45 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
         else require(pixel[0]==0x55&&pixel[1]==0x55&&pixel[2]==0x55&&pixel[3]==0x55,
                      "recovery overwrote an unrelated row");
     }
+    // Mixed-size owners in one physical bank: large capture owns blocks
+    // 3, 0, 1, and the 128px capture owns block 2. Read back both with
+    // one submission into disjoint slices of the same host buffer.
+    check(recovery.begin(),"begin mixed capture bank");
+    check(targets.record(recovery.command(),0,2u<<18,0,128,false,config,
+          inputA.view(),inputB.view(),recovery.uploads(),recovery.descriptors()),
+          "record 128px capture in remaining bank block");
+    ambient::melonds::CaptureCoverage coverage;
+    require(coverage.allocate(0,3,3,false)&&coverage.allocate(0,2,0,false),"mixed owner allocation");
+    for(unsigned y=0;y<192;++y)if(selected.test(y))
+        require(coverage.record(0,3,3,y,y+1),"large dirty row");
+    require(coverage.record(0,2,0,0,1)&&coverage.record(0,2,0,127,128),"small dirty rows");
+    ambient::melonds::CaptureReadbackBatch batch;
+    require(batch.append(0,3,3,coverage)&&batch.append(0,2,0,coverage)&&
+            batch.count==2&&batch.bytes==pixels,"complete bank batch");
+    check(recovery.uploads().append(rectangle,sizeof(rectangle),recoveryRect),"batch rectangle");
+    std::memset(bytes,0x55,size_t(pixels));
+    for(unsigned i=0;i<batch.count;++i){
+        const auto& q=batch.requests[i];
+        check(targets.recordVramSync(recovery.command(),q.bank,q.start,q.size,
+              recovery.uploads().buffer(),recoveryRect,recovery.descriptors(),
+              buffer,q.offset,bc.size,&q.rows),"mixed bank readback");
+    }
+    check(recovery.submit(queue),"submit mixed capture batch");
+    check(recovery.wait(),"retire mixed capture batch");
+    for(unsigned i=0;i<batch.count;++i){
+        const auto& q=batch.requests[i];
+        const unsigned width=q.size?256:128;
+        for(unsigned y=0;y<ambient::melonds::CaptureCoverage::height(q.size);++y)
+            for(unsigned x=0;x<width;++x){
+                const auto* pixel=bytes+q.offset+(y*width+x)*4;
+                if(q.rows.test(y)){
+                    const int red=q.size?132:255,blue=q.size?132:0;
+                    require(std::abs(int(pixel[0])-red)<=1&&pixel[1]==0&&
+                            std::abs(int(pixel[2])-blue)<=1&&pixel[3]==255,"mixed bank pixel");
+                }else require(pixel[0]==0x55&&pixel[1]==0x55&&pixel[2]==0x55&&pixel[3]==0x55,
+                              "mixed bank transfer overwrote unrelated rows");
+            }
+    }
     recovery.reset();
     check(uploads.begin(),"retire capture uploads");require(uploads.discard(),"discard retired arena");
     arena.reset();vkDestroyFence(device,fence,nullptr);vkDestroyCommandPool(device,pool,nullptr);
