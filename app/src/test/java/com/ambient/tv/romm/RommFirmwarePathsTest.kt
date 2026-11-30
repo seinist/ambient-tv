@@ -67,6 +67,41 @@ class RommFirmwarePathsTest {
             assertEquals("keep", child.readText())
         } finally { root.deleteRecursively() }
     }
+    @Test fun cleanupChecksCancellationImmediatelyBeforeUnlinkAndForEmptyPlans() {
+        val root = Files.createTempDirectory("firmware-cleanup-cancel").toFile()
+        try {
+            for (count in 0..8) {
+                for (cancelAt in 1..(2 * count + 2)) {
+                    val files = List(count) { File(root, "bios$it.bin").apply { writeText("content $it") } }
+                    val previous = files.associate { it.name to record(it) }
+                    var calls = 0
+                    assertThrows(java.util.concurrent.CancellationException::class.java) {
+                        RommFirmwarePaths.removeStale(root, previous, emptyList(), emptyList(), ::digest) {
+                            if (++calls == cancelAt) throw java.util.concurrent.CancellationException()
+                        }
+                    }
+                    val deleted = ((cancelAt - 2) / 2).coerceIn(0, count)
+                    assertEquals(cancelAt, calls)
+                    for ((index, file) in files.withIndex()) assertEquals(index >= deleted, file.exists())
+                    files.forEach { it.delete() }
+                }
+            }
+            val file = File(root, "bios.bin").apply { writeText("old") }
+            val previous = mapOf(file.name to record(file))
+            var cancelled = false
+            assertThrows(java.util.concurrent.CancellationException::class.java) {
+                RommFirmwarePaths.removeStale(root, previous, emptyList(), emptyList(), {
+                    digest(it).also { cancelled = true }
+                }) {
+                    if (cancelled) throw java.util.concurrent.CancellationException()
+                }
+            }
+            assertTrue(file.isFile)
+            RommFirmwarePaths.removeStale(root, previous, emptyList(), emptyList(), ::digest)
+            assertFalse(file.exists())
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun sameSizeAndTimestampDoesNotAuthorizeReuseOrDeletion() {
         val directory = Files.createTempDirectory("firmware-record").toFile()
         val file = File(directory, "shared.bin")
