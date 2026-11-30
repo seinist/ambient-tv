@@ -276,7 +276,7 @@ class GameCoreManager @Inject constructor(
         if (runCatching { recoverCoreSlots(core, source) }.isFailure) return false
         if (source.experimentalProfile == null && runCatching { migrateLegacyBuildbot(core) }.isFailure) return false
         // Migration above consolidates Buildbot slots. Never select rollback paths
-        // through variantDirectory(), which follows the active binary's legacy fallback.
+        // through lookupSlot(), which follows the active binary's legacy fallback.
         val slot = directory(source)
         val old = File(slot, "${core.id}_libretro_android.previous.so")
         val oldInfo = File(slot, "${core.id}.previous.json")
