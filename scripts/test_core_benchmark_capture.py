@@ -362,7 +362,7 @@ class CaptureTests(unittest.TestCase):
                       'wrong-build-object', 'wrong-page-type', 'wrong-meta-window', 'late-report-change',
                       'late-trace-change','late-thermal-change','missing-receipt','post-transfer-summary',
                       'post-transfer-trace','post-transfer-thermal','post-transfer-output','post-transfer-state',
-                      'duplicate-output-json','injected-proof'):
+                      'duplicate-output-json','injected-proof','post-transfer-report'):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as folder:
                 root = Path(folder)
                 config = dict(profiles={p: dict(binary=p+'.so', report=p+'.json') for p in profiles},
@@ -448,10 +448,12 @@ class CaptureTests(unittest.TestCase):
                     if getattr(args,'export_state',False): names.append('capture-state.bin')
                     meta['capture_sha256'] = {name: hashlib.sha256((target/name).read_bytes()).hexdigest()
                                               for name in names}
+                    meta['build_report_sha256'] = hashlib.sha256((target/'build.json').read_bytes()).hexdigest()
                     if target.name == 'round-01-baseline':
                         if fault == 'missing-receipt':
                             del meta['capture_sha256']
                         changed = {'post-transfer-summary':'capture-summary.json',
+                                   'post-transfer-report':'build.json',
                                    'post-transfer-trace':'capture.csv',
                                    'post-transfer-thermal':'capture-thermal.csv'}.get(fault)
                         if changed:

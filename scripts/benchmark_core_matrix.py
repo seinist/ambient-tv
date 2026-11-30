@@ -36,6 +36,8 @@ def read_matrix_capture(target, warmup, measured):
     meta, _ = object_snapshot("metadata.json")
     summary, summary_digest = object_snapshot("capture-summary.json")
     build, report_sha = object_snapshot("build.json")
+    if meta.get("build_report_sha256") != report_sha:
+        raise ValueError("Build report differs from verified runner receipt")
     receipt = meta.get("capture_sha256")
     if (not isinstance(receipt, dict) or not CAPTURE_REQUIRED <= receipt.keys()
             or not receipt.keys() <= CAPTURE_REQUIRED | CAPTURE_OPTIONAL

@@ -107,6 +107,15 @@ def snapshot_digest(directory, name, limit=MAX_CAPTURE_BYTES):
     return _snapshot(directory, name, limit, False)[1]
 
 
+def unique_object(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
 def parse_jit_counters(data):
     counters = {}
     for line in data.decode("utf-8").splitlines():
