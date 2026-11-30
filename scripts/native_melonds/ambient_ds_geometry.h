@@ -32,9 +32,15 @@ inline uint32_t packColor(uint32_t r, uint32_t g, uint32_t b, uint32_t a) noexce
     return (r & 255u) | ((g & 255u) << 8) | ((b & 255u) << 16) | ((a & 31u) << 24);
 }
 inline unsigned normalizeZ(uint32_t& z) noexcept {
+    if(z<=0xffffu)return 0;
+#if defined(__GNUC__) || defined(__clang__)
+    const unsigned shift=std::numeric_limits<unsigned>::digits-16u-unsigned(__builtin_clz(z));
+    z>>=shift;return shift;
+#else
     unsigned shift=0;
-    while (z > 0xffffu) { z >>= 1; ++shift; }
+    while(z>0xffffu){z>>=1;++shift;}
     return shift;
+#endif
 }
 inline uint32_t scaledPosition(int32_t value, unsigned scale) noexcept {
     return (uint32_t(value) * scale) >> 4;
@@ -62,7 +68,7 @@ uint32_t polygonRenderKey(const Polygon& p, bool textureEnabled) noexcept {
 // Accept the actual melonDS Polygon type without requiring its GL headers.
 // All output is local until success; invalid/clipped-overflow geometry
 // never writes into another polygon's vertex/index range.
-template<class Polygon>
+template<bool EmitEdges=true,class Polygon>
 bool packPolygon(const Polygon& p, unsigned scale, bool better, uint32_t textureLayer,
                  PackedPolygon& output) noexcept {
     output = {};
@@ -118,7 +124,7 @@ bool packPolygon(const Polygon& p, unsigned scale, bool better, uint32_t texture
         }
         if (packed.vertexCount==2) {
             packed.triangles[0]=0; packed.triangles[1]=1; packed.indexCount=2;
-            edge(0,1);
+            if constexpr(EmitEdges)edge(0,1);
         }
         output=packed;
         return true;
@@ -162,27 +168,33 @@ bool packPolygon(const Polygon& p, unsigned scale, bool better, uint32_t texture
         for (unsigned i=2;i<p.NumVertices;++i) triangle(0,i-1,i);
     }
     // Wireframe must use the perimeter, never the artificial center.
-    for (unsigned i=0;i<p.NumVertices;++i)
-        edge(start+i,start+((i+1)%p.NumVertices));
+    if constexpr(EmitEdges)
+        for(unsigned i=0;i<p.NumVertices;++i)
+            edge(start+i,start+((i+1)%p.NumVertices));
     output=packed;
     return true;
 }
 
 // Checked append to the actual packed engine buffers. Callers may use the
 // same geometry for GLES VBO upload or Vulkan vertex/index staging.
+template<bool EmitEdges=true>
 inline bool appendPolygon(const PackedPolygon& p,uint32_t* vertices,size_t vertexCapacity,
                           uint16_t* indices,size_t indexCapacity,
                           uint16_t* edges,size_t edgeCapacity,
                           unsigned base) noexcept {
-    if (!vertices || !indices || !edges || p.vertexCount>dsMaxPackedVertices ||
-        p.indexCount>p.triangles.size() || p.edgeCount>p.edges.size() ||
-        p.vertexCount>vertexCapacity || p.indexCount>indexCapacity || p.edgeCount>edgeCapacity ||
+    if (!vertices || !indices || p.vertexCount>dsMaxPackedVertices ||
+        p.indexCount>p.triangles.size() ||
+        p.vertexCount>vertexCapacity || p.indexCount>indexCapacity ||
         base>65535u || p.vertexCount>65536u-base) return false;
-    for (unsigned i=0;i<p.indexCount;++i) if(p.triangles[i]>=p.vertexCount) return false;
-    for (unsigned i=0;i<p.edgeCount;++i) if(p.edges[i]>=p.vertexCount) return false;
-    for (unsigned i=0;i<p.vertexCount*dsVertexWords;++i) vertices[i]=p.vertices[i];
-    for (unsigned i=0;i<p.indexCount;++i) indices[i]=uint16_t(base+p.triangles[i]);
-    for (unsigned i=0;i<p.edgeCount;++i) edges[i]=uint16_t(base+p.edges[i]);
+    if constexpr(EmitEdges){
+        if(!edges||p.edgeCount>p.edges.size()||p.edgeCount>edgeCapacity)return false;
+        for(unsigned i=0;i<p.edgeCount;++i)if(p.edges[i]>=p.vertexCount)return false;
+    }else if(p.edgeCount)return false;
+    for(unsigned i=0;i<p.indexCount;++i)if(p.triangles[i]>=p.vertexCount)return false;
+    for(unsigned i=0;i<p.vertexCount*dsVertexWords;++i)vertices[i]=p.vertices[i];
+    for(unsigned i=0;i<p.indexCount;++i)indices[i]=uint16_t(base+p.triangles[i]);
+    if constexpr(EmitEdges)
+        for(unsigned i=0;i<p.edgeCount;++i)edges[i]=uint16_t(base+p.edges[i]);
     return true;
 }
 

@@ -68,8 +68,30 @@ int main(){
     assert(!appendPolygon(g,packed,11,ix,30,edge,20,65530));
     assert(appendPolygon(g,packed,11,ix,30,edge,20,10));
     assert(ix[0]==10&&ix[1]==11&&ix[2]==12&&edge[0]==11);
+    // Native triangle/line output must be identical to the GLES output
+    // except for its deliberately omitted perimeter index stream.
+    for(unsigned scale:{1u,2u,4u,16u})for(bool better:{false,true})
+      for(unsigned count=3;count<=10;++count){
+        p.NumVertices=count;
+        PackedPolygon withEdges,withoutEdges;
+        assert(packPolygon(p,scale,better,0x1234,withEdges));
+        assert(packPolygon<false>(p,scale,better,0x1234,withoutEdges));
+        assert(withEdges.vertices==withoutEdges.vertices&&withEdges.triangles==withoutEdges.triangles);
+        assert(withEdges.vertexCount==withoutEdges.vertexCount&&withEdges.indexCount==withoutEdges.indexCount);
+        assert(withEdges.edgeCount==count*2&&withoutEdges.edgeCount==0);
+        assert(appendPolygon<false>(withoutEdges,packed,11,ix,30,nullptr,0,10));
+        assert(!appendPolygon<false>(withEdges,packed,11,ix,30,nullptr,0,10));
+      }
+    for(unsigned bit=0;bit<32;++bit)for(uint32_t delta:{0u,1u,0xffffu}){
+        uint32_t z=(1u<<bit)|delta,reference=z;
+        unsigned shift=0;while(reference>0xffffu){reference>>=1;++shift;}
+        assert(normalizeZ(z)==shift&&z==reference);
+    }
     p.Type=1;p.NumVertices=3;v[1]=v[0];
     assert(packPolygon(p,1,false,0,g)&&g.line&&g.vertexCount==2&&g.indexCount==2&&g.edgeCount==2);
+    PackedPolygon nativeLine;
+    assert(packPolygon<false>(p,1,false,0,nativeLine)&&nativeLine.line&&nativeLine.edgeCount==0);
+    assert(nativeLine.vertices==g.vertices&&nativeLine.triangles==g.triangles);
     v[2]=v[0];
     assert(packPolygon(p,1,false,0,g)&&g.indexCount==0&&g.edgeCount==0);
     p.NumVertices=11;assert(!packPolygon(p,1,false,0,g)&&g.vertexCount==0);

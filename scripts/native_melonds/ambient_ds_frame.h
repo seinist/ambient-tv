@@ -143,13 +143,13 @@ public:
     static constexpr unsigned maxPolygons=2048;
     static constexpr unsigned maxVertices=maxPolygons*dsMaxPackedVertices;
     static constexpr unsigned maxIndices=maxPolygons*dsMaxPolygonVertices*3;
-    static constexpr unsigned maxEdges=maxPolygons*dsMaxPolygonVertices*2;
+    // Native Vulkan uses the same triangle/line topology as GLES, but
+    // never uploads the separate perimeter index stream.
     std::array<uint32_t,maxVertices*dsVertexWords> vertices{};
     std::array<uint16_t,maxIndices> indices{};
-    std::array<uint16_t,maxEdges> edges{};
     std::array<DsPolygonDraw,maxPolygons> draws{};
     DsShaderConfig config{};
-    uint32_t vertexCount=0,indexCount=0,edgeCount=0,drawCount=0,display=0,clearAttr1=0,clearAttr2=0;
+    uint32_t vertexCount=0,indexCount=0,drawCount=0,display=0,clearAttr1=0,clearAttr2=0;
     bool valid=false,wbuffer=false;
 
     // Gpu3D is the actual melonDS GPU3D (public RenderPolygonRAM and
@@ -157,7 +157,7 @@ public:
     template<class Gpu3D,class Cache>
     bool prepare(const Gpu3D& gpu,Cache& cache,const int (&capture)[16],
                  unsigned scale,bool better) {
-        valid=false;vertexCount=indexCount=edgeCount=drawCount=0;wbuffer=false;
+        valid=false;vertexCount=indexCount=drawCount=0;wbuffer=false;
         if(!scale||scale>64||gpu.RenderNumPolygons>maxPolygons)return false;
         display=gpu.RenderDispCnt;clearAttr1=gpu.RenderClearAttr1;clearAttr2=gpu.RenderClearAttr2;
         config=shaderConfig(gpu,256*scale,192*scale);
@@ -172,17 +172,17 @@ public:
             if(!resolver.resolve(p->TexParam,p->TexPalette,(display&1u)!=0,capture,cache,texture))
                 return false;
             PackedPolygon packed;
-            if(!packPolygon(*p,scale,better,texture.layer,packed)||
-               !appendPolygon(packed,vertices.data()+vertexCount*dsVertexWords,maxVertices-vertexCount,
-                              indices.data()+indexCount,maxIndices-indexCount,
-                              edges.data()+edgeCount,maxEdges-edgeCount,vertexCount))return false;
+            if(!packPolygon<false>(*p,scale,better,texture.layer,packed)||
+               !appendPolygon<false>(packed,vertices.data()+vertexCount*dsVertexWords,maxVertices-vertexCount,
+                                     indices.data()+indexCount,maxIndices-indexCount,
+                                     nullptr,0,vertexCount))return false;
             auto& d=draws[drawCount++];
             d={};d.firstIndex=indexCount;d.indexCount=packed.indexCount;
             d.renderKey=polygonRenderKey(*p,(display&1u)!=0);d.attr=p->Attr;
             d.texture=texture.handle;d.repeat=(p->TexParam>>16)&15u;
             d.line=packed.line;d.translucent=p->Translucent;
             d.shadow=p->IsShadow;d.shadowMask=p->IsShadowMask;
-            vertexCount+=packed.vertexCount;indexCount+=packed.indexCount;edgeCount+=packed.edgeCount;
+            vertexCount+=packed.vertexCount;indexCount+=packed.indexCount;
         }
         valid=true;return true;
     }
