@@ -12,6 +12,7 @@
 #include <set>
 #include <vector>
 #include <utility>
+#include <initializer_list>
 
 namespace libretrodroid {
 
@@ -205,6 +206,36 @@ class SlangGraphBudget {
     // The pinned parser resolves named parameters/textures before many pass
     // directives, and interprets otherwise unknown file values as implicit
     // LUTs. Admit only the typed writer's bounded declared bindings.
+    static bool distinctBindings(const std::vector<std::string>& aliases,
+                                 const std::vector<std::string>& textures,
+                                 const std::vector<std::string>& parameters,
+                                 const std::set<std::string>& names) {
+        const auto lower = [](std::string value) {
+            for (char& c : value) if (c>='A' && c<='Z') c += 'a'-'A';
+            return value;
+        };
+        std::set<std::string> derived;
+        std::vector<std::string> prefixes;
+        const auto reserve = [&](const std::string& alias, auto suffixes) {
+            const auto base = lower(alias);
+            prefixes.push_back(base+"_");
+            for (const auto suffix : suffixes) {
+                const auto key = base+suffix;
+                if (names.count(key) || !derived.insert(key).second) return false;
+            }
+            return true;
+        };
+        for (const auto& alias : aliases)
+            if (!reserve(alias,std::initializer_list<const char*>{"size","feedback","feedbacksize"})) return false;
+        for (const auto& texture : textures)
+            if (!reserve(texture,std::initializer_list<const char*>{"size","_linear","_wrap_mode","_mipmap"})) return false;
+        for (const auto& parameter : parameters) {
+            const auto key=lower(parameter);
+            for (const auto& prefix : prefixes)
+                if (key.compare(0,prefix.size(),prefix)==0) return false;
+        }
+        return true;
+    }
     static bool validateBindings(Bindings& bindings, unsigned count, const std::string& directory) {
         const auto take = [&](const std::string& key, std::string& value) {
             const auto it = bindings.find(key);
@@ -219,6 +250,7 @@ class SlangGraphBudget {
         };
         std::string value;
         std::set<std::string> names;
+        std::vector<std::string> aliases;
         const auto claim = [&](std::string_view symbol) {
             if (!safeSymbol(symbol)) return false;
             std::string lower(symbol);
@@ -229,7 +261,10 @@ class SlangGraphBudget {
             const auto n = std::to_string(i);
             if (take("filter_linear"+n,value) && !boolean(value)) return false;
             if (take("wrap_mode"+n,value) && !wrap(value)) return false;
-            if (take("alias"+n,value) && !claim(value)) return false;
+            if (take("alias"+n,value)) {
+                if (!claim(value)) return false;
+                aliases.push_back(value);
+            }
         }
         const auto list = [&](const char* key, size_t limit, std::vector<std::string>& out) {
             std::string raw;
@@ -245,7 +280,8 @@ class SlangGraphBudget {
             }
         };
         std::vector<std::string> parameters, textures;
-        if (!list("parameters",32,parameters) || !list("textures",4,textures)) return false;
+        if (!list("parameters",32,parameters) || !list("textures",4,textures) ||
+            !distinctBindings(aliases,textures,parameters,names)) return false;
         for (const auto& name : parameters)
             if (!take(name,value) || !parameterNumber(value)) return false;
         for (size_t i=0;i<textures.size();++i) {
