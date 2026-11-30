@@ -99,6 +99,64 @@ def verify_performance(comparison, profiles):
                     for before, after in paired), f"{profile}: single-round frame budget regression")
 
 
+def device_run_evidence(run, attempt, comparison, selected, state, limitation):
+    """Retain the validated workload and paired evidence without trusting summary labels."""
+    identity = comparison["identity"]
+    # Allow different legal workloads on different devices; never collapse them
+    # into a claim of equivalent workloads or hardware-model coverage.
+    evidence = {
+        "device_run_id": run,
+        "device_run_attempt": attempt,
+        "identity": {k: identity[k] for k in (
+            "core", "abi", "commit", "device_fingerprint", "renderer", "ndk",
+            "app_commit", "content_sha256", "input_sha256", "settings_sha256")},
+        "fixture_sha256": comparison["fixture_sha256"],
+        "app_fixture_sha256": comparison["app_fixture_sha256"],
+        "page_size": comparison["page_size"],
+        "warmup_frames": comparison["warmup_frames"],
+        "measured_frames": comparison["measured_frames"],
+        "rounds": list(comparison["rounds"]),
+        "state_validation": state,
+        "profiles": {},
+    }
+    # The current capture producer includes FPS; older summaries and existing
+    # offline consumers may omit it. Do not invent a default for those runs.
+    if "fps" in identity:
+        fps = identity["fps"]
+        require(type(fps) in (int, float) and math.isfinite(fps) and 1 <= fps <= 240,
+                "Invalid workload FPS")
+        evidence["identity"]["fps"] = fps
+    if state == "limited":
+        evidence["state_validation_limitation"] = limitation
+    for profile in sorted(selected):
+        data = comparison["profiles"][profile]
+        proof = comparison["output_correctness"][profile]
+        item = {
+            "binary_sha256": data["binary_sha256"],
+            "runs": [
+                {"round": round_id, **{k: row[k] for k in (
+                    "p50_ms", "p95_ms", "p99_ms", "overruns",
+                    "trace_sha256", "thermal_sha256", "build_report_sha256")}}
+                for round_id, row in zip(comparison["rounds"], data["runs"], strict=True)
+            ],
+            "output_hashes": {k: proof[k] for k in ("audio_hash", "video_hash")},
+        }
+        if state == "verified":
+            item["rewind_checked"] = proof["rewind_checked"]
+            item["rewind_history_frames"] = proof["rewind_history_frames"]
+            item["state_interchange_hashes"] = {
+                k: comparison["state_interchange"][profile][k]
+                for k in ("audio_hash", "video_hash")}
+            if profile != "baseline":
+                item["reverse_state_interchange_hashes"] = {
+                    p: {k: reverse[k] for k in ("audio_hash", "video_hash")}
+                    for p, reverse in (
+                        (p, comparison["reverse_state_interchange"][profile][p])
+                        for p in ("baseline", profile))}
+        evidence["profiles"][profile] = item
+    return evidence
+
+
 def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
     require(digest(source_sha, 40) and run_id(catalog_run) and run_id(runner_run), "Invalid source or artifact run identity")
     pins, expected = expected_matrix(catalog)
@@ -168,13 +226,20 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
                 require(isinstance(limitation, str) and limitation.strip(), "Missing explicit state limitation")
             # Multiple successful device runs for the same cell are permitted;
             # a verified state run may supersede a limited one, never the reverse.
-            cell = cells.setdefault(key, {"runs": [], "state_verified": False, "limitations": []})
+            cell = cells.setdefault(key, {"runs": [], "state_verified": False, "limitations": [], "run_evidence": []})
             cell["runs"].append(run)
+            cell["run_evidence"].append(device_run_evidence(run, attempt, comparison, selected, state, limitation))
             cell["state_verified"] |= state == "verified"
             if state == "limited" and limitation not in cell["limitations"]:
                 cell["limitations"].append(limitation)
     def label(key):
         return dict(zip(("core", "abi", "page_size"), key))
+    # Stable reports regardless of input artifact order. Retain all runs, not
+    # just the most recent or the first one with state coverage.
+    for cell in cells.values():
+        cell["runs"].sort(key=int)
+        cell["limitations"].sort()
+        cell["run_evidence"].sort(key=lambda row: int(row["device_run_id"]))
     missing = expected - cells.keys()
     return {"source_sha": source_sha, "catalog_run_id": catalog_run, "runner_run_id": runner_run,
             "required_cells": len(expected), "covered_cells": len(cells),
