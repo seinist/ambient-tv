@@ -365,4 +365,56 @@ class GameLocalDataTest {
             assertTrue(states.read(game, original)!!.contentEquals(byteArrayOf(1)))
         } finally { directory.deleteRecursively() }
     }
+
+    @Test fun sameMillisecondReplacementAndReusedManualIdInvalidateOldHandles() {
+        val directory = storage.statesDirectory(game)
+        try {
+            for (kind in GameStateKind.entries) {
+                val old = states.save(game, kind, byteArrayOf(1), null, "build", now = 100)
+                states.put(game, old, byteArrayOf(1), byteArrayOf(7))
+                if (kind == GameStateKind.MANUAL) states.delete(game, old)
+                val newer = states.save(game, kind, byteArrayOf(2), null, "build", now = 100)
+                states.put(game, newer, byteArrayOf(2), byteArrayOf(8))
+                assertEquals(old.id, newer.id)
+                assertEquals(old.createdAt, newer.createdAt)
+                assertFalse(old.sameSlotRevision(newer))
+                assertNotNull(newer.localRevision)
+                assertNull(states.read(game, old))
+                assertNull(states.screenshot(game, old))
+                org.junit.Assert.assertThrows(java.io.FileNotFoundException::class.java) {
+                    states.rename(game, old, "Stale")
+                }
+                states.delete(game, old)
+                val renamed = states.rename(game, newer, "New")
+                assertTrue(renamed.sameSlotRevision(newer))
+                val reopened = GameStateStore(storage)
+                assertTrue(reopened.read(game, renamed)!!.contentEquals(byteArrayOf(2)))
+                assertTrue(reopened.screenshot(game, renamed)!!.readBytes().contentEquals(byteArrayOf(8)))
+            }
+        } finally { directory.deleteRecursively() }
+    }
+
+    @Test fun importedStateGetsNewLocalRevisionAndLegacyMetadataRemainsReadable() {
+        val directory = storage.statesDirectory(game)
+        try {
+            val portable = GameStateEntry("auto", GameStateKind.AUTO, 100, "snes9x", "build")
+            states.put(game, portable, byteArrayOf(1), null)
+            assertEquals(portable, states.entry(game, GameStateKind.AUTO))
+            assertTrue(states.read(game, portable)!!.contentEquals(byteArrayOf(1)))
+            val first = states.putImported(game, portable, byteArrayOf(2), null)
+            val firstStamp = states.stamp(game, first)
+            val second = states.putImported(game, portable, byteArrayOf(3), null)
+            assertEquals(portable, second.copy(localRevision = null))
+            assertFalse(first.sameSlotRevision(second))
+            assertFalse(firstStamp == states.stamp(game, second))
+            assertNull(states.read(game, portable))
+            assertNull(states.read(game, first))
+            assertTrue(states.read(game, second)!!.contentEquals(byteArrayOf(3)))
+            assertEquals(second, GameStateStore(storage).entry(game, GameStateKind.AUTO))
+            org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+                states.put(game, second.copy(localRevision = "invalid"), byteArrayOf(4), null)
+            }
+            assertTrue(states.read(game, second)!!.contentEquals(byteArrayOf(3)))
+        } finally { directory.deleteRecursively() }
+    }
 }
