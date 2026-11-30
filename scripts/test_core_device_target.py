@@ -93,5 +93,72 @@ fi
             select_target("arm64-v8a", 4096, query=failed)
 
 
+    def test_inventory_and_properties_revalidated(self):
+        stable = [("one", "device", "arm64-v8a", 4096),
+                  ("two", "device", "arm64-v8a", 16384)]
+        for change in ("added", "removed", "unauthorized", "final-inventory",
+                       "selected-page", "other-page", "other-abi", "serial"):
+            with self.subTest(change=change):
+                inventories = 0
+                def query(*args):
+                    nonlocal inventories
+                    if args == ("devices",):
+                        inventories += 1
+                        devices = stable
+                        if inventories >= 2:
+                            if change == "added" or (change == "final-inventory" and inventories == 3):
+                                devices = stable + [("three", "device", "arm64-v8a", 4096)]
+                            elif change == "removed":
+                                devices = stable[:1]
+                            elif change == "unauthorized":
+                                devices = [("one", "unauthorized", "arm64-v8a", 4096), stable[1]]
+                        return self.query(devices)(*args)
+                    if inventories >= 2:
+                        if change == "selected-page" and args[1:] == ("one", "shell", "getconf", "PAGE_SIZE"):
+                            return "16384"
+                        if change == "other-page" and args[1:] == ("two", "shell", "getconf", "PAGE_SIZE"):
+                            return "4096"
+                        if change == "other-abi" and args[1:] == ("two", "shell", "getprop", "ro.product.cpu.abilist"):
+                            return "x86"
+                        if change == "serial" and args[1:] == ("one", "get-serialno"):
+                            return "different"
+                    return self.query(stable)(*args)
+                with self.assertRaises(ValueError):
+                    select_target("arm64-v8a", 4096, query=query)
+
+    def test_malformed_properties_and_serial_change(self):
+        for abis in ("", "arm64-v8a,", "arm64-v8a,arm64-v8a", "arm64-v8a,x86\n",
+                     "arm64-v8a, x86"):
+            with self.subTest(abis=abis), self.assertRaises(ValueError):
+                select_target("arm64-v8a", 4096, query=self.query([("one", "device", abis, 4096)]))
+        for page in ("", "04096", "4096\n", "4096 extra", "4097", "-4096", "0"):
+            with self.subTest(page=page), self.assertRaises(ValueError):
+                select_target("arm64-v8a", 4096, query=self.query([("one", "device", "arm64-v8a", page)]))
+        base = self.query([("one", "device", "arm64-v8a", 4096)])
+        serial_queries = 0
+        def query(*args):
+            nonlocal serial_queries
+            if args[-1] == "get-serialno":
+                serial_queries += 1
+                if serial_queries == 2:
+                    return "different"
+            return base(*args)
+        with self.assertRaises(ValueError):
+            select_target("arm64-v8a", 4096, query=query)
+
+    def test_explicit_target_ignores_unrelated_changes(self):
+        stable = [("one", "device", "arm64-v8a", 4096)]
+        inventories = 0
+        def query(*args):
+            nonlocal inventories
+            if args == ("devices",):
+                inventories += 1
+                devices = stable + ([("two", "device", "arm64-v8a", 4096)] if inventories > 1 else [])
+                return self.query(devices)(*args)
+            return self.query(stable)(*args)
+        self.assertEqual(select_target("arm64-v8a", 4096, "one", query), "one")
+        self.assertEqual(inventories, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
