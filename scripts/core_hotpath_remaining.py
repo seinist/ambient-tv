@@ -2307,3 +2307,17 @@ PATCHES["flycast"] += [
         "ambient_texture_plvq_yuv32<BGRAPacker>"
     ]
 ]
+
+# FreeIntv STIC: visit only opaque MOB pixels, preserving priority and collision.
+PATCHES["freeintv"] += [
+    [
+        "src/stic.c",
+        "void drawSprites(int scanline) // MOBs\r\n{\r\n\tint i, j, k, x;",
+        "/* MOB pixels do not overlap within one sprite row. Visit only set bits;\r\n * retain the first even pixel's background priority for both widths. */\r\nstatic inline void ambient_stic_mob_row(unsigned int *scan, unsigned int *coll,\r\n    unsigned int bits, unsigned int color, unsigned int cbit,\r\n    unsigned int wide, unsigned int interactive, unsigned int visible,\r\n    unsigned int priority)\r\n{\r\n    bits &= 255u;\r\n    if (!interactive && !visible)\r\n        return;\r\n    while (bits)\r\n    {\r\n#if defined(__GNUC__) || defined(__clang__)\r\n        const unsigned int bit = (unsigned int)__builtin_ctz(bits);\r\n#else\r\n        unsigned int bit = 0;\r\n        while (!(bits & (1u << bit)))\r\n            ++bit;\r\n#endif\r\n        const unsigned int x = (7u - bit) << (1u + wide);\r\n        bits &= bits - 1u;\r\n        if (interactive)\r\n        {\r\n            coll[x] |= cbit;\r\n            if (wide)\r\n                coll[x + 2] |= cbit;\r\n        }\r\n        if (visible && (!priority || !(coll[x] & 256u)))\r\n        {\r\n            scan[x] = scan[x + 1] = color;\r\n            if (wide)\r\n                scan[x + 2] = scan[x + 3] = color;\r\n        }\r\n    }\r\n}\r\n\r\nvoid drawSprites(int scanline) // MOBs\r\n{\r\n\tint i, x;"
+    ],
+    [
+        "src/stic.c",
+        "\t\t\tfor(j=0; j<2; j++)\r\n\t\t\t{\r\n\t\t\t\tfor(k=7; k>=0; k--, x+=2+(2*sizeX))\r\n\t\t\t\t{\r\n\t\t\t\t\tif(((gdata>>k) & 1)==0) // skip ahead if pixel is not visible\r\n\t\t\t\t\t{\r\n\t\t\t\t\t\tcontinue;\r\n\t\t\t\t\t} \r\n\t\t\t\t\t\r\n\t\t\t\t\t// set collision and collision buffer bits //\r\n\t\t\t\t\tif((Rx>>8)&1) // if sprite is interactive\r\n\t\t\t\t\t{\r\n\t\t\t\t\t\tcollBuffer[x] |= cbit;\r\n\t\t\t\t\t\tcollBuffer[x+2*sizeX] |= cbit; // for double width\r\n\t\t\t\t\t}\r\n\t\t\t\t\t\r\n\t\t\t\t\tif(priority && ((collBuffer[x]>>8)&1)) // don't draw if sprite is behind background\r\n\t\t\t\t\t{\r\n\t\t\t\t\t\tcontinue;\r\n\t\t\t\t\t} \r\n\t\t\t\t\t\r\n\t\t\t\t\t// draw sprite //\r\n\t\t\t\t\tif((Rx>>9)&1) // if sprite is visible\r\n\t\t\t\t\t{\r\n\t\t\t\t\t\tscanBuffer[x] = fgcolor;\r\n\t\t\t\t\t\tscanBuffer[x+1] = fgcolor;\r\n\t\t\t\t\t\tscanBuffer[x+2*sizeX] = fgcolor; // for double width\r\n\t\t\t\t\t\tscanBuffer[x+3*sizeX] = fgcolor;\r\n\t\t\t\t\t}\r\n                }\r\n\t\t\t\tgdata = gdata2;  // for second half-pixel row  //\r\n\t\t\t\tx = (delayH-16) + 384 + (posX * 2); // for second half-pixel row //\r\n\t\t\t}",
+        "            ambient_stic_mob_row(scanBuffer + x, collBuffer + x,\r\n                gdata, fgcolor, cbit, sizeX, (Rx >> 8) & 1, (Rx >> 9) & 1, priority);\r\n            ambient_stic_mob_row(scanBuffer + x + 384, collBuffer + x + 384,\r\n                gdata2, fgcolor, cbit, sizeX, (Rx >> 8) & 1, (Rx >> 9) & 1, priority);"
+    ]
+]
