@@ -233,6 +233,90 @@ class SourcePackageTests(unittest.TestCase):
             self.assertEqual(inventory[name]["source_root"], str(second.relative_to(root)))
             self.assertEqual(inventory[name]["licenses"], [str((second/"LICENSE").relative_to(root))])
 
+    def test_recipe_roots_and_required_files_cannot_follow_symlinks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "checkout"
+            outside = Path(temp) / "outside"
+            outside.mkdir()
+            for directory in ("src", "cores", ".github/workflows", "scripts/native_core_candidates"):
+                (root / directory).mkdir(parents=True)
+            recipe_paths = ("cores/cores.json", ".github/workflows/cores.yml",
+                            ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py",
+                            "scripts/core_fixture.py")
+            for name in recipe_paths:
+                (root / name).write_text("recipe")
+            (root / "src/LICENSE").write_text("license")
+            (root / "src/core.c").write_text("source")
+            report, output = root / "report.json", root / "source.tar.gz"
+            report.write_text("{}")
+            for relative in (*recipe_paths, "scripts/native_core_candidates", "scripts",
+                             ".github", "cores", "src"):
+                with self.subTest(path=relative):
+                    path = root / relative
+                    target = outside / "moved"
+                    path.rename(target)
+                    path.symlink_to(target, target_is_directory=target.is_dir())
+                    try:
+                        with self.assertRaisesRegex(ValueError, "symlinked"):
+                            package(root, output, report)
+                        self.assertFalse(output.exists())
+                        self.assertEqual(report.read_text(), "{}")
+                    finally:
+                        path.unlink()
+                        target.rename(path)
+            build = root / "build"
+            build.symlink_to(outside, target_is_directory=True)
+            try:
+                with self.assertRaisesRegex(ValueError, "Invalid source package build tree"):
+                    package(root, output, report)
+                self.assertFalse(output.exists())
+            finally:
+                build.unlink()
+            missing = root / "scripts/check_elf_pages.py"
+            missing.unlink()
+            with self.assertRaisesRegex(ValueError, "Missing or symlinked core build recipe"):
+                package(root, output, report)
+            self.assertFalse(output.exists())
+            missing.write_text("recipe")
+            package(root, output, report)
+            with tarfile.open(output) as archive:
+                for name in recipe_paths:
+                    self.assertEqual(archive.extractfile("recipe/" + name).read(), b"recipe")
+                self.assertTrue(archive.getmember("recipe/scripts/native_core_candidates").isdir())
+            self.assertEqual(json.loads(report.read_text())["source_sha256"], digest(output))
+
+    def test_dependency_inventory_skips_symlinked_ancestors_and_git_metadata(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "checkout"
+            outside = Path(temp) / "outside"
+            first = outside / "vcpkg/buildtrees/openssl/src"
+            second = root / "build/vcpkg_buildtrees/openssl/src"
+            first.mkdir(parents=True)
+            second.mkdir(parents=True)
+            (root / "src").mkdir()
+            (root / "src/dependencies").symlink_to(outside, target_is_directory=True)
+            (first / "wrong.c").write_text("external")
+            (first / "LICENSE").write_text("external license")
+            (second / "right.c").write_text("source")
+            (second / "LICENSE").write_text("license")
+            library = root / "build/installed/lib/libcrypto.a"
+            library.parent.mkdir(parents=True)
+            library.write_bytes(b"fixture")
+            name = library.relative_to(root).as_posix()
+            data = {"core": "cemu", "external_archive_evidence": {name: {"sha256": digest(library)}}}
+            inventory = dependency_sources(root, data)
+            self.assertEqual(inventory[name]["source_root"], second.relative_to(root).as_posix())
+            self.assertEqual(inventory[name]["licenses"], [(second / "LICENSE").relative_to(root).as_posix()])
+            (second / "right.c").unlink()
+            with self.assertRaisesRegex(ValueError, "Missing linked dependency source"):
+                dependency_sources(root, data)
+            (outside / ".git").mkdir()
+            (root / "src/.git").symlink_to(outside / ".git", target_is_directory=True)
+            with patch("core_source_package.subprocess.check_output") as git:
+                with self.assertRaisesRegex(ValueError, "Symlinked Git metadata"):
+                    checkout_inventory(root)
+                git.assert_not_called()
+
     def test_streaming_hash_and_write_boundary(self):
         stream = io.BytesIO()
         writer = BoundedAssetWriter(stream, 7)
