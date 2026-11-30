@@ -836,7 +836,8 @@ int main() {
         compiler = shutil.which("c++")
         self.assertIsNotNone(compiler)
         old_fm, new_fm = replacement("genesis_plus_gx", "/* flush FM samples */")
-        old_nes, new_nes = replacement("nestopia", "std::string state = ss.str();")
+        from test_core_nestopia_state_output import NestopiaStateOutputTest
+        NestopiaStateOutputTest().test_native()
         source = """
 #include <algorithm>
 #include <cassert>
@@ -871,16 +872,6 @@ static std::vector<int> fm_candidate(int preamp, const int* ptr) {
     events.insert(events.end(), {time,prev_l,prev_r});
     return events;
 }
-static bool nes_original(std::stringstream& ss, void *data, size_t size) {
-    const size_t tracked_input_state_size_bytes=12;
-""" + old_nes + """
-    return true;
-}
-static bool nes_candidate(std::stringstream& ss, void *data, size_t size) {
-    const size_t tracked_input_state_size_bytes=12;
-""" + new_nes + """
-    return true;
-}
 int main() {
     int audio[64];
     for (int i=0;i<64;i++) audio[i]=(i*7717)%65536-32768;
@@ -890,15 +881,7 @@ int main() {
             config.hq_fm=quality;
             assert(fm_original(gain,audio)==fm_candidate(gain,audio));
         }
-    for (size_t length=0;length<64;length++)
-        for (size_t size=0;size<96;size++) {
-            std::stringstream a,b;
-            for(size_t i=0;i<length;i++) { a.put(char(i*13)); b.put(char(i*13)); }
-            std::vector<char> x(size+16,0x55),y=x;
-            const bool original=nes_original(a,x.data(),size);
-            const bool candidate=nes_candidate(b,y.data(),size);
-            assert(original==candidate && x==y);
-        }
+
 }
 """
         with tempfile.TemporaryDirectory() as directory:
