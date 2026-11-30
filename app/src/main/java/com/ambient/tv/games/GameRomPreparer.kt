@@ -234,7 +234,7 @@ class GameRomPreparer @Inject constructor(
             val mainBudget = if (ext in setOf("cue", "gdi", "m3u"))
                 minOf(copyBudget, GameDiscCompanionTraversal.MAX_DESCRIPTOR_BYTES.toLong()) else copyBudget
             copy(source, path, entry.size, main, onProgress, mainBudget)
-            copyDiscCompanions(source, path, main, folder, doomPlaylist)
+            copyDiscCompanions(source, path, entry, main, folder, doomPlaylist)
             if (doomPlaylist) requireDoomPlaylist(main)
             if (descriptor) writeDiscCacheManifest(marker, main, companionStamp, rootReferences)
             else publishCopiedGameCache(marker, main, stamp)
@@ -330,11 +330,12 @@ class GameRomPreparer @Inject constructor(
     }
 
     /** Stage the complete bounded descriptor graph, including nested M3U, CUE and GDI. */
-    private suspend fun copyDiscCompanions(source: FileSource, path: String, main: File, folder: File,
-                                           doomPlaylist: Boolean = false) {
+    private suspend fun copyDiscCompanions(source: FileSource, path: String, entry: FileEntry, main: File,
+                                           folder: File, doomPlaylist: Boolean = false) {
         if (GameSystems.extension(main.name) !in setOf("cue", "gdi", "m3u")) return
         val parent = path.substringBeforeLast('/', "")
         val traversal = GameDiscCompanionTraversal()
+        val staged = mutableListOf(Triple(path, entry, main))
         var used = gameCacheTreeBytes(folder)
         suspend fun walk(relative: String, depth: Int) {
             currentCoroutineContext().ensureActive()
@@ -356,6 +357,7 @@ class GameRomPreparer @Inject constructor(
                 if (budget <= 0 || child.size > budget) throw IOException("Insufficient cache for disc companion $relative")
                 copy(source, childPath, child.size, target, {}, budget)
                 used += target.length()
+                staged += Triple(childPath, child, target)
             }
             val references = if (doomPlaylist && depth == 0) doomPlaylistReferences(target)
                 else discCompanionNames(target)
@@ -364,6 +366,15 @@ class GameRomPreparer @Inject constructor(
             traversal.finish(relative)
         }
         walk(main.name, 0)
+        // A later track transfer may outlast a change to an earlier descriptor or track.
+        // Re-stat the entire bounded graph before allowing the completion marker.
+        for ((requestPath, expected, target) in staged) {
+            currentCoroutineContext().ensureActive()
+            val actual = access.stat(source, requestPath)
+            currentCoroutineContext().ensureActive()
+            requireDiscSourceSnapshot(expected, actual, target.length())
+        }
+        currentCoroutineContext().ensureActive()
     }
 
     /**
