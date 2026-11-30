@@ -110,12 +110,12 @@ class GameRomPreparer @Inject constructor(
             val parts = mutableListOf<GameDirectContent>()
             val mounted = try {
                 val names = if (ext == "gdi") {
-                    val tracks = gdiFiles(access.readText(source, path, 256 * 1024))
-                    if (tracks.isEmpty() || tracks.size > MAX_DIRECT_GDI_TRACKS ||
-                        tracks.size != tracks.distinct().size) {
-                        throw IOException("Unsupported or oversized multi-track GDI descriptor")
+                    val launchContext = currentCoroutineContext()
+                    access.open(source, path).use { media ->
+                        readDirectGdiNames(media, entry.size, entry.name, MAX_DIRECT_GDI_TRACKS) {
+                            launchContext.ensureActive()
+                        }
                     }
-                    listOf(entry.name) + tracks
                 } else listOf(entry.name)
                 val parent = path.substringBeforeLast('/', "")
                 names.forEach { name ->
@@ -127,7 +127,10 @@ class GameRomPreparer @Inject constructor(
                         throw IOException("GDI track path is not a simple filename: $name")
                     }
                     val child = if (name == entry.name) path else FilePaths.child(parent, name)
-                    parts += directAccess.open(source, child, "/ambient-games/$key/$name")
+                    val part = directAccess.open(source, child, "/ambient-games/$key/$name")
+                    parts += part
+                    if (name == entry.name && part.bytes != entry.size)
+                        throw IOException("Game source size changed during direct launch")
                 }
                 currentCoroutineContext().ensureActive()
                 if (parts.size == 1) parts.single() else GameDirectContent(

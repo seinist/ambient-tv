@@ -59,11 +59,7 @@ internal fun discCompanionNames(file: File): List<String> {
     val text = file.readText()
     val names = when (extension) {
         "cue" -> GameRomPreparer.cueFiles(text)
-        "gdi" -> GameRomPreparer.gdiFiles(text).also { tracks ->
-            val count = text.lineSequence().firstOrNull()?.trim()?.toIntOrNull()
-            if (count != tracks.size || text.lineSequence().count { it.isNotBlank() } != tracks.size + 1)
-                throw IOException("Malformed GDI track list")
-        }
+        "gdi" -> parseGdiTrackNames(text)
         else -> GameRomPreparer.m3uFiles(text)
     }
     if (names.isEmpty() || names.size > GameDiscCompanionTraversal.MAX_FILES)
