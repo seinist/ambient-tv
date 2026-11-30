@@ -595,7 +595,7 @@ VITAQUAKE2_FRAME_PATCHES = {
         ],
         [
             "unsigned sw_present_pitch  = 0;\n",
-            "unsigned sw_present_pitch  = 0;\nint sw_present_width = 0, sw_present_height = 0;\n"
+            "unsigned sw_present_pitch  = 0;\nint sw_present_width = 0, sw_present_height = 0;\nint sw_heap_valid = 0;\n"
         ],
         [
             "static void sw_acquire_framebuffer(void)\n{",
@@ -610,20 +610,32 @@ VITAQUAKE2_FRAME_PATCHES = {
             "      sw_present_pitch  = (unsigned)fb.pitch;\n      sw_present_width = scr_width;\n      sw_present_height = scr_height;\n"
         ],
         [
-            "      if (sw_present_target)\n      {\n         /* SWimp_EndFrame",
-            "      if (sw_present_target && sw_present_width == scr_width && sw_present_height == scr_height)\n      {\n         /* SWimp_EndFrame"
-        ],
-        [
-            "               && fmt == RETRO_PIXEL_FORMAT_RGB565)\n         {",
-            "               && fmt == RETRO_PIXEL_FORMAT_RGB565 && ambient_valid_sw_frame(&fb))\n         {"
-        ],
-        [
-            "            memcpy(fb.data, tex_buffer, (size_t)scr_height * fb.pitch);",
-            "            size_t row = (size_t)scr_width * sizeof(uint16_t);\n            int y;\n            if (fb.pitch == row)\n               memcpy(fb.data, tex_buffer, (size_t)scr_height * row);\n            else for (y = 0; y < scr_height; ++y)\n               memcpy((uint8_t*)fb.data + (size_t)y * fb.pitch,\n                      (const uint8_t*)tex_buffer + (size_t)y * row, row);"
-        ],
-        [
             "   if (shutdown_core)\n      return;\n   retro_run_video();\n   audio_callback();",
             "   if (shutdown_core)\n   {\n      sw_present_target = NULL;\n      sw_present_active = 0;\n      return;\n   }\n   retro_run_video();\n   sw_present_target = NULL;\n   sw_present_active = 0;\n   audio_callback();"
+        ],
+        [
+            "static bool sw_have_presented = false;",
+            "static bool sw_have_presented = false;\nstatic int sw_last_width = 0, sw_last_height = 0;\nstatic size_t sw_last_pitch = 0;"
+        ],
+        [
+            "   sw_have_presented = false;\n}\n\nunsigned retro_api_version",
+            "   sw_have_presented = false;\n   sw_heap_valid = 0;\n   sw_last_width = sw_last_height = 0;\n   sw_last_pitch = 0;\n}\n\nunsigned retro_api_version"
+        ],
+        [
+            "         || sw_fb_status == SW_FB_UNSUPPORTED\n",
+            ""
+        ],
+        [
+            "   else if (sw_fb_status == SW_FB_UNKNOWN)\n      sw_fb_status = SW_FB_UNSUPPORTED;\n",
+            ""
+        ],
+        [
+            "void retro_unload_game(void)\n{\n   sw_fb_status = SW_FB_UNKNOWN;",
+            "void retro_unload_game(void)\n{\n   sw_fb_status = SW_FB_UNKNOWN;\n   sw_present_target = NULL;\n   sw_present_active = 0;\n   sw_heap_valid = 0;\n   sw_have_presented = false;\n   sw_last_width = sw_last_height = 0;\n   sw_last_pitch = 0;"
+        ],
+        [
+            "static void retro_run_video(void)\n{\n   if (is_soft_render)\n   {\n      if (sw_present_target)\n      {\n         /* SWimp_EndFrame rendered straight into the frontend buffer. If the\n          * frame was skipped (renderer not run) duplicate the previous one. */\n         if (sw_present_active)\n         {\n            video_cb(sw_present_target, scr_width, scr_height, sw_present_pitch);\n            sw_have_presented = true;\n         }\n         else if (sw_have_presented)\n            video_cb(NULL, scr_width, scr_height, sw_present_pitch);\n         else\n            video_cb(tex_buffer, scr_width, scr_height, scr_width << 1);\n         return;\n      }\n\n      /* No direct target this frame (duplication unavailable, or probe\n       * pending): keep the original copy-into-frontend-FB fast path. */\n      if (sw_fb_status != SW_FB_UNSUPPORTED)\n      {\n         struct retro_framebuffer fb = {0};\n         fb.width         = scr_width;\n         fb.height        = scr_height;\n         fb.access_flags  = RETRO_MEMORY_ACCESS_WRITE;\n\n         if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb)\n               && fmt == RETRO_PIXEL_FORMAT_RGB565)\n         {\n            if (sw_fb_status == SW_FB_UNKNOWN)\n            {\n               sw_fb_status = SW_FB_SUPPORTED;\n               LOG_FILE(\n                     \"vitaQuakeII: software framebuffer acquired from frontend.\\n\");\n            }\n\n            memcpy(fb.data, tex_buffer, (size_t)scr_height * fb.pitch);\n            video_cb(fb.data, scr_width, scr_height, fb.pitch);\n            return;\n         }\n\n         /* First probe failed - stop asking */\n         if (sw_fb_status == SW_FB_UNKNOWN)\n            sw_fb_status = SW_FB_UNSUPPORTED;\n      }\n\n      video_cb(tex_buffer, scr_width, scr_height, scr_width << 1);\n   }\n   else\n   {\n#ifdef HAVE_OPENGL\n      if (!libretro_shared_context)\n         glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);\n      video_cb(RETRO_HW_FRAME_BUFFER_VALID, scr_width, scr_height, 0);\n#endif\n   }\n}",
+            "static void ambient_present_sw_frame(const void *data, size_t pitch)\n{\n   sw_have_presented = true;\n   sw_last_width = scr_width;\n   sw_last_height = scr_height;\n   sw_last_pitch = pitch;\n   video_cb(data, scr_width, scr_height, pitch);\n}\n\nstatic void retro_run_video(void)\n{\n   if (is_soft_render)\n   {\n      /* A failed loan is transient. Do not present an uninitialised loan or\n       * stale tex_buffer from before the last direct frame. */\n      if (!sw_present_active)\n      {\n         if (libretro_can_dupe && sw_have_presented &&\n             sw_last_width == scr_width && sw_last_height == scr_height)\n            video_cb(NULL, scr_width, scr_height, sw_last_pitch);\n         else if (!libretro_can_dupe && sw_heap_valid && tex_buffer &&\n                  sw_last_width == scr_width && sw_last_height == scr_height)\n            ambient_present_sw_frame(tex_buffer, (size_t)scr_width * sizeof(uint16_t));\n         return;\n      }\n\n      if (sw_present_target && sw_present_width == scr_width && sw_present_height == scr_height)\n      {\n         ambient_present_sw_frame(sw_present_target, sw_present_pitch);\n         return;\n      }\n\n      if (!sw_heap_valid || !tex_buffer)\n         return;\n\n      /* Without duplication support, keep the completed heap frame. Do not\n       * request a second loan after acquisition already failed in this run. */\n      if (!libretro_can_dupe)\n      {\n         struct retro_framebuffer fb = {0};\n         fb.width = scr_width;\n         fb.height = scr_height;\n         fb.access_flags = RETRO_MEMORY_ACCESS_WRITE;\n         if (environ_cb(RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER, &fb)\n               && fmt == RETRO_PIXEL_FORMAT_RGB565 && ambient_valid_sw_frame(&fb))\n         {\n            size_t row = (size_t)scr_width * sizeof(uint16_t);\n            int y;\n            if (fb.pitch == row)\n               memcpy(fb.data, tex_buffer, (size_t)scr_height * row);\n            else for (y = 0; y < scr_height; ++y)\n               memcpy((uint8_t*)fb.data + (size_t)y * fb.pitch,\n                      (const uint8_t*)tex_buffer + (size_t)y * row, row);\n            ambient_present_sw_frame(fb.data, fb.pitch);\n            return;\n         }\n      }\n\n      ambient_present_sw_frame(tex_buffer, (size_t)scr_width * sizeof(uint16_t));\n   }\n   else\n   {\n#ifdef HAVE_OPENGL\n      if (!libretro_shared_context)\n         glsm_ctl(GLSM_CTL_STATE_UNBIND, NULL);\n      video_cb(RETRO_HW_FRAME_BUFFER_VALID, scr_width, scr_height, 0);\n#endif\n   }\n}"
         ]
     ],
     "libretro/swimpl.c": [
@@ -634,6 +646,26 @@ VITAQUAKE2_FRAME_PATCHES = {
         [
             "\tif (sw_present_target)\n\t{\n\t\t/* Convert straight",
             "\tif (sw_present_target && (sw_present_width != scr_width || sw_present_height != scr_height))\n\t{\n\t\tsw_present_target = NULL;\n\t\tsw_present_active = 0;\n\t}\n\tif (sw_present_target)\n\t{\n\t\t/* Convert straight"
+        ],
+        [
+            "extern int      sw_present_active;\n",
+            "extern int      sw_present_active;\nextern int sw_heap_valid;\n"
+        ],
+        [
+            "\tconst pixel_t *src = vid.buffer;\n\tunsigned short *ovl = sw_sky_overlay;\n",
+            "\tconst pixel_t *src = vid.buffer;\n\tunsigned short *ovl = sw_sky_overlay;\n\tif (!src || !tex_buffer || scr_width != vid.width || scr_height != vid.height)\n\t\treturn;\n"
+        ],
+        [
+            "\t\tsw_present_active = 1;\n\t}\n\telse",
+            "\t\tsw_present_active = 1;\n\t\tsw_heap_valid = 0;\n\t}\n\telse"
+        ],
+        [
+            "\t\t\tdst[i] = palette_tbl[src[i]];\n\t\t}\n\t}\n}",
+            "\t\t\tdst[i] = palette_tbl[src[i]];\n\t\t}\n\t\tsw_present_active = 1;\n\t\tsw_heap_valid = 1;\n\t}\n}"
+        ],
+        [
+            "void\t\tSWimp_Shutdown( void )\n{",
+            "void\t\tSWimp_Shutdown( void )\n{\n\tsw_present_target = NULL;\n\tsw_present_active = 0;\n\tsw_heap_valid = 0;"
         ]
     ]
 }

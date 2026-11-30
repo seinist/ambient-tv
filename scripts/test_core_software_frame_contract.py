@@ -55,6 +55,11 @@ class DirectSoftwareCoreTest(unittest.TestCase):
             self.assertIn("fb->pitch <= SIZE_MAX / (size_t)scr_height", frontend.read_text())
             self.assertIn("(const uint8_t*)tex_buffer + (size_t)y * row, row", frontend.read_text())
             self.assertIn("sw_present_width != scr_width || sw_present_height != scr_height", renderer.read_text())
+            self.assertIn("sw_last_width == scr_width && sw_last_height == scr_height", frontend.read_text())
+            self.assertIn("video_cb(NULL, scr_width, scr_height, sw_last_pitch)", frontend.read_text())
+            self.assertNotIn("sw_fb_status == SW_FB_UNSUPPORTED", frontend.read_text())
+            self.assertIn("sw_heap_valid = 1;", renderer.read_text())
+            self.assertIn("sw_heap_valid = 0;", renderer.read_text())
 
     def test_freeintv_compositor_uses_frame_local_strides_and_is_atomic(self):
         from core_vulkan_frame_contract import FREEINTV_CLEAR_OLD, FREEINTV_PRESENT_OLD
