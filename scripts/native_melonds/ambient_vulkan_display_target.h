@@ -18,30 +18,35 @@ public:
     DisplayTarget& operator=(const DisplayTarget&)=delete;
     ~DisplayTarget(){reset();}
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkPipelineCache cache,
-                        unsigned scale,const RasterSpec& spec) noexcept {
+                        unsigned scale,const RasterSpec& spec,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(device_||!physical||!device||!scale||scale>16||spec.colorCount!=2||spec.stride!=8||spec.push.size)
             return VK_ERROR_INITIALIZATION_FAILED;
-        device_=device;scale_=scale;
+        device_=device;scale_=scale;health_=health;
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical,&props);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS){reset();return r;}
         alignment_=props.limits.minUniformBufferOffsetAlignment;
         if(!alignment_)alignment_=1;
-        auto r=target_.initializeDisplay(physical,device,{256u*scale,192u*scale});
-        if(r==VK_SUCCESS)r=program_.initialize(device,spec);
-        if(r==VK_SUCCESS)r=program_.createPipeline(target_.displayPass(),0,RasterState{},cache,pipeline_);
+        r=target_.initializeDisplay(physical,device,{256u*scale,192u*scale},health);
+        if(r==VK_SUCCESS)r=program_.initialize(device,spec,health);
+        if(r==VK_SUCCESS)r=program_.createPipeline(target_.displayPass(),0,RasterState{},cache,pipeline_,health);
         if(r!=VK_SUCCESS)reset();
         return r;
     }
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
     VkImageView view() const noexcept{return !failed_&&complete_&&target_.ready()?target_.image().view():VK_NULL_HANDLE;}
     VkDeviceSize allocationBytes() const noexcept{return target_.allocationBytes();}
     bool beginFrame() noexcept {
-        if(!device_||failed_||recording_)return false;
+        if(deviceLost()||!device_||failed_||recording_)return false;
         nextLine_=0;complete_=false;recording_=true;return true;
     }
     VkResult record(VkCommandBuffer cmd,DsDisplayConfig config,bool screensEnabled,int first,int last,
                     const VkDescriptorImageInfo& main,const VkDescriptorImageInfo& sub,
                     const VkDescriptorImageInfo& aux,TextureUploadArena& upload,DescriptorArena& arena,
                     VkDeviceSize rectOffset) noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!recording_||!cmd||!upload.recording()||
            first!=nextLine_||first<0||last<=first||last>192)return VK_ERROR_INITIALIZATION_FAILED;
         VkDescriptorSet set{};
@@ -52,13 +57,13 @@ public:
             auto r=upload.appendAligned(&config,sizeof(config),alignment_,offset);
             if(r==VK_SUCCESS)r=arena.allocate(program_,set);
             if(r!=VK_SUCCESS)return r;
-            if(!arena.writeUniform(program_,set,10,{upload.buffer(),offset,sizeof(config)})||
-               !arena.writeImages(program_,set,22,&main,1)||!arena.writeImages(program_,set,23,&sub,1)||
-               !arena.writeImages(program_,set,24,&aux,1))return VK_ERROR_INITIALIZATION_FAILED;
+            if(!arena.writeBatch(program_,set,{{10,{upload.buffer(),offset,sizeof(config)}},
+                {22,{},&main,1},{23,{},&sub,1},{24,{},&aux,1}}))return fail();
         }
         if(!target_.beginDisplay(cmd))return fail();
         const auto extent=target_.image().extent();
         const VkRect2D rect{{0,int32_t(first*scale_)},{extent.width,uint32_t(last-first)*scale_}};
+        if(deviceLost())return fail();
         bool ok=true;
         if(screensEnabled){
             const VkViewport viewport{0,0,float(extent.width),float(extent.height),0,1};
@@ -71,10 +76,11 @@ public:
                 clears[i].clearValue.color.float32[3]=1.f;
             }
             const VkClearRect region{rect,0,1};
+            if(deviceLost())return fail();
             vkCmdClearAttachments(cmd,2,clears,1,&region);
         }
         const bool ended=target_.end(cmd);
-        if(!ok||!ended)return fail();
+        if(!ok||!ended||deviceLost())return fail();
         nextLine_=last;
         if(last==192){recording_=false;complete_=true;}
         return VK_SUCCESS;
@@ -87,10 +93,11 @@ public:
         if(device_&&pipeline_)vkDestroyPipeline(device_,pipeline_,nullptr);
         pipeline_=VK_NULL_HANDLE;program_.reset();target_.reset();
         device_=VK_NULL_HANDLE;alignment_=1;scale_=0;nextLine_=0;
-        failed_=recording_=complete_=false;
+        failed_=recording_=complete_=false;health_=nullptr;
     }
 private:
-    VkResult fail() noexcept{invalidateRecording();return VK_ERROR_INITIALIZATION_FAILED;}
+    VkResult fail() noexcept{invalidateRecording();return deviceLost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;}
+    VulkanQueueHealth* health_=nullptr;
     VkDevice device_=VK_NULL_HANDLE;
     VkDeviceSize alignment_=1;
     unsigned scale_=0;

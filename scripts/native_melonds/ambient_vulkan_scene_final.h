@@ -19,19 +19,20 @@ public:
 
     VkResult initialize(VkDevice device,VkPipelineCache cache,VkExtent2D extent,
                         VkImageView color,VkFormat format,
-                        const RasterSpec& edge,const RasterSpec& fog) noexcept {
+                        const RasterSpec& edge,const RasterSpec& fog,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!device||edge.colorCount!=1||fog.colorCount!=1||
            edge.push.size||fog.push.size||edge.stride!=8||fog.stride!=8)
             return VK_ERROR_INITIALIZATION_FAILED;
-        device_=device;
+        device_=device;health_=health;
         TargetAttachment attachment{};
         attachment.view=color;attachment.format=format;
-        auto r=target_.initialize(device,extent,&attachment,1);
-        if(r==VK_SUCCESS)r=edge_.initialize(device,edge);
-        if(r==VK_SUCCESS)r=fog_.initialize(device,fog);
-        if(r==VK_SUCCESS)r=edge_.createPipeline(target_.pass(),0,edgeState(),cache,pipelines_[0]);
-        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(false),cache,pipelines_[1]);
-        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(true),cache,pipelines_[2]);
+        auto r=target_.initialize(device,extent,&attachment,1,nullptr,health);
+        if(r==VK_SUCCESS)r=edge_.initialize(device,edge,health);
+        if(r==VK_SUCCESS)r=fog_.initialize(device,fog,health);
+        if(r==VK_SUCCESS)r=edge_.createPipeline(target_.pass(),0,edgeState(),cache,pipelines_[0],health);
+        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(false),cache,pipelines_[1],health);
+        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(true),cache,pipelines_[2],health);
         if(r!=VK_SUCCESS){reset();return r;}
         extent_=extent;colorView_=color;
         return VK_SUCCESS;
@@ -66,6 +67,7 @@ public:
                     DescriptorArena& arena,const VkDescriptorBufferInfo& uniform,
                     const RasterImage& color,const RasterImage& attr,const RasterImage& depth,
                     VkSampler sampler,VkBuffer rectangle,VkDeviceSize offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!(display&0xa0u))return VK_SUCCESS;
         if(!device_||!cmd||!rectangle||!sampler||!color.image()||!attr.image()||
            !depth.image()||color.view()!=colorView_||!uniform.buffer||uniform.range<sizeof(DsShaderConfig)||
@@ -84,11 +86,10 @@ public:
             const auto& program=i?fog_:edge_;
             const auto r=arena.allocate(program,sets[i]);
             if(r!=VK_SUCCESS)return r;
-            if(!arena.writeUniform(program,sets[i],0,uniform)||
-               !arena.writeImages(program,sets[i],1,images,1)||
-               !arena.writeImages(program,sets[i],2,images+1,1))
-                return VK_ERROR_INITIALIZATION_FAILED;
+            if(!arena.writeBatch(program,sets[i],{{0,uniform},{1,{},images,1},{2,{},images+1,1}}))
+                return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
         }
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkImageMemoryBarrier barriers[3]{};
         for(auto& b:barriers){
             b.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -114,29 +115,36 @@ public:
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT|VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
             0,0,nullptr,0,nullptr,3,barriers);
 
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkClearValue unused{};
-        if(!target_.begin(cmd,&unused,1))return VK_ERROR_INITIALIZATION_FAILED;
+        if(!target_.begin(cmd,&unused,1))return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         const VkViewport viewport{0,0,float(extent_.width),float(extent_.height),0,1};
         const VkRect2D rect{{0,0},extent_};
         bool ok=true;
         if(sets[0])ok=edge_.record(cmd,pipelines_[0],sets[0],rectangle,offset,
             VK_NULL_HANDLE,0,6,viewport,rect,nullptr,0);
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(ok&&sets[1]){
             // Blend constants vary with the emulated register, not the pipeline.
             vkCmdSetBlendConstants(cmd,config.fogColor);
+            if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
             ok=fog_.record(cmd,pipelines_[(display&0x40u)?2:1],sets[1],rectangle,offset,
                 VK_NULL_HANDLE,0,6,viewport,rect,nullptr,0);
         }
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         vkCmdEndRenderPass(cmd);
-        return ok?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        const auto result=ok?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        return health_?health_->observe(result):result;
     }
     void reset() noexcept {
         if(device_)for(auto pipeline:pipelines_)if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
         pipelines_={};
         edge_.reset();fog_.reset();target_.reset();
-        device_=VK_NULL_HANDLE;extent_={};colorView_=VK_NULL_HANDLE;
+        device_=VK_NULL_HANDLE;extent_={};colorView_=VK_NULL_HANDLE;health_=nullptr;
     }
 private:
+    VulkanQueueHealth* health_=nullptr;
     VkDevice device_=VK_NULL_HANDLE;
     VkExtent2D extent_{};
     VkImageView colorView_=VK_NULL_HANDLE;

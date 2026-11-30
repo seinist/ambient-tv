@@ -224,7 +224,7 @@ static void executeClear(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     std::printf("PASS actual DS clear and final-pass readback (effect %u)\n",effect);
 }
 
-static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t family, bool wbuffer) {
+static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t family, bool wbuffer,bool descriptorSwitch=false) {
     constexpr VkExtent2D extent{8,8};
     constexpr VkDeviceSize pixels = extent.width * extent.height * 4;
     constexpr VkDeviceSize vertexOffset=1280,indexOffset=1792,rectOffset=1920,readOffset=2048;
@@ -303,16 +303,21 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
         const unsigned alpha=n<2?31:15;
         p.Attr=(id<<24)|(alpha<<16);p.Translucent=n>=2;
         p.TexParam=n==0?(7u<<26):0u;
+        if(descriptorSwitch&&n<2){p.Attr|=1u<<14;p.TexParam=7u<<26;}
         for(unsigned j=0;j<4;++j){
             p.FinalZ[j]=n==0?0x400000:n==1?0x800000:n==2?0x200000:0x100000;
             v[j].FinalColor[0]=n==0?510:0;
             v[j].FinalColor[1]=(n==0||n==1||n==3)?510:0;
             v[j].FinalColor[2]=(n==0||n==2)?510:0;
+            if(descriptorSwitch&&n<2){
+                p.FinalZ[j]=n?0x200000:0x400000;
+                v[j].FinalColor[0]=v[j].FinalColor[1]=v[j].FinalColor[2]=510;
+            }
             v[j].TexCoords[0]=int16_t(v[j].FinalPosition[0]*16);
             v[j].TexCoords[1]=int16_t(v[j].FinalPosition[1]*16);
         }
         ambient::melonds::PackedPolygon packed;
-        require(ambient::melonds::packPolygon(p,1,false,n==0?0xffff0000u:0xffffffffu,packed),"pack actual DS polygon");
+        require(ambient::melonds::packPolygon(p,1,false,(n==0||(descriptorSwitch&&n==1))?0xffff0000u:0xffffffffu,packed),"pack actual DS polygon");
         uint16_t edges[20]{};
         require(ambient::melonds::appendPolygon(packed,packedVertices+vertexBase*7,
                 16-vertexBase,packedIndices+indexBase,24-indexBase,edges,20,vertexBase),
@@ -320,6 +325,7 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
         draws[n].firstIndex=indexBase;draws[n].indexCount=packed.indexCount;
         draws[n].attr=p.Attr;draws[n].translucent=p.Translucent;
         draws[n].renderKey=ambient::melonds::polygonRenderKey(p,true);
+        if(descriptorSwitch&&n<2)draws[n].texture=n+1;
         vertexBase+=packed.vertexCount;indexBase+=packed.indexCount;
     }
     const float rectVertices[]{-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1};
@@ -332,13 +338,14 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     VkSampler sampler{};
     check(vkCreateSampler(device,&si,nullptr,&sampler),"scene sampler");
     DescriptorArena arena;
-    check(arena.initialize(device,3,3,7),"scene descriptors");
-    VkDescriptorSet set{};
+    check(arena.initialize(device,descriptorSwitch?4:3,descriptorSwitch?4:3,
+          descriptorSwitch?10:7),"scene descriptors");
+    VkDescriptorSet set{},secondSet{};
     const auto& program=target.scene().polygonProgram(wbuffer);
     check(arena.allocate(program,set),"scene descriptor set");
     require(arena.used().sets==1&&arena.used().uniforms==1&&arena.used().images==3,
             "descriptor usage did not match actual polygon layout");
-    require(!arena.hasCapacity({0,0,5}),"image descriptor limit ignored");
+    if(!descriptorSwitch)require(!arena.hasCapacity({0,0,5}),"image descriptor limit ignored");
     VkDescriptorBufferInfo uniform{buffer,0,sizeof(config)};
     require(arena.writeUniform(program,set,0,uniform),"3D config binding");
     VkCommandPoolCreateInfo poolInfo{};
@@ -369,14 +376,30 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     for(auto& texel:texels)texel=0x1f00003f;
     loader.UploadTexture(handle,8,8,0,texels);
     require(!texturePool.view(handle),"pending upload exposed as a shader-ready array");
+    uint32_t secondHandle=0;
+    if(descriptorSwitch){
+        secondHandle=loader.GenerateTexture(8,8,1);
+        require(secondHandle&&secondHandle!=handle,"allocate independent green texture");
+        for(auto& texel:texels)texel=0x1f003f00;
+        loader.UploadTexture(secondHandle,8,8,0,texels);
+    }
     check(texturePool.status(),"DS decoded texture uploads");
-    require(uploads.used()==512&&texturePool.allocatedBytes()>=512,"DS upload accounting");
+    require(uploads.used()==(descriptorSwitch?768u:512u)&&texturePool.allocatedBytes()>=512,"DS upload accounting");
     texturePool.endFrame();
     check(uploads.flush(),"flush DS uploads");
     const VkImageView views[]{texturePool.view(handle),capture128.view(),capture256.view()};
     for(unsigned i=0;i<3;++i){
         VkDescriptorImageInfo image{sampler,views[i],VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         require(arena.writeImages(program,set,1+i,&image,1),"3D texture binding");
+    }
+    if(descriptorSwitch){
+        check(arena.allocate(program,secondSet),"second scene descriptor set");
+        require(arena.writeUniform(program,secondSet,0,uniform),"second scene config binding");
+        for(unsigned i=0;i<3;++i){
+            VkDescriptorImageInfo image{sampler,i?views[i]:texturePool.view(secondHandle),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+            require(arena.writeImages(program,secondSet,1+i,&image,1),"second scene texture binding");
+        }
+        require(!arena.hasCapacity({0,0,5}),"second scene image descriptor limit ignored");
     }
     const VkImage textures[]{capture128.image(),capture256.image()};
     for(auto image:textures){
@@ -399,19 +422,21 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
             0,0,nullptr,0,nullptr,1,&transition);
     }
-    auto resolve=[&](const ambient::melonds::DsDrawPacket&,const RasterProgram&){return set;};
+    auto resolve=[&](const ambient::melonds::DsDrawPacket& packet,const RasterProgram&){
+        return descriptorSwitch&&packet.texture==2?secondSet:set;
+    };
     auto empty=config;empty.display=0;
     check(target.record(cmd,empty,0x1f0000,0x7fff,false,nullptr,0,0,
           VK_NULL_HANDLE,0,VK_NULL_HANDLE,0,buffer,rectOffset,VK_NULL_HANDLE,
           arena,uniform,sampler,resolve),"record empty DS scene");
     require(target.ready(),"empty frame not sampleable");
     for(unsigned frame=0;frame<2;++frame){
-        check(target.record(cmd,config,0x1f0000,0x7fff,wbuffer,draws,4,indexBase,buffer,vertexOffset,
+        check(target.record(cmd,config,0x1f0000,0x7fff,wbuffer,draws,descriptorSwitch?2:4,indexBase,buffer,vertexOffset,
               buffer,indexOffset,buffer,rectOffset,VK_NULL_HANDLE,arena,uniform,sampler,resolve),
               "record owned DS polygon scene with fog");
         require(target.ready(),"completed scene not sampleable");
     }
-    require(target.scene().pipelineCount()==2,"polygon IDs or repeated frames created extra pipelines");
+    require(target.scene().pipelineCount()==(descriptorSwitch?1u:2u),"polygon IDs or repeated frames created extra pipelines");
     VkImageMemoryBarrier barriers[2]{};
     for (unsigned i=0;i<2;++i) {
         auto& b = barriers[i];
@@ -459,7 +484,8 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     require(uploads.submitted(fence),"retain upload arena until fence");
     check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull), "retire clear");
     const auto* bytes = static_cast<const uint8_t*>(mapped) + readOffset;
-    const int expected[2][4]{{132,0,123,255},{12,0,0,255}};
+    int expected[2][4]{{132,0,123,255},{12,0,0,255}};
+    if(descriptorSwitch){expected[0][0]=expected[0][2]=0;expected[0][1]=255;expected[1][0]=20;}
     for (unsigned i=0;i<2;++i) for (unsigned pixel=0;pixel<extent.width*extent.height;++pixel)
         for (unsigned ch=0;ch<4;++ch)
             require(std::abs(int(bytes[i*pixels+pixel*4+ch])-expected[i][ch])<=1,
@@ -475,6 +501,7 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     vkUnmapMemory(device,memory);
     vkDestroyBuffer(device,buffer,nullptr);
     vkFreeMemory(device,memory,nullptr);
+    if(secondHandle)loader.DeleteTexture(secondHandle);
     loader.DeleteTexture(handle);
     require(!texturePool.view(handle),"retired DS texture handle reused");
     texturePool.reset();
@@ -482,7 +509,8 @@ static void executeScene(VkPhysicalDevice physical, VkDevice device, uint32_t fa
     target.invalidateRecording();
     require(!target.ready(),"invalidated scene still sampleable");
     target.reset();
-    std::printf("PASS actual DS %s textured polygon depth, translucency, same-ID stencil and cached variants\n",wbuffer?"W-buffer":"Z-buffer");
+    std::printf("PASS actual DS %s %s\n",wbuffer?"W-buffer":"Z-buffer",
+        descriptorSwitch?"same-pipeline descriptor/index switch":"textured polygon depth, translucency, same-ID stencil and cached variants");
 }
 
 // Exercise the real two-screen final compositor including brightness,
@@ -506,9 +534,11 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     check(upload.initialize(physical,device,2*1024*1024,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
           VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT),"display uploads");
     check(upload.begin(),"display upload begin");
-    const float vertices[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
-    VkDeviceSize vertexOffset{};
-    check(upload.append(vertices,sizeof(vertices),vertexOffset),"display rectangle");
+    VkDeviceSize vertexOffset{},reusedOffset{};
+    check(upload.appendClipQuad(vertexOffset),"display rectangle");
+    const auto rectangleBytes=upload.used();
+    check(upload.appendClipQuad(reusedOffset),"reuse display rectangle");
+    require(vertexOffset==reusedOffset&&upload.used()==rectangleBytes,"display quad allocated twice");
     VkBufferCreateInfo bc{};
     bc.sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
     bc.size = readOffset + 2*pixels;
@@ -595,15 +625,24 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     std::fill_n(vram.data()+142*256,256,0xfc00);
     std::fill_n(fifo.data()+150*256,256,0x83e0);
     const auto usedBefore=upload.used();
-    check(aux.updateRows(cmd,upload,0,130,131,vram.data()+130*256),"partial VRAM row");
-    check(aux.updateRows(cmd,upload,0,142,143,vram.data()+142*256),"disjoint VRAM row");
+    std::bitset<256> rawDirty;
+    rawDirty.set(130);rawDirty.set(142);
+    check(aux.updateDirtyRows(cmd,upload,0,rawDirty,vram.data()),"batched disjoint VRAM rows");
     check(aux.updateRows(cmd,upload,1,150,151,fifo.data()+150*256),"partial FIFO row");
     require(upload.used()-usedBefore<=3*256*8+32,"partial rows staged a whole layer");
     require(target.record(cmd,config,true,1,96,main,sub,auxiliary,upload,arena,vertexOffset)==
         VK_ERROR_INITIALIZATION_FAILED,"display accepted noncontiguous chunk");
-    check(target.record(cmd,config,true,0,96,main,sub,auxiliary,upload,arena,vertexOffset),"first display chunk");
+    check(target.record(cmd,config,true,0,80,main,sub,auxiliary,upload,arena,vertexOffset),"first display chunk");
     require(!target.view(),"partial display exposed");
-    check(target.record(cmd,config,true,96,128,main,sub,auxiliary,upload,arena,vertexOffset),"second display chunk");
+    // A power-off interval in the middle of an otherwise active frame
+    // must not overwrite previously rendered rows or prevent later draws.
+    const auto midBlankUpload=upload.used();
+    const auto midBlankDescriptors=arena.used();
+    check(target.record(cmd,{},false,80,96,{},{},{},upload,arena,VK_WHOLE_SIZE),"mid-frame disabled display");
+    require(!target.view()&&upload.used()==midBlankUpload&&arena.used().sets==midBlankDescriptors.sets&&
+        arena.used().uniforms==midBlankDescriptors.uniforms&&arena.used().images==midBlankDescriptors.images,
+        "mid-frame power-off used descriptors or exposed incomplete output");
+    check(target.record(cmd,config,true,96,128,main,sub,auxiliary,upload,arena,vertexOffset),"display reenabled");
     ambient::melonds::configureDisplay(config,{2u<<16,1u<<16,0,0,0},1,-1);
     check(target.record(cmd,config,true,128,144,main,sub,auxiliary,upload,arena,vertexOffset),"VRAM display chunk");
     ambient::melonds::configureDisplay(config,{3u<<16,1u<<16,0,0,0},1,-1);
@@ -648,7 +687,7 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     for (unsigned layer=0;layer<2;++layer) for (unsigned y=0;y<extent.height;++y)
         for (unsigned x=0;x<extent.width;++x) {
             const bool red = (layer==0) == (y>=extent.height/2);
-            const bool blank=y>=160;
+            const bool blank=(y>=80&&y<96)||y>=160;
             const auto* pixel=bytes+layer*pixels+4*(y*extent.width+x);
             int rr=!blank&&red?124:0,gg=0,bb=!blank&&!red?252:0;
             if(layer==0&&y>=128&&y<160){
@@ -658,7 +697,7 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
             }
             require(std::abs(int(pixel[0])-rr)<=1&&std::abs(int(pixel[1])-gg)<=1&&
                     std::abs(int(pixel[2])-bb)<=1&&pixel[3]==255,
-                    "DS display brightness / screen swap / partial VRAM or FIFO mismatch");
+                    "DS display brightness / screen swap / power transition / partial VRAM or FIFO mismatch");
         }
     check(upload.begin(),"retired display upload");require(upload.discard(),"discard display upload");
     check(arena.recycle(fence),"retired descriptor arena recycle");
@@ -985,7 +1024,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     VkDeviceSize rectOffset{};
     check(upload.append(rectangle,sizeof(rectangle),rectOffset),"2D rectangle");
     DescriptorArena arena;
-    check(arena.initialize(device,4,7,15),"2D descriptor arena");
+    check(arena.initialize(device,5,10,23),"2D descriptor arena");
     VkBufferCreateInfo bc{};
     bc.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;bc.size=pixels;
     bc.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bc.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
@@ -1013,6 +1052,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(cmd,&begin),"2D begin");
     std::vector<uint8_t> vram(128*1024,1);
+    std::fill(vram.begin()+65536,vram.end(),uint8_t(2));
     std::vector<uint16_t> bgPalette(256*65,0x03e0),objPalette(256*17,0x001f);
     uint64_t dirty[4]{};
     check(inputs.prepareMosaic(cmd,upload),"real mosaic table");
@@ -1025,6 +1065,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     const auto fullPaletteBytes=upload.used()-beforePalette;
     const auto beforePrefix=upload.used();
     std::fill_n(bgPalette.data(),256,uint16_t(0x7c00));
+    bgPalette[2]=0x001f;
     check(inputs.updatePalettePrefix(cmd,upload,false,bgPalette.data(),256,1),"standard BG palette update");
     const auto prefixBytes=upload.used()-beforePrefix;
     require((prefixBytes==512||prefixBytes==2048)&&fullPaletteBytes==65*prefixBytes,
@@ -1047,10 +1088,16 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
             inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),256,16,16)==VK_ERROR_INITIALIZATION_FAILED&&
             inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),255,16,17)==VK_ERROR_INITIALIZATION_FAILED&&
             upload.used()==beforeExtended,"invalid extended palette range consumed upload space");
-    check(inputs.updatePaletteRows(cmd,upload,false,bgPalette.data(),256,64,65),"last extended BG row");
-    check(inputs.updatePaletteRows(cmd,upload,true,objPalette.data(),256,16,17),"last extended OBJ row");
-    require(upload.used()-beforeExtended==prefixBytes+objPrefixBytes,
-            "extended palette update did not use exactly two rows");
+    // Batch the first and last extended rows without touching the
+    // intervening rows or the standard palette. BG3 below samples row 64.
+    std::fill_n(bgPalette.data()+64*256,256,uint16_t(0x7c00));
+    bgPalette[64*256+2]=0x001f;
+    const ambient::melonds::PaletteUploadPlan<64> bgPlan(true,true,false,1ull|(1ull<<63));
+    const ambient::melonds::PaletteUploadPlan<16> objPlan(true,true,false,1ull|(1ull<<15));
+    check(inputs.updatePalettePlan(cmd,upload,bgPlan,bgPalette.data()),"disjoint extended BG palette rows");
+    check(inputs.updatePalettePlan(cmd,upload,objPlan,objPalette.data()),"disjoint extended OBJ palette rows");
+    require(upload.used()-beforeExtended==2*prefixBytes+2*objPrefixBytes,
+            "extended palette batch included unmodified rows");
     const auto beforeAdjacent=upload.used();
     check(inputs.updatePaletteRows(cmd,upload,false,bgPalette.data(),512,31,33),"adjacent extended BG rows");
     require(upload.used()-beforeAdjacent==2*prefixBytes,"adjacent extended rows were not bounded");
@@ -1061,13 +1108,34 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     dirty[1]=1;
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"dirty BG row upload");
     require(upload.used()-beforeDirty==32*1024,"dirty VRAM upload not bounded to row group");
+    // Disjoint dirty groups cover two distinct source bitmaps. Keep
+    // intervening rows unchanged and verify the actual compositor output.
+    std::fill_n(vram.data()+16*256,256,uint8_t(2));
+    std::fill_n(vram.data()+65536+60*256,256,uint8_t(1));
+    dirty[1]=0;dirty[0]=dirty[2]=1;
+    const auto beforeSparse=upload.used();
+    check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"disjoint BG VRAM row groups");
+    require(upload.used()-beforeSparse==64*1024,"disjoint BG VRAM upload included clean groups");
     require(capture.prepare(cmd),"dummy capture prepare");
     const VkDescriptorImageInfo cap{sampler,capture.image().view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     ambient::melonds::DsLayerConfig layers{};layers.uVRAMMask=inputs.bgMask();
     auto& bg=layers.uBGConfig[2];
     bg.Size[0]=bg.Size[1]=256;bg.Type=4;
-    check(scene.recordBackground(cmd,layers,2,4,inputs.bgVram(),inputs.bgPalette(),upload,arena,rectOffset),
-        "actual BG prerender");
+    auto& other=layers.uBGConfig[3];
+    other=bg;other.MapOffset=65536;other.PalOffset=64;
+    const std::array<int,4> selection{{-1,-1,4,5}};
+    const auto beforeBatch=arena.used();
+    const auto beforeUniform=upload.used();
+    check(scene.recordBackgrounds(cmd,layers,12,selection,inputs.bgVram(),inputs.bgPalette(),
+        upload,arena,rectOffset),"actual two-layer BG prerender");
+    const auto afterBatch=arena.used();
+    require(afterBatch.sets==beforeBatch.sets+1&&afterBatch.uniforms==beforeBatch.uniforms+1&&
+            afterBatch.images==beforeBatch.images+2,"background batch did not share immutable descriptors");
+    VkPhysicalDeviceProperties props{};vkGetPhysicalDeviceProperties(physical,&props);
+    const auto alignment=props.limits.minUniformBufferOffsetAlignment;
+    require(upload.used()-beforeUniform>=sizeof(layers)&&
+            upload.used()-beforeUniform<sizeof(layers)+(alignment?alignment:1),
+            "background batch duplicated layer uniform");
     require(scene.allocationBytes()>initialBytes,"background was not allocated lazily");
     ambient::melonds::DsSpriteConfig sprites{};sprites.uVRAMMask=inputs.objMask();
     auto& obj=sprites.uOAM[0];
@@ -1083,12 +1151,17 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
         line.WinRegs=0xffffffffu;
         line.BGOffset[2][1]=y*256;
         line.BGRotscale[0][0]=line.BGRotscale[0][3]=256;
+        line.BGOffset[3][1]=y*256;
+        line.BGRotscale[1][0]=line.BGRotscale[1][3]=256;
     }
     ambient::melonds::DsCompositorConfig composite{};
     for(auto& prio:composite.uBGPrio)prio=0xffffffffu;
     composite.uBGPrio[2]=1;composite.uEnableOBJ=1;
-    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,0,96,VK_NULL_HANDLE,
-          inputs.mosaic(),cap,cap,upload,arena,rectOffset),"actual BG/OBJ compositor");
+    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,0,48,VK_NULL_HANDLE,
+          inputs.mosaic(),cap,cap,upload,arena,rectOffset),"actual first BG/OBJ compositor");
+    composite.uBGPrio[2]=0xffffffffu;composite.uBGPrio[3]=1;
+    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,48,96,VK_NULL_HANDLE,
+          inputs.mosaic(),cap,cap,upload,arena,rectOffset),"actual second BG compositor");
     check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,true,96,192,VK_NULL_HANDLE,
           VK_NULL_HANDLE,cap,cap,upload,arena,rectOffset),"forced blank chunk");
     require(scene.sampledOutput().imageView&&scene.copyOutput(cmd,buffer,0,{{0,0},extent}),"2D output readback");
@@ -1111,7 +1184,10 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
         const auto* p=bytes+(y*256+x)*4;
         const bool blank=y>=96,sprite=x<8&&y<8;
-        const int expected[]{blank?255:0,blank?255:(sprite?248:0),blank?255:(sprite?0:248),255};
+        const bool second=y>=48&&!blank;
+        const bool red=second?y!=60:y==16;
+        const int expected[]{blank?255:(red?248:0),blank?255:(sprite?248:0),
+            blank?255:(sprite||red?0:248),255};
         for(unsigned c=0;c<4;++c)require(std::abs(int(p[c])-expected[c])<=1,"2D BG/OBJ/forced blank mismatch");
     }
     check(upload.begin(),"2D retired upload");require(upload.discard(),"2D discard retired upload");
@@ -1196,6 +1272,10 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     require(context.count==1&&frame.uploads().used()==256&&
             frame.uploads().canAppend(256),"rollover did not preserve final reserve");
     require(!pool.view(handle),"post-rollover upload was prematurely exposed");
+    pixels.fill(0x1f001234u);
+    pool.upload(handle,8,8,3,pixels.data());
+    check(pool.status(),"repeat full upload before flush");
+    require(context.count==1&&frame.uploads().used()==512,"repeat upload unexpectedly rolled over");
     const auto dummy=pool.generate(8,8,1);
     require(dummy&&!pool.view(dummy),"new cleared dummy prematurely shader-ready");
     pool.endFrame();
@@ -1204,7 +1284,7 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     // Read every layer after the partial submission, including the first
     // three which were uploaded before the command pool was recycled.
     VkBufferCreateInfo bi{};bi.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bi.size=1280;bi.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+    bi.size=1536;bi.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer buffer{};check(vkCreateBuffer(device,&bi,nullptr,&buffer),"rollover readback buffer");
     VkMemoryRequirements req{};vkGetBufferMemoryRequirements(device,buffer,&req);
     VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
@@ -1222,16 +1302,22 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
         VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
     VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,5};copy.imageExtent={8,8,1};
     vkCmdCopyImageToBuffer(frame.command(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
+    barrier.image=pool.image(dummy);barrier.subresourceRange.layerCount=1;
+    vkCmdPipelineBarrier(frame.command(),VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+    copy.bufferOffset=1280;copy.imageSubresource.layerCount=1;
+    vkCmdCopyImageToBuffer(frame.command(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
     VkBufferMemoryBarrier host{};host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
     host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
-    host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;host.buffer=buffer;host.size=1280;
+    host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;host.buffer=buffer;host.size=1536;
     vkCmdPipelineBarrier(frame.command(),VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
         0,0,nullptr,1,&host,0,nullptr);
     check(frame.submit(queue),"submit rollover remainder");check(frame.wait(),"retire rollover remainder");
     void* mapped=nullptr;check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"map rollover readback");
     const auto* words=static_cast<const uint32_t*>(mapped);
-    for(unsigned i=0;i<256;++i)require(words[i]==(0x1f000000u|(i/64+1u)),"rollover texture pixel");
-    for(unsigned i=256;i<320;++i)require(words[i]==0,"unused texture layer lost its zero initialization");
+    for(unsigned i=0;i<192;++i)require(words[i]==(0x1f000000u|(i/64+1u)),"rollover texture pixel");
+    for(unsigned i=192;i<256;++i)require(words[i]==0x1f001234u,"repeat upload did not preserve the last write");
+    for(unsigned i=256;i<384;++i)require(words[i]==0,"unused texture layer or dummy lost its zero initialization");
     vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
     // Retire one array after queue completion; its hole can be reused
     // without disturbing a different live array or the allocation ledger.
@@ -1379,10 +1465,22 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "invalid sparse sync index accepted");
     frontend.index=0;
     check(ring.begin({16,16}),"first libretro slot");
+    const auto firstUpload=ring.frame()->uploads().buffer();
+    auto* const firstSlot=ring.frame();
     uint32_t data=7;VkDeviceSize offset{};
     check(ring.frame()->uploads().append(&data,sizeof(data),offset),"partial frame upload");
+    VkDeviceSize firstQuad{},secondQuad{},cachedQuad{};
+    check(ring.frame()->uploads().appendUnitQuad(firstQuad),"partial unit quad");
+    check(ring.frame()->uploads().appendClipQuad(secondQuad),"partial clip quad");
+    check(ring.frame()->uploads().appendUnitQuad(cachedQuad),"partial reused unit quad");
+    require(firstQuad==4&&secondQuad==52&&cachedQuad==firstQuad&&
+        ring.frame()->uploads().used()==100,"invalid partial quad layout");
     check(ring.submitPartial(),"submit and retire partial capture readback frame");
     require(ring.frame()->uploads().used()==0,"partial submission did not recycle uploads");
+    check(ring.frame()->uploads().appendClipQuad(cachedQuad),"fresh partial clip quad");
+    require(cachedQuad==0&&ring.frame()->uploads().used()==48,"stale clip quad after partial submission");
+    check(ring.frame()->uploads().appendUnitQuad(cachedQuad),"fresh partial unit quad");
+    require(cachedQuad==48&&ring.frame()->uploads().used()==96,"stale unit quad after partial submission");
     VkClearColorValue clear{};clear.float32[0]=1.f;clear.float32[3]=1.f;
     auto publish=[&](){
         require(ring.beginOutput(clear)&&ring.outputPass()&&ring.endOutput(),"record frontend output");
@@ -1481,6 +1579,8 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     vkDestroyImageView(device,alternate,nullptr);
     frontend.index=2;
     check(ring.begin({16,16}),"second sparse slot");
+    auto* const secondSlot=ring.frame();
+    const auto secondUpload=secondSlot->uploads().buffer();
     publish();
     require(frontend.image!=first&&first->create_info.image==firstImage,"borrowed slot overwritten");
     frontend.index=0;
@@ -1489,13 +1589,28 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(frontend.image==first&&frontend.image->create_info.image==firstImage,"stable slot not reused");
     check(ring.begin({32,16}),"resize retired slot");
     require(ring.outputExtent().width==32,"output size not recreated");
+    require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload,
+        "resize discarded reusable native frame resources");
     require(ring.beginOutput(clear),"discard active output");
     check(ring.discard(),"discard unsubmitted render pass");
     check(ring.begin({32,16}),"begin after discard");
     publish();
     check(vkQueueWaitIdle(frontend.queue),"frontend idle for mask change");
-    frontend.mask=2;frontend.index=1;
+    frontend.mask=3;frontend.index=0;
+    check(ring.begin({32,16}),"retain overlapping sync index");
+    require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload,
+        "mask change discarded surviving frame resources");
+    check(ring.discard(),"discard retained sync-index frame");
+    frontend.index=1;
+    check(ring.begin({16,16}),"acquire provisionally migrated sync index");
+    require(ring.frame()==secondSlot&&ring.frame()->uploads().buffer()==secondUpload,
+        "retained-first mask change discarded reusable obsolete arena");
+    check(ring.discard(),"discard provisionally migrated frame");
+    check(vkQueueWaitIdle(frontend.queue),"frontend idle for second mask change");
+    frontend.mask=4;frontend.index=2;
     check(ring.begin({8,8}),"reconfigure sync mask");
+    require(ring.frame()==firstSlot&&ring.frame()->uploads().buffer()==firstUpload&&ring.outputExtent().width==8,
+        "new sync index did not reuse retired obsolete frame arena");
     publish();
     check(ring.begin({8,8}),"begin terminal unpublished engine frame");
     require(ring.beginOutput(clear),"record terminal output");
@@ -1508,7 +1623,7 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "terminal submission did not retire exactly once without publishing");
     require(ring.begin({8,8})==VK_ERROR_INITIALIZATION_FAILED,"terminal ring reused");
     ring.reset();
-    require(frontend.images==5&&frontend.waits==7&&frontend.locks==frontend.unlocks&&!frontend.locked,
+    require(frontend.images==5&&frontend.waits==9&&frontend.locks==frontend.unlocks&&!frontend.locked,
         "frontend lifecycle callbacks unbalanced");
     // Exercise the abort path after the queue accepted commands, but
     // before publication. No reset of the pending buffer is permitted.
@@ -1533,18 +1648,418 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     auto sharedHealth=std::make_shared<VulkanQueueHealth>();
     check(ring.initialize(interface,budget,sharedHealth),"shared health ring");
     check(ring.begin({8,8}),"shared health frame");
+    auto* const lossFrame=ring.frame();
+    require(lossFrame->queueHealth()==sharedHealth.get()&&
+        lossFrame->descriptors().hasCapacity({1,1,1}),"frame arena lost shared context identity");
+    TextureArrayPool lossTextures;
+    require(lossTextures.initialize(physical,device)&&
+        lossTextures.beginFrame(lossFrame->command(),lossFrame->uploads(),
+            nullptr,nullptr,0,nullptr,nullptr,lossFrame->queueHealth()),
+        "shared health texture pool");
+    const auto lossTexture=lossTextures.generate(8,8,2);
+    require(lossTexture,"shared health texture allocation");
+    const auto lossBytes=lossTextures.allocatedBytes();
+    Ds2DInputs lossInputs;
+    check(lossInputs.initialize(physical,device,1,sharedHealth.get()),"shared health 2D inputs");
+    check(lossInputs.prepareMosaic(lossFrame->command(),lossFrame->uploads()),"shared health mosaic upload");
+    require(lossInputs.mosaic(),"prepared mosaic view unavailable");
+    DsAuxInputs lossAux;
+    check(lossAux.initialize(physical,device,sharedHealth.get()),"shared health auxiliary inputs");
+    SampledColorLayers lossLayers;
+    check(lossLayers.initialize(physical,device,{8,8},2,true,sharedHealth.get()),"shared health color layers");
+    require(lossLayers.prepare(lossFrame->command())&&lossLayers.ready(),"shared health color initialization");
+    CaptureTargets lossCapture;
+    check(lossCapture.initialize(physical,device,VK_NULL_HANDLE,1,generated::capture,
+        generated::capture_downscale,256ull*1024*1024,sharedHealth.get()),"shared health capture");
+    require(lossCapture.checkpointSubmitted()&&lossCapture.hasSubmittedCheckpoint(),"capture layout checkpoint");
+    DisplayTarget lossDisplay;
+    check(lossDisplay.initialize(physical,device,VK_NULL_HANDLE,1,generated::display,sharedHealth.get()),"shared health display");
+    Scene2DTargets lossScene;
+    check(lossScene.initialize(physical,device,VK_NULL_HANDLE,1,generated::bg_layer,generated::sprite_pre,
+        generated::sprite,generated::compositor,128ull*1024*1024,sharedHealth.get()),"shared health 2D scene");
+    VkDeviceSize lossQuad{};
+    check(lossFrame->uploads().appendUnitQuad(lossQuad),"shared health unit quad");
+    SampledColorLayers lossCopy;
+    check(lossCopy.initialize(physical,device,{8,8},2,true,sharedHealth.get()),"shared health copy layers");
+    const VkRect2D invalidCopy{{0,0},{9,8}},validCopy{{0,0},{8,8}};
+    bool preparedCopy=true;
+    require(!lossLayers.copyRows(lossFrame->command(),0,lossCopy,0,&invalidCopy,1)&&
+        lossCopy.checkpointColorState(preparedCopy)&&!preparedCopy&&!lossCopy.ready(),
+        "invalid color copy initialized its destination");
+    require(lossLayers.copyRows(lossFrame->command(),0,lossCopy,0,&validCopy,1)&&lossCopy.ready(),
+        "valid color copy after rejected request failed");
+    // Exercise the common RasterProgram owner independently of an explicit
+    // per-call health parameter, and a direct render target.
+    RasterProgram lossProgram;
+    check(lossProgram.initialize(device,generated::bg_layer,sharedHealth.get()),"shared health raster program");
+    RasterTarget lossTarget;
+    TargetAttachment lossAttachment{};
+    // A one-layer view is required for the direct framebuffer.
+    VkImageView lossLayerView{};
+    check(lossLayers.image().layerView(0,VK_IMAGE_ASPECT_COLOR_BIT,lossLayerView),"shared health layer view");
+    lossAttachment.view=lossLayerView;lossAttachment.format=VK_FORMAT_R8G8B8A8_UNORM;
+    check(lossTarget.initialize(device,{8,8},&lossAttachment,1,nullptr,sharedHealth.get()),"shared health render target");
+    VkPipeline lossPipeline{};
+    check(lossProgram.createPipeline(lossTarget.pass(),0,RasterState{},VK_NULL_HANDLE,lossPipeline),
+        "implicit shared health pipeline");
+    VkDescriptorSet lossSet{};
+    check(lossFrame->descriptors().allocate(lossProgram,lossSet),"shared health raster descriptor");
+    const uint32_t lossBg=0;
+    const auto lossUploadBytes=lossFrame->uploads().used();
     sharedHealth->observe(VK_ERROR_DEVICE_LOST);
+    lossQuad=UINT64_MAX;
+    require(lossFrame->uploads().appendUnitQuad(lossQuad)==VK_ERROR_DEVICE_LOST&&lossQuad==UINT64_MAX&&
+        lossFrame->uploads().used()==lossUploadBytes,"cached unit quad admitted after device loss");
+    VkPipeline rejectedPipeline{};
+    const VkViewport lossViewport{0,0,8,8,0,1};
+    const VkRect2D lossRect{{0,0},{8,8}};
+    const VkClearValue lossClear{};
+    require(lossProgram.createPipeline(lossTarget.pass(),0,RasterState{},VK_NULL_HANDLE,rejectedPipeline)==VK_ERROR_DEVICE_LOST&&
+        !rejectedPipeline&&!lossTarget.begin(lossFrame->command(),&lossClear,1)&&
+        !lossProgram.record(lossFrame->command(),lossPipeline,lossSet,lossFrame->uploads().buffer(),0,
+            VK_NULL_HANDLE,0,6,lossViewport,lossRect,&lossBg,sizeof(lossBg)),
+        "direct render target or program admitted work after shared loss");
+    bool lostCheckpoint=false;
+    require(!lossLayers.ready()&&!lossLayers.prepare(lossFrame->command())&&
+        !lossLayers.begin(lossFrame->command(),0)&&!lossLayers.checkpointColorState(lostCheckpoint),
+        "color layers admitted work after shared loss");
+    require(!lossLayers.copyRows(lossFrame->command(),0,lossCopy,0,&validCopy,1)&&
+        !lossCopy.ready()&&!ring.beginOutput(clear)&&!ring.endOutput(),
+        "color copy or output ring admitted work after shared loss");
+    require(!lossCapture.hasSubmittedCheckpoint()&&!lossCapture.restoreSubmitted()&&
+        !lossCapture.checkpointSubmitted()&&!lossCapture.prepare(lossFrame->command())&&
+        !lossDisplay.beginFrame()&&!lossScene.prepare(lossFrame->command()),"capture/display admitted work after loss");
+    DsSpriteConfig lostSprites{};
+    require(lossScene.recordSpritePre(lossFrame->command(),lostSprites,0,VK_NULL_HANDLE,VK_NULL_HANDLE,
+        lossFrame->uploads(),lossFrame->descriptors())==VK_ERROR_DEVICE_LOST,
+        "empty sprite batch masked device loss");
+    uint16_t lossWords[256]{};
+    const std::bitset<256> noDirtyRows;
+    require(!lossInputs.mosaic()&&
+        lossInputs.prepareMosaic(lossFrame->command(),lossFrame->uploads())==VK_ERROR_DEVICE_LOST&&
+        lossInputs.updatePaletteRows(lossFrame->command(),lossFrame->uploads(),false,lossWords,256,0,1)==VK_ERROR_DEVICE_LOST&&
+        lossAux.update(lossFrame->command(),lossFrame->uploads(),0,lossWords,1)==VK_ERROR_DEVICE_LOST&&
+        lossAux.updateDirtyRows(lossFrame->command(),lossFrame->uploads(),0,noDirtyRows,lossWords)==VK_ERROR_DEVICE_LOST&&
+        !lossAux.view(),"2D input resources admitted work after shared loss");
+    require(lossFrame->recordingStatus()==VK_ERROR_DEVICE_LOST&&
+        !lossFrame->descriptors().hasCapacity({1,1,1})&&
+        lossFrame->descriptors().discardUnsubmitted()==VK_ERROR_DEVICE_LOST,
+        "descriptor arena admitted work after shared loss");
+    uint32_t lossPixels[64]{};
+    require(!lossTextures.generate(8,8,1),"texture allocation after shared loss");
+    lossTextures.upload(lossTexture,8,8,0,lossPixels);
+    lossTextures.endFrame();
+    require(lossTextures.status()==VK_ERROR_DEVICE_LOST&&
+        lossTextures.allocatedBytes()==lossBytes&&!lossTextures.view(lossTexture)&&
+        lossFrame->uploads().used()==lossUploadBytes,"texture transfer admitted work after shared loss");
     const auto lossLocks=frontend.locks,lossWaits=frontend.waits;
     require(ring.deviceLost()&&ring.publish()==VK_ERROR_DEVICE_LOST&&
             ring.submitPartial()==VK_ERROR_DEVICE_LOST&&ring.discard()==VK_ERROR_DEVICE_LOST,
             "ring did not latch renderer device loss");
     check(ring.tryReset(),"lost-device teardown");
+    // Discard the unsubmitted command buffer before releasing its images.
+    vkDestroyPipeline(device,lossPipeline,nullptr);lossProgram.reset();lossTarget.reset();
+    vkDestroyImageView(device,lossLayerView,nullptr);
+    lossCopy.reset();lossTextures.reset();lossAux.reset();lossInputs.reset();lossLayers.reset();
+    lossScene.reset();lossDisplay.reset();lossCapture.reset();
     require(frontend.locks==lossLocks&&frontend.waits==lossWaits&&frontend.images==5,
             "lost ring called frontend or queue after device loss");
+    // An abandoned recording retains its command buffer for unwinding, but
+    // must not allocate presentation resources, begin a pass or submit.
+    check(ring.initialize(interface,budget),"abandoned output ring");
+    check(ring.begin({16,16}),"abandoned output frame");
+    check(presentation.initialize(physical,device,ring.outputPass()),"abandoned output pipeline");
+    check(screens.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{8,8},2,
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,true),
+        "abandoned output input");
+    auto* abandoned=ring.frame();
+    abandoned->abandonRecording();
+    require(abandoned->command()&&ring.recordingStatus()==VK_ERROR_INITIALIZATION_FAILED,
+            "abandonment destroyed recording handle or admitted output");
+    require(presentation.record(ring,screens.view(),screenVertices,12,uniform)==VK_ERROR_INITIALIZATION_FAILED&&
+            !abandoned->uploads().used(),"abandoned presentation wrote staging data");
+    require(!ring.beginOutput(clear)&&!ring.endOutput()&&
+            ring.submitWithoutPresentation()==VK_ERROR_INITIALIZATION_FAILED&&
+            !abandoned->submissionAccepted(),"abandoned output recorded or submitted");
+    check(ring.discard(),"discard abandoned output");
+    ring.reset();presentation.reset();screens.reset();
     check(ring.initialize(interface,budget),"fresh context after loss");
     check(ring.begin({8,8}),"fresh context frame");
     check(ring.discard(),"fresh context discard");
     ring.reset();
+    // Derive a tight ring limit from actual Vulkan memory requirements,
+    // not width*height or the requested upload capacity. Test both initial
+    // admission and replacement without permitting a transient overbudget.
+    NativeFrameSlot probe;
+    check(probe.initialize(physical,device,family,budget),"budget upload probe");
+    const auto upload=probe.allocationBytes();
+    probe.reset();
+    VkDeviceSize probedUpload=0,requiredUpload=0;
+    check(NativeFrameSlot::probeUpload(physical,device,budget,probedUpload),
+        "requirements-only native upload probe");
+    require(probedUpload==upload,"requirements-only upload probe differs from actual allocation");
+    require(probe.initialize(physical,device,family,budget,upload-1,&requiredUpload)==VK_ERROR_OUT_OF_DEVICE_MEMORY&&
+        requiredUpload==upload&&!probe.allocationBytes(),"exact upload budget deficit not reported");
+    check(probe.initialize(physical,device,family,budget,upload,&requiredUpload),"exact-fit native upload allocation");
+    require(!requiredUpload,"successful upload allocation reported a deficit");
+    probe.reset();
+    constexpr auto outputUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|
+        VK_IMAGE_USAGE_SAMPLED_BIT;
+    VkDeviceSize small{},large{};
+    check(RasterImage::probeAllocation(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{16,16},1,
+        outputUsage,small,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT),"small output memory probe");
+    check(RasterImage::probeAllocation(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{512,512},1,
+        outputUsage,large,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT),"large output memory probe");
+    require(upload>=budget.uploadBytes&&small>1&&large>small&&upload<=UINT64_MAX-small,
+        "unexpected Vulkan allocation requirements");
+    require(probe.initialize(physical,device,family,budget,upload-1)==VK_ERROR_OUT_OF_DEVICE_MEMORY&&
+        !probe.allocationBytes(),"upload exceeded explicit allocation limit");
+    FrameBudget tight=budget;tight.ringBytes=upload+small-1;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"one-byte-short ring");
+    require(ring.begin({16,16})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+        "initial output exceeded ring budget");
+    ring.reset();
+    ++tight.ringBytes;
+    check(ring.initialize(interface,tight),"exactly-sized ring");
+    check(ring.begin({16,16}),"first slot fits exact ring budget");
+    const auto tightUpload=ring.frame()->uploads().buffer();
+    publish();
+    frontend.index=2;
+    require(ring.begin({16,16})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+        "second sparse slot exceeded ring budget");
+    frontend.index=0;
+    check(ring.begin({16,16}),"existing slot survives failed second allocation");
+    require(ring.frame()->uploads().buffer()==tightUpload,"budget rejection replaced existing upload");
+    check(ring.discard(),"retire exact-budget slot");
+    check(vkQueueWaitIdle(frontend.queue),"idle for exact-budget mask change");
+    frontend.mask=4;frontend.index=2;
+    check(ring.begin({16,16}),"move existing arena without double allocation");
+    require(ring.frame()->uploads().buffer()==tightUpload,"budgeted mask migration reallocated upload");
+    check(ring.discard(),"retire moved slot");
+    require(ring.begin({512,512})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+        "resized output exceeded aggregate budget");
+    ring.reset();
+    // Two old slots exactly fill the budget. The old large output is
+    // transplanted to an unacquired index; resizing the surviving small
+    // slot must drop that provisional reservation before allocation.
+    require(upload<=UINT64_MAX/2&&small<=UINT64_MAX-2*upload&&
+        large<=UINT64_MAX-2*upload-small,"two-slot budget overflow");
+    tight.ringBytes=2*upload+small+large;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"two-slot exact-budget migration");
+    check(ring.begin({16,16}),"small surviving slot");
+    auto* const survivor=ring.frame();
+    const auto survivorUpload=survivor->uploads().buffer();
+    publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"large obsolete slot fits exact budget");
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for budgeted retained-first transition");
+    frontend.mask=3;frontend.index=0;
+    check(ring.begin({512,512}),"resize after evicting unused transplanted arena");
+    require(ring.frame()==survivor&&survivor->uploads().buffer()==survivorUpload,
+        "provisional eviction destroyed surviving arena");
+    publish();
+    frontend.index=1;
+    check(ring.begin({16,16}),"new index fits after provisional eviction");
+    publish();
+    ring.reset();
+    // With no accepted core submission and no frontend image leases,
+    // the initialized ring has no work to retire on the graphics queue.
+    const auto emptyLocks=frontend.locks;
+    check(ring.initialize(interface,tight),"empty ring retirement");
+    check(ring.tryReset(),"empty ring reset without queue wait");
+    require(frontend.locks==emptyLocks,"empty ring waited on unrelated queue work");
+    check(ring.initialize(interface,tight),"unsubmitted ring retirement");
+    frontend.mask=1;frontend.index=0;
+    check(ring.begin({16,16}),"record without submitting");
+    check(ring.discard(),"discard unsubmitted ring");
+    check(ring.tryReset(),"unsubmitted ring reset");
+    require(frontend.locks==emptyLocks,"unsubmitted ring waited on graphics queue");
+    // With sufficient memory a retained-first resize must not evict an
+    // unused transplanted arena. Acquire it afterwards at its old extent.
+    require(large<=(UINT64_MAX-2*upload)/2,"roomy ring budget overflow");
+    tight.ringBytes=2*upload+2*large;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"roomy retained-first migration");
+    check(ring.begin({16,16}),"roomy surviving slot");publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"roomy obsolete slot");
+    auto* const migrated=ring.frame();
+    const auto migratedUpload=migrated->uploads().buffer();
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for roomy retained-first transition");
+    frontend.mask=3;frontend.index=0;
+    check(ring.begin({512,512}),"roomy resize preserves reservation");publish();
+    frontend.index=1;
+    check(ring.begin({512,512}),"acquire preserved migrated slot");
+    require(ring.frame()==migrated&&ring.frame()->uploads().buffer()==migratedUpload,
+        "successful resize unnecessarily evicted idle arena");
+    publish();ring.reset();
+    // New slot allocation, rather than a resize, must also preserve
+    // unused migrated arenas when affordable. With the tight two-slot
+    // budget it must evict the unacquired donor and retry instead.
+    require(upload<=UINT64_MAX/3&&small<=(UINT64_MAX-3*upload)/3,
+        "three-slot budget overflow");
+    for(bool roomy:{false,true}){
+        tight.ringBytes=(roomy?3:2)*(upload+small);
+        frontend.mask=5;frontend.index=0;
+        check(ring.initialize(interface,tight),"new-slot migration budget");
+        check(ring.begin({16,16}),"new-slot surviving index");publish();
+        frontend.index=2;
+        check(ring.begin({16,16}),"new-slot donor index");
+        const auto donorUpload=ring.frame()->uploads().buffer();
+        publish();
+        check(vkQueueWaitIdle(frontend.queue),"idle for new-slot migration");
+        frontend.mask=11;frontend.index=0;
+        check(ring.begin({16,16}),"retain existing index before new allocation");publish();
+        frontend.index=3;
+        check(ring.begin({16,16}),"allocate new index with conditional idle eviction");publish();
+        frontend.index=1;
+        if(roomy){
+            check(ring.begin({16,16}),"acquire preserved new-slot donor");
+            require(ring.frame()->uploads().buffer()==donorUpload,
+                "affordable new allocation unnecessarily evicted donor");
+            publish();
+        }else{
+            require(ring.begin({16,16})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+                "tight new-slot admission exceeded two-slot budget");
+        }
+        ring.reset();
+    }
+    // The acquired new index should get the donor whose output already
+    // matches the requested extent, not the first obsolete numeric index.
+    tight.ringBytes=2*upload+small+large;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"extent-matched migration ring");
+    check(ring.begin({16,16}),"small obsolete output");publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"large obsolete output");
+    auto* const matching=ring.frame();
+    const auto matchingUpload=matching->uploads().buffer();
+    publish();
+    const auto matchingImage=frontend.image->create_info.image;
+    check(vkQueueWaitIdle(frontend.queue),"idle for exact-extent migration");
+    frontend.mask=10;frontend.index=1;
+    check(ring.begin({512,512}),"acquire exact-extent donor");
+    require(ring.frame()==matching&&ring.frame()->uploads().buffer()==matchingUpload,
+        "migration ignored exact-extent donor");
+    publish();
+    require(frontend.image->create_info.image==matchingImage,"matching output was unnecessarily replaced");
+    frontend.index=3;
+    check(ring.begin({16,16}),"acquire remaining small donor");publish();
+    ring.reset();
+    // The layout can change between mask migration and first acquisition
+    // of an unused donor. Both migrated images should survive the exchange.
+    require(large<=UINT64_MAX-3*(upload+small),"selective eviction budget overflow");
+    tight.ringBytes=3*upload+2*small+large;
+    frontend.mask=21;frontend.index=0;
+    check(ring.initialize(interface,tight),"provisional extent exchange ring");
+    check(ring.begin({16,16}),"exchange surviving slot");publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"exchange large donor");
+    auto* const exchangeLarge=ring.frame();
+    publish();const auto exchangeLargeImage=frontend.image->create_info.image;
+    frontend.index=4;
+    check(ring.begin({16,16}),"exchange small donor");
+    auto* const exchangeSmall=ring.frame();
+    publish();const auto exchangeSmallImage=frontend.image->create_info.image;
+    check(vkQueueWaitIdle(frontend.queue),"idle for provisional extent exchange");
+    frontend.mask=11;frontend.index=0;
+    check(ring.begin({16,16}),"retained first acquisition");publish();
+    frontend.index=1;
+    check(ring.begin({512,512}),"exchange with matching unused donor");
+    require(ring.frame()==exchangeLarge,"matching provisional arena was not exchanged");
+    publish();require(frontend.image->create_info.image==exchangeLargeImage,"exchange recreated large output");
+    frontend.index=3;
+    check(ring.begin({16,16}),"acquire exchanged small donor");
+    require(ring.frame()==exchangeSmall,"exchange lost displaced arena");
+    publish();require(frontend.image->create_info.image==exchangeSmallImage,"exchange recreated small output");
+    ring.reset();
+
+    // Three original slots: after the retained index resizes, only one
+    // provisional arena is needed to satisfy its exact allocation deficit.
+    tight.ringBytes=3*upload+2*small+large;
+    frontend.mask=21;frontend.index=0;
+    check(ring.initialize(interface,tight),"selective eviction ring");
+    check(ring.begin({16,16}),"selective surviving slot");publish();
+    frontend.index=2;
+    check(ring.begin({16,16}),"selective small donor");
+    const auto smallDonorUpload=ring.frame()->uploads().buffer();
+    publish();
+    frontend.index=4;
+    check(ring.begin({512,512}),"selective large donor");
+    const auto largeDonorUpload=ring.frame()->uploads().buffer();
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for selective eviction");
+    frontend.mask=11;frontend.index=0;
+    check(ring.begin({512,512}),"resize with exact selective eviction");publish();
+    // The large donor was provisionally assigned to index 1 (extent
+    // match); the other donor to index 3. Respect the actual driver
+    // sizes: the smaller donor may itself cover the exact deficit.
+    const bool smallSuffices=upload+small>=large-small;
+    frontend.index=smallSuffices?1:3;
+    check(ring.begin(smallSuffices?VkExtent2D{512,512}:VkExtent2D{16,16}),
+        "acquire preserved donor after selective resize");
+    require(ring.frame()->uploads().buffer()==(smallSuffices?largeDonorUpload:smallDonorUpload),
+        "exact budget resize evicted more reservations than required");
+    publish();ring.reset();
+
+    // An impossible new-slot request must leave both provisional
+    // donors intact; the old ring can still acquire them normally.
+    tight.ringBytes=2*(upload+small);
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"impossible budget ring");
+    check(ring.begin({16,16}),"impossible request survivor");publish();
+    frontend.index=2;
+    check(ring.begin({16,16}),"impossible request donor");
+    auto* const impossibleDonor=ring.frame();
+    publish();const auto impossibleImage=frontend.image->create_info.image;
+    check(vkQueueWaitIdle(frontend.queue),"idle for impossible new slot");
+    frontend.mask=11;frontend.index=0;
+    check(ring.begin({16,16}),"retain index before impossible request");publish();
+    frontend.index=3;
+    // Query a supported larger image whose requirements exceed a
+    // complete donor's available output budget.
+    if(large>small){
+        require(ring.begin({512,512})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+            "impossible new slot unexpectedly admitted");
+    }
+    frontend.index=1;
+    check(ring.begin({16,16}),"acquire donor after impossible request");
+    require(ring.frame()==impossibleDonor,"impossible request discarded idle donor");
+    publish();require(frontend.image->create_info.image==impossibleImage,"impossible request recreated donor image");
+    ring.reset();
+
+    // New slots rejected either before upload allocation or during
+    // output admission must release only the smaller sufficient donor.
+    // The early case also checks the requirements-only buffer probe.
+    require(upload<UINT64_MAX/4&&small<=(UINT64_MAX-4*upload-1)/2&&
+        large<=UINT64_MAX-4*upload-2*small-1,"selective new slot budget overflow");
+    for(bool early:{false,true}){
+    tight.ringBytes=(early?3:4)*upload+2*small+large+unsigned(!early);
+    frontend.mask=21;frontend.index=0;
+    check(ring.initialize(interface,tight),"selective new slot ring");
+    check(ring.begin({16,16}),"selective new slot survivor");publish();
+    frontend.index=2;
+    check(ring.begin({16,16}),"selective new slot small donor");publish();
+    frontend.index=4;
+    check(ring.begin({512,512}),"selective new slot large donor");
+    const auto retainedLarge=ring.frame()->uploads().buffer();
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for selective new-slot allocation");
+    frontend.mask=43;frontend.index=0;
+    check(ring.begin({16,16}),"retain index before selective new allocation");publish();
+    frontend.index=5;
+    check(ring.begin({16,16}),"new slot after selective reclaim");publish();
+    frontend.index=3;
+    check(ring.begin({512,512}),"acquire preserved large donor");
+    require(ring.frame()->uploads().buffer()==retainedLarge,
+        "known combined budget deficit discarded unnecessary large donor");
+    publish();ring.reset();
+    }
+    std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }
 
@@ -1603,10 +2118,17 @@ int main() {
     require(negotiation.create_device2(&negotiated,instance,physical,VK_NULL_HANDLE,vkGetInstanceProcAddr,
         createDevice,&requestedIndependentBlend),"native Libretro v2 negotiation");
     require(requestedIndependentBlend&&negotiated.queue&&negotiated.device&&
-        negotiated.gpu==physical&&RetroDeviceNegotiation::accepts(negotiated.device)&&
-        !RetroDeviceNegotiation::accepts(device),"negotiated device identity/feature contract");
+        negotiated.gpu==physical&&RetroDeviceNegotiation::accepts(
+            negotiated.gpu,negotiated.device,negotiated.queue,negotiated.queue_family_index)&&
+        !RetroDeviceNegotiation::accepts(physical,device,negotiated.queue,negotiated.queue_family_index),
+        "negotiated device identity/feature contract");
+    require(!RetroDeviceNegotiation::accepts(VK_NULL_HANDLE,negotiated.device,negotiated.queue,negotiated.queue_family_index)&&
+        !RetroDeviceNegotiation::accepts(physical,negotiated.device,VK_NULL_HANDLE,negotiated.queue_family_index)&&
+        !RetroDeviceNegotiation::accepts(physical,negotiated.device,negotiated.queue,negotiated.queue_family_index^1u),
+        "mismatched physical device, queue or family accepted");
     negotiation.destroy_device();
-    require(!RetroDeviceNegotiation::accepts(negotiated.device),"destroyed negotiation still accepted");
+    require(!RetroDeviceNegotiation::accepts(physical,negotiated.device,negotiated.queue,negotiated.queue_family_index),
+        "destroyed negotiation still accepted");
     vkDestroyDevice(negotiated.device,nullptr);
     std::puts("PASS real Libretro v2 device negotiation and independentBlend feature");
     VkPipelineCacheCreateInfo cc{};
@@ -1701,6 +2223,8 @@ int main() {
     executeUploadRollover(physical,device,family);
     executeScene(physical,device,family,false);
     executeScene(physical,device,family,true);
+    executeScene(physical,device,family,false,true);
+    executeScene(physical,device,family,true,true);
     vkDestroyPipelineCache(device, cache, nullptr);
     vkDestroyDevice(device, nullptr);
     vkDestroyInstance(instance, nullptr);

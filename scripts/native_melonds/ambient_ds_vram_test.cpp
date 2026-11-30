@@ -357,6 +357,81 @@ int main(){
         assert(batch.append(q.bank,q.start,q.size,coverage)&&batch.count==count);
     }
     std::printf("PASS %u capture readback batch admission cases\n",batchCases);
+    // Enumerate all nonoverlapping physical owner maps, including
+    // mixed 128/256 widths and wrapped continuation flags. Reject
+    // corrupted banks atomically, without emitting a partial batch.
+    unsigned liveBankCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned map=0;map<625;++map){
+        CaptureCoverage coverage;
+        unsigned flags[4]{},occupied=0,dirty=0,code=map;
+        bool legal=true;
+        for(unsigned start=0;start<4;++start){
+            const unsigned choice=code%5;code/=5;
+            if(!choice)continue;
+            const unsigned size=choice-1,mask=capturePhysicalBlocks(start,size);
+            if(occupied&mask){legal=false;break;}
+            occupied|=mask;
+            const unsigned f=0x8000u|(bank*4+start)|((size?size:1u)<<4)|(size<<6);
+            for(unsigned block=0;block<4;++block)
+                if(mask&(1u<<block))flags[block]=f|((block&1u)?0x6000u:0);
+            assert(coverage.allocate(bank,start,size,false));
+            assert(coverage.record(bank,start,size,0,1));
+            if((map+start)%3==0)coverage.synchronized(bank,start,size);
+            else ++dirty;
+        }
+        if(!legal)continue;
+        for(unsigned block=0;block<4;++block)
+            assert(liveCaptureBlock(bank,flags,block)==(flags[block]?
+                LiveCaptureBlock::Valid:LiveCaptureBlock::Unowned));
+        CaptureReadbackBatch batch;
+        assert(planLiveCaptureBank(bank,flags,coverage,batch)&&batch.count==dirty);
+        size_t bytes=0;
+        for(unsigned i=0;i<batch.count;++i){
+            const auto& q=batch.requests[i];
+            assert(q.bank==bank&&q.offset==bytes&&q.rows.count()==1);
+            assert(coverage.pending(bank,q.start,q.size));
+            bytes+=q.bytes;
+        }
+        assert(bytes==batch.bytes&&bytes<=CaptureReadbackBatch::capacity);
+        if(dirty)assert(!planLiveCaptureBank(bank,flags,coverage,batch));
+        ++liveBankCases;
+        for(unsigned block=0;block<4;++block)if(flags[block]){
+            for(unsigned fault:{4u,0x10u,0x40u,0x80u}){
+                // Size 0 and size 1 share the same single physical
+                // block. Flipping only that bit can be a valid map.
+                if(fault==0x40u&&((flags[block]>>6)&3u)<2)continue;
+                unsigned bad[4]{flags[0],flags[1],flags[2],flags[3]};
+                bad[block]^=fault;
+                CaptureReadbackBatch rejected;
+                assert(!planLiveCaptureBank(bank,bad,coverage,rejected));
+                assert(!rejected.count&&!rejected.bytes&&!rejected.occupied&&rejected.bank==4);
+                ++liveBankCases;
+            }
+            const unsigned size=(flags[block]>>6)&3u;
+            if(size>1){
+                unsigned bad[4]{flags[0],flags[1],flags[2],flags[3]};
+                bad[block]=0;
+                // The selected row itself is missing, but another
+                // continuation still claims its physical address.
+                assert(liveCaptureBlock(bank,bad,block)==LiveCaptureBlock::Invalid);
+                CaptureReadbackBatch rejected;
+                assert(!planLiveCaptureBank(bank,bad,coverage,rejected));
+                assert(!rejected.count&&!rejected.bytes);
+                ++liveBankCases;
+            }
+        }
+    }
+    // A continuation that extends an already visited smaller owner
+    // must not bypass validation merely because its start was seen.
+    for(unsigned bank=0;bank<4;++bank){
+        CaptureCoverage coverage;
+        const unsigned f=0x8000u|bank*4;
+        const unsigned flags[4]{f|0x50u,f|0xa0u,0,0};
+        CaptureReadbackBatch batch;
+        assert(!planLiveCaptureBank(bank,flags,coverage,batch)&&!batch.count);
+        ++liveBankCases;
+    }
+    std::printf("PASS %u complete capture bank ownership cases\\n",liveBankCases);
     // Exercise contiguous runs across wrap boundaries, including pairs
     // of 128px rows sharing one physical dirty bit. Vary pixel colors
     // by logical position so incorrect source offsets cannot pass.

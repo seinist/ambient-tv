@@ -17,17 +17,17 @@ namespace ambient::melonds::vk {
 class EmulatorRenderer2D final : public ::melonDS::Renderer2D {
 public:
     EmulatorRenderer2D(::melonDS::GPU2D& gpu,VkPhysicalDevice physical,VkDevice device,
-                       VkPipelineCache cache,unsigned scale)
-        :Renderer2D(gpu),physical_(physical),device_(device),cache_(cache),scale_(scale) {}
+                       VkPipelineCache cache,unsigned scale,std::shared_ptr<VulkanQueueHealth> health={})
+        :Renderer2D(gpu),physical_(physical),device_(device),cache_(cache),scale_(scale),health_(std::move(health)) {}
     bool Init() override {
         if(status_==VK_ERROR_DEVICE_LOST)return false;
         if(initialized_||!physical_||!device_||!scale_||scale_>16){
             if(status_==VK_SUCCESS)status_=VK_ERROR_INITIALIZATION_FAILED;
             return false;
         }
-        status_=inputs_.initialize(physical_,device_,GPU2D.Num);
+        status_=inputs_.initialize(physical_,device_,GPU2D.Num,health_.get());
         if(status_==VK_SUCCESS)status_=targets_.initialize(physical_,device_,cache_,scale_,
-            generated::bg_layer,generated::sprite_pre,generated::sprite,generated::compositor);
+            generated::bg_layer,generated::sprite_pre,generated::sprite,generated::compositor,128ull*1024*1024,health_.get());
         if(status_!=VK_SUCCESS){targets_.reset();inputs_.reset();return false;}
         initialized_=true;clearRegisters();return true;
     }
@@ -53,9 +53,9 @@ public:
     void unbindFrame() noexcept {frame_=nullptr;captures_=nullptr;scene_=nullptr;}
     void setPartialRender(bool enabled) noexcept{partial_=enabled;}
     void captureChanged() noexcept{layerDirty_=spriteConfigDirty_=spriteDirty_=true;}
-    VkResult status() const noexcept{return status_;}
+    VkResult status() const noexcept{return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:status_;}
     VkDescriptorImageInfo sampledOutput() const noexcept {
-        return status_==VK_SUCCESS?targets_.sampledOutput():VkDescriptorImageInfo{};
+        return status()==VK_SUCCESS?targets_.sampledOutput():VkDescriptorImageInfo{};
     }
     void DrawScanline(uint32_t line) override {
         if(!admit(line))return;
@@ -122,13 +122,15 @@ private:
         return display==1||(!GPU2D.Num&&GPU.CaptureEnable);
     }
     VkResult appendRect(VkDeviceSize& offset) {
-        constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
-        return frame_->uploads().append(rectangle,sizeof(rectangle),offset);
+        return frame_->uploads().appendUnitQuad(offset);
     }
     VkResult flushSprites(int end) {
         if(end<=lastSpriteLine_)return end==lastSpriteLine_?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        // DrawSprites may already have observed the next scanline's
+        // DISPCNT. The atlas and pending compositor chunk still belong
+        // to display_, which is advanced only after flushing old rows.
         const auto r=targets_.recordSprites(frame_->command(),sprites_,count_,mosaicLines_,
-            mosaic_,(spriteDisplay_&(1u<<15))!=0,lastSpriteLine_,end,
+            mosaic_,(display_&(1u<<15))!=0,lastSpriteLine_,end,
             captures_->sampled128(),captures_->sampled256(),frame_->uploads(),frame_->descriptors());
         if(r==VK_SUCCESS)lastSpriteLine_=end;
         return r;
@@ -142,12 +144,13 @@ private:
         for(unsigned i=0;i<4;++i)
             if(selected_[i]<0&&layers_.uBGConfig[i].Type!=6)config.uBGPrio[i]=0xffffffffu;
         VkDeviceSize rectangle{};
-        auto r=appendRect(rectangle);
-        if(r!=VK_SUCCESS)return r;
         // When display data is not needed, the later master-brightness/
         // display-mode stage discards this output. Avoid invalid sampling
         // before the first active scanline has populated VRAM textures.
         const bool available=enabled_&&(blank_||(screenNeeded_&&inputs_.mosaic()&&bgUploaded_&&bgPaletteUploaded_));
+        // A clear-only compositor never consumes geometry or descriptors.
+        auto r=available&&!blank_?appendRect(rectangle):VK_SUCCESS;
+        if(r!=VK_SUCCESS)return r;
         r=targets_.recordCompositor(frame_->command(),layers_,scanlines_,config,GPU2D.Num,
             available,blank_,lastLine_,end,scene_->view(),inputs_.mosaic(),
             captures_->sampled128(),captures_->sampled256(),frame_->uploads(),frame_->descriptors(),rectangle);
@@ -291,26 +294,31 @@ private:
                 for(unsigned row=first;row<last;++row){
                     const void* src=row?static_cast<const void*>(GPU2D.GetBGExtPal((row-1)/16,(row-1)%16)):
                                         static_cast<const void*>(palette);
-                    std::memcpy(palette_.data()+(row-first)*256,src,512);
+                    std::memcpy(palette_.data()+row*256,src,512);
                 }
-                r=inputs_.updatePaletteRows(frame_->command(),frame_->uploads(),false,
-                    palette_.data(),size_t(last-first)*256,first,last);
-                return r==VK_SUCCESS;
+                return true;
             });
-            if(!ok)return r;
+            if(!ok)return VK_ERROR_INITIALIZATION_FAILED;
+            r=inputs_.updatePalettePlan(frame_->command(),frame_->uploads(),bgPaletteRows,palette_.data());
+            if(r!=VK_SUCCESS)return r;
             bgPaletteUploaded_=true;
         }
         GPU.PaletteDirty&=~paletteMask;
-        if(dirtyLayers){
+        unsigned backgroundMask=0,backgroundDraws=0;
+        for(unsigned i=0;i<4;++i){
+            if(!(dirtyLayers&(1u<<i))||selected_[i]<0)continue;
+            backgroundMask|=1u<<i;
+            if(layers_.uBGConfig[i].Type<6)backgroundDraws|=1u<<i;
+        }
+        if(backgroundMask){
             VkDeviceSize rectangle{};
-            r=appendRect(rectangle);
-            if(r!=VK_SUCCESS)return r;
-            for(unsigned i=0;i<4;++i){
-                if(!(dirtyLayers&(1u<<i))||selected_[i]<0)continue;
-                r=targets_.recordBackground(frame_->command(),layers_,i,unsigned(selected_[i]),
-                    inputs_.bgVram(),inputs_.bgPalette(),frame_->uploads(),frame_->descriptors(),rectangle);
+            if(backgroundDraws){
+                r=appendRect(rectangle);
                 if(r!=VK_SUCCESS)return r;
             }
+            r=targets_.recordBackgrounds(frame_->command(),layers_,backgroundMask,selected_,
+                inputs_.bgVram(),inputs_.bgPalette(),frame_->uploads(),frame_->descriptors(),rectangle);
+            if(r!=VK_SUCCESS)return r;
         }
         if(spriteDirty_){
             // DrawSprites normally made OBJ VRAM coherent before this
@@ -330,13 +338,13 @@ private:
                         std::memcpy(palette_.data(),&GPU.Palette[GPU2D.Num?0x600:0x200],512);
                         ++row;
                     }
-                    if(row<last)std::memcpy(palette_.data()+(row-first)*256,
+                    if(row<last)std::memcpy(palette_.data()+row*256,
                         GPU2D.GetOBJExtPal()+(row-1)*256,size_t(last-row)*512);
-                    r=inputs_.updatePaletteRows(frame_->command(),frame_->uploads(),true,
-                        palette_.data(),size_t(last-first)*256,first,last);
-                    return r==VK_SUCCESS;
+                    return true;
                 });
-                if(!ok)return r;
+                if(!ok)return VK_ERROR_INITIALIZATION_FAILED;
+                r=inputs_.updatePalettePlan(frame_->command(),frame_->uploads(),objPaletteRows,palette_.data());
+                if(r!=VK_SUCCESS)return r;
                 objPaletteUploaded_=true;GPU.PaletteDirty&=~objPaletteMask;
             }
             r=targets_.recordSpritePre(frame_->command(),sprites_,count_,
@@ -352,6 +360,7 @@ private:
     VkDevice device_;
     VkPipelineCache cache_;
     unsigned scale_;
+    std::shared_ptr<VulkanQueueHealth> health_;
     VkResult status_=VK_SUCCESS;
     bool initialized_=false,used_=false;
     NativeFrameSlot* frame_=nullptr;

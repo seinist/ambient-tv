@@ -3,9 +3,12 @@
 #include <cstdio>
 #include <cstdint>
 #include <initializer_list>
+#include "ambient_queue_retirement.h"
 
 enum VkResult {VK_SUCCESS=0,VK_ERROR_OUT_OF_HOST_MEMORY=-1,
-               VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4};
+               VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2};
+using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 constexpr VkResult results[]{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,
                              VK_ERROR_INITIALIZATION_FAILED,VK_ERROR_DEVICE_LOST};
 struct Frame {
@@ -13,6 +16,11 @@ struct Frame {
     State state_=State::Recording;
     unsigned cmd_=1;
     bool deviceLost_=false,abandoned_=false;
+    struct Descriptors {
+        bool lost=false;
+        bool deviceLost() const noexcept{return lost;}
+        VulkanQueueHealth* queueHealth() const noexcept{return nullptr;}
+    } descriptors_;
     explicit Frame(unsigned mode=2):state_(mode==1?State::Idle:mode==5?State::Submitted:
         mode==6?State::Failed:State::Recording),cmd_(mode==7?0u:1u),
         deviceLost_(mode==4),abandoned_(mode==3){}
@@ -58,6 +66,7 @@ struct Child3D : ChildBase {
 };
 struct Child {VkResult result=VK_SUCCESS;VkResult status() const{return result;}};
 struct Parent {
+    struct Queue {bool lost_=false;bool lost() const noexcept{return lost_;}} queue_;
     VkResult status_=VK_SUCCESS,recoveryStatus=VK_SUCCESS;
     Frame* frame_=nullptr;
     Child* Rend2D_A=nullptr;Child* Rend2D_B=nullptr;Child* Rend3D=nullptr;
@@ -83,6 +92,7 @@ struct TexturePool {
     TextureUploadArena* arena_=nullptr;
     void* context_=nullptr;void* admissionContext_=nullptr;
     VkDeviceSize reserve_=0;
+    VulkanQueueHealth* health_=nullptr;
     void flushWrites(){++flushes;}
 #include "texture_admission_lifecycle.inc"
     Rollover rollover_=nullptr;
@@ -141,28 +151,31 @@ int main(){
         ++count;
     }
     for(auto state:{Frame::State::Idle,Frame::State::Recording,Frame::State::Submitted,Frame::State::Failed})
-      for(bool lost:{false,true})for(bool abandoned:{false,true})for(unsigned command:{0u,1u}){
+      for(bool lost:{false,true})for(bool sharedLost:{false,true})
+      for(bool abandoned:{false,true})for(unsigned command:{0u,1u}){
         Frame frame;frame.state_=state;frame.cmd_=command;frame.deviceLost_=lost;frame.abandoned_=abandoned;
-        const auto expected=lost?VK_ERROR_DEVICE_LOST:
+        frame.descriptors_.lost=sharedLost;
+        const auto expected=lost||sharedLost?VK_ERROR_DEVICE_LOST:
             state==Frame::State::Recording&&!abandoned&&command?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         assert(frame.recordingStatus()==expected);
         assert(frame.command()==(state==Frame::State::Recording?command:0u));
         ++count;
       }
-    for(auto status:results)for(unsigned mode=0;mode<8;++mode){
-        Frame frame{mode};Parent p;p.status_=status;p.frame_=mode?&frame:nullptr;
-        const auto expected=status!=VK_SUCCESS?status:expectedAdmission(mode);
+    for(auto status:results)for(unsigned mode=0;mode<8;++mode)for(bool lost:{false,true}){
+        Frame frame{mode};Parent p;p.status_=status;p.frame_=mode?&frame:nullptr;p.queue_.lost_=lost;
+        const auto expected=lost?VK_ERROR_DEVICE_LOST:status!=VK_SUCCESS?status:expectedAdmission(mode);
         assert(p.active()==(expected==VK_SUCCESS)&&p.status_==expected);
         ++count;
     }
     for(auto initial:results)for(auto cause:results)for(auto a:results)for(auto b:results)for(auto c:results)
-      for(unsigned mask=0;mask<8;++mask){
-        Child children[]{Child{a},Child{b},Child{c}};Parent p;p.status_=initial;
+      for(unsigned mask=0;mask<8;++mask)for(bool lost:{false,true}){
+        Child children[]{Child{a},Child{b},Child{c}};Parent p;p.status_=initial;p.queue_.lost_=lost;
         p.Rend2D_A=mask&1?&children[0]:nullptr;p.Rend2D_B=mask&2?&children[1]:nullptr;p.Rend3D=mask&4?&children[2]:nullptr;
         auto expected=initial;
         auto accept=[&](VkResult r){if(expected==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)expected=r==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:r;};
         accept(cause);
-        for(unsigned i=0;i<3;++i)if((mask&(1u<<i))&&children[i].result!=VK_SUCCESS)accept(children[i].result);
+        if(lost)accept(VK_ERROR_DEVICE_LOST);
+        else for(unsigned i=0;i<3;++i)if((mask&(1u<<i))&&children[i].result!=VK_SUCCESS)accept(children[i].result);
         p.abortFrame(cause);
         assert(p.status_==expected&&p.recoveryStatus==expected&&p.unbinds==1&&p.recoveries==1);
         assert(p.captures_.invalidations==1&&p.display_.invalidations==1);
@@ -191,5 +204,25 @@ int main(){
         assert(pool.admitRecording()==(expected==VK_SUCCESS)&&evidence.calls==calls);
         ++count;
       }
+    // Loss at entry or after a previously successful admission is
+    // terminal even when the child callback still reports success.
+    for(bool initial:{false,true})for(bool explicitGate:{false,true})for(bool complete:{false,true}){
+        VulkanQueueHealth health;TextureUploadArena arena;TexturePool pool;AdmissionEvidence evidence{};
+        if(initial)health.observe(VK_ERROR_DEVICE_LOST);
+        assert(pool.beginFrame(1,arena,nullptr,nullptr,0,admitTexture,&evidence,&health)==!initial);
+        assert(evidence.calls==unsigned(!initial));
+        health.observe(VK_ERROR_DEVICE_LOST);
+        if(explicitGate)assert(!pool.admitRecording());
+        pool.endFrame(complete);
+        assert(pool.failure_==VK_ERROR_DEVICE_LOST&&!pool.flushes&&!pool.health_);
+        ++count;
+    }
+    for(auto status:results){
+        VulkanQueueHealth health;TextureUploadArena arena;TexturePool pool;AdmissionEvidence evidence{status};
+        assert(pool.beginFrame(1,arena,nullptr,nullptr,0,admitTexture,&evidence,&health)==(status==VK_SUCCESS));
+        assert(health.lost()==(status==VK_ERROR_DEVICE_LOST));
+        pool.endFrame(false);
+        assert(!pool.health_);++count;
+    }
     std::printf("PASS %u native child lifecycle and abort cases\n",count);
 }

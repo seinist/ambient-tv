@@ -51,7 +51,9 @@ public:
         }
     }
     bool Ready() const noexcept override{return interface_&&!failed_&&health_&&!health_->lost();}
-    bool Failed() const noexcept{return failed_;}
+    // The shared device may be lost between retro_run calls without this
+    // wrapper having received a direct Vulkan error yet.
+    bool Failed() const noexcept{return failed_||(health_&&health_->lost());}
     bool ContextReset(melonDS::NDS& nds,const CoreConfig& config) noexcept {
         ContextDestroyed();
         const retro_hw_render_interface* raw=nullptr;
@@ -59,9 +61,13 @@ public:
            raw->interface_type!=RETRO_HW_RENDER_INTERFACE_VULKAN||
            raw->interface_version!=RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION)return fail();
         auto* i=reinterpret_cast<const Interface*>(raw);
-        try{health_=std::make_shared<avk::VulkanQueueHealth>();}catch(...){return fail();}
+        // Reject unrelated handles before allocating or initializing a
+        // new ring. Feature admission belongs to the negotiated tuple.
         if(i->get_instance_proc_addr!=vkGetInstanceProcAddr||
-           !avk::RetroDeviceNegotiation::accepts(i->device)||ring_.initialize(*i,{},health_)!=VK_SUCCESS)return fail();
+           !avk::RetroDeviceNegotiation::accepts(i->gpu,i->device,i->queue,i->queue_index))return fail();
+        try{health_=std::make_shared<avk::VulkanQueueHealth>();}catch(...){return fail();}
+        const auto result=health_->run([&]{return ring_.initialize(*i,{},health_);});
+        if(result!=VK_SUCCESS)return fail();
         interface_=i;
         return Update(nds,config);
     }
@@ -70,9 +76,11 @@ public:
         if(!Ready())return false;
         const unsigned scale=config.ScaleFactor();
         const bool better=config.BetterPolygonSplitting();
+        // Reject an invalid configuration before retiring a working engine.
+        if(!scale||scale>16)return fail();
         auto* renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
         if(renderer&&renderer->status()!=VK_SUCCESS)return fail();
-        if(renderer&&scale_==scale&&better_==better)return true;
+        if(renderer&&scale_==scale&&better_==better)return Ready();
         if(ring_.frame())return fail();
         // NDS::SetRenderer synchronizes the previous renderer's captures
         // before teardown; never replace it in the middle of retro_run.
@@ -82,7 +90,10 @@ public:
             if(!nds.GPU.TrySetRenderer(std::make_unique<avk::EmulatorRenderer>(nds,queue,scale,better),false))
                 return fail();
         }catch(...){return fail();}
-        if(!dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer()))return fail();
+        // The engine installer may select its software fallback if Init
+        // failed. Device loss may also be reported while replacement runs.
+        renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
+        if(!Ready()||!renderer||renderer->status()!=VK_SUCCESS)return fail();
         scale_=scale;better_=better;
         return true;
     }
@@ -95,13 +106,20 @@ public:
             Abort(nds,begin);return fail();
         }
         if(!presentationReady_){
-            const auto result=presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass());
+            const auto result=health_->run([&]{
+                return presentation_.initialize(interface_->gpu,interface_->device,ring_.outputPass(),health_.get());
+            });
             if(result!=VK_SUCCESS){
                 Abort(nds,result);return fail();
             }
             presentationReady_=true;
         }
-        if(!renderer->beginFrame(*ring_.frame())){Abort(nds,renderer->status());return fail();}
+        const auto admitted=health_->run([&]{
+            if(renderer->beginFrame(*ring_.frame()))return VK_SUCCESS;
+            const auto status=renderer->status();
+            return status==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:status;
+        });
+        if(admitted!=VK_SUCCESS){Abort(nds,admitted);return fail();}
         return true;
     }
     void Render(melonDS::NDS& nds,const InputState& input,const CoreConfig& config,
@@ -113,7 +131,8 @@ public:
         VkResult result=VK_SUCCESS;
         if(nds.IsLidClosed()){
             VkClearColorValue clear{};clear.float32[3]=1;
-            if(!ring_.beginOutput(clear)||!ring_.endOutput())result=VK_ERROR_INITIALIZATION_FAILED;
+            result=health_->run([&]{return ring_.beginOutput(clear)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+            if(result==VK_SUCCESS)result=health_->run([&]{return ring_.endOutput()?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
         }else{
             std::array<avk::ScreenVertex,18> vertices{};
             const auto count=BuildVertices(layout,vertices);
@@ -135,7 +154,7 @@ public:
                                 std::max(p0.x,p1.x),std::max(p0.y,p1.y)};
                 uniform.cursorVisible=1;
             }
-            result=presentation_.record(ring_,renderer->outputView(),vertices.data(),count,uniform);
+            result=presentation_.record(ring_,renderer->outputView(),vertices.data(),count,uniform,health_.get());
         }
         if(result!=VK_SUCCESS){
             // The engine's command buffer has completed recording. Even
@@ -147,10 +166,17 @@ public:
             else renderer->captureSubmissionAccepted();
             fail();return;
         }
+        PublishFrame(nds,*renderer,layout.BufferWidth(),layout.BufferHeight());
+    }
+    void PublishFrame(melonDS::NDS& nds,avk::EmulatorRenderer& renderer,unsigned width,unsigned height) noexcept {
         const auto submitted=ring_.publish();
         if(submitted!=VK_SUCCESS){Abort(nds,submitted);fail();return;}
-        renderer->captureSubmissionAccepted();
-        retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,layout.BufferWidth(),layout.BufferHeight(),0);
+        renderer.captureSubmissionAccepted();
+        // set_image success and raw submission acceptance are separate
+        // from the last admission check before the frontend video call.
+        const auto admission=ring_.noteResult(VK_SUCCESS);
+        if(admission!=VK_SUCCESS){Abort(nds,admission);fail();return;}
+        retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,width,height,0);
     }
     void Abort(melonDS::NDS& nds,VkResult cause=VK_ERROR_INITIALIZATION_FAILED) noexcept {
         auto* frame=ring_.frame();
@@ -161,7 +187,7 @@ public:
         const bool discarded=frame!=nullptr;
         // A queue submission may have succeeded before bookkeeping or
         // the subsequent wait reported an error. Preserve that distinction.
-        if(r&&frame&&frame->submissionAccepted()&&cause!=VK_ERROR_DEVICE_LOST)
+        if(r&&frame&&frame->submissionAccepted())
             r->captureSubmissionAccepted();
         if(discarded){
             const auto retirement=ring_.discard();
@@ -175,17 +201,37 @@ public:
     }
     // Ordinary settings changes and software fallback can be retried on
     // the next retro_run. Retain the old context on failed retirement.
-    bool TryRelease(melonDS::NDS* nds) noexcept {
-        if(ring_.frame())return fail();
+    bool TryReleaseEngine(melonDS::NDS* nds,bool allowLostDevice,bool allowCaptureDiscard=false) noexcept {
+        if(ring_.frame())return false;
+        bool discarded=false;
         try {
             if(nds&&dynamic_cast<avk::EmulatorRenderer*>(&nds->GetRenderer())&&
-               !nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds),true))
-                return fail();
-        }catch(...){return fail();}
+               !nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds),
+                                       allowLostDevice,allowCaptureDiscard,&discarded))
+                return false;
+        }catch(...){return false;}
+        if(discarded){
+            try{retro::set_warn_message("Vulkan capture data could not be fully recovered; some graphics state may be lost.");}
+            catch(...){}
+        }
+        return true;
+    }
+    bool TryRelease(melonDS::NDS* nds,bool allowCaptureDiscard=false) noexcept {
+        if(ring_.frame())return fail();
+        // Full fallback/context teardown can release independently retired
+        // output arenas before the engine's first queue-idle preflight.
+        // Console reset uses TryReleaseEngine directly and keeps its ring.
+        ring_.reclaimRetiredForTeardown();
+        if(!TryReleaseEngine(nds,true,allowCaptureDiscard))return fail();
         if(ring_.tryReset()!=VK_SUCCESS)return fail();
         presentation_.reset();interface_=nullptr;presentationReady_=false;health_.reset();
         failed_=false;scale_=0;
         return true;
+    }
+    // Forced frontend context destruction cannot be deferred. Retry once
+    // with an explicit data-loss policy, never a weaker GPU retirement proof.
+    bool ForceRelease(melonDS::NDS* nds) noexcept {
+        return TryRelease(nds)||TryRelease(nds,true);
     }
     // Called after the engine renderer has been replaced, while its
     // frontend VkDevice and queue are still alive.

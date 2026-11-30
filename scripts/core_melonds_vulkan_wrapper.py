@@ -62,7 +62,7 @@ PATCHES = [
     [
         "render/render.cpp",
         "static void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {",
-        "bool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->BeginFrame(nds, layout)) {\n            RequestSoftwareFallback(\"Experimental Vulkan frame initialization failed; using software.\");\n            return false;\n        }\n    }\n    return true;\n}\n\nstatic void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {\n    if (nds && dynamic_cast<ambient::melonds::vk::EmulatorRenderer*>(&nds->GetRenderer())) {\n        nds->SetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds));\n        return;\n    }"
+        "bool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->BeginFrame(nds, layout)) {\n            RequestSoftwareFallback(\"Experimental Vulkan frame initialization failed; using software.\");\n            return false;\n        }\n    }\n    return true;\n}\n\nstatic void ReleaseOpenGlRenderer(melonDS::NDS* nds) noexcept {\n    if (nds && dynamic_cast<ambient::melonds::vk::EmulatorRenderer*>(&nds->GetRenderer())) {\n        if (!nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds), true)) std::abort();\n        return;\n    }"
     ],
     [
         "render/render.cpp",
@@ -82,12 +82,12 @@ PATCHES = [
     [
         "render/render.cpp",
         "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {",
-        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        vk->Abort(nds);\n        ReleaseOpenGlRenderer(&nds);\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
+        "void MelonDsDs::RenderStateWrapper::ContextReset(melonDS::NDS& nds, const CoreConfig& config) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        vk->Abort(nds);\n        // A forced frontend callback cannot leave live children of its old context.\n        if (!vk->ForceRelease(&nds)) std::abort();\n        if (!vk->ContextReset(nds, config)) RequestSoftwareFallback(\"Vulkan context negotiation failed; using software.\");\n        return;\n    }"
     ],
     [
         "render/render.cpp",
         "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {",
-        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (nds) vk->Abort(*nds);\n        ReleaseOpenGlRenderer(nds);\n        vk->ContextDestroyed();\n        return;\n    }"
+        "void MelonDsDs::RenderStateWrapper::ContextDestroyed(melonDS::NDS* nds) {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (nds) vk->Abort(*nds);\n        if (!vk->ForceRelease(nds)) std::abort();\n        return;\n    }"
     ],
     [
         "render/render.cpp",
@@ -137,7 +137,7 @@ PATCHES = [
     [
         "render/render.cpp",
         "    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);",
-        "    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get()); vk && !vk->TryRelease(nds)) {\n        _softwareFallbackRequested = true;\n        return {};\n    }\n    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);"
+        "    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (vk->Failed() && !_softwareFallbackRequested) RequestSoftwareFallback(\"Vulkan device unavailable; using software.\");\n        if (!vk->TryRelease(nds)) {\n            _softwareFallbackRequested = true;\n            return {};\n        }\n    }\n    _softwareFallbackRequested = false;\n\n    ReleaseOpenGlRenderer(nds);"
     ],
     [
         "core/core.cpp",
@@ -148,7 +148,93 @@ PATCHES = [
         "core/core.cpp",
         "    std::string message = _renderState.FallBackToSoftware(Config, Console.get());\n    _screenLayout.Apply(Config, _renderState);",
         "    std::string message = _renderState.FallBackToSoftware(Config, Console.get());\n    if (_renderState.SoftwareFallbackRequested()) return;\n    _screenLayout.Apply(Config, _renderState);"
-    ]
+    ],
+    ["render/render.hpp","        [[nodiscard]] bool SoftwareFallbackRequested() const noexcept { return _softwareFallbackRequested; }","        [[nodiscard]] bool SoftwareFallbackRequested() const noexcept;"],
+    ["render/render.cpp","void MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {","bool MelonDsDs::RenderStateWrapper::SoftwareFallbackRequested() const noexcept {\n    const auto* vk = dynamic_cast<const VulkanRenderState*>(_renderState.get());\n    return _softwareFallbackRequested || (vk && vk->Failed());\n}\n\nvoid MelonDsDs::RenderStateWrapper::Apply(const CoreConfig& config, melonDS::NDS* nds) noexcept {"],
+    [
+        "render/render.hpp",
+        "        bool BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept;",
+        "        bool BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept;\n        bool PrepareConsoleReplacement(melonDS::NDS& nds) noexcept;"
+    ],
+    [
+        "render/render.cpp",
+        "bool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {",
+        "bool MelonDsDs::RenderStateWrapper::PrepareConsoleReplacement(melonDS::NDS& nds) noexcept {\n    if (auto* vk = dynamic_cast<VulkanRenderState*>(_renderState.get())) {\n        if (!vk->TryReleaseEngine(&nds, false)) {\n            if (!vk->Ready()) RequestSoftwareFallback(\"Vulkan context unavailable during console reset; using software.\");\n            return false;\n        }\n    }\n    return true;\n}\n\nbool MelonDsDs::RenderStateWrapper::BeginFrame(melonDS::NDS& nds, const ScreenLayoutData& layout) noexcept {"
+    ],
+    [
+        "core/core.hpp",
+        "        bool _deferredInitializationPending = false;",
+        "        bool _deferredInitializationPending = false;\n        bool _ambientResetPending = false;"
+    ],
+    [
+        "core/core.cpp",
+        "    if (_deferredInitializationPending && !RunDeferredInitialization()) [[unlikely]] {",
+        "    if (_ambientResetPending) {\n        try { Reset(); }\n        catch (const std::exception& e) { retro::set_error_message(e.what()); retro::shutdown(); return; }\n        catch (...) { retro::set_error_message(\"Deferred console reset failed.\"); retro::shutdown(); return; }\n        if (_ambientResetPending || _renderState.SoftwareFallbackRequested()) return;\n    }\n\n    if (_deferredInitializationPending && !RunDeferredInitialization()) [[unlikely]] {"
+    ],
+    [
+        "core/core.cpp",
+        "void MelonDsDs::CoreState::Reset() {\n    ZoneScopedN(TracyFunction);",
+        "void MelonDsDs::CoreState::Reset() {\n    ZoneScopedN(TracyFunction);\n    _ambientResetPending = false;"
+    ],
+    [
+        "core/core.cpp",
+        "    ApplyConfig(Config);\n    _syncClock = Config.StartTimeMode() == StartTimeMode::Sync;",
+        "    ApplyConfig(Config);\n    if (_renderState.SoftwareFallbackRequested() || !_renderState.PrepareConsoleReplacement(*Console)) {\n        _ambientResetPending = true;\n        return;\n    }\n    _syncClock = Config.StartTimeMode() == StartTimeMode::Sync;"
+    ],
+    [
+        "core/core.cpp",
+        "    _renderState.Apply(config, Console.get());\n    _screenLayout.Apply(config, _renderState);\n    _inputState.SetConfig(config);",
+        "    _renderState.Apply(config, Console.get());\n    _inputState.SetConfig(config);"
+    ],
+    [
+        "core/core.cpp",
+        "    _netState.Apply(config);\n    _screenLayout.SetDirty();",
+        "    _netState.Apply(config);"
+    ],
+    [
+        "core/core.cpp",
+        "    std::optional<RenderMode> newRenderer = _renderState.GetRenderMode();",
+        "    // Do not publish geometry or recreate a frontend context while the old renderer is retained.\n    if (_renderState.SoftwareFallbackRequested()) return;\n    std::optional<RenderMode> newRenderer = _renderState.GetRenderMode();"
+    ],
+    [
+        "core/core.cpp",
+        "        _renderState.UpdateRenderer(Config, *Console);\n        UpdateSystemAvInfo(oldMaxSize);",
+        "        _renderState.UpdateRenderer(Config, *Console);\n        if (_renderState.SoftwareFallbackRequested()) return;\n        _screenLayout.Apply(config, _renderState);\n        UpdateSystemAvInfo(oldMaxSize);"
+    ],
+    [
+        "core/core.cpp",
+        "        // The frontend will learn about our first context and geometry from retro_get_system_av_info\n        (void)_renderState.TakeContextChange();",
+        "        _screenLayout.Apply(config, _renderState);\n        _screenLayout.SetDirty();\n        // The frontend will learn about our first context and geometry from retro_get_system_av_info\n        (void)_renderState.TakeContextChange();"
+    ],
+    [
+        "core/core.cpp",
+        "        UpdateConsole(Config, nds);\n    }",
+        "        UpdateConsole(Config, nds);\n        if (_renderState.SoftwareFallbackRequested()) return;\n    }"
+    ],
+    [
+        "core/core.cpp",
+        "        _renderState.Apply(Config, Console.get());\n        _screenLayout.Apply(Config, _renderState);",
+        "        _renderState.Apply(Config, Console.get());\n        if (_renderState.SoftwareFallbackRequested()) return;\n        _screenLayout.Apply(Config, _renderState);"
+    ],
+    [
+        "core/core.cpp",
+        "    _renderState.Apply(Config, Console.get());\n    _screenLayout.Apply(Config, _renderState);\n    _screenLayout.Update();",
+        "    _renderState.Apply(Config, Console.get());\n    if (_renderState.SoftwareFallbackRequested()) return true;\n    _screenLayout.Apply(Config, _renderState);\n    _screenLayout.Update();"
+    ],
+    [
+        "core/core.cpp",
+        "void MelonDsDs::CoreState::UnloadGame() noexcept {",
+        "void MelonDsDs::CoreState::UnloadGame() noexcept {\n    _ambientResetPending = false;"
+    ],
+    ["core/core.cpp","            melonDS::Savestate state;\n            Console->DoSavestate(&state);\n            size_t length = state.Length();","            // Measuring the state executes a real save. Never cache a\n            // size obtained from failed capture synchronization.\n            if (!Console->GetRenderer().PrepareAmbientSavestate(true)) return 0;\n            melonDS::Savestate state;\n            if (state.Error || !Console->DoSavestate(&state) || state.Error) return 0;\n            size_t length = state.Length();"],
+    ["core/core.cpp","    if (_savestateSize) {\n        // If we know how big the savestate for this game should be...","    // Reject before touching the supplied buffer or clearing GPU mappings.\n    if (!Console->GetRenderer().PrepareAmbientSavestate(true)) return false;\n    if (_savestateSize) {\n        // If we know how big the savestate for this game should be..."],
+    ["core/core.cpp","    melonDS::Savestate state;\n    Console->DoSavestate(&state);\n    size_t length = state.Length();","    melonDS::Savestate state;\n    if (state.Error || !Console->DoSavestate(&state) || state.Error) return false;\n    size_t length = state.Length();"],
+    ["core/core.cpp","        _savestateSize = SerializeSize();","        // A transient native capture failure must not cache zero as a\n        // permanent size or permit a zero-byte state to be loaded.\n        const auto size = SerializeSize();\n        if (!size) return false;\n        _savestateSize = size;"],
+    ["core/core.cpp","    if (!(Console->DoSavestate(&savestate) && !savestate.Error))\n        return false;","    // Before changing any emulated memory, prove that the old native\n    // renderer can retire. PostSavestate consumes that proof on reset.\n    if (!Console->GetRenderer().PrepareAmbientSavestate(false)) return false;\n    if (!(Console->DoSavestate(&savestate) && !savestate.Error))\n        return false;"],
+    ["core/core.cpp","#include \"core.hpp\"","#include \"core.hpp\"\n#include <ambient_vulkan_candidate/ambient_savestate_envelope.h>"],
+    ["core/core.cpp","bool MelonDsDs::CoreState::Serialize(std::span<std::byte> data) const noexcept {\n    ZoneScopedN(TracyFunction);\n    if (_messageScreen)\n        return false;","bool MelonDsDs::CoreState::Serialize(std::span<std::byte> data) const noexcept {\n    ZoneScopedN(TracyFunction);\n    if (_messageScreen || !ambient::melonds::validSavestateBufferSize(data.size()) ||\n        (_savestateSize && data.size() < *_savestateSize))\n        return false;"],
+    ["core/core.cpp","        return Console->DoSavestate(&state) && !state.Error;","        return !state.Error && Console->DoSavestate(&state) && !state.Error;"],
+    ["core/core.cpp","bool MelonDsDs::CoreState::Unserialize(std::span<const std::byte> data) noexcept {\n    ZoneScopedN(TracyFunction);\n    if (_messageScreen)\n        return false;","bool MelonDsDs::CoreState::Unserialize(std::span<const std::byte> data) noexcept {\n    ZoneScopedN(TracyFunction);\n    // Validate the container before SerializeSize can perform a real save,\n    // or the upstream section scanner can follow a malformed length.\n    if (_messageScreen || !ambient::melonds::validSavestateEnvelope(data.data(), data.size()))\n        return false;"]
 ]
 
 NATIVE_WRAPPER_SOURCES = tuple(sorted({"src/libretro/" + p[0] for p in PATCHES} |
@@ -174,17 +260,17 @@ NATIVE_ENGINE_PATCHES = [
     [
         "src/GPU.h",
         "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;",
-        "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;\n    bool TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept;\n    void InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;"
+        "    void SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;\n    bool TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice, bool allowCaptureDiscard = false, bool* discardedCapture = nullptr) noexcept;\n    void InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept;"
     ],
     [
         "src/GPU.h",
         "    virtual void PostSavestate() {}",
-        "    virtual bool PrepareRendererRelease(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual void PostSavestate() {}"
+        "    virtual bool PrepareRendererRelease(bool allowLostDevice) noexcept { (void)allowLostDevice; return true; }\n    virtual bool PrepareCaptureTransfer(bool allowLostDevice, bool allowCaptureDiscard, bool& discarded) noexcept { (void)allowLostDevice; (void)allowCaptureDiscard; discarded = false; return true; }\n    virtual bool PrepareAmbientSavestate(bool saving) noexcept { (void)saving; return true; }\n    virtual void PostSavestate() {}"
     ],
     [
         "src/GPU.cpp",
         "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n\n    bool good = false;",
-        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n    InstallAmbientRenderer(std::move(renderer));\n}\n\nbool GPU::TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice) noexcept\n{\n    if (!renderer) return false;\n    // Keep mappings intact until the first retirement preflight succeeds.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    SyncAllVRAMCaptures();\n    // A standalone capture readback can submit after the first preflight.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    InstallAmbientRenderer(std::move(renderer));\n    return true;\n}\n\nvoid GPU::InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    bool good = false;"
+        "void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    SyncAllVRAMCaptures();\n    InstallAmbientRenderer(std::move(renderer));\n}\n\nbool GPU::TrySetRenderer(std::unique_ptr<Renderer>&& renderer, bool allowLostDevice, bool allowCaptureDiscard, bool* discardedCapture) noexcept\n{\n    if (discardedCapture) *discardedCapture = false;\n    if (!renderer) return false;\n    // Keep mappings intact until the first retirement preflight succeeds.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice)) return false;\n    // Recover all native captures while the complete owner map is still intact.\n    // Legacy renderers retain their original SyncAll callbacks below.\n    bool discarded = false;\n    if (Rend && !Rend->PrepareCaptureTransfer(allowLostDevice, allowCaptureDiscard, discarded)) return false;\n    // Preserve ownership metadata until the second retirement gate commits.\n    // Any already restored CPU rows remain valid across a retry.\n    u16 previousCaptureFlags[16];\n    for (u32 b = 0; b < 16; ++b) previousCaptureFlags[b] = VRAMCaptureBlockFlags[b];\n    SyncAllVRAMCaptures();\n    // A standalone capture readback can submit after the first preflight.\n    if (Rend && !Rend->PrepareRendererRelease(allowLostDevice))\n    {\n        for (u32 b = 0; b < 16; ++b) VRAMCaptureBlockFlags[b] = previousCaptureFlags[b];\n        return false;\n    }\n    InstallAmbientRenderer(std::move(renderer));\n    if (discardedCapture) *discardedCapture = discarded;\n    return true;\n}\n\nvoid GPU::InstallAmbientRenderer(std::unique_ptr<Renderer>&& renderer) noexcept\n{\n    bool good = false;"
     ],
     [
         "src/GPU.h",

@@ -2,6 +2,7 @@
 // Pass order and DS stencil rules derived from melonDS GPU3D_OpenGL.cpp,
 // Copyright 2016-2026 melonDS team.
 #pragma once
+#include <array>
 #include <cstddef>
 #include <cstdint>
 
@@ -29,6 +30,83 @@ struct DsDrawPacket {
         if (pass==DsPass::Mask || pass==DsPass::BackgroundMask) return 2;
         return 1;
     }
+};
+
+// Dense, collision-free indexing of the same static raster state used
+// by the Vulkan pipeline builder. Dynamic stencil IDs, masks, texture
+// bindings and index ranges never affect pipeline identity.
+constexpr size_t dsPipelineVariants=9u*3u*32u;
+constexpr size_t dsPipelineIndex(const DsDrawPacket& d,unsigned shader) noexcept {
+    const auto pass=unsigned(d.pass);
+    if(pass>=9||shader>=3)return dsPipelineVariants;
+    const unsigned flags=unsigned(d.line)|(unsigned(d.depthEqual)<<1)|
+        (unsigned(d.depthWrite)<<2)|(unsigned(d.fog)<<3)|(unsigned(d.alphaBlend)<<4);
+    return (pass*3u+shader)*32u+flags;
+}
+
+template<class Handle>
+class DsPipelineCache {
+public:
+    size_t size() const noexcept{return used_;}
+    // Publish only successfully created non-null handles. A failed
+    // creation cannot occupy a slot or return a stale handle.
+    template<class Create>
+    bool get(const DsDrawPacket& d,unsigned shader,Handle& result,Create&& create) noexcept {
+        result={};
+        const auto key=dsPipelineIndex(d,shader);
+        if(key>=entries_.size())return false;
+        auto& entry=entries_[key];
+        if(!entry){
+            Handle next{};
+            if(!create(next)||!next)return false;
+            entry=next;++used_;
+        }
+        result=entry;
+        return true;
+    }
+    template<class Destroy>
+    void reset(Destroy&& destroy) noexcept {
+        for(auto& entry:entries_)if(entry){destroy(entry);entry={};}
+        used_=0;
+    }
+private:
+    std::array<Handle,dsPipelineVariants> entries_{};
+    size_t used_=0;
+};
+
+// Only used for a single uninterrupted scene recording, with a fixed
+// viewport/scissor. Pipeline changes deliberately invalidate all cached
+// bindings, including descriptor compatibility and dynamic stencil state.
+template<class Pipeline,class Buffer,class Descriptor>
+class DsDrawBindings {
+public:
+    struct Request {
+        Pipeline pipeline{};
+        Buffer vertices{},indices{};
+        uint64_t vertexOffset=0,indexOffset=0;
+        Descriptor descriptor{};
+        uint32_t compare=0,write=0,reference=0;
+    };
+    struct Changes {
+        bool pipeline=false,vertex=false,index=false,descriptor=false;
+        bool compare=false,write=false,reference=false;
+    };
+    Changes admit(const Request& next) noexcept {
+        const bool changed=!valid_||previous_.pipeline!=next.pipeline;
+        Changes out{
+            changed,
+            changed||previous_.vertices!=next.vertices||previous_.vertexOffset!=next.vertexOffset,
+            changed||previous_.indices!=next.indices||previous_.indexOffset!=next.indexOffset,
+            changed||previous_.descriptor!=next.descriptor,
+            changed||previous_.compare!=next.compare,
+            changed||previous_.write!=next.write,
+            changed||previous_.reference!=next.reference
+        };
+        previous_=next;valid_=true;return out;
+    }
+private:
+    Request previous_{};
+    bool valid_=false;
 };
 
 inline bool needOpaque(const DsPolygonDraw& p) noexcept {

@@ -16,37 +16,40 @@ namespace ambient::melonds::vk {
 class EmulatorRenderer3D final : public ::melonDS::Renderer3D {
 public:
     EmulatorRenderer3D(::melonDS::GPU3D& gpu,VkPhysicalDevice physical,VkDevice device,
-                       VkPipelineCache pipelineCache,unsigned scale,bool better)
+                       VkPipelineCache pipelineCache,unsigned scale,bool better,std::shared_ptr<VulkanQueueHealth> health={})
         : Renderer3D(gpu),physical_(physical),device_(device),cacheHandle_(pipelineCache),
-          scale_(scale),better_(better),texcache_(GPU,VulkanTexcacheLoader{&textures_}) {}
+          scale_(scale),better_(better),health_(std::move(health)),texcache_(GPU,VulkanTexcacheLoader{&textures_}) {}
     ~EmulatorRenderer3D() override { release(); }
 
     bool Init() override {
-        if(status_==VK_ERROR_DEVICE_LOST)return false;
+        if(status()==VK_ERROR_DEVICE_LOST)return false;
+        auto run=[&](auto&& operation){return health_?health_->run(operation):operation();};
         if(initialized_||!physical_||!device_||!scale_||scale_>16){
             if(status_==VK_SUCCESS)status_=VK_ERROR_INITIALIZATION_FAILED;
             return false;
         }
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical_,&props);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical_,&props);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS){status_=r;return false;}
         uniformAlignment_=props.limits.minUniformBufferOffsetAlignment;
         if(!uniformAlignment_)uniformAlignment_=1;
-        if(!textures_.initialize(physical_,device_)){
-            status_=textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
-            return false;
-        }
-        auto r=target_.initialize(physical_,device_,cacheHandle_,{256u*scale_,192u*scale_},
+        r=run([&]{
+            if(textures_.initialize(physical_,device_))return VK_SUCCESS;
+            return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
+        });
+        if(r!=VK_SUCCESS){status_=r;release();return false;}
+        r=target_.initialize(physical_,device_,cacheHandle_,{256u*scale_,192u*scale_},
             generated::clear,generated::clear_bitmap,generated::zbuffer,generated::wbuffer,
-            generated::edge,generated::fog);
-        if(r==VK_SUCCESS)r=bitmapColor_.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{256,256},4);
-        if(r==VK_SUCCESS)r=bitmapDepth_.initialize(physical_,device_,VK_FORMAT_R32_UINT,{256,256},4);
+            generated::edge,generated::fog,health_.get());
+        if(r==VK_SUCCESS)r=bitmapColor_.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{256,256},4,1,health_.get());
+        if(r==VK_SUCCESS)r=bitmapDepth_.initialize(physical_,device_,VK_FORMAT_R32_UINT,{256,256},4,1,health_.get());
         for(unsigned i=0;i<samplers_.size()&&r==VK_SUCCESS;++i){
             VkSamplerCreateInfo ci{};
             ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=wrap(i,0);ci.addressModeV=wrap(i,1);
             ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            r=acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});
+            r=run([&]{return acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});});
         }
         if(r!=VK_SUCCESS){status_=r;release();return false;}
         initialized_=true;status_=VK_SUCCESS;return true;
@@ -63,7 +66,7 @@ public:
     bool bindFrame(NativeFrameSlot& frame,const VkDescriptorImageInfo& capture128,
                    const VkDescriptorImageInfo& capture256,TextureArrayPool::Rollover rollover,
                    void* context) noexcept {
-        if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command()||
+        if(!initialized_||status()!=VK_SUCCESS||frame_||!frame.command()||
            !capture128.imageView||!capture256.imageView||!rollover||!context)return false;
         frame_=&frame;capture128_=capture128;capture256_=capture256;
         rollover_=rollover;rolloverContext_=context;return true;
@@ -71,16 +74,16 @@ public:
     void unbindFrame() noexcept {
         frame_=nullptr;capture128_={};capture256_={};rollover_=nullptr;rolloverContext_=nullptr;
     }
-    VkResult status() const noexcept{return status_;}
+    VkResult status() const noexcept{return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:status_;}
     void captureChanged() noexcept{force_=true;}
     VkImageView view() const noexcept {
-        return status_==VK_SUCCESS&&target_.ready()?target_.color().view():VK_NULL_HANDLE;
+        return status()==VK_SUCCESS&&target_.ready()?target_.color().view():VK_NULL_HANDLE;
     }
     // The hardware parent never asks for CPU scanlines (same contract as
     // melonDS GLRenderer3D). CPU capture is handled by the parent's sync.
     uint32_t* GetLine(int) override {return nullptr;}
     void RenderFrame() override {
-        if(status_!=VK_SUCCESS)return;
+        if(status()!=VK_SUCCESS)return;
         if(!initialized_||!frame_){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
         status_=frame_->recordingStatus();
         if(status_!=VK_SUCCESS)return;
@@ -99,7 +102,7 @@ public:
         unbindFrame();texcache_.Reset();textures_.reset();
         bitmapColor_.reset();bitmapDepth_.reset();target_.reset();
         if(device_)for(auto& sampler:samplers_)if(sampler){vkDestroySampler(device_,sampler,nullptr);sampler=VK_NULL_HANDLE;}
-        initialized_=used_=false;force_=true;bitmapDirty_=3;dummy_=0;lastPruneBytes_=0;
+        initialized_=used_=false;force_=true;bitmapDirty_=3;dummy_=0;
     }
 private:
     static VkSamplerAddressMode wrap(unsigned repeat,unsigned axis) noexcept {
@@ -121,27 +124,27 @@ private:
         // after Texcache.Update has removed its stale layer entries.
         int capture[16]{};
         GPU.GetCaptureInfo_Texture(capture);
-        const bool critical=textures_.criticallyPressured();
-        if(textures_.pressured()&&(changed||force_||!GPU3D.RenderFrameIdentical||
-                                  textures_.allocatedBytes()!=lastPruneBytes_)){
-            size_t retired=0;
-            std::array<uint64_t,DsFrameGeometry::maxPolygons> required{};
+        // Even a moderately occupied pool may not fit the next scene.
+        // Skip key collection when no reclaimable pool exists or the
+        // polygon count bounds demand below both pressure thresholds.
+        const bool pressured=textures_.pressured(),critical=textures_.criticallyPressured();
+        const auto remainingBytes=textures_.remainingBytes();
+        const auto remainingArrays=textures_.remainingArrays();
+        const uint64_t possibleKeys=(GPU3D.RenderDispCnt&1u)?GPU3D.RenderNumPolygons:0u;
+        if(textures_.allocatedBytes()&&needsTexturePressurePlan(possibleKeys,remainingBytes,
+            remainingArrays,pressured,critical)){
+            std::array<uint64_t,DsFrameGeometry::maxPolygons> required;
             size_t count=0;
             if(!DsFrameGeometry::requiredTextures(GPU3D,capture,required,count))
                 return VK_ERROR_INITIALIZATION_FAILED;
-            // Nominal layer demand is a lower bound. Reserve headroom
-            // for array growth and driver allocation alignment as well.
-            const auto demand=texcache_.RequiredTextureBytes(required.data(),count);
-            if(critical||demand>textures_.remainingBytes()/2){
-                retired=texcache_.PruneUnneededArrays(required.data(),count);
-                texcache_.RecycleColdLayers(required.data(),count);
-            }else retired=texcache_.PruneUnusedArrays();
+            const auto retired=relieveTexturePressure(texcache_,required.data(),count,
+                remainingBytes,remainingArrays,pressured,critical);
             if(retired){
                 const auto result=rollover_(rolloverContext_);
                 if(result!=VK_SUCCESS)return result;
+                if(const auto admission=frame_->recordingStatus();admission!=VK_SUCCESS)return admission;
                 if(textures_.releaseRetired()!=retired)return VK_ERROR_INITIALIZATION_FAILED;
             }
-            lastPruneBytes_=textures_.allocatedBytes();
         }
         // All final geometry and clear-bitmap uploads must fit after the
         // decoder finishes. No scene descriptors or render pass exist yet.
@@ -159,7 +162,7 @@ private:
         if(!textures_.beginFrame(cmd,upload,rollover_,rolloverContext_,reserve,
             [](void* context) noexcept {
                 return static_cast<NativeFrameSlot*>(context)->recordingStatus();
-            },frame_))
+            },frame_,frame_->queueHealth()))
             return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
         if(!dummy_)dummy_=textures_.generate(8,8,1);
         if(!dummy_)return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
@@ -175,8 +178,7 @@ private:
             r=upload.appendAligned(geometry_.vertices.data(),VkDeviceSize(geometry_.vertexCount)*dsVertexWords*4,4,vertexOffset);
         if(r==VK_SUCCESS&&geometry_.indexCount)
             r=upload.appendAligned(geometry_.indices.data(),VkDeviceSize(geometry_.indexCount)*2,2,indexOffset);
-        constexpr float rectangle[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
-        if(r==VK_SUCCESS)r=upload.append(rectangle,sizeof(rectangle),rectOffset);
+        if(r==VK_SUCCESS)r=upload.appendClipQuad(rectOffset);
         if(r!=VK_SUCCESS)return r;
         const VkDescriptorBufferInfo uniform{upload.buffer(),uniformOffset,sizeof(geometry_.config)};
         VkDescriptorSet bitmapSet{};
@@ -195,8 +197,8 @@ private:
             if(r!=VK_SUCCESS)return r;
             const VkDescriptorImageInfo color{samplers_[3],bitmapColor_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
             const VkDescriptorImageInfo depth{samplers_[3],bitmapDepth_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-            if(!descriptors.writeImages(program,bitmapSet,1,&color,1)||
-               !descriptors.writeImages(program,bitmapSet,2,&depth,1))return VK_ERROR_INITIALIZATION_FAILED;
+            if(!descriptors.writeBatch(program,bitmapSet,{{1,{},&color,1},{2,{},&depth,1}}))
+                return descriptors.deviceLost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
         }
         VkResult descriptorStatus=VK_SUCCESS;
         // Descriptor sets are immutable. Reuse by texture + wrap state
@@ -216,9 +218,10 @@ private:
                 const VkDescriptorImageInfo texture{samplers_[repeat],view,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
                 auto c128=capture128_,c256=capture256_;
                 c128.sampler=c256.sampler=samplers_[repeat];
-                if(!descriptors.writeUniform(program,set,0,uniform)||!descriptors.writeImages(program,set,1,&texture,1)||
-                   !descriptors.writeImages(program,set,2,&c128,1)||!descriptors.writeImages(program,set,3,&c256,1)){
-                    descriptorStatus=VK_ERROR_INITIALIZATION_FAILED;return VK_NULL_HANDLE;
+                if(!descriptors.writeBatch(program,set,{{0,uniform},{1,{},&texture,1},
+                    {2,{},&c128,1},{3,{},&c256,1}})){
+                    descriptorStatus=descriptors.deviceLost()?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED;
+                    return VK_NULL_HANDLE;
                 }
                 return set;
             });
@@ -229,7 +232,7 @@ private:
             geometry_.wbuffer,geometry_.draws.data(),geometry_.drawCount,geometry_.indexCount,
             upload.buffer(),vertexOffset,upload.buffer(),indexOffset,upload.buffer(),rectOffset,
             bitmapSet,descriptors,uniform,samplers_[0],resolve);
-        if(r!=VK_SUCCESS)return descriptorStatus==VK_SUCCESS?r:descriptorStatus;
+        if(r!=VK_SUCCESS)return r==VK_ERROR_DEVICE_LOST||descriptorStatus==VK_SUCCESS?r:descriptorStatus;
         force_=false;return VK_SUCCESS;
     }
     VkPhysicalDevice physical_;
@@ -237,12 +240,12 @@ private:
     VkPipelineCache cacheHandle_;
     unsigned scale_;
     bool better_;
+    std::shared_ptr<VulkanQueueHealth> health_;
     VkDeviceSize uniformAlignment_=1;
     VkResult status_=VK_SUCCESS;
     bool initialized_=false,used_=false,force_=true;
     uint8_t bitmapDirty_=3;
     uint32_t dummy_=0;
-    VkDeviceSize lastPruneBytes_=0;
     NativeFrameSlot* frame_=nullptr;
     TextureArrayPool::Rollover rollover_=nullptr;
     void* rolloverContext_=nullptr;

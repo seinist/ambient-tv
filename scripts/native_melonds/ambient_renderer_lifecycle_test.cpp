@@ -49,10 +49,20 @@ struct Child {
     bool success=true;
     VkResult result=VK_SUCCESS;
     unsigned calls=0;
-    bool Init(){++calls;return success;}
+    bool* loseDevice=nullptr;
+    bool Init(){++calls;if(loseDevice)*loseDevice=true;return success;}
     VkResult status() const{return result;}
 };
 struct ChildGroup {
+    struct HealthQueue {
+        bool lost=false;
+        template<class Op> VkResult run(Op&& operation){
+            if(lost)return VK_ERROR_DEVICE_LOST;
+            const auto result=operation();
+            if(result==VK_ERROR_DEVICE_LOST)lost=true;
+            return lost?VK_ERROR_DEVICE_LOST:result;
+        }
+    } queue_;
     VkResult status_=VK_SUCCESS;
     Child children[3];
     Child& scene(){return children[0];}
@@ -91,6 +101,21 @@ int main(){
         assert(evidence.proof==(used&&valid?idle:VK_NOT_READY));
         ++count;
       }
+    // A checked load must not perform another fallible idle after CPU state
+    // is overwritten. A cached proof is invalidated by release and new work.
+    for(auto idle:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST}){
+        evidence={};
+        {
+            EmulatorRenderer r;r.used_=true;
+            assert(r.PrepareRendererRelease(false)&&evidence.waits==1);
+            evidence.idleResult=idle;
+            r.Reset();
+            assert(evidence.waits==1&&evidence.releases==1&&evidence.inits==1);
+            assert(r.status_==VK_SUCCESS&&r.releaseProof_==VK_NOT_READY);
+        }
+        assert(evidence.waits==1&&evidence.releases==2);
+        ++count;
+    }
     // Normal reset and settings paths must still work on a live device.
     evidence={};
     {
@@ -118,6 +143,28 @@ int main(){
         assert(group.status_==expected);
         for(unsigned i=0;i<3;++i)
             assert(group.children[i].calls==unsigned(initial==VK_SUCCESS&&i<=failed));
+        ++count;
+      }
+    // A successful child initialization can race terminal loss from
+    // another owner. Stop immediately, including loss before child zero.
+    for(unsigned loss=0;loss<5;++loss)
+      for(unsigned failed=0;failed<4;++failed)
+      for(auto result:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_INITIALIZATION_FAILED}){
+        ChildGroup group;
+        if(loss==0)group.queue_.lost=true;
+        if(loss>=1&&loss<=3)group.children[loss-1].loseDevice=&group.queue_.lost;
+        if(failed<3){group.children[failed].success=false;group.children[failed].result=result;}
+        group.initialize();
+        VkResult expected=loss==0?VK_ERROR_DEVICE_LOST:VK_SUCCESS;
+        for(unsigned i=0;i<3;++i){
+            const bool called=expected==VK_SUCCESS;
+            assert(group.children[i].calls==unsigned(called));
+            if(called){
+                if(loss==i+1)expected=VK_ERROR_DEVICE_LOST;
+                else if(failed==i)expected=result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;
+            }
+        }
+        assert(group.status_==expected);
         ++count;
       }
     // Normal replacement is transactional: no release on a failed queue

@@ -19,9 +19,14 @@ internal class GameVulkanSurfaceWork<C> {
      * window while native ownership may still belong to an obsolete one. */
     fun retireForSourceRevision(revision: Long, nativeAttached: Boolean, retire: () -> Boolean): Boolean {
         if (retiredSourceRevision == revision && !retirementPending) return true
-        if ((nativeAttached || retirementPending) && !retire()) {
+        // A new source invalidates measurements even when no native
+        // attachment was made (for example a capability-only probe).
+        // Revoke proof before invoking any callback, not after it returns.
+        detached()
+        if (nativeAttached || retirementPending) {
             retirementPending = true
-            return false
+            val retired = runCatching(retire).getOrDefault(false)
+            if (!retired) return false
         }
         retirementPending = false
         retiredSourceRevision = revision
@@ -29,9 +34,10 @@ internal class GameVulkanSurfaceWork<C> {
     }
 
     fun cachedFormats(revision: Long, capabilities: C, window: Long = 0L): Int? =
-        formats?.takeIf { it.revision == revision && it.window == window && it.capabilities == capabilities }?.bits
+        formats?.takeIf { !retirementPending && it.revision == revision && it.window == window && it.capabilities == capabilities }?.bits
 
     fun rememberFormats(revision: Long, capabilities: C, bits: Int, window: Long = 0L): Int {
+        if (retirementPending) return 0
         // Never cache a failed probe as a measurement. A resize of the
         // connected window may reuse a measurement, a new window may not.
         formats = if (bits != 0) Formats(revision, window, capabilities, bits) else null
@@ -47,6 +53,7 @@ internal class GameVulkanSurfaceWork<C> {
     fun needsAttachment(revision: Long, diagnostic: Long = 0L, window: Long = 0L): Boolean =
         attachment != Attachment(revision, diagnostic, window)
     fun attached(revision: Long, diagnostic: Long = 0L, window: Long = 0L) {
+        if (retirementPending) return
         attachment = Attachment(revision, diagnostic, window)
         // Adopt only a measurement of this window. A failed detach from a
         // destroyed Surface must not seed capabilities for its replacement.
@@ -61,10 +68,11 @@ internal class GameVulkanSurfaceWork<C> {
      * but callers may clear native ownership only on confirmed retirement.
      */
     fun retireAttachment(disableFullscreen: () -> Unit, detach: () -> Boolean): Boolean {
+        retirementPending = true
+        detached()
         runCatching(disableFullscreen)
         val retired = runCatching(detach).getOrDefault(false)
         retirementPending = !retired
-        detached()
         return retired
     }
 }
@@ -80,6 +88,12 @@ internal class GameVulkanPresentationEvidence {
 
     fun record(key: Key, accepted: Boolean) { decision = Decision(key, accepted) }
 
+    /** GL thread: retire or replace native ownership before allowing any
+     * reader to reuse the previously acknowledged presenting frame. */
+    fun revokeAccepted() {
+        decision?.takeIf { it.accepted }?.let { decision = Decision(it.key, false) }
+    }
+
     /** GL thread: a superseded JNI operation can still have changed native WSI.
      * Retire a failed attempt even if another probe is queued, and retire a
      * successful attempt for a no-longer-current window/generation. The queued
@@ -89,6 +103,19 @@ internal class GameVulkanPresentationEvidence {
     fun finishAttempt(key: Key, activeKey: Key?, latest: Boolean, accepted: Boolean): Boolean {
         if (activeKey == key && (latest || !accepted)) record(key, accepted)
         return !accepted || activeKey != key
+    }
+
+    /** A JNI gate exception leaves native visibility/ownership uncertain.
+     * Revoke the current acknowledgement before attempting retirement, so
+     * readers cannot promote or continue to trust the failed operation.
+     * Negative tickets may belong to older generations, but they act on
+     * the actual current native window and must fail closed as well.
+     */
+    fun applyFullscreenGate(current: () -> Key?, apply: () -> Unit, retire: () -> Boolean): Boolean {
+        if (runCatching(apply).isSuccess) return true
+        decision = current()?.let { Decision(it, false) }
+        runCatching(retire)
+        return false
     }
 
     fun isAccepted(key: Key?): Boolean = key != null &&
@@ -105,6 +132,31 @@ internal class GameVulkanPresentationEvidence {
             after != key || decision !== proof -> GameVulkanSdrStatus(1)
             else -> GameVulkanSdrStatus(bits)
         }
+    }
+}
+
+/** A failed native gate operation or rejected negative enqueue must not
+ * be overtaken by a later enable. Only a successful disable admitted
+ * after the latest failure can discharge this obligation. UI and GL
+ * threads may observe or update the barrier independently.
+ */
+internal class GameVulkanGateFailureBarrier {
+    data class Admission(val enable: Boolean, val revision: Long)
+    private var revision = 0L
+    private var pending = false
+
+    @Synchronized fun blocked(): Boolean = pending
+
+    @Synchronized fun admit(enable: Boolean): Admission =
+        Admission(enable && !pending, revision)
+
+    @Synchronized fun failed() {
+        revision++
+        pending = true
+    }
+
+    @Synchronized fun completed(admission: Admission) {
+        if (!admission.enable && admission.revision == revision) pending = false
     }
 }
 

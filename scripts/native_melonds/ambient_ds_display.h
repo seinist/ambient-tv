@@ -16,6 +16,9 @@ static_assert(sizeof(DsDisplayConfig)==816&&offsetof(DsDisplayConfig,uScaleFacto
 struct DisplayRegisters {
     uint32_t a=0,b=0,capture=0;
     uint16_t brightA=0,brightB=0;
+    // Defaults preserve the legacy GLES aggregate initializers. Native
+    // Vulkan latches the actual master screen-enable bit per scanline.
+    bool screensEnabled=true;
 };
 struct DisplayBoundary { bool render=false,capture=false; };
 // Capture destination identity excludes source, blend and enable bits.
@@ -35,7 +38,8 @@ constexpr DisplayBoundary displayBoundary(DisplayRegisters old,DisplayRegisters 
     const bool cap=captureEnabled&&(((old.capture^next.capture)&0x7fffffffu)||
         (((old.a^next.a)&0xf0000u)&&((next.capture>>29)&3u)&&!(next.capture&(1u<<25))));
     return {cap||bool((old.a^next.a)&0xf0000u)||bool((old.b^next.b)&0x10000u)||
-            old.brightA!=next.brightA||old.brightB!=next.brightB,cap};
+            old.brightA!=next.brightA||old.brightB!=next.brightB||
+            old.screensEnabled!=next.screensEnabled,cap};
 }
 struct DisplayAux { bool highres=false; unsigned layer=0; float factor=62.f; };
 constexpr DisplayAux displayAux(uint32_t a,int captureBlock) noexcept {

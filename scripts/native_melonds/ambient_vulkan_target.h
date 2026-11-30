@@ -3,8 +3,12 @@
 #include <vulkan/vulkan.h>
 #include <array>
 #include <cstdint>
+#include "ambient_queue_retirement.h"
 
 namespace ambient::melonds::vk {
+
+using VulkanQueueHealth=QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 
 // Vulkan output parameters are not generally defined on failure. Publish
 // ownership only after a successful creation, allocation or mapping call.
@@ -44,38 +48,46 @@ public:
     // device memory. Used only for budget-constrained texture slabs.
     static VkResult probeAllocation(VkPhysicalDevice physical,VkDevice device,VkFormat format,
                                     VkExtent2D extent,uint32_t layers,VkImageUsageFlags usage,
-                                    VkDeviceSize& bytes,VkImageCreateFlags flags=0) noexcept {
+                                    VkDeviceSize& bytes,VkImageCreateFlags flags=0,VulkanQueueHealth* health=nullptr) noexcept {
         bytes=0;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(!physical||!device||format==VK_FORMAT_UNDEFINED||!extent.width||!extent.height||!layers||!usage)
             return VK_ERROR_INITIALIZATION_FAILED;
         VkImageFormatProperties caps{};
-        auto r=vkGetPhysicalDeviceImageFormatProperties(physical,format,VK_IMAGE_TYPE_2D,
-            VK_IMAGE_TILING_OPTIMAL,usage,flags,&caps);
+        auto r=run([&]{return vkGetPhysicalDeviceImageFormatProperties(physical,format,VK_IMAGE_TYPE_2D,
+            VK_IMAGE_TILING_OPTIMAL,usage,flags,&caps);});
         if(r!=VK_SUCCESS)return r;
         if(extent.width>caps.maxExtent.width||extent.height>caps.maxExtent.height||layers>caps.maxArrayLayers)
             return VK_ERROR_FORMAT_NOT_SUPPORTED;
         const auto ci=imageInfo(format,extent,layers,usage,flags);
         VkImage image{};
-        r=vkCreateImage(device,&ci,nullptr,&image);
+        r=run([&]{return acquireHandle(image,[&](auto* out){return vkCreateImage(device,&ci,nullptr,out);});});
+        VkMemoryRequirements req{};
+        if(r==VK_SUCCESS)r=run([&]{vkGetImageMemoryRequirements(device,image,&req);return VK_SUCCESS;});
+        if(image)vkDestroyImage(device,image,nullptr);
         if(r!=VK_SUCCESS)return r;
-        VkMemoryRequirements req{};vkGetImageMemoryRequirements(device,image,&req);
-        vkDestroyImage(device,image,nullptr);
         uint32_t type{};
-        if(!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,type))
-            return VK_ERROR_FEATURE_NOT_PRESENT;
+        r=run([&]{return memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,type)?
+            VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;});
+        if(r!=VK_SUCCESS)return r;
         bytes=req.size;return bytes?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
     }
     VkResult initialize(VkPhysicalDevice physical, VkDevice device, VkFormat format,
                         VkExtent2D extent, uint32_t layers, VkImageUsageFlags usage,
                         VkImageAspectFlags sampledAspect, bool arrayView = false,
                         VkImageCreateFlags flags = 0,
-                        VkDeviceSize allocationLimit = UINT64_MAX) noexcept {
+                        VkDeviceSize allocationLimit = UINT64_MAX,
+                        VkDeviceSize* budgetRequired = nullptr,VulkanQueueHealth* health=nullptr) noexcept {
+        if(budgetRequired)*budgetRequired=0;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if (device_ || !physical || !device || format == VK_FORMAT_UNDEFINED ||
             !extent.width || !extent.height || !layers || !usage || !sampledAspect)
             return VK_ERROR_INITIALIZATION_FAILED;
         VkImageFormatProperties caps{};
-        auto result = vkGetPhysicalDeviceImageFormatProperties(physical, format, VK_IMAGE_TYPE_2D,
-            VK_IMAGE_TILING_OPTIMAL, usage, flags, &caps);
+        auto result = run([&]{return vkGetPhysicalDeviceImageFormatProperties(physical, format, VK_IMAGE_TYPE_2D,
+            VK_IMAGE_TILING_OPTIMAL, usage, flags, &caps);});
         if (result != VK_SUCCESS) return result;
         if (extent.width > caps.maxExtent.width || extent.height > caps.maxExtent.height ||
             layers > caps.maxArrayLayers) return VK_ERROR_FORMAT_NOT_SUPPORTED;
@@ -84,23 +96,29 @@ public:
         layers_ = layers;
         extent_ = extent;
         const auto ci=imageInfo(format,extent,layers,usage,flags);
-        result = acquireHandle(image_,[&](auto* out){return vkCreateImage(device_, &ci, nullptr, out);});
+        result = run([&]{return acquireHandle(image_,[&](auto* out){return vkCreateImage(device_, &ci, nullptr, out);});});
         if (result != VK_SUCCESS) return fail(result);
         VkMemoryRequirements requirements{};
-        vkGetImageMemoryRequirements(device_, image_, &requirements);
-        if(requirements.size>allocationLimit)return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        result=run([&]{vkGetImageMemoryRequirements(device_, image_, &requirements);return VK_SUCCESS;});
+        if(result!=VK_SUCCESS)return fail(result);
+        if(!requirements.size)return fail(VK_ERROR_INITIALIZATION_FAILED);
+        if(requirements.size>allocationLimit){
+            if(budgetRequired)*budgetRequired=requirements.size;
+            return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        }
         VkMemoryAllocateInfo ai{};
         ai.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;
         ai.allocationSize = requirements.size;
         allocationBytes_ = requirements.size;
-        if (!memoryType(physical, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
-                        ai.memoryTypeIndex)) return fail(VK_ERROR_FEATURE_NOT_PRESENT);
-        result = acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_, &ai, nullptr, out);});
+        result=run([&]{return memoryType(physical, requirements.memoryTypeBits, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT,
+                        ai.memoryTypeIndex)?VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;});
+        if(result!=VK_SUCCESS)return fail(result);
+        result = run([&]{return acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_, &ai, nullptr, out);});});
         if (result != VK_SUCCESS) return fail(result);
-        result = vkBindImageMemory(device_, image_, memory_, 0);
+        result = run([&]{return vkBindImageMemory(device_, image_, memory_, 0);});
         if (result != VK_SUCCESS) return fail(result);
-        result = makeView(sampledAspect, 0, layers, layers == 1 && !arrayView ? VK_IMAGE_VIEW_TYPE_2D :
-                          VK_IMAGE_VIEW_TYPE_2D_ARRAY, view_);
+        result = run([&]{return makeView(sampledAspect, 0, layers, layers == 1 && !arrayView ? VK_IMAGE_VIEW_TYPE_2D :
+                          VK_IMAGE_VIEW_TYPE_2D_ARRAY, view_);});
         if (result != VK_SUCCESS) return fail(result);
         viewInfo_ = viewInfo(sampledAspect,0,layers,layers==1&&!arrayView?
             VK_IMAGE_VIEW_TYPE_2D:VK_IMAGE_VIEW_TYPE_2D_ARRAY);
@@ -196,7 +214,9 @@ public:
     ~RasterTarget() { reset(); }
     VkResult initialize(VkDevice device, VkExtent2D extent,
                         const TargetAttachment* colors, uint32_t count,
-                        const TargetAttachment* depth = nullptr) noexcept {
+                        const TargetAttachment* depth = nullptr,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if (device_ || !device || !extent.width || !extent.height || !colors || !count || count > 2)
             return VK_ERROR_INITIALIZATION_FAILED;
         std::array<VkAttachmentDescription,3> descriptions{};
@@ -223,6 +243,7 @@ public:
             if (i < count) refs[i] = {i, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL};
         }
         device_ = device;
+        health_ = health;
         extent_ = extent;
         attachmentCount_ = total;
         VkSubpassDescription sub{};
@@ -236,7 +257,7 @@ public:
         rp.pAttachments = descriptions.data();
         rp.subpassCount = 1;
         rp.pSubpasses = &sub;
-        auto r = acquireHandle(pass_,[&](auto* out){return vkCreateRenderPass(device_, &rp, nullptr, out);});
+        auto r = run([&]{return acquireHandle(pass_,[&](auto* out){return vkCreateRenderPass(device_, &rp, nullptr, out);});});
         if (r != VK_SUCCESS) return fail(r);
         VkFramebufferCreateInfo fb{};
         fb.sType = VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO;
@@ -246,13 +267,13 @@ public:
         fb.width = extent.width;
         fb.height = extent.height;
         fb.layers = 1;
-        r = acquireHandle(framebuffer_,[&](auto* out){return vkCreateFramebuffer(device_, &fb, nullptr, out);});
+        r = run([&]{return acquireHandle(framebuffer_,[&](auto* out){return vkCreateFramebuffer(device_, &fb, nullptr, out);});});
         if (r != VK_SUCCESS) return fail(r);
         return VK_SUCCESS;
     }
     VkRenderPass pass() const noexcept { return pass_; }
     bool begin(VkCommandBuffer cmd, const VkClearValue* clear, uint32_t count) const noexcept {
-        if (!cmd || !framebuffer_ || count != attachmentCount_ || !clear) return false;
+        if ((health_&&health_->lost()) || !cmd || !framebuffer_ || count != attachmentCount_ || !clear) return false;
         VkRenderPassBeginInfo begin{};
         begin.sType = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
         begin.renderPass = pass_;
@@ -261,7 +282,7 @@ public:
         begin.clearValueCount = count;
         begin.pClearValues = clear;
         vkCmdBeginRenderPass(cmd, &begin, VK_SUBPASS_CONTENTS_INLINE);
-        return true;
+        return !health_||!health_->lost();
     }
     void reset() noexcept {
         if (!device_) return;
@@ -272,10 +293,12 @@ public:
         device_ = VK_NULL_HANDLE;
         attachmentCount_ = 0;
         extent_ = {};
+        health_ = nullptr;
     }
 private:
     VkResult fail(VkResult r) noexcept { reset(); return r; }
     VkDevice device_ = VK_NULL_HANDLE;
+    VulkanQueueHealth* health_=nullptr;
     VkRenderPass pass_ = VK_NULL_HANDLE;
     VkFramebuffer framebuffer_ = VK_NULL_HANDLE;
     VkExtent2D extent_{};

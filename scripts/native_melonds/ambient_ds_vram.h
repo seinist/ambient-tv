@@ -354,6 +354,34 @@ constexpr unsigned capturePhysicalBlocks(unsigned start,unsigned size) noexcept 
     return mask;
 }
 
+// A direct GPU sample and a bank readback must agree about the
+// physical owner. Validate the entire declared extent, not only the
+// flag belonging to the scanline currently being sampled.
+enum class LiveCaptureBlock { Unowned, Valid, Invalid };
+constexpr LiveCaptureBlock liveCaptureBlock(unsigned bank,const unsigned (&flags)[4],
+                                            unsigned block) noexcept {
+    if(bank>=4||block>=4)return LiveCaptureBlock::Invalid;
+    const unsigned f=flags[block];
+    if(!(f&0x8000u)){
+        // A missing continuation is not ordinary CPU VRAM if another
+        // physical block still claims this row as part of its capture.
+        for(unsigned i=0;i<4;++i){
+            const unsigned other=flags[i];
+            if((other&0x8000u)&&(capturePhysicalBlocks(other&3u,(other>>6)&3u)&(1u<<block)))
+                return LiveCaptureBlock::Invalid;
+        }
+        return LiveCaptureBlock::Unowned;
+    }
+    const unsigned start=f&3u,size=(f>>6)&3u;
+    const unsigned mask=capturePhysicalBlocks(start,size);
+    if(!captureFlagsMatch(f,bank,start,size)||!(mask&(1u<<block)))
+        return LiveCaptureBlock::Invalid;
+    for(unsigned i=0;i<4;++i)
+        if((mask&(1u<<i))&&!captureFlagsMatch(flags[i],bank,start,size))
+            return LiveCaptureBlock::Invalid;
+    return LiveCaptureBlock::Valid;
+}
+
 // Preserve independently recoverable owners even if other candidates
 // overlap. No ordering of ambiguous owners is assumed. The input bit
 // index is start*4+size, not a physical block number.
@@ -397,6 +425,28 @@ struct CaptureReadbackBatch {
         return true;
     }
 };
+
+// Validate the complete physical owner map before admitting any GPU
+// readback. A missing anchor or a stale continuation must not silently
+// suppress dirty rows. Synchronized flags may differ in status bits,
+// but every occupied block must identify the same bank/start/size.
+inline bool planLiveCaptureBank(unsigned bank,const unsigned (&flags)[4],
+                                const CaptureCoverage& coverage,CaptureReadbackBatch& batch) noexcept {
+    if(bank>=4||batch.count||batch.bytes||batch.occupied||batch.bank!=4)return false;
+    CaptureReadbackBatch next;
+    unsigned owners=0;
+    for(unsigned block=0;block<4;++block){
+        const auto owner=liveCaptureBlock(bank,flags,block);
+        if(owner==LiveCaptureBlock::Unowned)continue;
+        if(owner==LiveCaptureBlock::Invalid)return false;
+        const unsigned f=flags[block],start=f&3u,size=(f>>6)&3u;
+        if(owners&(1u<<start))continue;
+        if(!next.append(bank,start,size,coverage))return false;
+        owners|=1u<<start;
+    }
+    batch=next;
+    return true;
+}
 
 // Batch adjacent dirty rows while retaining individual sparse updates.
 template<size_t N,class Emit>

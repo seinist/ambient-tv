@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include "ambient_vulkan_target.h"
+#include "ambient_ds_scene.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,6 +43,8 @@ struct RasterState {
     }
 };
 
+using RasterDrawBindings=DsDrawBindings<VkPipeline,VkBuffer,VkDescriptorSet>;
+
 // Owns shader modules and binding layouts for one native DS program.
 // Device, render passes, descriptor pools and created pipelines belong to
 // the renderer; release the pipelines/descriptors before resetting this
@@ -52,7 +55,9 @@ public:
     RasterProgram(const RasterProgram&) = delete;
     RasterProgram& operator=(const RasterProgram&) = delete;
     ~RasterProgram() { reset(); }
-    VkResult initialize(VkDevice device, const RasterSpec& spec) noexcept {
+    VkResult initialize(VkDevice device, const RasterSpec& spec, VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if (device_ || !device || !spec.vertex.data || !spec.fragment.data ||
             !spec.vertex.bytes || !spec.fragment.bytes ||
             spec.vertex.bytes % 4 || spec.fragment.bytes % 4 ||
@@ -63,11 +68,12 @@ public:
             return VK_ERROR_INITIALIZATION_FAILED;
         device_ = device;
         spec_ = &spec;
+        health_ = health;
         VkDescriptorSetLayoutCreateInfo descriptors{};
         descriptors.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO;
         descriptors.bindingCount = spec.bindingCount;
         descriptors.pBindings = spec.bindings;
-        auto result = acquireHandle(descriptors_,[&](auto* out){return vkCreateDescriptorSetLayout(device_, &descriptors, nullptr, out);});
+        auto result = run([&]{return acquireHandle(descriptors_,[&](auto* out){return vkCreateDescriptorSetLayout(device_, &descriptors, nullptr, out);});});
         if (result != VK_SUCCESS) return fail(result);
         VkPipelineLayoutCreateInfo layout{};
         layout.sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO;
@@ -75,16 +81,18 @@ public:
         layout.pSetLayouts = &descriptors_;
         layout.pushConstantRangeCount = spec.push.size ? 1u : 0u;
         layout.pPushConstantRanges = spec.push.size ? &spec.push : nullptr;
-        result = acquireHandle(layout_,[&](auto* out){return vkCreatePipelineLayout(device_, &layout, nullptr, out);});
+        result = run([&]{return acquireHandle(layout_,[&](auto* out){return vkCreatePipelineLayout(device_, &layout, nullptr, out);});});
         if (result != VK_SUCCESS) return fail(result);
-        result = makeShader(spec.vertex, vertex_);
+        result = run([&]{return makeShader(spec.vertex, vertex_);});
         if (result != VK_SUCCESS) return fail(result);
-        result = makeShader(spec.fragment, fragment_);
+        result = run([&]{return makeShader(spec.fragment, fragment_);});
         if (result != VK_SUCCESS) return fail(result);
         return VK_SUCCESS;
     }
     VkResult createPipeline(VkRenderPass pass, uint32_t subpass, const RasterState& state,
-                            VkPipelineCache cache, VkPipeline& output) const noexcept {
+                            VkPipelineCache cache, VkPipeline& output, VulkanQueueHealth* health=nullptr) const noexcept {
+        if(health_)health=health_;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if (!device_ || !pass || !layout_ || output) return VK_ERROR_INITIALIZATION_FAILED;
         const auto& spec = *spec_;
         VkPipelineShaderStageCreateInfo stages[2]{};
@@ -144,48 +152,75 @@ public:
         info.renderPass = pass;
         info.subpass = subpass;
         VkPipeline pipeline = VK_NULL_HANDLE;
-        const auto result = vkCreateGraphicsPipelines(device_, cache, 1, &info, nullptr, &pipeline);
-        if (result != VK_SUCCESS) {
-            if (pipeline) vkDestroyPipeline(device_, pipeline, nullptr);
-            return result;
+        // Graphics pipeline creation may return a valid partial handle on
+        // failure. Retain the raw result and destroy any unpublished handle,
+        // including a successful creation racing shared device loss.
+        const auto raw=health&&health->lost()?VK_ERROR_DEVICE_LOST:
+            vkCreateGraphicsPipelines(device_,cache,1,&info,nullptr,&pipeline);
+        const auto result=health?health->observe(raw):raw;
+        if(result!=VK_SUCCESS||!pipeline){
+            if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
+            return result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;
         }
-        output = pipeline;
+        output=pipeline;
         return VK_SUCCESS;
     }
     // Record a DS draw into the caller's active compatible render pass.
     // The caller owns buffer/image hazards, descriptor lifetime and target
     // transitions. This function never submits or waits on the core's queue.
+    // Optional bindings are scoped to one uninterrupted recording with
+    // unchanged viewport/scissor; all other callers retain the full path.
     bool record(VkCommandBuffer cmd, VkPipeline pipeline, VkDescriptorSet set,
                 VkBuffer vertices, VkDeviceSize vertexOffset,
                 VkBuffer indices, VkDeviceSize indexOffset,
                 uint32_t count, const VkViewport& viewport, const VkRect2D& scissor,
                 const void* push, uint32_t pushBytes,
                 uint32_t stencilCompare = 0xff, uint32_t stencilWrite = 0xff,
-                uint32_t stencilReference = 0) const noexcept {
+                uint32_t stencilReference = 0, RasterDrawBindings* bindings = nullptr,
+                uint32_t firstIndex = 0) const noexcept {
+        if (health_&&health_->lost())return false;
         if (!spec_ || !layout_ || !cmd || !pipeline || !vertices || !count ||
             (spec_->bindingCount && !set) || pushBytes != spec_->push.size ||
             (pushBytes && !push) || !(viewport.width > 0) || !(viewport.height > 0) ||
             !scissor.extent.width || !scissor.extent.height ||
-            (indices && indexOffset % sizeof(uint16_t))) return false;
-        vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
-        vkCmdSetViewport(cmd, 0, 1, &viewport);
-        vkCmdSetScissor(cmd, 0, 1, &scissor);
-        vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilCompare);
-        vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilWrite);
-        vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);
-        vkCmdBindVertexBuffers(cmd, 0, 1, &vertices, &vertexOffset);
-        if (spec_->bindingCount)
+            (indices && (indexOffset % sizeof(uint16_t)||firstIndex>UINT32_MAX-count)) ||
+            (!indices && firstIndex)) return false;
+        const auto changes=bindings?bindings->admit({pipeline,vertices,indices,vertexOffset,indexOffset,
+            set,stencilCompare,stencilWrite,stencilReference}):
+            RasterDrawBindings::Changes{true,true,true,true,true,true,true};
+        // A terminal loss invalidates the entire recording, including the binding ledger.
+        const auto live=[&]{return !health_||!health_->lost();};
+        if(changes.pipeline){
+            if(!live())return false;
+            vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
+            if(!live())return false;
+            vkCmdSetViewport(cmd, 0, 1, &viewport);
+            if(!live())return false;
+            vkCmdSetScissor(cmd, 0, 1, &scissor);
+        }
+        if(changes.compare){if(!live())return false;vkCmdSetStencilCompareMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilCompare);}
+        if(changes.write){if(!live())return false;vkCmdSetStencilWriteMask(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilWrite);}
+        if(changes.reference){if(!live())return false;vkCmdSetStencilReference(cmd, VK_STENCIL_FACE_FRONT_AND_BACK, stencilReference);}
+        if(changes.vertex){if(!live())return false;vkCmdBindVertexBuffers(cmd, 0, 1, &vertices, &vertexOffset);}
+        if (spec_->bindingCount&&changes.descriptor){
+            if(!live())return false;
             vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout_, 0, 1, &set, 0, nullptr);
-        if (pushBytes)
+        }
+        if (pushBytes){
+            if(!live())return false;
             vkCmdPushConstants(cmd, layout_, spec_->push.stageFlags, spec_->push.offset, pushBytes, push);
+        }
         if (indices) {
-            vkCmdBindIndexBuffer(cmd, indices, indexOffset, VK_INDEX_TYPE_UINT16);
-            vkCmdDrawIndexed(cmd, count, 1, 0, 0, 0);
+            if(changes.index){if(!live())return false;vkCmdBindIndexBuffer(cmd, indices, indexOffset, VK_INDEX_TYPE_UINT16);}
+            if(!live())return false;
+            vkCmdDrawIndexed(cmd, count, 1, firstIndex, 0, 0);
         } else {
+            if(!live())return false;
             vkCmdDraw(cmd, count, 1, 0, 0);
         }
-        return true;
+        return live();
     }
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
     VkPipelineLayout layout() const noexcept { return layout_; }
     VkDescriptorSetLayout descriptorLayout() const noexcept { return descriptors_; }
     const RasterSpec* spec() const noexcept { return spec_; }
@@ -197,6 +232,7 @@ public:
         if (descriptors_) vkDestroyDescriptorSetLayout(device_, descriptors_, nullptr);
         device_ = VK_NULL_HANDLE;
         spec_ = nullptr;
+        health_ = nullptr;
         fragment_ = vertex_ = VK_NULL_HANDLE;
         layout_ = VK_NULL_HANDLE;
         descriptors_ = VK_NULL_HANDLE;
@@ -210,6 +246,7 @@ private:
         info.pCode = words.data;
         return acquireHandle(module,[&](auto* out){return vkCreateShaderModule(device_, &info, nullptr, out);});
     }
+    VulkanQueueHealth* health_=nullptr;
     VkDevice device_ = VK_NULL_HANDLE;
     const RasterSpec* spec_ = nullptr; // generated static lifetime
     VkDescriptorSetLayout descriptors_ = VK_NULL_HANDLE;

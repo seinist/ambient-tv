@@ -4,10 +4,13 @@
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include "ambient_queue_retirement.h"
 
 using VkFence=unsigned;
 enum VkResult {VK_SUCCESS=0,VK_ERROR_INITIALIZATION_FAILED=-3,VK_ERROR_DEVICE_LOST=-4,
                VK_ERROR_OUT_OF_HOST_MEMORY=-1,VK_ERROR_OUT_OF_DEVICE_MEMORY=-2,VK_NOT_READY=1,VK_TIMEOUT=2};
+using VulkanQueueHealth=ambient::melonds::vk::QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 constexpr unsigned VK_NULL_HANDLE=0,VK_TRUE=1;
 constexpr unsigned VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO=1;
 constexpr unsigned VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT=1;
@@ -17,26 +20,31 @@ struct Driver {
     unsigned waits=0,resets=0,begins=0,poolsDestroyed=0,fencesDestroyed=0;
     unsigned transientFailures=0;
     VkResult recoveredResult=VK_SUCCESS,statusResult=VK_NOT_READY;
-    unsigned statusQueries=0;
+    unsigned statusQueries=0,lossAt=0,stageMask=0;
+    VulkanQueueHealth* health=nullptr;
+    void stage(unsigned n){
+        stageMask|=1u<<n;
+        if(health&&lossAt==n)health->observe(VK_ERROR_DEVICE_LOST);
+    }
 } driver;
 VkResult vkWaitForFences(unsigned device,unsigned count,const VkFence* fence,unsigned all,uint64_t) {
     assert(device&&count==1&&fence&&*fence==7&&all==VK_TRUE);
-    ++driver.waits;
+    ++driver.waits;driver.stage(1);
     if(driver.transientFailures){--driver.transientFailures;return driver.waitResult;}
     return driver.recoveredResult;
 }
 VkResult vkGetFenceStatus(unsigned device,VkFence fence){
     assert(device&&fence==7);
-    ++driver.statusQueries;
+    ++driver.statusQueries;driver.stage(2);
     return driver.statusResult;
 }
 VkResult vkResetCommandPool(unsigned device,unsigned pool,unsigned flags){
-    assert(device&&pool&&!flags);++driver.resets;return driver.resetResult;
+    assert(device&&pool&&!flags);++driver.resets;driver.stage(4);return driver.resetResult;
 }
 VkResult vkBeginCommandBuffer(unsigned command,const VkCommandBufferBeginInfo* begin){
     assert(command&&begin&&begin->sType==VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO&&
            begin->flags==VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT);
-    ++driver.begins;return driver.beginResult;
+    ++driver.begins;driver.stage(6);return driver.beginResult;
 }
 void vkDestroyCommandPool(unsigned device,unsigned pool,void*){
     assert(device&&pool);++driver.poolsDestroyed;
@@ -46,17 +54,20 @@ void vkDestroyFence(unsigned device,unsigned fence,void*){
 }
 struct Uploads {
     unsigned buffer_=1,fence_=7,used_=32,initialBegins=0;
+    uint64_t quadOffsets_[2]{0,48};
     bool recording_=false;
     unsigned destroyed=0;
+    VulkanQueueHealth* health_=nullptr;
     void reset(){++destroyed;buffer_=fence_=used_=0;recording_=false;}
-    VkResult begin(){++initialBegins;assert(!fence_);recording_=true;used_=0;return VK_SUCCESS;}
+    VkResult begin(){++initialBegins;assert(!fence_);recording_=true;used_=0;driver.stage(5);return VK_SUCCESS;}
+    bool discard(){driver.stage(7);recording_=false;return true;}
 #include "ambient_upload_retired_hook.inc"
 };
 struct Descriptors {
     unsigned resets=0,destroyed=0;
     void reset(){++destroyed;}
     VkResult result=VK_SUCCESS;
-    VkResult discardUnsubmitted(){++resets;return result;}
+    VkResult discardUnsubmitted(){++resets;driver.stage(3);return result;}
 };
 struct Slot {
     enum class State {Idle,Recording,Submitted,Failed};
@@ -66,12 +77,64 @@ struct Slot {
     bool abandoned_=false;
     Uploads uploads_;
     Descriptors descriptors_;
+    VulkanQueueHealth* owner=nullptr;
+    VulkanQueueHealth* queueHealth() const noexcept{return owner;}
 #include "ambient_frame_begin_hook.inc"
+#include "ambient_frame_idle_hook.inc"
 #include "ambient_frame_wait_hook.inc"
+#include "ambient_frame_slot_discard_hook.inc"
 #include "ambient_frame_reset_hook.inc"
 };
 int main(){
     unsigned count=0;
+    // Inject loss after each actual driver/arena boundary, including the
+    // OOM fence-status fallback and discard. No later operation may run.
+    const unsigned sequences[][5]={{1,3,4,6,0},{4,5,6,0,0},{4,7,3,0,0},{1,2,3,4,6}};
+    unsigned sharedCases=0;
+    for(bool bound:{false,true})
+    for(unsigned mode=0;mode<4;++mode)
+      for(unsigned loss=0;loss<=7;++loss)
+      for(bool initial:{false,true}){
+        driver={};VulkanQueueHealth health;driver.health=&health;driver.lossAt=loss;
+        Slot slot;slot.owner=bound?&health:nullptr;
+        if(mode==1){slot.state_=Slot::State::Idle;slot.uploads_.fence_=0;}
+        if(mode==2){slot.state_=Slot::State::Recording;slot.uploads_.recording_=true;slot.uploads_.fence_=0;}
+        if(mode==3){driver.recoveredResult=VK_ERROR_OUT_OF_HOST_MEMORY;driver.statusResult=VK_SUCCESS;}
+        if(initial)health.observe(VK_ERROR_DEVICE_LOST);
+        unsigned mask=0;bool lost=initial;
+        if(!initial)for(unsigned stage:sequences[mode]){
+            if(!stage)break;
+            mask|=1u<<stage;
+            if(stage==loss){lost=true;break;}
+        }
+        auto* argument=bound?nullptr:&health;
+        const auto result=mode==2?slot.discard(argument):slot.begin(UINT64_MAX,argument);
+        assert(result==(lost?VK_ERROR_DEVICE_LOST:VK_SUCCESS));
+        assert(driver.stageMask==mask&&health.lost()==lost&&slot.deviceLost_==lost);
+        if(lost){
+            assert(slot.wait(UINT64_MAX,argument)==VK_ERROR_DEVICE_LOST);
+            assert(slot.begin(UINT64_MAX,argument)==VK_ERROR_DEVICE_LOST);
+            assert(slot.discard(argument)==VK_ERROR_DEVICE_LOST);
+            assert(driver.stageMask==mask);
+        }
+        ++sharedCases;
+      }
+    // Teardown uses the same bound state via its implicit wait. Device loss
+    // is destruction proof, not successful readable retirement.
+    for(bool cached:{false,true})for(bool explicitOther:{false,true})
+      for(bool lost:{false,true}){
+        driver={};VulkanQueueHealth owner,other;Slot slot;
+        slot.owner=&owner;slot.retired_=cached;
+        if(lost)owner.observe(VK_ERROR_DEVICE_LOST);
+        slot.noteDeviceIdle();
+        assert(slot.retired_==(cached||!lost));
+        if(explicitOther)assert(slot.wait(UINT64_MAX,&other)==
+            (lost?VK_ERROR_DEVICE_LOST:VK_SUCCESS));
+        assert(slot.tryReset()==VK_SUCCESS&&!driver.waits&&!driver.statusQueries);
+        assert(driver.poolsDestroyed==1&&driver.fencesDestroyed==1&&!other.lost());
+        ++sharedCases;
+      }
+    std::printf("PASS %u shared frame recycle, wait and discard health cases\n",sharedCases);
     // Retryable failed waits are never cached. A later successful wait proves
     // retirement, and both begin and repeated waits reuse that proof.
     for(auto failure:{VK_TIMEOUT,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY})
@@ -213,8 +276,33 @@ int main(){
         const bool ok=fence==7&&!recording&&buffer;
         assert((upload.beginAfterRetirement(7)==VK_SUCCESS)==ok);
         assert(upload.fence_==(ok?0:fence)&&upload.used_==(ok?0u:32u)&&upload.recording_==(ok||recording));
+        assert(upload.quadOffsets_[0]==(ok?UINT64_MAX:0)&&upload.quadOffsets_[1]==(ok?UINT64_MAX:48));
         ++count;
     }
+    {driver={};VulkanQueueHealth owner;owner.observe(VK_ERROR_DEVICE_LOST);
+     Uploads upload;upload.health_=&owner;
+     assert(upload.beginAfterRetirement(7)==VK_ERROR_DEVICE_LOST&&upload.fence_==7&&!upload.recording_&&upload.used_==32);++count;}
+    // A real v5 idle event retires the current accepted submission,
+    // not the next one. Never turn a lost device into readable proof.
+    for(auto state:{Slot::State::Idle,Slot::State::Recording,Slot::State::Submitted,Slot::State::Failed})
+      for(bool lost:{false,true})for(bool cached:{false,true}){
+        driver={};driver.recoveredResult=VK_ERROR_OUT_OF_HOST_MEMORY;
+        Slot slot;slot.state_=state;slot.deviceLost_=lost;slot.retired_=cached;
+        slot.noteDeviceIdle();
+        const bool proof=cached||(state==Slot::State::Submitted&&!lost);
+        assert(slot.retired_==proof);
+        assert(slot.retirementKnown()==(state!=Slot::State::Submitted||proof));
+        assert(driver.waits==0&&driver.statusQueries==0);
+        if(state==Slot::State::Submitted&&!lost){
+            assert(slot.wait()==VK_SUCCESS&&driver.waits==0);
+            assert(slot.begin()==VK_SUCCESS&&driver.waits==0&&!slot.retired_);
+            // The next accepted submission must not inherit the old proof.
+            slot.state_=Slot::State::Submitted;
+            assert(!slot.retirementKnown()&&slot.wait()==VK_ERROR_OUT_OF_HOST_MEMORY);
+            assert(driver.waits==1&&!slot.retired_);
+        }else if(lost)assert(slot.wait()==VK_ERROR_DEVICE_LOST&&driver.waits==0);
+        ++count;
+      }
     // The proof belongs only to teardown. A lost device must not be
     // exposed as successful frame/readback retirement.
     for(auto state:{Slot::State::Idle,Slot::State::Recording,Slot::State::Submitted,Slot::State::Failed})
@@ -248,5 +336,31 @@ int main(){
         assert(slot.state_==Slot::State::Idle&&slot.wait()==VK_ERROR_INITIALIZATION_FAILED);
         ++count;
       }
+    // The slot's bound owner health must apply to implicit reset, even
+    // when the caller provides no explicit health pointer or queue proof.
+    unsigned teardownCases=0;
+    for(auto proof:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_NOT_READY,VK_TIMEOUT})
+      for(bool initial:{false,true})for(unsigned loss:{0u,1u,2u})
+      for(bool retired:{false,true})
+      for(auto result:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT}){
+        driver={};VulkanQueueHealth health;driver.health=&health;driver.lossAt=loss;
+        driver.recoveredResult=result;driver.statusResult=VK_SUCCESS;
+        Slot slot;slot.owner=&health;slot.retired_=retired;
+        if(initial)health.observe(VK_ERROR_DEVICE_LOST);
+        const bool wait=!initial&&!retired&&proof!=VK_SUCCESS&&proof!=VK_ERROR_DEVICE_LOST;
+        const bool query=wait&&loss!=1&&result==VK_ERROR_OUT_OF_HOST_MEMORY;
+        const bool lost=initial||(wait&&(loss==1||result==VK_ERROR_DEVICE_LOST||(query&&loss==2)));
+        const bool unresolved=wait&&!lost&&result==VK_TIMEOUT;
+        assert(slot.tryReset(proof)==(unresolved?VK_TIMEOUT:VK_SUCCESS));
+        assert(driver.waits==unsigned(wait)&&driver.statusQueries==unsigned(query)&&health.lost()==lost);
+        if(unresolved){
+            assert(slot.device_&&slot.owner==&health&&!driver.poolsDestroyed);
+            health.observe(VK_ERROR_DEVICE_LOST);
+            assert(slot.tryReset()==VK_SUCCESS&&driver.waits==1);
+        }
+        assert(driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
+        ++teardownCases;
+      }
+    std::printf("PASS %u negotiated device health teardown cases\n",teardownCases);
     std::printf("PASS %u frame retirement and upload fence identity cases\n",count);
 }

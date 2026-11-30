@@ -19,6 +19,9 @@ struct EmulatorQueue {
     bool valid() const noexcept{return physical&&device&&queue&&lock&&unlock;}
     bool lost() const noexcept{return health&&health->lost();}
     VkResult observe(VkResult r) const noexcept{return health?health->observe(r):r;}
+    template<class Operation> VkResult run(Operation&& operation) const noexcept {
+        return health?health->run(operation):operation();
+    }
     VkResult idle() const noexcept {
         if(!valid())return VK_ERROR_INITIALIZATION_FAILED;
         VulkanQueueHealth local;
@@ -28,7 +31,7 @@ struct EmulatorQueue {
     }
     VkResult submit(NativeFrameSlot& frame) const noexcept {
         if(lost())return VK_ERROR_DEVICE_LOST;
-        return observe(frame.submit(queue,handle,lock,unlock));
+        return observe(frame.submit(queue,handle,lock,unlock,health.get()));
     }
 };
 
@@ -54,41 +57,53 @@ public:
         const auto device=queue_.device;
         const auto physical=queue_.physical;
         VkPhysicalDeviceProperties properties{};
-        vkGetPhysicalDeviceProperties(physical,&properties);
+        status_=queue_.run([&]{
+            vkGetPhysicalDeviceProperties(physical,&properties);
+            return VK_SUCCESS;
+        });
+        if(status_!=VK_SUCCESS)return false;
         if(properties.limits.maxUniformBufferRange<sizeof(DsScanlineConfig)||
            properties.limits.maxColorAttachments<2||properties.limits.maxImageDimension2D<256u*scale_){
             status_=VK_ERROR_FEATURE_NOT_PRESENT;return false;
         }
         VkPipelineCacheCreateInfo cache{};
         cache.sType=VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
-        status_=acquireHandle(pipelineCache_,[&](auto* out){return vkCreatePipelineCache(device,&cache,nullptr,out);});
-        if(status_==VK_SUCCESS)status_=captures_.initialize(physical,device,pipelineCache_,scale_,
-            generated::capture,generated::capture_downscale);
-        if(status_==VK_SUCCESS)status_=display_.initialize(physical,device,pipelineCache_,scale_,generated::display);
-        if(status_==VK_SUCCESS)status_=aux_.initialize(physical,device);
+        // A newly constructed renderer shares device health with the
+        // existing output ring and any renderer being replaced. Observe
+        // each initialization boundary, not just the final result.
+        status_=queue_.run([&]{return acquireHandle(pipelineCache_,[&](auto* out){
+            return vkCreatePipelineCache(device,&cache,nullptr,out);});});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return captures_.initialize(physical,device,pipelineCache_,scale_,
+            generated::capture,generated::capture_downscale,256ull*1024*1024,queue_.health.get());});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return display_.initialize(physical,device,pipelineCache_,scale_,generated::display,queue_.health.get());});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return aux_.initialize(physical,device,queue_.health.get());});
         if(status_==VK_SUCCESS){
             VkSamplerCreateInfo ci{};
             ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            status_=acquireHandle(sampler_,[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});
+            status_=queue_.run([&]{return acquireHandle(sampler_,[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});});
         }
-        if(status_==VK_SUCCESS)status_=syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64});
-        if(status_==VK_SUCCESS)status_=initializeReadback();
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64},UINT64_MAX,nullptr,queue_.health.get());});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return initializeReadback();});
         if(status_==VK_SUCCESS){
             try{
-                Rend3D=std::make_unique<EmulatorRenderer3D>(GPU.GPU3D,physical,device,pipelineCache_,scale_,better_);
-                Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_);
-                Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_);
+                Rend3D=std::make_unique<EmulatorRenderer3D>(GPU.GPU3D,physical,device,pipelineCache_,scale_,better_,queue_.health);
+                Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_,queue_.health);
+                Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_,queue_.health);
             }catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
             // Preserve the actual Vulkan result from a failed child instead
             // of turning device loss into a retryable initialization error.
-            if(status_==VK_SUCCESS&&!scene().Init())
-                status_=scene().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:scene().status();
-            if(status_==VK_SUCCESS&&!main().Init())
-                status_=main().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:main().status();
-            if(status_==VK_SUCCESS&&!sub().Init())
-                status_=sub().status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:sub().status();
+            auto initializeChild=[&](auto& child){
+                return queue_.run([&]{
+                    if(child.Init())return VK_SUCCESS;
+                    const auto result=child.status();
+                    return result==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:result;
+                });
+            };
+            if(status_==VK_SUCCESS)status_=initializeChild(scene());
+            if(status_==VK_SUCCESS)status_=initializeChild(main());
+            if(status_==VK_SUCCESS)status_=initializeChild(sub());
         }
         status_=queue_.observe(status_);
         if(status_!=VK_SUCCESS){release();return false;}
@@ -98,7 +113,9 @@ public:
         if(!initialized_||status()==VK_ERROR_DEVICE_LOST)return;
         if(frame_){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         if(!used_){clearRegisters();return;}
-        const auto r=queue_.idle();
+        // A checked load has already retired the old renderer before
+        // changing CPU/GPU memory. No second fallible idle is necessary.
+        const auto r=releaseProof_==VK_SUCCESS?VK_SUCCESS:queue_.idle();
         if(r!=VK_SUCCESS){fail(r);return;}
         release(r);status_=VK_SUCCESS;
         if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
@@ -115,6 +132,42 @@ public:
         // Transient retirement failures must not poison later capture readback.
         if(r==VK_ERROR_DEVICE_LOST)fail(r);
         return r==VK_ERROR_DEVICE_LOST&&allowLostDevice;
+    }
+    // Checked ownership changes have a retry boundary outside retro_run.
+    // Preserve all GPU owner flags until accepted writes are materialized.
+    bool PrepareCaptureTransfer(bool allowLostDevice,bool allowCaptureDiscard,bool& discarded) noexcept override {
+        discarded=false;
+        if(frame_)return false;
+        if(status()==VK_ERROR_DEVICE_LOST){
+            discarded=allowLostDevice&&submittedCoverage_.anyPending();
+            return allowLostDevice;
+        }
+        if(!initialized_)return true;
+        if(status()==VK_SUCCESS){
+            for(unsigned bank=0;bank<4&&status()==VK_SUCCESS;++bank)
+                SyncAmbientCaptureBank(bank);
+        }else if(submittedCoverage_.anyPending()&&captures_.hasSubmittedCheckpoint()){
+            // A previous one-shot recovery may have failed allocating or
+            // waiting on the independent readback slot. Only this explicit
+            // transfer boundary re-arms it, never a nested CPU callback.
+            recoveryAttempted_=false;
+            recoverSubmittedCaptures();
+        }
+        if(status()==VK_ERROR_DEVICE_LOST){
+            discarded=allowLostDevice&&submittedCoverage_.anyPending();
+            return allowLostDevice;
+        }
+        // Speculative writes in an abandoned frame are not recoverable.
+        const bool ready=!submittedCoverage_.anyPending()&&
+            (status()!=VK_SUCCESS||!coverage_.anyPending());
+        if(ready||!allowCaptureDiscard)return ready;
+        // Only a forced context teardown can discard unresolved data.
+        // The engine still owns all mappings, and its second queue gate
+        // must independently prove retirement before installing a renderer.
+        discarded=true;
+        fail(VK_ERROR_INITIALIZATION_FAILED);
+        recoveryAttempted_=true;
+        return true;
     }
     void PreSavestate() override {
         hadCaptureAtSave_=false;
@@ -134,6 +187,15 @@ public:
             if(Rend3D)scene().captureChanged();
         }
         coverage_.reset();submittedCoverage_.reset();hadCaptureAtSave_=false;
+    }
+    // Wrapper entry points call this before any serialization or load.
+    // Legacy renderers use the default no-op hook.
+    bool PrepareAmbientSavestate(bool saving) noexcept override {
+        if(!initialized_||frame_||status()!=VK_SUCCESS)return false;
+        if(!saving)return PrepareRendererRelease(false)&&status()==VK_SUCCESS;
+        bool discarded=false;
+        return PrepareCaptureTransfer(false,false,discarded)&&
+            !discarded&&status()==VK_SUCCESS;
     }
     // Stop can happen from inside NDS::RunFrame. The current frame's
     // resources must survive until the wrapper has submitted/retired it.
@@ -178,7 +240,7 @@ public:
     // Called after NDS::RunFrame. Handles the emulator's blank-frame path
     // without publishing an incomplete image from the previous frame.
     bool finishFrame() {
-        if(!initialized_||!checkChildren()||!frame_)return false;
+        if(!initialized_||!checkChildren()||!active())return false;
         if(!display_.view()){
             const auto r=recordDisplay(lastLine_,192,false);
             if(r!=VK_SUCCESS){fail(r);return false;}
@@ -190,9 +252,14 @@ public:
     // A successful submission is ordered with all earlier submissions
     // on the same queue. Save only CPU-side coverage/layout metadata.
     void captureSubmissionAccepted() noexcept {
-        if(status()!=VK_SUCCESS)return;
-        if(captures_.checkpointSubmitted())submittedCoverage_=coverage_;
-        else submittedCoverage_.reset();
+        // A raw accepted submission is evidence of pending writes even
+        // if shared device loss was reported after queue acceptance.
+        // Never overwrite the previous ledger from a locally failed,
+        // potentially speculative recording.
+        if(status_!=VK_SUCCESS)return;
+        submittedCoverage_=coverage_;
+        if(status()==VK_SUCCESS)(void)captures_.checkpointSubmitted();
+        else captures_.invalidateSubmittedCheckpoint();
     }
     // A discarded command buffer may contain transitions which never
     // executed. Recover only previously submitted rows while the device
@@ -223,7 +290,7 @@ public:
     void DrawScanline(uint32_t line) override {
         if(!active()||line>=192)return;
         const DisplayRegisters next{GPU.GPU2D_A.DispCnt,GPU.GPU2D_B.DispCnt,GPU.CaptureCnt,
-                                    GPU.MasterBrightnessA,GPU.MasterBrightnessB};
+                                    GPU.MasterBrightnessA,GPU.MasterBrightnessB,bool(GPU.ScreensEnabled)};
         const bool nextMapped=captureDestinationMapped(next.capture,GPU.CaptureEnable,GPU.VRAMMap_LCDC);
         const auto mapping=captureMappingTransition(line,captureMapped_,allocatedCaptureKey_,nextMapped,next.capture);
         // Flush the old destination and its consumers before the engine
@@ -235,7 +302,7 @@ public:
         }
         if(mapping.refresh){
             GPU.RefreshAmbientCaptureMapping();
-            if(status_!=VK_SUCCESS)return;
+            if(status()!=VK_SUCCESS)return;
         }
         // An unmapped destination cannot produce a capture. Display-mode
         // VRAM/FIFO inputs are still required independently of capture.
@@ -250,6 +317,7 @@ public:
             if(r!=VK_SUCCESS){fail(r);return;}
         }
         const int nextAux=resolveAuxCapture(inputs);
+        if(status()!=VK_SUCCESS){recoverSubmittedCaptures();return;}
         auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
         if(auxCapture_!=nextAux){
             boundary.render=true;
@@ -261,7 +329,7 @@ public:
         sub().DrawScanline(line);
         if(!checkChildren())return;
         if(boundary.render&&int(line)>lastLine_){
-            auto r=recordDisplay(lastLine_,int(line),GPU.ScreensEnabled);
+            auto r=recordDisplay(lastLine_,int(line),registers_.screensEnabled);
             if(r!=VK_SUCCESS){fail(r);return;}
             lastLine_=line;
         }
@@ -285,7 +353,7 @@ public:
                     captureReadDependsOnPendingRows(registers_,inputs,unsigned(lastCapture_),unsigned(lastDrawn_),256);
                 if(pending||captureRawRowNeedsSync(coverage_,inputs.bank,flags,inputs.wordOffset))
                     GPU.SyncVRAM_LCDC((inputs.bank<<17)|inputs.wordOffset*2,false);
-                if(status_!=VK_SUCCESS)return;
+                if(status()!=VK_SUCCESS)return;
                 std::memcpy(dst,GPU.VRAM[inputs.bank]+inputs.wordOffset*2,512);
             }else std::memset(dst,0,512);
             // A nested SyncVRAMCapture may have uploaded earlier rows.
@@ -319,7 +387,7 @@ public:
         if(!checkChildren())return;
         sub().VBlank();
         if(!checkChildren())return;
-        auto r=recordDisplay(lastLine_,192,GPU.ScreensEnabled);
+        auto r=recordDisplay(lastLine_,192,registers_.screensEnabled);
         if(r==VK_SUCCESS)lastLine_=192;
         if(r==VK_SUCCESS&&GPU.CaptureEnable)r=flushCaptureThrough(192);
         if(r!=VK_SUCCESS){fail(r);return;}
@@ -332,7 +400,7 @@ public:
         // polygon plus clear/final-pass sets. Retire preceding 2D work
         // at the callback boundary before reserving this worst case.
         boundUploadPressure(true);
-        if(status_!=VK_SUCCESS)return;
+        if(status()!=VK_SUCCESS)return;
         scene().RenderFrame();if(!checkChildren())return;
         boundUploadPressure();
     }
@@ -383,7 +451,8 @@ public:
             }
             if(status_==VK_SUCCESS){
                 CaptureReadbackBatch batch;
-                if(buildCaptureBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
+                if(!buildCaptureBankBatch(bank,batch))fail(VK_ERROR_INITIALIZATION_FAILED);
+                else if(batch.count)syncCaptureBatch(batch);
             }
         }
         if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
@@ -410,7 +479,7 @@ public:
             auto r=main().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS)r=sub().flushThrough(lastDrawn_);
             if(r==VK_SUCCESS&&lastDrawn_>lastLine_){
-                r=recordDisplay(lastLine_,lastDrawn_,GPU.ScreensEnabled);
+                r=recordDisplay(lastLine_,lastDrawn_,registers_.screensEnabled);
                 if(r==VK_SUCCESS)lastLine_=lastDrawn_;
             }
             if(r==VK_SUCCESS&&GPU.CaptureEnable)r=flushCaptureThrough(lastDrawn_);
@@ -429,7 +498,7 @@ public:
     bool CaptureSyncPending(uint32_t bank,uint32_t start,uint32_t len) const noexcept override {
         if(!initialized_||status()==VK_ERROR_DEVICE_LOST)return false;
         if(status_!=VK_SUCCESS)
-            return !recoveryAttempted_&&submittedCoverage_.pending(bank,start,len);
+            return submittedCoverage_.pending(bank,start,len);
         return coverage_.pending(bank,start,len)||pendingCaptureLines(bank,start,len);
     }
     void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
@@ -488,13 +557,9 @@ private:
     }
     bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
         if(bank>=4)return false;
-        for(unsigned start=0;start<4;++start){
-            const unsigned flags=GPU.GetAmbientCaptureFlags(bank,start);
-            const unsigned size=(flags>>6)&3u;
-            if(!captureFlagsMatch(flags,bank,start,size))continue;
-            if(!liveCaptureOwner(bank,start,size)||!batch.append(bank,start,size,coverage_))return false;
-        }
-        return true;
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(bank,block);
+        return planLiveCaptureBank(bank,flags,coverage_,batch);
     }
     // The capture slot owns all upload/descriptor data until retirement.
     // Every request reserves a distinct slice of the existing readback
@@ -506,30 +571,32 @@ private:
         releaseProof_=VK_NOT_READY;used_=true;
         auto* slot=frame_?frame_:&syncFrame_;
         const bool standalone=!frame_;
-        auto r=standalone?slot->begin():VK_SUCCESS;
-        constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
+        auto r=queue_.run([&]{return standalone?slot->begin(UINT64_MAX,queue_.health.get()):slot->recordingStatus();});
         VkDeviceSize offset{};
         const bool rawNative=scale_==1;
-        if(r==VK_SUCCESS&&!rawNative)r=slot->uploads().append(rectangle,sizeof(rectangle),offset);
+        if(r==VK_SUCCESS&&!rawNative)r=queue_.run([&]{return slot->uploads().appendUnitQuad(offset);});
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
-            r=captures_.recordVramSync(slot->command(),q.bank,q.start,q.size,
+            r=queue_.run([&]{return captures_.recordVramSync(slot->command(),q.bank,q.start,q.size,
                 slot->uploads().buffer(),offset,slot->descriptors(),readback_,
-                q.offset,readbackBytes_,&q.rows,rawNative);
+                q.offset,readbackBytes_,&q.rows,rawNative);});
         }
         if(r==VK_SUCCESS){
             r=queue_.submit(*slot);
             if(slot->submissionAccepted())captureSubmissionAccepted();
         }
-        if(r==VK_SUCCESS)r=slot->wait();
+        if(r==VK_SUCCESS)r=queue_.run([&]{return slot->wait(UINT64_MAX,queue_.health.get());});
         if(r==VK_SUCCESS&&!readbackCoherent_){
             VkMappedMemoryRange range{};
             range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;
             range.size=mappedPrefixSize(batch.bytes,readbackAllocationBytes_,readbackAtom_);
-            r=range.size?vkInvalidateMappedMemoryRanges(queue_.device,1,&range):VK_ERROR_INITIALIZATION_FAILED;
+            r=range.size?queue_.run([&]{return vkInvalidateMappedMemoryRanges(queue_.device,1,&range);}):VK_ERROR_INITIALIZATION_FAILED;
         }
+        // Observe shared loss before exposing mapped readback to emulated VRAM.
+        r=queue_.observe(r);
         for(unsigned i=0;i<batch.count&&r==VK_SUCCESS;++i){
             const auto& q=batch.requests[i];
+            if(queue_.lost()){r=VK_ERROR_DEVICE_LOST;break;}
             if(!applyVramSyncSelected(q.bank,q.start,q.size,q.rows,
                 static_cast<const uint8_t*>(readbackMap_)+q.offset,q.bytes,
                 GPU.VRAM[q.bank],128*1024,[&](unsigned first,unsigned n){
@@ -540,13 +607,13 @@ private:
                 submittedCoverage_.synchronized(q.bank,q.start,q.size);
             }
         }
-        if(r==VK_SUCCESS&&!standalone)r=slot->begin();
+        if(r==VK_SUCCESS&&!standalone)r=queue_.run([&]{return slot->begin(UINT64_MAX,queue_.health.get());});
         r=queue_.observe(r);
         if(r!=VK_SUCCESS){
             // A capture command may fail before the slot itself learns of
             // device loss. Do not reset its pool on a known lost device.
             if(standalone&&r!=VK_ERROR_DEVICE_LOST&&slot->command()){
-                const auto discard=queue_.observe(slot->discard());
+                const auto discard=queue_.run([&]{return slot->discard(queue_.health.get());});
                 if(discard==VK_ERROR_DEVICE_LOST)r=discard;
             }
             fail(r);
@@ -580,7 +647,7 @@ private:
         // The usual readback slot may itself have failed. Queue idle is
         // established before recycling any command/fence resources.
         syncFrame_.reset(idle);
-        const auto init=syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64});
+        const auto init=queue_.run([&]{return syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64},UINT64_MAX,nullptr,queue_.health.get());});
         if(init!=VK_SUCCESS){fail(init);return;}
         // Recovery uses the independent sync slot, never the aborted
         // frontend slot. The one-shot guard prevents recursive recovery.
@@ -592,7 +659,8 @@ private:
             // other non-overlapping owners remain independently recoverable.
             if(buildRecoveryBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
         }
-        if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
+        if(queue_.lost())status_=VK_ERROR_DEVICE_LOST;
+        else if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
         frame_=interrupted;
     }
     bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
@@ -661,25 +729,31 @@ private:
         const auto command=frame_->command();
         auto r=queue_.submit(*frame_);
         if(frame_->submissionAccepted())captureSubmissionAccepted();
-        if(r==VK_SUCCESS)r=frame_->wait();
-        if(r==VK_SUCCESS)r=frame_->begin();
+        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->wait(UINT64_MAX,queue_.health.get());});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->begin(UINT64_MAX,queue_.health.get());});
         if(r==VK_SUCCESS&&frame_->command()!=command)r=VK_ERROR_INITIALIZATION_FAILED;
         if(r!=VK_SUCCESS)fail(r);
         return r;
     }
     int resolveAuxCapture(const DisplayLineInputs& inputs) noexcept {
         if(!inputs.vram||!(GPU.VRAMMap_LCDC&(1u<<inputs.bank)))return -1;
-        return resolveLargeCaptureRow(coverage_,inputs.bank,
-            GPU.GetAmbientCaptureFlags(inputs.bank,inputs.wordOffset/16384),inputs.wordOffset);
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(inputs.bank,block);
+        const unsigned block=inputs.wordOffset/16384;
+        const auto owner=liveCaptureBlock(inputs.bank,flags,block);
+        if(owner==LiveCaptureBlock::Invalid){fail(VK_ERROR_INITIALIZATION_FAILED);return -1;}
+        if(owner==LiveCaptureBlock::Unowned)return -1;
+        return resolveLargeCaptureRow(coverage_,inputs.bank,flags[block],inputs.wordOffset);
     }
     VkResult flushDisplayThrough(int end) {
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(end<=lastLine_)return VK_SUCCESS;
         auto r=main().flushThrough(end);
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(r==VK_SUCCESS)r=sub().flushThrough(end);
-        if(status_!=VK_SUCCESS)return status_;
-        if(r==VK_SUCCESS)r=recordDisplay(lastLine_,end,GPU.ScreensEnabled);
+        if(status()!=VK_SUCCESS)return status();
+        if(r==VK_SUCCESS)r=recordDisplay(lastLine_,end,registers_.screensEnabled);
+        if(status()!=VK_SUCCESS)return status();
         if(r==VK_SUCCESS)lastLine_=end;
         return r;
     }
@@ -690,17 +764,16 @@ private:
         auto r=VK_SUCCESS;
         for(unsigned layer=0;layer<2;++layer){
             if(layer==0&&auxCapture_>=0)continue;
-            if(!visitDirtyRows(auxDirtyRows_[layer],[&](unsigned first,unsigned last){
-                r=aux_.updateRows(frame_->command(),frame_->uploads(),layer,first,last,
-                    auxWords_[layer].data()+first*256);
-                return r==VK_SUCCESS;
-            }))return r;
+            if(auxDirtyRows_[layer].none())continue;
+            r=aux_.updateDirtyRows(frame_->command(),frame_->uploads(),layer,
+                auxDirtyRows_[layer],auxWords_[layer].data());
+            if(r!=VK_SUCCESS)return r;
             auxDirtyRows_[layer].reset();
         }
         return r;
     }
     VkResult recordDisplay(int first,int last,bool enabled) {
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         if(!active())return status_;
         // A disabled screen chunk is an attachment clear, not a sampled
@@ -714,37 +787,44 @@ private:
         const auto aux=displayAux(registers_.a,auxCapture_);
         const VkDescriptorImageInfo raw{sampler_,aux_.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         const auto auxiliary=aux.highres?captures_.sampled256():raw;
-        constexpr float rectangle[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
         VkDeviceSize offset{};
-        r=frame_->uploads().append(rectangle,sizeof(rectangle),offset);
+        r=frame_->uploads().appendClipQuad(offset);
         if(r!=VK_SUCCESS)return r;
         return display_.record(frame_->command(),displayConfig_,enabled,first,last,
             main().sampledOutput(),sub().sampledOutput(),auxiliary,
             frame_->uploads(),frame_->descriptors(),offset);
     }
     VkResult flushCaptureThrough(int end) {
-        if(status_!=VK_SUCCESS)return status_;
+        if(status()!=VK_SUCCESS)return status();
         if(end<=lastCapture_)return VK_SUCCESS;
         const int first=lastCapture_;
         // Advance before synchronization: SyncVRAMCapture must not
         // recursively re-record these same rows.
         lastCapture_=end;
         const auto r=recordCapture(first,end);
+        if(status()!=VK_SUCCESS)return status();
         if(r!=VK_SUCCESS)return r;
         if(cpuBackedCaptures_.contains(registers_.capture)){
             const auto c=registers_.capture;
             const unsigned bank=(c>>16)&3u,start=(c>>18)&3u,size=(c>>20)&3u;
             if(coverage_.pending(bank,start,size)){
                 SyncVRAMCapture(bank,start,size,false);
+                // Failed readback may leave accepted GPU writes pending.
+                // Keep both ledgers for recovery until synchronization succeeds.
+                if(status()!=VK_SUCCESS)return status();
+                // The callback is void; a successful status is not proof
+                // that both ledgers were actually synchronized.
+                if(coverage_.pending(bank,start,size)||submittedCoverage_.pending(bank,start,size))
+                    return VK_ERROR_INITIALIZATION_FAILED;
                 // Only newly captured rows may be copied on the next
                 // scanline; previous rows can contain intervening CPU writes.
                 coverage_.invalidate(bank,start,size);submittedCoverage_.invalidate(bank,start,size);
             }
-            return status_;
         }
-        return VK_SUCCESS;
+        return status();
     }
     VkResult recordCapture(int first,int last) {
+        if(status()!=VK_SUCCESS)return status();
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         if(!captureMapped_)return VK_SUCCESS;
         if(!active())return status_;
@@ -772,25 +852,36 @@ private:
     VkResult initializeReadback() noexcept {
         VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
         ci.size=readbackBytes_;ci.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
-        auto r=acquireHandle(readback_,[&](auto* out){return vkCreateBuffer(queue_.device,&ci,nullptr,out);});
+        auto r=queue_.run([&]{return acquireHandle(readback_,[&](auto* out){return vkCreateBuffer(queue_.device,&ci,nullptr,out);});});
         if(r!=VK_SUCCESS)return r;
-        VkMemoryRequirements req{};vkGetBufferMemoryRequirements(queue_.device,readback_,&req);
+        VkMemoryRequirements req{};
+        r=queue_.run([&]{vkGetBufferMemoryRequirements(queue_.device,readback_,&req);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS)return r;
+        if(req.size<readbackBytes_||!req.memoryTypeBits)return VK_ERROR_INITIALIZATION_FAILED;
         VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
         readbackAllocationBytes_=req.size;
-        readbackCoherent_=memoryType(queue_.physical,req.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex);
-        if(!readbackCoherent_&&!memoryType(queue_.physical,req.memoryTypeBits,
-            VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,ai.memoryTypeIndex))return VK_ERROR_FEATURE_NOT_PRESENT;
+        r=queue_.run([&]{
+            readbackCoherent_=memoryType(queue_.physical,req.memoryTypeBits,
+                VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex);
+            return VK_SUCCESS;
+        });
+        if(r!=VK_SUCCESS)return r;
         if(!readbackCoherent_){
+            r=queue_.run([&]{
+                return memoryType(queue_.physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+                    ai.memoryTypeIndex)?VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;
+            });
+            if(r!=VK_SUCCESS)return r;
             VkPhysicalDeviceProperties props{};
-            vkGetPhysicalDeviceProperties(queue_.physical,&props);
+            r=queue_.run([&]{vkGetPhysicalDeviceProperties(queue_.physical,&props);return VK_SUCCESS;});
+            if(r!=VK_SUCCESS)return r;
             readbackAtom_=props.limits.nonCoherentAtomSize;
             if(!mappedPrefixSize(readbackBytes_,readbackAllocationBytes_,readbackAtom_))
                 return VK_ERROR_INITIALIZATION_FAILED;
         }
-        r=acquireHandle(readbackMemory_,[&](auto* out){return vkAllocateMemory(queue_.device,&ai,nullptr,out);});
-        if(r==VK_SUCCESS)r=vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);
-        if(r==VK_SUCCESS)r=acquireHandle(readbackMap_,[&](auto* out){return vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,out);});
+        r=queue_.run([&]{return acquireHandle(readbackMemory_,[&](auto* out){return vkAllocateMemory(queue_.device,&ai,nullptr,out);});});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return vkBindBufferMemory(queue_.device,readback_,readbackMemory_,0);});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return acquireHandle(readbackMap_,[&](auto* out){return vkMapMemory(queue_.device,readbackMemory_,0,VK_WHOLE_SIZE,0,out);});});
         return r;
     }
     void release(VkResult queueRetirement=VK_NOT_READY) noexcept {

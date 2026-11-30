@@ -19,25 +19,28 @@ public:
     ~CaptureTargets(){reset();}
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkPipelineCache cache,
                         unsigned scale,const RasterSpec& capture,const RasterSpec& downscale,
-                        VkDeviceSize budget=256ull*1024*1024) noexcept {
+                        VkDeviceSize budget=256ull*1024*1024,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(device_||!physical||!device||!scale||scale>64)return VK_ERROR_INITIALIZATION_FAILED;
         constexpr VkDeviceSize perScale=(128ull*128*16+256ull*256*5)*4;
         const VkDeviceSize minimum=perScale*scale*scale+256ull*256*4;
         if(minimum>budget)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
-        device_=device;scale_=scale;
+        device_=device;scale_=scale;health_=health;
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical,&props);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS){reset();return r;}
         uniformAlignment_=props.limits.minUniformBufferOffsetAlignment;
         if(!uniformAlignment_)uniformAlignment_=1;
-        auto r=small_.initialize(physical,device,{128u*scale,128u*scale},16);
-        if(r==VK_SUCCESS)r=large_.initialize(physical,device,{256u*scale,256u*scale},4);
-        if(r==VK_SUCCESS)r=scratch_.initialize(physical,device,{256u*scale,256u*scale},1);
-        if(r==VK_SUCCESS)r=sync_.initialize(physical,device,{256,256},1,false);
+        r=small_.initialize(physical,device,{128u*scale,128u*scale},16,true,health);
+        if(r==VK_SUCCESS)r=large_.initialize(physical,device,{256u*scale,256u*scale},4,true,health);
+        if(r==VK_SUCCESS)r=scratch_.initialize(physical,device,{256u*scale,256u*scale},1,true,health);
+        if(r==VK_SUCCESS)r=sync_.initialize(physical,device,{256,256},1,false,health);
         if(r==VK_SUCCESS&&allocationBytes()>budget)r=VK_ERROR_OUT_OF_DEVICE_MEMORY;
-        if(r==VK_SUCCESS)r=raster_.initialize(device,cache,large_.pass(),sync_.pass(),capture,downscale);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,border_);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT,repeat_);
-        if(r==VK_SUCCESS)r=makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,edge_);
+        if(r==VK_SUCCESS)r=raster_.initialize(device,cache,large_.pass(),sync_.pass(),capture,downscale,health);
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER,border_);});
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_REPEAT,repeat_);});
+        if(r==VK_SUCCESS)r=run([&]{return makeSampler(VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE,edge_);});
         if(r!=VK_SUCCESS)reset();
         return r;
     }
@@ -45,8 +48,9 @@ public:
         return small_.image().allocationBytes()+large_.image().allocationBytes()+
                scratch_.image().allocationBytes()+sync_.image().allocationBytes();
     }
+    bool deviceLost() const noexcept{return health_&&health_->lost();}
     bool prepare(VkCommandBuffer cmd) noexcept {
-        return device_&&!failed_&&small_.prepare(cmd)&&large_.prepare(cmd)&&scratch_.prepare(cmd);
+        return !deviceLost()&&device_&&!failed_&&small_.prepare(cmd)&&large_.prepare(cmd)&&scratch_.prepare(cmd);
     }
     VkDescriptorImageInfo sampled128() const noexcept {
         return {repeat_,small_.ready()?small_.image().view():VK_NULL_HANDLE,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
@@ -60,6 +64,7 @@ public:
                     bool highresAvailable,const DsCaptureConfig& scanlines,
                     VkImageView inputA,VkImageView auxB,TextureUploadArena& uploads,
                     DescriptorArena& descriptors) noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||first<0||last>192||first>last)return VK_ERROR_INITIALIZATION_FAILED;
         if(first==last)return VK_SUCCESS;
         DsCapturePlan plan;
@@ -95,12 +100,12 @@ public:
         const VkDescriptorImageInfo b{repeat_,plan.highresB?
             (plan.scratchB?scratch_.image().view():large_.image().view()):auxB,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-        if(!descriptors.writeUniform(program,set,9,{uploads.buffer(),uniformOffset,sizeof(config)})||
-           !descriptors.writeImages(program,set,19,&a,1)||!descriptors.writeImages(program,set,20,&b,1))
+        if(!descriptors.writeBatch(program,set,{{9,{uploads.buffer(),uniformOffset,sizeof(config)}},
+            {19,{},&a,1},{20,{},&b,1}}))
             return fail(VK_ERROR_INITIALIZATION_FAILED);
         auto& dst=plan.size?large_:small_;
         if(!dst.begin(cmd,plan.destinationLayer))return fail(VK_ERROR_INITIALIZATION_FAILED);
-        const bool ok=raster_.recordCapture(cmd,plan,scale_,set,uploads.buffer(),vertexOffset);
+        const bool ok=!deviceLost()&&raster_.recordCapture(cmd,plan,scale_,set,uploads.buffer(),vertexOffset);
         const bool ended=dst.end(cmd);
         return ok&&ended?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
     }
@@ -109,6 +114,7 @@ public:
     VkResult downscale(VkCommandBuffer cmd,unsigned width,unsigned layer,VkBuffer rectangle,
                        VkDeviceSize offset,DescriptorArena& descriptors,
                        unsigned first=0,unsigned last=0) noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!last)last=width;
         if((width!=128&&width!=256)||first>=last||last>width)return VK_ERROR_INITIALIZATION_FAILED;
         std::bitset<256> rows;
@@ -120,6 +126,7 @@ public:
     VkResult downscaleRows(VkCommandBuffer cmd,unsigned width,unsigned layer,VkBuffer rectangle,
                           VkDeviceSize offset,DescriptorArena& descriptors,
                           const std::bitset<256>& rows) noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!device_||failed_||!cmd||!rectangle||(width!=128&&width!=256)||
            layer>=(width==128?16u:4u)||rows.none()||(width==128&&(rows>>128).any()))
             return VK_ERROR_INITIALIZATION_FAILED;
@@ -133,16 +140,16 @@ public:
         if(!descriptors.writeImages(program,set,21,&image,1)||!sync_.begin(cmd,0))
             return fail(VK_ERROR_INITIALIZATION_FAILED);
         const bool ok=visitDirtyRows(rows,[&](unsigned first,unsigned last){
-            return raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset,first,last);
+            return !deviceLost()&&raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset,first,last);
         });
         const bool ended=sync_.end(cmd);
-        syncWidth_=ok&&ended?width:0;
+        syncWidth_=ok&&ended&&!deviceLost()?width:0;
         syncRows_=syncWidth_?rows:std::bitset<256>{};
         return syncWidth_?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
     }
     bool copySync(VkCommandBuffer cmd,VkBuffer buffer,VkDeviceSize offset,
                   unsigned first,unsigned last) noexcept {
-        if(failed_||!syncWidth_||first>=last||last>syncWidth_)return false;
+        if(deviceLost()||failed_||!syncWidth_||first>=last||last>syncWidth_)return false;
         for(unsigned row=first;row<last;++row)if(!syncRows_.test(row))return false;
         return sync_.copyToBuffer(cmd,0,buffer,offset,
             {{0,int32_t(first)},{syncWidth_,last-first}});
@@ -153,6 +160,7 @@ public:
                            VkBuffer rectangle,VkDeviceSize rectOffset,DescriptorArena& descriptors,
                            VkBuffer readback,VkDeviceSize offset,VkDeviceSize capacity,
                            const CaptureCoverage::Rows* selected=nullptr,bool rawNative=false) noexcept {
+        if(deviceLost())return VK_ERROR_DEVICE_LOST;
         VramSyncPlan plan;
         if((rawNative&&scale_!=1)||!planVramSync(bank,start,len,plan)||!readback||offset%4||
            offset>capacity||vramSyncBytes(plan)>capacity-offset)
@@ -196,9 +204,10 @@ public:
         barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         barrier.buffer=readback;barrier.offset=offset+firstByte;barrier.size=lastByte-firstByte;
+        if(deviceLost())return fail(VK_ERROR_DEVICE_LOST);
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
             0,0,nullptr,1,&barrier,0,nullptr);
-        return VK_SUCCESS;
+        return deviceLost()?fail(VK_ERROR_DEVICE_LOST):VK_SUCCESS;
     }
     // Called only after the driver accepted a complete command buffer.
     // These are tiny layout checkpoints, not a per-frame GPU readback.
@@ -206,21 +215,24 @@ public:
         // An accepted new submission supersedes the older layout ledger,
         // even if its own checkpoint cannot be established. Never restore
         // layouts from an earlier generation after newer GPU writes.
-        haveSubmitted_=false;submittedPrepared_={};
+        invalidateSubmittedCheckpoint();
         std::array<bool,4> prepared{};
-        if(failed_||!small_.checkpointColorState(prepared[0])||
+        if(deviceLost()||failed_||!small_.checkpointColorState(prepared[0])||
            !large_.checkpointColorState(prepared[1])||
            !scratch_.checkpointColorState(prepared[2])||
            !sync_.checkpointColorState(prepared[3]))return false;
         submittedPrepared_=prepared;haveSubmitted_=true;return true;
     }
-    bool hasSubmittedCheckpoint() const noexcept{return haveSubmitted_;}
+    void invalidateSubmittedCheckpoint() noexcept {
+        haveSubmitted_=false;submittedPrepared_={};
+    }
+    bool hasSubmittedCheckpoint() const noexcept{return !deviceLost()&&haveSubmitted_;}
     // Caller must permanently abandon the unsubmitted recording and
     // successfully wait for the queue before restoring this known layout.
     // The old buffer may remain recording until nested callbacks unwind;
     // it must never be submitted after this restore.
     bool restoreSubmitted() noexcept {
-        if(!haveSubmitted_)return false;
+        if(deviceLost()||!haveSubmitted_)return false;
         small_.restoreSubmittedColorState(submittedPrepared_[0]);
         large_.restoreSubmittedColorState(submittedPrepared_[1]);
         scratch_.restoreSubmittedColorState(submittedPrepared_[2]);
@@ -239,10 +251,10 @@ public:
         border_=repeat_=edge_=VK_NULL_HANDLE;
         sync_.reset();scratch_.reset();large_.reset();small_.reset();
         device_=VK_NULL_HANDLE;uniformAlignment_=1;scale_=syncWidth_=0;failed_=false;
-        submittedPrepared_={};haveSubmitted_=false;syncRows_.reset();
+        submittedPrepared_={};haveSubmitted_=false;syncRows_.reset();health_=nullptr;
     }
 private:
-    VkResult fail(VkResult r) noexcept{invalidateRecording();return r;}
+    VkResult fail(VkResult r) noexcept{invalidateRecording();return health_?health_->observe(r):r;}
     VkResult makeSampler(VkSamplerAddressMode wrap,VkSampler& sampler) noexcept {
         VkSamplerCreateInfo ci{};
         ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
@@ -252,6 +264,7 @@ private:
         ci.borderColor=VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK;
         return acquireHandle(sampler,[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});
     }
+    VulkanQueueHealth* health_=nullptr;
     VkDevice device_=VK_NULL_HANDLE;
     unsigned scale_=0,syncWidth_=0;
     std::bitset<256> syncRows_{};

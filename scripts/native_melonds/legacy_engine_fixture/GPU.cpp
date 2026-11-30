@@ -27,6 +27,18 @@ void read(Renderer* Rend, unsigned flags, unsigned bank, unsigned start, unsigne
         VRAMCBFlagsClear(bank, start);
     }
 }
+void GPU::SetRenderer(std::unique_ptr<Renderer>&& renderer) noexcept
+{
+    SyncAllVRAMCaptures();
+
+    bool good = false;
+    if (renderer) {
+        owned = std::move(renderer);
+        Rend = owned.get();
+        good = true;
+    }
+    (void)good;
+}
 void GPU::SyncAllVRAMCaptures()
 {
     for (u32 b = 0; b < 16; b++)
@@ -127,6 +139,13 @@ static void nativeContracts() {
 
 int main() {
     nativeContracts();
+    GPU ownedGpu{nullptr};
+    ownedGpu.SetRenderer(std::make_unique<Legacy>());
+    assert(ownedGpu.Rend && ownedGpu.Rend == ownedGpu.owned.get());
+    auto replacement = std::make_unique<Legacy>();
+    auto* replacementAddress = replacement.get();
+    assert(ownedGpu.TrySetRenderer(std::move(replacement), false));
+    assert(ownedGpu.Rend == replacementAddress && ownedGpu.Rend == ownedGpu.owned.get());
     Legacy old;
     Save save{true},load{false};
     run(&old,&save); run(&old,&load); alloc(&old); assert(old.calls==3);

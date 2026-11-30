@@ -19,13 +19,14 @@ public:
     ~NativeDrawPass(){reset();}
     VkResult initialize(VkDevice device,VkRenderPass pass,VkPipelineCache cache,
                         const RasterSpec& spec,const RasterState* states,
-                        unsigned count=1) noexcept {
+                        unsigned count=1,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!device||!pass||!states||!count||count>pipelines_.size())
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;
-        auto r=program_.initialize(device,spec);
+        auto r=program_.initialize(device,spec,health);
         for(unsigned i=0;i<count&&r==VK_SUCCESS;++i)
-            r=program_.createPipeline(pass,0,states[i],cache,pipelines_[i]);
+            r=program_.createPipeline(pass,0,states[i],cache,pipelines_[i],health);
         if(r!=VK_SUCCESS){reset();return r;}
         count_=count;
         return VK_SUCCESS;
@@ -34,7 +35,7 @@ public:
     bool record(VkCommandBuffer cmd,unsigned variant,VkDescriptorSet set,VkBuffer vertices,
                 VkDeviceSize offset,uint32_t count,VkExtent2D extent,const VkRect2D& scissor,
                 const void* push=nullptr,uint32_t bytes=0) const noexcept {
-        if(variant>=count_||!extent.width||!extent.height||
+        if(program_.deviceLost()||variant>=count_||!extent.width||!extent.height||
            scissor.offset.x<0||scissor.offset.y<0||
            uint64_t(scissor.offset.x)+scissor.extent.width>extent.width||
            uint64_t(scissor.offset.y)+scissor.extent.height>extent.height)
@@ -68,7 +69,8 @@ public:
                         VkRenderPass bgTarget,VkRenderPass spritePreTarget,
                         VkRenderPass spriteTarget,VkRenderPass compositorTarget,
                         const RasterSpec& bg,const RasterSpec& spritePre,
-                        const RasterSpec& sprite,const RasterSpec& compositor) noexcept {
+                        const RasterSpec& sprite,const RasterSpec& compositor,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(bg_.program().spec()||bg.push.size!=4||bg.colorCount!=1||bg.stride!=8||
            spritePre.push.size||spritePre.colorCount!=1||spritePre.stride!=6||
            sprite.push.size!=4||sprite.colorCount!=2||sprite.stride!=10||
@@ -76,10 +78,10 @@ public:
             return VK_ERROR_INITIALIZATION_FAILED;
         const RasterState plain;
         const auto spriteStates=spritePassStates();
-        auto r=bg_.initialize(device,bgTarget,cache,bg,&plain);
-        if(r==VK_SUCCESS)r=pre_.initialize(device,spritePreTarget,cache,spritePre,&plain);
-        if(r==VK_SUCCESS)r=sprite_.initialize(device,spriteTarget,cache,sprite,spriteStates.data(),3);
-        if(r==VK_SUCCESS)r=compositor_.initialize(device,compositorTarget,cache,compositor,&plain);
+        auto r=bg_.initialize(device,bgTarget,cache,bg,&plain,1,health);
+        if(r==VK_SUCCESS)r=pre_.initialize(device,spritePreTarget,cache,spritePre,&plain,1,health);
+        if(r==VK_SUCCESS)r=sprite_.initialize(device,spriteTarget,cache,sprite,spriteStates.data(),3,health);
+        if(r==VK_SUCCESS)r=compositor_.initialize(device,compositorTarget,cache,compositor,&plain,1,health);
         if(r!=VK_SUCCESS)reset();
         return r;
     }
@@ -104,7 +106,7 @@ public:
 
     bool recordBackground(VkCommandBuffer cmd,const DsLayerConfig& config,unsigned layer,
                           VkDescriptorSet set,VkBuffer rect,VkDeviceSize offset) const noexcept {
-        if(layer>=4)return false;
+        if(bg_.program().deviceLost()||layer>=4)return false;
         const auto& bg=config.uBGConfig[layer];
         if(bg.Type>=6)return true; // 3D/capture texture selected at compositing
         if(!bg.Size[0]||!bg.Size[1]||bg.Size[0]>1024||bg.Size[1]>1024)return false;
@@ -113,6 +115,7 @@ public:
     }
     bool recordSpritePre(VkCommandBuffer cmd,VkDescriptorSet set,VkBuffer vertices,
                          VkDeviceSize offset,uint32_t count) const noexcept {
+        if(pre_.program().deviceLost())return false;
         if(!count)return true;
         constexpr VkExtent2D extent{1024,512};
         return count<=maxSpritePreVertices&&count%6==0&&
@@ -125,7 +128,7 @@ public:
                        VkDescriptorSet set,VkBuffer vertices,VkDeviceSize normalOffset,
                        uint32_t normalCount,VkDeviceSize windowOffset,uint32_t windowCount) const noexcept {
         VkExtent2D extent{};VkRect2D rect{};
-        if(!sprite_.program().spec()||!cmd||!dsScanlineRegion(scale,first,last,extent,rect)||
+        if(sprite_.program().deviceLost()||!sprite_.program().spec()||!cmd||!dsScanlineRegion(scale,first,last,extent,rect)||
            normalCount>maxSpriteVertices||windowCount>maxSpriteVertices||
            normalCount%6||windowCount%6||((normalCount||windowCount)&&(!vertices||!set)))
             return false;
@@ -134,6 +137,7 @@ public:
         clear[2].aspectMask=VK_IMAGE_ASPECT_DEPTH_BIT;clear[2].clearValue.depthStencil={1.f,0};
         const VkClearRect region{rect,0,1};
         vkCmdClearAttachments(cmd,3,clear,1,&region);
+        if(sprite_.program().deviceLost())return false;
         const uint32_t transparent=1,opaque=0;
         if(mosaic&&normalCount&&!sprite_.record(cmd,0,set,vertices,normalOffset,normalCount,
                     extent,rect,&transparent,4))return false;
@@ -146,7 +150,7 @@ public:
                           bool enabled,bool forcedBlank,VkDescriptorSet set,VkBuffer vertices,
                           VkDeviceSize offset) const noexcept {
         VkExtent2D extent{};VkRect2D rect{};
-        if(!compositor_.program().spec()||!cmd||engine>1||!dsScanlineRegion(scale,first,last,extent,rect))return false;
+        if(compositor_.program().deviceLost()||!compositor_.program().spec()||!cmd||engine>1||!dsScanlineRegion(scale,first,last,extent,rect))return false;
         if(forcedBlank||!enabled){
             VkClearAttachment clear{};
             clear.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT;
@@ -156,7 +160,7 @@ public:
             clear.clearValue.color.float32[3]=1.f;
             const VkClearRect region{rect,0,1};
             vkCmdClearAttachments(cmd,1,&clear,1,&region);
-            return true;
+            return !compositor_.program().deviceLost();
         }
         return compositor_.record(cmd,0,set,vertices,offset,6,extent,rect,&scale,4);
     }
@@ -169,13 +173,14 @@ class CaptureRaster {
 public:
     VkResult initialize(VkDevice device,VkPipelineCache cache,VkRenderPass captureTarget,
                         VkRenderPass downscaleTarget,const RasterSpec& capture,
-                        const RasterSpec& downscale) noexcept {
+                        const RasterSpec& downscale,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(capture_.program().spec()||capture.push.size||capture.stride!=8||capture.colorCount!=1||
            downscale.push.size!=4||downscale.stride!=8||downscale.colorCount!=1)
             return VK_ERROR_INITIALIZATION_FAILED;
         const RasterState state;
-        auto r=capture_.initialize(device,captureTarget,cache,capture,&state);
-        if(r==VK_SUCCESS)r=downscale_.initialize(device,downscaleTarget,cache,downscale,&state);
+        auto r=capture_.initialize(device,captureTarget,cache,capture,&state,1,health);
+        if(r==VK_SUCCESS)r=downscale_.initialize(device,downscaleTarget,cache,downscale,&state,1,health);
         if(r!=VK_SUCCESS)reset();
         return r;
     }

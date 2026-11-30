@@ -506,6 +506,77 @@ artifacts use `melonds-gles-candidate-<abi>`. Both expire after seven days.
 The Linux host-smoke job separately exercises the pinned homebrew through the
 native Vulkan Libretro core.
 
+The experimental Vulkan frame ring limits the sum of retained upload-buffer
+and output-image VkDeviceMemory allocations to 256 MiB by default, using
+actual driver memory requirements (including alignment). This is a fixed
+candidate safety ceiling, not a measured device memory budget or a limit on
+all emulator allocations. Descriptor pools, engine targets and texture caches
+are accounted for separately. A sparse mask transition can reuse retired arenas, including a transition
+whose first acquired index survives. New indices prefer retired arenas whose
+output already matches the requested extent, avoiding an unnecessary image
+replacement; surviving indices always keep their identity. If the requested
+layout changes again before a migrated arena is acquired, two independently
+retired, unleased provisional arenas can exchange indices without allocating
+or copying their images. Never-acquired migrated slots remain provisional
+and unleased until used. A resize excludes only its old retired
+image from allocation accounting; successful resize or new-slot allocation
+does not evict other provisional arenas. When actual driver requirements
+prove a budget shortfall, reclaim only the minimum number of eligible idle
+arenas needed to cover it (prefer the smallest sufficient single donor,
+otherwise the largest remaining donor). This is not a globally minimal
+byte-subset optimization. If even removing every eligible reservation
+cannot cover a known shortfall, no eviction or retry is attempted. Early
+upload-budget rejection can query exact
+buffer and image requirements without allocating, binding or mapping their
+device memory, only when there are reclaimable reservations. Unknown
+driver device-memory exhaustion can release all eligible reservations.
+There is at most one allocation retry, with actual driver requirements
+checked again. Host-memory errors, device loss and other failures do not
+trigger a retry. Admission failure follows the existing software
+fallback contract.
+Qualify memory pressure, fallback and performance on real devices before
+changing the ceiling or making a production performance claim.
+
+Native per-frame descriptor arenas inherit the negotiated device health.
+Descriptor allocation and updates, fence-based recycling and capacity
+admission fail closed after observed device loss. Raw successful allocations
+remain owned by their pool even when the result cannot be exposed. Texture
+array allocation, adaptive retry, layer uploads, deferred clears, batched
+barriers and staging rollover share the same terminal state during decode.
+Images already referenced by recorded work remain owned until the caller
+discards or retires the command buffer. The host driver-injection regression
+covers both complete production classes, including a batch spanning more
+than 64 image barriers. The real Vulkan harness also injects a synthetic
+loss notification on an otherwise healthy idle device; this is not a test
+of actual driver device-loss recovery. Guards between driver calls are not
+atomic with asynchronous device loss, and do not replace retirement proof.
+
+Native 2D background updates share one immutable descriptor set and layer
+uniform across the dirty drawable backgrounds of a scanline update. Target
+admission is completed before drawing; duplicate output targets are rejected.
+Capture-only layers and clear-only compositor chunks do not allocate unused
+rectangle geometry. Normal and OBJ-window sprite lists use one ordered OAM
+traversal; only the written vertex prefixes are uploaded. These changes do
+not combine or reorder render passes. Host regressions compare the original
+sprite geometry, resource admission and allocation failures; the GPU raster
+test checks descriptor counts and distinct background colors in separate
+scanline chunks. Physical device timing and full emulator qualification
+remain necessary before claiming a performance improvement.
+
+Native BG/OBJ VRAM, standard and extended palette, and raw display/capture
+auxiliary uploads batch nonoverlapping dirty row spans per image layer.
+The staging arena admits the entire aligned batch before any image layout
+transition; converted spans retain their individual source row addresses.
+Each nonempty batch records one transfer command and one barrier pair,
+without including clean rows. First initialization still covers the full
+layer. A failed stage emits no image transfer; unexpected staging failure
+can consume unused arena slices until the recording is discarded. Existing
+scanline flush order and dirty-flag consumption are retained. The host
+fixture exercises exact production transfer methods and scalar color
+packing with deterministic command sinks; the GPU raster regression checks
+distinct disjoint VRAM, extended palette and auxiliary updates in the
+rendered output. This is not a hardware timing or release qualification.
+
 To build and retain a candidate locally (use a new or empty output directory):
 
 ```sh

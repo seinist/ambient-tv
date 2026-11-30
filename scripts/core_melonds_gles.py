@@ -644,8 +644,10 @@ def prepare_2d(source):
     end = source.index("    if (vtxnum == 0) return;", begin)
     source = source[:begin] + """#ifdef HAVE_OPENGLES
     unsigned vtxnum = 0;
+    // Render pending rows with the same latched DISPCNT as the old
+    // compositor, not the live register observed for the next chunk.
     if (!ambient::melonds::packSprites(SpriteConfig, NumSprites, window,
-            (GPU2D.DispCnt & (1u<<15)) != 0, ystart, yend, SpriteVtxData,
+            (DispCnt & (1u<<15)) != 0, ystart, yend, SpriteVtxData,
             ambient::melonds::maxSpriteVertices * 5, vtxnum))
         return;
 #else
@@ -786,16 +788,19 @@ def prepare_engine(root, revision=None):
 
 def prepare_texcache(source):
     source = replace(source, "    void Reset()\n    {",
-        "    size_t PruneUnusedArrays()\n    {\n"
+        "    size_t PruneUnusedArrays(const uint64_t* keys = nullptr, size_t count = 0)\n    {\n"
         "        return ambient::melonds::pruneUnusedTextureArrays(Cache, TexArrays, FreeTextures,\n"
-        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); });\n"
+        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); }, keys, count);\n"
         "    }\n\n"
         "    size_t PruneUnneededArrays(const uint64_t* keys, size_t count)\n    {\n"
         "        return ambient::melonds::pruneUnneededTextureArrays(Cache, TexArrays, FreeTextures, keys, count,\n"
-        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); });\n"
+        "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); }, true);\n"
         "    }\n\n"
         "    uint64_t RequiredTextureBytes(const uint64_t* keys, size_t count) const\n    {\n"
         "        return ambient::melonds::requiredTextureBytes(Cache, FreeTextures, keys, count);\n"
+        "    }\n\n"
+        "    ambient::melonds::TextureDemand RequiredTextureDemand(const uint64_t* keys, size_t count) const\n    {\n"
+        "        return ambient::melonds::requiredTextureDemand(Cache, FreeTextures, keys, count);\n"
         "    }\n\n"
         "    size_t RecycleColdLayers(const uint64_t* keys, size_t count)\n    {\n"
         "        return ambient::melonds::recycleColdTextureLayers(Cache, FreeTextures, keys, count);\n"

@@ -16,7 +16,7 @@ public:
     static bool create(retro_vulkan_context* out,VkInstance instance,VkPhysicalDevice gpu,
                        VkSurfaceKHR surface,PFN_vkGetInstanceProcAddr get,
                        retro_vulkan_create_device_wrapper_t createDevice,void* opaque) noexcept {
-        accepted_=VK_NULL_HANDLE;
+        accepted_={};
         if(!out||!instance||!gpu||!get||!createDevice)return false;
         // The current candidate links the system Vulkan loader. Do not
         // submit a custom driver's handles through that loader.
@@ -35,6 +35,7 @@ public:
         try {
             std::vector<VkQueueFamilyProperties> queues(count);
             families(gpu,&count,queues.data());
+            if(count>queues.size())return false;
             for(uint32_t i=0;i<count;++i){
                 constexpr VkQueueFlags needed=VK_QUEUE_GRAPHICS_BIT|VK_QUEUE_COMPUTE_BIT;
                 if(!queues[i].queueCount||(queues[i].queueFlags&needed)!=needed)continue;
@@ -49,17 +50,26 @@ public:
                 const auto device=createDevice(gpu,opaque,&ci);
                 if(!device)return false;
                 VkQueue queue{};getQueue(device,i,0,&queue);
-                // A successfully created queue at index zero must exist.
+                // The frontend's create wrapper owns device creation.
+                // Do not admit an incomplete queue contract, even if a
+                // buggy loader returned a device with no requested queue.
+                if(!queue)return false;
                 out->gpu=gpu;out->device=device;out->queue=queue;out->queue_family_index=i;
                 out->presentation_queue=queue;out->presentation_queue_family_index=i;
-                accepted_=device;
+                accepted_={gpu,device,queue,i};
                 return true;
             }
         }catch(...){return false;}
         return false;
     }
-    static void destroy() noexcept {accepted_=VK_NULL_HANDLE;}
-    static bool accepts(VkDevice device) noexcept{return device&&device==accepted_;}
+    static void destroy() noexcept {accepted_={};}
+    // Independent blend alone is not sufficient. All native submissions
+    // and command pools must use the exact graphics queue and family
+    // negotiated with the frontend, on the same physical device.
+    static bool accepts(VkPhysicalDevice gpu,VkDevice device,VkQueue queue,uint32_t family) noexcept {
+        return gpu&&device&&queue&&gpu==accepted_.gpu&&device==accepted_.device&&
+            queue==accepted_.queue&&family==accepted_.family;
+    }
     static retro_hw_render_context_negotiation_interface_vulkan& interface() noexcept {
         static auto value=[]{
             retro_hw_render_context_negotiation_interface_vulkan i{};
@@ -71,6 +81,7 @@ public:
         return value;
     }
 private:
-    inline static VkDevice accepted_=VK_NULL_HANDLE;
+    struct Identity {VkPhysicalDevice gpu;VkDevice device;VkQueue queue;uint32_t family;};
+    inline static Identity accepted_{};
 };
 } // namespace ambient::melonds::vk

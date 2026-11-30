@@ -10,11 +10,31 @@ struct Slot {uint32_t TextureID,Layer;};
 struct Entry {Slot Texture;};
 struct CountingCache : std::unordered_map<uint64_t,Entry> {
     unsigned begins=0,ends=0;
-    mutable unsigned constBegins=0;
+    mutable unsigned constBegins=0,constEnds=0,constFinds=0;
     auto begin(){++begins;return std::unordered_map<uint64_t,Entry>::begin();}
     auto end(){++ends;return std::unordered_map<uint64_t,Entry>::end();}
     auto begin() const {++constBegins;return std::unordered_map<uint64_t,Entry>::begin();}
-    auto end() const {return std::unordered_map<uint64_t,Entry>::end();}
+    auto end() const {++constEnds;return std::unordered_map<uint64_t,Entry>::end();}
+    auto find(uint64_t key) const {++constFinds;return std::unordered_map<uint64_t,Entry>::find(key);}
+    auto find(uint64_t key) {return std::unordered_map<uint64_t,Entry>::find(key);}
+};
+struct PressureCache {
+    std::unordered_map<uint64_t,Entry> cache;
+    std::vector<uint32_t> arrays[8][8];
+    std::vector<Slot> free[8][8];
+    unsigned retired=0,recycles=0;
+    TextureDemand RequiredTextureDemand(const uint64_t* keys,size_t count) const {
+        return requiredTextureDemand(cache,free,keys,count);
+    }
+    size_t PruneUnusedArrays(const uint64_t* keys,size_t count){
+        return pruneUnusedTextureArrays(cache,arrays,free,[&](uint32_t){++retired;},keys,count);
+    }
+    size_t PruneUnneededArrays(const uint64_t* keys,size_t count){
+        return pruneUnneededTextureArrays(cache,arrays,free,keys,count,[&](uint32_t){++retired;},true);
+    }
+    size_t RecycleColdLayers(const uint64_t* keys,size_t count){
+        ++recycles;return recycleColdTextureLayers(cache,free,keys,count);
+    }
 };
 int main(){
     {
@@ -86,6 +106,150 @@ int main(){
     std::printf("PASS %u sparse/dense key lookup cases\n",lookupCases);
     std::printf("PASS %u membership checks, %u reclamation cases, signed/pointer controls\n",membershipCases,reclaimCases);
     }
+    // Predict both byte and handle pressure across all DS dimensions,
+    // including the 8 MiB slab ceiling and partially available layers.
+    unsigned demandCases=0;
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y)
+    for(unsigned resident=0;resident<=2;++resident)
+    for(unsigned available=0;available<=4;++available)
+    for(unsigned missing: {0u,1u,2u,3u,4u,63u,64u,65u,129u}){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<Slot> f[8][8];
+        std::vector<uint64_t> keys;
+        const uint64_t base=(uint64_t(x)<<20)|(uint64_t(y)<<23)|(7u<<26);
+        for(unsigned i=0;i<resident;++i){
+            keys.push_back(base+i);c.emplace(base+i,Entry{{1,i}});
+        }
+        for(unsigned i=0;i<available;++i)f[x][y].push_back({1,16+i});
+        for(unsigned i=0;i<missing;++i)keys.push_back(base+256+i);
+        const auto demand=requiredTextureDemand(c,f,keys.data(),keys.size());
+        const unsigned deficit=missing>available?missing-available:0;
+        const uint64_t layerBytes=(8ull<<x)*(8ull<<y)*4;
+        const unsigned maxLayers=unsigned(std::min<uint64_t>(64,8388608/layerBytes));
+        assert(demand.bytes==deficit*layerBytes);
+        assert(demand.arrays==(deficit+maxLayers-1)/maxLayers);
+        assert(requiredTextureBytes(c,f,keys.data(),keys.size())==demand.bytes);
+        ++demandCases;
+    }
+    // A cold pool must react to either constraint independently; a
+    // resident-only critical scene keeps its cached layers.
+    unsigned actionCases=0;
+    for(uint64_t bytes=0;bytes<=8;++bytes)for(uint64_t arrays=0;arrays<=8;++arrays)
+    for(uint64_t remainingBytes=0;remainingBytes<=16;++remainingBytes)
+    for(uint64_t remainingArrays=0;remainingArrays<=16;++remainingArrays)
+    for(unsigned pressure=0;pressure<3;++pressure){
+        const auto action=texturePressureAction({bytes,arrays},remainingBytes,remainingArrays,
+            pressure!=0,pressure==2);
+        const bool severe=2*bytes>remainingBytes||2*arrays>remainingArrays||
+            (pressure==2&&(bytes||arrays));
+        const auto expected=severe?TexturePressureAction::Scene:
+            pressure?TexturePressureAction::Unused:TexturePressureAction::None;
+        assert(action==expected);++actionCases;
+    }
+    std::printf("PASS %u texture demand, %u proactive pressure action cases\n",demandCases,actionCases);
+    // Real cache/free-list integration: required resident layers survive,
+    // free capacity is not thrown away, and cold reuse avoids retirement.
+    unsigned reliefCases=0;
+    for(unsigned demand=0;demand<=8;++demand)
+    for(unsigned available=0;available<=4;++available)
+    for(unsigned cold=0;cold<=4;++cold)
+    for(unsigned pressure=0;pressure<3;++pressure)
+    for(unsigned spare=0;spare<2;++spare){
+        PressureCache c;
+        c.arrays[0][0]={1,2};
+        c.cache.emplace(0,Entry{{1,0}});
+        for(unsigned i=0;i<cold;++i)c.cache.emplace(16+i,Entry{{1,16+i}});
+        for(unsigned i=0;i<available;++i)c.free[0][0].push_back({2,i});
+        if(spare){
+            c.arrays[1][0].push_back(3);
+            c.cache.emplace(1u<<20,Entry{{3,0}});
+            c.free[1][0].push_back({3,1});
+        }
+        std::vector<uint64_t> required{0};
+        for(unsigned i=0;i<demand;++i)required.push_back(128+i);
+        const auto initial=c.RequiredTextureDemand(required.data(),required.size());
+        const auto result=relieveTexturePressure(c,required.data(),required.size(),256,8,
+            pressure!=0,pressure==2);
+        assert(result==c.retired);
+        assert(c.cache.count(0)==1);
+        assert(c.RequiredTextureDemand(required.data(),required.size()).bytes<=initial.bytes);
+        if(demand<=available&&demand)assert(c.free[0][0].size()>=demand);
+        if(demand>available&&demand<=available+cold){
+            assert(result==0&&c.recycles==1);
+            assert(c.RequiredTextureDemand(required.data(),required.size()).bytes==0);
+        }
+        for(const auto& slot:c.free[0][0])
+            assert(std::find(c.arrays[0][0].begin(),c.arrays[0][0].end(),slot.TextureID)!=c.arrays[0][0].end());
+        ++reliefCases;
+    }
+    std::printf("PASS %u scene-aware texture relief cases\n",reliefCases);
+    // Mixed dimensions and interleaved free lists: protect enough
+    // capacity for every required dimension, not just the aggregate.
+    unsigned freeProtectionCases=0;
+    for(unsigned mask=0;mask<4096;++mask)for(unsigned severe=0;severe<2;++severe){
+        PressureCache c;
+        std::vector<uint64_t> required;
+        unsigned available[2]{},missing[2]{};
+        for(unsigned x=0;x<2;++x){
+            const uint64_t base=uint64_t(x)<<20;
+            const unsigned h=1+x*3;
+            c.arrays[x][0]={h,h+1,h+2};
+            c.cache.emplace(base,Entry{{h,0}});
+            required.push_back(base);
+            // A free layer on an already-protected array counts first;
+            // two other arrays have alternating entries in the free list.
+            const unsigned bits=(mask>>(6*x))&63u;
+            if(bits&1u)c.free[x][0].push_back({h,1});
+            if(bits&2u)c.free[x][0].push_back({h+1,0});
+            if(bits&4u)c.free[x][0].push_back({h+2,0});
+            if(bits&8u)c.free[x][0].push_back({h+1,1});
+            missing[x]=(bits>>4)&3u;
+            available[x]=unsigned(c.free[x][0].size());
+            for(unsigned i=0;i<missing[x];++i)required.push_back(base+64+i);
+        }
+        const auto initial=c.RequiredTextureDemand(required.data(),required.size());
+        const auto retired=severe?c.PruneUnneededArrays(required.data(),required.size()):
+            c.PruneUnusedArrays(required.data(),required.size());
+        assert(retired==c.retired);
+        const auto after=c.RequiredTextureDemand(required.data(),required.size());
+        assert(after.bytes==initial.bytes&&after.arrays==initial.arrays);
+        for(unsigned x=0;x<2;++x){
+            const unsigned h=1+x*3;
+            assert(c.cache.count(uint64_t(x)<<20));
+            assert(c.free[x][0].size()>=std::min(available[x],missing[x]));
+            assert(std::find(c.arrays[x][0].begin(),c.arrays[x][0].end(),h)!=c.arrays[x][0].end());
+            if(!missing[x])assert(c.arrays[x][0].size()==1);
+            for(const auto& slot:c.free[x][0])
+                assert(std::find(c.arrays[x][0].begin(),c.arrays[x][0].end(),slot.TextureID)!=c.arrays[x][0].end());
+        }
+        ++freeProtectionCases;
+    }
+    std::printf("PASS %u mixed-dimension free protection cases\n",freeProtectionCases);
+    // The cheap polygon bound must never bypass a required pressure
+    // action. Exercise both half-budget edges and legal dimension sizes.
+    unsigned planCases=0;
+    for(uint64_t possible=0;possible<=16;++possible)
+    for(uint64_t keys=0;keys<=possible;++keys)
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y)
+    for(unsigned byteEdge=0;byteEdge<3;++byteEdge)
+    for(unsigned arrayEdge=0;arrayEdge<3;++arrayEdge)
+    for(unsigned pressure=0;pressure<3;++pressure){
+        const uint64_t bytes=keys*((8ull<<x)*(8ull<<y)*4);
+        const uint64_t remainingBytes=2*bytes+byteEdge-(bytes||byteEdge?1u:0u);
+        const uint64_t remainingArrays=2*keys+arrayEdge-(keys||arrayEdge?1u:0u);
+        const auto action=texturePressureAction({bytes,keys},remainingBytes,remainingArrays,
+            pressure!=0,pressure==2);
+        if(!needsTexturePressurePlan(possible,remainingBytes,remainingArrays,pressure!=0,pressure==2))
+            assert(action==TexturePressureAction::None);
+        ++planCases;
+    }
+    assert(!needsTexturePressurePlan(0,0,0,false,false));
+    assert(!needsTexturePressurePlan(1,8388608,2,false,false));
+    assert(needsTexturePressurePlan(1,8388607,2,false,false));
+    assert(needsTexturePressurePlan(1,8388608,1,false,false));
+    assert(needsTexturePressurePlan(UINT64_MAX,UINT64_MAX,UINT64_MAX,false,false));
+    assert(!needsTexturePressurePlan(1,UINT64_MAX,UINT64_MAX,false,false));
+    std::printf("PASS %u bounded pressure planning cases\n",planCases);
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
         std::unordered_map<uint64_t,Entry> cache;
@@ -129,6 +293,64 @@ int main(){
     assert((arrays[7][7]==std::vector<uint32_t>{2,4}));
     assert((retired==std::vector<uint32_t>{1,3,5}));
     assert(free[7][7].size()==2&&free[7][7][0].TextureID==2&&free[7][7][1].TextureID==4);
+    // Interleaved lists and uneven slabs: retain the minimum number of
+    // extra arrays while preserving capacity and decoder layer order.
+    unsigned slabCases=0;
+    for(unsigned a=1;a<=5;++a)for(unsigned b=1;b<=5;++b)
+    for(unsigned d=1;d<=5;++d)for(unsigned liveMask=0;liveMask<8;++liveMask)
+    for(unsigned demand=0;demand<=16;++demand)for(unsigned severe=0;severe<2;++severe){
+        std::unordered_map<uint64_t,Entry> c;
+        std::vector<uint32_t> arrays[8][8];std::vector<Slot> free[8][8];
+        const unsigned caps[]={a,b,d};
+        unsigned already=0,total=0;
+        for(unsigned i=0;i<3;++i){
+            arrays[0][0].push_back(i+1);total+=caps[i];
+            if(liveMask&(1u<<i)){c.emplace(i,Entry{{i+1,63}});already+=caps[i];}
+        }
+        for(unsigned layer=0;layer<5;++layer)
+            for(unsigned i=0;i<3;++i)if(layer<caps[i])free[0][0].push_back({i+1,layer});
+        const auto original=free[0][0];
+        std::vector<uint64_t> keys;
+        if(severe)for(unsigned i=0;i<3;++i)if(liveMask&(1u<<i))keys.push_back(i);
+        for(unsigned i=0;i<demand;++i)keys.push_back(128+i);
+        unsigned retired=0;
+        auto retire=[&](uint32_t h){assert(!(retired&(1u<<(h-1))));retired|=1u<<(h-1);};
+        if(severe)pruneUnneededTextureArrays(c,arrays,free,keys.data(),keys.size(),retire,true);
+        else pruneUnusedTextureArrays(c,arrays,free,retire,keys.data(),keys.size());
+        const auto target=std::min(demand,total);
+        unsigned minimum=3;
+        for(unsigned subset=0;subset<8;++subset){
+            if((subset&liveMask)!=liveMask)continue;
+            unsigned capacity=0,extra=0;
+            for(unsigned i=0;i<3;++i)if(subset&(1u<<i)){
+                capacity+=caps[i];extra+=!(liveMask&(1u<<i));
+            }
+            if(capacity>=target)minimum=std::min(minimum,extra);
+        }
+        unsigned retained=0;
+        for(unsigned i=0;i<3;++i){
+            if(liveMask&(1u<<i))assert(!(retired&(1u<<i)));
+            else retained+=!(retired&(1u<<i));
+        }
+        assert(retained==minimum&&free[0][0].size()>=target);
+        size_t pos=0;
+        for(const auto& slot:original)if(!(retired&(1u<<(slot.TextureID-1)))){
+            assert(pos<free[0][0].size());
+            assert(free[0][0][pos].TextureID==slot.TextureID&&free[0][0][pos].Layer==slot.Layer);
+            ++pos;
+        }
+        assert(pos==free[0][0].size());
+        if(demand<=already)assert(retained==0);
+        if(minimum==1){
+            unsigned best=UINT32_MAX;
+            for(unsigned i=0;i<3;++i)if(!(liveMask&(1u<<i))&&caps[i]>=target-already)
+                best=std::min(best,caps[i]);
+            assert(free[0][0].size()==already+best);
+        }
+        for(unsigned i=0;i<3;++i)if(liveMask&(1u<<i))assert(c.count(i));
+        ++slabCases;
+    }
+    std::printf("PASS %u capacity-aware free slab selection cases\n",slabCases);
     // Every subset of four four-layer arrays, including shared and
     // disjoint dimensions. Protect the entire array for any required layer.
     unsigned pressureCases=0;
@@ -223,11 +445,123 @@ int main(){
         for(unsigned i=0;i<demand;++i)required.push_back(1024+i);
         const unsigned deficit=demand>available?demand-available:0;
         assert(recycleColdTextureLayers(c,f,required.data(),required.size())==deficit);
-        assert(c.begins==unsigned(deficit!=0)&&c.ends==demand+deficit);
+        assert(c.begins==unsigned(deficit!=0)&&c.ends==deficit);
+        assert(c.constFinds==demand&&c.constEnds==demand&&c.constBegins==0);
         assert(c.size()==256-deficit&&f[0][0].size()==available+deficit);
         ++scanCases;
     }
     std::printf("PASS %u bounded cache scan cases\n",scanCases);
+    // Independent dimension oracle and operation counts around the
+    // dense/sparse crossover, including noncanonical caller input.
+    unsigned censusCases=0;
+    for(unsigned resident=0;resident<=16;++resident)
+    for(unsigned count=0;count<=288;count+=8)
+    for(unsigned ordering=0;ordering<3;++ordering){
+        CountingCache c;
+        std::vector<uint64_t> required;
+        for(unsigned i=0;i<resident;++i)
+            c.emplace((uint64_t(i%8)<<20)|(uint64_t(i/8)<<23)|i,Entry{{i+1,0}});
+        for(unsigned i=0;i<count;++i)
+            required.push_back((uint64_t(i%8)<<20)|(uint64_t((i/8)%8)<<23)|i);
+        std::sort(required.begin(),required.end());
+        if(ordering==1)std::reverse(required.begin(),required.end());
+        if(ordering==2&&count>1)required[1]=required[0];
+        TextureLayerCensus expected{};
+        const auto& base=static_cast<const std::unordered_map<uint64_t,Entry>&>(c);
+        for(auto key:required)if(!base.count(key))++expected[(key>>20)&7u][(key>>23)&7u];
+        assert(missingTextureLayers(c,required.data(),required.size())==expected);
+        const bool dense=count&&resident<=count/16;
+        const bool canonical=ordering==0||count<=1;
+        const bool scanned=dense&&resident&&canonical;
+        const bool probed=count&&(!dense||(resident&&!canonical));
+        assert(c.constBegins==unsigned(scanned));
+        assert(c.constFinds==(probed?count:0));
+        std::vector<Slot> f[8][8];
+        uint64_t expectedBytes=0,expectedArrays=0;
+        for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
+            const auto available=(x+y)%3;
+            for(unsigned i=0;i<available;++i)f[x][y].push_back({1,i});
+            const auto deficit=expected[x][y]>available?expected[x][y]-available:0;
+            const auto bytes=256ull<<(x+y);
+            const auto ceiling=std::min<uint64_t>(64,8388608/bytes);
+            expectedBytes+=deficit*bytes;
+            expectedArrays+=deficit/ceiling+(deficit%ceiling!=0);
+        }
+        const auto demand=requiredTextureDemand(c,f,required.data(),required.size());
+        assert(demand.bytes==expectedBytes&&demand.arrays==expectedArrays);
+        ++censusCases;
+    }
+    std::printf("PASS %u adaptive texture census cases\n",censusCases);
+    // Compare the optimized native selection with the original sorted
+    // policy, including exact tie-breaking and the no-sort fast paths.
+    unsigned selectionCases=0;
+    for(unsigned a=1;a<=5;++a)for(unsigned b=1;b<=5;++b)
+    for(unsigned d=1;d<=5;++d)for(unsigned demand=0;demand<=16;++demand){
+        std::array<unsigned,3> perm{1,2,3};
+        do {
+            std::array<size_t,257> capacity{};
+            capacity[1]=a;capacity[2]=b;capacity[3]=d;
+            std::array<unsigned,257> order{},priority{};
+            for(unsigned i=0;i<perm.size();++i){order[i]=perm[i];priority[perm[i]]=i;}
+            auto reference=order;
+            std::sort(reference.begin(),reference.begin()+3,[&](unsigned x,unsigned y){
+                return capacity[x]!=capacity[y]?capacity[x]>capacity[y]:priority[x]<priority[y];
+            });
+            size_t remaining=demand;
+            unsigned expected=0;
+            for(unsigned i=0;remaining&&i<3;++i){
+                auto handle=reference[i];
+                if(capacity[handle]>=remaining)
+                    for(unsigned j=i+1;j<3&&capacity[reference[j]]>=remaining;++j)
+                        if(capacity[reference[j]]<capacity[handle])handle=reference[j];
+                expected|=1u<<handle;
+                remaining-=std::min(remaining,capacity[handle]);
+            }
+            TextureArrayMembership<uint32_t> chosen;
+            const auto before=order;
+            protectNativeTextureSlabs<uint32_t>(capacity,order,priority,3,demand,chosen);
+            unsigned actual=0;
+            for(unsigned i=1;i<=3;++i)if(chosen.count(i))actual|=1u<<i;
+            assert(actual==expected&&chosen.empty()==(expected==0));
+            if(!demand||demand<=std::max({a,b,d})||demand>=a+b+d)assert(order==before);
+            ++selectionCases;
+        }while(std::next_permutation(perm.begin(),perm.end()));
+    }
+    std::printf("PASS %u exact native slab selection cases\n",selectionCases);
+    // Dense scene with a mixed resident/cold cache in two dimensions.
+    // Pruning may not increase decoder demand, and recycling must cover
+    // the exact shortfall without evicting any required resident key.
+    unsigned denseCases=0;
+    for(unsigned available=0;available<=32;++available)
+    for(unsigned mode=0;mode<3;++mode){
+        PressureCache c;
+        std::vector<uint64_t> required;
+        for(unsigned x=0;x<2;++x){
+            const uint64_t base=uint64_t(x)<<20;
+            const unsigned h=x*3+1;
+            c.arrays[x][0]={h,h+1,h+2};
+            c.cache.emplace(base,Entry{{h,0}});
+            c.cache.emplace(base+100,Entry{{h,1}});
+            for(unsigned i=0;i<32;++i)required.push_back(base+i);
+            for(unsigned i=0;i<available;++i)c.free[x][0].push_back({h+1+i%2,i/2});
+        }
+        const auto initial=c.RequiredTextureDemand(required.data(),required.size());
+        if(mode==0)c.PruneUnusedArrays(required.data(),required.size());
+        if(mode==1)c.PruneUnneededArrays(required.data(),required.size());
+        if(mode==2)assert(c.RecycleColdLayers(required.data(),required.size())==(available<31?2u:0u));
+        const auto after=c.RequiredTextureDemand(required.data(),required.size());
+        if(mode<2)assert(after.bytes==initial.bytes&&after.arrays==initial.arrays);
+        else assert(after.bytes==initial.bytes-(available<31?768u:0u));
+        for(unsigned x=0;x<2;++x){
+            const uint64_t base=uint64_t(x)<<20;
+            assert(c.cache.count(base));
+            assert(c.free[x][0].size()>=std::min(available,31u));
+            for(const auto& slot:c.free[x][0])
+                assert(std::find(c.arrays[x][0].begin(),c.arrays[x][0].end(),slot.TextureID)!=c.arrays[x][0].end());
+        }
+        ++denseCases;
+    }
+    std::printf("PASS %u dense scene pressure integration cases\n",denseCases);
     unsigned mixedCases=0;
     for(unsigned mask=0;mask<4096;++mask){
         std::unordered_map<uint64_t,Entry> c;

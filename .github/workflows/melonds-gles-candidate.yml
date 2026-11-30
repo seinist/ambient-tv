@@ -5,6 +5,8 @@ on:
       - cores/cores.json
       - scripts/core_melonds_gles.py
       - scripts/test_melonds_shared_headers.py
+      - scripts/test_melonds_frame_contract.py
+      - scripts/test_melonds_raster_contract.py
       - scripts/test_melonds_candidate_provenance.py
       - scripts/core_melonds_vulkan.py
       - scripts/core_melonds_vulkan_wrapper.py
@@ -20,6 +22,13 @@ concurrency:
   group: melonds-gles-candidate-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  host-raster-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify native draw, 2D batching and input upload contracts
+        run: python3 scripts/test_melonds_raster_contract.py --sanitize
   vulkan-raster-shaders:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -49,6 +58,7 @@ jobs:
           /tmp/melonds-descriptor-budget
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_queue_retirement_test.cpp -o /tmp/melonds-queue-retirement
           /tmp/melonds-queue-retirement
+          python3 scripts/test_melonds_frame_contract.py --sanitize
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_texture_descriptor_cache_test.cpp -o /tmp/melonds-descriptor-cache
           /tmp/melonds-descriptor-cache
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/ambient_ds_mapped_range_test.cpp -o /tmp/melonds-mapped-range
@@ -69,7 +79,7 @@ jobs:
           /tmp/melonds-display
           c++ -std=c++17 -Wall -Wextra -Werror scripts/native_melonds/smoke_pixel_evidence_test.cpp -o /tmp/melonds-smoke-pixels
           /tmp/melonds-smoke-pixels
-          python3 scripts/native_melonds/test_capture_remap.py
+          AMBIENT_RASTER_CONTRACTS_SEPARATE=1 python3 scripts/native_melonds/test_capture_remap.py
           python3 scripts/test_melonds_shared_headers.py
           python3 scripts/test_melonds_candidate_provenance.py
       - name: Port and validate current catalog engine raster shaders

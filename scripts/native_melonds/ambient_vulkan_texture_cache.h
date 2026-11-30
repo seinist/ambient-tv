@@ -21,59 +21,104 @@ public:
     TextureUploadArena(const TextureUploadArena&)=delete;
     TextureUploadArena& operator=(const TextureUploadArena&)=delete;
     ~TextureUploadArena(){reset();}
+    // Requirements-only probe for an explicitly budget-rejected ring slot.
+    // No buffer memory is allocated, bound or mapped on this path.
+    static VkResult probeAllocation(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
+                                    VkBufferUsageFlags extraUsage,VkDeviceSize& required,VulkanQueueHealth* health=nullptr) noexcept {
+        required=0;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
+        if(!physical||!device||!bytes||bytes>64ull*1024*1024)return VK_ERROR_INITIALIZATION_FAILED;
+        const auto ci=bufferInfo(bytes,extraUsage);
+        VkBuffer buffer{};
+        auto r=run([&]{return acquireHandle(buffer,[&](auto* out){return vkCreateBuffer(device,&ci,nullptr,out);});});
+        VkMemoryRequirements req{};
+        if(r==VK_SUCCESS)r=run([&]{vkGetBufferMemoryRequirements(device,buffer,&req);return VK_SUCCESS;});
+        if(buffer)vkDestroyBuffer(device,buffer,nullptr);
+        if(r!=VK_SUCCESS)return r;
+        if(!req.size)return VK_ERROR_INITIALIZATION_FAILED;
+        uint32_t type{};
+        r=run([&]{return memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,type)?
+            VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;});
+        if(r!=VK_SUCCESS)return r;
+        required=req.size;return VK_SUCCESS;
+    }
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
-                        VkBufferUsageFlags extraUsage=0) noexcept {
+                        VkBufferUsageFlags extraUsage=0,VkDeviceSize allocationLimit=UINT64_MAX,
+                        VkDeviceSize* budgetRequired=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
+        if(budgetRequired)*budgetRequired=0;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!physical||!device||!bytes||bytes>64ull*1024*1024)
             return VK_ERROR_INITIALIZATION_FAILED;
-        device_=device;capacity_=bytes;
-        VkBufferCreateInfo ci{};
-        ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-        ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|extraUsage;
-        ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
-        auto r=acquireHandle(buffer_,[&](auto* out){return vkCreateBuffer(device_,&ci,nullptr,out);});
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
+        device_=device;capacity_=bytes;health_=health;
+        const auto ci=bufferInfo(bytes,extraUsage);
+        auto r=run([&]{return acquireHandle(buffer_,[&](auto* out){return vkCreateBuffer(device_,&ci,nullptr,out);});});
         if(r!=VK_SUCCESS)return fail(r);
         VkMemoryRequirements req{};
-        vkGetBufferMemoryRequirements(device_,buffer_,&req);
+        r=run([&]{vkGetBufferMemoryRequirements(device_,buffer_,&req);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS)return fail(r);
+        if(!req.size)return fail(VK_ERROR_INITIALIZATION_FAILED);
+        if(req.size>allocationLimit){
+            if(budgetRequired)*budgetRequired=req.size;
+            return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
+        }
         VkMemoryAllocateInfo ai{};
         ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
         allocationBytes_=req.size;
-        coherent_=memoryType(physical,req.memoryTypeBits,
-                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                             ai.memoryTypeIndex);
-        if(!coherent_&&!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
-                                  ai.memoryTypeIndex))return fail(VK_ERROR_FEATURE_NOT_PRESENT);
+        r=run([&]{
+            coherent_=memoryType(physical,req.memoryTypeBits,
+                                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                                 ai.memoryTypeIndex);
+            return VK_SUCCESS;
+        });
+        if(r!=VK_SUCCESS)return fail(r);
+        if(!coherent_){
+            r=run([&]{return memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+                ai.memoryTypeIndex)?VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;});
+            if(r!=VK_SUCCESS)return fail(r);
+        }
         if(!coherent_){
             VkPhysicalDeviceProperties props{};
-            vkGetPhysicalDeviceProperties(physical,&props);
+            r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+            if(r!=VK_SUCCESS)return fail(r);
             atom_=props.limits.nonCoherentAtomSize;
             if(!mappedPrefixSize(bytes,allocationBytes_,atom_))return fail(VK_ERROR_INITIALIZATION_FAILED);
         }
-        r=acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_,&ai,nullptr,out);});
+        r=run([&]{return acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_,&ai,nullptr,out);});});
         if(r!=VK_SUCCESS)return fail(r);
-        r=vkBindBufferMemory(device_,buffer_,memory_,0);
+        r=run([&]{return vkBindBufferMemory(device_,buffer_,memory_,0);});
         if(r!=VK_SUCCESS)return fail(r);
-        r=acquireHandle(mapped_,[&](auto* out){return vkMapMemory(device_,memory_,0,VK_WHOLE_SIZE,0,out);});
+        r=run([&]{return acquireHandle(mapped_,[&](auto* out){return vkMapMemory(device_,memory_,0,VK_WHOLE_SIZE,0,out);});});
         if(r!=VK_SUCCESS)return fail(r);
         return VK_SUCCESS;
     }
     VkResult begin() noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!buffer_||recording_)return VK_ERROR_INITIALIZATION_FAILED;
         if(fence_) {
-            const auto r=vkGetFenceStatus(device_,fence_);
+            const auto r=health_?health_->run([&]{return vkGetFenceStatus(device_,fence_);}):
+                vkGetFenceStatus(device_,fence_);
             if(r!=VK_SUCCESS)return r;
             fence_=VK_NULL_HANDLE;
         }
-        used_=0;recording_=true;return VK_SUCCESS;
+        used_=0;quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;recording_=true;return VK_SUCCESS;
     }
     VkResult append(const void* data,VkDeviceSize bytes,VkDeviceSize& offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(bytes%4)return VK_ERROR_INITIALIZATION_FAILED;
         return appendAligned(data,bytes,4,offset);
     }
+    // These two immutable geometries are shared by all DS passes in this
+    // recording. They are never carried across a fence recycle or discard.
+    VkResult appendUnitQuad(VkDeviceSize& offset) noexcept {return appendQuad(false,offset);}
+    VkResult appendClipQuad(VkDeviceSize& offset) noexcept {return appendQuad(true,offset);}
     // Immutable slices for packed 16-bit indices/vertices and std140
     // uniforms. Align offsets to the actual physical-device requirements.
     // Failed allocations leave the cursor and output offset unchanged.
     VkResult appendAligned(const void* data,VkDeviceSize bytes,VkDeviceSize alignment,
                            VkDeviceSize& offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!recording_||!data||!bytes||!alignment||(alignment&(alignment-1)))
             return VK_ERROR_INITIALIZATION_FAILED;
         uint64_t next=0;
@@ -84,6 +129,7 @@ public:
         return VK_SUCCESS;
     }
     VkResult flush() const noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!recording_)return VK_ERROR_INITIALIZATION_FAILED;
         if(coherent_||!used_)return VK_SUCCESS;
         // Flush only the occupied prefix, including its final atom.
@@ -93,7 +139,8 @@ public:
         VkMappedMemoryRange r{};
         r.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;
         r.memory=memory_;r.offset=0;r.size=size;
-        return vkFlushMappedMemoryRanges(device_,1,&r);
+        return health_?health_->run([&]{return vkFlushMappedMemoryRanges(device_,1,&r);}):
+            vkFlushMappedMemoryRanges(device_,1,&r);
     }
     bool submitted(VkFence fence) noexcept {
         if(!recording_||!fence)return false;
@@ -102,18 +149,19 @@ public:
     // Only after discarding/resetting the unsubmitted command buffer.
     bool discard() noexcept {
         if(!recording_)return false;
-        recording_=false;used_=0;return true;
+        recording_=false;used_=0;quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;return true;
     }
     bool recording() const noexcept{return recording_;}
     VkBuffer buffer() const noexcept{return buffer_;}
     VkDeviceSize used() const noexcept{return used_;}
+    VkDeviceSize allocationBytes() const noexcept{return allocationBytes_;}
     bool canAppend(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
         uint64_t offset=0;
-        return recording_&&uploadPlacement(used_,capacity_,bytes,alignment,reserve,offset);
+        return (!health_||!health_->lost())&&recording_&&uploadPlacement(used_,capacity_,bytes,alignment,reserve,offset);
     }
     bool canFitFresh(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
         uint64_t offset=0;
-        return buffer_&&uploadPlacement(0,capacity_,bytes,alignment,reserve,offset);
+        return (!health_||!health_->lost())&&buffer_&&uploadPlacement(0,capacity_,bytes,alignment,reserve,offset);
     }
     // Owner must retire submitted work before destroying this object.
     void reset() noexcept {
@@ -124,24 +172,47 @@ public:
         }
         device_=VK_NULL_HANDLE;buffer_=VK_NULL_HANDLE;memory_=VK_NULL_HANDLE;
         mapped_=nullptr;capacity_=used_=allocationBytes_=0;atom_=1;
-        recording_=coherent_=false;fence_=VK_NULL_HANDLE;
+        recording_=coherent_=false;fence_=VK_NULL_HANDLE;health_=nullptr;
+        quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;
     }
 private:
+    static VkBufferCreateInfo bufferInfo(VkDeviceSize bytes,VkBufferUsageFlags extraUsage) noexcept {
+        VkBufferCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+        ci.size=bytes;ci.usage=VK_BUFFER_USAGE_TRANSFER_SRC_BIT|extraUsage;
+        ci.sharingMode=VK_SHARING_MODE_EXCLUSIVE;return ci;
+    }
     friend class NativeFrameSlot;
     // Only NativeFrameSlot may bypass the driver status query, after
     // its own wait succeeded for this exact submission fence.
     VkResult beginAfterRetirement(VkFence fence) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!buffer_||recording_||!fence||fence_!=fence)return VK_ERROR_INITIALIZATION_FAILED;
-        fence_=VK_NULL_HANDLE;used_=0;recording_=true;return VK_SUCCESS;
+        fence_=VK_NULL_HANDLE;used_=0;quadOffsets_[0]=quadOffsets_[1]=UINT64_MAX;
+        recording_=true;return VK_SUCCESS;
     }
     VkResult fail(VkResult r) noexcept{reset();return r;}
+    VkResult appendQuad(bool clip,VkDeviceSize& offset) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
+        if(!recording_)return VK_ERROR_INITIALIZATION_FAILED;
+        auto& cached=quadOffsets_[unsigned(clip)];
+        if(cached!=UINT64_MAX){offset=cached;return VK_SUCCESS;}
+        constexpr float unit[]{0,1,1,0,1,1,0,1,0,0,1,0};
+        constexpr float clipSpace[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
+        VkDeviceSize placed=0;
+        const auto r=append(clip?clipSpace:unit,sizeof(unit),placed);
+        if(r==VK_SUCCESS){cached=placed;offset=placed;}
+        return r;
+    }
     VkDevice device_=VK_NULL_HANDLE;
     VkBuffer buffer_=VK_NULL_HANDLE;
     VkDeviceMemory memory_=VK_NULL_HANDLE;
     void* mapped_=nullptr;
     VkDeviceSize capacity_=0,used_=0,allocationBytes_=0,atom_=1;
+    VkDeviceSize quadOffsets_[2]{UINT64_MAX,UINT64_MAX};
     bool recording_=false,coherent_=false;
     VkFence fence_=VK_NULL_HANDLE;
+    // Borrowed from the owning frame/context, which outlives this arena.
+    VulkanQueueHealth* health_=nullptr;
 };
 
 // Direct adapter for melonDS's existing generic Texcache decoder. Each
@@ -164,25 +235,31 @@ public:
     using Admission=VkResult(*)(void*) noexcept;
     bool beginFrame(VkCommandBuffer cmd,TextureUploadArena& arena,
                     Rollover rollover=nullptr,void* context=nullptr,VkDeviceSize reserve=0,
-                    Admission admission=nullptr,void* admissionContext=nullptr) noexcept {
+                    Admission admission=nullptr,void* admissionContext=nullptr,
+                    VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost()){failed(VK_ERROR_DEVICE_LOST);return false;}
         if(!device_||cmd_||!cmd||!arena.recording()||failure_!=VK_SUCCESS||
            (rollover&&!context)||(!rollover&&(context||reserve))||
            bool(admission)!=bool(admissionContext))return false;
         if(admission){
-            const auto r=admission(admissionContext);
+            auto r=admission(admissionContext);
+            if(health)r=health->observe(r);
             if(r!=VK_SUCCESS){failed(r);return false;}
         }
         cmd_=cmd;arena_=&arena;rollover_=rollover;context_=context;reserve_=reserve;
-        admission_=admission;admissionContext_=admissionContext;return true;
+        admission_=admission;admissionContext_=admissionContext;health_=health;
+        if(!deviceHealthy()){endFrame(false);return false;}
+        return true;
     }
     void endFrame(bool complete=true) noexcept{
         // A failed decode is abandoned by the owner; never record more
         // commands into a possibly failed slot. Reset drops its ledger.
         if(complete&&cmd_&&admitRecording())flushWrites();
+        (void)deviceHealthy();
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
-        admission_=nullptr;admissionContext_=nullptr;
+        admission_=nullptr;admissionContext_=nullptr;health_=nullptr;
     }
-    VkResult status() const noexcept{return failure_;}
+    VkResult status() const noexcept{return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:failure_;}
     VkDeviceSize allocatedBytes() const noexcept{return allocated_;}
     bool pressured() const noexcept {
         return allocated_>=budget_-budget_/4||activeCount_>=arrays_.size()*3/4;
@@ -190,6 +267,7 @@ public:
     VkDeviceSize remainingBytes() const noexcept {
         return allocated_<=budget_?budget_-allocated_:0;
     }
+    size_t remainingArrays() const noexcept {return arrays_.size()-activeCount_;}
     bool criticallyPressured() const noexcept {
         return allocated_>=budget_-budget_/8||activeCount_>=arrays_.size()*7/8;
     }
@@ -211,20 +289,23 @@ public:
         // for device-memory exhaustion. Never retry a lost device.
         VkResult result=VK_ERROR_INITIALIZATION_FAILED;
         layers=allocateTextureLayers(layers,actualLayers!=nullptr,[&](uint32_t candidate) noexcept {
+            if(!deviceHealthy()){result=VK_ERROR_DEVICE_LOST;return TextureLayerAttempt::Stop;}
             const VkDeviceSize nominal=VkDeviceSize(width)*height*candidate*4;
             result=nominal>remainingBytes()?VK_ERROR_OUT_OF_DEVICE_MEMORY:
                 entry->image.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{width,height},
-                    candidate,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes());
+                    candidate,textureUsage_,VK_IMAGE_ASPECT_COLOR_BIT,true,0,remainingBytes(),nullptr,health_);
+            if(health_)result=health_->observe(result);
             return result==VK_SUCCESS?TextureLayerAttempt::Success:
                 result==VK_ERROR_OUT_OF_DEVICE_MEMORY?TextureLayerAttempt::Retry:TextureLayerAttempt::Stop;
         });
         if(!layers)return failed(result);
+        if(!admitRecording())return 0;
         const auto bytes=entry->image.allocationBytes();
         if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         entry->width=width;entry->height=height;entry->layers=layers;
-        // Clear all layers, including the dummy texture and unused slots.
-        // Keep the new array in TRANSFER_DST until the decode batch ends:
-        // its first uploads need no intermediate shader-layout transition.
+        // Transition all layers now but defer zero initialization until
+        // flushWrites. Full uploads replace their pending clear, while
+        // the dummy and unused layers still become deterministic zero.
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -233,16 +314,19 @@ public:
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         barrier.image=entry->image.image();
         barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,layers};
-        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
-            0,0,nullptr,0,nullptr,1,&barrier);
-        VkClearColorValue zero{};
-        vkCmdClearColorImage(cmd_,barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&barrier.subresourceRange);
+        // Retain the image before the first recorded reference, even if
+        // device loss is observed immediately after recording the barrier.
+        (void)entry->pendingClear.markAll(layers);
         (void)entry->writes.markAll(layers);
         dirtyArrays_[dirtyCount_++]=uint32_t(slot);
         allocated_+=bytes;
         arrays_[slot]=std::move(entry);
         if(slot==used_)++used_;
         ++activeCount_;
+        if(!deviceHealthy())return 0;
+        vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+            0,0,nullptr,0,nullptr,1,&barrier);
+        if(!deviceHealthy())return 0;
         if(actualLayers)*actualLayers=layers;
         return uint32_t(slot+1);
     }
@@ -261,6 +345,7 @@ public:
             // Finish all pending layer transitions before submitting
             // this command buffer and resetting its staging resources.
             flushWrites();
+            if(!admitRecording())return;
             const auto retired=rollover_(context_);
             if(retired!=VK_SUCCESS){failed(retired);return;}
             if(!admitRecording())return;
@@ -269,6 +354,7 @@ public:
         VkDeviceSize offset=0;
         const auto r=arena_->append(data,bytes,offset);
         if(r!=VK_SUCCESS){failed(r);return;}
+        if(!deviceHealthy())return;
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         const bool rewriting=entry->writes.contains(layer);
@@ -280,19 +366,28 @@ public:
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         barrier.image=entry->image.image();
         barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,layer,1};
-        vkCmdPipelineBarrier(cmd_,rewriting?VK_PIPELINE_STAGE_TRANSFER_BIT:
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+        // A first full upload needs no extra barrier: the initial
+        // UNDEFINED -> TRANSFER_DST transition already admitted this write.
+        // Repeated uploads and previously visible layers retain their WAW
+        // or shader-read -> transfer-write dependencies.
+        if(!deviceHealthy())return;
+        if(!entry->pendingClear.remove(layer))
+            vkCmdPipelineBarrier(cmd_,rewriting?VK_PIPELINE_STAGE_TRANSFER_BIT:
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
         VkBufferImageCopy copy{};
         copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
         copy.imageExtent={width,height,1};
+        if(!deviceHealthy())return;
         vkCmdCopyBufferToImage(cmd_,arena_->buffer(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,1,&copy);
         if(entry->writes.empty())dirtyArrays_[dirtyCount_++]=handle-1;
         (void)entry->writes.mark(layer);
+        (void)deviceHealthy();
     }
     VkImageView view(uint32_t handle) const noexcept {
         const auto* entry=find(handle);
-        return entry&&entry->writes.empty()?entry->image.view():VK_NULL_HANDLE;
+        return failure_==VK_SUCCESS&&(!health_||!health_->lost())&&entry&&entry->writes.empty()?
+            entry->image.view():VK_NULL_HANDLE;
     }
     VkImage image(uint32_t handle) const noexcept {
         const auto* entry=find(handle);return entry?entry->image.image():VK_NULL_HANDLE;
@@ -320,7 +415,7 @@ public:
     // its handles. Also required after a failed/discarded upload frame.
     void reset() noexcept {
         cmd_=VK_NULL_HANDLE;arena_=nullptr;rollover_=nullptr;context_=nullptr;reserve_=0;
-        admission_=nullptr;admissionContext_=nullptr;
+        admission_=nullptr;admissionContext_=nullptr;health_=nullptr;
         for(size_t i=0;i<used_;++i)arrays_[i].reset();
         used_=activeCount_=dirtyCount_=0;allocated_=budget_=0;failure_=VK_SUCCESS;
         physical_=VK_NULL_HANDLE;device_=VK_NULL_HANDLE;
@@ -332,7 +427,7 @@ private:
         RasterImage image;
         uint32_t width=0,height=0,layers=0;
         bool retired=false;
-        TextureLayerWrites writes;
+        TextureLayerWrites writes,pendingClear;
     };
     void flushWrites() noexcept {
         // Use the owning array entries, not find(): a retired entry may
@@ -341,12 +436,28 @@ private:
         uint32_t count=0;
         auto emit=[&](){
             if(!count)return;
-            vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            if(deviceHealthy())vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                 0,0,nullptr,0,nullptr,count,barriers.data());
             count=0;
+            (void)deviceHealthy();
         };
         for(size_t i=0;i<dirtyCount_;++i){
+            if(!deviceHealthy())return;
             auto& entry=*arrays_[dirtyArrays_[i]];
+            if(!entry.pendingClear.empty()){
+                // Only layers not overwritten by an upload require a clear.
+                // Disjoint ranges are cleared in one command per array.
+                std::array<VkImageSubresourceRange,64> ranges{};
+                uint32_t rangeCount=0;
+                entry.pendingClear.drain([&](unsigned first,unsigned layers){
+                    ranges[rangeCount++]={VK_IMAGE_ASPECT_COLOR_BIT,0,1,first,layers};
+                });
+                VkClearColorValue zero{};
+                if(!deviceHealthy())return;
+                vkCmdClearColorImage(cmd_,entry.image.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    &zero,rangeCount,ranges.data());
+                if(!deviceHealthy())return;
+            }
             entry.writes.drain([&](unsigned first,unsigned layers){
                 auto& b=barriers[count++];
                 b={};b.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
@@ -357,7 +468,8 @@ private:
                 if(count==barriers.size())emit();
             });
         }
-        emit();dirtyCount_=0;
+        emit();
+        if(deviceHealthy())dirtyCount_=0;
     }
     Entry* find(uint32_t h) noexcept {
         return h&&h<=used_&&arrays_[h-1]&&!arrays_[h-1]->retired?arrays_[h-1].get():nullptr;
@@ -369,14 +481,22 @@ private:
     // allocations/uploads. A retained command handle is not admission to
     // allocate or record more GPU work after that nested operation failed.
     bool admitRecording() noexcept {
-        if(failure_!=VK_SUCCESS)return false;
+        if(!deviceHealthy()||failure_!=VK_SUCCESS)return false;
         if(admission_){
             const auto r=admission_(admissionContext_);
             if(r!=VK_SUCCESS){failed(r);return false;}
         }
-        return true;
+        return deviceHealthy();
     }
-    uint32_t failed(VkResult r) noexcept{if(failure_==VK_SUCCESS)failure_=r;return 0;}
+    bool deviceHealthy() noexcept {
+        if(!health_||!health_->lost())return true;
+        failure_=VK_ERROR_DEVICE_LOST;return false;
+    }
+    uint32_t failed(VkResult r) noexcept{
+        if(health_)r=health_->observe(r);
+        if(failure_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)failure_=r;
+        return 0;
+    }
     VkPhysicalDevice physical_=VK_NULL_HANDLE;
     VkDevice device_=VK_NULL_HANDLE;
     VkCommandBuffer cmd_=VK_NULL_HANDLE;
@@ -385,6 +505,7 @@ private:
     void* context_=nullptr;
     Admission admission_=nullptr;
     void* admissionContext_=nullptr;
+    VulkanQueueHealth* health_=nullptr;
     VkDeviceSize reserve_=0;
     std::array<std::unique_ptr<Entry>,256> arrays_{};
     std::array<uint32_t,256> dirtyArrays_{};

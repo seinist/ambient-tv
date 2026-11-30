@@ -23,6 +23,91 @@ class GameVulkanSurfaceWorkTest {
             }
     }
 
+    @Test fun gateExceptionRevokesProofBeforeRetirementEvenForAnOldNegativeTicket() {
+        val old = GameVulkanPresentationEvidence.Key(1, 1, 1)
+        val active = GameVulkanPresentationEvidence.Key(2, 2, 2)
+        for (prior in listOf(false, true)) for (key in listOf(null, old, active))
+            for (applySucceeds in listOf(false, true)) for (retireOutcome in 0..2) {
+                val evidence = GameVulkanPresentationEvidence()
+                evidence.record(old, prior)
+                var applied = 0
+                var retired = 0
+                var proofDuringRetirement = false
+                assertEquals(applySucceeds, evidence.applyFullscreenGate(
+                    current = { key },
+                    apply = {
+                        applied++
+                        if (!applySucceeds) error("JNI gate exception")
+                    },
+                    retire = {
+                        retired++
+                        proofDuringRetirement = evidence.isAccepted(old) || evidence.isAccepted(active)
+                        if (retireOutcome == 2) error("retirement exception")
+                        retireOutcome == 1
+                    },
+                ))
+                assertEquals(1, applied)
+                assertEquals(if (applySucceeds) 0 else 1, retired)
+                // Assertions outside the caught callback cannot be swallowed.
+                assertFalse(proofDuringRetirement)
+                assertEquals(applySucceeds && prior, evidence.isAccepted(old))
+                assertFalse(evidence.isAccepted(active))
+                if (!applySucceeds && key != null) {
+                    var nativeReads = 0
+                    assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK,
+                        evidence.read({ key }) { nativeReads++; 71 }.phase)
+                    assertEquals(0, nativeReads)
+                }
+                evidence.record(active, true)
+                assertTrue(evidence.isAccepted(active))
+            }
+    }
+
+    @Test fun failedGateCannotBeOvertakenByEnableOrStaleDisableCompletion() {
+        // Exhaustive sequences compare against an independent revision
+        // oracle, including overlapping UI/GL admissions and failures.
+        for (sequence in 0 until 46656) {
+            val barrier = GameVulkanGateFailureBarrier()
+            val pending = mutableListOf<GameVulkanGateFailureBarrier.Admission>()
+            var revision = 0L
+            var blocked = false
+            var bits = sequence
+            repeat(6) {
+                when (bits % 6) {
+                    0, 1 -> {
+                        val enable = bits % 6 == 1
+                        val admission = barrier.admit(enable)
+                        assertEquals(enable && !blocked, admission.enable)
+                        assertEquals(revision, admission.revision)
+                        pending += admission
+                    }
+                    2 -> {
+                        barrier.failed()
+                        revision++
+                        blocked = true
+                    }
+                    3, 4 -> if (pending.isNotEmpty()) {
+                        val admission = pending.removeAt(if (bits % 6 == 3) 0 else pending.lastIndex)
+                        barrier.completed(admission)
+                        if (!admission.enable && admission.revision == revision) blocked = false
+                    }
+                    5 -> if (pending.isNotEmpty()) {
+                        pending.removeAt(0)
+                        barrier.failed()
+                        revision++
+                        blocked = true
+                    }
+                }
+                assertEquals(blocked, barrier.blocked())
+                bits /= 6
+            }
+            val recovery = barrier.admit(false)
+            barrier.completed(recovery)
+            assertFalse(barrier.blocked())
+            assertTrue(barrier.admit(true).enable)
+        }
+    }
+
     @Test fun gateQueueInterleavingsKeepExplicitBarriersAndLatestIntent() {
         for (bits in 0 until 4096) {
             val requests = GameVulkanFullscreenRequests()
@@ -306,6 +391,38 @@ class GameVulkanSurfaceWorkTest {
         }
     }
 
+    @Test fun sourceRetirementClearsStaleProofAndRetriesExceptionsAcrossRevisions() {
+        for (outcome in 0..2) for (nextAttached in listOf(false, true))
+            for (sameRevision in listOf(false, true)) {
+                val work = GameVulkanSurfaceWork<String>()
+                work.rememberFormats(1, "hdr", 7, window = 3)
+                work.attached(1, window = 3)
+                var attempts = 0
+                val retired = work.retireForSourceRevision(1, true) {
+                    attempts++
+                    if (outcome == 2) error("native retirement failed")
+                    outcome == 1
+                }
+                assertEquals(outcome == 1, retired)
+                assertTrue(work.needsAttachment(1, window = 3))
+                assertNull(work.cachedFormats(1, "hdr", window = 3))
+                assertEquals(0, work.rememberFormats(2, "hdr", 0, window = 3))
+                val nextRevision = if (sameRevision) 1L else 2L
+                assertTrue(work.retireForSourceRevision(nextRevision, nextAttached) {
+                    attempts++
+                    true
+                })
+                val needsRetry = outcome != 1 || (!sameRevision && nextAttached)
+                assertEquals(if (needsRetry) 2 else 1, attempts)
+                assertTrue(work.retireForSourceRevision(nextRevision, true) {
+                    error("acknowledged retirement must not repeat")
+                })
+                work.rememberFormats(3, "hdr", 3, window = 4)
+                work.attached(3, window = 4)
+                assertEquals(3, work.rememberFormats(4, "hdr", 0, window = 4))
+            }
+    }
+
     @Test fun rejectedExplicitDetachBlocksEvenAnUnchangedRevision() {
         for (throwOnDetach in listOf(false, true)) for (attached in listOf(false, true)) {
             val work = GameVulkanSurfaceWork<String>()
@@ -346,6 +463,62 @@ class GameVulkanSurfaceWorkTest {
             assertNull(work.cachedFormats(1, "hdr", window = 3))
             assertEquals(0, work.rememberFormats(2, "hdr", 0, window = 3))
         }
+    }
+
+    @Test fun retirementRevokesProofBeforeCallbacksAndBlocksNewMeasurementsUntilConfirmed() {
+        for (explicit in listOf(false, true)) for (nativeAttached in listOf(false, true))
+            for (outcome in 0..2) {
+                val work = GameVulkanSurfaceWork<String>()
+                work.rememberFormats(1, "hdr", 7, window = 3)
+                if (nativeAttached) work.attached(1, window = 3)
+                var calls = 0
+                var observedProof = false
+                val detach = {
+                    calls++
+                    observedProof = work.cachedFormats(1, "hdr", window = 3) != null ||
+                        !work.needsAttachment(1, window = 3)
+                    observedProof = observedProof ||
+                        work.rememberFormats(1, "hdr", 9, window = 3) != 0
+                    work.attached(1, window = 3)
+                    observedProof = observedProof || !work.needsAttachment(1, window = 3)
+                    if (outcome == 2) error("detach exception")
+                    outcome == 1
+                }
+                val retired = if (explicit) work.retireAttachment({}, detach)
+                    else work.retireForSourceRevision(1, nativeAttached, detach)
+                val needed = explicit || nativeAttached
+                assertEquals(!needed || outcome == 1, retired)
+                assertEquals(if (needed) 1 else 0, calls)
+                assertFalse(observedProof)
+                assertNull(work.cachedFormats(1, "hdr", window = 3))
+                assertTrue(work.needsAttachment(1, window = 3))
+                if (!retired) {
+                    assertEquals(0, work.rememberFormats(1, "hdr", 7, window = 3))
+                    work.attached(1, window = 3)
+                    assertTrue(work.needsAttachment(1, window = 3))
+                }
+                assertTrue(work.retireForSourceRevision(1, false) { true })
+                assertEquals(7, work.rememberFormats(1, "hdr", 7, window = 3))
+                work.attached(1, window = 3)
+                assertFalse(work.needsAttachment(1, window = 3))
+            }
+    }
+
+    @Test fun explicitOwnershipRevocationInvalidatesInFlightStatusRead() {
+        val key = GameVulkanPresentationEvidence.Key(1, 2, 3)
+        val evidence = GameVulkanPresentationEvidence()
+        evidence.record(key, true)
+        assertEquals(GameVulkanSdrStatus.Phase.REQUESTED,
+            evidence.read({ key }) { evidence.revokeAccepted(); 71 }.phase)
+        assertFalse(evidence.isAccepted(key))
+        var reads = 0
+        assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK,
+            evidence.read({ key }) { reads++; 71 }.phase)
+        assertEquals(0, reads)
+        evidence.revokeAccepted()
+        assertFalse(evidence.isAccepted(key))
+        evidence.record(key, true)
+        assertTrue(evidence.isAccepted(key))
     }
 
     @Test fun failedProbeIsNotCachedAndDetachDropsBothOwners() {

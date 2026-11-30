@@ -33,6 +33,25 @@ int main(){
                     for(unsigned x=m;x<w-m;++x)put(x,y,0x112233u);
                 put(m,h/2+m,0x654321u);
                 assert(!bottomScreenContent(data,w,h,pitch));
+                // A rare first pixel must not hide an otherwise valid image.
+                // Pairing two different minority colors can undercount the
+                // evidence: verify the exact threshold against the majority.
+                auto putInterior=[&](size_t i,uint32_t color){
+                    put(m+unsigned(i%(w-2*m)),h/2+m+unsigned(i/(w-2*m)),color);
+                };
+                for(size_t i=0;i<threshold-1;++i)
+                    putInterior(i,i%2?0x765432u:0x654321u);
+                assert(!bottomScreenContent(data,w,h,pitch));
+                putInterior(threshold-1,0x765432u);
+                assert(bottomScreenContent(data,w,h,pitch));
+                // The same evidence at the end of the interior is equivalent.
+                for(size_t i=0;i<threshold;++i)putInterior(i,0x112233u);
+                const size_t interior=size_t(w-2*m)*(h/2-2*m);
+                for(size_t i=0;i<threshold-1;++i)
+                    putInterior(interior-1-i,0x654321u+uint32_t(i));
+                assert(!bottomScreenContent(data,w,h,pitch));
+                putInterior(interior-threshold,0x765432u);
+                assert(bottomScreenContent(data,w,h,pitch));
                 assert(!bottomScreenContent(nullptr,w,h,pitch));
                 assert(!bottomScreenContent(data,w,h,pitch- padding-1));
                 assert(!bottomScreenContent(data,w,h-1,pitch));
