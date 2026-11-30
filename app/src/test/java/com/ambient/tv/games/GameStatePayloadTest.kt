@@ -137,4 +137,27 @@ class GameStatePayloadTest {
             }
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun encoderFailureDiscardsPreviewButCannotHideObservedCancellation() {
+        assertNull(encodeGameStatePreview(8) { it.write(1); false })
+        assertNull(encodeGameStatePreview(8) { it.write(1); throw IOException("encoder failed") })
+        assertArrayEquals(byteArrayOf(1), encodeGameStatePreview(8) { it.write(1); true })
+        for (throwsAfterInterrupt in listOf(false, true)) {
+            assertThrows(InterruptedIOException::class.java) {
+                encodeGameStatePreview(8) { output ->
+                    output.write(1)
+                    Thread.currentThread().interrupt()
+                    try {
+                        assertThrows(InterruptedIOException::class.java) { output.write(2) }
+                    } finally { Thread.interrupted() }
+                    if (throwsAfterInterrupt) throw IOException("encoder hid interruption")
+                    false
+                }
+            }
+        }
+        assertNull(encodeGameStatePreview(1) { output ->
+            assertThrows(IOException::class.java) { output.write(byteArrayOf(1, 2)) }
+            true
+        })
+    }
 }
