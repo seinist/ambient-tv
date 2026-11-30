@@ -358,6 +358,7 @@ fun UnifiedBackendPlayerPanel(
                     StatisticsPanelControls(
                         preferences, page, audioSession, hasVideo,
                         onOpen = statsNavigation::openStatistics, onShowNow = statsNavigation::close,
+                        onUnavailable = { statsNavigation.backStatistics(page) },
                     )
                 }
             }

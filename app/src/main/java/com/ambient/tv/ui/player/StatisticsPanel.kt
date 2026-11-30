@@ -8,6 +8,13 @@ import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import com.ambient.tv.ui.common.RightPanelSectionTitle
+import com.ambient.tv.ui.common.SettingsSectionHeader
 import androidx.compose.ui.res.stringResource
 import com.ambient.tv.R
 import com.ambient.tv.data.local.AppPreferences
@@ -47,13 +54,35 @@ internal fun statisticsPanelTitle(page: StatisticsPanelDestination): String = wh
 }
 
 @Composable
+internal fun statisticsPanelEntryTitle(page: StatisticsPanelDestination): String = when (page.section) {
+    StatisticsPanelSection.GRAPHS -> stringResource(R.string.statistics_graphs_title)
+    StatisticsPanelSection.METRICS -> stringResource(R.string.statistics_metrics_title)
+    else -> statisticsPanelTitle(page)
+}
+
+internal val LocalStatisticsSettingsFocus = staticCompositionLocalOf<Pair<String, FocusRequester>?> { null }
+
+@Composable
 internal fun StatisticsNavigationEntry(title: String, status: String, inSettings: Boolean, onOpen: () -> Unit) {
-    if (inSettings) SettingsNavigationRow(title, summary = status.takeIf { it.isNotBlank() }, onClick = onOpen)
-    else PlayerPanelEntry(Icons.Filled.Tune, title, status, onOpen, trailingIcon = Icons.Filled.ChevronRight)
+    if (inSettings) {
+        val restore = LocalStatisticsSettingsFocus.current?.takeIf { it.first == title }?.second
+        SettingsNavigationRow(title, summary = status.takeIf { it.isNotBlank() },
+            modifier = if (restore == null) Modifier else Modifier.focusRequester(restore), onClick = onOpen)
+    } else PlayerPanelEntry(Icons.Filled.Tune, title, status, onOpen, trailingIcon = Icons.Filled.ChevronRight)
 }
 
 private val hardwareActivation = listOf(R.string.player_off, R.string.performance_activation_manual, R.string.performance_activation_always)
 private val gameActivation = listOf(R.string.player_off, R.string.game_frame_auto, R.string.game_frame_always, R.string.game_frame_counter)
+
+private fun statisticsCardConfigured(prefs: AppPreferences, session: AudioSession?, kind: StatisticsCardKind, inSettings: Boolean = false): Boolean =
+    when (kind) {
+        StatisticsCardKind.FPS -> session?.showFpsOverlay ?: inSettings
+        StatisticsCardKind.NERDS -> session?.performanceHint ?: inSettings
+        StatisticsCardKind.DROPS -> true
+        StatisticsCardKind.HARDWARE -> prefs.performanceOsdMode != 0
+        StatisticsCardKind.GAME -> prefs.statisticsCardEnabled(kind.key, prefs.gameFrameDiagnosticsMode != 0 || prefs.performanceOsdMode != 0)
+        else -> statisticsAuxiliaryEnabled(prefs, kind)
+    }
 
 @Composable
 private fun statisticsCardStatus(prefs: AppPreferences, session: AudioSession?, kind: StatisticsCardKind): String {
@@ -62,9 +91,11 @@ private fun statisticsCardStatus(prefs: AppPreferences, session: AudioSession?, 
         StatisticsCardKind.NERDS -> session?.let { if (it.performanceHint) R.string.player_on else R.string.player_off }
         StatisticsCardKind.DROPS -> session?.let { if (it.showFrameDropOverlay) R.string.player_frame_drop_overlay_always else R.string.player_frame_drop_overlay_auto }
         StatisticsCardKind.HARDWARE -> hardwareActivation[prefs.performanceOsdMode]
-        StatisticsCardKind.GAME -> if (prefs.gameFrameDiagnosticsMode == 0 &&
-            prefs.statisticsCardEnabled(kind.key, prefs.performanceOsdMode != 0)) R.string.statistics_inherited_hardware
-            else gameActivation[prefs.gameFrameDiagnosticsMode]
+        StatisticsCardKind.GAME -> when {
+            !statisticsCardConfigured(prefs, session, kind) -> R.string.player_off
+            prefs.gameFrameDiagnosticsMode == 0 -> R.string.statistics_inherited_hardware
+            else -> gameActivation[prefs.gameFrameDiagnosticsMode]
+        }
         else -> if (statisticsAuxiliaryEnabled(prefs, kind)) R.string.player_on else R.string.player_off
     }
     return label?.let { stringResource(it) }.orEmpty()
@@ -78,17 +109,7 @@ internal fun StatisticsPanelEntry(
     val kinds = statisticsPanelCards(hasVideo && session?.audioOnly == false, game)
     StatisticsNavigationEntry(
         stringResource(R.string.statistics_overlays_title),
-        stringResource(R.string.statistics_configured_count, kinds.count { kind ->
-            when (kind) {
-                StatisticsCardKind.FPS -> session?.showFpsOverlay == true
-                StatisticsCardKind.NERDS -> session?.performanceHint == true
-                StatisticsCardKind.DROPS -> true // Automatic is configured even when no loss is present.
-                StatisticsCardKind.HARDWARE -> prefs.performanceOsdMode != 0
-                StatisticsCardKind.GAME -> prefs.statisticsCardEnabled(kind.key,
-                    prefs.gameFrameDiagnosticsMode != 0 || prefs.performanceOsdMode != 0)
-                else -> statisticsAuxiliaryEnabled(prefs, kind)
-            }
-        }, kinds.size),
+        stringResource(R.string.statistics_configured_count, kinds.count { statisticsCardConfigured(prefs, session, it) }, kinds.size),
         false, onOpen,
     )
 }
@@ -103,6 +124,7 @@ internal fun StatisticsPanelControls(
     inSettings: Boolean = false,
     onOpen: (StatisticsPanelDestination) -> Unit,
     onShowNow: (() -> Unit)? = null,
+    onUnavailable: (() -> Unit)? = null,
 ) {
     val kinds = statisticsPanelCards(hasVideo && session?.audioOnly == false, game, inSettings)
     when (page.section) {
@@ -113,9 +135,20 @@ internal fun StatisticsPanelControls(
             StatisticsNavigationEntry(stringResource(R.string.statistics_layout_title), "", inSettings) {
                 onOpen(StatisticsPanelDestination(StatisticsPanelSection.LAYOUT))
             }
-            for (kind in kinds) {
-                StatisticsNavigationEntry(stringResource(kind.title), statisticsCardStatus(prefs, session, kind), inSettings) {
-                    onOpen(StatisticsPanelDestination(StatisticsPanelSection.CARD, kind))
+            val groups = listOf(
+                R.string.statistics_group_playback to setOf(StatisticsCardKind.FPS, StatisticsCardKind.DROPS, StatisticsCardKind.NERDS),
+                R.string.statistics_group_game to setOf(StatisticsCardKind.GAME, StatisticsCardKind.PACING, StatisticsCardKind.TRANSPORT),
+                R.string.statistics_group_system to setOf(StatisticsCardKind.HARDWARE, StatisticsCardKind.CORES, StatisticsCardKind.THREADS),
+            )
+            for ((label, group) in groups) {
+                val visible = kinds.filter { it in group }
+                if (visible.isEmpty()) continue
+                if (inSettings) SettingsSectionHeader(stringResource(label))
+                else RightPanelSectionTitle(stringResource(label))
+                for (kind in visible) {
+                    StatisticsNavigationEntry(stringResource(kind.title), statisticsCardStatus(prefs, session, kind), inSettings) {
+                        onOpen(StatisticsPanelDestination(StatisticsPanelSection.CARD, kind))
+                    }
                 }
             }
         }
@@ -127,6 +160,14 @@ internal fun StatisticsPanelControls(
         StatisticsPanelSection.CARD, StatisticsPanelSection.GRAPHS, StatisticsPanelSection.METRICS -> {
             val kind = page.kind ?: return
             if (kind !in kinds) return
+            val subpage = page.section != StatisticsPanelSection.CARD
+            val configured = statisticsCardConfigured(prefs, session, kind, inSettings)
+            val canShow = !subpage || (configured &&
+                (page.section != StatisticsPanelSection.METRICS || prefs.statisticsCardLevel(kind.key) == 4))
+            if (!canShow) {
+                LaunchedEffect(page) { onUnavailable?.invoke() }
+                return
+            }
             if (page.section == StatisticsPanelSection.GRAPHS) {
                 StatisticsCardGraphs(prefs, session, kind, inSettings)
                 return
@@ -157,7 +198,6 @@ internal fun StatisticsPanelControls(
                     session?.let {
                         PlayerPanelEntry(Icons.AutoMirrored.Filled.ShowChart, stringResource(R.string.statistics_activation_title),
                             statisticsCardStatus(prefs, it, kind), { it.showFrameDropOverlay = !it.showFrameDropOverlay })
-
                     }
                     true // Automatic is an active, independently configurable mode.
                 }

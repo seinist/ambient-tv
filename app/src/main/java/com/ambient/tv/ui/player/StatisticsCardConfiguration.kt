@@ -229,7 +229,7 @@ internal fun StatisticsAuxiliaryCardControls(
     prefs: AppPreferences, kind: StatisticsCardKind, inSettings: Boolean = false, activationOnly: Boolean = false,
 ) {
     val enabled = statisticsAuxiliaryEnabled(prefs, kind)
-    val title = stringResource(kind.title)
+    val title = stringResource(if (activationOnly) R.string.statistics_activation_title else kind.title)
     val change = { prefs.setStatisticsCardEnabled(kind.key, !enabled) }
     if (inSettings) TvSettingRow(title = title, body = "", checked = enabled, onCheckedChange = { change() })
     else PlayerPanelEntry(Icons.Filled.Tune, title, stringResource(if (enabled) R.string.player_on else R.string.player_off), change)

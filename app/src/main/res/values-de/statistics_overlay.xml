@@ -93,4 +93,7 @@
     <string name="statistics_activation_title">Aktivierung</string>
     <string name="statistics_configured_count">%1$d von %2$d konfiguriert</string>
     <string name="statistics_inherited_hardware">Wie Hardware-Overlay</string>
+    <string name="statistics_group_playback">Wiedergabe</string>
+    <string name="statistics_group_game">Gaming</string>
+    <string name="statistics_group_system">System &amp; Hardware</string>
 </resources>

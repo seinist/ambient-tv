@@ -116,6 +116,9 @@ fun AppDialog(
     footer: @Composable RowScope.() -> Unit = {
         TvActionButton(text = stringResource(R.string.back), onClick = onDismiss)
     },
+    /** A nested settings page changes its content and scroll, not the native dialog window. */
+    contentPageKey: Any? = null,
+    preferredContentFocus: FocusRequester? = null,
     /** Null for confirmation-only dialogs: skips the content area and its extra hairline. */
     content: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
@@ -137,7 +140,7 @@ fun AppDialog(
     val screenHeight = com.ambient.tv.ui.display.uiRenderScreenHeight()
     val maxHeight = screenHeight * effectiveMaxHeightFraction
     val verticalInset = screenHeight * ((1f - effectiveMaxHeightFraction) / 2f)
-    val listScroll = rememberScrollState()
+    val listScroll = androidx.compose.runtime.key(contentPageKey) { rememberScrollState() }
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -171,7 +174,15 @@ fun AppDialog(
             val listOverflow = scrollable && listScroll.maxValue > 0
             val footerFocus = remember { FocusRequester() }
             val scrollbarContentFocus = remember { FocusRequester() }
-            val contentButtons = remember { DialogButtonFocusScope() }
+            val contentButtons = remember(contentPageKey) { DialogButtonFocusScope() }
+            LaunchedEffect(contentPageKey, preferredContentFocus) {
+                if (contentPageKey != null && !handheld) {
+                    retryFocusFor {
+                        val target = preferredContentFocus ?: scrollbarContentFocus
+                        runCatching { target.requestFocus() }.getOrDefault(false)
+                    }
+                }
+            }
             val footerButtons = remember { DialogButtonFocusScope(containSingleButton = true) }
             Box(Modifier.navigationSoundInput().fillMaxSize()) {
             // The dialog window fills the screen, so Android cannot detect taps outside
@@ -254,7 +265,7 @@ fun AppDialog(
                                 CompositionLocalProvider(
                                     LocalScrollListActionFocus provides footerFocus,
                                     LocalDialogButtonFocus provides contentButtons,
-                                ) { content() }
+                                ) { androidx.compose.runtime.key(contentPageKey) { content() } }
                             },
                         )
                         if (scrollable) OverlayEdgeFades(listScroll.canScrollBackward, listScroll.canScrollForward)

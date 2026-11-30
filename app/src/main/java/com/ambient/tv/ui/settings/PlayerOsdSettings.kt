@@ -9,12 +9,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.key
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.focus.FocusRequester
 import com.ambient.tv.ui.common.AppDialog
 import com.ambient.tv.ui.common.SettingsNavigationRow
 import com.ambient.tv.ui.player.StatisticsPanelDestination
 import com.ambient.tv.ui.player.StatisticsPanelControls
 import com.ambient.tv.ui.player.statisticsPanelTitle
+import com.ambient.tv.ui.player.statisticsPanelEntryTitle
+import com.ambient.tv.ui.player.LocalStatisticsSettingsFocus
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ambient.tv.R
@@ -47,20 +50,38 @@ internal fun PlayerOsdSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = a
 @Composable
 private fun StatisticsSettingsEntry(prefs: com.ambient.tv.data.local.AppPreferences) {
     val pages = remember { mutableStateListOf<StatisticsPanelDestination>() }
+    var returnTo by remember { mutableStateOf<StatisticsPanelDestination?>(null) }
     SettingsNavigationRow(stringResource(R.string.statistics_overlays_title), onClick = {
+        returnTo = null
         pages.clear()
         pages.add(StatisticsPanelDestination())
     })
     val page = pages.lastOrNull() ?: return
-    // Each level owns its scroll and selector state. Back visits the actual parent.
-    key(page) {
-        AppDialog(
-            title = statisticsPanelTitle(page),
-            onDismiss = { if (pages.lastOrNull() == page) pages.removeAt(pages.lastIndex) },
-            fillHeight = true,
-        ) {
+    val preferred = remember(page, returnTo) { returnTo?.let { FocusRequester() } }
+    val focusTitle = returnTo?.let { statisticsPanelEntryTitle(it) }
+    val back = {
+        if (pages.lastOrNull() == page) {
+            pages.removeAt(pages.lastIndex)
+            returnTo = if (pages.isNotEmpty()) page else null
+        }
+    }
+    // A single native window stays open as its child content changes.
+    AppDialog(
+        title = statisticsPanelTitle(page),
+        onDismiss = back,
+        fillHeight = true,
+        contentPageKey = page,
+        preferredContentFocus = preferred,
+    ) {
+        CompositionLocalProvider(LocalStatisticsSettingsFocus provides
+            (if (focusTitle != null && preferred != null) focusTitle to preferred else null)) {
             StatisticsPanelControls(prefs, page, session = null, hasVideo = true, inSettings = true,
-                onOpen = { destination -> if (pages.lastOrNull() == page && destination != page) pages.add(destination) })
+                onOpen = { destination ->
+                    if (pages.lastOrNull() == page && destination != page) {
+                        returnTo = null
+                        pages.add(destination)
+                    }
+                }, onUnavailable = back)
         }
     }
 }

@@ -40,7 +40,7 @@ internal fun PlayerOsdInfoPanelEntry(audioSession: AudioSession?, hasVideo: Bool
     PlayerPanelEntry(
         icon = Icons.Filled.Tune,
         title = stringResource(R.string.player_osd_info),
-        value = osdInfoEntries(hasVideo, tvRemote = !LocalHandheldUi.current).map { stringResource(it.summary) }.joinToString(" · "),
+        value = osdInfoEntries(hasVideo && audioSession?.audioOnly != true, tvRemote = !LocalHandheldUi.current).map { stringResource(it.summary) }.joinToString(" · "),
         onClick = onOpen,
     )
 }

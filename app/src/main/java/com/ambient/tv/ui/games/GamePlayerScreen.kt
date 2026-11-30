@@ -2154,7 +2154,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                             )
                         }
                         open == GamePanel.PERFORMANCE -> {
-                            val statistics = gamePanels.page?.statistics
+                            val gamePage = gamePanels.page
+                            val statistics = gamePage?.statistics
                             if (statistics == null) {
                                 com.ambient.tv.ui.performance.PerformanceOsdControls(onShowNow = resume)
                             } else androidx.compose.runtime.key(statistics) {
@@ -2162,6 +2163,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     com.ambient.tv.ui.player.videoImagePreferences(context),
                                     statistics, null, hasVideo = true, game = true,
                                     onOpen = gamePanels::openStatistics, onShowNow = resume,
+                                    onUnavailable = { gamePanels.back(gamePage) },
                                 )
                             }
                         }
