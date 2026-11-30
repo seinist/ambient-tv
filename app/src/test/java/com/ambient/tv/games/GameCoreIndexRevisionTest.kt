@@ -20,6 +20,28 @@ class GameCoreIndexRevisionTest {
         rejected { guard.accept("baseline", "cores-1", earlier, "a") }
     }
 
+    @Test fun historicalTagCannotBeReusedWithNewerTimestamp() {
+        guard.accept("baseline", "cores-1", earlier, "a")
+        guard.accept("baseline", "cores-2", later, "b")
+        val newest = "2026-11-30T12:00:00Z"
+        rejected { guard.accept("baseline", "cores-1", newest, "a") }
+        rejected { guard.accept("baseline", "cores-1", newest, "c") }
+        guard.accept("baseline", "cores-2", later, "b")
+        guard.accept("baseline", "cores-3", newest, "c")
+        rejected { guard.accept("baseline", "cores-2", "2026-11-30T13:00:00Z", "d") }
+    }
+
+    @Test fun sessionHistoryLimitDoesNotEvictOldTagsOrBlockCurrentRevision() {
+        val bounded = CoreIndexRevisionGuard(2)
+        bounded.accept("baseline", "cores-1", earlier, "a")
+        bounded.accept("baseline", "cores-2", later, "b")
+        rejected { bounded.accept("baseline", "cores-3", "2026-11-30T12:00:00Z", "c") }
+        rejected { bounded.accept("baseline", "cores-1", "2026-11-30T12:00:00Z", "c") }
+        bounded.accept("baseline", "cores-2", later, "b")
+        bounded.accept("optimized", "core-experiments-optimized--1", earlier, "a")
+        bounded.accept("optimized", "core-experiments-optimized--2", later, "b")
+    }
+
     @Test fun missingObservedIndexCannotTriggerHistoricalFallback() {
         guard.checkMissing("baseline")
         guard.accept("baseline", "cores-1", earlier, "a")
