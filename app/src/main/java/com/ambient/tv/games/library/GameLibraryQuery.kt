@@ -31,18 +31,33 @@ internal data class GameLibrarySql(val sql: String, val args: Array<String>)
  * including final sigma, dotless i and supplementary letters, for literal substring searches.
  * This is not full Unicode case folding (which would turn ß into ss and change contains()).
  */
-internal fun gameSearchKey(value: String): String = buildString(value.length) {
+internal fun gameSearchKey(value: String): String {
     var at = 0
     while (at < value.length) {
-        val point = value.codePointAt(at)
-        appendCodePoint(Character.toLowerCase(Character.toUpperCase(point)))
-        at += Character.charCount(point)
+        val c = value[at]
+        if (c > '\u007f' || c in 'A'..'Z') break
+        at++
+    }
+    if (at == value.length) return value
+    return buildString(value.length) {
+        append(value, 0, at)
+        while (at < value.length) {
+            val c = value[at]
+            if (c <= '\u007f') {
+                append(if (c in 'A'..'Z') (c.code + 32).toChar() else c)
+                at++
+            } else {
+                val point = value.codePointAt(at)
+                appendCodePoint(Character.toLowerCase(Character.toUpperCase(point)))
+                at += Character.charCount(point)
+            }
+        }
     }
 }
 
 /** The same bucket drives title ordering, the visible index and all alphabet jumps. */
 internal fun gameIndexLetter(title: String): Char {
-    val initial = title.trimStart().firstOrNull()
+    val initial = title.firstOrNull { !it.isWhitespace() }
     return initial?.takeIf { it.isLetter() }?.uppercaseChar() ?: '#'
 }
 
@@ -58,9 +73,11 @@ internal fun gameSortKey(value: String): ByteArray {
     }
 }
 
+private val filenameWhitespace = Regex("\\s+")
+
 internal fun gameDisplayFileName(filename: String): String =
     filename.substringBeforeLast('.', filename)
-        .replace('_', ' ').replace(Regex("\\s+"), " ").trim()
+        .replace('_', ' ').replace(filenameWhitespace, " ").trim()
 
 internal fun gameQueryDigest(values: Iterable<String>): String {
     val digest = java.security.MessageDigest.getInstance("SHA-256")
