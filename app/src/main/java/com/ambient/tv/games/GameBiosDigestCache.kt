@@ -2,6 +2,8 @@ package com.ambient.tv.games
 
 import java.io.File
 import java.io.IOException
+import java.io.InterruptedIOException
+import java.nio.channels.ClosedByInterruptException
 import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.NoSuchFileException
@@ -21,24 +23,42 @@ internal class GameBiosDigestCache(private val digest: (File) -> String) {
         if (attrs.isRegularFile) Stamp(attrs.size(), attrs.lastModifiedTime(), attrs.creationTime(), attrs.fileKey()) else null
     } catch (_: NoSuchFileException) { null }
 
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Firmware hash interrupted")
+    }
+
+    private inline fun <T> readOr(fallback: () -> T, read: () -> T): T {
+        checkInterrupted()
+        val result = try { read() }
+        catch (error: InterruptedIOException) { throw error }
+        catch (error: ClosedByInterruptException) {
+            throw InterruptedIOException("Firmware hash interrupted").apply { initCause(error) }
+        }
+        catch (_: IOException) { checkInterrupted(); fallback() }
+        checkInterrupted()
+        return result
+    }
+
     /** null means absent; an empty digest means present but not verified. Retry one raced read. */
     fun lookup(file: File): String? {
         val path = file.absolutePath
         repeat(2) {
-            val before = try { stamp(file) } catch (_: IOException) { return "" }
-            if (before == null) { checked.remove(path); return null }
-            if (before.size > GameFirmwareDigest.MAX_BYTES) { checked.remove(path); return "" }
-            if (before.key != null)
-                checked[path]?.takeIf { it.first == before }?.let { return it.second }
-            val value = try { digest(file) } catch (_: IOException) { null }
-            val after = try { stamp(file) } catch (_: IOException) { return "" }
+            val identity = readOr({ return "" }) { stamp(file) }
+            if (identity == null) { checked.remove(path); return null }
+            if (identity.size > GameFirmwareDigest.MAX_BYTES) { checked.remove(path); return "" }
+            if (identity.key != null)
+                checked[path]?.takeIf { it.first == identity }?.let { checkInterrupted(); return it.second }
+            val value = readOr<String?>({ null }) { digest(file) }
+            val after = readOr({ return "" }) { stamp(file) }
             if (after == null) { checked.remove(path); return null }
-            if (before == after) {
-                if (value != null && before.key != null) checked[path] = before to value
+            if (identity == after) {
+                checkInterrupted()
+                if (value != null && identity.key != null) checked[path] = identity to value
                 return value.orEmpty()
             }
         }
         // Continuous replacement is not evidence that the current BIOS is valid.
+        checkInterrupted()
         checked.remove(path)
         return ""
     }
