@@ -54,3 +54,44 @@ internal fun requireCoreHistoryPageSize(requested: Int, received: Int) {
     require(requested > 0)
     if (received !in 0..requested) throw IOException("Invalid core release history page size")
 }
+
+/**
+ * Offset pagination is only safe if the complete observed release list has unique tags.
+ * Observe even unrelated/draft entries, since a repeated filtered entry can hide a core
+ * release when the remote list changes between pages. Keep the extra identity set bounded.
+ */
+internal class CoreReleaseHistoryPageGuard(
+    private val maxTags: Int = 3_000,
+    private val maxTagChars: Long = 8L * 1024 * 1024,
+) {
+    init { require(maxTags >= 0 && maxTagChars >= 0) }
+
+    private val observed = HashSet<String>()
+    private var retainedChars = 0L
+
+    fun observePage(requested: Int, tags: List<String>, checkActive: () -> Unit = {}) {
+        checkActive()
+        requireCoreHistoryPageSize(requested, tags.size)
+        if (tags.size > maxTags - observed.size)
+            throw IOException("Core release history exceeds observed tag budget")
+        val pending = HashSet<String>()
+        var addedChars = 0L
+        for (tag in tags) {
+            checkActive()
+            if (tag.isBlank()) throw IOException("Missing core release history tag")
+            if (tag in observed || !pending.add(tag))
+                throw IOException("Duplicate release tag in paged core history")
+            if (tag.length.toLong() > maxTagChars - retainedChars - addedChars)
+                throw IOException("Core release history exceeds observed tag budget")
+            addedChars += tag.length.toLong()
+        }
+        checkActive()
+        observed.addAll(pending)
+        retainedChars += addedChars
+    }
+}
+
+/** Published releases must carry a real UTC timestamp; malformed history is not absence. */
+internal fun requireCoreReleasePublished(published: String?): java.time.Instant =
+    published?.let(::parseCoreIndexCreated)
+        ?: throw IOException("Invalid core release publication time")
