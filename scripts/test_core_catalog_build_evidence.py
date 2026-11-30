@@ -131,5 +131,49 @@ class CoreCatalogBuildEvidenceTest(unittest.TestCase):
             expected_jobs(bad)
 
 
+
+class CoreCatalogPlannerIntegrationTest(unittest.TestCase):
+    def test_real_catalog_matches_every_public_planner_shard(self):
+        # The evidence gate intentionally derives its expected matrix separately
+        # from the build planner. Reconcile both against the actual checkout.
+        from core_build_policy import plan
+
+        root = Path(__file__).resolve().parents[1]
+        catalog = json.loads((root / "cores/cores.json").read_text())
+        expected = expected_jobs(catalog)
+        actual = {}
+        for profile in PROFILES:
+            for abi in catalog["abis"]:
+                if profile == "optimized-a57" and abi != "arm64-v8a":
+                    continue
+                jobs = plan(catalog, "workflow_dispatch", "refs/heads/main", False,
+                            abis=abi, profile=profile)["include"]
+                for job in jobs:
+                    artifact = job["artifact"]
+                    self.assertNotIn(artifact, actual)
+                    actual[artifact] = {key: job[key] for key in ("core", "abi", "commit", "profile")}
+                    self.assertEqual(job["cflags"].split(), PROFILES[profile][0])
+                    self.assertEqual(job["ldflags"].split(), PROFILES[profile][1])
+        self.assertEqual(actual, expected)
+
+    def test_catalog_gate_is_read_only_and_requires_all_jobs(self):
+        root = Path(__file__).resolve().parents[1] / ".github/workflows"
+        catalog = (root / "core-catalog-validation.yml").read_text()
+        worker = (root / "cores-build-shard.yml").read_text()
+        caller = (root / "cores.yml").read_text()
+        self.assertIn("catalog_validation: true", catalog)
+        self.assertIn("needs: [core-policy, catalog]", catalog)
+        self.assertIn('test "$POLICY_RESULT" = success', catalog)
+        self.assertIn('test "$CATALOG_RESULT" = success', catalog)
+        self.assertIn("pattern: catalog-proof-*", catalog)
+        self.assertIn("merge-multiple: false", catalog)
+        self.assertIn("core_catalog_build_evidence.py reconcile", catalog)
+        self.assertIn("catalog_validation: ${{ inputs.catalog_validation || false }}", caller)
+        self.assertIn("if: inputs.catalog_validation", worker)
+        self.assertIn("core_catalog_build_evidence.py proof", worker)
+        self.assertIn("name: catalog-proof-${{ matrix.artifact }}", worker)
+        self.assertNotIn("contents: write", worker)
+
+
 if __name__ == "__main__":
     unittest.main()
