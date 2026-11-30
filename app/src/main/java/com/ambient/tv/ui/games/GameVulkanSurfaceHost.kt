@@ -91,6 +91,7 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var fullscreenSurfaceReady = false
     @Volatile private var surfaceMatchesMode = false
     private val surfaceWatchdog = GameVulkanSurfaceWatchdog()
+    private var watchdogTimeout: Runnable? = null
     private var lastStatus = GameVulkanSdrStatus()
 
     private val probeSurface = SurfaceView(context).apply {
@@ -326,20 +327,30 @@ internal class GameVulkanSurfaceHost(
         onNativeStatus(lastStatus)
     }
 
+    private fun clearSurfaceWatchdogTimeout() {
+        watchdogTimeout?.let { main.removeCallbacks(it) }
+        watchdogTimeout = null
+    }
+
     private fun refreshSurfaceWatchdog() {
+        clearSurfaceWatchdogTimeout()
         val attempt = surfaceWatchdog.advance()
         if (!fullscreenVisible || disposed) return
-        main.postDelayed({
-            if (surfaceWatchdog.shouldDemote(attempt, !disposed && fullscreenVisible,
+        val timeout = Runnable {
+            watchdogTimeout = null
+            if (surfaceWatchdog.timeoutExpired(attempt, !disposed && fullscreenVisible,
                     fullscreenSurfaceReady && confirmed(readNativeStatus()))) {
                 fullscreenRequested = false
                 demoteToProbe()
                 onFullscreenLost()
             }
-        }, 5000L)
+        }
+        watchdogTimeout = timeout
+        main.postDelayed(timeout, 5000L)
     }
 
     private fun demoteToProbe() {
+        clearSurfaceWatchdogTimeout()
         setNativeFullscreenGate(false)
         fullscreenSurfaceReady = false
         if (!fullscreenVisible) return
