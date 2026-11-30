@@ -89,7 +89,7 @@ jobs:
       - name: Install build tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build glslang-tools
+          sudo apt-get install -y ninja-build glslang-tools spirv-tools
           sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           [ -x "$sdkmanager" ] || sdkmanager="$(command -v sdkmanager)"
           yes | "$sdkmanager" --licenses > /dev/null 2>&1 || true
@@ -100,7 +100,7 @@ jobs:
           ABI: ${{ matrix.abi }}
         run: |
           set -euo pipefail
-          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI"
+          python3 scripts/build_melonds_gles_candidate.py --abi "$ABI" --ndk "$ANDROID_HOME/ndk/30.0.16248370" --output "candidate/$ABI" --validate-vulkan
       - uses: actions/upload-artifact@v4
         with:
           name: melonds-gles32-candidate-${{ matrix.abi }}

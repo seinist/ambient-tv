@@ -12,6 +12,7 @@ import tempfile
 
 from core_build_policy import validate_catalog
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
+from core_melonds_vulkan import compile_raster
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -79,7 +80,7 @@ def validate_shaders(work, source, wrapper):
     print(f"PASS {count} engine GLSL ES program pairs plus the libretro compositor")
 
 
-def build(work, abi, ndk, prepare_only=False, output=None):
+def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False):
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
     _, entries, _ = validate_catalog(catalog)
     core = next(c for c in entries if c["core"] == "melondsds")
@@ -94,7 +95,32 @@ def build(work, abi, ndk, prepare_only=False, output=None):
     source = dependencies / "melonds-src"
     checkout(wrapper, core["repo"], core["commit"])
     checkout(source, engine["repo"], engine["commit"])
+    # Compile original engine shaders before GLES modifies any source.
+    # This candidate compiles the native 3D callback against the real
+    # upstream GPU/Texcache ABI, but does not advertise a Vulkan renderer.
+    if validate_vulkan:
+        vulkan = work / "vulkan-shaders"
+        compile_raster(source, vulkan)
     prepare_engine(source, engine["commit"])
+    if validate_vulkan:
+        native = source / "src/ambient_vulkan_candidate"
+        native.mkdir()
+        for header in sorted((ROOT / "scripts/native_melonds").glob("ambient_*.h")):
+            shutil.copy2(header, native / header.name)
+        shutil.copy2(vulkan / "raster_abi.h", native / "raster_abi.h")
+        (native / "renderer3d.cpp").write_text(
+            '#include "ambient_melonds_renderer3d.h"\n'
+            'namespace ambient::melonds::vk {\n'
+            'std::unique_ptr<::melonDS::Renderer3D> makeNativeRenderer3D(\n'
+            '    ::melonDS::GPU3D& gpu,VkPhysicalDevice physical,VkDevice device,\n'
+            '    VkPipelineCache cache,unsigned scale,bool better) {\n'
+            '    return std::make_unique<EmulatorRenderer3D>(gpu,physical,device,cache,scale,better);\n'
+            '}\n}\n')
+        cmake = source / "src/CMakeLists.txt"
+        cmake.write_text(cmake.read_text() + "\n"
+            "target_sources(core PRIVATE ambient_vulkan_candidate/renderer3d.cpp)\n"
+            "target_include_directories(core PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})\n"
+            "target_link_libraries(core PRIVATE vulkan)\n")
     prepare_core_wrapper(wrapper, core["commit"])
     validate_shaders(work, source, wrapper)
     if prepare_only:
@@ -127,6 +153,9 @@ def build(work, abi, ndk, prepare_only=False, output=None):
         if not selected or not all("AMBIENT_GLES_RASTER_ONLY" in c.get("command", "") and
                                    "HAVE_OPENGLES32" in c.get("command", "") for c in selected):
             raise RuntimeError(f"GLES compile evidence missing: {name}")
+    if validate_vulkan and not any(Path(c['file']).name == 'renderer3d.cpp' and
+                                   'ambient_vulkan_candidate' in c['file'] for c in commands):
+        raise RuntimeError('Native Vulkan callback compilation missing')
     if any(Path(c["file"]).name == "GPU3D_Compute.cpp" for c in commands):
         raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
     run("cmake", "--build", build_dir, "--target", "melondsds_libretro", "--parallel", str(min(4, os.cpu_count() or 1)))
@@ -149,13 +178,10 @@ def build(work, abi, ndk, prepare_only=False, output=None):
         def digest(path):
             return hashlib.sha256(path.read_bytes()).hexdigest()
         recipe_files = [ROOT / "scripts/core_melonds_gles.py", Path(__file__).resolve(),
-                        ROOT / "scripts/native_melonds/ambient_gles_contract.h",
-                        ROOT / "scripts/native_melonds/ambient_gles_pixels.h",
-                        ROOT / "scripts/native_melonds/ambient_ds_geometry.h",
-                        ROOT / "scripts/native_melonds/ambient_ds_scene.h",
-                        ROOT / "scripts/native_melonds/ambient_ds_frame.h"]
+                        ROOT / "scripts/core_melonds_vulkan.py",
+                        *sorted((ROOT / "scripts/native_melonds").glob("ambient_*.h"))]
         manifest = {"candidate": "melonds-gles32-raster", "publishable": False,
-                    "abi": abi, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
+                    "abi": abi, "native_vulkan_callback_compiled": validate_vulkan, "wrapper": {"repo": core["repo"], "commit": core["commit"]},
                     "engine": engine, "library": library.name, "sha256": digest(library),
                     "recipe_sha256": {str(p.relative_to(ROOT)): digest(p) for p in recipe_files}}
         (output / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n")
@@ -166,11 +192,12 @@ def main():
     parser.add_argument("--abi", default="arm64-v8a")
     parser.add_argument("--ndk", type=Path, default=Path(os.environ.get("ANDROID_NDK_HOME", "")))
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--validate-vulkan", action="store_true", help="Compile native callbacks without advertising Vulkan")
     parser.add_argument("--output", type=Path, help="Retain unpublished candidate and provenance for device testing")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:
         build(Path(directory), args.abi, args.ndk.resolve(), args.prepare_only,
-              args.output.resolve() if args.output else None)
+              args.output.resolve() if args.output else None, args.validate_vulkan)
 
 
 if __name__ == "__main__":
