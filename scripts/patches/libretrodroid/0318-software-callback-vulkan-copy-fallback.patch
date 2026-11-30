@@ -191,7 +191,7 @@ diff --git a/src/main/cpp/vulkan/vulkanbackend.h b/src/main/cpp/vulkan/vulkanbac
      }
 +    // GL-thread only. Do not copy merely because the probe opened a device.
 +    bool softwareCopyOutputActive() const noexcept {
-+        return softwarePresentation && nativeSdrWindow && !nativeSdrDisabled && nativeSlang.requested();
++        return softwarePresentation && !hasFatalError() && !shutdownReady && nativeSdrWindow && !nativeSdrDisabled && nativeSlang.requested();
 +    }
  #if defined(__ANDROID__)
 diff --git a/src/main/cpp/libretrodroid.cpp b/src/main/cpp/libretrodroid.cpp
@@ -227,3 +227,12 @@ diff --git a/src/main/cpp/renderers/es3/softwareahbframes.h b/src/main/cpp/rende
 -    bool selected_ = false, failed_ = false;
 +    bool selected_ = false, failed_ = false, copiedWriter_ = false;
  #else
+diff --git a/src/main/cpp/video.cpp b/src/main/cpp/video.cpp
+--- a/src/main/cpp/video.cpp
++++ b/src/main/cpp/video.cpp
+@@ -31,2 +31,5 @@
+ #include "softwareframebufferscope.h"
++#if defined(__ANDROID__)
++#include "vulkan/vulkanbackend.h"
++#endif
+ #include "ambientgametrace.h"
