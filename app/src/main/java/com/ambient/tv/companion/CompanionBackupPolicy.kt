@@ -189,6 +189,24 @@ internal object CompanionBackupPolicy {
             p.text(key).let { if (key == "host") normalizedHost(it) else it }) }).toString()
     }
 
+    private val sourceGroups = listOf("servers", "jellyfinServers", "embyServers", "fileSources", "dlnaServers")
+
+    private fun profileOf(entry: JsonObject, nested: Boolean): JsonObject? =
+        if (nested) entry["profile"] as? JsonObject else entry
+
+    // Reject every ambiguous occurrence before mapping IDs, sessions or passwords.
+    private fun unambiguousEntries(entries: List<JsonObject>, field: String): List<JsonObject> {
+        val nested = field in setOf("servers", "jellyfinServers", "embyServers")
+        val profiles = entries.mapNotNull { profileOf(it, nested) }
+        val ids = GameLibrarySyncMerge.uniqueIds(profiles) { it.text("id") }
+        val endpoints = GameLibrarySyncMerge.uniqueIds(profiles) { identity(it, field) }
+        return entries.filter { entry ->
+            val profile = profileOf(entry, nested) ?: return@filter false
+            val id = profile.text("id")
+            id.isNotBlank() && id.length <= 256 && id in ids && identity(profile, field) in endpoints
+        }
+    }
+
     /**
      * [sessions]: login sessions (Plex/Jellyfin/Emby tokens, SmartTube accounts, Spotify tokens),
      * so the receiver is signed in. [credentials]: passwords and keys. Both are off by default
@@ -236,11 +254,13 @@ internal object CompanionBackupPolicy {
             for (key in listOf("iptvSources", "openSubtitlesApiKey", "openSubtitlesUsername", "openSubtitlesPassword")) s[key] = JsonNull
         }
         // Per-source VPN routing and local paths are never portable, even when credentials are selected.
-        val senderSources = s.getValue("fileSources").jsonArray.map { it.jsonObject }
-        val uniqueSenderIds = GameLibrarySyncMerge.uniqueIds(senderSources) { it.text("id") }
-        s["fileSources"] = JsonArray(senderSources.filter {
-            it.text("kind") != "local" && it.text("id") in uniqueSenderIds
-        }.map { JsonObject(it - "wireGuard") })
+        for (field in sourceGroups) {
+            val entries = s.getValue(field).jsonArray.map { it.jsonObject }
+            val safe = unambiguousEntries(entries, field)
+            s[field] = JsonArray(if (field == "fileSources") safe.filter {
+                it.text("kind") != "local"
+            }.map { JsonObject(it - "wireGuard") } else safe)
+        }
         // SAF document IDs/permissions are device-specific. Only include game folders
         // whose NAS source actually travels with this Companion payload.
         val portableSourceIds = s.getValue("fileSources").jsonArray.map { it.jsonObject.text("id") }.toSet()
@@ -340,26 +360,38 @@ internal object CompanionBackupPolicy {
         val ssh = (current["sshKeys"] as? JsonObject).orEmpty().toMutableMap()
         // Sender ID -> ID on the receiver, so the sender's active server can be resolved after the merge.
         val mappedIds = mutableMapOf<String, MutableMap<String, String>>()
-        val uniqueSenderFileIds = GameLibrarySyncMerge.uniqueIds(incoming.list("fileSources")) { it.text("id") }
-        for (field in listOf("servers", "jellyfinServers", "embyServers", "fileSources", "dlnaServers")) {
+        for (field in sourceGroups) {
             val nested = field in setOf("servers", "jellyfinServers", "embyServers")
             val values = current.list(field).toMutableList()
             val limit = if (field == "dlnaServers") 30 else 50
-            for (entry in incoming.list(field)) {
-                if (nested && entry["profile"] !is JsonObject) continue
-                val profile = if (nested) entry.getValue("profile").jsonObject else entry
-                if (field == "fileSources" && (profile.text("kind") == "local" ||
-                        profile.text("id") !in uniqueSenderFileIds)) continue
-                val index = values.indexOfFirst { existing -> identity(if (nested) existing.getValue("profile").jsonObject else existing, field) == identity(profile, field) }
+            for (entry in unambiguousEntries(incoming.list(field), field)) {
+                val profile = profileOf(entry, nested) ?: continue
+                if (field == "fileSources" && profile.text("kind") == "local") continue
+                val endpoint = identity(profile, field)
+                val matches = values.indices.filter { index ->
+                    profileOf(values[index], nested)?.let { identity(it, field) == endpoint } == true
+                }
+                // Never choose an arbitrary existing account or bind secrets to a duplicated ID.
+                if (matches.size > 1) continue
+                val index = matches.singleOrNull() ?: -1
                 val previous = values.getOrNull(index)
-                val oldProfile = previous?.let { if (nested) it.getValue("profile").jsonObject else it }
+                val oldProfile = previous?.let { profileOf(it, nested) }
+                if (oldProfile != null) {
+                    val oldId = oldProfile.text("id")
+                    if (oldId.isBlank() || values.count { profileOf(it, nested)?.text("id") == oldId } != 1) continue
+                }
                 val sourceId = profile.text("id")
                 if (previous != null && !overwrite) { mappedIds.getOrPut(field) { mutableMapOf() }[sourceId] = oldProfile!!.text("id"); continue }
                 // A single malformed entry is skipped instead of aborting the whole merge.
                 if (sourceId.isBlank() || sourceId.length > 256) continue
                 if (index < 0 && values.size >= limit) continue
                 val id = oldProfile?.text("id") ?: run {
-                    val used = values.map { (if (nested) it.getValue("profile").jsonObject else it).text("id") }.toSet()
+                    val used = values.mapNotNull { profileOf(it, nested)?.text("id") }.toMutableSet()
+                    // Stale credentials must not become attached to a newly imported endpoint.
+                    if (field == "fileSources") {
+                        used.addAll(smb.keys)
+                        used.addAll(ssh.keys)
+                    }
                     if (sourceId !in used) sourceId else {
                         val base = "remote-${fingerprint(identity(profile, field).toByteArray()).take(24)}"
                         var candidate = base
@@ -457,13 +489,14 @@ internal object CompanionBackupPolicy {
         for ((field, enabled) in listOf("servers" to "plexEnabled", "jellyfinServers" to "jellyfinEnabled", "embyServers" to "embyEnabled", "fileSources" to "filesEnabled")) {
             if (result.getValue(field).jsonArray.size > current.list(field).size) result[enabled] = JsonPrimitive(true)
             // A system the sender uses with transferred accounts is switched on here too (never off).
-            if (incoming[enabled]?.jsonPrimitive?.booleanOrNull == true && incoming.list(field).isNotEmpty()) result[enabled] = JsonPrimitive(true)
+            if (incoming[enabled]?.jsonPrimitive?.booleanOrNull == true && !mappedIds[field].isNullOrEmpty()) result[enabled] = JsonPrimitive(true)
         }
         // The receiver keeps a valid active selection; without one it adopts the sender's (fresh setup).
         for ((field, active) in listOf("servers" to "activeServerId", "jellyfinServers" to "activeJellyfinServerId", "embyServers" to "activeEmbyServerId")) {
-            val ids = result.getValue(field).jsonArray.map { it.jsonObject.getValue("profile").jsonObject.text("id") }
+            val profiles = result.getValue(field).jsonArray.mapNotNull { profileOf(it.jsonObject, true) }
+            val ids = GameLibrarySyncMerge.uniqueIds(profiles) { it.text("id") }
             if (current.text(active) in ids) continue
-            mappedIds[field]?.get(incoming.text(active))?.let { result[active] = JsonPrimitive(it) }
+            mappedIds[field]?.get(incoming.text(active))?.takeIf { it in ids }?.let { result[active] = JsonPrimitive(it) }
         }
         if (incoming["youtubeEnabled"]?.jsonPrimitive?.booleanOrNull == true) result["youtubeEnabled"] = JsonPrimitive(true)
         val sourceTvh = incoming.text("tvheadendHost")
