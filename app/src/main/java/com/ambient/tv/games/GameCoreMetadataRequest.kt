@@ -5,7 +5,6 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.Response
-import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.InputStream
 
@@ -75,20 +74,56 @@ internal fun readCoreMetadataBody(input: InputStream, maxBytes: Long, length: Lo
     return bytes
 }
 
-/** Read at most one byte past the budget and reject streams that cannot make progress. */
+/** Read at most one byte past the budget and reject streams that cannot make progress.
+ * Retain fixed-size chunks until EOF instead of repeatedly doubling a contiguous buffer.
+ * In particular, never allocate the advertised Content-Length before receiving the body.
+ */
 internal fun readBoundedCoreMetadata(input: InputStream, maxBytes: Long, checkActive: () -> Unit): ByteArray {
     require(maxBytes in 0..Int.MAX_VALUE.toLong())
-    val output = ByteArrayOutputStream()
-    val buffer = ByteArray((minOf(maxBytes, 16L * 1024 - 1) + 1).toInt())
-    while (true) {
+    val chunks = ArrayList<ByteArray>()
+    var total = 0
+
+    fun finish(): ByteArray {
         checkActive()
-        val remaining = maxBytes - output.size()
-        val wanted = minOf(buffer.size.toLong(), remaining + 1).toInt()
-        val n = input.read(buffer, 0, wanted)
+        if (total == 0) return ByteArray(0)
+        if (chunks.size == 1 && chunks[0].size == total) return chunks[0]
+        val result = ByteArray(total)
+        var offset = 0
+        for (chunk in chunks) {
+            checkActive()
+            val count = minOf(chunk.size, total - offset)
+            chunk.copyInto(result, offset, 0, count)
+            offset += count
+        }
         checkActive()
-        if (n == -1) return output.toByteArray()
-        if (n !in 1..wanted) throw IOException("Invalid or stalled core metadata read")
-        if (n.toLong() > remaining) throw CoreMetadataLimitException()
-        output.write(buffer, 0, n)
+        return result
     }
+
+    while (total.toLong() < maxBytes) {
+        checkActive()
+        val chunk = ByteArray(minOf(16L * 1024, maxBytes - total).toInt())
+        var filled = 0
+        while (filled < chunk.size) {
+            checkActive()
+            val wanted = chunk.size - filled
+            val n = input.read(chunk, filled, wanted)
+            checkActive()
+            if (n == -1) {
+                if (filled != 0) chunks.add(chunk)
+                return finish()
+            }
+            if (n !in 1..wanted) throw IOException("Invalid or stalled core metadata read")
+            filled += n
+            total += n
+        }
+        chunks.add(chunk)
+    }
+
+    // Only the separate one-byte probe may exceed the budget.
+    checkActive()
+    val probe = input.read(ByteArray(1), 0, 1)
+    checkActive()
+    if (probe == -1) return finish()
+    if (probe != 1) throw IOException("Invalid or stalled core metadata read")
+    throw CoreMetadataLimitException()
 }
