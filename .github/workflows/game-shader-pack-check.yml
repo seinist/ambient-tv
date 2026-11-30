@@ -15,6 +15,9 @@ on:
       - 'scripts/native_libretro_vulkan/vulkanslanggraphbudget.h'
       - 'scripts/native_game_vulkan_slang_geometry_test.cpp'
       - 'scripts/native_game_vulkan_slang_test.cpp'
+      - 'scripts/native_game_vulkan_sampled_source_test.cpp'
+      - 'scripts/test_game_vulkan_sampled_source.py'
+      - 'scripts/test_game_vulkan_presentation.py'
       - 'scripts/test_game_vulkan_slang.py'
       - 'scripts/native_libretro_vulkan/**'
       - 'scripts/patches/librashader/**'
@@ -41,6 +44,8 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq glslang-tools g++
+      - name: Native sampled-source capability cache
+        run: python3 scripts/test_game_vulkan_sampled_source.py --sanitize
       - name: Validate and verify signed V1–V4 archives
         run: python3 scripts/test_game_shader_pack.py --upstream .shader-upstream --output-dir "$RUNNER_TEMP/verified-shader-packs"
       - name: Native geometry and allocation contracts
