@@ -23,6 +23,7 @@ import sys
 import tempfile
 
 from check_game_slang import PRESETS, SHADERS, validate_assets
+from test_game_vulkan_presentation import cpp_function
 
 
 def main() -> None:
@@ -76,6 +77,20 @@ def main() -> None:
                         "-I", str(production), str(root / "scripts/native_game_vulkan_slang_geometry_test.cpp"),
                         "-o", str(geometry_test)], check=True, cwd=root)
         subprocess.run([str(geometry_test)], check=True, timeout=20)
+        # Exercise the actual cache and reset methods with injected runtime
+        # outcomes, independently of a Vulkan device or the C-API library.
+        pipeline = (production / "vulkanslangpipeline.cpp").read_text()
+        for signature, name in (
+            ("bool VulkanSlangPipeline::supportsSampledOnlySource(", "sampled_source_under_test.h"),
+            ("void VulkanSlangPipeline::releaseGpu(", "sampled_reset_under_test.h"),
+        ):
+            method = cpp_function(pipeline, signature)
+            (scratch / name).write_text(method[method.index("{")+1:method.rindex("}")])
+        sampled_test = scratch / "sampled-source-test"
+        subprocess.run([compiler, "-std=c++17", "-O1", "-Wall", "-Wextra", "-Werror",
+                        "-I", str(scratch), str(root / "scripts/native_game_vulkan_sampled_source_test.cpp"),
+                        "-o", str(sampled_test)], check=True, cwd=root)
+        subprocess.run([str(sampled_test)], check=True, timeout=20)
         command = [compiler, "-std=c++17", "-O1", "-g", "-Wall", "-Wextra", "-Werror",
                    "-Wno-missing-field-initializers", "-I", str(production),
                    "-I", str(root / "scripts/host_vulkan_stubs")]

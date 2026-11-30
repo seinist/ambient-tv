@@ -207,13 +207,15 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
 
 bool VulkanSlangPipeline::supportsSampledOnlySource() {
     if (!chain || !renderBorrowed || !querySampledOnly || errorForThisPreset) return false;
+    if (sampledOnlyQueried) return sampledOnlySupported;
     bool supported = false;
     const auto error = querySampledOnly(&chain, &supported);
-    if (error) {
-        logError("Vulkan sampled-only source query", error);
-        return false;
-    }
-    return supported;
+    // Cache even a rejected/failed query for this immutable chain. A new
+    // chain gets a fresh query; a failure cannot authorize borrowed sampling.
+    sampledOnlyQueried = true;
+    sampledOnlySupported = !error && supported;
+    if (error) logError("Vulkan sampled-only source query", error);
+    return sampledOnlySupported;
 }
 
 bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
@@ -285,6 +287,8 @@ void VulkanSlangPipeline::releaseGpu() {
     activeTransfer = 0;
     historyCount = 0;
     feedbackMask = 0;
+    sampledOnlyQueried = false;
+    sampledOnlySupported = false;
     hasPreviousFrameTime = false;
 }
 
