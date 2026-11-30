@@ -559,7 +559,7 @@ private:
         releaseProof_=VK_NOT_READY;used_=true;
         auto* slot=frame_?frame_:&syncFrame_;
         const bool standalone=!frame_;
-        auto r=queue_.run([&]{return standalone?slot->begin():slot->recordingStatus();});
+        auto r=queue_.run([&]{return standalone?slot->begin(UINT64_MAX,queue_.health.get()):slot->recordingStatus();});
         constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
         VkDeviceSize offset{};
         const bool rawNative=scale_==1;
@@ -574,7 +574,7 @@ private:
             r=queue_.submit(*slot);
             if(slot->submissionAccepted())captureSubmissionAccepted();
         }
-        if(r==VK_SUCCESS)r=queue_.run([&]{return slot->wait();});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return slot->wait(UINT64_MAX,queue_.health.get());});
         if(r==VK_SUCCESS&&!readbackCoherent_){
             VkMappedMemoryRange range{};
             range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;
@@ -596,13 +596,13 @@ private:
                 submittedCoverage_.synchronized(q.bank,q.start,q.size);
             }
         }
-        if(r==VK_SUCCESS&&!standalone)r=queue_.run([&]{return slot->begin();});
+        if(r==VK_SUCCESS&&!standalone)r=queue_.run([&]{return slot->begin(UINT64_MAX,queue_.health.get());});
         r=queue_.observe(r);
         if(r!=VK_SUCCESS){
             // A capture command may fail before the slot itself learns of
             // device loss. Do not reset its pool on a known lost device.
             if(standalone&&r!=VK_ERROR_DEVICE_LOST&&slot->command()){
-                const auto discard=queue_.run([&]{return slot->discard();});
+                const auto discard=queue_.run([&]{return slot->discard(queue_.health.get());});
                 if(discard==VK_ERROR_DEVICE_LOST)r=discard;
             }
             fail(r);
@@ -718,8 +718,8 @@ private:
         const auto command=frame_->command();
         auto r=queue_.submit(*frame_);
         if(frame_->submissionAccepted())captureSubmissionAccepted();
-        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->wait();});
-        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->begin();});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->wait(UINT64_MAX,queue_.health.get());});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->begin(UINT64_MAX,queue_.health.get());});
         if(r==VK_SUCCESS&&frame_->command()!=command)r=VK_ERROR_INITIALIZATION_FAILED;
         if(r!=VK_SUCCESS)fail(r);
         return r;

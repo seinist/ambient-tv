@@ -65,7 +65,7 @@ def main():
         end = ring.index("        if(!slot){", start)
         (work / "ambient_ring_resize_hook.inc").write_text(ring[start:end])
         start = end
-        end = ring.index("        const auto r=noteResult(health_->run([&]{return slot->frame.begin();}));", start)
+        end = ring.index("        const auto r=noteResult(health_->run([&]{return slot->frame.begin(", start)
         (work / "ambient_ring_new_slot_hook.inc").write_text(ring[start:end])
         start = ring.index("    VkDeviceSize remainingAllocation(")
         end = ring.index("    VkResult submit() noexcept", start)
@@ -241,6 +241,7 @@ def main():
             (slot, "    VkResult begin(uint64_t", "    VkCommandBuffer command()", "ambient_frame_begin_hook.inc"),
             (slot, "    void noteDeviceIdle()", "    VkResult wait(uint64_t", "ambient_frame_idle_hook.inc"),
             (slot, "    VkResult wait(uint64_t", "    // Discarding must", "ambient_frame_wait_hook.inc"),
+            (slot, "    VkResult discard(VulkanQueueHealth*", "    // Queue retirement is proof", "ambient_frame_slot_discard_hook.inc"),
             (ring, "    VkResult tryReset()", "    void reset() noexcept", "ambient_ring_reset_hook.inc"),
             (slot, "    VkResult tryReset(VkResult queueRetirement", "private:", "ambient_frame_reset_hook.inc"),
             (uploads, "    VkResult beginAfterRetirement(", "    VkResult fail(", "ambient_upload_retired_hook.inc"),
@@ -265,7 +266,7 @@ def main():
 
         # Compile production submission gates, not parallel copies of the policy.
         for production, prefix, suffix, name in (
-            (slot, "    VkResult submit(VkQueue", "    VkResult wait(uint64_t", "ambient_frame_submit_hook.inc"),
+            (slot, "    VkResult submit(VkQueue", "    // Only the frontend's explicit device-idle guarantee", "ambient_frame_submit_hook.inc"),
             (engine, "    template<class Operation> VkResult run(", "    VkResult idle()", "ambient_queue_run_hook.inc"),
             (engine, "    VkResult retireRecording()", "    int resolveAuxCapture", "ambient_partial_engine_hook.inc"),
             (ring, "    VkResult submitPartial()", "    VkResult discard()", "ambient_partial_ring_hook.inc"),

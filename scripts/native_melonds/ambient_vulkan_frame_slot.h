@@ -54,28 +54,32 @@ public:
         if(r!=VK_SUCCESS)reset();
         return r;
     }
-    VkResult begin(uint64_t timeout=UINT64_MAX) noexcept {
-        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
+    VkResult begin(uint64_t timeout=UINT64_MAX,VulkanQueueHealth* health=nullptr) noexcept {
+        if(deviceLost_||(health&&health->lost())){
+            if(health)health->observe(VK_ERROR_DEVICE_LOST);
+            deviceLost_=true;return VK_ERROR_DEVICE_LOST;
+        }
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(!device_||state_==State::Recording||state_==State::Failed)
             return VK_ERROR_INITIALIZATION_FAILED;
         const bool submitted=state_==State::Submitted;
         if(submitted){
-            auto r=wait(timeout);
+            auto r=wait(timeout,health);
             if(r!=VK_SUCCESS)return r;
             // wait() established full retirement. Do not query the same
             // signaled fence again in both resource arenas.
-            r=descriptors_.discardUnsubmitted();
+            r=run([&]{return descriptors_.discardUnsubmitted();});
             // A retired fence does not make a subsequently lost device usable.
             if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
             if(r!=VK_SUCCESS)return r;
         }
-        auto r=vkResetCommandPool(device_,pool_,0);
-        if(r==VK_SUCCESS)r=submitted?uploads_.beginAfterRetirement(fence_):uploads_.begin();
+        auto r=run([&]{return vkResetCommandPool(device_,pool_,0);});
+        if(r==VK_SUCCESS)r=run([&]{return submitted?uploads_.beginAfterRetirement(fence_):uploads_.begin();});
         if(r==VK_SUCCESS){
             VkCommandBufferBeginInfo begin{};
             begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
             begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-            r=vkBeginCommandBuffer(cmd_,&begin);
+            r=run([&]{return vkBeginCommandBuffer(cmd_,&begin);});
         }
         if(r!=VK_SUCCESS){
             if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
@@ -148,20 +152,24 @@ public:
     bool retirementKnown() const noexcept {
         return state_!=State::Submitted||retired_;
     }
-    VkResult wait(uint64_t timeout=UINT64_MAX) const noexcept {
+    VkResult wait(uint64_t timeout=UINT64_MAX,VulkanQueueHealth* health=nullptr) const noexcept {
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
-        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
+        if(deviceLost_||(health&&health->lost())){
+            if(health)health->observe(VK_ERROR_DEVICE_LOST);
+            deviceLost_=true;return VK_ERROR_DEVICE_LOST;
+        }
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         if(state_==State::Idle)return VK_SUCCESS;
         if(state_!=State::Submitted)return VK_ERROR_INITIALIZATION_FAILED;
         if(retired_)return VK_SUCCESS;
-        auto result=vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);
+        auto result=run([&]{return vkWaitForFences(device_,1,&fence_,VK_TRUE,timeout);});
         // A wait may fail to allocate host/device bookkeeping even when
         // the submitted fence has already signaled. A single status query
         // provides independent retirement proof without retrying forever.
         // Never convert an unsignaled fence or a failed status query into
         // successful retirement, and propagate an explicitly lost device.
         if(result==VK_ERROR_OUT_OF_HOST_MEMORY||result==VK_ERROR_OUT_OF_DEVICE_MEMORY){
-            const auto status=vkGetFenceStatus(device_,fence_);
+            const auto status=run([&]{return vkGetFenceStatus(device_,fence_);});
             if(status==VK_SUCCESS||status==VK_ERROR_DEVICE_LOST)result=status;
         }
         if(result==VK_SUCCESS)retired_=true;
@@ -171,12 +179,16 @@ public:
         return result;
     }
     // Discarding must also invalidate the caller's image layout ledger.
-    VkResult discard() noexcept {
-        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
+    VkResult discard(VulkanQueueHealth* health=nullptr) noexcept {
+        if(deviceLost_||(health&&health->lost())){
+            if(health)health->observe(VK_ERROR_DEVICE_LOST);
+            deviceLost_=true;return VK_ERROR_DEVICE_LOST;
+        }
         if(state_!=State::Recording)return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=vkResetCommandPool(device_,pool_,0);
-        if(r==VK_SUCCESS&&!uploads_.discard())r=VK_ERROR_INITIALIZATION_FAILED;
-        if(r==VK_SUCCESS)r=descriptors_.discardUnsubmitted();
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
+        auto r=run([&]{return vkResetCommandPool(device_,pool_,0);});
+        if(r==VK_SUCCESS)r=run([&]{return uploads_.discard()?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;});
+        if(r==VK_SUCCESS)r=run([&]{return descriptors_.discardUnsubmitted();});
         if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
         state_=r==VK_SUCCESS?State::Idle:State::Failed;
         abandoned_=false;return r;

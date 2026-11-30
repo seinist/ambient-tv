@@ -53,13 +53,13 @@ struct Frame {
     bool idleProof=false;
     void noteDeviceIdle(){if(accepted)idleProof=true;}
     bool retirementKnown() const{return !accepted||idleProof;}
-    VkResult wait(uint64_t timeout=UINT64_MAX){
+    VkResult wait(uint64_t timeout=UINT64_MAX,VulkanQueueHealth* =nullptr){
         if(idleProof)return VK_SUCCESS;
         ++waits;++driver.frameWaits;driver.probes+=timeout==0;
         if(result==VK_SUCCESS&&accepted)idleProof=true;
         return result;
     }
-    VkResult discard(){++discards;return result;}
+    VkResult discard(VulkanQueueHealth* =nullptr){++discards;return result;}
     void reset(VkResult proof){assert(!driver.locked);++driver.resets;driver.proof=proof;}
 };
 struct VkExtent2D {unsigned width,height;};

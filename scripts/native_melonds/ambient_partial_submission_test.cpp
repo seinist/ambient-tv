@@ -23,12 +23,12 @@ struct Frame {
         if(loseAt==1)health->observe(VK_ERROR_DEVICE_LOST);
         return submission;
     }
-    VkResult wait(){
+    VkResult wait(uint64_t=UINT64_MAX,Health* =nullptr){
         assert(accepted);++waits;
         if(loseAt==2)health->observe(VK_ERROR_DEVICE_LOST);
         return waiting;
     }
-    VkResult begin(){
+    VkResult begin(uint64_t=UINT64_MAX,Health* =nullptr){
         ++begins;recording=beginning==VK_SUCCESS;
         if(loseAt==3)health->observe(VK_ERROR_DEVICE_LOST);
         return beginning;

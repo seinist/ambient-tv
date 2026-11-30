@@ -20,7 +20,7 @@ struct Frame {
     VkResult result=VK_SUCCESS;
     bool submissionAccepted() const{return submitted;}
     bool retirementKnown() const{return !submitted||retired;}
-    VkResult wait(uint64_t timeout){
+    VkResult wait(uint64_t timeout,Health* =nullptr){
         assert(submitted&&!retired&&!driver.locked);++driver.waits;
         assert(timeout==0||timeout==UINT64_MAX);
         driver.blocking+=timeout==UINT64_MAX;driver.polls+=timeout==0;

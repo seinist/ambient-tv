@@ -73,7 +73,7 @@ public:
             // submission may nevertheless not have been consumed by the
             // frontend. Keep the old slot if its own fence wait fails;
             // the wrapper will abort and perform terminal context cleanup.
-            const auto retirement=noteResult(health_->run([&]{return slot->frame.wait();}));
+            const auto retirement=noteResult(health_->run([&]{return slot->frame.wait(UINT64_MAX,health_.get());}));
             if(retirement!=VK_SUCCESS){poisoned_=true;return retirement;}
             // The staging buffer, descriptor arena, fence and command pool
             // do not depend on extent. Keep them instead of allocating a
@@ -106,7 +106,7 @@ public:
             });
             if(allocated!=VK_SUCCESS)return allocated;
         }
-        const auto r=noteResult(health_->run([&]{return slot->frame.begin();}));
+        const auto r=noteResult(health_->run([&]{return slot->frame.begin(UINT64_MAX,health_.get());}));
         if(r!=VK_SUCCESS){poisoned_=true;return r;}
         active_=slot.get();inside_=finished_=false;
         return VK_SUCCESS;
@@ -163,8 +163,8 @@ public:
         if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!active_||inside_||finished_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=noteResult(submit());
-        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait();}));
-        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.begin();}));
+        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait(UINT64_MAX,health_.get());}));
+        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.begin(UINT64_MAX,health_.get());}));
         if(r!=VK_SUCCESS)poisoned_=true;
         return r;
     }
@@ -192,7 +192,7 @@ public:
         if(admission!=VK_SUCCESS)return admission;
         if(inside_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=noteResult(submit());
-        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait();}));
+        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait(UINT64_MAX,health_.get());}));
         poisoned_=true;
         if(r==VK_SUCCESS){active_=nullptr;inside_=finished_=false;}
         return r;
@@ -205,7 +205,7 @@ public:
         // DEVICE_LOST), and disallow reusing its speculative output layout.
         const bool submitted=active_->frame.submissionAccepted();
         const auto r=deviceLost()?VK_ERROR_DEVICE_LOST:
-            noteResult(health_->run([&]{return submitted?active_->frame.wait():active_->frame.discard();}));
+            noteResult(health_->run([&]{return submitted?active_->frame.wait(UINT64_MAX,health_.get()):active_->frame.discard(health_.get());}));
         if(submitted||r!=VK_SUCCESS)poisoned_=true;
         active_=nullptr;inside_=finished_=false;
         return r;
@@ -246,7 +246,7 @@ public:
                 for(const auto& slot:slots_){
                     if(!slot||slot->frame.retirementKnown())continue;
                     const uint64_t timeout=unresolved==VK_SUCCESS?UINT64_MAX:0;
-                    const auto proof=noteResult(health_->run([&]{return slot->frame.wait(timeout);}));
+                    const auto proof=noteResult(health_->run([&]{return slot->frame.wait(timeout,health_.get());}));
                     if(proof==VK_ERROR_DEVICE_LOST){retirement=proof;break;}
                     if(proof!=VK_SUCCESS&&unresolved==VK_SUCCESS)unresolved=proof;
                 }
