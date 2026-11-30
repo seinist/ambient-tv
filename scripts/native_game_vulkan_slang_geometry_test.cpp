@@ -371,7 +371,7 @@ int main() {
             for (const std::string prefix : {"float_framebuffer", "srgb_framebuffer"}) {
                 { std::ofstream out(file); out << canonical << prefix << suffix << " = false\n"; }
                 graph.parse(file.string());
-                assert(graph.validForAdmission() == (suffix == "0" || suffix.empty()));
+                assert(graph.validForAdmission() == (suffix == "0"));
             }
         }
         // A zero first scale is still a present key; duplicates must never
@@ -451,6 +451,43 @@ int main() {
             "textures = LUT\nLUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n"; }
         graph.parse(file.string());
         assert(graph.validForAdmission());
+        // Named parameters can otherwise shadow scale/type directives in
+        // upstream, and unknown path-valued keys become undeclared LUTs.
+        for (const std::string name : {"shaders", "scale_x0", "scale_type_x0",
+                "float_framebuffer0", "mipmap0", "feedback_pass", "shader0"}) {
+            { std::ofstream out(file); out << canonical << "parameters = " << name << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+            { std::ofstream out(file); out << canonical << "textures = " << name << "\n"; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
+        for (const std::string extra : {"rogue = lut0.png\n", "parameters = X\nX = lut0.png\n",
+                "parameters = X;X\nX = 0.5\n", "parameters = X;x\nX = 0.5\nx = 0.5\n",
+                "parameters = X\n", "parameters = X\nX = 1.0\nX = 2.0\n",
+                "parameters = X\nX = 1e\n", "textures = A;B;C;D;E\n",
+                "textures = LUT\nLUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = true\n",
+                "textures = LUT\nLUT = lut1.png\nLUT_linear = false\nLUT_wrap_mode = repeat\nLUT_mipmap = false\n",
+                "textures = LUT\nLUT = lut0.png\nLUT_linear = false\nLUT_wrap_mode = repeat\n",
+                "filter_linear0 = true\nfilter_linear0 = false\n",
+                "wrap_mode1 = repeat\n", "alias0 = scale_x0\n"}) {
+            { std::ofstream out(file); out << canonical << extra; }
+            graph.parse(file.string());
+            assert(!graph.validForAdmission());
+        }
+        for (unsigned lutCount=1;lutCount<=4;++lutCount) {
+            std::string extra = "textures = LUT0";
+            for (unsigned i=1;i<lutCount;++i) extra += ";LUT"+std::to_string(i);
+            extra += "\n";
+            for (unsigned i=0;i<lutCount;++i) {
+                const auto n=std::to_string(i);
+                extra += "LUT"+n+" = lut"+n+".png\nLUT"+n+"_linear = true\nLUT"+n+
+                    "_wrap_mode = clamp_to_edge\nLUT"+n+"_mipmap = false\n";
+            }
+            { std::ofstream out(file); out << canonical << extra; }
+            graph.parse(file.string());
+            assert(graph.validForAdmission());
+        }
         for (unsigned count=1;count<=16;++count) {
             std::string descriptor = "shaders = " + std::to_string(count) + "\n";
             for (unsigned i=0;i<count;++i) {
