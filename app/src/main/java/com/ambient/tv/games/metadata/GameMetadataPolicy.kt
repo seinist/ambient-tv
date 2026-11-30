@@ -8,6 +8,17 @@ import com.ambient.tv.games.library.gameTitleLanguageLabel
 import java.security.MessageDigest
 import java.util.Locale
 
+// Immutable compiled patterns shared across all library scan and metadata workers.
+private val DS_RELEASE_NUMBER = Regex("""^((?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)*)\d{4,5}\s*[-_.]\s*(?=\S)""")
+private val LEADING_RELEASE_TAGS = Regex("""^(?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)+""")
+private val OPAQUE_GAME_NAME = Regex("""(?i)(?:[A-Z]{2,6}[-_ ]?\d{3,}(?:[. _-]\d+)?|[0-9a-f]{8,}|(?:rom|game|dump|unknown|untitled|disc|disk|track|opaque|file)(?:[ _-]*\d*)?)""")
+private val SEARCH_PREFIX = Regex("""^(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*""")
+private val SEARCH_SUFFIX = Regex("""\s*(?:\([^()\[\]]*\)|\[[^()\[\]]*\])$""")
+private val TECHNICAL_RELEASE_TAG = Regex("""(?i)^(?:rev(?:ision)?[ ._-]*[\w.-]+|v(?:er(?:sion)?)?[ ._-]*\d[\w.-]*|(?:disc|disk|side|tape|part)[ ._-]*[0-9]+(?:\s+of\s+\d+)?|beta(?:\s+\d+)?|proto(?:type)?(?:\s+\d+)?|demo|sample|unl|pirate|hack|[!]|[abhot]\d+)$""")
+private val CATALOG_SUFFIX = Regex("""\s*(?:\(([^()\[\]]*)\)|\[([^()\[\]]*)\])$""")
+private val LOCALE_TAGS = Regex("""\([^()\[\]]*\)|\[[^()\[\]]*\]""")
+private const val DIGEST_HEX = "0123456789abcdef"
+
 /** A user rename is presentation, never a request to identify a different ROM. */
 internal fun gameMetadataQuery(
     game: LibraryGame,
@@ -57,14 +68,13 @@ internal fun gameMetadataQuery(
 /** DS scene numbering is not part of a game title, even after leading release tags. */
 private fun stripGameReleaseNumber(systemId: String, value: String): String {
     if (systemId != "nds") return value
-    return value.replace(Regex("""^((?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)*)\d{4,5}\s*[-_.]\s*(?=\S)"""), "$1")
+    return value.replace(DS_RELEASE_NUMBER, "$1")
 }
 
 /** Shared search suggestion; retain genuine subtitles in authoritative catalog names. */
 internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical: Boolean): String {
     val numbered = stripGameReleaseNumber(systemId, value.trim())
-    val leading = Regex("""^(?:(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*)+""")
-    val clean = numbered.replace(leading, "").trim().ifBlank { numbered }
+    val clean = numbered.replace(LEADING_RELEASE_TAGS, "").trim().ifBlank { numbered }
     return if (canonical) gameMetadataCatalogBase(clean) else gameMetadataSearchName(clean)
 }
 
@@ -105,6 +115,7 @@ internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath:
 
 /** Only a generic old filename guess is replaceable; never infer an edition from a PAK root. */
 internal fun isObsoleteEngineTitle(game: LibraryGame, value: String): Boolean {
+    if (!isEnginePrimaryPack(game.systemId, game.filename)) return false
     val raw = gameCatalogFilename(game.systemId, game.filename)
     val hinted = gameCatalogFilename(game.systemId, game.filename, game.path)
     if (hinted == raw) return false
@@ -133,7 +144,7 @@ internal fun hasDescriptiveGameFilename(systemId: String, filename: String): Boo
     if (isEnginePrimaryPack(systemId, filename)) return false
     val title = gameFilenameLookupTitle(systemId, filename)
     if (title.count(Char::isLetter) < 3) return false
-    if (title.matches(Regex("""(?i)(?:[A-Z]{2,6}[-_ ]?\d{3,}(?:[. _-]\d+)?|[0-9a-f]{8,}|(?:rom|game|dump|unknown|untitled|disc|disk|track|opaque|file)(?:[ _-]*\d*)?)"""))) return false
+    if (title.matches(OPAQUE_GAME_NAME)) return false
     return true
 }
 
@@ -160,10 +171,8 @@ internal fun uniqueGameNameCandidate(query: GameMetadataQuery, candidates: List<
  * or pinned provider identity. Preserve parentheses inside the actual title. */
 internal fun gameMetadataSearchName(value: String): String {
     var name = value.trim()
-    val prefix = Regex("""^(?:\([^()\[\]]*\)|\[[^()\[\]]*\])\s*[-_.]?\s*""")
-    val suffix = Regex("""\s*(?:\([^()\[\]]*\)|\[[^()\[\]]*\])$""")
     while (true) {
-        val next = name.replace(prefix, "").replace(suffix, "").trim()
+        val next = name.replace(SEARCH_PREFIX, "").replace(SEARCH_SUFFIX, "").trim()
         if (next == name) break
         name = next
     }
@@ -172,13 +181,11 @@ internal fun gameMetadataSearchName(value: String): String {
 
 /** Strip recognized technical annotations while retaining genuine parenthetical subtitles. */
 internal fun gameMetadataCatalogBase(value: String): String {
-    val technical = Regex("""(?i)^(?:rev(?:ision)?[ ._-]*[\w.-]+|v(?:er(?:sion)?)?[ ._-]*\d[\w.-]*|(?:disc|disk|side|tape|part)[ ._-]*[0-9]+(?:\s+of\s+\d+)?|beta(?:\s+\d+)?|proto(?:type)?(?:\s+\d+)?|demo|sample|unl|pirate|hack|[!]|[abhot]\d+)$""")
     var name = gameDisplayTitle(value).trim()
-    val suffix = Regex("""\s*(?:\(([^()\[\]]*)\)|\[([^()\[\]]*)\])$""")
     while (true) {
-        val match = suffix.find(name) ?: break
+        val match = CATALOG_SUFFIX.find(name) ?: break
         val tag = match.groupValues[1].ifBlank { match.groupValues[2] }.trim()
-        if (!technical.matches(tag)) break
+        if (!TECHNICAL_RELEASE_TAG.matches(tag)) break
         val next = gameDisplayTitle(name.substring(0, match.range.first).trim())
         if (next.isBlank()) break
         name = next
@@ -188,7 +195,7 @@ internal fun gameMetadataCatalogBase(value: String): String {
 
 /** Retain locale information even for tags before the name. */
 private fun gameSearchLocaleTags(value: String): String {
-    val tags = Regex("""\([^()\[\]]*\)|\[[^()\[\]]*\]""").findAll(value)
+    val tags = LOCALE_TAGS.findAll(value)
         .joinToString(" ") { it.value }
     return "ROM $tags"
 }
@@ -249,8 +256,16 @@ internal fun gameMetadataFingerprint(game: LibraryGame, query: GameMetadataQuery
         query.size.toString(), query.title, query.filename, query.crc32.orEmpty(), query.serial.orEmpty(),
         query.language, query.region, query.canonicalTitle.orEmpty(), query.providerGameId.orEmpty()).joinToString("\u0000"))
 
-internal fun gameMetadataDigest(value: String): String = MessageDigest.getInstance("SHA-256")
-    .digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+internal fun gameMetadataDigest(value: String): String {
+    val digest = MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8))
+    val encoded = CharArray(digest.size * 2)
+    for (i in digest.indices) {
+        val byte = digest[i].toInt() and 0xff
+        encoded[i * 2] = DIGEST_HEX[byte ushr 4]
+        encoded[i * 2 + 1] = DIGEST_HEX[byte and 0x0f]
+    }
+    return String(encoded)
+}
 
 /** Invalidate previous lookup misses after changing search normalization for all providers. */
 internal fun gameMetadataLookupFingerprint(provider: String, fingerprint: String): String =
