@@ -44,7 +44,7 @@ struct Frame {
 };
 struct VkExtent2D {unsigned width,height;};
 struct Image {VkExtent2D size{256,384};VkExtent2D extent() const{return size;}};
-struct Slot {Frame frame;Image image{};};
+struct Slot {Frame frame;Image image{};bool frontendLease=true;};
 struct Ring {
     Slot* active_;
     bool inside_,finished_,poisoned_;
@@ -135,6 +135,30 @@ int main(){
         for(const auto& slot:ring.slots_)assert(!slot);
         ++teardown;
       }
+    // Queue idle is not the only retirement proof for slots that have
+    // never been published, or whose frontend sync index was reacquired.
+    // A published lease still requires a queue-wide proof.
+    unsigned independent=0;
+    for(bool leased:{false,true})for(bool submitted:{false,true})
+      for(auto result:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT})
+      for(auto idle:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT}){
+        driver={};driver.final=idle;Interface interface;
+        Ring ring{nullptr,false,false,false};ring.interface_=&interface;ring.mask_=1;
+        ring.slots_[0]=std::make_unique<Slot>(Slot{{submitted,result},{},leased});
+        const auto expected=leased?idle:submitted&&result!=VK_SUCCESS&&result!=VK_ERROR_DEVICE_LOST?result:VK_SUCCESS;
+        assert(ring.tryReset()==expected);
+        assert(driver.frameWaits==unsigned(!leased&&submitted));
+        if(expected==VK_SUCCESS){
+            assert(!ring.slots_[0]&&!ring.interface_&&!ring.health_&&driver.resets==1);
+            assert(driver.proof==(!leased&&submitted&&result==VK_ERROR_DEVICE_LOST?VK_ERROR_DEVICE_LOST:VK_SUCCESS));
+        }else{
+            assert(ring.slots_[0]&&ring.interface_==&interface&&ring.poisoned_&&!driver.resets);
+            driver.final=VK_SUCCESS;
+            assert(ring.tryReset()==VK_SUCCESS&&driver.resets==1);
+        }
+        ++independent;
+      }
+    std::printf("PASS %u independent unleased-slot retirement cases\n",independent);
     unsigned engine=0;
     for(bool valid:{false,true})
       for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST,VK_TIMEOUT})
