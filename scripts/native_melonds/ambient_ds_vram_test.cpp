@@ -287,6 +287,29 @@ int main(){
         ++recoveryCases;
       }
     std::printf("PASS %u submitted capture recovery ownership cases\n",recoveryCases);
+    unsigned disjointCases=0;
+    for(unsigned candidates=0;candidates<65536;++candidates){
+        unsigned expected=0;
+        unsigned owners[4]{};
+        for(unsigned i=0;i<16;++i)if(candidates&(1u<<i))
+            for(unsigned b=0;b<(i%4?i%4:1u);++b)++owners[(i/4+b)%4];
+        for(unsigned i=0;i<16;++i)if(candidates&(1u<<i)){
+            bool unique=true;
+            for(unsigned b=0;b<(i%4?i%4:1u);++b)unique&=owners[(i/4+b)%4]==1;
+            if(unique)expected|=1u<<i;
+        }
+        const unsigned actual=disjointRecoveryOwners(candidates);
+        assert(actual==expected&&(actual&~candidates)==0);
+        unsigned blocks=0;
+        for(unsigned i=0;i<16;++i)if(actual&(1u<<i)){
+            const auto occupied=capturePhysicalBlocks(i/4,i%4);
+            assert(!(blocks&occupied));
+            blocks|=occupied;
+        }
+        ++disjointCases;
+    }
+    assert(capturePhysicalBlocks(4,0)==0&&capturePhysicalBlocks(0,4)==0);
+    std::printf("PASS %u disjoint recovery owner sets\n",disjointCases);
     // Match the exact pinned capture flag ABI, including wrapped owner
     // starts and length. Synced/complete flags do not alter identity.
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)

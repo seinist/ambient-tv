@@ -329,6 +329,30 @@ inline bool captureRawRowNeedsSync(const CaptureCoverage& coverage,unsigned bank
     return false;
 }
 
+// Four 32KiB physical blocks per bank, with circular capture ranges.
+constexpr unsigned capturePhysicalBlocks(unsigned start,unsigned size) noexcept {
+    if(start>=4||size>=4)return 0;
+    unsigned mask=0;
+    for(unsigned i=0;i<(size?size:1u);++i)mask|=1u<<((start+i)&3u);
+    return mask;
+}
+
+// Preserve independently recoverable owners even if other candidates
+// overlap. No ordering of ambiguous owners is assumed. The input bit
+// index is start*4+size, not a physical block number.
+constexpr unsigned disjointRecoveryOwners(unsigned candidates) noexcept {
+    unsigned used=0,ambiguous=0;
+    for(unsigned i=0;i<16;++i)if(candidates&(1u<<i)){
+        const auto blocks=capturePhysicalBlocks(i/4,i%4);
+        ambiguous|=used&blocks;used|=blocks;
+    }
+    unsigned selected=0;
+    for(unsigned i=0;i<16;++i)
+        if((candidates&(1u<<i))&&!(capturePhysicalBlocks(i/4,i%4)&ambiguous))
+            selected|=1u<<i;
+    return selected;
+}
+
 // A readback of one physical VRAM bank can contain up to four owners.
 // Keep their full-layout offsets disjoint even for sparse row transfers.
 struct CaptureReadbackBatch {
@@ -349,9 +373,8 @@ struct CaptureReadbackBatch {
         VramSyncPlan plan;
         if(!planVramSync(b,start,size,plan))return false;
         const size_t n=vramSyncBytes(plan);
-        unsigned mask=0;
-        for(unsigned i=0;i<(size?size:1u);++i)mask|=1u<<((start+i)&3u);
-        if(!n||count>=requests.size()||(occupied&mask)||n>capacity-bytes)return false;
+        const unsigned mask=capturePhysicalBlocks(start,size);
+        if(!n||!mask||count>=requests.size()||(occupied&mask)||n>capacity-bytes)return false;
         requests[count++]={b,start,size,bytes,n,*rows};
         bytes+=n;occupied|=mask;bank=b;
         return true;

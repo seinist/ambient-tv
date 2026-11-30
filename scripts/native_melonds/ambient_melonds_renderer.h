@@ -408,7 +408,8 @@ public:
             if(result!=VK_SUCCESS){fail(result);recoverSubmittedCaptures();return;}
         }
         CaptureReadbackBatch batch;
-        if(!batch.append(bank,start,len,coverage_)){
+        if((coverage_.pending(bank,start,len)&&!recoverableOwner(bank,start,len))||
+           !batch.append(bank,start,len,coverage_)){
             fail(VK_ERROR_INITIALIZATION_FAILED);recoverSubmittedCaptures();return;
         }
         if(batch.count)syncCaptureBatch(batch);
@@ -430,11 +431,17 @@ private:
     }
     bool buildRecoveryBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
         if(bank>=4)return false;
+        unsigned flags[4]{};
+        for(unsigned block=0;block<4;++block)flags[block]=GPU.GetAmbientCaptureFlags(bank,block);
+        unsigned candidates=0;
         for(unsigned start=0;start<4;++start)
             for(unsigned size=0;size<4;++size)
                 if(coverage_.pending(bank,start,size)&&
-                   recoverableOwner(bank,start,size)&&!batch.append(bank,start,size,coverage_))
-                    return false;
+                   recoverableCaptureOwner(cpuBackedCaptures_,flags,bank,start,size))
+                    candidates|=1u<<(start*4+size);
+        const auto selected=disjointRecoveryOwners(candidates);
+        for(unsigned i=0;i<16;++i)
+            if((selected&(1u<<i))&&!batch.append(bank,i/4,i%4,coverage_))return false;
         return true;
     }
     bool buildCaptureBankBatch(unsigned bank,CaptureReadbackBatch& batch) const noexcept {
@@ -528,14 +535,9 @@ private:
         status_=VK_SUCCESS;
         for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank){
             CaptureReadbackBatch batch;
-            if(buildRecoveryBankBatch(bank,batch)){
-                if(batch.count)syncCaptureBatch(batch);
-                continue;
-            }
-            // Overlapping dirty owners are ambiguous. Never replay a
-            // conflicting bank in arbitrary order: continue with other
-            // independent banks instead of overwriting newer CPU bytes.
-            continue;
+            // Ambiguous physical owners are excluded before admission;
+            // other non-overlapping owners remain independently recoverable.
+            if(buildRecoveryBankBatch(bank,batch)&&batch.count)syncCaptureBatch(batch);
         }
         if(status_!=VK_ERROR_DEVICE_LOST)status_=failure;
         frame_=interrupted;
