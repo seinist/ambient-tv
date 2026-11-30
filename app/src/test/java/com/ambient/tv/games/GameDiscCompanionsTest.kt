@@ -99,4 +99,31 @@ class GameDiscCompanionsTest {
         }
         assertEquals("disc/tracks/a.bin", discCompanionPath("disc/sub.m3u", "tracks\\a.bin"))
     }
+
+    @Test fun customReferenceLookupCannotPublishCancelledOrOversizedGraph() {
+        val root = Files.createTempDirectory("disc-graph-cancel").toFile()
+        try {
+            val main = File(root, "game.wad").apply { writeText("data") }
+            val track = File(root, "track.bin").apply { writeText("track") }
+            assertEquals(listOf(main), collectDiscCompanionFiles(main) { emptyList() })
+            assertEquals(listOf(main, track), collectDiscCompanionFiles(main) {
+                List(GameDiscCompanionTraversal.MAX_FILES) { track.name }
+            })
+            assertNull(collectDiscCompanionFiles(main) {
+                List(GameDiscCompanionTraversal.MAX_FILES + 1) { track.name }
+            })
+            for (references in listOf(emptyList(), listOf(track.name))) {
+                try {
+                    assertThrows(java.io.InterruptedIOException::class.java) {
+                        collectDiscCompanionFiles(main) {
+                            Thread.currentThread().interrupt()
+                            references
+                        }
+                    }
+                    assertTrue(Thread.currentThread().isInterrupted)
+                } finally { Thread.interrupted() }
+            }
+        } finally { root.deleteRecursively() }
+    }
+
 }
