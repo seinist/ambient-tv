@@ -1,6 +1,7 @@
 """Large-catalog planning and exact-once incremental execution coverage."""
 import copy
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -132,3 +133,59 @@ class CoreMatrixOutputTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, message):
                     write_shards({"include": invalid}, output)
                 self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, before)
+
+    def test_links_and_nonregular_shard_entries(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            keep = output / "matrix.json"
+            keep.write_text("original")
+            shard = output / "shard-0.json"
+            matrix = {"include": [{"artifact": "core"}]}
+            os.link(keep, shard)
+            write_shards(matrix, output)
+            self.assertEqual(keep.read_text(), "original")
+            self.assertEqual(json.loads(shard.read_text()), matrix)
+            self.assertNotEqual(keep.stat().st_ino, shard.stat().st_ino)
+            for name in ("shard-0.json", "shard-9.json"):
+                target = output / name
+                target.unlink(missing_ok=True)
+                for kind in ("symlink", "dangling", "directory", "fifo"):
+                    if kind == "symlink":
+                        target.symlink_to(keep)
+                    elif kind == "dangling":
+                        target.symlink_to(output / "missing")
+                    elif kind == "directory":
+                        target.mkdir()
+                    else:
+                        os.mkfifo(target)
+                    with self.subTest(name=name, kind=kind), self.assertRaisesRegex(ValueError, "Non-regular"):
+                        write_shards(matrix, output)
+                    self.assertEqual(keep.read_text(), "original")
+                    if kind == "directory":
+                        target.rmdir()
+                    else:
+                        target.unlink()
+            self.assertEqual(list(output.glob(".core-shards-*")), [])
+
+    def test_staged_write_failure_preserves_previous_plan(self):
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            jobs = [{"artifact": f"core-{i}"} for i in range(MAX_JOBS * 2 + 1)]
+            for size in (1, MAX_JOBS+1, len(jobs), 0):
+                write_shards({"include": jobs[:size]}, output)
+                old = {p.name: p.read_bytes() for p in output.iterdir()}
+                for fail_at in range(3):
+                    original = Path.write_text
+                    def fail(path, *args, **kwargs):
+                        if path.name == f"shard-{fail_at}.json":
+                            original(path, "partial", encoding="utf-8")
+                            raise OSError("injected")
+                        return original(path, *args, **kwargs)
+                    with patch.object(Path, "write_text", fail):
+                        with self.assertRaisesRegex(OSError, "injected"):
+                            write_shards({"include": jobs}, output)
+                    self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, old)
+                write_shards({"include": jobs}, output)
+                self.assertEqual([j for i in range(3) for j in json.loads(
+                    (output/f"shard-{i}.json").read_text())["include"]], jobs)
+                self.assertEqual(list(output.glob(".core-shards-*")), [])
