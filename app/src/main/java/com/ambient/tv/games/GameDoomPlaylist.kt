@@ -29,12 +29,16 @@ private fun doomPlaylistSize(size: Long): Int {
 
 /** Scan the same raw UTF-8 bytes that the native core will receive, not decoded config text. */
 internal fun readDoomPlaylistReferences(media: SeekableMedia): List<String> {
-    val size = doomPlaylistSize(observeDiscDescriptorSize(media))
+    val observed = observeDiscDescriptorSize(media)
+    fun verify() {
+        if (observeDiscDescriptorSize(media) != observed) throw IOException("Doom playlist source size changed")
+    }
+    val size = try { doomPlaylistSize(observed) } catch (failure: DoomPlaylistFormatException) {
+        parseObservedDiscSnapshot(::verify) { throw failure }
+    }
     val bytes = readSeekableDiscSnapshot(media, size)
-    if (observeDiscDescriptorSize(media) != size.toLong()) throw IOException("Doom playlist changed while reading")
-    val names = doomPlaylistReferences(bytes)
-    if (observeDiscDescriptorSize(media) != size.toLong()) throw IOException("Doom playlist changed while parsing")
-    return names
+    verify()
+    return parseObservedDiscSnapshot(::verify) { doomPlaylistReferences(bytes) }
 }
 
 /** The pinned PrBoom parser consumes a flat list of at most 32 entries. */
@@ -53,15 +57,20 @@ internal fun doomPlaylistReferences(bytes: ByteArray): List<String> {
         throw DoomPlaylistFormatException("Invalid Doom playlist UTF-8", error)
     }
     checkDoomPlaylistInterrupt()
-    val names = text.split('\n').map { line ->
+    val names = ArrayList<String>(DOOM_MAX_ENTRIES)
+    for (line in text.splitToSequence('\n')) {
         checkDoomPlaylistInterrupt()
         val raw = line.removeSuffix("\r")
         if (raw.any { it == '\u0000' || it == '\r' } ||
-            raw.toByteArray(Charsets.UTF_8).size > 1024 || raw.startsWith('\uFEFF'))
+            raw.length > 1024 || raw.toByteArray(Charsets.UTF_8).size > 1024 || raw.startsWith('\uFEFF'))
             throw DoomPlaylistFormatException("Invalid Doom playlist line")
-        raw.trim(' ', '\t')
-    }.filter { it.isNotEmpty() && !it.startsWith('#') }
-    if (names.size !in 1..DOOM_MAX_ENTRIES) throw DoomPlaylistFormatException("Doom playlists require 1 to 32 entries")
+        val name = raw.trim(' ', '\t')
+        if (name.isEmpty() || name.startsWith('#')) continue
+        if (names.size == DOOM_MAX_ENTRIES) throw DoomPlaylistFormatException("Doom playlists require 1 to 32 entries")
+        names.add(name)
+    }
+    checkDoomPlaylistInterrupt()
+    if (names.isEmpty()) throw DoomPlaylistFormatException("Doom playlists require 1 to 32 entries")
     for (name in names) {
         checkDoomPlaylistInterrupt()
         if (GameRomPreparer.safeRelativePath(name) != name || name.toByteArray(Charsets.UTF_8).size > 1024 ||
@@ -75,18 +84,20 @@ internal fun doomPlaylistReferences(bytes: ByteArray): List<String> {
 }
 
 /** Match PrBoom's IWAD / PWAD-with-PLAYPAL classification, with bounded directory reads. */
-private fun doomPlaylistEntryIsBase(file: File): Boolean {
+private fun doomPlaylistEntryIsBase(file: File, stamp: LocalDiscStamp): Boolean {
     checkDoomPlaylistInterrupt()
-    if (!file.isFile || file.length() <= 0L) throw IOException("Missing Doom playlist entry: ${file.name}")
+    val length = stamp.size
+    if (length <= 0L) throw IOException("Missing Doom playlist entry: ${file.name}")
     val ext = file.extension.lowercase(Locale.ROOT)
     checkDoomPlaylistInterrupt()
-    if (ext in setOf("deh", "bex")) return false
-    RandomAccessFile(file, "r").use { input ->
-        if (input.length() < 4) throw IOException("Truncated Doom playlist entry: ${file.name}")
+    if (ext == "deh" || ext == "bex") return false
+    return discDescriptorIo { RandomAccessFile(file, "r").use { input ->
+        if (input.length() != length || length < 4) throw IOException("Truncated or changed Doom playlist entry: ${file.name}")
         val magic = ByteArray(4).also(input::readFully)
         checkDoomPlaylistInterrupt()
-        if (ext in setOf("pk3", "zip")) {
+        if (ext == "pk3" || ext == "zip") {
             if (!magic.contentEquals(byteArrayOf(0x50, 0x4b, 3, 4))) throw IOException("Invalid Doom archive add-on")
+            if (localDiscStamp(file) != stamp) throw IOException("Doom archive changed before validation")
             ZipFile(file).use { zip ->
                 checkDoomPlaylistInterrupt()
                 if (zip.size() !in 1..16_384 || !zip.entries().asSequence().any {
@@ -95,17 +106,16 @@ private fun doomPlaylistEntryIsBase(file: File): Boolean {
                     }) throw IOException("Invalid Doom archive directory")
             }
             checkDoomPlaylistInterrupt()
-            return false
+            return@use false
         }
         val type = String(magic, Charsets.US_ASCII)
-        if (type !in setOf("IWAD", "PWAD") || input.length() < 12) throw IOException("Invalid Doom WAD header")
+        if ((type != "IWAD" && type != "PWAD") || length < 12) throw IOException("Invalid Doom WAD header")
         val count = Integer.reverseBytes(input.readInt())
         val offset = Integer.reverseBytes(input.readInt()).toLong()
         checkDoomPlaylistInterrupt()
-        if (count !in 1..DOOM_MAX_LUMPS || offset < 12 || offset > input.length() ||
-            count.toLong() * 16 > input.length() - offset) throw IOException("Invalid Doom WAD directory")
+        if (count !in 1..DOOM_MAX_LUMPS || offset < 12 || offset > length ||
+            count.toLong() * 16 > length - offset) throw IOException("Invalid Doom WAD directory")
         input.seek(offset)
-        val length = input.length()
         val block = ByteArray(minOf(count, 4096) * 16)
         val bounds = ByteBuffer.wrap(block).order(ByteOrder.LITTLE_ENDIAN)
         val playpal = "PLAYPAL".toByteArray(Charsets.US_ASCII)
@@ -128,22 +138,39 @@ private fun doomPlaylistEntryIsBase(file: File): Boolean {
             remaining -= entries
         }
         checkDoomPlaylistInterrupt()
-        return base
-    }
+        if (input.length() != length) throw IOException("Doom WAD changed during validation")
+        base
+    } }
 }
 
 internal fun requireDoomPlaylist(file: File) {
     checkDoomPlaylistInterrupt()
-    val root = file.absoluteFile.parentFile?.canonicalFile ?: throw IOException("Missing Doom directory")
-    var base = false
-    // Validate shared WADs only once, without changing the original load order.
-    for (name in doomPlaylistReferences(file).distinct()) {
-        checkDoomPlaylistInterrupt()
-        val entry = File(root, name)
-        if (entry.canonicalFile != entry) throw IOException("Unsafe Doom playlist entry: $name")
-        // Evaluate every entry even after finding the primary IWAD.
-        if (doomPlaylistEntryIsBase(entry)) base = true
+    val parent = file.absoluteFile.parentFile ?: throw IOException("Missing Doom directory")
+    val root = discDescriptorIo { parent.canonicalFile }
+    val playlistStamp = localDiscStamp(file)
+    val entries = LinkedHashMap<File, LocalDiscStamp>()
+    fun verify() {
+        if (discDescriptorIo { parent.canonicalFile } != root || localDiscStamp(file) != playlistStamp)
+            throw IOException("Doom playlist changed during validation")
+        for ((entry, stamp) in entries) {
+            if (discDescriptorIo { entry.canonicalFile } != entry || localDiscStamp(entry) != stamp)
+                throw IOException("Doom playlist entry changed during validation: ${entry.name}")
+        }
     }
-    checkDoomPlaylistInterrupt()
-    if (!base) throw IOException("Doom playlist requires an IWAD or PWAD with PLAYPAL")
+    parseObservedDiscSnapshot(::verify) {
+        var base = false
+        // Validate shared WADs only once, without changing the original load order.
+        for (name in doomPlaylistReferences(file).distinct()) {
+            checkDoomPlaylistInterrupt()
+            val entry = File(root, name)
+            if (discDescriptorIo { entry.canonicalFile } != entry) throw IOException("Unsafe Doom playlist entry: $name")
+            val stamp = localDiscStamp(entry)
+            entries[entry] = stamp
+            // Evaluate every entry even after finding the primary IWAD.
+            if (doomPlaylistEntryIsBase(entry, stamp)) base = true
+            if (localDiscStamp(entry) != stamp) throw IOException("Doom playlist entry changed: $name")
+        }
+        checkDoomPlaylistInterrupt()
+        if (!base) throw IOException("Doom playlist requires an IWAD or PWAD with PLAYPAL")
+    }
 }
