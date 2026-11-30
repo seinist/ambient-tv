@@ -530,7 +530,9 @@ private:
     void fail(VkResult r) noexcept{
         // Device loss is terminal even if an earlier validation error was
         // recorded. Do not attempt a new recovery submission on that device.
-        if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)status_=r;
+        if(status_==VK_SUCCESS||r==VK_ERROR_DEVICE_LOST)
+            status_=r==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:r;
+        if(frame_)frame_->abandonRecording();
         outputView_=VK_NULL_HANDLE;
     }
     void clearRegisters() noexcept {

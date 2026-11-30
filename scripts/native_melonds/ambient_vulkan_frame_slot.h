@@ -63,15 +63,18 @@ public:
             r=vkBeginCommandBuffer(cmd_,&begin);
         }
         if(r!=VK_SUCCESS){state_=State::Failed;return r;}
-        state_=State::Recording;return VK_SUCCESS;
+        abandoned_=false;state_=State::Recording;return VK_SUCCESS;
     }
     VkCommandBuffer command() const noexcept{return state_==State::Recording?cmd_:VK_NULL_HANDLE;}
     bool submissionAccepted() const noexcept{return state_==State::Submitted;}
+    // A nested callback can still hold the command buffer. Disallow
+    // submission immediately, but retain recording resources until discard.
+    void abandonRecording() noexcept{if(state_==State::Recording)abandoned_=true;}
     TextureUploadArena& uploads() noexcept{return uploads_;}
     DescriptorArena& descriptors() noexcept{return descriptors_;}
     VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,
                     QueueLock unlock=nullptr) noexcept {
-        if(state_!=State::Recording||!queue||bool(lock)!=bool(unlock))
+        if(state_!=State::Recording||abandoned_||!queue||bool(lock)!=bool(unlock))
             return VK_ERROR_INITIALIZATION_FAILED;
         auto r=uploads_.flush();
         if(r==VK_SUCCESS)r=vkEndCommandBuffer(cmd_);
@@ -99,7 +102,7 @@ public:
         if(r==VK_SUCCESS&&!uploads_.discard())r=VK_ERROR_INITIALIZATION_FAILED;
         if(r==VK_SUCCESS)r=descriptors_.discardUnsubmitted();
         state_=r==VK_SUCCESS?State::Idle:State::Failed;
-        return r;
+        abandoned_=false;return r;
     }
     void reset() noexcept {
         if(device_){
@@ -109,7 +112,7 @@ public:
         descriptors_.reset();uploads_.reset();
         if(device_&&fence_)vkDestroyFence(device_,fence_,nullptr);
         device_=VK_NULL_HANDLE;pool_=VK_NULL_HANDLE;cmd_=VK_NULL_HANDLE;fence_=VK_NULL_HANDLE;
-        state_=State::Idle;
+        abandoned_=false;state_=State::Idle;
     }
 private:
     enum class State {Idle,Recording,Submitted,Failed};
@@ -120,5 +123,6 @@ private:
     TextureUploadArena uploads_;
     DescriptorArena descriptors_;
     State state_=State::Idle;
+    bool abandoned_=false;
 };
 } // namespace ambient::melonds::vk
