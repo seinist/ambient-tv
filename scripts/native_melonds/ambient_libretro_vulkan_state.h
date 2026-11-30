@@ -63,7 +63,8 @@ public:
         auto* i=reinterpret_cast<const Interface*>(raw);
         try{health_=std::make_shared<avk::VulkanQueueHealth>();}catch(...){return fail();}
         if(i->get_instance_proc_addr!=vkGetInstanceProcAddr||
-           !avk::RetroDeviceNegotiation::accepts(i->device)||ring_.initialize(*i,{},health_)!=VK_SUCCESS)return fail();
+           !avk::RetroDeviceNegotiation::accepts(i->gpu,i->device,i->queue,i->queue_index)||
+           ring_.initialize(*i,{},health_)!=VK_SUCCESS)return fail();
         interface_=i;
         return Update(nds,config);
     }

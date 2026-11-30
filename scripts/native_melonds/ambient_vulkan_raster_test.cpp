@@ -1934,10 +1934,17 @@ int main() {
     require(negotiation.create_device2(&negotiated,instance,physical,VK_NULL_HANDLE,vkGetInstanceProcAddr,
         createDevice,&requestedIndependentBlend),"native Libretro v2 negotiation");
     require(requestedIndependentBlend&&negotiated.queue&&negotiated.device&&
-        negotiated.gpu==physical&&RetroDeviceNegotiation::accepts(negotiated.device)&&
-        !RetroDeviceNegotiation::accepts(device),"negotiated device identity/feature contract");
+        negotiated.gpu==physical&&RetroDeviceNegotiation::accepts(
+            negotiated.gpu,negotiated.device,negotiated.queue,negotiated.queue_family_index)&&
+        !RetroDeviceNegotiation::accepts(physical,device,negotiated.queue,negotiated.queue_family_index),
+        "negotiated device identity/feature contract");
+    require(!RetroDeviceNegotiation::accepts(VK_NULL_HANDLE,negotiated.device,negotiated.queue,negotiated.queue_family_index)&&
+        !RetroDeviceNegotiation::accepts(physical,negotiated.device,VK_NULL_HANDLE,negotiated.queue_family_index)&&
+        !RetroDeviceNegotiation::accepts(physical,negotiated.device,negotiated.queue,negotiated.queue_family_index^1u),
+        "mismatched physical device, queue or family accepted");
     negotiation.destroy_device();
-    require(!RetroDeviceNegotiation::accepts(negotiated.device),"destroyed negotiation still accepted");
+    require(!RetroDeviceNegotiation::accepts(physical,negotiated.device,negotiated.queue,negotiated.queue_family_index),
+        "destroyed negotiation still accepted");
     vkDestroyDevice(negotiated.device,nullptr);
     std::puts("PASS real Libretro v2 device negotiation and independentBlend feature");
     VkPipelineCacheCreateInfo cc{};
