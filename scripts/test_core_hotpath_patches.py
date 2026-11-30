@@ -224,6 +224,14 @@ void co_switch(cothread_t handle) {
                         prepare_hotpaths(root, core)
                     self.assertEqual(snapshot, {p: p.read_bytes() for p in snapshot})
                     color.write_bytes(original_color)
+                if core == "mednafen_lynx":
+                    original_collision = collision.read_bytes()
+                    collision.write_bytes(b"/* late collision drift */")
+                    snapshot = {p: p.read_bytes() for p in (writer, header, entry, graphics, collision)}
+                    with self.assertRaises(ValueError):
+                        prepare_hotpaths(root, core)
+                    self.assertEqual(snapshot, {p: p.read_bytes() for p in snapshot})
+                    collision.write_bytes(original_collision)
                 prepare_hotpaths(root, core)
                 self.assertIn(FIXED_RETRO_NEW, entry.read_text())
                 self.assertIn(FIXED_WRITE_NEW, writer.read_text())
