@@ -1748,13 +1748,13 @@ def noods_compatibility_patch(relative, old):
 
 
 def remaining_compatibility_patch(core, relative, old):
-    if core == "vecx":
-        return relative in {"vecx.c", "vecx.h"} or (
-            relative == "libretro.c" and old.startswith((
-                "static unsigned char cart[65536];",
-                "   if (!info)\n      return false;\n\n   /* Frontends",
-                "   /* just memcpy buffer, ROMs are so tiny")))
-    return ((core == "handy" and relative == "lynx/susie.cpp" and
+    return ((core == "vecx" and
+             (relative in {"vecx.c", "vecx.h"} or
+              (relative == "libretro.c" and old.startswith((
+                  "static unsigned char cart[65536];",
+                  "   if (!info)\n      return false;\n\n   /* Frontends",
+                  "   /* just memcpy buffer, ROMs are so tiny"))))) or
+            (core == "handy" and relative == "lynx/susie.cpp" and
              old.startswith("#define RAM_PEEK(m)")) or
             (core == "race" and relative == "graphics.c" and
              old.startswith(("\tint i,cx;\n\n\tfor (i=count-1;i>=0;--i)",
