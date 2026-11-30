@@ -44,6 +44,44 @@ class GameRomChecksumsTest {
         }
     }
 
+    @Test fun interruptedRawReadNeverReturnsAnIdentityEvenOnTheFinalBlock() {
+        for (size in listOf(1, 107, 108, 33280, 131073)) {
+            for (system in listOf("gb", "snes", "nds")) {
+                for (cancelOn in listOf(1, (size + 106) / 107).distinct()) {
+                    var calls = 0
+                    try {
+                        assertThrows(InterruptedException::class.java) {
+                            GameRomChecksums.read(system, size.toLong()) { _, target, count ->
+                                val read = minOf(count, 107)
+                                target.fill(0x55.toByte(), 0, read)
+                                if (++calls == cancelOn) Thread.currentThread().interrupt()
+                                read
+                            }
+                        }
+                        assertTrue(Thread.currentThread().isInterrupted)
+                        assertEquals(cancelOn, calls)
+                    } finally {
+                        Thread.interrupted()
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun alreadyInterruptedChecksumDoesNotReadAndKeepsInterruptFlag() {
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(InterruptedException::class.java) {
+                GameRomChecksums.read("gb", 1) { _, _, _ ->
+                    throw AssertionError("Interrupted scan must not read")
+                }
+            }
+            assertTrue(Thread.currentThread().isInterrupted)
+        } finally {
+            Thread.interrupted()
+        }
+    }
+
     @Test fun unheaderedAndOtherSystemsKeepOnlyTheirActualChecksum() {
         val prefix = ByteArray(512)
         assertNull(GameRomChecksums.forRom("snes", 32768, prefix, "ABCDEF12").datCrc32)
