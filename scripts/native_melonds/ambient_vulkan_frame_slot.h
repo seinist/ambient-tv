@@ -94,22 +94,41 @@ public:
     TextureUploadArena& uploads() noexcept{return uploads_;}
     DescriptorArena& descriptors() noexcept{return descriptors_;}
     VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,
-                    QueueLock unlock=nullptr) noexcept {
-        if(deviceLost_)return VK_ERROR_DEVICE_LOST;
+                    QueueLock unlock=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
+        if(deviceLost_||(health&&health->lost())){
+            deviceLost_=true;return VK_ERROR_DEVICE_LOST;
+        }
         if(state_!=State::Recording||abandoned_||!queue||bool(lock)!=bool(unlock))
             return VK_ERROR_INITIALIZATION_FAILED;
         auto r=uploads_.flush();
         if(r==VK_SUCCESS)r=vkEndCommandBuffer(cmd_);
         if(r==VK_SUCCESS)r=vkResetFences(device_,1,&fence_);
-        if(r!=VK_SUCCESS){if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;state_=State::Failed;return r;}
+        if(r!=VK_SUCCESS){
+            if(health)r=health->observe(r);
+            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
+            state_=State::Failed;return r;
+        }
         VkSubmitInfo info{};info.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
         info.commandBufferCount=1;info.pCommandBuffers=&cmd_;
         if(lock)lock(handle);
-        r=vkQueueSubmit(queue,1,&info,fence_);
+        // A different owner can report device loss while this thread
+        // acquires the frontend queue lock. Recheck under that lock and
+        // publish driver-reported loss before another submit can enter.
+        r=health&&health->lost()?VK_ERROR_DEVICE_LOST:vkQueueSubmit(queue,1,&info,fence_);
+        if(health)health->observe(r);
         if(unlock)unlock(handle);
-        if(r!=VK_SUCCESS){if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;state_=State::Failed;return r;}
+        // Keep the raw submit result: a successful submission remains
+        // accepted even if the shared device is lost immediately after it.
+        if(r!=VK_SUCCESS){
+            if(health)r=health->observe(r);
+            if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
+            state_=State::Failed;return r;
+        }
         retired_=false;state_=State::Submitted;
-        return uploads_.submitted(fence_)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        r=uploads_.submitted(fence_)?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        if(health)r=health->observe(r);
+        if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;
+        return r;
     }
     VkResult wait(uint64_t timeout=UINT64_MAX) const noexcept {
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;

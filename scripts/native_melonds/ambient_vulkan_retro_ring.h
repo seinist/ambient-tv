@@ -259,8 +259,8 @@ private:
         }
     };
     VkResult submit() noexcept {
-        return health_->run([&]{return active_->frame.submit(interface_->queue,interface_->handle,
-            interface_->lock_queue,interface_->unlock_queue);});
+        return active_->frame.submit(interface_->queue,interface_->handle,
+            interface_->lock_queue,interface_->unlock_queue,health_.get());
     }
     const Interface* interface_=nullptr;
     std::shared_ptr<VulkanQueueHealth> health_;

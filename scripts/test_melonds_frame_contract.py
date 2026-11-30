@@ -31,6 +31,7 @@ def run(native, sanitize):
     engine = (native / "ambient_melonds_renderer.h").read_text()
     upload = (native / "ambient_vulkan_texture_cache.h").read_text()
     hooks = {
+        "ambient_frame_submit_hook.inc": block(frame, "    VkResult submit(VkQueue"),
         "ambient_frame_begin_hook.inc": block(frame, "    VkResult begin(uint64_t"),
         "ambient_frame_wait_hook.inc": block(frame, "    VkResult wait(uint64_t"),
         "ambient_frame_reset_hook.inc": block(frame, "    VkResult tryReset(") + block(frame, "    void reset(VkResult"),
@@ -47,7 +48,7 @@ def run(native, sanitize):
         build = Path(temp)
         for name, source in hooks.items():
             (build / name).write_text(source)
-        for stem in ("ambient_frame_retirement_test", "ambient_frame_discard_test"):
+        for stem in ("ambient_frame_retirement_test", "ambient_frame_discard_test", "ambient_frame_submit_test"):
             exe = build / stem
             cmd = shlex.split(os.environ.get("CXX", "c++"))
             subprocess.run(cmd + flags + ["-I", str(build), "-I", str(native),
