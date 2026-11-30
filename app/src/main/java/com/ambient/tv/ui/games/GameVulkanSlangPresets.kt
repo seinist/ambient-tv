@@ -25,6 +25,9 @@ internal object GameVulkanSlangPresets {
     private val supported: Map<GameShader, Preset> = mapOf(
         GameShader.GBA_COLOR to preset("frontend-gba-color.slangp", "frontend-gba-color.slang"),
         GameShader.DS_LCD to preset("frontend-ds-lcd.slangp", "frontend-ds-lcd.slang"),
+        GameShader.SHARP to preset("frontend-sharp.slangp", "frontend-sharp.slang"),
+        GameShader.CRT to preset("frontend-crt.slangp", "frontend-crt.slang"),
+        GameShader.LCD to preset("frontend-lcd.slangp", "frontend-lcd.slang"),
         GameShader.CRT_LIGHT to preset("crt-light.slangp", "crt-light.slang"),
         GameShader.CRT_GEOMETRY to preset("crt-geometry.slangp", "crt-geometry.slang"),
         GameShader.CRT_APERTURE to preset("crt-aperture.slangp", "crt-aperture.slang"),
