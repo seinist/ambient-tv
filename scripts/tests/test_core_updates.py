@@ -332,6 +332,24 @@ class CoreUpdateTest(unittest.TestCase):
                 self.assertTrue(paths <= {call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list})
                 prepare.assert_called_once()
 
+    def test_future_catalog_core_runs_production_build_preflight(self):
+        from core_vulkan_frame_contract import CORE_SOURCES
+        for kind, jni, entrypoint, helper in (
+                ("ndk", "port", "port/jni/Android.mk", "prepare_ndk"),
+                ("cmake", ".", "CMakeLists.txt", "prepare_cmake")):
+            core = {"core": "future_core", "build": kind, "jni": jni,
+                    "repo": "https://github.com/a/b", "commit": "a"*40}
+            with self.subTest(kind=kind), mock.patch.dict(CORE_SOURCES, {"future_core": {"renderer.cpp"}}), \
+                    mock.patch.object(updater, "get_bytes", return_value=b"source") as get, \
+                    mock.patch("core_build_policy." + helper, side_effect=ValueError("new renderer anchor drift")) as prepare:
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
+                                 {entrypoint, "renderer.cpp"})
+                prepare.assert_called_once()
+                self.assertEqual(prepare.call_args.args[1:], ("future_core", "optimized"))
+                prepare.side_effect = None
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
         # Use a currently shipped, single-anchor source recipe.

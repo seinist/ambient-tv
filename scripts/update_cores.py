@@ -66,7 +66,11 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     # even after its source-level hotpath patch was removed.
     ndk_recipes = {"mupen64plus_next_gles3", "snes9x2010", "noods", "parallel_n64", "mednafen_psx_hw"}
     cmake_recipes = {"swanstation", "melondsds", "flycast", "ppsspp", "dolphin", "panda3ds"}
-    build_recipe = name in ndk_recipes | cmake_recipes
+    # Real catalog entries drive production dispatch, including future cores.
+    # The named sets retain compatibility with legacy preflight fixtures.
+    build_kind = core.get("build") or ("ndk" if name in ndk_recipes else
+                                      "cmake" if name in cmake_recipes else None)
+    build_recipe = build_kind is not None
     # The catalog's build entrypoint is part of every real core's contract.
     # An upstream branch may move or remove it even if the source patch still applies.
     if name not in SUPPORTED and not build_recipe and not core.get("build"):
@@ -125,9 +129,9 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                 path.write_bytes(contents)
             if name in SUPPORTED:
                 prepare_hotpaths(root, name)
-            if name in ndk_recipes:
+            if build_kind == "ndk":
                 prepare_ndk(root / core.get("jni", "."), name, "optimized")
-            elif name in cmake_recipes:
+            elif build_kind == "cmake":
                 prepare_cmake(root, name, "optimized")
     except (OSError, ValueError) as error:
         print(f"  MANUAL: {name} remains at {core['commit']}: candidate {revision} source preflight failed ({error}).")
