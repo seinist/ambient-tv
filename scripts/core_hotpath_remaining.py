@@ -2169,3 +2169,12 @@ PATCHES["freeintv"] += [
         "            ambient_stic_tile(scanBuffer + x, collBuffer + x, gdata, fgcolor, bgcolor, cbit);\r\n            x += 16;"
     ]
 ]
+
+# RACE sprite sorting: invariant priority and clipped row span.
+PATCHES["race"] += [
+    [
+        "graphics.c",
+        "        for (j = 0; j < 8; ++j,++y)\n        {\n        \tif (y>151)\n        \t\tcontinue;\n            switch (spriteCode & 0x1800)\n            {\n                case 0x1800:\n                spr = &mySprPriC0.refs[y][mySprPriC0.count[y]++];\n                break;\n                case 0x1000:\n                spr = &mySprPri80.refs[y][mySprPri80.count[y]++];\n                break;\n                case 0x0800:\n                spr = &mySprPri40.refs[y][mySprPri40.count[y]++];\n                break;\n                default: continue;\n            }\n            spr->id = i;\n            spr->tile = tile + (spriteCode&0x4000 ? 7-j : j);\n        }",
+        "        /* Priority is constant for this sprite. Clip once to the visible\n         * scanlines, retaining the original 8-bit Y wrap and tile phase. */\n        MYSPRITEDEF *priority = (spriteCode & 0x1000) ?\n            ((spriteCode & 0x0800) ? &mySprPriC0 : &mySprPri80) : &mySprPri40;\n        const int row = y >= 249 ? (int)y - 256 : (int)y;\n        const unsigned first = row < 0 ? (unsigned)-row : 0;\n        const unsigned last = row + 8 > 152 ? (unsigned)(152 - row) : 8;\n        const unsigned flip = (spriteCode & 0x4000) ? 7 : 0;\n        for (j = first; j < last; ++j)\n        {\n            const unsigned line = (unsigned)(row + (int)j);\n            spr = &priority->refs[line][priority->count[line]++];\n            spr->id = i;\n            spr->tile = tile + (j ^ flip);\n        }"
+    ]
+]
