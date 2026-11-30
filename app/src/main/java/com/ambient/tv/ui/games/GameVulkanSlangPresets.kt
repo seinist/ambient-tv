@@ -77,7 +77,7 @@ internal object GameVulkanSlangPresets {
         ),
     )
 
-    private val softwarePixel = preset("software-pixel.slangp", "upstream/stock.slang")
+    private val softwarePixel = preset("software-pixel.slangp", "software-pixel.slang")
 
     private val pqSharpBilinear = preset("sharp-bilinear-pq.slangp", "sharp-bilinear-pq.slang")
     private val pqColorBoost = preset("color-boost-pq.slangp", "color-boost-pq.slang")

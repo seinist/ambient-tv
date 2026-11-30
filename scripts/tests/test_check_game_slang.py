@@ -14,7 +14,7 @@ class SlangAssetValidationTest(unittest.TestCase):
     def test_every_selectable_preset_has_its_complete_pinned_dependency_closure(self):
         sources, size = slang.validate_assets()
         self.assertEqual(len(slang.PRESETS), 68)
-        self.assertEqual(len(sources), 86)
+        self.assertEqual(len(sources), 87)
         self.assertLessEqual(size, slang.MAX_TOTAL_ASSETS)
 
     def test_upstream_relative_reference_can_reuse_a_shared_pass(self):

@@ -104,7 +104,7 @@ HDR_DERIVED_PRESETS = {
     "hdr-derived/super-eagle-scrgb": ("hdr-derived/super-eagle-scrgb",),
 }
 PRESETS = ORIGINAL_PRESETS | UPSTREAM_PRESETS | HDR_DERIVED_PRESETS | {
-    "software-pixel": ("upstream/stock",),
+    "software-pixel": ("software-pixel",),
 }
 
 

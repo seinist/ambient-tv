@@ -19,6 +19,17 @@ def expected(source):
     if not {"sharp-bilinear.slangp", "sharp-bilinear-pq.slangp",
             "sharp-bilinear-hlg.slangp", "sharp-bilinear-scrgb.slangp"} <= retained.keys():
         raise ValueError("Missing built-in reference presets")
+    # A retained preset must not refer to an excluded optional shader.
+    for name in retained:
+        if not name.endswith(".slangp"):
+            continue
+        for line in (source / name).read_text().splitlines():
+            key, sep, value = line.partition("=")
+            if sep and key.strip().startswith("shader") and key.strip()[6:].isdigit():
+                dependency = (source / name).parent / value.strip().strip('"')
+                relative = dependency.resolve().relative_to(source.resolve()).as_posix()
+                if relative not in retained:
+                    raise ValueError(f"Retained preset {name} has missing dependency {relative}")
     return retained, sum((source / n).stat().st_size for n in files if optional(n))
 
 
