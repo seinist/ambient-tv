@@ -556,6 +556,51 @@ class GameArchiveOptimizationsTest {
         }
     }
 
+    @Test fun concatenatedGzipMembersSurviveShortNetworkReadsAndMemberBoundaries() {
+        val first = ByteArray(4096).also(Random(23)::nextBytes)
+        val second = ByteArray(8192).also(Random(24)::nextBytes)
+        fun member(bytes: ByteArray): ByteArray = ByteArrayOutputStream().also { out ->
+            GZIPOutputStream(out).use { it.write(bytes) }
+        }.toByteArray()
+        val a = member(first)
+        val packed = a + member(second)
+        class ShortMedia(private val chunk: Int) : SeekableMedia {
+            override val size = packed.size.toLong()
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                if (position >= size) return -1
+                val boundary = if (position < a.size) a.size.toLong() else size
+                val n = minOf(count, chunk, (boundary - position).toInt())
+                packed.copyInto(buffer, 0, position.toInt(), position.toInt() + n)
+                return n
+            }
+            override fun close() = Unit
+        }
+        val root = Files.createTempDirectory("ambient-gzip-members").toFile()
+        try {
+            for (chunk in listOf(1, 7, 512, 4096, 131072)) {
+                val source = ShortMedia(chunk)
+                val input = GameArchives.BoundedMediaInput(source, source.size)
+                assertTrue(input.available() > 0)
+                val decoded = java.util.zip.GZIPInputStream(input).use { it.readBytes() }
+                assertArrayEquals(first + second, decoded)
+                val staged = GameArchives.stageSingle("game.gba.gz", ShortMedia(chunk), File(root, "out-$chunk"),
+                    (first.size + second.size).toLong()) { }!!
+                assertArrayEquals(first + second, staged.readBytes())
+            }
+            val source = ShortMedia(131072)
+            val capped = GameArchives.BoundedMediaInput(source, a.size.toLong())
+            val buffer = ByteArray(8192)
+            assertEquals(a.size, capped.read(buffer))
+            assertTrue(capped.available() > 0)
+            assertThrows(GameArchiveException::class.java) { capped.read() }
+            val stamp = "123:456"
+            assertEquals(GameArchives.singleStageCacheStamp(stamp, null),
+                GameArchives.singleStageCacheStamp(stamp, null, "game.zip"))
+            assertTrue(GameArchives.singleStageCacheStamp(stamp, null) !=
+                GameArchives.singleStageCacheStamp(stamp, null, "game.GZ"))
+        } finally { root.deleteRecursively() }
+    }
+
     @Test fun gzipProbeHandlesShortFooterReadsAndRejectsRenamedNonGzipCrc() {
         val rom = gba("METROIDFUS", 2048)
         val packed = ByteArrayOutputStream().also { out ->

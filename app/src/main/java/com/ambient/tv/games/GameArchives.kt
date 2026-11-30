@@ -308,6 +308,10 @@ object GameArchives {
             position += got
             return got
         }
+        // Some Android/JVM gzip decoders consult available() at a member boundary.
+        // Report unread compressed data even when the probe cap is exhausted: the
+        // next read must fail with the limit error, not masquerade as a clean EOF.
+        override fun available(): Int = if (position < media.size) 1 else 0
         // The caller owns the source handle.
         override fun close() { scratch.clear() }
     }
@@ -567,8 +571,11 @@ object GameArchives {
         items.filter { isLaunchCandidate(name(it), systemId, originalPath) }.singleOrNull()
 
     // Old entries and entries staged under another assignment must be re-evaluated.
-    internal fun singleStageCacheStamp(stamp: String, systemId: String?): String =
-        "single-v2:$stamp:${systemId?.takeUnless { it.isBlank() || it == "auto" } ?: "auto"}"
+    internal fun singleStageCacheStamp(stamp: String, systemId: String?, archiveName: String = ""): String {
+        // Only gzip stages need invalidating after the concatenated-member read fix.
+        val version = if (GameSystems.extension(archiveName) == "gz") "single-gz-v3" else "single-v2"
+        return "$version:$stamp:${systemId?.takeUnless { it.isBlank() || it == "auto" } ?: "auto"}"
+    }
 
     internal fun <T> choose(items: List<T>, systemId: String?, originalPath: String?, name: (T) -> String): T? = items
         .filter { isLaunchCandidate(name(it), systemId, originalPath) }

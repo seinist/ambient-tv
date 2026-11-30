@@ -167,7 +167,7 @@ class GameRomPreparer @Inject constructor(
             else copiedGameCacheMatches(marker, main, stamp, entry.size)
         if (ext in setOf("zip", "7z", "gz")) {
             val singleMarker = File(folder, ".single.complete")
-            val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId)
+            val singleStamp = GameArchives.singleStageCacheStamp(stamp, assignedId, entry.name)
             val singleContent = File(folder, "content")
             val saved = readSingleStageCacheRecord(singleMarker, singleContent, singleStamp)
                 ?.takeIf { GameSystems.forPreparedFile(it, preparedPath(it), assignedId) != null }
