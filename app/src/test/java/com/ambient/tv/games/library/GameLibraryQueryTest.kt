@@ -91,4 +91,32 @@ class GameLibraryQueryTest {
                 gameDisplayFileName(value))
         }
     }
+
+    @Test fun digestPreservesEveryUtf16CodeUnitAndStreamsAcrossBufferBoundaries() {
+        fun reference(fields: List<String>): String {
+            val bytes = java.io.ByteArrayOutputStream()
+            java.io.DataOutputStream(bytes).use { output ->
+                fields.forEach { field ->
+                    output.writeInt(field.length)
+                    output.writeChars(field)
+                }
+            }
+            return java.security.MessageDigest.getInstance("SHA-256")
+                .digest(bytes.toByteArray()).joinToString("") { "%02x".format(it.toInt() and 255) }
+        }
+        val distinct = listOf("?", "\uFFFD", "\uD800", "\uD801", "\uDC00", "\u0000", "", "\uD800\uDC00")
+        assertEquals(distinct.size, distinct.map { gameQueryDigest(listOf(it)) }.toSet().size)
+        val random = kotlin.random.Random(594)
+        val cases = listOf(emptyList(), listOf(""), listOf("", ""), distinct) +
+            listOf(255, 256, 257, 511, 512, 513, 8193).map { size ->
+                listOf("prefix", "\uD800".repeat(size), "", "suffix")
+            } + List(500) {
+                List(random.nextInt(0, 8)) {
+                    buildString { repeat(random.nextInt(0, 1024)) {
+                        append(random.nextInt(0, 65536).toChar())
+                    } }
+                }
+            }
+        for (fields in cases) assertEquals(reference(fields), gameQueryDigest(fields))
+    }
 }

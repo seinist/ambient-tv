@@ -81,13 +81,27 @@ internal fun gameDisplayFileName(filename: String): String =
 
 internal fun gameQueryDigest(values: Iterable<String>): String {
     val digest = java.security.MessageDigest.getInstance("SHA-256")
+    // UTF-8 conversion replaces isolated UTF-16 surrogates, which would alias
+    // different folder, source and projection identities. Hash code units exactly.
+    // The same bounded buffer is reused across all fields, including long titles.
+    val buffer = ByteArray(512)
     values.forEach { value ->
-        val bytes = value.toByteArray(Charsets.UTF_8)
-        digest.update((bytes.size ushr 24).toByte())
-        digest.update((bytes.size ushr 16).toByte())
-        digest.update((bytes.size ushr 8).toByte())
-        digest.update(bytes.size.toByte())
-        digest.update(bytes)
+        val length = value.length
+        buffer[0] = (length ushr 24).toByte()
+        buffer[1] = (length ushr 16).toByte()
+        buffer[2] = (length ushr 8).toByte()
+        buffer[3] = length.toByte()
+        digest.update(buffer, 0, 4)
+        var used = 0
+        for (character in value) {
+            buffer[used++] = (character.code ushr 8).toByte()
+            buffer[used++] = character.code.toByte()
+            if (used == buffer.size) {
+                digest.update(buffer)
+                used = 0
+            }
+        }
+        if (used != 0) digest.update(buffer, 0, used)
     }
     val hex = "0123456789abcdef"
     return buildString(64) {
