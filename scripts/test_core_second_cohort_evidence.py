@@ -178,7 +178,8 @@ int main(void) {
                 subprocess.run([clang,"--target=aarch64-none-elf","-ffreestanding","-O2",
                                 "-S",str(path),"-o",str(asm)],check=True)
                 self.assertIn("uhadd",asm.read_text())
-                self.assertIn("urshr",asm.read_text())
+                # Clang can fuse rounded shift + add into URSRA.
+                self.assertRegex(asm.read_text(), r"\b(?:urshr|ursra)\b")
 
     def test_gearcoleco_palette_and_overscan(self):
         # Pinned Render16bit loop tail is identical in TMS9918A and F18A.
