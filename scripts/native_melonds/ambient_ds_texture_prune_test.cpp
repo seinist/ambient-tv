@@ -114,9 +114,14 @@ int main(){
         for(unsigned i=0;i<missing;++i)required.push_back(base+64+i);
         const auto other=base^(1u<<20);
         c.emplace(other+128,Entry{{2,0}});
-        const unsigned expected=std::min(cold,missing>available?missing-available:0u);
+        const unsigned shortfall=missing>available?missing-available:0u;
+        assert(requiredTextureBytes(c,f,required.data(),required.size())==
+            uint64_t(shortfall)*(256ull<<(x+y)));
+        const unsigned expected=std::min(cold,shortfall);
         assert(recycleColdTextureLayers(c,f,required.data(),required.size())==expected);
         assert(c.size()==resident+cold+1-expected&&f[x][y].size()==available+expected);
+        assert(requiredTextureBytes(c,f,required.data(),required.size())==
+            uint64_t(shortfall-expected)*(256ull<<(x+y)));
         for(unsigned i=0;i<resident;++i)assert(c.count(base+i));
         assert(c.count(other+128));
         for(unsigned i=available;i<f[x][y].size();++i)

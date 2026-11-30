@@ -171,6 +171,9 @@ public:
     bool pressured() const noexcept {
         return allocated_>=budget_-budget_/4||activeCount_>=arrays_.size()*3/4;
     }
+    VkDeviceSize remainingBytes() const noexcept {
+        return allocated_<=budget_?budget_-allocated_:0;
+    }
     bool criticallyPressured() const noexcept {
         return allocated_>=budget_-budget_/8||activeCount_>=arrays_.size()*7/8;
     }

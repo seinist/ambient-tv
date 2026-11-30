@@ -63,6 +63,21 @@ size_t pruneUnneededTextureArrays(Cache& cache,Arrays& arrays,Free& free,
     return pruneUnusedTextureArrays(cache,arrays,free,retire);
 }
 
+// Lower bound of new decoded layer allocation, excluding driver alignment
+// and future slab growth. Each key occurs once, as collected by the scene.
+template<class Cache,class Free>
+uint64_t requiredTextureBytes(const Cache& cache,const Free& free,const uint64_t* keys,size_t count) {
+    size_t missing[8][8]{};
+    for(size_t i=0;i<count;++i)
+        if(cache.find(keys[i])==cache.end())++missing[(keys[i]>>20)&7u][(keys[i]>>23)&7u];
+    uint64_t bytes=0;
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y){
+        const auto available=free[x][y].size();
+        if(missing[x][y]>available)bytes+=uint64_t(missing[x][y]-available)*(256ull<<(x+y));
+    }
+    return bytes;
+}
+
 // Reuse cold layers in arrays which must stay alive. Calculate the
 // exact per-dimension shortfall for the upcoming scene before evicting.
 // The ordered queue and existing upload barriers protect prior readers;

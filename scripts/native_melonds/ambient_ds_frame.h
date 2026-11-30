@@ -35,11 +35,11 @@ public:
         // The resolver lives within one polygon build; capture metadata
         // and upstream texture validity are stable for that build.
         // Canonicalize exactly the fields ignored by upstream Texcache.
-        auto key=param&~0xc00f0000u;
+        const auto canonical=textureCacheKey(param,palette);
+        auto key=uint32_t(canonical);
+        palette=uint32_t(canonical>>32);
         auto format=(key>>26)&7u;
         if(!enabled||!format){key=0;palette=0;format=0;}
-        else if(format==7)palette=0;
-        else if(format==5)key&=~(1u<<29);
         if(valid_&&key==param_&&palette==palette_&&nativeMetadata==nativeMetadata_){
             result=previous_;return true;
         }

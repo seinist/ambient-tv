@@ -795,6 +795,9 @@ def prepare_texcache(source):
         "        return ambient::melonds::pruneUnneededTextureArrays(Cache, TexArrays, FreeTextures, required,\n"
         "            [&](TexHandleT handle) { TexLoader.DeleteTexture(handle); });\n"
         "    }\n\n"
+        "    uint64_t RequiredTextureBytes(const uint64_t* keys, size_t count) const\n    {\n"
+        "        return ambient::melonds::requiredTextureBytes(Cache, FreeTextures, keys, count);\n"
+        "    }\n\n"
         "    size_t RecycleColdLayers(const uint64_t* keys, size_t count)\n    {\n"
         "        return ambient::melonds::recycleColdTextureLayers(Cache, FreeTextures, keys, count);\n"
         "    }\n\n    void Reset()\n    {",
