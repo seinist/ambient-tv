@@ -23,6 +23,18 @@ class GameLibraryProgressTest {
         })
     }
 
+    @Test fun durableQueueRetainsRequestIdentityAndCheckpoint() {
+        val first = GameLibraryWork.Request("folder", true, "nds")
+        val restarted = GameLibraryWork.Request("folder", true, "nds")
+        val checkpoint = first.copy(indexed = true)
+        val pending = mutableListOf(checkpoint, restarted)
+        val restored = GameLibraryWork.decode(GameLibraryWork.encode(pending))
+        assertEquals(pending, restored)
+        pending.remove(checkpoint)
+        assertEquals(listOf(restarted), pending)
+        assertFalse(first == restarted)
+    }
+
     @Test fun downloadingMatchingAndEnrichingReportDistinctWorkWithCurrentCounts() {
         val context = context("en")
         val downloading = GameLibraryUiState(scanning = true, scanPhase = GameLibraryScanPhase.NAME_DATABASES,
