@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from core_channel_index import PROFILES, encode, publish
+from core_channel_index import PROFILES, encode, publish, verified_payload
 from unittest.mock import patch
 
 class ChannelIndexTest(unittest.TestCase):
@@ -59,3 +59,41 @@ class ChannelIndexTest(unittest.TestCase):
             verify.assert_any_call(incoming.encode(), "baseline")
             verify.assert_any_call(previous, "baseline")
             self.assertEqual(git.call_count, 4)  # No new blob, tree, commit or push.
+
+    def test_ambiguous_channel_json_rejected(self):
+        valid = b'{"version":1,"tag":"cores-20261130-1-1","profile":"baseline","created":"2026-11-30T00:00:00Z"}'
+        malformed = [
+            valid.replace(b'"version":1', b'"version":2,"version":1'),
+            valid.replace(b'"version":1', b'"version":1,"\\u0076ersion":1'),
+            valid[:-1] + b',"cores":[{"id":"a","id":"b"}]}',
+            *(valid[:-1] + b',"value":' + x + b'}' for x in (b'NaN', b'Infinity', b'-Infinity')),
+            valid.decode().encode("utf-16"),
+            valid.decode().encode("utf-32"),
+            b'\xef\xbb\xbf' + valid,
+            valid[:-1] + b',"value":"\xff"}',
+        ]
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp)
+            (path/"manifest.json.sig").write_bytes(b"sig")
+            for raw in malformed:
+                with self.subTest(raw=raw):
+                    (path/"manifest.json").write_bytes(raw)
+                    with self.assertRaises(ValueError):
+                        encode(path, "baseline")
+                    envelope = json.dumps({"manifest": base64.b64encode(raw).decode(),
+                                           "signature": base64.b64encode(b"sig").decode()})
+                    with patch("core_channel_index.subprocess.run") as verify:
+                        with self.assertRaises(ValueError):
+                            verified_payload(envelope, "baseline")
+                        verify.assert_called_once()
+            (path/"manifest.json").write_bytes(valid)
+            payload = encode(path, "baseline")
+            for raw in (payload.decode().encode("utf-16"),
+                        payload.replace(b'"manifest":', b'"manifest":"discarded","manifest":'),
+                        payload.replace(b'"signature":', b'"signature":"discarded","signature":')):
+                with self.subTest(envelope=raw), patch("core_channel_index.subprocess.run") as verify:
+                    with self.assertRaises(ValueError):
+                        verified_payload(raw, "baseline")
+                    verify.assert_not_called()
+            with patch("core_channel_index.subprocess.run"):
+                self.assertEqual(verified_payload(payload, "baseline")[2], valid)
