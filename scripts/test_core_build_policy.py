@@ -580,6 +580,113 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     dynamic_dependencies("readelf", Path("test.so"))
 
+    def test_melonds_shared_software_frame_pixels(self):
+        import shutil
+        import subprocess
+        from core_vulkan_frame_contract import MELONDS_OUTPUT_FRAME
+        compiler = shutil.which("c++")
+        if not compiler:
+            self.skipTest("C++ compiler unavailable")
+        # Compile the actual injected class, not a second implementation.
+        prefix = r"""
+#include <cassert>
+#include <cstdint>
+#include <cstddef>
+#include <cstring>
+#include <limits>
+#include <vector>
+namespace glm {
+struct uvec2 { unsigned x, y; uvec2(unsigned a, unsigned b): x(a), y(b) {} };
+}
+constexpr unsigned NDS_SCREEN_WIDTH = 256, NDS_SCREEN_HEIGHT = 192;
+enum { RETRO_MEMORY_ACCESS_READ = 1, RETRO_MEMORY_ACCESS_WRITE = 2,
+       RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER = 42,
+       RETRO_PIXEL_FORMAT_XRGB8888 = 1, RETRO_PIXEL_FORMAT_RGB565 = 2 };
+struct retro_framebuffer {
+    void* data = nullptr; unsigned width = 0, height = 0;
+    size_t pitch = 0; unsigned format = 0, access_flags = 0;
+};
+static retro_framebuffer reply;
+static bool available;
+namespace retro {
+bool environment(unsigned cmd, void* ptr) {
+    auto* f = static_cast<retro_framebuffer*>(ptr);
+    assert(cmd == RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER);
+    assert(f->width == 256 && f->height == 384 && f->access_flags == 3);
+    if (!available) return false;
+    *f = reply; return true;
+}
+}
+namespace MelonDsDs {
+struct PixelBuffer {
+    std::vector<uint32_t> pixels = std::vector<uint32_t>(256 * 384, 0xdecafbad);
+    uint32_t* operator[](unsigned y) { return pixels.data() + y * 256; }
+    glm::uvec2 Size() { return {256,384}; }
+    unsigned Stride() { return 256 * 4; }
+};
+struct SoftwareRenderState { class OutputFrame; };
+}
+"""
+        suffix = r"""
+int main() {
+    using namespace MelonDsDs;
+    PixelBuffer fallback;
+    std::vector<uint32_t> top(256 * 192, 0xff123456), bottom(256 * 192, 0xffabcdef);
+    const uint32_t guard = 0xdeadbeef;
+    std::vector<uint32_t> mapped(272 * 384, guard);
+    reply = {mapped.data(),256,384,272*4,RETRO_PIXEL_FORMAT_XRGB8888,3};
+    available = true;
+    {
+        SoftwareRenderState::OutputFrame frame(fallback);
+        assert(frame[0] == mapped.data() && frame.Stride() == 272*4);
+        frame.Clear();
+        for (unsigned y=0;y<384;++y) {
+            assert(mapped[y*272] == 0 && mapped[y*272+255] == 0);
+            for (unsigned x=256;x<272;++x) assert(mapped[y*272+x] == guard);
+        }
+        frame.CopyDirect(top.data(), {0,0});
+        frame.CopyDirect(bottom.data(), {0,192});
+        frame[glm::uvec2(17,200)] = 0xff000001;
+        for (unsigned y=0;y<384;++y) {
+            for (unsigned x=0;x<256;++x)
+                assert(mapped[y*272+x] == (y==200 && x==17 ? 0xff000001 :
+                    y<192 ? 0xff123456 : 0xffabcdef));
+            for (unsigned x=256;x<272;++x) assert(mapped[y*272+x] == guard);
+        }
+        assert(fallback.pixels.front() == 0xdecafbad);
+    }
+    const auto valid = reply;
+    for (unsigned bad=0;bad<9;++bad) {
+        reply = valid;
+        available = true;
+        switch (bad) {
+        case 0: available=false; break;
+        case 1: reply.data=nullptr; break;
+        case 2: reply.width=255; break;
+        case 3: reply.height=383; break;
+        case 4: reply.format=RETRO_PIXEL_FORMAT_RGB565; break;
+        case 5: reply.pitch=255*4; break;
+        case 6: reply.pitch=272*4+1; break;
+        case 7: reply.data=reinterpret_cast<unsigned char*>(mapped.data())+1; break;
+        case 8: reply.access_flags=RETRO_MEMORY_ACCESS_WRITE; break;
+        }
+        SoftwareRenderState::OutputFrame frame(fallback);
+        assert(frame[0] == fallback.pixels.data() && frame.Stride() == 256*4);
+        frame.CopyDirect(top.data(), {0,0});
+        frame.CopyRows(bottom.data(), {0,192}, {256,192});
+        assert(fallback.pixels[256*191+255]==0xff123456);
+        assert(fallback.pixels.back()==0xffabcdef);
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            src = Path(directory) / "frame.cpp"
+            exe = Path(directory) / "frame"
+            src.write_text(prefix + MELONDS_OUTPUT_FRAME + suffix)
+            subprocess.run([compiler, "-std=c++17", "-O2", "-Wall", "-Wextra",
+                            str(src), "-o", str(exe)], check=True, timeout=30)
+            subprocess.run([str(exe)], check=True, timeout=10)
+
     def test_melonds_shared_software_frame_contract(self):
         from core_vulkan_frame_contract import prepare_vulkan_frame_contract, CORE_SOURCES
         from core_hotpath_patches import patched_sources
