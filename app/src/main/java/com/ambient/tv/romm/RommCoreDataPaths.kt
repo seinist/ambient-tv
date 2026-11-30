@@ -22,8 +22,15 @@ internal fun rommDataRoot(root: File): Path {
 /** Resolve a validated relative path without following an existing link or non-directory parent. */
 internal fun rommDataPath(root: Path, relative: String): Path {
     val parts = relative.split('/')
-    if (parts.any { it.isEmpty() || it == "." || it == ".." || '\\' in it } ||
-        relative.indexOf('\u0000') >= 0) throw IOException("Invalid core data path")
+    // Linux/Android filenames are byte-bounded, not UTF-16-code-unit bounded.
+    // Reject impossible destinations before any earlier archive member can be published.
+    if (relative.length > 1024 || parts.size > 65 || parts.any {
+            it.isEmpty() || it == "." || it == ".." || '\\' in it || it.any(Char::isISOControl) ||
+                it.toByteArray(Charsets.UTF_8).let { bytes ->
+                    bytes.size > 255 || bytes.toString(Charsets.UTF_8) != it
+                }
+        } || relative.toByteArray(Charsets.UTF_8).size > 4096)
+        throw IOException("Invalid core data path")
     var current = root
     for ((index, part) in parts.withIndex()) {
         checkRommDataInterrupted()
