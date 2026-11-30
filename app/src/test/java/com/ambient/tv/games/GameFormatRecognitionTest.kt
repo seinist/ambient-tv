@@ -119,6 +119,23 @@ class GameFormatRecognitionTest {
         assertTrue(GameSystems.acceptsFile(GameSystems.byId("doom")!!, "custom.pk3"))
     }
 
+    @Test fun doomModPlaylistsUseContextWithoutStealingExistingDiscDefaults() {
+        val doom = GameSystems.byId("doom")!!
+        assertTrue(GameSystems.acceptsFile(doom, "mods.M3U"))
+        assertEquals("doom", GameSystems.forAssignedFile("mods.m3u", "doom")?.id)
+        assertEquals("doom", GameSystems.forSourceFile("mods.m3u", "/nas/Doom/Mods/mods.m3u")?.id)
+        assertEquals("doom", GameSystems.forSourceFile("mods.m3u", "/nas/Doom2/mods.m3u")?.id)
+        assertEquals("psx", GameSystems.forFile("game.m3u")?.id)
+        assertEquals("psx", GameSystems.forSourceFile("game.m3u", "/mixed/game.m3u")?.id)
+        assertEquals("dreamcast", GameSystems.forSourceFile("game.m3u", "/nas/Dreamcast/game.m3u")?.id)
+        assertNull(GameSystems.forAssignedFile("game.m3u", "gba"))
+        assertFalse(GameSystems.acceptsFile(doom, "game.ipk3"))
+        assertFalse(GameSystems.isGame("game.ipk3"))
+        assertNull(GameSystems.forAssignedFile("game.ipk3", "doom"))
+        assertTrue(GameSystems.acceptsFile(doom, "mod.pk3"))
+        assertTrue(GameSystems.isGame("mods.m3u", "/nas/Doom/mods.m3u"))
+    }
+
     @Test fun engineAndDiscFolderAliasesMatchTheActualContentRoots() {
         assertEquals("quake", GameSystems.forSourceFile("pak0.pak", "/nas/Quake 1/pak0.pak")?.id)
         assertEquals("quake", GameSystems.forSourceFile("pak0.pak", "/nas/quoth/pak0.pak")?.id)

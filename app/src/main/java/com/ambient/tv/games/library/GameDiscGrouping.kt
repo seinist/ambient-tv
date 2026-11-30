@@ -12,6 +12,11 @@ import java.util.Locale
 internal object GameDiscGrouping {
     private val types = setOf("m3u", "cue", "gdi")
 
+    // Doom playlists describe mod combinations, not alternative discs. Keep
+    // standalone WAD titles visible even when a playlist references them.
+    fun groupsDiscTitles(system: com.ambient.tv.games.GameSystem): Boolean =
+        system.id != "doom" && GameSystems.acceptsFile(system, "playlist.m3u")
+
     /** Relative, bounded references; malformed descriptors never hide a real game. */
     fun referenced(descriptor: String, text: String): Set<String> {
         val ext = GameSystems.extension(descriptor)
@@ -42,7 +47,8 @@ internal object GameDiscGrouping {
 
     /** A higher-level playlist or engine primary hides only its own companion entries. */
     fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>,
-                     engineSystems: Map<String, String> = emptyMap()): Set<String> {
+                     engineSystems: Map<String, String> = emptyMap(),
+                     modPlaylists: Set<String> = emptySet()): Set<String> {
         val hidden = hashSetOf<String>()
         // Suppress only references whose parent descriptor is actually in the scan results.
         // A broken missing playlist never deletes independent games from the library.
@@ -54,7 +60,7 @@ internal object GameDiscGrouping {
             }
             // A partial playlist is not playable as a complete multi-disc title.
             // Retain each standalone disc if any referenced disc is missing.
-            if (GameSystems.extension(descriptor) == "m3u" && descriptor in paths &&
+            if (GameSystems.extension(descriptor) == "m3u" && descriptor in paths && descriptor !in modPlaylists &&
                 children.isNotEmpty() && children.all { it in paths }) {
                 hidden += children.filter { it != descriptor }
             }

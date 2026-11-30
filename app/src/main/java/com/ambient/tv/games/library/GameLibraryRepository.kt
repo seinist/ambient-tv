@@ -1682,12 +1682,13 @@ class GameLibraryRepository @Inject constructor(
                 if (ext in GameSystems.archiveExtensions) {
                     val inner = entry.name.substringBeforeLast('.')
                     if (GameSystems.requiresHeaderProbe(inner)) return null
-                    return target?.takeIf { !GameSystems.acceptsFile(it, "playlist.m3u") &&
+                    return target?.takeIf { !GameDiscGrouping.groupsDiscTitles(it) &&
+                        GameSystems.extension(inner) != "m3u" &&
                         GameSystems.acceptsFile(it, inner) }
                 }
                 val detected = GameSystems.forAssignedFile(entry.name, target?.id ?: "auto",
                     GameSystems.forSourceFile(entry.name, entry.path))
-                return detected?.takeUnless { GameSystems.acceptsFile(it, "playlist.m3u") }
+                return detected?.takeUnless { ext == "m3u" || GameDiscGrouping.groupsDiscTitles(it) }
             }
 
             // Header workers start with the first listed entries, so listing and probing
@@ -1788,7 +1789,9 @@ class GameLibraryRepository @Inject constructor(
                                     val cachedProbe = unchanged &&
                                         (last.probeVersion == probeVersion(last.systemId) ||
                                             preferFilename && last.probeVersion == deferredProbeVersion(last.systemId)) &&
-                                        (targetId == "auto" || targetId == last.systemId) && !needsArchiveChecksum
+                                        (targetId == "auto" || targetId == last.systemId) && !needsArchiveChecksum &&
+                                        (ext != "m3u" || GameSystems.forAssignedFile(entry.name, targetId,
+                                            GameSystems.forSourceFile(entry.name, entry.path))?.id == last.systemId)
                                     val archive = if (ext in GameSystems.archiveExtensions && !cachedProbe) {
                                         if (ext == "rar") {
                                             // RAR title inference is filename-only. Don't open 1,000
@@ -1856,7 +1859,8 @@ class GameLibraryRepository @Inject constructor(
                                             last?.customTitle, verified, if (deferred) deferredProbeVersion(system.id) else probeVersion(system.id), version,
                                             checksums.crc32, checksums.datCrc32)
                                         indexed += resolved
-                                        if (entry.id !in previous && !GameSystems.acceptsFile(system, "playlist.m3u") &&
+                                        if (entry.id !in previous && ext != "m3u" &&
+                                            !GameDiscGrouping.groupsDiscTitles(system) &&
                                             !GameDiscGrouping.isNumberedEngineCompanion(entry.name)) ready += resolved
                                     }
                                 }
@@ -1889,7 +1893,9 @@ class GameLibraryRepository @Inject constructor(
             val visible = GameDiscGrouping.visiblePaths(
                 selected.mapTo(hashSetOf()) { it.entry.path }, references,
                 selected.asSequence().filter { it.systemId in setOf("quake", "quake2") &&
-                    GameSystems.extension(it.entry.name) == "pak" }.associate { it.entry.path to it.systemId })
+                    GameSystems.extension(it.entry.name) == "pak" }.associate { it.entry.path to it.systemId },
+                modPlaylists = selected.asSequence().filter { it.systemId == "doom" &&
+                    GameSystems.extension(it.entry.name) == "m3u" }.map { it.entry.path }.toSet())
             selected.removeAll { it.entry.path !in visible }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val discardedPaths = mutableListOf<String>()
@@ -2040,7 +2046,8 @@ class GameLibraryRepository @Inject constructor(
     // Engine DATs now use bounded file CRCs; invalidate only the relevant old probes.
     // Other existing systems retain their cache; no global library reprobe.
     private fun probeVersion(systemId: String): Int = when (systemId) {
-        "doom", "quake", "quake2" -> PROBE_VERSION + 2
+        "doom" -> PROBE_VERSION + 3 // playlist support and removal of unsupported standalone IPK3
+        "quake", "quake2" -> PROBE_VERSION + 2
         "nds", "n3ds", "psp", "wii", "dreamcast", "jaguar", "3do" -> PROBE_VERSION + 1
         else -> PROBE_VERSION
     }

@@ -19,6 +19,17 @@ class GameDiscGroupingTest {
         assertFalse(GameDiscGrouping.isNumberedEngineCompanion("id1/custom.pak"))
     }
 
+    @Test fun doomModPlaylistsNeverHideStandaloneWads() {
+        val paths = setOf("Doom/mods.m3u", "Doom/base.wad", "Doom/mod.wad",
+            "PSX/game.m3u", "PSX/disc.chd")
+        val references = mapOf("Doom/mods.m3u" to setOf("Doom/base.wad", "Doom/mod.wad"),
+            "PSX/game.m3u" to setOf("PSX/disc.chd"))
+        assertEquals(paths - "PSX/disc.chd", GameDiscGrouping.visiblePaths(paths, references,
+            modPlaylists = setOf("Doom/mods.m3u")))
+        assertFalse(GameDiscGrouping.groupsDiscTitles(com.ambient.tv.games.GameSystems.byId("doom")!!))
+        assertTrue(GameDiscGrouping.groupsDiscTitles(com.ambient.tv.games.GameSystems.byId("psx")!!))
+    }
+
     @Test fun onePlaylistRepresentsTwoDiscsWithoutHidingOtherGames() {
         val paths = setOf("PSX/game.m3u", "PSX/disc1.cue", "PSX/disc2.chd", "PSX/other.chd")
         val refs = GameDiscGrouping.referenced("PSX/game.m3u", "disc1.cue\ndisc2.chd\n")
