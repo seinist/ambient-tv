@@ -97,4 +97,23 @@ class GameMetadataUrlPolicyTest {
             assertEquals(url, sanitizedGameMetadataUrl(url))
         }
     }
+
+    @Test fun normalizedPathCannotExceedStoredUrlBudget() {
+        val prefix = "https://example.org/"
+        for (brackets in 0..64) {
+            for (delta in -2..2) {
+                val raw = prefix + "x".repeat(4096 - prefix.length - brackets * 3 + delta) + "[".repeat(brackets)
+                val clean = sanitizedGameMetadataUrl(raw)
+                if (raw.length <= 4096 && raw.length + 2 * brackets <= 4096) {
+                    assertNotNull(clean)
+                    assertTrue(clean!!.length <= 4096)
+                    assertEquals(clean, sanitizedGameMetadataUrl(clean))
+                } else {
+                    assertNull(clean)
+                }
+            }
+        }
+        val raw = prefix + "[".repeat(1000) + "?token=" + "x".repeat(2000)
+        assertEquals(prefix + "%5B".repeat(1000), sanitizedGameMetadataUrl(raw))
+    }
 }
