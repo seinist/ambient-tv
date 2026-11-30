@@ -657,6 +657,29 @@ def prepare_capture(source):
     const bool need_render = boundary.render, need_capture = boundary.capture;
 #else
 """ + source[begin:end] + "#endif\n" + source[end:]
+    start = source.index("void GLRenderer::DrawScanline(u32 line)")
+    begin = source.index("    u32 dispcnt = GPU.GPU2D_A.DispCnt;", start)
+    end = source.index("\n}\n", begin)
+    source = source[:begin] + """#ifdef HAVE_OPENGLES
+    const auto inputs = ambient::melonds::displayLineInputs(next, line, GPU.CaptureEnable, GPU.GPU3D.GetRenderXPos());
+    if (inputs.captureA)
+        CaptureConfig.uSrcAOffset[line] = inputs.captureX;
+    if (inputs.vram)
+    {
+        AuxUsageMask |= 1;
+        u16* dst = &AuxInputBuffer[0][inputs.wordOffset];
+        if (GPU.VRAMMap_LCDC & (1u << inputs.bank))
+            memcpy(dst, GPU.VRAM[inputs.bank] + inputs.wordOffset * 2, 256 * sizeof(u16));
+        else
+            memset(dst, 0, 256 * sizeof(u16));
+    }
+    if (inputs.fifo)
+    {
+        AuxUsageMask |= 2;
+        memcpy(&AuxInputBuffer[1][line * 256], GPU.DispFIFOBuffer, 256 * sizeof(u16));
+    }
+#else
+""" + source[begin:end] + "\n#endif" + source[end:]
     start = source.index("void GLRenderer::RenderScreen(int ystart, int yend)")
     begin = source.index("        FinalPassConfig.uScaleFactor =", start)
     end = source.index("        if (AuxUsageMask)", begin)
