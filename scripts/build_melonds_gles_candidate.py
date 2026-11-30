@@ -19,6 +19,7 @@ from core_melonds_vulkan import compile_raster, compile_wrapper_screen
 from core_melonds_vulkan_wrapper import prepare_native_wrapper, prepare_native_engine
 
 ROOT = Path(__file__).resolve().parents[1]
+MAX_MANIFEST_BYTES = 256 * 1024
 
 
 def run(*args, **kwargs):
@@ -200,8 +201,10 @@ def retain_candidate(output, built_library, abi, validate_vulkan, core, root=ROO
                     "engine": core["melonds_engine"], "library": library.name,
                     "sha256": digest(library), **candidate_recipe(root, core, abi)}
         manifest["elf"] = candidate_elf_evidence(library, abi)
-        (staging / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n",
-                                                encoding="utf-8")
+        encoded = (json.dumps(manifest, indent=2, allow_nan=False) + "\n").encode("utf-8")
+        if len(encoded) > MAX_MANIFEST_BYTES:
+            raise ValueError("Candidate manifest exceeds 256 KiB")
+        (staging / "candidate.json").write_bytes(encoded)
         # Same filesystem: replace only a missing or empty directory. If
         # another writer adds content, rename fails instead of deleting it.
         require_empty_output(output)
@@ -223,8 +226,8 @@ def read_candidate_manifest(descriptor):
     # Candidate provenance has only integer, string, Boolean and container
     # fields. Bound the metadata read independently of the library size.
     with descriptor.open("rb") as stream:
-        raw = stream.read(256 * 1024 + 1)
-    if len(raw) > 256 * 1024:
+        raw = stream.read(MAX_MANIFEST_BYTES + 1)
+    if len(raw) > MAX_MANIFEST_BYTES:
         raise ValueError("Candidate manifest exceeds 256 KiB")
     try:
         manifest = json.loads(raw.decode("utf-8"), object_pairs_hook=unique_keys,
