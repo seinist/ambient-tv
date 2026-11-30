@@ -135,6 +135,29 @@ class RommFirmwareDirectoryTest {
         } finally { root.deleteRecursively() }
     }
 
+
+    @Test fun inPlaceStageMutationWithRestoredTimestampCannotPublish() = runBlocking {
+        val root = Files.createTempDirectory("firmware-stage-digest").toFile()
+        try {
+            val target = File(root, "bios.bin").apply { writeText("old") }
+            lateinit var staged: File
+            try {
+                RommFirmwareInstall.replace(target, 3, null, beforePublish = {
+                    val time = Files.getLastModifiedTime(staged.toPath())
+                    staged.writeText("bad")
+                    Files.setLastModifiedTime(staged.toPath(), time)
+                }) { stage ->
+                    staged = stage
+                    stage.writeText("new")
+                }
+                fail("Changed stage was published")
+            } catch (_: IOException) { }
+            assertEquals("old", target.readText())
+            assertEquals(setOf(target.name), root.list()!!.toSet())
+        } finally { root.deleteRecursively() }
+        Unit
+    }
+
     @Test fun sharedOwnershipIndexHandlesLargeInventoryWithoutAmbiguousPlans() {
         val hash = "a".repeat(32)
         val owners = List(200) { n -> (0 until 200).associate { i -> "bios-$n-$i" to "3:0:$hash" } +
