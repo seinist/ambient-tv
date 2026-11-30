@@ -45,17 +45,20 @@ struct Slot {
     bool deviceLost_=false,abandoned_=false,retired_=false;
     unsigned device_=1,cmd_=3,fence_=7;
     Uploads uploads_;
+    VulkanQueueHealth* owner=nullptr;
+    VulkanQueueHealth* queueHealth() const noexcept{return owner;}
 #include "ambient_frame_submit_hook.inc"
 };
 int main(){
     unsigned count=0;
+    for(bool bound:{false,true})
     for(bool initial:{false,true})for(bool duringLock:{false,true})for(bool duringUnlock:{false,true})
       for(bool bookkeeping:{false,true})
       for(auto result:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY}){
         VulkanQueueHealth health;e={};e.health=&health;e.lossAtLock=duringLock;e.lossAtUnlock=duringUnlock;
-        e.bookkeepingOk=bookkeeping;e.submit=result;Slot s;
+        e.bookkeepingOk=bookkeeping;e.submit=result;Slot s;s.owner=bound?&health:nullptr;
         if(initial)health.observe(VK_ERROR_DEVICE_LOST);
-        const auto actual=s.submit(1,nullptr,lock,unlock,&health);
+        const auto actual=s.submit(1,nullptr,lock,unlock,bound?nullptr:&health);
         const bool submitted=!initial&&!duringLock;
         const bool accepted=submitted&&result==VK_SUCCESS;
         const bool lost=initial||duringLock||duringUnlock||result==VK_ERROR_DEVICE_LOST;
@@ -93,6 +96,9 @@ int main(){
         assert(!e.locks&&!e.unlocks&&!e.submits&&!e.bookkeeping);
         ++count;
       }
+    // A caller cannot accidentally bypass the owning device state.
+    {VulkanQueueHealth owner,other;owner.observe(VK_ERROR_DEVICE_LOST);e={};Slot s;s.owner=&owner;
+     assert(s.submit(1,nullptr,lock,unlock,&other)==VK_ERROR_DEVICE_LOST&&!e.flushes&&!e.submits&&!other.lost());++count;}
     e={};Slot s;assert(s.submit(1)==VK_SUCCESS&&e.submits==1&&e.bookkeeping==1);++count;
     std::printf("PASS %u shared queue submit and device loss cases\n",count);
 }

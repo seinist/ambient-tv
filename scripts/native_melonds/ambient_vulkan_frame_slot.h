@@ -64,6 +64,7 @@ public:
         return r;
     }
     VkResult begin(uint64_t timeout=UINT64_MAX,VulkanQueueHealth* health=nullptr) noexcept {
+        if(auto* owner=queueHealth())health=owner;
         if(deviceLost_||(health&&health->lost())){
             if(health)health->observe(VK_ERROR_DEVICE_LOST);
             deviceLost_=true;return VK_ERROR_DEVICE_LOST;
@@ -104,6 +105,9 @@ public:
         if(deviceLost_||descriptors_.deviceLost())return VK_ERROR_DEVICE_LOST;
         return state_==State::Recording&&!abandoned_&&cmd_?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
     }
+    // The initialized descriptor arena borrows the negotiated device state.
+    // Every frame operation uses that owner, even without an explicit argument.
+    // Unbound standalone slots may still supply a per-operation state.
     VulkanQueueHealth* queueHealth() const noexcept{return descriptors_.queueHealth();}
     bool submissionAccepted() const noexcept{return state_==State::Submitted;}
     // A nested callback can still hold the command buffer. Disallow
@@ -114,6 +118,7 @@ public:
     DescriptorArena& descriptors() noexcept{return descriptors_;}
     VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,
                     QueueLock unlock=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
+        if(auto* owner=queueHealth())health=owner;
         if(deviceLost_||(health&&health->lost())){
             deviceLost_=true;return VK_ERROR_DEVICE_LOST;
         }
@@ -163,6 +168,7 @@ public:
         return state_!=State::Submitted||retired_;
     }
     VkResult wait(uint64_t timeout=UINT64_MAX,VulkanQueueHealth* health=nullptr) const noexcept {
+        if(auto* owner=queueHealth())health=owner;
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
         if(deviceLost_||(health&&health->lost())){
             if(health)health->observe(VK_ERROR_DEVICE_LOST);
@@ -190,6 +196,7 @@ public:
     }
     // Discarding must also invalidate the caller's image layout ledger.
     VkResult discard(VulkanQueueHealth* health=nullptr) noexcept {
+        if(auto* owner=queueHealth())health=owner;
         if(deviceLost_||(health&&health->lost())){
             if(health)health->observe(VK_ERROR_DEVICE_LOST);
             deviceLost_=true;return VK_ERROR_DEVICE_LOST;
