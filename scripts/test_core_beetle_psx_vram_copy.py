@@ -71,7 +71,7 @@ class BeetlePsxVramCopyTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("cmeq","bit")),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("vbit",))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("vbit",))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path = Path(temp) / "copy.c"
                 path.write_text(kernel() + "\nvoid run(uint16_t*d,const uint16_t*s,unsigned dx,unsigned sx,unsigned n,uint16_t e,uint16_t v){ambient_copy_vram_chunk(d,s,dx,sx,n,e,v);}\n")
