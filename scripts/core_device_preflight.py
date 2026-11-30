@@ -53,6 +53,8 @@ def runner_receipt(runner, abi, source, run, attempt):
 
 def verify_runner_receipt(runner, receipt, abi, source, run, current_attempt):
     actual = decode_json(regular(receipt).read_bytes())
+    if not isinstance(actual, dict):
+        raise ValueError("Invalid benchmark runner receipt object")
     built_attempt = actual.get("run_attempt")
     if (type(current_attempt) is not int or type(built_attempt) is not int
             or not 1 <= built_attempt <= current_attempt):
@@ -69,7 +71,13 @@ def verify_runner_receipt(runner, receipt, abi, source, run, current_attempt):
 
 def verify_downloads(catalog_bytes, evidence_bytes, source, run, attempt, ndk, abi,
                      cores, include_jit, directory, runner):
+    if (not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{40}", source)
+            or not isinstance(run, str) or not re.fullmatch(r"[1-9][0-9]*", run)
+            or type(attempt) is not int or attempt < 1):
+        raise ValueError("Invalid catalog build identity")
     catalog, evidence = decode_json(catalog_bytes), decode_json(evidence_bytes)
+    if not isinstance(catalog, dict) or not isinstance(evidence, dict):
+        raise ValueError("Invalid catalog or build evidence object")
     pins, cells = expected_matrix(catalog)
     eligible = {core for core, target_abi, _ in cells if target_abi == abi}
     requested = cores.split(",") if cores else sorted(eligible)
@@ -98,6 +106,8 @@ def verify_downloads(catalog_bytes, evidence_bytes, source, run, attempt, ndk, a
         binary, build = folder / (core + "_libretro_android.so"), folder / "build.json"
         raw = regular(build).read_bytes()
         info = decode_json(raw)
+        if not isinstance(info, dict):
+            raise ValueError("Invalid downloaded build report object")
         identity = dict(core=core, abi=abi, commit=pins[core], profile=profile, ndk=ndk)
         if any(info.get(k) != v for k, v in identity.items()):
             raise ValueError("Downloaded build identity mismatch")
