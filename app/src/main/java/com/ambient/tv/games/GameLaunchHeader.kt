@@ -29,23 +29,31 @@ internal fun rethrowDirectGameCancellation(error: Exception) {
 
 /** Read the complete authoritative signature; never classify a truncated network read. */
 internal fun readGameLaunchHeader(media: SeekableMedia, name: String, checkActive: () -> Unit = {}): ByteArray {
+    fun ensureActive() {
+        checkActive()
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    }
+    ensureActive()
     val minimum = if (GameSystems.extension(name) == "iso") 32 else 4
     val size = media.size
+    ensureActive()
     if (size < minimum) throw IOException("Game classification header is truncated")
     val expected = minOf(size, 32L).toInt()
     val header = ByteArray(expected)
     val scratch = ByteArray(expected)
     var offset = 0
     while (offset < expected) {
-        checkActive()
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        ensureActive()
         val wanted = expected - offset
         val count = media.read(offset.toLong(), scratch, wanted)
+        ensureActive()
         if (count !in 1..wanted) throw IOException("Cannot read complete game classification header")
         scratch.copyInto(header, offset, 0, count)
         offset += count
     }
-    checkActive()
-    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    ensureActive()
+    val finalSize = media.size
+    ensureActive()
+    if (finalSize != size) throw IOException("Game classification source size changed")
     return header
 }
