@@ -172,7 +172,7 @@ class GameArchiveOptimizationsTest {
             source.bytesRead < 1024L * 1024)
     }
 
-    @Test fun headeredSnesArchivesKeepRawCrcAndMatchHeaderlessDatWithoutFullDecompression() {
+    @Test fun headeredSnesArchivesMatchHeaderlessDatWithBoundedBrowsing() {
         val payload = ByteArray(2 * 1024 * 1024).also(Random(42)::nextBytes)
         val rom = ByteArray(512).also(Random(7)::nextBytes) + payload
         "SUPER MARIOWORLD     ".toByteArray().copyInto(rom, 512 + 0x7fc0)
@@ -180,15 +180,24 @@ class GameArchiveOptimizationsTest {
         fun crc(bytes: ByteArray) = CRC32().apply { update(bytes) }.value
             .toString(16).uppercase().padStart(8, '0')
         val zip = Bytes(zip("opaque.smc" to rom))
-        val gzip = Bytes(ByteArrayOutputStream().also { output ->
+        val gzipBytes = ByteArrayOutputStream().also { output ->
             GZIPOutputStream(output).use { it.write(rom) }
-        }.toByteArray())
-        for ((name, source) in listOf("opaque.zip" to zip, "opaque.smc.gz" to gzip)) {
-            val metadata = GameArchives.probe(name, source)!!
-            assertEquals(crc(rom), metadata.crc32)
-            assertEquals(crc(payload), metadata.datCrc32)
-            assertTrue("Archive DAT matching must only read its existing prefix/index", source.bytesRead < 1024L * 1024)
-        }
+        }.toByteArray()
+        val zipMetadata = GameArchives.probe("opaque.zip", zip)!!
+        assertEquals(crc(rom), zipMetadata.crc32)
+        assertEquals(crc(payload), zipMetadata.datCrc32)
+        assertTrue("ZIP DAT matching must only read its existing prefix/index", zip.bytesRead < 1024L * 1024)
+
+        val gzip = Bytes(gzipBytes)
+        val gzipMetadata = GameArchives.probe("opaque.smc.gz", gzip)!!
+        assertNull("Browsing must not trust a GZIP member footer as a whole-ROM CRC", gzipMetadata.crc32)
+        assertNull(gzipMetadata.datCrc32)
+        assertTrue("GZIP browsing must not decompress the full ROM", gzip.bytesRead < 1024L * 1024)
+        val explicitGzip = Bytes(gzipBytes)
+        val verifiedGzip = GameArchives.probe("opaque.smc.gz", explicitGzip, checksumSystems = setOf("snes"))!!
+        assertEquals(crc(rom), verifiedGzip.crc32)
+        assertEquals(crc(payload), verifiedGzip.datCrc32)
+        assertTrue(explicitGzip.bytesRead > gzip.bytesRead)
         val archive = Files.createTempFile("ambient-headered-snes", ".7z").toFile()
         try {
             SevenZOutputFile(archive).use { output ->
