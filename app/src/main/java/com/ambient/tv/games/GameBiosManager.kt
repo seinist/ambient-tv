@@ -9,9 +9,6 @@ import kotlinx.coroutines.runInterruptible
 import java.io.File
 import java.io.FileNotFoundException
 import java.security.MessageDigest
-import java.nio.file.Files
-import java.nio.file.attribute.BasicFileAttributes
-import java.nio.file.attribute.FileTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -55,20 +52,20 @@ class GameBiosManager @Inject constructor(
     private val store: FileStore,
     private val access: FileAccess,
 ) {
-    private data class FirmwareStamp(val size: Long, val modified: FileTime, val key: Any?)
-    private val checked = java.util.concurrent.ConcurrentHashMap<String, Pair<FirmwareStamp, String>>()
+    private val checked = GameBiosDigestCache { md5(it) }
 
     fun file(bios: GameBios, directory: File = storage.systemDirectory): File = File(directory, bios.file)
 
     /**
      * Status of every firmware file of [system] in [directory] (the shared system folder, or a RomM
-     * server's for its games); checksums are cached by file size and date.
+     * server's for its games); checksums are cached only for a stable file identity.
      */
     fun status(system: GameSystem, directory: File = storage.systemDirectory): List<GameBiosStatus> = system.bios.map { bios ->
         val file = file(bios, directory)
+        val digest = checked.lookup(file)
         val state = when {
-            !file.isFile -> GameBiosState.MISSING
-            md5Cached(file).equals(bios.md5, ignoreCase = true) -> GameBiosState.PRESENT
+            digest == null -> GameBiosState.MISSING
+            digest.equals(bios.md5, ignoreCase = true) -> GameBiosState.PRESENT
             else -> GameBiosState.OTHER_VERSION
         }
         GameBiosStatus(system, bios, state)
@@ -93,7 +90,7 @@ class GameBiosManager @Inject constructor(
                 GameBiosInstall.install(target, media.size, matches.map { it.second.md5 }, media::read)
             }
         }
-        checked.remove(target.path)
+        checked.invalidate(target)
         GameBiosImport(
             file = target.name,
             systems = matches.map { it.first.name }.distinct(),
@@ -103,22 +100,8 @@ class GameBiosManager @Inject constructor(
 
     fun remove(bios: GameBios) {
         val target = file(bios)
-        checked.remove(target.path)
+        checked.invalidate(target)
         target.delete()
-    }
-
-    private fun md5Cached(file: File): String {
-        fun stamp(): FirmwareStamp {
-            val attrs = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
-            return FirmwareStamp(attrs.size(), attrs.lastModifiedTime(), attrs.fileKey())
-        }
-        val before = stamp()
-        // A provider without a file key cannot reliably identify atomic same-size replacements.
-        if (before.key != null)
-            checked[file.path]?.takeIf { it.first == before }?.let { return it.second }
-        return md5(file).also {
-            if (before.key != null && stamp() == before) checked[file.path] = before to it
-        }
     }
 
     companion object {
