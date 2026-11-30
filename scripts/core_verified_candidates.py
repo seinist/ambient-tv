@@ -56,6 +56,9 @@ def combine_page_proofs(pages, required):
     """Retain page-specific evidence and report only state coverage shared by all pages."""
     selected = [pages[page] for page in sorted(required)]
     proof = dict(max(selected, key=lambda p: int(p["device_run_id"])))
+    # The newly retained workload is specific to its page; avoid duplicating it
+    # at the aggregate level where state coverage has a different scope.
+    proof.pop("qualification_evidence", None)
     proof["qualified_page_sizes"] = sorted(required)
     proof["device_page_evidence"] = [dict(p) for p in selected]
     limited = [p for p in selected if p["state_validation"] != "verified"]
