@@ -149,6 +149,18 @@ synthetic manifests with 225/225/60 entries and escaped duplicate keys. Android
 serialization, HTTP, Gradle and final combined-head device qualification remain
 separate acceptance gates.
 
+The Android installer consumes the complete physical compressed ZIP stream,
+including the unread central-directory/comment/trailer suffix, within the
+compressed limit. Signed downloads additionally recheck the manifest's exact
+size and SHA-256 on the bytes actually consumed during extraction, before ELF
+validation or any active/previous slot rotation. This is a local streaming
+check, not a second network download. The unsigned Buildbot/manual ZIP path
+retains its local-entry selection behavior (it is not a full central-directory
+structural validator), but its compressed budget also applies through physical
+EOF. Synthetic host ZIP/ELF/slot tests exercise all four ABIs and 4/16 KiB
+page-size contracts; Android/Robolectric and actual device loading are still
+separate gates.
+
 ### Signed release snapshot and recovery
 
 All public profile releases now independently reconcile the final signed snapshot
