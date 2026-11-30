@@ -65,6 +65,21 @@ int main(void) {
 
 
 class ProsystemResampleTest(unittest.TestCase):
+    def test_default_profile_only_applies_safe_resampler(self):
+        # The full NEON recipe has other required anchors which are deliberately
+        # absent from this fixture. The baseline CLI must apply only this fix.
+        old,new=next((old,new) for path,old,new in PATCHES["prosystem"]
+                     if path=="core/libretro.c" and "uint32_t sourceLo =" in old)
+        with tempfile.TemporaryDirectory() as temp:
+            path=Path(temp)/"core/libretro.c"
+            path.parent.mkdir()
+            path.write_text(ORIGINAL)
+            policy=Path(__file__).with_name("core_build_policy.py")
+            import sys
+            subprocess.run([sys.executable,str(policy),"prepare-hotpaths",
+                            "--root",temp,"--core","prosystem","--profile","baseline"],check=True)
+            self.assertEqual(path.read_text(),ORIGINAL.replace(old,new))
+
     def test_bupchip_interpolation(self):
         old,new=next((old,new) for path,old,new in PATCHES["prosystem"]
                      if path=="core/libretro.c" and "uint32_t sourceLo =" in old)

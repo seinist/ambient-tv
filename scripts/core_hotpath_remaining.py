@@ -1534,6 +1534,8 @@ def noods_compatibility_patch(relative, old):
 
 def remaining_compatibility_patch(core, relative, old):
     return ((core == "noods" and noods_compatibility_patch(relative, old)) or
+            (core == "prosystem" and relative == "core/libretro.c" and
+             old.startswith("      uint32_t sourceLo = (uint32_t)floorf(sourceIndex)")) or
             (core == "pcsx_rearmed" and relative == "frontend/cspace.c" and
              old.startswith("static inline uint32_t bgr555_to_xrgb8888_one(")) or
             (core == "sameboy" and relative == "libretro/libretro.c" and
