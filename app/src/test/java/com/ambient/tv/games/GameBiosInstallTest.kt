@@ -240,4 +240,121 @@ class GameBiosInstallTest {
             displaced.delete()
         }
     }
+
+    @Test fun sourceCloseMustSucceedBeforeVerifiedFirmwareIsPublished() = inDirectory { root, target ->
+        val old = byteArrayOf(9, 8, 7)
+        val data = ByteArray(8193) { (it % 127).toByte() }
+        val digest = md5(data)
+        for (mode in 0..3) {
+            target.writeBytes(old)
+            var closes = 0
+            val read = reader(data, 4096)
+            val operation = {
+                GameBiosInstall.installFromSource(target, listOf(digest),
+                    open = { AutoCloseable {
+                        closes++
+                        assertArrayEquals(old, target.readBytes())
+                        val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                        when (mode) {
+                            1 -> throw IOException("source close failed")
+                            2 -> Thread.currentThread().interrupt()
+                            3 -> stage.writeBytes(ByteArray(data.size) { 99 })
+                        }
+                    } },
+                    size = { data.size.toLong() },
+                    readAt = { _, offset, buffer, count -> read(offset, buffer, count) })
+            }
+            try {
+                when (mode) {
+                    0 -> { assertEquals(digest, operation()); assertArrayEquals(data, target.readBytes()) }
+                    2 -> assertThrows(java.io.InterruptedIOException::class.java) { operation() }
+                    else -> assertThrows(IOException::class.java) { operation() }
+                }
+            } finally { Thread.interrupted() }
+            assertEquals(1, closes)
+            if (mode != 0) assertArrayEquals(old, target.readBytes())
+            assertEquals(1, root.listFiles()!!.size)
+        }
+    }
+
+    @Test fun sameInodeAndLengthRewriteCannotPassFinalChecksum() = inDirectory { root, target ->
+        val old = byteArrayOf(9, 8, 7)
+        val data = ByteArray(8193) { (it % 127).toByte() }
+        val digest = md5(data)
+        for (duringAllowlist in listOf(false, true)) {
+            target.writeBytes(old)
+            fun rewrite() {
+                val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                val time = Files.getLastModifiedTime(stage.toPath())
+                stage.writeBytes(ByteArray(data.size) { 99 })
+                Files.setLastModifiedTime(stage.toPath(), time)
+            }
+            val allowlist = object : AbstractCollection<String>() {
+                override val size = 1
+                override fun iterator() = object : Iterator<String> {
+                    private var consumed = false
+                    override fun hasNext() = !consumed
+                    override fun next(): String {
+                        consumed = true
+                        if (duringAllowlist) rewrite()
+                        return digest
+                    }
+                }
+            }
+            val read = reader(data, 4096)
+            assertThrows(IOException::class.java) {
+                GameBiosInstall.install(target, data.size.toLong(), allowlist) { pos, buffer, count ->
+                    if (!duringAllowlist && pos == data.size.toLong()) rewrite()
+                    read(pos, buffer, count)
+                }
+            }
+            assertArrayEquals(old, target.readBytes())
+            assertEquals(1, root.listFiles()!!.size)
+        }
+    }
+
+    @Test fun linkedDestinationOrDirectoryIsNeverUsedForFirmwarePublication() = inDirectory { root, _ ->
+        val outside = File(root, "outside").apply { mkdir() }
+        val foreign = File(outside, "firmware.bin").apply { writeText("keep") }
+        val directory = File(root, "bios").apply { mkdir() }
+        val linkedTarget = File(directory, "firmware.bin")
+        Files.createSymbolicLink(linkedTarget.toPath(), foreign.toPath())
+        val linkedParent = File(root, "linked")
+        Files.createSymbolicLink(linkedParent.toPath(), outside.toPath())
+        val data = ByteArray(32) { 7 }
+        for (target in listOf(linkedTarget, File(linkedParent, "firmware.bin"))) {
+            assertThrows(IOException::class.java) {
+                GameBiosInstall.install(target, data.size.toLong(), listOf(md5(data))) { _, _, _ ->
+                    throw AssertionError("Unsafe path must fail before reading source")
+                }
+            }
+            assertEquals("keep", foreign.readText())
+        }
+        assertTrue(Files.isSymbolicLink(linkedTarget.toPath()))
+        assertTrue(Files.isSymbolicLink(linkedParent.toPath()))
+    }
+
+    @Test fun replacedParentCannotPublishOrDeleteOtherDirectoryContents() = inDirectory { root, _ ->
+        val directory = File(root, "bios").apply { mkdir() }
+        val moved = File(root, "moved")
+        val target = File(directory, "firmware.bin").apply { writeText("old") }
+        val data = ByteArray(32) { 7 }
+        val read = reader(data, 8)
+        var replacement: File? = null
+        assertThrows(IOException::class.java) {
+            GameBiosInstall.installFromSource(target, listOf(md5(data)),
+                open = { AutoCloseable {
+                    val stageName = directory.listFiles()!!.single { it.name.endsWith(".partial") }.name
+                    Files.move(directory.toPath(), moved.toPath())
+                    assertTrue(directory.mkdir())
+                    replacement = File(directory, stageName).apply { writeText("foreign") }
+                } },
+                size = { data.size.toLong() },
+                readAt = { _, offset, buffer, count -> read(offset, buffer, count) })
+        }
+        assertEquals("foreign", replacement!!.readText())
+        assertEquals("old", File(moved, "firmware.bin").readText())
+        assertFalse(target.exists())
+    }
+
 }
