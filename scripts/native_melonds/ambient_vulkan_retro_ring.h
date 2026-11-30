@@ -368,10 +368,15 @@ private:
     };
     // Count exact allocations across every retained sparse slot. On resize
     // only the retired old output image is excluded, never its upload arena.
-    VkDeviceSize remainingAllocation(const Slot* replacing=nullptr) const noexcept {
+    VkDeviceSize remainingAllocation(const Slot* replacing=nullptr,unsigned reclaimFor=32) const noexcept {
         auto remaining=budget_.ringBytes;
-        for(const auto& slot:slots_){
+        for(unsigned n=0;n<32;++n){
+            const auto& slot=slots_[n];
             if(!slot)continue;
+            // A hypothetical eviction must obey the same ownership
+            // rules as actual reclamation, including the replacing slot.
+            if(reclaimFor<32&&n!=reclaimFor&&slot.get()!=replacing&&
+                slot->provisional&&!slot->frontendLease)continue;
             const auto upload=slot->frame.allocationBytes();
             if(upload>remaining)return 0;
             remaining-=upload;
@@ -383,6 +388,10 @@ private:
         return remaining;
     }
     unsigned reclaimAllocation(unsigned index,VkDeviceSize required,const Slot* replacing=nullptr) noexcept {
+        if(deviceLost())return 0;
+        // A known deficit that cannot fit even after every eligible
+        // eviction is not retryable. Preserve the existing resources.
+        if(required&&required>remainingAllocation(replacing,index))return 0;
         return reclaimProvisionalSyncSlots(slots_,index,required,
             [](Slot& old){old.frame.reset(VK_SUCCESS);},
             [](const Slot& old){

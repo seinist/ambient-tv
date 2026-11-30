@@ -502,14 +502,19 @@ all emulator allocations. Descriptor pools, engine targets and texture caches
 are accounted for separately. A sparse mask transition can reuse retired arenas, including a transition
 whose first acquired index survives. New indices prefer retired arenas whose
 output already matches the requested extent, avoiding an unnecessary image
-replacement; surviving indices always keep their identity. Never-acquired
-migrated slots remain provisional and unleased until used. A resize excludes only its old retired
+replacement; surviving indices always keep their identity. If the requested
+layout changes again before a migrated arena is acquired, two independently
+retired, unleased provisional arenas can exchange indices without allocating
+or copying their images. Never-acquired migrated slots remain provisional
+and unleased until used. A resize excludes only its old retired
 image from allocation accounting; successful resize or new-slot allocation
 does not evict other provisional arenas. When actual driver requirements
 prove a budget shortfall, reclaim only the minimum number of eligible idle
 arenas needed to cover it (prefer the smallest sufficient single donor,
 otherwise the largest remaining donor). This is not a globally minimal
-byte-subset optimization. Early upload-budget rejection can query exact
+byte-subset optimization. If even removing every eligible reservation
+cannot cover a known shortfall, no eviction or retry is attempted. Early
+upload-budget rejection can query exact
 buffer and image requirements without allocating, binding or mapping their
 device memory, only when there are reclaimable reservations. Unknown
 driver device-memory exhaustion can release all eligible reservations.

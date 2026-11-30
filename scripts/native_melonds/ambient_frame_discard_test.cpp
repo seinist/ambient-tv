@@ -477,8 +477,10 @@ int main(){
             return result!=VK_SUCCESS?result:free<required?VK_ERROR_OUT_OF_DEVICE_MEMORY:VK_SUCCESS;
         };
         const auto first=status(available);
-        const bool reclaim=first==VK_ERROR_OUT_OF_DEVICE_MEMORY&&provisional&&!leased;
         const auto nextAvailable=limit>=(occupied-32)?limit-(occupied-32):0u;
+        const bool known=(newSlot&&available<=16)||result==VK_SUCCESS;
+        const bool reclaim=first==VK_ERROR_OUT_OF_DEVICE_MEMORY&&provisional&&!leased&&
+            (!known||nextAvailable>=required);
         const auto expected=reclaim?status(nextAvailable):first;
         const auto actual=newSlot?ring.allocate(0,{512,768}):ring.resize(ring.slots_[0],{512,768});
         assert(actual==expected&&driver.resets==unsigned(reclaim));
@@ -521,7 +523,8 @@ int main(){
         const unsigned eligible=provisional&~leased;
         const unsigned weights[]{24,64};
         unsigned expectedMask=0,available=free;
-        if(need>available){
+        const unsigned reachable=available+((eligible&1)?weights[0]:0)+((eligible&2)?weights[1]:0);
+        if(need>available&&need<=reachable){
             // At most two donors: independently choose a sufficient
             // single donor if possible, otherwise take both.
             if((eligible&1)&&weights[0]>=need-available)expectedMask=1;
@@ -558,6 +561,50 @@ int main(){
         assert(ring.deviceLost()==(expected==VK_ERROR_DEVICE_LOST));
         ++probeCases;
       }
+    // Exhaust exact accounting on sparse rings, including a replacing
+    // slot that must never be treated as reclaimable. The reference
+    // sums retained bytes independently before deciding if reclaim
+    // has any prospect of making the allocation fit.
+    unsigned feasibility=0;
+    for(unsigned occupied=0;occupied<8;++occupied)
+      for(unsigned provisional=0;provisional<8;++provisional)
+      for(unsigned leased=0;leased<8;++leased)
+      for(unsigned a=0;a<3;++a)
+      for(bool resize:{false,true})
+      for(unsigned budget:{0u,8u,16u,32u,64u,128u})
+      for(unsigned required:{1u,8u,16u,32u,64u,128u}){
+        if(resize&&!(occupied&(1u<<a)))continue;
+        driver={};Ring ring{nullptr,false,false,false};
+        constexpr unsigned ids[]{0,3,31};
+        unsigned total=0,retained=0,eligible=0;
+        for(unsigned n=0;n<3;++n)if(occupied&(1u<<n)){
+            auto slot=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+            slot->frontendLease=bool(leased&(1u<<n));
+            slot->provisional=bool(provisional&(1u<<n));
+            slot->frame.bytes=8+4*n;slot->image.bytes=4+8*n;
+            const auto bytes=unsigned(slot->frame.bytes+(resize&&a==n?0:slot->image.bytes));
+            total+=bytes;
+            if(n!=a&&slot->provisional&&!slot->frontendLease)eligible|=1u<<n;
+            else retained+=bytes;
+            ring.slots_[ids[n]]=std::move(slot);
+        }
+        ring.budget_.ringBytes=budget;
+        const auto* replacing=resize?ring.slots_[ids[a]].get():nullptr;
+        const unsigned initial=budget>=total?budget-total:0;
+        const unsigned reachable=budget>=retained?budget-retained:0;
+        assert(ring.remainingAllocation(replacing)==initial);
+        assert(ring.remainingAllocation(replacing,ids[a])==reachable);
+        const auto count=ring.reclaimAllocation(ids[a],required,replacing);
+        assert(count==driver.resets);
+        if(required>reachable||required<=initial)assert(!count);
+        else assert(count&&ring.remainingAllocation(replacing)>=required);
+        for(unsigned n=0;n<3;++n){
+            if(!(eligible&(1u<<n))||required>reachable||required<=initial)
+                assert(bool(ring.slots_[ids[n]])==bool(occupied&(1u<<n)));
+        }
+        ++feasibility;
+      }
+    std::printf("PASS %u sparse exact budget feasibility cases\n",feasibility);
     // Model the completed frontend index wait and execute the real
     // acquisition hook. Unused donors must have a retirement proof; a
     // previously used index is never replaced by another arena.

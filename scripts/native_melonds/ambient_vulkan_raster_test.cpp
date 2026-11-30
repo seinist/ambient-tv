@@ -1848,6 +1848,32 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
         "exact budget resize evicted more reservations than required");
     publish();ring.reset();
 
+    // An impossible new-slot request must leave both provisional
+    // donors intact; the old ring can still acquire them normally.
+    tight.ringBytes=2*(upload+small);
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"impossible budget ring");
+    check(ring.begin({16,16}),"impossible request survivor");publish();
+    frontend.index=2;
+    check(ring.begin({16,16}),"impossible request donor");
+    auto* const impossibleDonor=ring.frame();
+    publish();const auto impossibleImage=frontend.image->create_info.image;
+    check(vkQueueWaitIdle(frontend.queue),"idle for impossible new slot");
+    frontend.mask=11;frontend.index=0;
+    check(ring.begin({16,16}),"retain index before impossible request");publish();
+    frontend.index=3;
+    // Query a supported larger image whose requirements exceed a
+    // complete donor's available output budget.
+    if(large>small){
+        require(ring.begin({512,512})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
+            "impossible new slot unexpectedly admitted");
+    }
+    frontend.index=1;
+    check(ring.begin({16,16}),"acquire donor after impossible request");
+    require(ring.frame()==impossibleDonor,"impossible request discarded idle donor");
+    publish();require(frontend.image->create_info.image==impossibleImage,"impossible request recreated donor image");
+    ring.reset();
+
     // New slots rejected either before upload allocation or during
     // output admission must release only the smaller sufficient donor.
     // The early case also checks the requirements-only buffer probe.
