@@ -1,5 +1,7 @@
 package com.ambient.tv.games
 
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import okhttp3.Call
 import java.io.IOException
 import java.io.OutputStream
@@ -14,6 +16,7 @@ internal suspend fun awaitCoreArchiveDownload(
     integrity: CoreArchiveIntegrity?,
     onProgress: (Float?) -> Unit,
 ) {
+    currentCoroutineContext().ensureActive()
     validateCoreArchiveBudget(maxBytes, integrity)
     awaitCoreHttpResponse(call) { response, checkActive ->
         if (response.code != 200 || response.headers.values("Content-Range").isNotEmpty())
@@ -50,7 +53,9 @@ internal fun validatedCoreArchiveLength(
 }
 
 private fun validateCoreArchiveBudget(maxBytes: Long, integrity: CoreArchiveIntegrity?) {
-    if (integrity != null && integrity.size !in 1..maxBytes)
-        throw GameCoreSignatureException("Invalid signed core size")
+    if (integrity != null) {
+        validateSignedCoreArchiveIdentity(integrity.sha256, integrity.size)
+        if (integrity.size > maxBytes) throw GameCoreSignatureException("Invalid signed core size")
+    }
     if (maxBytes <= 0) throw IOException("Invalid core archive download limit")
 }
