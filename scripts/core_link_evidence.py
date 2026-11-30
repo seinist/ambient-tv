@@ -368,28 +368,47 @@ def target_commands(log, cwd, root, library, required_sources=()):
     object_dirs = {}
     depfile_writers = {}
     snapshots = {}
+    written_outputs = set()
+
+    def forget_output(path):
+        # A path has at most one known current producer. Invalidating every
+        # kind of prior evidence also prevents a later archive or link from
+        # inheriting an unrelated object at the same path.
+        objects.pop(path, None)
+        object_dirs.pop(path, None)
+        archives.pop(path, None)
+        links.pop(path, None)
+        snapshots.pop(path, None)
+        depfile_writers.pop(path, None)
+
     for driver, args, directory in build_commands(log, cwd, root, strict=True, archive_events=True):
-        if driver == "archive-reset":
+        if driver in {"archive-reset", "output-reset"}:
             for path in args:
-                archives.pop((directory / path).resolve(), None)
+                forget_output((directory / path).resolve())
         elif DRIVER.fullmatch(driver):
+            flags = {token for token, _ in driver_options(args)}
+            if flags & {"-###", "--help", "--version"}:
+                continue  # These invocations do not write compiler outputs.
             depfile = dependency_file(args, directory)
+            output = output_file(args, directory)
+            if output is not None and output == depfile:
+                raise ValueError(f"Compiler output aliases dependency file: {output}")
             if depfile is not None:
                 # The filesystem contains the last writer's dependencies,
                 # not the dependency file at the time of the selected link.
+                forget_output(depfile)
+                written_outputs.add(depfile)
                 depfile_writers[depfile] = args
-            output = output_file(args, directory)
             if output is None:
                 continue
+            forget_output(output)
+            written_outputs.add(output)
             if compile_source(args):
                 objects[output] = args
                 object_dirs[output] = directory
-            elif "-c" in args:
-                # An unsupported/ambiguous source can overwrite an old object
-                # without establishing auditable compiler evidence.
-                objects.pop(output, None)
-                object_dirs.pop(output, None)
-            elif "-shared" in args:
+            elif "-shared" in flags and not flags & {
+                    "-c", "-E", "-S", "-M", "-MM", "-fsyntax-only",
+                    "--analyze", "-analyze", "-emit-ast", "-rewrite-objc", "-extract-api"}:
                 links[output] = (args, directory)
                 if output.name == library.name:
                     # Only snapshot candidate links. Archive member maps are
@@ -399,14 +418,19 @@ def target_commands(log, cwd, root, library, required_sources=()):
         elif ASSEMBLER.fullmatch(driver):
             output = output_file(args, directory)
             source = assembler_source(args)
-            if output is not None and source is not None:
-                objects[output] = ["-c", source, *args]
-                object_dirs[output] = directory
+            if output is not None:
+                forget_output(output)
+                written_outputs.add(output)
+                if source is not None:
+                    objects[output] = ["-c", source, *args]
+                    object_dirs[output] = directory
         else:
             update_archive(archives, objects, args, directory)
     candidates = [path for path in links if path == library]
-    if not candidates:
+    if not candidates and library not in written_outputs:
         # ndk-build links in obj/local and copies the result to libs/<abi>.
+        # Do not silently substitute that fallback if the actual selected
+        # path was explicitly written by a non-link command or invalidated.
         candidates = [path for path in links if path.name == library.name]
     if len(candidates) != 1:
         raise ValueError(f"Expected one link invocation for {library.name}; got {candidates}")
