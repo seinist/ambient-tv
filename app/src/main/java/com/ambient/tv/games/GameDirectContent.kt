@@ -65,8 +65,8 @@ internal class GameReadWindows(
     /** Sequential fills with readahead; publish only complete blocks. Single worker. */
     fun read(offset: Long, into: ByteArray, requested: Int): Int {
         require(offset >= 0 && requested >= 0 && requested <= into.size)
-        if (requested == 0 || offset >= size) return 0
         checkInterrupted()
+        if (requested == 0 || offset >= size) return 0
         var done = 0
         val count = minOf(requested.toLong(), size - offset).toInt()
         while (done < count) {
@@ -80,6 +80,7 @@ internal class GameReadWindows(
             block.bytes.copyInto(into, done, inside, inside + part)
             done += part
         }
+        checkInterrupted()
         return done
     }
 
@@ -103,6 +104,7 @@ internal class GameReadWindows(
             val target = if (done == 0) block.bytes else
                 shortReadScratch ?: ByteArray(blockBytes).also { shortReadScratch = it }
             val n = media.read(start + done, target, remaining)
+            checkInterrupted()
             if (n <= 0) throw IOException("Unexpected end or stalled ROM read at byte ${start + done}")
             if (n > remaining) throw IOException("Invalid ROM read length: $n > $remaining")
             if (done != 0) target.copyInto(block.bytes, done, 0, n)
