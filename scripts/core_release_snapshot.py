@@ -86,7 +86,7 @@ def installable_binary_digest(path, core, signed_size):
             require(len(header) == 30, f"Incomplete release ZIP header: {path.name}")
             magic, _, flags, method, _, _, crc, compressed, expanded, name_len, extra_len = struct.unpack(
                 "<4s5H3I2H", header)
-            require(magic == b"PK\\x03\\x04" and flags == info.flag_bits and method == info.compress_type
+            require(magic == b"PK\x03\x04" and flags == info.flag_bits and method == info.compress_type
                     and crc == info.CRC and compressed == info.compress_size and expanded == info.file_size
                     and stream.read(name_len) == member.encode("ascii"),
                     f"Local and central ZIP headers differ: {path.name}")
