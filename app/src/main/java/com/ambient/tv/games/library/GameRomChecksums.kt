@@ -56,8 +56,9 @@ internal object GameRomChecksums {
     }
 
     /**
-     * SNES copier dumps prepend 512 bytes to a whole number of 32 KiB ROM banks. ZIP/7z/GZIP
-     * already expose the whole-file CRC and we already read this prefix for the internal title.
+     * SNES copier dumps prepend 512 bytes to a whole number of 32 KiB ROM banks.
+     * When a whole-ROM CRC is available (from archive metadata or a verified stream),
+     * the prefix already read for the internal title is sufficient to derive the alternate CRC.
      * CRC(A + B) = shift(CRC(A), length(B)) xor CRC(B), so removing the prefix needs no full
      * decompression, ROM allocation, second network pass, or cache copy.
      */
