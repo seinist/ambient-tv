@@ -44,11 +44,26 @@ internal suspend fun <T> awaitCoreHttpResponse(call: Call, decode: (Response, ()
 internal suspend fun awaitCoreMetadata(call: Call, maxBytes: Long, optional: Boolean): ByteArray =
     awaitCoreHttpResponse(call) { response, checkActive ->
         if (optional && response.code == 404) throw CoreIndexNotFoundException()
-        if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+        requireCompleteCoreMetadataResponse(response.code, response.header("Content-Range"))
         val body = response.body
-        if (body.contentLength() > maxBytes) throw CoreMetadataLimitException()
-        body.byteStream().use { input -> readBoundedCoreMetadata(input, maxBytes, checkActive) }
+        val length = body.contentLength()
+        if (length > maxBytes) throw CoreMetadataLimitException()
+        body.byteStream().use { input -> readCoreMetadataBody(input, maxBytes, length, checkActive) }
     }
+
+/** A partial but syntactically valid release history must never imply a core is absent. */
+internal fun requireCompleteCoreMetadataResponse(code: Int, contentRange: String?) {
+    if (code != 200 || contentRange != null) throw IOException("Incomplete core metadata response (HTTP $code)")
+}
+
+internal fun readCoreMetadataBody(input: InputStream, maxBytes: Long, length: Long,
+                                  checkActive: () -> Unit): ByteArray {
+    if (length > maxBytes) throw CoreMetadataLimitException()
+    val bytes = readBoundedCoreMetadata(input, maxBytes, checkActive)
+    if (length >= 0 && bytes.size.toLong() != length)
+        throw IOException("Incomplete core metadata body")
+    return bytes
+}
 
 /** Read at most one byte past the budget and reject streams that cannot make progress. */
 internal fun readBoundedCoreMetadata(input: InputStream, maxBytes: Long, checkActive: () -> Unit): ByteArray {
