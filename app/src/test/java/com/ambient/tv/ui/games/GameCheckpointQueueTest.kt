@@ -240,4 +240,43 @@ class GameCheckpointQueueTest {
             assertEquals(7, saved)
         } finally { executor.shutdownNow() }
     }
+
+    @Test fun randomizedLateCapturesAndMutationsKeepNewestActualWritePerTarget() {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            val queue = GameCheckpointQueue(executor, captureTimeoutMs = 0, barrierTimeoutMs = 2000)
+            val targets = (0 until 8).flatMap { index ->
+                listOf(null, "0123456789ab").flatMap { server ->
+                    GameCheckpointTarget.Part.entries.map { GameCheckpointTarget(server, "game$index", it) }
+                }
+            }
+            val random = kotlin.random.Random(594)
+            val actual = mutableMapOf<GameCheckpointTarget, Int>()
+            repeat(80) { round ->
+                val expected = actual.toMutableMap()
+                val completions = mutableListOf<() -> Unit>()
+                repeat(100) { index ->
+                    val value = round * 100 + index
+                    val owned = targets.shuffled(random).take(random.nextInt(1, 5)).toSet()
+                    if (random.nextInt(4) == 0) {
+                        val target = owned.first()
+                        expected[target] = value
+                        queue.execute(target) { actual[target] = value }
+                    } else {
+                        val selected = owned.filter { random.nextBoolean() }.toSet()
+                        selected.forEach { expected[it] = value }
+                        val capture = queue.reserve<Int>(owned, select = { selected }) { captured, active ->
+                            active.forEach { actual[it] = captured }
+                        }
+                        completions.add { capture.complete(value) }
+                    }
+                }
+                // Every native capture completes out of order after its initial writer timeout.
+                assertTrue(runCatching { queue.awaitPendingWrites() }.isFailure)
+                completions.shuffled(random).forEach { it() }
+                queue.awaitPendingWrites()
+                assertEquals(expected, actual)
+            }
+        } finally { executor.shutdownNow() }
+    }
 }
