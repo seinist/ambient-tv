@@ -418,6 +418,22 @@ def main():
                        check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Exercise the actual presentation and shader initialization gates.
+        presentation = (HERE / "ambient_vulkan_presentation.h").read_text()
+        for source, prefix, suffix, name in (
+            (presentation, "    VkResult initialize(", "    void reset()", "ambient_presentation_hook.inc"),
+            (raster, "    VkResult initialize(", "    VkResult createPipeline(", "ambient_raster_init_hook.inc"),
+            (raster, "        VkPipeline pipeline = VK_NULL_HANDLE;", "    // Record a DS draw", "ambient_raster_pipeline_tail.inc"),
+        ):
+            start = source.index(prefix)
+            end = source.index(suffix, start)
+            (work / name).write_text(source[start:end])
+        executable = work / "presentation-health-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_presentation_health_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
 
 if __name__ == "__main__":
     main()
