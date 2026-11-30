@@ -438,19 +438,20 @@ class GamePlayerViewModel @Inject constructor(
         GameCheckpointTarget(game.remote?.serverKey, game.saveKey, part)
 
     /** Reserve before GL capture; disk/JPEG work outlives the screen on the serial IO queue. */
-    internal fun reserveCheckpoint(session: GameSession, screenshot: Bitmap?): GameCheckpointTicket<Pair<ByteArray?, ByteArray?>> {
+    internal fun reserveCheckpoint(session: GameSession, screenshot: Bitmap?): GameCheckpointTicket<GameCheckpointCapture> {
         val game = session.game
         val sramTarget = checkpointTarget(game, GameCheckpointTarget.Part.SRAM)
         val autoTarget = checkpointTarget(game, GameCheckpointTarget.Part.AUTO)
         return GameCheckpointIo.reserve(
             targets = setOf(sramTarget, autoTarget),
-            select = { (sram, state) ->
+            select = { capture ->
                 buildSet {
-                    if (sram != null) add(sramTarget)
-                    if (state != null) add(autoTarget)
+                    if (capture.sram != null) add(sramTarget)
+                    if (capture.auto != null) add(autoTarget)
                 }
             },
-        ) { (sram, state), active ->
+            captureFailure = { it.failure },
+        ) { capture, active ->
             // Persist each independent file even if its sibling fails, but report the error to
             // the next preparation instead of silently publishing an apparently successful save.
             var failure: Throwable? = null
@@ -462,10 +463,10 @@ class GamePlayerViewModel @Inject constructor(
                 }
             }
             if (sramTarget in active) attempt {
-                storage.write(storage.sramFile(game), checkNotNull(sram))
+                storage.write(storage.sramFile(game), checkNotNull(capture.sram))
             }
             if (autoTarget in active) attempt {
-                states.save(game, GameStateKind.AUTO, checkNotNull(state), screenshot, session.coreStamp,
+                states.save(game, GameStateKind.AUTO, checkNotNull(capture.auto), screenshot, session.coreStamp,
                     coreId = session.core.id)
             }
             attempt { refreshStates(game) }
