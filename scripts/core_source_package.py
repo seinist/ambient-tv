@@ -133,8 +133,11 @@ def checkout_inventory(root):
 
 
 def checkout_head(directory):
-    if (directory / ".git").is_symlink():
+    metadata = path_identity(directory / ".git")
+    if metadata is not None and stat.S_ISLNK(metadata[2]):
         raise ValueError("Symlinked Git metadata in source checkout: " + str(directory))
+    if metadata is None or not (stat.S_ISDIR(metadata[2]) or stat.S_ISREG(metadata[2])):
+        raise ValueError("Missing or invalid Git metadata in source checkout: " + str(directory))
     sha = subprocess.check_output(["git","-C",str(directory),"rev-parse","HEAD"],text=True).strip()
     if not re.fullmatch(r"[0-9a-f]{40,64}",sha):
         raise ValueError("Invalid nested source checkout")
@@ -275,8 +278,15 @@ def require_identity(path, expected, message):
         raise ValueError(message + ": " + str(path))
 
 
+def resolve_linked_archive(path):
+    try:
+        return path.resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError("External linked archive changed: " + str(path)) from exc
+
+
 def linked_archive_snapshot(root, path):
-    resolved = path.resolve(strict=True)
+    resolved = resolve_linked_archive(path)
     if not resolved.is_relative_to(root):
         raise ValueError("External linked archive outside build tree: " + str(path))
     expected = path_identity(resolved)
@@ -295,7 +305,7 @@ def linked_archive_snapshot(root, path):
 
 def verify_linked_archives(observed):
     for path, (resolved, expected) in observed.items():
-        if path.resolve(strict=True) != resolved:
+        if resolve_linked_archive(path) != resolved:
             raise ValueError("External linked archive target changed: " + str(path))
         require_identity(resolved, expected, "External linked archive changed")
 
@@ -538,9 +548,9 @@ def package(root, destination, report):
                     source_checkouts=checkouts, linked_source_count=len(data.get("linked_source_files",[])))
         verify_checkouts(root, checkouts, archived_checkouts)
         verify_linked_archives(observed_archives)
+        archive.verify_members()
         for path, expected in input_roots.items():
             require_identity(path, expected, "Source or recipe root changed")
-        archive.verify_members()
         if (directory_key(destination.parent) != output_parent or
                 directory_key(report.parent) != report_parent):
             raise ValueError("Source package output directory changed")
