@@ -181,6 +181,13 @@ int main(void) {
             "test_core_pcsx_rgb565.PcsxRgb565Test.test_adapter",
             "test_core_pcsx_rgb565.PcsxRgb565Test.test_native_vector",
             "test_core_pcsx_cspace.PcsxCspaceTest.test_native",
+            "test_core_flycast_indexed.FlycastIndexedTest.test_native",
+            "test_core_freeintv_psg.FreeIntvPsgTest.test_native",
+            "test_core_race_sprite_sort.RaceSpriteSortTest.test_exact_sort",
+            "test_core_pokemini_audio.PokeMiniAudioTest.test_audio_compatibility",
+            "test_core_pokemini_shift.PokeMiniShiftTest.test_signed_shifts_and_all_supported_scales",
+            "test_core_nestopia_renderer.NestopiaRendererTest.test_native",
+            "test_core_nestopia_overscan.NestopiaOverscanTest.test_native",
         )
         index = int(os.environ.get("AMBIENT_ARM64_SHARD_INDEX", "0"))
         count = int(os.environ.get("AMBIENT_ARM64_SHARD_COUNT", "1"))
