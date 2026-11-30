@@ -7,7 +7,6 @@ import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.channels.ClosedByInterruptException
 import java.nio.channels.FileChannel
-import java.nio.file.Files
 import java.nio.file.LinkOption.NOFOLLOW_LINKS
 import java.nio.file.StandardOpenOption.READ
 import java.util.Locale
@@ -34,15 +33,14 @@ private fun checkCacheMarkerInterrupt() {
     if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
 }
 
-private fun readCacheMarker(marker: File, maxBytes: Int): String {
+private fun readCacheMarker(marker: GameCacheManifestMarker, maxBytes: Int): String {
     checkCacheMarkerInterrupt()
-    val path = marker.toPath()
-    if (!Files.isRegularFile(path, NOFOLLOW_LINKS)) throw IOException("Invalid game cache marker")
+    marker.verify()
     try {
-        return FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
+        val text = FileChannel.open(marker.path, READ, NOFOLLOW_LINKS).use { channel ->
             val length = channel.size()
             checkCacheMarkerInterrupt()
-            if (length !in 1L..maxBytes.toLong()) throw IOException("Invalid game cache marker")
+            if (length !in 1L..maxBytes.toLong() || length != marker.length) throw IOException("Invalid game cache marker")
             val bytes = ByteBuffer.allocate(length.toInt())
             while (bytes.hasRemaining()) {
                 checkCacheMarkerInterrupt()
@@ -63,6 +61,8 @@ private fun readCacheMarker(marker: File, maxBytes: Int): String {
             checkCacheMarkerInterrupt()
             result
         }
+        marker.verify()
+        return text
     } catch (error: ClosedByInterruptException) {
         throw InterruptedIOException().apply { initCause(error) }
     }
@@ -79,13 +79,18 @@ internal fun readGameCacheManifestRecord(
     marker: File, root: File, maxEntries: Int, acceptStamp: (String) -> Boolean,
 ): GameCacheManifestRecord? = try {
     checkCacheMarkerInterrupt()
-    val canonical = cacheManifestRoot(root)
-    val lines = readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES).lineSequence().iterator()
+    val directory = GameCacheManifestDirectory(root)
+    val canonical = directory.real.toFile()
+    val observed = GameCacheManifestMarker(marker)
+    val lines = readCacheMarker(observed, MAX_CACHE_MANIFEST_BYTES).lineSequence().iterator()
     val stamp = if (lines.hasNext()) lines.next() else throw IOException("Missing game cache stamp")
     if (!acceptStamp(stamp)) throw IOException("Stale game cache marker")
     checkCacheMarkerInterrupt()
+    directory.verify()
+    observed.verify()
     val paths = GameArchivePathIndex()
     val files = ArrayList<File>()
+    val identities = ArrayList<GameCacheManifestFile>()
     while (lines.hasNext()) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         if (files.size >= maxEntries) throw IOException("Too many cached game files")
@@ -93,10 +98,15 @@ internal fun readGameCacheManifestRecord(
         if (fields.size != 2) throw IOException("Invalid game cache record")
         paths.add(fields[0])
         val file = manifestFile(canonical, fields[0])
+        val identity = GameCacheManifestFile(file.toPath(), requireCanonical = true)
         val expected = fields[1].toLongOrNull()
-        if (expected == null || expected < 0L || expected != file.length()) throw IOException("Cached game length changed")
+        if (expected == null || expected < 0L || expected != identity.length) throw IOException("Cached game length changed")
+        identities.add(identity)
         files.add(File(root, fields[0]))
     }
+    for (identity in identities) identity.verify()
+    directory.verify()
+    observed.verify()
     checkCacheMarkerInterrupt()
     if (files.isEmpty()) null else GameCacheManifestRecord(stamp, files)
 } catch (error: InterruptedIOException) {
@@ -118,38 +128,58 @@ private fun cacheStampBytes(stamp: String): Int {
 }
 
 /** Publish the marker only after validating all output files; a failed write leaves no partial record. */
-internal fun writeGameCacheManifest(marker: File, root: File, stamp: String, files: List<File>, maxEntries: Int) {
+internal fun writeGameCacheManifest(marker: File, root: File, stamp: String, files: List<File>, maxEntries: Int) =
+    writeGameCacheManifestRecord(marker, root, stamp, files, maxEntries)
+
+private fun writeGameCacheManifestRecord(
+    marker: File, root: File, stamp: String, files: List<File>, maxEntries: Int,
+    observedMarker: GameCacheManifestMarker? = null,
+    observedDirectory: GameCacheManifestDirectory? = null,
+    expectedLengths: Map<String, Long>? = null,
+) {
     checkCacheMarkerInterrupt()
     if (files.size !in 1..maxEntries) throw IOException("Invalid game cache manifest")
     var bytes = cacheStampBytes(stamp).toLong()
     checkCacheMarkerInterrupt()
-    val canonical = cacheManifestRoot(root)
+    val directory = observedDirectory ?: GameCacheManifestDirectory(root)
+    directory.verify()
+    val canonical = directory.real.toFile()
+    val publication = observedMarker ?: GameCacheManifestMarker(marker, writable = true)
+    publication.verify()
     val paths = GameArchivePathIndex()
+    val identities = ArrayList<GameCacheManifestFile>()
     val text = StringBuilder(stamp)
     for (file in files) {
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
         val relative = file.absoluteFile.toRelativeString(root.absoluteFile).replace(File.separatorChar, '/')
-        val verified = manifestFile(canonical, relative)
+        if (identities.size >= maxEntries) throw IOException("Too many cached game files")
         paths.add(relative)
-        val line = "\n$relative\t${verified.length()}"
+        val verified = manifestFile(canonical, relative)
+        val identity = GameCacheManifestFile(verified.toPath(), requireCanonical = true)
+        if (expectedLengths != null && expectedLengths[relative] != identity.length)
+            throw IOException("Cached game length changed")
+        identities.add(identity)
+        val line = "\n$relative\t${identity.length}"
         bytes += line.toByteArray(Charsets.UTF_8).size
         if (bytes > MAX_CACHE_MANIFEST_BYTES) throw IOException("Game cache manifest exceeds size limit")
         text.append(line)
     }
-    val partial = File.createTempFile(".game-manifest-", ".tmp", marker.parentFile)
-    try {
-        checkCacheMarkerInterrupt()
-        partial.writeText(text.toString())
-        checkCacheMarkerInterrupt()
-        if (!partial.renameTo(marker)) throw IOException("Cannot publish game cache manifest")
-    } finally { partial.delete() }
+    if (identities.isEmpty() || (expectedLengths != null && identities.size != expectedLengths.size))
+        throw IOException("Invalid game cache manifest")
+    publication.publish(text.toString().toByteArray(Charsets.UTF_8)) {
+        directory.verify()
+        for (identity in identities) identity.verify()
+        directory.verify()
+    }
 }
 
 /** Both the old three-line marker and the new manifest must point inside content/. */
 internal fun readSingleStageCacheRecord(marker: File, content: File, stamp: String): File? = try {
     checkCacheMarkerInterrupt()
-    val canonical = cacheManifestRoot(content)
-    val lines = readCacheMarker(marker, 16 * 1024).lines()
+    val directory = GameCacheManifestDirectory(content)
+    val canonical = directory.real.toFile()
+    val observed = GameCacheManifestMarker(marker)
+    val lines = readCacheMarker(observed, 16 * 1024).lines()
     if (lines.firstOrNull() != stamp) throw IOException("Stale single game cache")
     val (relative, sizeText) = when (lines.size) {
         2 -> {
@@ -164,9 +194,13 @@ internal fun readSingleStageCacheRecord(marker: File, content: File, stamp: Stri
         else -> throw IOException("Invalid single game cache")
     }
     val file = manifestFile(canonical, relative)
-    val length = file.length()
+    val identity = GameCacheManifestFile(file.toPath(), requireCanonical = true)
+    if (identity.length <= 0L || sizeText.toLongOrNull() != identity.length)
+        throw IOException("Invalid single game cache length")
+    identity.verify()
+    directory.verify()
+    observed.verify()
     checkCacheMarkerInterrupt()
-    if (length <= 0L || sizeText.toLongOrNull() != length) throw IOException("Invalid single game cache length")
     File(content, relative)
 } catch (error: InterruptedIOException) {
     throw error
@@ -217,16 +251,23 @@ internal class EngineCacheSnapshot(assets: List<EngineCacheAsset>) {
         }
         // Existing caches use the literal sorted source metadata as their marker.
         val legacy = try {
-            readCacheMarker(marker, MAX_CACHE_MANIFEST_BYTES) == legacyStamp && verifiedFiles(content).size == entries.size
+            val directory = GameCacheManifestDirectory(content)
+            val observed = GameCacheManifestMarker(marker, writable = true)
+            if (readCacheMarker(observed, MAX_CACHE_MANIFEST_BYTES) != legacyStamp) return false
+            val files = verifiedFiles(content)
+            directory.verify()
+            observed.verify()
+            Triple(files, observed, directory)
         } catch (error: InterruptedIOException) {
             throw error
         } catch (_: IOException) {
-            false
+            null
         } catch (_: SecurityException) {
-            false
-        }
-        if (legacy) publish(marker, content)
-        return legacy
+            null
+        } ?: return false
+        writeGameCacheManifestRecord(marker, content, stamp, legacy.first, 4096,
+            legacy.second, legacy.third, entries.associate { it.path to it.size })
+        return true
     }
 
     private fun verifiedFiles(content: File): List<File> {
@@ -239,8 +280,12 @@ internal class EngineCacheSnapshot(assets: List<EngineCacheAsset>) {
         }
     }
 
-    fun publish(marker: File, content: File) =
-        writeGameCacheManifest(marker, content, stamp, verifiedFiles(content), 4096)
+    fun publish(marker: File, content: File) {
+        checkCacheMarkerInterrupt()
+        val directory = GameCacheManifestDirectory(content)
+        writeGameCacheManifestRecord(marker, content, stamp, verifiedFiles(content), 4096,
+            observedDirectory = directory, expectedLengths = entries.associate { it.path to it.size })
+    }
 }
 
 /** A normal ROM/archive copy records its actual local size, even if the source cannot report it. */
@@ -255,20 +300,27 @@ internal fun copiedGameCacheMatches(marker: File, main: File, sourceStamp: Strin
     // Legacy records contain only source metadata, so a known size is required to migrate safely.
     if (expectedSize <= 0L) return false
     val legacy = try {
-        readCacheMarker(marker, 256) == sourceStamp &&
-            manifestFile(cacheManifestRoot(root), main.name).length() == expectedSize
+        val directory = GameCacheManifestDirectory(root)
+        val observed = GameCacheManifestMarker(marker, writable = true)
+        if (readCacheMarker(observed, 256) != sourceStamp ||
+            manifestFile(directory.real.toFile(), main.name).length() != expectedSize) return false
+        directory.verify()
+        observed.verify()
+        observed to directory
     } catch (error: InterruptedIOException) {
         throw error
     } catch (_: IOException) {
-        false
+        null
     } catch (_: SecurityException) {
-        false
-    }
-    if (legacy) publishCopiedGameCache(marker, main, sourceStamp)
-    return legacy
+        null
+    } ?: return false
+    writeGameCacheManifestRecord(marker, root, stamp, listOf(main.absoluteFile), 1,
+        legacy.first, legacy.second, mapOf(main.name to expectedSize))
+    return true
 }
 
 internal fun publishCopiedGameCache(marker: File, main: File, sourceStamp: String) {
+    checkCacheMarkerInterrupt()
     val root = main.absoluteFile.parentFile ?: throw IOException("Missing game cache directory")
     if (main.length() <= 0L) throw IOException("Empty cached game")
     writeGameCacheManifest(marker, root, "copy-v1:$sourceStamp", listOf(main.absoluteFile), 1)
