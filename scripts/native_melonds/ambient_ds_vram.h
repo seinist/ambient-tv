@@ -309,20 +309,18 @@ bool applyVramSyncSelected(unsigned bank,unsigned start,unsigned size,const Capt
     VramSyncPlan plan;
     if(!CaptureCoverage::height(size)||!planVramSync(bank,start,size,plan)||!rgba||!vram||
        rgbaBytes<vramSyncBytes(plan)||vramBytes<128*1024)return false;
-    size_t cursor=0;
     std::bitset<256> dirty;
-    for(unsigned i=0;i<plan.count;++i){
-        const auto span=plan.spans[i];
-        for(unsigned row=span.first;row<span.last;++row){
-            const unsigned logical=size?(row+256-start*64)%256:row;
-            const size_t wordOffset=span.wordOffset+size_t(row-span.first)*plan.width;
-            if(logical<CaptureCoverage::height(size)&&rows.test(logical)){
-                packCapturePixels(rgba+cursor,vram+wordOffset*2,plan.width,rawNative);
-                dirty.set(wordOffset/256);
-            }
-            cursor+=plan.width*4;
-        }
-    }
+    // Use the exact same physical runs as the GPU transfer. Convert a
+    // contiguous run in one call, while retaining ascending dirty-bit
+    // notification order even when the capture wraps across the bank.
+    if(!visitVramSyncRuns(bank,start,size,&rows,[&](unsigned first,unsigned last,size_t offset){
+        const size_t wordOffset=size?size_t(first)*256:size_t(start)*16384+size_t(first)*128;
+        const size_t count=size_t(last-first)*plan.width;
+        packCapturePixels(rgba+offset,vram+wordOffset*2,count,rawNative);
+        for(size_t bit=wordOffset/256;bit<=(wordOffset+count-1)/256;++bit)
+            dirty.set(bit);
+        return true;
+    }))return false;
     for(unsigned i=0;i<256;){
         if(!dirty.test(i)){++i;continue;}
         const unsigned first=i++;
