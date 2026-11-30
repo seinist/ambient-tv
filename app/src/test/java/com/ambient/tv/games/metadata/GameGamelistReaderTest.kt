@@ -87,4 +87,24 @@ class GameGamelistReaderTest {
         finally { child.cancel() }
         assertEquals(1, received)
     }
+
+    @Test fun ambiguousReferenceFieldsNeverConcatenateIntoAnotherRomOrImage() = runBlocking {
+        val records = mutableListOf<GameGamelistEntry>()
+        val xml = """<gameList>
+            <game><path>game</path><path>.sfc</path><name>Wrong duplicate</name></game>
+            <game><path>game<ignored/>.sfc</path><name>Wrong mixed</name></game>
+            <game><path>same.sfc</path><path>same.sfc</path></game>
+            <game><path>valid.sfc</path><name>Valid</name>
+              <image>images/</image><image>wrong.png</image><thumbnail>fallback.png</thumbnail>
+              <fanart>images/<tag/>wrong.jpg</fanart><screenshot>fallback.jpg</screenshot></game>
+            <game><path>good&amp;valid.sfc</path><image><![CDATA[images/]]>good.png</image>
+              <fanart>good.jpg</fanart></game>
+            </gameList>"""
+        assertEquals(2, GameGamelistReader.parse(ByteArrayInputStream(xml.toByteArray())) { records += it })
+        assertEquals(listOf("valid.sfc", "good&valid.sfc"), records.map { it.path })
+        assertEquals("fallback.png", records[0].cover)
+        assertEquals("fallback.jpg", records[0].backdrop)
+        assertEquals("images/good.png", records[1].cover)
+        assertEquals("good.jpg", records[1].backdrop)
+    }
 }
