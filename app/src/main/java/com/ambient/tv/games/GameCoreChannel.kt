@@ -326,8 +326,8 @@ class GameCoreChannel @Inject constructor() {
             else prerelease && tag.startsWith("core-experiments-$profile--")
 
         internal fun matchesManifest(manifest: GameCoreManifest, tag: String, profile: String): Boolean =
-            manifest.version == 1 && validCoreReleaseTag(tag) && manifest.tag == tag && manifest.profile == profile &&
-                validCoreManifestEntries(manifest.cores)
+            manifest.version == 1 && validIndexedTag(tag, profile) && manifest.tag == tag && manifest.profile == profile &&
+                validCoreManifestEntries(manifest.cores, profile)
 
         private const val CACHE_MS = 30 * 60_000L
         private const val MAX_METADATA_BYTES = 8L * 1024 * 1024
