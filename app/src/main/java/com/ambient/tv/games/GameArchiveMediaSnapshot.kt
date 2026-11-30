@@ -67,6 +67,10 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
     fun checkedSize(): Long {
         checkActive()
         invalidation?.let { throw GameArchiveException(it) }
+        return verifyObservedSize()
+    }
+
+    private fun verifyObservedSize(): Long {
         val size = observe { media.size }
         if (size != initialSize) invalidate("Archive source length changed")
         return size
@@ -78,9 +82,12 @@ internal class GameArchiveMediaSnapshot(private val media: SeekableMedia) {
         if (position > size || count.toLong() > size - position)
             throw GameArchiveException("Archive read exceeds source length")
         val got = observe { media.read(position, buffer, count) }
-        checkedSize() // includes cancellation, even for EOF, zero or malformed counts
+        // Record the violation before the second backend size call, which may itself
+        // fail with a recoverable timeout. Cancellation and changed size still win.
         if (!allowShortFailure && got !in 1..count)
-            invalidate("Archive source ended early or returned an invalid read length")
+            invalidation = "Archive source ended early or returned an invalid read length"
+        verifyObservedSize()
+        invalidation?.let { throw GameArchiveException(it) }
         return got
     }
 }
