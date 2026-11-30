@@ -50,6 +50,13 @@ constexpr bool spritePaletteNeedsUpload(bool uploaded,bool previouslyVisible,
                                         bool standardDirty,bool extendedDirty) noexcept {
     return !uploaded||!previouslyVisible||standardDirty||extendedDirty;
 }
+// Row zero holds the standard BG palette; the other 64 rows hold
+// extended palettes. Retain the full refresh for initialization,
+// reactivation and any extended palette dirtiness.
+constexpr unsigned backgroundPaletteUploadRows(bool uploaded,bool previouslyVisible,
+                                                bool standardDirty,bool extendedDirty) noexcept {
+    return !uploaded||!previouslyVisible||extendedDirty?65u:standardDirty?1u:0u;
+}
 constexpr uint16_t dsR5G5B5A1(uint16_t word) noexcept {
     return uint16_t(((word&31u)<<11)|((word&0x3e0u)<<1)|((word&0x7c00u)>>9)|(word>>15));
 }

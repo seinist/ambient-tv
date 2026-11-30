@@ -429,5 +429,11 @@ int main(){
         assert(spritePaletteNeedsUpload(uploaded,visible,standard,extended)==(flags!=3));
     }
     std::puts("PASS 16 sprite palette upload admission states");
+    for(unsigned flags=0;flags<16;++flags){
+        const bool uploaded=flags&1,visible=flags&2,standard=flags&4,extended=flags&8;
+        const unsigned expected=flags==3?0u:flags==7?1u:65u;
+        assert(backgroundPaletteUploadRows(uploaded,visible,standard,extended)==expected);
+    }
+    std::puts("PASS 16 background palette upload admission states");
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }
