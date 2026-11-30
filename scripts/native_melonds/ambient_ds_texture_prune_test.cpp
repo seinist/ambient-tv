@@ -223,6 +223,30 @@ int main(){
         ++freeProtectionCases;
     }
     std::printf("PASS %u mixed-dimension free protection cases\n",freeProtectionCases);
+    // The cheap polygon bound must never bypass a required pressure
+    // action. Exercise both half-budget edges and legal dimension sizes.
+    unsigned planCases=0;
+    for(uint64_t possible=0;possible<=16;++possible)
+    for(uint64_t keys=0;keys<=possible;++keys)
+    for(unsigned x=0;x<8;++x)for(unsigned y=0;y<8;++y)
+    for(unsigned delta=0;delta<3;++delta)
+    for(unsigned pressure=0;pressure<3;++pressure){
+        const uint64_t bytes=keys*((8ull<<x)*(8ull<<y)*4);
+        const uint64_t remainingBytes=2*bytes+delta;
+        const uint64_t remainingArrays=2*keys+delta;
+        const auto action=texturePressureAction({bytes,keys},remainingBytes,remainingArrays,
+            pressure!=0,pressure==2);
+        if(!needsTexturePressurePlan(possible,remainingBytes,remainingArrays,pressure!=0,pressure==2))
+            assert(action==TexturePressureAction::None);
+        ++planCases;
+    }
+    assert(!needsTexturePressurePlan(0,0,0,false,false));
+    assert(!needsTexturePressurePlan(1,8388608,2,false,false));
+    assert(needsTexturePressurePlan(1,8388607,2,false,false));
+    assert(needsTexturePressurePlan(1,8388608,1,false,false));
+    assert(needsTexturePressurePlan(UINT64_MAX,UINT64_MAX,UINT64_MAX,false,false));
+    assert(!needsTexturePressurePlan(1,UINT64_MAX,UINT64_MAX,false,false));
+    std::printf("PASS %u bounded pressure planning cases\n",planCases);
     unsigned count=0;
     for(unsigned pattern=0;pattern<4096;++pattern){
         std::unordered_map<uint64_t,Entry> cache;
