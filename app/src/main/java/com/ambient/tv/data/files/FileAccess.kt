@@ -112,9 +112,9 @@ class FileAccess @Inject constructor(
                         val check = hosts.nextCheck(binding)
                         try { return media.read(position, buffer, count) }
                         catch (error: java.io.IOException) {
-                    if (!Thread.currentThread().isInterrupted) hosts.failure(check)
-                    throw error
-                }
+                            if (!Thread.currentThread().isInterrupted) hosts.failure(check)
+                            throw error
+                        }
                     }
                     override fun close() = media.close()
                 }
@@ -199,9 +199,9 @@ class FileAccess @Inject constructor(
                 val check = hosts.nextCheck(binding)
                 try { return media.read(position, buffer, count) }
                 catch (error: java.io.IOException) {
-                            if (!Thread.currentThread().isInterrupted) hosts.failure(check)
-                            throw error
-                        }
+                    if (!Thread.currentThread().isInterrupted) hosts.failure(check)
+                    throw error
+                }
             }
             override fun close() = media.close()
         }
