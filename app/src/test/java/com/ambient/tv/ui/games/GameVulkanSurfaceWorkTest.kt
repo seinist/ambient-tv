@@ -420,6 +420,62 @@ class GameVulkanSurfaceWorkTest {
         }
     }
 
+    @Test fun retirementRevokesProofBeforeCallbacksAndBlocksNewMeasurementsUntilConfirmed() {
+        for (explicit in listOf(false, true)) for (nativeAttached in listOf(false, true))
+            for (outcome in 0..2) {
+                val work = GameVulkanSurfaceWork<String>()
+                work.rememberFormats(1, "hdr", 7, window = 3)
+                if (nativeAttached) work.attached(1, window = 3)
+                var calls = 0
+                var observedProof = false
+                val detach = {
+                    calls++
+                    observedProof = work.cachedFormats(1, "hdr", window = 3) != null ||
+                        !work.needsAttachment(1, window = 3)
+                    observedProof = observedProof ||
+                        work.rememberFormats(1, "hdr", 9, window = 3) != 0
+                    work.attached(1, window = 3)
+                    observedProof = observedProof || !work.needsAttachment(1, window = 3)
+                    if (outcome == 2) error("detach exception")
+                    outcome == 1
+                }
+                val retired = if (explicit) work.retireAttachment({}, detach)
+                    else work.retireForSourceRevision(1, nativeAttached, detach)
+                val needed = explicit || nativeAttached
+                assertEquals(!needed || outcome == 1, retired)
+                assertEquals(if (needed) 1 else 0, calls)
+                assertFalse(observedProof)
+                assertNull(work.cachedFormats(1, "hdr", window = 3))
+                assertTrue(work.needsAttachment(1, window = 3))
+                if (!retired) {
+                    assertEquals(0, work.rememberFormats(1, "hdr", 7, window = 3))
+                    work.attached(1, window = 3)
+                    assertTrue(work.needsAttachment(1, window = 3))
+                }
+                assertTrue(work.retireForSourceRevision(1, false) { true })
+                assertEquals(7, work.rememberFormats(1, "hdr", 7, window = 3))
+                work.attached(1, window = 3)
+                assertFalse(work.needsAttachment(1, window = 3))
+            }
+    }
+
+    @Test fun explicitOwnershipRevocationInvalidatesInFlightStatusRead() {
+        val key = GameVulkanPresentationEvidence.Key(1, 2, 3)
+        val evidence = GameVulkanPresentationEvidence()
+        evidence.record(key, true)
+        assertEquals(GameVulkanSdrStatus.Phase.REQUESTED,
+            evidence.read({ key }) { evidence.revokeAccepted(); 71 }.phase)
+        assertFalse(evidence.isAccepted(key))
+        var reads = 0
+        assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK,
+            evidence.read({ key }) { reads++; 71 }.phase)
+        assertEquals(0, reads)
+        evidence.revokeAccepted()
+        assertFalse(evidence.isAccepted(key))
+        evidence.record(key, true)
+        assertTrue(evidence.isAccepted(key))
+    }
+
     @Test fun failedProbeIsNotCachedAndDetachDropsBothOwners() {
         val work = GameVulkanSurfaceWork<String>()
         work.attached(1)
