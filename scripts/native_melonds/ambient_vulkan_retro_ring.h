@@ -195,6 +195,10 @@ public:
         VkResult retirement=VK_NOT_READY;
         if(interface_){
             if(active_&&!active_->frame.submissionAccepted())(void)discard();
+            // Unacquired transplants have independent device-idle proof
+            // from the mask change. Do not query their old fences again
+            // if current queue retirement is temporarily unavailable.
+            releaseProvisionalSyncSlots(slots_,32,[](Slot& old){old.frame.reset(VK_SUCCESS);});
             retirement=health_->idle([&]{interface_->lock_queue(interface_->handle);},
                 [&]{interface_->unlock_queue(interface_->handle);},
                 [&]{return vkQueueWaitIdle(interface_->queue);});

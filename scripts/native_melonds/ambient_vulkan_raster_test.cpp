@@ -1645,6 +1645,31 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     require(ring.begin({512,512})==VK_ERROR_OUT_OF_DEVICE_MEMORY&&!ring.frame(),
         "resized output exceeded aggregate budget");
     ring.reset();
+    // Two old slots exactly fill the budget. The old large output is
+    // transplanted to an unacquired index; resizing the surviving small
+    // slot must drop that provisional reservation before allocation.
+    require(upload<=UINT64_MAX/2&&small<=UINT64_MAX-2*upload&&
+        large<=UINT64_MAX-2*upload-small,"two-slot budget overflow");
+    tight.ringBytes=2*upload+small+large;
+    frontend.mask=5;frontend.index=0;
+    check(ring.initialize(interface,tight),"two-slot exact-budget migration");
+    check(ring.begin({16,16}),"small surviving slot");
+    auto* const survivor=ring.frame();
+    const auto survivorUpload=survivor->uploads().buffer();
+    publish();
+    frontend.index=2;
+    check(ring.begin({512,512}),"large obsolete slot fits exact budget");
+    publish();
+    check(vkQueueWaitIdle(frontend.queue),"idle for budgeted retained-first transition");
+    frontend.mask=3;frontend.index=0;
+    check(ring.begin({512,512}),"resize after evicting unused transplanted arena");
+    require(ring.frame()==survivor&&survivor->uploads().buffer()==survivorUpload,
+        "provisional eviction destroyed surviving arena");
+    publish();
+    frontend.index=1;
+    check(ring.begin({16,16}),"new index fits after provisional eviction");
+    publish();
+    ring.reset();
     std::puts("PASS exact driver allocation limits, sparse budget admission, resize and mask migration");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard, resize and shared loss");
 }

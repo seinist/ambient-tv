@@ -95,6 +95,32 @@ int main(){
             assert(released+remaining==retained+donors);
             ++migrations;
         }
+    // Repeat mask changes before a provisional slot has ever been used.
+    // The acquired slot and a leased slot must not be evicted even if
+    // a caller has not yet cleared its provisional marker.
+    {
+        std::array<std::unique_ptr<Slot>,32> slots{};
+        slots[0]=std::make_unique<Slot>(Slot{0});
+        slots[3]=std::make_unique<Slot>(Slot{1});
+        slots[7]=std::make_unique<Slot>(Slot{2});
+        unsigned retired=0;
+        auto retire=[&](Slot& slot){assert(!(retired&(1u<<slot.identity)));retired|=1u<<slot.identity;};
+        reassignIdleSyncSlots(slots,0,0,retire);
+        reassignIdleSyncSlots(slots,1,32,retire);
+        assert(!retired&&slots[0]->frontendLease&&slots[3]->frontendLease&&slots[7]->frontendLease);
+        reassignIdleSyncSlots(slots,0x80000009u,0,retire);
+        assert(!retired&&!slots[7]&&slots[31]->identity==2&&slots[31]->provisional);
+        reassignIdleSyncSlots(slots,0x80000081u,0,retire);
+        assert(!retired&&!slots[3]&&slots[7]->identity==1&&slots[7]->provisional&&
+            slots[31]->identity==2&&slots[31]->provisional);
+        slots[31]->frontendLease=true;
+        releaseProvisionalSyncSlots(slots,7,retire);
+        assert(!retired&&slots[7]&&slots[31]);
+        slots[31]->frontendLease=false;
+        releaseProvisionalSyncSlots(slots,32,retire);
+        assert(retired==6&&slots[0]&&!slots[7]&&!slots[31]);
+        ++migrations;
+    }
     std::printf("PASS %u sparse slot migration and provisional eviction cases\n",migrations);
     std::printf("PASS %u shared device-loss and bounded queue retirement cases\n",cases);
 }
