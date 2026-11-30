@@ -488,17 +488,16 @@ class RommGameData @Inject constructor(
         val check = { context.ensureActive(); checkRommDataInterrupted() }
         check()
         val sessionFile = coreSessionFile(serverKey)
-        val session = read(sessionFile, RommCoreSession.serializer()) ?: return@withContext null
+        val session = readCoreSession(serverKey, check) ?: return@withContext null
         val root = storage.remoteSavesDirectory(serverKey)
-        val mirror = readCore(serverKey, session.saveKey)
-        if (mirror != null) {
-            val changed = RommCoreData.changed(session.files, RommCoreData.scan(root, check))
-            val next = mirror.copy(files = mirror.files + changed)
-            if (next != mirror) writeCore(serverKey, session.saveKey, next)
-        }
+        val mirror = readCore(serverKey, session.saveKey, check)
+            ?: throw IOException("Missing core data ownership for previous session")
+        val changed = RommCoreData.changed(session.files, RommCoreData.scan(root, check))
+        val next = mirror.copy(files = mirror.files + changed)
+        if (next != mirror) writeCore(serverKey, session.saveKey, next, check)
         check()
         if (!sessionFile.delete()) throw IOException("Cannot finalize core data session")
-        session.saveKey.takeIf { mirror != null }
+        session.saveKey
     }
 
     /** Records the save folder as [game] starts. */
@@ -507,14 +506,14 @@ class RommGameData @Inject constructor(
         val check = { context.ensureActive(); checkRommDataInterrupted() }
         check()
         val ref = game.remote ?: return@withContext
-        val mirror = readCore(ref.serverKey, game.saveKey) ?: RommCoreMirror(ref.romId, coreId)
-        if (mirror.coreId != coreId || mirror.romId != ref.romId) {
-            writeCore(ref.serverKey, game.saveKey, mirror.copy(romId = ref.romId, coreId = coreId))
-        } else if (!coreMirrorFile(ref.serverKey, game.saveKey).isFile) {
-            writeCore(ref.serverKey, game.saveKey, mirror)
-        }
         val files = RommCoreData.scan(storage.remoteSavesDirectory(ref.serverKey), check)
-        write(coreSessionFile(ref.serverKey), RommCoreSession.serializer(), RommCoreSession(game.saveKey, files))
+        val existing = readCore(ref.serverKey, game.saveKey, check)
+        val mirror = existing ?: RommCoreMirror(ref.romId, coreId)
+        if (existing == null || mirror.coreId != coreId || mirror.romId != ref.romId) {
+            writeCore(ref.serverKey, game.saveKey, mirror.copy(romId = ref.romId, coreId = coreId), check)
+        }
+        writeCoreRecord(coreSessionFile(ref.serverKey), RommCoreSession.serializer(),
+            RommCoreSession(game.saveKey, files), check)
     }
 
     /** Before the core starts: files from the game's archive on the server where they are newer. */
@@ -532,14 +531,14 @@ class RommGameData @Inject constructor(
                 val check = { context.ensureActive(); checkRommDataInterrupted() }
                 check()
                 val root = storage.remoteSavesDirectory(ref.serverKey)
+                val mirror = readCore(ref.serverKey, game.saveKey, check) ?: RommCoreMirror(ref.romId, coreId)
                 val unpacked = RommCoreData.unpack(bytes, root, client.json, check)
-                val mirror = readCore(ref.serverKey, game.saveKey) ?: RommCoreMirror(ref.romId, coreId)
                 val files = mirror.files + unpacked.paths
                 // Files only this device has, or has newer, still have to go up.
                 val localOnly = RommCoreData.present(root, files - unpacked.paths, check).isNotEmpty()
                 val local = if (unpacked.keptNewer || localOnly) "" else RommCoreData.digest(root, files, check)
                 writeCore(ref.serverKey, game.saveKey, mirror.copy(files = files,
-                    entry = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, local)))
+                    entry = RommMirrorEntry(remote.id, remote.fileName, remote.updatedAt, local)), check)
             }
         }
     }
@@ -552,22 +551,20 @@ class RommGameData @Inject constructor(
                 val context = currentCoroutineContext()
                 val check = { context.ensureActive(); checkRommDataInterrupted() }
                 check()
-                var mirror = readCore(serverKey, saveKey) ?: return@withContext null
+                var mirror = readCore(serverKey, saveKey, check) ?: return@withContext null
                 val root = storage.remoteSavesDirectory(serverKey)
-                val session = read(coreSessionFile(serverKey), RommCoreSession.serializer())
+                val session = readCoreSession(serverKey, check)
                 if (session?.saveKey == saveKey) {
                     mirror = mirror.copy(files = mirror.files + RommCoreData.changed(session.files, RommCoreData.scan(root, check)))
                 }
                 val present = RommCoreData.present(root, mirror.files, check)
                 mirror = mirror.copy(files = present)
-                writeCore(serverKey, saveKey, mirror)
+                writeCore(serverKey, saveKey, mirror, check)
                 if (present.isEmpty()) return@withContext null
                 val digest = RommCoreData.digest(root, present, check)
                 if (mirror.entry?.local == digest) return@withContext null
-                val bytes = RommCoreData.pack(root, present, client.json, check) ?: run {
-                    com.ambient.tv.diagnostics.DiagnosticLog.warn("romm", "core data of $saveKey is too large to send")
-                    return@withContext null
-                }
+                val bytes = RommCoreData.pack(root, present, client.json, check)
+                    ?: throw IOException("Core data exceeds the upload budget")
                 if (RommCoreData.digest(root, present, check) != digest)
                     throw IOException("Core data changed during upload preparation")
                 Packed(mirror.romId, mirror.coreId, bytes, digest)
@@ -580,23 +577,59 @@ class RommGameData @Inject constructor(
                 val context = currentCoroutineContext()
                 val check = { context.ensureActive(); checkRommDataInterrupted() }
                 check()
-                val mirror = readCore(serverKey, saveKey) ?: return@withContext
+                val mirror = readCore(serverKey, saveKey, check) ?: return@withContext
+                if (mirror.romId != packed.romId || mirror.coreId != packed.coreId) return@withContext
                 writeCore(serverKey, saveKey, mirror.copy(
-                    entry = RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, packed.digest)))
+                    entry = RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, packed.digest)), check)
             }
         }
     }
 
+    private fun coreRecordFile(serverKey: String, name: String): File {
+        val root = storage.remoteRoot(serverKey)
+        java.nio.file.Files.createDirectories(root.toPath())
+        return rommDataPath(rommDataRoot(root), "mirror/$name").toFile()
+    }
+
     private fun coreMirrorFile(serverKey: String, saveKey: String) =
-        File(storage.remoteRoot(serverKey), "mirror/$saveKey.core.json")
+        coreRecordFile(serverKey, "${rommCoreSaveKey(saveKey)}.core.json")
 
-    private fun coreSessionFile(serverKey: String) = File(storage.remoteRoot(serverKey), "mirror/session.json")
+    private fun coreSessionFile(serverKey: String) = coreRecordFile(serverKey, "session.json")
 
-    private fun readCore(serverKey: String, saveKey: String): RommCoreMirror? =
-        read(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer())
+    private fun validateCorePaths(paths: Collection<String>) {
+        if (paths.size > 20_000 || paths.any { !RommCoreData.tracked(it) })
+            throw IOException("Invalid core data ownership paths")
+    }
 
-    private fun writeCore(serverKey: String, saveKey: String, mirror: RommCoreMirror) =
-        write(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer(), mirror)
+    private fun readCoreSession(serverKey: String, check: () -> Unit): RommCoreSession? =
+        readCoreRecord(coreSessionFile(serverKey), RommCoreSession.serializer(), check)?.also {
+            rommCoreSaveKey(it.saveKey)
+            validateCorePaths(it.files.keys)
+        }
+
+    private fun readCore(serverKey: String, saveKey: String, check: () -> Unit = ::checkRommDataInterrupted): RommCoreMirror? =
+        readCoreRecord(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer(), check)?.also {
+            validateCorePaths(it.files)
+        }
+
+    private fun writeCore(serverKey: String, saveKey: String, mirror: RommCoreMirror, check: () -> Unit) {
+        validateCorePaths(mirror.files)
+        writeCoreRecord(coreMirrorFile(serverKey, saveKey), RommCoreMirror.serializer(), mirror, check)
+    }
+
+    private fun <T> readCoreRecord(file: File, serializer: kotlinx.serialization.KSerializer<T>, check: () -> Unit): T? {
+        val text = readRommCoreRecord(file, check = check) ?: return null
+        return try {
+            client.json.decodeFromString(serializer, text).also { check() }
+        } catch (error: kotlinx.serialization.SerializationException) {
+            throw IOException("Invalid core data ownership record", error)
+        }
+    }
+
+    private fun <T> writeCoreRecord(file: File, serializer: kotlinx.serialization.KSerializer<T>, value: T, check: () -> Unit) {
+        check()
+        writeRommCoreRecord(file, client.json.encodeToString(serializer, value).toByteArray(), check)
+    }
 
     // Files -------------------------------------------------------------------------------------
 
