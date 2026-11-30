@@ -63,7 +63,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     # Build-system recipes have their own coverage, independent of the
     # source hotpath registry. Snes9x2010 still has a threaded NDK recipe
     # even after its source-level hotpath patch was removed.
-    build_recipe = name in {"mupen64plus_next_gles3", "snes9x2010", "swanstation"}
+    build_recipe = name in {"mupen64plus_next_gles3", "snes9x2010", "swanstation", "melondsds"}
     if name not in SUPPORTED and not build_recipe:
         return True
     if name not in SUPPORTED:
@@ -89,6 +89,8 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files.update({"jni/Android.mk", "build/Makefile.common"})
     elif name == "swanstation":
         files.add("CMakeLists.txt")
+    elif name == "melondsds":
+        files.add("src/libretro/render/software.hpp")
     upstream = github_repo(core["repo"])
     try:
         with tempfile.TemporaryDirectory(prefix="ambient-core-update-") as directory:
@@ -102,7 +104,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                 prepare_hotpaths(root, name)
             if name in {"mupen64plus_next_gles3", "snes9x2010"}:
                 prepare_ndk(root / core["jni"], name, "optimized")
-            elif name == "swanstation":
+            elif name in {"swanstation", "melondsds"}:
                 prepare_cmake(root, name, "optimized")
     except (OSError, ValueError) as error:
         print(f"  MANUAL: {name} remains at {core['commit']}: candidate {revision} source preflight failed ({error}).")
