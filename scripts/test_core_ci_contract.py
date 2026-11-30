@@ -11,21 +11,37 @@ WORKFLOWS = ROOT / ".github/workflows"
 
 
 class CoreCIContract(unittest.TestCase):
-    def test_shader_publisher_and_app_use_one_stable_release(self):
+    def test_shader_publisher_and_app_use_one_complete_archive_per_revision(self):
         workflow = (WORKFLOWS / "game-shaders.yml").read_text()
         channel = (ROOT / "app/src/main/java/com/ambient/tv/games/GameShaderPackChannel.kt").read_text()
         tag = "shader-packs-37f9468720bc0a7146afea5be86c94142e78839e"
-        self.assertIn("RELEASE_TAG: " + tag, workflow)
-        self.assertIn('const val RELEASE_TAG = "' + tag + '"', channel)
-        self.assertIn('"/releases/tags/" + RELEASE_TAG', channel)
-        self.assertNotIn("releases?per_page=", channel)
+        self.assertIn("LEGACY_TAG: " + tag, workflow)
+        self.assertIn('const val LEGACY_TAG = "' + tag + '"', channel)
+        self.assertIn("releases?per_page=10&page=$page", channel)
+        self.assertIn("published > current.publishedAt", channel)
+        self.assertIn("VERSION_TAG.matches(release.tag)", channel)
         self.assertIn("group: game-shader-publish\n", workflow)
-        self.assertNotIn("inputs.tag", workflow)
-        self.assertNotIn("shader-packs-{0}", workflow)
-        self.assertIn('gh release upload "$RELEASE_TAG" "${archives[@]}" --clobber', workflow)
+        self.assertIn('archive=dist/shader-pack.zip', workflow)
+        self.assertIn('assets=("$archive" "$archive.manifest.json" "$archive.manifest.sig")', workflow)
+        self.assertIn('--output "$RUNNER_TEMP/shader-pack-v3.zip"', workflow)
+        self.assertNotIn('--output dist/shader-pack-v', workflow)
+        self.assertNotIn('--extended', workflow)
+        self.assertIn('const val ARCHIVE_NAME = "shader-pack.zip"', channel)
+        self.assertIn('const val PACK_FORMAT = 4', channel)
+        self.assertNotIn('shader-pack-v', channel)
+        self.assertNotIn('hasMetadata', channel)
+        self.assertIn('store.remoteRevision(fetch(asset(manifestName).url', channel)
+        self.assertIn('for version in 2 3 4;', workflow)
+        self.assertLess(workflow.index('gh release upload "$LEGACY_TAG"'),
+                        workflow.index('gh release delete-asset "$LEGACY_TAG"'))
+        self.assertIn('["shader-pack.zip","shader-pack.zip.manifest.json","shader-pack.zip.manifest.sig"]', workflow)
+        self.assertIn('cmp -s "$archive.manifest.json"', workflow)
+        self.assertIn('release_tag="shader-packs-$(date -u +%Y%m%d)-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"', workflow)
+        self.assertIn('--draft --latest=false', workflow)
+        self.assertLess(workflow.index('verify_assets "$release_tag"'),
+                        workflow.index('gh release edit "$release_tag" --draft=false'))
         self.assertLess(workflow.index("openssl dgst -sha256 -verify"),
-                        workflow.index('gh release upload "$RELEASE_TAG"'))
-        self.assertIn("--latest=false", workflow)
+                        workflow.index('gh release create "$release_tag"'))
 
     def workflow_block(self, label):
         content = (WORKFLOWS / "cores.yml").read_text()
