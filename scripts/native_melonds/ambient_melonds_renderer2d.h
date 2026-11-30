@@ -67,7 +67,8 @@ public:
     }
     void VBlank() override {
         if(status_!=VK_SUCCESS)return;
-        if(!frame_||!frame_->command()){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
+        status_=recordingStatus();
+        if(status_!=VK_SUCCESS)return;
         status_=flushSprites(192);
         if(status_==VK_SUCCESS)status_=flushScreen(192);
         if(status_==VK_SUCCESS){lastLine_=lastSpriteLine_=0;}
@@ -75,7 +76,9 @@ public:
     void VBlankEnd() override {}
     VkResult flushThrough(int end) {
         if(status_!=VK_SUCCESS)return status_;
-        if(!frame_||!frame_->command()||end<0||end>192){
+        status_=recordingStatus();
+        if(status_!=VK_SUCCESS)return status_;
+        if(end<0||end>192){
             status_=VK_ERROR_INITIALIZATION_FAILED;return status_;
         }
         if(end>lastSpriteLine_)status_=flushSprites(end);
