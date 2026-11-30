@@ -52,13 +52,14 @@ internal object GameShaderGraphPolicy {
     // librashader also registers both <alias>Feedback and
     // <pragma-name>Feedback, plus the corresponding size uniforms.
     // Legacy/simple pack manifests still reject all temporal images.
-    // V4 graphs permit only explicitly bounded OriginalHistory0..2; the
-    // compiled Vulkan reflection independently enforces the same limit.
+    // V4 graphs permit OriginalHistory0..2 and numeric intermediate
+    // PassFeedback0..14. Reflected pass indices/count and actual geometry
+    // independently enforce the two-image feedback budget at runtime.
     private val historyReference = Regex("\\b(?:(?:OriginalHistory|PassFeedback)[A-Za-z0-9_]*|[A-Za-z_][A-Za-z0-9_]*Feedback(?:Size)?)\\b")
     fun referencesHistory(source: String) = historyReference.containsMatchIn(source)
-    private val allowedOriginalHistory = Regex("OriginalHistory(?:Size)?[012]")
+    private val allowedTemporalReference = Regex("(?:OriginalHistory(?:Size)?[012]|PassFeedback(?:Size)?(?:[0-9]|1[0-4]))")
     private fun unbudgetedHistory(source: String) =
-        historyReference.findAll(source).any { !allowedOriginalHistory.matches(it.value) }
+        historyReference.findAll(source).any { !allowedTemporalReference.matches(it.value) }
 
     private val wraps = setOf("clamp_to_edge", "clamp_to_border", "repeat", "mirrored_repeat")
     private val formats = setOf(
