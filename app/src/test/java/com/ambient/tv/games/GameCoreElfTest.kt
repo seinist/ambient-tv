@@ -94,6 +94,34 @@ class GameCoreElfTest {
         verify(fixture(true) { it.putLong(32, Long.MAX_VALUE) }, "arm64-v8a", false)
     }
 
+    @Test fun rejectsEmptyLoadImagesAndExtendedCounts() {
+        for (is64 in listOf(false, true)) {
+            val abi = if (is64) "arm64-v8a" else "armeabi-v7a"
+            val empty = fixture(is64) {
+                if (is64) { it.putLong(96, 0); it.putLong(104, 0) }
+                else { it.putInt(68, 0); it.putInt(72, 0) }
+            }
+            verify(empty, abi, false)
+            // Pure BSS with a valid in-file offset is not an empty image.
+            verify(fixture(is64) {
+                if (is64) it.putLong(96, 0) else it.putInt(68, 0)
+            }, abi, true)
+            verify(fixture(is64) {
+                if (is64) {
+                    it.putLong(72, 16384); it.putLong(96, 0)
+                } else {
+                    it.putInt(56, 16384); it.putInt(68, 0)
+                }
+            }, abi, false)
+            // A complete, large enough program-header table cannot make
+            // PN_XNUM a normal count. Section-header decoding is unsupported.
+            val extended = fixture(is64).copyOf(64 + 56 * 65535)
+            ByteBuffer.wrap(extended).order(ByteOrder.LITTLE_ENDIAN)
+                .putShort(if (is64) 56 else 44, (-1).toShort())
+            verify(extended, abi, false)
+        }
+    }
+
     @Test fun rejectsAddressWrapAndPageRoundedEndOverflowForAllAndroidAbis() {
         for (page in listOf(4096L, 16384L)) {
             for ((abi, machine) in listOf("armeabi-v7a" to 40, "x86" to 3)) {
