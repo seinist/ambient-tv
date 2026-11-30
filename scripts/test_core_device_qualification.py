@@ -125,6 +125,35 @@ class QualificationTest(unittest.TestCase):
             path.write_text(json.dumps({"a":1}))
             self.assertEqual(read_json(path), {"a":1})
 
+    def test_repository_catalog_all_profiles_and_page_sizes(self):
+        import hashlib
+        catalog = read_json(Path(__file__).resolve().parents[1] / "cores/cores.json")
+        runs, binary_keys = [], set()
+        for abi in ABIS:
+            entries = [c for c in catalog["cores"] if abi in c.get("abis", catalog["abis"])]
+            for page in ((4096, 16384) if abi == "arm64-v8a" else (4096,)):
+                for offset in range(0, len(entries), 10):
+                    batch = entries[offset:offset+10]
+                    item = summary(len(runs)+1, abi, page, [c["core"] for c in batch])
+                    for entry in batch:
+                        core = entry["core"]
+                        comparison = item["results"][core]["comparison"]
+                        comparison["identity"]["commit"] = entry["commit"]
+                        for profile, data in comparison["profiles"].items():
+                            key = (core, abi, profile)
+                            binary_keys.add(key)
+                            data["binary_sha256"] = hashlib.sha256("/".join(key).encode()).hexdigest()
+                    runs.append(item)
+        report = qualify(catalog, runs, SHA, "10", "20")
+        self.assertTrue(report["shell_matrix_complete"])
+        self.assertTrue(report["full_state_coverage"])
+        self.assertEqual(len(report["binaries"]), len(binary_keys))
+        self.assertEqual(report["required_profile_cells"], sum(len(record["profiles"]) for item in runs for record in item["results"].values()))
+        for i in range(len(runs)):
+            partial = qualify(catalog, runs[:i] + runs[i+1:], SHA, "10", "20")
+            self.assertFalse(partial["shell_matrix_complete"])
+            self.assertEqual(len(partial["missing"]), len(runs[i]["requested_cores"]))
+
 class WorkflowTest(unittest.TestCase):
     def test_trusted_workflow_with_local_git_and_mock_github(self):
         import os
