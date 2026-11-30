@@ -49,6 +49,18 @@ class CoreDepfileIdentityTests(unittest.TestCase):
             file.write_bytes(b"\xff")
             with self.assertRaises(UnicodeDecodeError):
                 read_depfile(file)
+            for size in (0, 1, 65535, 65536, 65537, 131072):
+                file.write_bytes(b"x" * size)
+                self.assertEqual(read_depfile(file), "x" * size)
+            original_read = os.read
+            def changing_read(fd, count):
+                chunk = original_read(fd, count)
+                with file.open("ab") as stream:
+                    stream.write(b"x")
+                return chunk
+            with patch("core_link_evidence.os.read", changing_read):
+                with self.assertRaisesRegex(ValueError, "changed during read"):
+                    read_depfile(file)
 
     def test_actual_compiler_depfile_identity(self):
         compiler = shutil.which("clang")
@@ -77,6 +89,11 @@ class CoreDepfileIdentityTests(unittest.TestCase):
             args = compile_with(source, output, "-MMD", "-MF", "current.d")
             valid = (root / "current.d").read_bytes()
             compile_with("src/other.c", output, "-MMD", "-MF", "current.d")
+            with self.assertRaisesRegex(ValueError, "primary source"):
+                source_dependencies(args, root)
+            (root / "src/wrapper.c").write_text('#include "a b.c"\n')
+            compile_with("src/wrapper.c", output, "-MMD", "-MF", "current.d")
+            self.assertIn(b"src/a\\\\ b.c", (root / "current.d").read_bytes())
             with self.assertRaisesRegex(ValueError, "primary source"):
                 source_dependencies(args, root)
             compile_with(source, "other.o", "-MMD", "-MF", "current.d")
