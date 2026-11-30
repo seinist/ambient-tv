@@ -346,7 +346,7 @@ class CorePlanBundleTest(unittest.TestCase):
         good = {"include": [{"artifact": "core", "args": "é😀", "nested": {"😀": [True, None]}}]}
         self.assertEqual(partition(good), [good["include"]])
         self.assertEqual(strict_plan_json(json.dumps(good).encode()), good)
-        for raw in (b'{"x":"\ud800"}', b'{"\udfff":0}', b'[{"nested":["\udc00"]}]'):
+        for raw in (br'{"x":"\ud800"}', br'{"\udfff":0}', br'[{"nested":["\udc00"]}]'):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 strict_plan_json(raw)
         for job in ({"artifact": "bad", "nested": ["\ud800"]},
