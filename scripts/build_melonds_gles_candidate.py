@@ -97,7 +97,7 @@ def install_native_headers(source, native, headers):
         shutil.copy2(header, native / header.name)
 
 
-def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False):
+def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False, host_smoke=False):
     catalog = json.loads((ROOT / "cores/cores.json").read_text())
     _, entries, _ = validate_catalog(catalog)
     core = next(c for c in entries if c["core"] == "melondsds")
@@ -149,13 +149,15 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         print("PASS both catalog source revisions accepted the complete GLES candidate patcher")
         return
     toolchain = ndk / "build/cmake/android.toolchain.cmake"
-    if not toolchain.is_file():
+    if not host_smoke and not toolchain.is_file():
         raise ValueError("Android NDK toolchain is missing")
-    build_dir = work / "build"
-    run("cmake", "-S", wrapper, "-B", build_dir, "-G", "Ninja",
+    platform_args = ["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"] if host_smoke else [
         "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
         "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
-        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON", "-DCMAKE_BUILD_TYPE=Release",
+        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"]
+    build_dir = work / "build"
+    run("cmake", "-S", wrapper, "-B", build_dir, "-G", "Ninja",
+        *platform_args, "-DCMAKE_BUILD_TYPE=Release",
         "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
         "-DFETCHCONTENT_BASE_DIR=" + str(dependencies),
         "-DFETCHCONTENT_SOURCE_DIR_MELONDS=" + str(source),
@@ -181,10 +183,10 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     if any(Path(c["file"]).name == "GPU3D_Compute.cpp" for c in commands):
         raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
     run("cmake", "--build", build_dir, "--target", "melondsds_libretro", "--parallel", str(min(4, os.cpu_count() or 1)))
-    outputs = list(build_dir.rglob("melondsds_libretro_android.so"))
+    outputs = list(build_dir.rglob("melondsds_libretro.so" if host_smoke else "melondsds_libretro_android.so"))
     if len(outputs) != 1:
         raise RuntimeError(f"Expected one built candidate library, got {outputs}")
-    host_tools = list((ndk / "toolchains/llvm/prebuilt").glob("*/bin/llvm-nm"))
+    host_tools = [Path(shutil.which("nm"))] if host_smoke else list((ndk / "toolchains/llvm/prebuilt").glob("*/bin/llvm-nm"))
     if len(host_tools) != 1:
         raise RuntimeError("Could not identify NDK llvm-nm")
     symbols = subprocess.check_output([str(host_tools[0]), "-D", "--defined-only", str(outputs[0])], text=True)
@@ -192,6 +194,13 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
         if not any(line.split()[-1:] == [symbol] for line in symbols.splitlines()):
             raise RuntimeError(f"Missing libretro ABI export: {symbol}")
     print("PASS experimental GPU candidate compiled and linked:", outputs[0])
+    if host_smoke:
+        smoke = work / "libretro-smoke"
+        run("c++", "-std=c++17", "-Wall", "-Wextra", "-Werror",
+            "-I", dependencies / "libretro-common-src/include",
+            ROOT / "scripts/native_melonds/ambient_libretro_smoke.cpp",
+            "-lvulkan", "-ldl", "-o", smoke)
+        run(smoke, outputs[0], wrapper / "test/nds/tests_sys_mem_regions.nds", work)
     # Never publish this candidate as a regular core; device validation is separate.
     if output is not None:
         output.mkdir(parents=True, exist_ok=True)
@@ -217,10 +226,13 @@ def main():
     parser.add_argument("--prepare-only", action="store_true")
     parser.add_argument("--validate-vulkan", action="store_true", help="Build the unpublished native Vulkan candidate and its experimental core option")
     parser.add_argument("--output", type=Path, help="Retain unpublished candidate and provenance for device testing")
+    parser.add_argument("--host-smoke", action="store_true", help="Run the real unpublished native core against a Vulkan test frontend")
     args = parser.parse_args()
+    if args.host_smoke and (args.prepare_only or args.output):
+        parser.error("--host-smoke is a test, not a publication or preparation mode")
     with tempfile.TemporaryDirectory(prefix="ambient-melonds-gles-") as directory:
         build(Path(directory), args.abi, args.ndk.resolve(), args.prepare_only,
-              args.output.resolve() if args.output else None, args.validate_vulkan)
+              args.output.resolve() if args.output else None, args.validate_vulkan or args.host_smoke, args.host_smoke)
 
 
 if __name__ == "__main__":
