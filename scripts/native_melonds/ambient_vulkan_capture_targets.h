@@ -107,9 +107,11 @@ public:
     // Downscale into the persistent native-resolution sync target. The
     // rectangle uses [0,1] coordinates, unlike the 3D clear rectangle.
     VkResult downscale(VkCommandBuffer cmd,unsigned width,unsigned layer,VkBuffer rectangle,
-                       VkDeviceSize offset,DescriptorArena& descriptors) noexcept {
+                       VkDeviceSize offset,DescriptorArena& descriptors,
+                       unsigned first=0,unsigned last=0) noexcept {
+        if(!last)last=width;
         if(!device_||failed_||!cmd||!rectangle||(width!=128&&width!=256)||
-           layer>=(width==128?16u:4u))return VK_ERROR_INITIALIZATION_FAILED;
+           layer>=(width==128?16u:4u)||first>=last||last>width)return VK_ERROR_INITIALIZATION_FAILED;
         if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
         VkDescriptorSet set{};
         const auto& program=raster_.downscaleProgram();
@@ -119,7 +121,7 @@ public:
         const VkDescriptorImageInfo image{edge_,src.image().view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         if(!descriptors.writeImages(program,set,21,&image,1)||!sync_.begin(cmd,0))
             return fail(VK_ERROR_INITIALIZATION_FAILED);
-        const bool ok=raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset);
+        const bool ok=raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset,first,last);
         const bool ended=sync_.end(cmd);
         syncWidth_=ok&&ended?width:0;
         return syncWidth_?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
@@ -134,24 +136,31 @@ public:
     // The CPU must wait for the transfer fence before applying to emulated VRAM.
     VkResult recordVramSync(VkCommandBuffer cmd,unsigned bank,unsigned start,unsigned len,
                            VkBuffer rectangle,VkDeviceSize rectOffset,DescriptorArena& descriptors,
-                           VkBuffer readback,VkDeviceSize offset,VkDeviceSize capacity) noexcept {
+                           VkBuffer readback,VkDeviceSize offset,VkDeviceSize capacity,
+                           const CaptureCoverage::Rows* selected=nullptr) noexcept {
         VramSyncPlan plan;
         if(!planVramSync(bank,start,len,plan)||!readback||offset%4||
            offset>capacity||vramSyncBytes(plan)>capacity-offset)
             return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=downscale(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors);
+        unsigned first=plan.width,last=0;
+        size_t firstByte=vramSyncBytes(plan),lastByte=0;
+        if(!visitVramSyncRuns(bank,start,len,selected,[&](unsigned a,unsigned b,size_t bytes){
+            first=std::min(first,a);last=std::max(last,b);
+            firstByte=std::min(firstByte,bytes);
+            lastByte=std::max(lastByte,bytes+size_t(b-a)*plan.width*4);
+            return true;
+        }))return VK_ERROR_INITIALIZATION_FAILED;
+        if(first>=last)return VK_SUCCESS;
+        auto r=downscale(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors,first,last);
         if(r!=VK_SUCCESS)return r;
-        const auto firstOffset=offset;
-        for(unsigned i=0;i<plan.count;++i){
-            const auto s=plan.spans[i];
-            if(!copySync(cmd,readback,offset,s.first,s.last))return fail(VK_ERROR_INITIALIZATION_FAILED);
-            offset+=VkDeviceSize(s.last-s.first)*plan.width*4;
-        }
+        if(!visitVramSyncRuns(bank,start,len,selected,[&](unsigned a,unsigned b,size_t bytes){
+            return copySync(cmd,readback,offset+bytes,a,b);
+        }))return fail(VK_ERROR_INITIALIZATION_FAILED);
         VkBufferMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
         barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
-        barrier.buffer=readback;barrier.offset=firstOffset;barrier.size=offset-firstOffset;
+        barrier.buffer=readback;barrier.offset=offset+firstByte;barrier.size=lastByte-firstByte;
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
             0,0,nullptr,1,&barrier,0,nullptr);
         return VK_SUCCESS;

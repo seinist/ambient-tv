@@ -457,9 +457,12 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     val nativeSlangPath = nativeSlangPreparation.second
     // A temporal pack cannot choose its own normalization shader. Prepare
     // the pinned 1:1 sampler separately, and key it to this output transfer.
-    val softwareNormalizerPath by produceState<String?>(null, context, frontendNativeOutput, nativeTransfer) {
-        value = null
-        if (frontendNativeOutput) value = withContext(Dispatchers.IO) {
+    var softwareNormalizerPreparation by remember(context, frontendNativeOutput, nativeTransfer) {
+        mutableStateOf<Pair<Boolean, String?>>(false to null)
+    }
+    LaunchedEffect(context, frontendNativeOutput, nativeTransfer) {
+        if (!frontendNativeOutput) return@LaunchedEffect
+        val prepared = withContext(Dispatchers.IO) {
             when (nativeTransfer) {
                 GameVulkanTransferMode.SDR -> GameVulkanSlangPresets.prepare(
                     context.applicationContext, GameShader.PIXEL, null, nativeTransfer, true)
@@ -467,9 +470,14 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                     context.applicationContext, GameShader.SHARP_BILINEAR, null, nativeTransfer, true)
             }
         }
+        // Null after completed IO is different from a not-yet-prepared path.
+        softwareNormalizerPreparation = true to prepared
     }
+    val softwareNormalizerPath = softwareNormalizerPreparation.second
     val nativeSlangPending = GameShaderPackPicturePolicy.pending(
         selectedPackPending, nativeSlangRequest != null || nativePackRequest != null, nativeSlangPreparation.first,
+        normalizerRequested = frontendNativeOutput,
+        normalizerPreparationDone = softwareNormalizerPreparation.first,
     )
     // SDR as HDR10 is fixed when the view is created (EGL config and PQ surface); a change restarts.
     val sdrToHdrSession = remember(session) {
@@ -849,8 +857,9 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
             nativeSdrDiagnostic = true
         }
     }
-    LaunchedEffect(nativeSdrDiagnostic, coreReady, vulkanSurfaceHost) {
-        if (coreReady) vulkanSurfaceHost?.setNativeSdrDiagnostic(nativeSdrDiagnostic)
+    LaunchedEffect(nativeSdrDiagnostic, nativeSlangPending, coreReady, vulkanSurfaceHost) {
+        if (coreReady && GameShaderPackPicturePolicy.diagnosticChangeReady(nativeSdrDiagnostic, nativeSlangPending))
+            vulkanSurfaceHost?.setNativeSdrDiagnostic(nativeSdrDiagnostic)
     }
     LaunchedEffect(nativeSdrStatus, vulkanSurfaceHost) {
         vulkanSurfaceHost?.observeNativeStatus(nativeSdrStatus)
@@ -2415,7 +2424,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         text = stringResource(R.string.game_shader_pack_test_output),
                                         subtitle = stringResource(R.string.game_shader_pack_test_output_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting && nativeOutputEligible,
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible &&
+                                            GameShaderPackPicturePolicy.diagnosticChangeReady(!nativeSdrDiagnostic, nativeSlangPending),
                                         onClick = {
                                             nativeOutputAttemptPending = false
                                             nativeOutputPromotionPending = false
@@ -2423,7 +2433,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
                                         },
                                     )
-                                    val available = nativeSdrStatus.shaderPresenting &&
+                                    val available = !nativeSlangPending && nativeSdrStatus.shaderPresenting &&
                                         GameVulkanFullscreenPolicy.canEnable(
                                             nativeOutputEligible, toneMap, nativeSdrDiagnostic,
                                             nativeSdrStatus, netplay.busy, displayHdr, vulkanSurfaceFormats,
@@ -2842,7 +2852,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                         subtitle = stringResource(if (nativeTransfer == GameVulkanTransferMode.SDR)
                                             R.string.game_info_native_sdr_test_hint else R.string.game_info_native_hdr_test_hint),
                                         selected = nativeSdrDiagnostic,
-                                        enabled = !netplay.busy && !exiting && nativeOutputEligible,
+                                        enabled = !netplay.busy && !exiting && nativeOutputEligible &&
+                                            GameShaderPackPicturePolicy.diagnosticChangeReady(!nativeSdrDiagnostic, nativeSlangPending),
                                         onClick = {
                                             nativeOutputAttemptPending = false
                                             nativeOutputPromotionPending = false
@@ -2850,7 +2861,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                             if (!nativeSdrDiagnostic) nativeSdrFullscreenRequested = false
                                         },
                                     )
-                                    val fullscreenAvailable = nativePictureSupported &&
+                                    val fullscreenAvailable = !nativeSlangPending && nativePictureSupported &&
                                         (nativeSlangPath == null || nativeSdrStatus.shaderPresenting) &&
                                         GameVulkanFullscreenPolicy.canEnable(
                                             nativeOutputEligible, toneMap, nativeSdrDiagnostic,

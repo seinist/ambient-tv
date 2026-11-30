@@ -66,8 +66,12 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 "unsigned cleared=0;\n"
                 "void VRAMCBFlagsClear(unsigned, unsigned start) { cleared |= 1u<<start; }\n"
                 "void read(Renderer* Rend, unsigned flags, unsigned bank, unsigned start, unsigned len, bool write) {\n"
-                "    if (flags & CBFlag_Synced)\n    {\n        if (write) return;\n    }\n"
-                "    Rend->SyncVRAMCapture(bank,start,len,true);\n}\n"
+                "    if (flags & CBFlag_Synced)\n    {\n"
+                "        if (write)\n            VRAMCBFlagsClear(bank, start);\n        return;\n    }\n"
+                "    Rend->SyncVRAMCapture(bank,start,len,true);\n"
+                "    if (write) {\n"
+                "        // the renderer will need to use the emulated VRAM contents\n"
+                "        VRAMCBFlagsClear(bank, start);\n    }\n}\n"
                 "void all(Renderer* Rend) {\n    for (unsigned b=0;b<2;++b) {\n"
                 "        unsigned flags=CBFlag_IsCapture | (b ? 1u : CBFlag_Synced);\n"
                 "        if (!(flags & CBFlag_IsCapture)) continue;\n"
@@ -78,7 +82,10 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 "int main() { Legacy old; Save save{true},load{false}; "
                 "run(&old,&save);run(&old,&load);alloc(&old);assert(old.calls==3); "
                 "assert(!static_cast<Renderer*>(&old)->CaptureSyncPending(0,0,0)); "
-                "all(&old);assert(old.syncs==1&&cleared==3); }\n")
+                "all(&old);assert(old.syncs==1&&cleared==3); "
+                "cleared=0;read(&old,CBFlag_Synced,0,1,0,true);"
+                "assert(old.syncs==1&&cleared==2);"
+                "read(&old,0,0,2,0,true);assert(old.syncs==2&&cleared==6); }\n")
             self.assertEqual(set(NATIVE_ENGINE_SOURCES), {"src/GPU.h", "src/GPU.cpp"})
             prepare_native_engine(root)
             output = root / "savestate"

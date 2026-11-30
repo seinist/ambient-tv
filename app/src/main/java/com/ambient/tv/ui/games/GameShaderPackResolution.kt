@@ -48,6 +48,23 @@ internal object GameShaderPackPicturePolicy {
     fun fallbackShader(selection: String?, builtIn: GameShader): GameShader =
         if (selection == null) builtIn else GameShader.PIXEL
 
-    fun pending(selectionPending: Boolean, nativeRequested: Boolean, preparationDone: Boolean): Boolean =
-        selectionPending || (nativeRequested && !preparationDone)
+    /** A sampled-only software source may need its own identity normalization
+     * pass for history/feedback. Do not start a presenter with a transient
+     * empty normalizer path while that independent IO request is in flight.
+     * A completed failure is not pending: borrowed-source graphs can still run.
+     */
+    fun pending(
+        selectionPending: Boolean,
+        nativeRequested: Boolean,
+        preparationDone: Boolean,
+        normalizerRequested: Boolean = false,
+        normalizerPreparationDone: Boolean = false,
+    ): Boolean = selectionPending || (nativeRequested &&
+        (!preparationDone || (normalizerRequested && !normalizerPreparationDone)))
+
+    /** Always allow stopping a diagnostic, including while its replacement
+     * shader is being loaded. Starting must wait for complete preparation.
+     */
+    fun diagnosticChangeReady(requested: Boolean, pending: Boolean): Boolean =
+        !requested || !pending
 }

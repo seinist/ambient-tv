@@ -66,6 +66,17 @@ int main(){
         bool active=i<32768||i>=98304;
         assert(vram[i]==(active?0x1f:0x55)&&vram[i+1]==(active?0x80:0x55));
     }
+    CpuBackedCaptures cpu;
+    for(unsigned key=0;key<64;++key){
+        assert(cpu.mark(key&3,(key>>2)&3,key>>4));
+        for(unsigned other=0;other<64;++other)
+            assert(cpu.contains((other<<16)|0xa4001f1fu)==(key==other));
+        cpu.clear(key&3,(key>>2)&3,key>>4);
+        assert(!cpu.contains(key<<16));
+    }
+    assert(!cpu.mark(4,0,0)&&!cpu.mark(0,4,0)&&!cpu.mark(0,0,4));
+    assert(cpu.mark(0,0,0)&&cpu.mark(3,3,3));
+    cpu.reset();assert(!cpu.contains(0)&&!cpu.contains(63u<<16));
     for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
       for(unsigned size=0;size<4;++size){
         CaptureCoverage coverage;
@@ -84,7 +95,20 @@ int main(){
         assert(coverage.record(bank,start,size,1,2)&&coverage.pending(bank,start,size));
         VramSyncPlan plan;
         assert(planVramSync(bank,start,size,plan));
-        std::vector<uint8_t> source(vramSyncBytes(plan),255);
+        // DMA only the same rows that the CPU will consume, preserving
+        // wrapped offsets and leaving all holes untouched.
+        std::vector<uint8_t> source(vramSyncBytes(plan),0x55);
+        size_t transferred=0;
+        assert(visitVramSyncRuns(bank,start,size,coverage.rows(bank,start,size),
+            [&](unsigned first,unsigned last,size_t offset){
+                const size_t bytes=size_t(last-first)*plan.width*4;
+                assert(offset+bytes<=source.size());
+                std::fill(source.begin()+offset,source.begin()+offset+bytes,255);
+                transferred+=bytes;return true;
+            }));
+        assert(transferred==3u*plan.width*4u);
+        assert(!visitVramSyncRuns(bank,start,size,coverage.rows(bank,start,size),
+            [](unsigned,unsigned,size_t){return false;}));
         std::fill(vram.begin(),vram.end(),0x55);
         std::bitset<256> marked;
         assert(applyVramSyncSelected(bank,start,size,*coverage.rows(bank,start,size),
@@ -104,6 +128,11 @@ int main(){
         assert(coverage.allocate(bank,start,(size+1)%4,true));
         assert(!coverage.rows(bank,start,size));
         assert(coverage.rows(bank,start,(size+1)%4)->none());
+        assert(coverage.record(bank,start,(size+1)%4,0,1));
+        coverage.invalidate(bank,start,size); // stale size must not invalidate a different capture
+        assert(coverage.pending(bank,start,(size+1)%4));
+        coverage.invalidate(bank,start,(size+1)%4);
+        assert(!coverage.rows(bank,start,(size+1)%4));
         coverage.reset();
         assert(!coverage.rows(bank,start,(size+1)%4));
       }

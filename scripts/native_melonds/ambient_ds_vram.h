@@ -114,6 +114,23 @@ bool applyVramSync(unsigned bank,unsigned start,unsigned len,const uint8_t* rgba
     }
     return true;
 }
+// A CPU write invalidates one capture identity, not every capture in
+// the frame. Track bank, start block and size independently of blend mode.
+class CpuBackedCaptures {
+public:
+    bool mark(unsigned bank,unsigned start,unsigned size) noexcept {
+        if(bank>=4||start>=4||size>=4)return false;
+        keys_.set(bank|(start<<2)|(size<<4));return true;
+    }
+    bool contains(uint32_t capture) const noexcept{return keys_.test((capture>>16)&63u);}
+    void clear(unsigned bank,unsigned start,unsigned size) noexcept {
+        if(bank<4&&start<4&&size<4)keys_.reset(bank|(start<<2)|(size<<4));
+    }
+    void reset() noexcept{keys_.reset();}
+private:
+    std::bitset<64> keys_{};
+};
+
 // Track logical rows that actually exist in each high-resolution capture.
 class CaptureCoverage {
 public:
@@ -144,11 +161,41 @@ public:
     void synchronized(unsigned bank,unsigned start,unsigned size) noexcept {
         if(rows(bank,start,size))entries_[bank][start].dirty=false;
     }
+    void invalidate(unsigned bank,unsigned start,unsigned size) noexcept {
+        if(rows(bank,start,size))entries_[bank][start]={};
+    }
     void reset() noexcept{entries_={};}
 private:
     struct Entry { unsigned size=4; Rows rows{}; bool dirty=false; };
     std::array<std::array<Entry,4>,4> entries_{};
 };
+
+// Selected rows keep their offsets in the original full-block readback
+// layout. No transfer or fragment processing is needed for other rows.
+template<class Emit>
+bool visitVramSyncRuns(unsigned bank,unsigned start,unsigned size,const CaptureCoverage::Rows* selected,
+                       Emit&& emit) {
+    VramSyncPlan plan;
+    if(!planVramSync(bank,start,size,plan)||(selected&&!CaptureCoverage::height(size)))return false;
+    size_t cursor=0;
+    for(unsigned i=0;i<plan.count;++i){
+        const auto span=plan.spans[i];
+        auto active=[&](unsigned row){
+            if(!selected)return true;
+            const unsigned logical=size?(row+256-start*64)%256:row;
+            return logical<CaptureCoverage::height(size)&&selected->test(logical);
+        };
+        for(unsigned row=span.first;row<span.last;){
+            if(!active(row)){++row;continue;}
+            const unsigned first=row++;
+            while(row<span.last&&active(row))++row;
+            const size_t offset=cursor+size_t(first-span.first)*plan.width*4;
+            if(!emit(first,row,offset))return false;
+        }
+        cursor+=size_t(span.last-span.first)*plan.width*4;
+    }
+    return true;
+}
 
 // Preserve CPU VRAM for rows never written by the current/retained capture.
 // Readback follows the complete physical block layout, including wraparound.

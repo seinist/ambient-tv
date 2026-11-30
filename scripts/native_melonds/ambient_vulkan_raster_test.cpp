@@ -647,7 +647,7 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     require(rectOffset==4,"texture alignment after packed slice");
     VkBufferCreateInfo bc{};
     bc.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bc.size=readOffset+2*pixels;
+    bc.size=readOffset+3*pixels;
     bc.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;
     bc.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer buffer{};
@@ -665,8 +665,9 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     void* mapped=nullptr;
     check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"capture map");
     auto* bytes=static_cast<uint8_t*>(mapped);
+    std::memset(bytes,0x55,size_t(bc.size));
     DescriptorArena arena;
-    check(arena.initialize(device,5,3,8),"capture descriptors");
+    check(arena.initialize(device,6,3,9),"capture descriptors");
     VkCommandPoolCreateInfo pi{};
     pi.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;pi.queueFamilyIndex=family;
     VkCommandPool pool{};
@@ -717,6 +718,10 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
           "record same-bank capture");
     check(targets.downscale(cmd,256,1,uploads.buffer(),rectOffset,arena),"same-bank downscale");
     require(targets.copySync(cmd,buffer,readOffset+pixels,0,256),"same-bank readback");
+    ambient::melonds::CaptureCoverage::Rows selected;
+    selected.set(32);selected.set(65);
+    check(targets.recordVramSync(cmd,0,3,3,uploads.buffer(),rectOffset,arena,
+          buffer,readOffset+2*pixels,bc.size,&selected),"selected wrapped capture readback");
     check(uploads.flush(),"flush capture immutable slices");
     VkBufferMemoryBarrier host{};
     host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -739,6 +744,16 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
         require(std::abs(int(pixel[0])-(active?132:0))<=1&&pixel[1]==0&&
             std::abs(int(pixel[2])-(active?132:0))<=1&&pixel[3]==(active?255:0),
             "capture wrap / mode-3 blend / downscale mismatch");
+    }
+    // The full-block buffer layout starts at physical row 192 and wraps.
+    // Only logical rows 32 and 65 may have changed the sentinel.
+    for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
+        const auto* pixel=bytes+readOffset+2*pixels+(y*256+x)*4;
+        if(selected.test(y)){
+            require(std::abs(int(pixel[0])-132)<=1&&pixel[1]==0&&
+                std::abs(int(pixel[2])-132)<=1&&pixel[3]==255,"selected capture pixel");
+        }else require(pixel[0]==0x55&&pixel[1]==0x55&&pixel[2]==0x55&&pixel[3]==0x55,
+                     "unselected capture row was transferred");
     }
     check(uploads.begin(),"retire capture uploads");require(uploads.discard(),"discard retired arena");
     arena.reset();vkDestroyFence(device,fence,nullptr);vkDestroyCommandPool(device,pool,nullptr);
