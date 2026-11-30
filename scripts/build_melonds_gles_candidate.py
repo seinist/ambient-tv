@@ -153,13 +153,32 @@ def require_empty_output(output):
         raise ValueError("Candidate output must be a new or empty directory")
 
 
+def read_candidate_manifest(descriptor):
+    def unique_keys(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"Duplicate candidate manifest key: {key}")
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise ValueError(f"Invalid candidate manifest constant: {value}")
+
+    manifest = json.loads(descriptor.read_text(encoding="utf-8"),
+                          object_pairs_hook=unique_keys, parse_constant=reject_constant)
+    if not isinstance(manifest, dict):
+        raise ValueError("Candidate manifest must be a JSON object")
+    return manifest
+
+
 def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
     if {path.name for path in output.iterdir()} != {"candidate.json", "melondsds_libretro_android.so"}:
         raise ValueError("Unexpected files in unpublished candidate directory")
     descriptor = output / "candidate.json"
     if descriptor.is_symlink() or not descriptor.is_file():
         raise ValueError("Invalid candidate manifest")
-    manifest = json.loads(descriptor.read_text())
+    manifest = read_candidate_manifest(descriptor)
     mode = "melonds-vulkan-raster" if validate_vulkan else "melonds-gles32-raster"
     if (manifest.get("candidate") != mode or manifest.get("publishable") is not False
             or manifest.get("abi") != abi
