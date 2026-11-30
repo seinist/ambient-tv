@@ -141,6 +141,57 @@ class CompanionGamepadTest {
         }
     }
 
+    @Test fun discreteStickTapsSurviveCorePollsAndPauseClearsRetainedAxes() {
+        val input = pad()
+        try {
+            CompanionGamepadSession.attach(input, "n64", "mupen64plus_next_gles3", "Game", false) {}
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val press = CompanionGamepadState(rightX = -1f, touchDirections = 0x10)
+            val neutral = CompanionGamepadState()
+            assertTrue(CompanionGamepadSession.input("phone", press))
+            assertTrue(CompanionGamepadSession.input("phone", neutral))
+            assertEquals(-32767, input.analog(0, 1, 0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(35L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+            assertTrue(CompanionGamepadSession.input("phone", press))
+            assertTrue(CompanionGamepadSession.input("phone", neutral))
+            CompanionGamepadSession.setReady(input, false)
+            assertEquals(0, input.analog(0, 1, 0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(100L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
+    @Test fun buttonAndDigitalStickShareEarliestWakeupWithoutExtendingEitherPulse() {
+        val input = pad()
+        try {
+            CompanionGamepadSession.attach(input, "n64", "mupen64plus_next_gles3", "Game", false) {}
+            CompanionGamepadSession.setReady(input, true)
+            CompanionGamepadSession.claim("phone")
+            val stick = CompanionGamepadState(rightX = 1f, touchDirections = 0x20)
+            val both = stick.copy(buttons = RetroPadButton.B.mask)
+            assertTrue(CompanionGamepadSession.input("phone", stick))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
+            assertTrue(CompanionGamepadSession.input("phone", both))
+            assertTrue(CompanionGamepadSession.input("phone", stick))
+            // The button timer is due in 35ms, but the stick release is due in 25ms.
+            assertTrue(CompanionGamepadSession.input("phone", CompanionGamepadState(leftX = .5f)))
+            assertEquals(32767, input.analog(0, 1, 0))
+            assertEquals(16384, input.analog(0, 0, 0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(25L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.analog(0, 1, 0))
+            assertEquals(RetroPadButton.B.mask, input.buttons(0))
+            Shadows.shadowOf(Looper.getMainLooper()).idleFor(10L, TimeUnit.MILLISECONDS)
+            assertEquals(0, input.buttons(0))
+            assertEquals(16384, input.analog(0, 0, 0))
+        } finally {
+            CompanionGamepadSession.detach(input)
+        }
+    }
+
     @Test fun deadmanClearsHeldInputWhenPacketsStopArriving() {
         val input = pad()
         try {
