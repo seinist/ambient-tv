@@ -75,14 +75,18 @@ jobs:
           path: catalog-evidence
           merge-multiple: false
       - name: Reconcile all public core, ABI and profile evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" > catalog-artifacts.json
           ndk=$(sed -nE 's/^  NDK_VERSION: "([0-9.]+)"$/\1/p' .github/workflows/cores.yml)
           python3 scripts/core_catalog_build_evidence.py reconcile \
             --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
-            --ndk "$ndk" --directory catalog-evidence --output catalog-build-evidence.json
-          jq '{core_count, build_count, profiles, abi_profiles, scope}' catalog-build-evidence.json
+            --ndk "$ndk" --directory catalog-evidence --inventory catalog-artifacts.json \
+            --output catalog-build-evidence.json
+          jq '{core_count, build_count, profiles, abi_profiles, artifact_inventory_bound, artifact_inventory_count, scope}' catalog-build-evidence.json
       - uses: actions/upload-artifact@v7
         with:
           name: catalog-build-evidence
