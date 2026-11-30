@@ -58,7 +58,7 @@ internal object GameLibraryQueryIndex {
 
     fun put(db: SQLiteDatabase, game: LibraryGame, systemName: String, checkExisting: Boolean = true, folderDepth: Int = 0) {
         val filename = gameDisplayFileName(game.filename)
-        val cleanFilename = com.ambient.tv.games.metadata.gameFilenameLookupTitle(game.systemId, game.filename)
+        val cleanFilename = com.ambient.tv.games.metadata.gameFilenameLookupTitle(game.systemId, game.filename, game.path)
         val internal = game.internalTitle?.takeIf(String::isNotBlank)
         val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
         val sourceTitles = mapOf(

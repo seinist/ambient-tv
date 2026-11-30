@@ -6,6 +6,7 @@ import com.ambient.tv.games.library.gameDisplayTitle
 import com.ambient.tv.games.library.gameTitleRegionLabel
 import com.ambient.tv.games.library.gameTitleLanguageLabel
 import java.security.MessageDigest
+import java.util.Locale
 
 /** A user rename is presentation, never a request to identify a different ROM. */
 internal fun gameMetadataQuery(
@@ -19,13 +20,17 @@ internal fun gameMetadataQuery(
     preferInternal: Boolean = false,
 ): GameMetadataQuery {
     val explicit = searchText?.trim()?.takeIf(String::isNotEmpty)
+    val filename = gameCatalogFilename(game.systemId, game.filename, game.path)
+    val rawFilename = gameCatalogFilename(game.systemId, game.filename)
+    fun oldEngineGuess(value: String): Boolean = filename != rawFilename &&
+        gameDatSearchKey(value) == gameDatSearchKey(rawFilename)
     val matched = existing?.takeIf { provider == null || it.provider == provider }
         ?.takeUnless { preferInternal && !it.matchLocked && game.verifiedTitle.isNullOrBlank() &&
             (it.provider == GameMetadataProviderIds.LIBRETRO || it.providerGameId.isBlank()) }
         // Old automatic Libretro guesses can contain scene numbering in both title and image ID.
         // Never discard an explicit match or an actual remote provider ID.
         ?.takeUnless { it.provider == GameMetadataProviderIds.LIBRETRO && !it.matchLocked &&
-            stripGameReleaseNumber(game.systemId, it.canonicalTitle) != it.canonicalTitle }
+            (stripGameReleaseNumber(game.systemId, it.canonicalTitle) != it.canonicalTitle || oldEngineGuess(it.canonicalTitle)) }
     // Newly loaded DAT names are the identity used by Libretro thumbnails. An earlier
     // guessed title or another provider's display name must not hide that correction.
     val verified = game.verifiedTitle?.takeIf(String::isNotBlank)
@@ -33,8 +38,7 @@ internal fun gameMetadataQuery(
         ?: matched?.canonicalTitle?.takeIf(String::isNotBlank)
         ?: verified
         ?: game.metadataTitle?.takeIf(String::isNotBlank)
-            ?.takeUnless { preferInternal && matched == null || stripGameReleaseNumber(game.systemId, it) != it }
-    val filename = gameCatalogFilename(game.systemId, game.filename)
+            ?.takeUnless { preferInternal && matched == null || stripGameReleaseNumber(game.systemId, it) != it || oldEngineGuess(it) }
     val fallback = game.internalTitle?.takeIf { preferInternal && it.isNotBlank() } ?: filename
     return GameMetadataQuery(
         systemId = game.systemId,
@@ -66,14 +70,35 @@ internal fun gameMetadataLookupTitle(systemId: String, value: String, canonical:
 }
 
 /** Remove known DS release numbering, not genuine numeric names on other platforms. */
-internal fun gameCatalogFilename(systemId: String, filename: String): String {
+internal fun gameCatalogFilename(systemId: String, filename: String, sourcePath: String? = null): String {
+    // Quake engines use the same pak0 filename for different games and mission packs.
+    // A recognized content root is a title hint, never a checksum-verified edition.
+    val basename = filename.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+    val pack = basename.removeSuffix(".zip").removeSuffix(".7z").removeSuffix(".gz").removeSuffix(".rar")
+    if (pack == "pak0.pak" && sourcePath != null) {
+        val parent = sourcePath.replace('\\', '/').substringBeforeLast('/', "").substringAfterLast('/')
+            .lowercase(Locale.ROOT)
+        val title = when (systemId) {
+            "quake" -> when (parent) {
+                "id1", "quake", "quake1", "quake 1" -> "Quake"
+                "hipnotic" -> "Quake Mission Pack 1: Scourge of Armagon"
+                "rogue" -> "Quake Mission Pack 2: Dissolution of Eternity"
+                "dopa" -> "Quake Mission Pack 3: Dimension of the Past"
+                "quoth" -> "Quoth"
+                else -> null
+            }
+            "quake2" -> if (parent in setOf("baseq2", "quake2", "quake 2", "quake ii")) "Quake II" else null
+            else -> null
+        }
+        if (title != null) return title
+    }
     val stem = filename.substringAfterLast('/').substringBeforeLast('.')
     return stripGameReleaseNumber(systemId, stem).replace('_', ' ').trim()
 }
 
 /** The same provisional display title is available without opening any ROM. */
-internal fun gameFilenameLookupTitle(systemId: String, filename: String): String {
-    val name = gameCatalogFilename(systemId, filename)
+internal fun gameFilenameLookupTitle(systemId: String, filename: String, sourcePath: String? = null): String {
+    val name = gameCatalogFilename(systemId, filename, sourcePath)
     return gameMetadataLookupTitle(systemId, name, canonical = true).ifBlank { name }.ifBlank { filename }
 }
 
@@ -177,7 +202,8 @@ internal fun catalogDisplayMetadata(game: LibraryGame, previous: GameMetadata?, 
     if (previous != null && previous.title.isNotBlank()) {
         // Do not replace a real provider or curated sidecar title. Repair only an earlier
         // automatic Libretro guess that used the ROM header or raw filename as its label.
-        val guessed = listOfNotNull(game.internalTitle, gameCatalogFilename(game.systemId, game.filename),
+        val guessed = listOfNotNull(game.internalTitle, gameCatalogFilename(game.systemId, game.filename, game.path),
+            gameCatalogFilename(game.systemId, game.filename),
             game.filename.substringAfterLast('/').substringBeforeLast('.'))
             .map(::gameDatSearchKey)
         if (previous.provider != GameMetadataProviderIds.LIBRETRO ||

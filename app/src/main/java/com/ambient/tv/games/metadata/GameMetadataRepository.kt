@@ -326,7 +326,7 @@ class GameMetadataRepository @Inject constructor(
         if (resolved.systemId != current.systemId || resolved.sourceId != current.sourceId ||
             resolved.path != current.path || resolved.size != current.size || resolved.modified != current.modified) return@withContext false
         val alternateTitle = resolved.internalTitle?.takeIf {
-            gameMetadataLookupTitle(resolved.systemId, it, false) != gameFilenameLookupTitle(resolved.systemId, resolved.filename)
+            gameMetadataLookupTitle(resolved.systemId, it, false) != gameFilenameLookupTitle(resolved.systemId, resolved.filename, resolved.path)
         }
         if (!probed && alternateTitle == null) return@withContext false
         refreshOnce(resolved, force, preferInternal = true)
@@ -477,7 +477,7 @@ class GameMetadataRepository @Inject constructor(
     private fun localCatalogMatches(game: LibraryGame, previous: GameMetadata?): List<String> {
         game.verifiedTitle?.takeIf(String::isNotBlank)?.let { return listOf(it) }
         if (previous?.matchLocked == true) return emptyList()
-        val filename = gameCatalogFilename(game.systemId, game.filename)
+        val filename = gameCatalogFilename(game.systemId, game.filename, game.path)
         val hints = listOfNotNull(filename.takeIf(String::isNotBlank),
             game.internalTitle?.takeIf(String::isNotBlank)).distinct()
         return hints.firstNotNullOfOrNull { hint ->

@@ -1421,7 +1421,7 @@ class GameLibraryRepository @Inject constructor(
                     fileId = cursor.getString(1), folderId = cursor.getString(0),
                     sourceId = cursor.getString(2), path = cursor.getString(3), filename = filename,
                     systemId = cursor.getString(5), title = custom ?: cursor.getString(17)?.takeIf(String::isNotBlank)
-                        ?: verified ?: internal ?: gameFilenameLookupTitle(cursor.getString(5), filename),
+                        ?: verified ?: internal ?: gameFilenameLookupTitle(cursor.getString(5), filename, cursor.getString(3)),
                     internalTitle = cursor.getString(6), size = cursor.getLong(7), modified = cursor.getLong(8),
                     favorite = portable?.favorite ?: (cursor.getInt(9) == 1),
                     lastPlayed = maxOf(cursor.getLong(10), portable?.lastPlayed ?: 0L),

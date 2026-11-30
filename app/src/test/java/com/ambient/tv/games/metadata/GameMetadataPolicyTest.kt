@@ -12,6 +12,24 @@ class GameMetadataPolicyTest {
         customTitle = "My nickname", verifiedTitle = "Original (Europe)",
     )
 
+    @Test fun quakeContentRootsSupplyUsefulTitlesWithoutClaimingAnExactEdition() {
+        val rom = game().copy(systemId = "quake", filename = "pak0.pak", path = "Games/quake/hipnotic/pak0.pak",
+            internalTitle = null, verifiedTitle = null, customTitle = null, metadataTitle = "pak0")
+        val title = "Quake Mission Pack 1: Scourge of Armagon"
+        val old = GameMetadata(provider = GameMetadataProviderIds.LIBRETRO,
+            canonicalTitle = "pak0", providerGameId = "Quake|pak0")
+        val query = gameMetadataQuery(rom, old, "en", "eu", null, provider = GameMetadataProviderIds.LIBRETRO)
+        assertEquals(title, query.title)
+        assertNull(query.canonicalTitle)
+        assertNull(query.providerGameId)
+        assertEquals(old.providerGameId, gameMetadataQuery(rom, old.copy(matchLocked = true), "en", "eu", null,
+            provider = GameMetadataProviderIds.LIBRETRO).providerGameId)
+        assertEquals("Quake II", gameFilenameLookupTitle("quake2", "pak0.pak.zip", "Games/baseq2/pak0.pak.zip"))
+        assertEquals("Quake", gameFilenameLookupTitle("quake", "PAK0.PAK", "Games/id1/PAK0.PAK"))
+        assertEquals("pak0", gameFilenameLookupTitle("quake", "pak0.pak", "Games/unknown/pak0.pak"))
+        assertEquals("Custom Mod", gameFilenameLookupTitle("quake", "Custom Mod.pak", "Games/id1/Custom Mod.pak"))
+    }
+
     @Test fun catalogFallbackUsesExactReleaseNamesAndDoesNotGuessDifferentGames() {
         val titles = listOf("Ridge Racer (Europe)", "Ridge Racer (USA)", "Ridge Racer 2 (Europe)")
         assertEquals(titles.take(2), matchingGameCatalogTitles("Ridge Racer", titles))
