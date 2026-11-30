@@ -206,7 +206,7 @@ class GamePlayerViewModel @Inject constructor(
             val chosen = withContext(Dispatchers.IO) {
                 compatible.firstOrNull { candidate ->
                     bios.missingRequired(game.system, GameSystems.extension(game.file.name), candidate,
-                        storage.systemDirectory(game)) == null
+                        storage.systemDirectory(game), settings.effectiveCoreOptions(candidate, game.saveKey)) == null
                 } ?: compatible.firstOrNull() ?: candidates.first()
             }
             if (game.direct && !chosen.directFile) {
@@ -225,7 +225,7 @@ class GamePlayerViewModel @Inject constructor(
                 return@launch
             }
             bios.missingRequired(game.system, GameSystems.extension(game.file.name), chosen,
-                storage.systemDirectory(game))?.let { missing ->
+                storage.systemDirectory(game), settings.effectiveCoreOptions(chosen, game.saveKey))?.let { missing ->
                 mutable.value = GameUiState.Failed(GameFailure.BIOS_MISSING, missing.file); return@launch
             }
             // Exact selections never silently fall back to another binary.
