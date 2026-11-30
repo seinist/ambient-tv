@@ -119,6 +119,17 @@ public:
         active_=nullptr;inside_=finished_=false;
         return VK_SUCCESS;
     }
+    // The engine frame is complete but the frontend compositor failed.
+    // Preserve valid capture/VRAM writes without publishing an invalid
+    // image. This is a terminal path: no reuse of the output layout.
+    VkResult submitWithoutPresentation() noexcept {
+        if(!active_||inside_||!active_->frame.command())return VK_ERROR_INITIALIZATION_FAILED;
+        auto r=submit();
+        if(r==VK_SUCCESS)r=active_->frame.wait();
+        poisoned_=true;
+        if(r==VK_SUCCESS){active_=nullptr;inside_=finished_=false;}
+        return r;
+    }
     VkResult discard() noexcept {
         if(!active_)return VK_ERROR_INITIALIZATION_FAILED;
         const auto r=active_->frame.discard();

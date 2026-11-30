@@ -1081,8 +1081,18 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     frontend.mask=2;frontend.index=1;
     check(ring.begin({8,8}),"reconfigure sync mask");
     publish();
+    check(ring.begin({8,8}),"begin terminal unpublished engine frame");
+    require(ring.beginOutput(clear),"record terminal output");
+    require(ring.submitWithoutPresentation()==VK_ERROR_INITIALIZATION_FAILED,
+        "unpublished submission accepted open render pass");
+    require(ring.endOutput(),"finish terminal output");
+    const unsigned locksBefore=frontend.locks;
+    check(ring.submitWithoutPresentation(),"retire valid engine commands without frontend image");
+    require(!ring.frame()&&frontend.images==5&&frontend.locks==locksBefore+1,
+        "terminal submission did not retire exactly once without publishing");
+    require(ring.begin({8,8})==VK_ERROR_INITIALIZATION_FAILED,"terminal ring reused");
     ring.reset();
-    require(frontend.images==5&&frontend.waits==6&&frontend.locks==frontend.unlocks&&!frontend.locked,
+    require(frontend.images==5&&frontend.waits==7&&frontend.locks==frontend.unlocks&&!frontend.locked,
         "frontend lifecycle callbacks unbalanced");
     std::puts("PASS libretro v5 sparse sync slots, partial submit, mutable image metadata, discard and resize");
 }

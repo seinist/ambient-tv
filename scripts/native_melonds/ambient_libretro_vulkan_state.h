@@ -127,7 +127,14 @@ public:
             }
             result=presentation_.record(ring_,renderer->outputView(),vertices.data(),count,uniform);
         }
-        if(result!=VK_SUCCESS||ring_.publish()!=VK_SUCCESS){Abort(nds);fail();return;}
+        if(result!=VK_SUCCESS){
+            // The engine's command buffer has completed recording. Even
+            // if presentation failed, retire its valid capture writes
+            // before software fallback synchronizes the VRAM mappings.
+            if(ring_.submitWithoutPresentation()!=VK_SUCCESS)Abort(nds);
+            fail();return;
+        }
+        if(ring_.publish()!=VK_SUCCESS){Abort(nds);fail();return;}
         retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,layout.BufferWidth(),layout.BufferHeight(),0);
     }
     void Abort(melonDS::NDS& nds) noexcept {
