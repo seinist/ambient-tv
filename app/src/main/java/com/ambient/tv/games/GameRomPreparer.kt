@@ -292,7 +292,7 @@ class GameRomPreparer @Inject constructor(
                 val dest = if (relative.isEmpty()) name else "$relative/$name"
                 val extension = GameSystems.extension(name)
                 if (child.directory) {
-                    if (engineContentDirectoryAllowed(system.id, name))
+                    if (engineContentDirectoryAllowed(system.id, name, depth))
                         collect(child.path, dest, depth + 1)
                 } else {
                     if (!engineContentFileAllowed(system.id, name) && child.path != entry.path) continue
@@ -562,12 +562,19 @@ internal fun engineContentRoot(systemId: String, parentName: String): String? {
         else -> null
     }
 }
-internal fun engineContentDirectoryAllowed(systemId: String, name: String): Boolean {
+private val quakeAssetDirectories = setOf("maps", "sound", "music", "progs", "models", "players", "pics",
+    "textures", "gfx", "env", "video", "cinematics", "scripts", "sprites", "particles",
+    "shaders", "locs", "demos")
+
+internal fun engineContentDirectoryAllowed(systemId: String, name: String, depth: Int = 0): Boolean {
     val lower = name.lowercase(java.util.Locale.ROOT)
-    return if (systemId == "doom") lower == "music"
-    else lower in setOf("maps", "sound", "music", "progs", "models", "players", "pics",
-        "textures", "gfx", "env", "video", "cinematics", "scripts", "sprites", "particles",
-        "shaders", "locs", "demos")
+    return when (systemId) {
+        "doom" -> lower == "music"
+        // collect() reaches deeper levels only through an approved root directory.
+        // Names are path-validated before this check; file types and global limits still apply.
+        "quake", "quake2" -> depth in 1..7 || (depth == 0 && lower in quakeAssetDirectories)
+        else -> false
+    }
 }
 internal fun engineContentFileAllowed(systemId: String, name: String): Boolean {
     val extension = GameSystems.extension(name)
