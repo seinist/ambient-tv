@@ -51,5 +51,31 @@ int main(){
         fresh.drain([&](unsigned first,unsigned count){assert(first==0&&count==layers);++runs;});
         assert(runs==1&&fresh.empty());
     }
-    std::printf("PASS %u texture layer write-mask cases and boundary controls\n",count);
+    // Every overwritten layer cancels only its own pending clear.
+    // Repeated uploads must not cancel another layer or recreate a bit.
+    unsigned clearCases=0;
+    for(unsigned layers=1;layers<=64;++layers){
+        for(unsigned pattern=0;pattern<256;++pattern){
+            TextureLayerWrites pending;
+            assert(pending.markAll(layers));
+            uint64_t expected=layers==64?UINT64_MAX:(uint64_t(1)<<layers)-1;
+            for(unsigned layer=0;layer<64;++layer)if(pattern&(1u<<(layer%8))){
+                const auto bit=uint64_t(1)<<layer;
+                assert(pending.remove(layer)==bool(expected&bit));
+                expected&=~bit;
+                assert(!pending.remove(layer));
+            }
+            assert(!pending.remove(64));
+            uint64_t cleared=0;
+            pending.drain([&](unsigned first,unsigned n){
+                for(unsigned j=first;j<first+n;++j){
+                    assert(!(cleared&(uint64_t(1)<<j)));
+                    cleared|=uint64_t(1)<<j;
+                }
+            });
+            assert(cleared==expected&&pending.empty());
+            ++clearCases;
+        }
+    }
+    std::printf("PASS %u texture layer write-mask cases, %u deferred-clear cases and boundary controls\n",count,clearCases);
 }
