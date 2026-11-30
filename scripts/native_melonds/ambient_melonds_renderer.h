@@ -80,7 +80,7 @@ public:
             ci.addressModeU=ci.addressModeV=ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
             status_=queue_.run([&]{return acquireHandle(sampler_,[&](auto* out){return vkCreateSampler(device,&ci,nullptr,out);});});
         }
-        if(status_==VK_SUCCESS)status_=queue_.run([&]{return syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64});});
+        if(status_==VK_SUCCESS)status_=queue_.run([&]{return syncFrame_.initialize(physical,device,queue_.family,{1024*1024,16,16,64},UINT64_MAX,nullptr,queue_.health.get());});
         if(status_==VK_SUCCESS)status_=queue_.run([&]{return initializeReadback();});
         if(status_==VK_SUCCESS){
             try{
@@ -644,7 +644,7 @@ private:
         // The usual readback slot may itself have failed. Queue idle is
         // established before recycling any command/fence resources.
         syncFrame_.reset(idle);
-        const auto init=queue_.run([&]{return syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64});});
+        const auto init=queue_.run([&]{return syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64},UINT64_MAX,nullptr,queue_.health.get());});
         if(init!=VK_SUCCESS){fail(init);return;}
         // Recovery uses the independent sync slot, never the aborted
         // frontend slot. The one-shot guard prevents recursive recovery.

@@ -74,7 +74,7 @@ struct Slot {
     Frame frame;Image image{};bool frontendLease=true,provisional=false;
     unsigned resizes=0;VkResult resizeResult=VK_SUCCESS;
     VkDeviceSize resizeLimit=0;
-    VkResult resizeOutput(const Interface&,VkExtent2D extent,VkDeviceSize limit,VkDeviceSize* required=nullptr){
+    VkResult resizeOutput(const Interface&,VkExtent2D extent,VkDeviceSize limit,VkDeviceSize* required=nullptr,VulkanQueueHealth* =nullptr){
         if(required)*required=0;
         resizeLimit=limit;
         assert(!frontendLease);++resizes;
@@ -92,7 +92,7 @@ struct Slot {
         if(driver.requiredOutput>UINT64_MAX-budget.uploadBytes)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
         required=budget.uploadBytes+driver.requiredOutput;return VK_SUCCESS;
     }
-    VkResult initialize(const Interface&,VkExtent2D extent,const FrameBudget& budget,VkDeviceSize limit,VkDeviceSize* required=nullptr){
+    VkResult initialize(const Interface&,VkExtent2D extent,const FrameBudget& budget,VkDeviceSize limit,VkDeviceSize* required=nullptr,VulkanQueueHealth* =nullptr){
         if(required)*required=0;
         ++driver.allocationCalls;driver.allocationLimit=limit;
         if(driver.allocationResult!=VK_SUCCESS)return driver.allocationResult;

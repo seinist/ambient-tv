@@ -7,9 +7,6 @@
 
 namespace ambient::melonds::vk {
 
-using VulkanQueueHealth=QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
-    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
-
 struct FrameBudget {
     VkDeviceSize uploadBytes=32ull*1024*1024;
     uint32_t descriptorSets=4096,uniforms=8192,images=16384;
@@ -33,30 +30,37 @@ public:
     }
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,uint32_t family,
                         const FrameBudget& budget={},VkDeviceSize allocationLimit=UINT64_MAX,
-                        VkDeviceSize* budgetRequired=nullptr) noexcept {
+                        VkDeviceSize* budgetRequired=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
         if(budgetRequired)*budgetRequired=0;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!physical||!device)return VK_ERROR_INITIALIZATION_FAILED;
+        // Observe after acquireHandle publishes ownership. A successful
+        // creation racing device loss must still be destroyed.
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         device_=device;
         VkCommandPoolCreateInfo pool{};
         pool.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
         pool.flags=VK_COMMAND_POOL_CREATE_TRANSIENT_BIT;
         pool.queueFamilyIndex=family;
-        auto r=acquireHandle(pool_,[&](auto* out){return vkCreateCommandPool(device_,&pool,nullptr,out);});
+        auto r=run([&]{return acquireHandle(pool_,[&](auto* out){return vkCreateCommandPool(device_,&pool,nullptr,out);});});
         if(r==VK_SUCCESS){
             VkCommandBufferAllocateInfo alloc{};
             alloc.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
             alloc.commandPool=pool_;alloc.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;alloc.commandBufferCount=1;
-            r=acquireHandle(cmd_,[&](auto* out){return vkAllocateCommandBuffers(device_,&alloc,out);});
+            r=run([&]{return acquireHandle(cmd_,[&](auto* out){return vkAllocateCommandBuffers(device_,&alloc,out);});});
         }
         if(r==VK_SUCCESS){
             VkFenceCreateInfo ci{};ci.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
             ci.flags=VK_FENCE_CREATE_SIGNALED_BIT;
-            r=acquireHandle(fence_,[&](auto* out){return vkCreateFence(device_,&ci,nullptr,out);});
+            r=run([&]{return acquireHandle(fence_,[&](auto* out){return vkCreateFence(device_,&ci,nullptr,out);});});
         }
-        if(r==VK_SUCCESS)r=uploads_.initialize(physical,device,budget.uploadBytes,
-            uploadUsage_,allocationLimit,budgetRequired);
-        if(r==VK_SUCCESS)r=descriptors_.initialize(device,budget.descriptorSets,budget.uniforms,budget.images);
-        if(r!=VK_SUCCESS)reset();
+        if(r==VK_SUCCESS)r=run([&]{return uploads_.initialize(physical,device,budget.uploadBytes,
+            uploadUsage_,allocationLimit,budgetRequired,health);});
+        if(r==VK_SUCCESS)r=run([&]{return descriptors_.initialize(device,budget.descriptorSets,budget.uniforms,budget.images);});
+        if(r!=VK_SUCCESS){
+            if(r==VK_ERROR_DEVICE_LOST&&budgetRequired)*budgetRequired=0;
+            reset();
+        }
         return r;
     }
     VkResult begin(uint64_t timeout=UINT64_MAX,VulkanQueueHealth* health=nullptr) noexcept {

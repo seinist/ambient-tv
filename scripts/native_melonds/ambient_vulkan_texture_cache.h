@@ -41,16 +41,19 @@ public:
     }
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
                         VkBufferUsageFlags extraUsage=0,VkDeviceSize allocationLimit=UINT64_MAX,
-                        VkDeviceSize* budgetRequired=nullptr) noexcept {
+                        VkDeviceSize* budgetRequired=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
         if(budgetRequired)*budgetRequired=0;
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!physical||!device||!bytes||bytes>64ull*1024*1024)
             return VK_ERROR_INITIALIZATION_FAILED;
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
         device_=device;capacity_=bytes;
         const auto ci=bufferInfo(bytes,extraUsage);
-        auto r=acquireHandle(buffer_,[&](auto* out){return vkCreateBuffer(device_,&ci,nullptr,out);});
+        auto r=run([&]{return acquireHandle(buffer_,[&](auto* out){return vkCreateBuffer(device_,&ci,nullptr,out);});});
         if(r!=VK_SUCCESS)return fail(r);
         VkMemoryRequirements req{};
-        vkGetBufferMemoryRequirements(device_,buffer_,&req);
+        r=run([&]{vkGetBufferMemoryRequirements(device_,buffer_,&req);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS)return fail(r);
         if(!req.size)return fail(VK_ERROR_INITIALIZATION_FAILED);
         if(req.size>allocationLimit){
             if(budgetRequired)*budgetRequired=req.size;
@@ -59,22 +62,30 @@ public:
         VkMemoryAllocateInfo ai{};
         ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
         allocationBytes_=req.size;
-        coherent_=memoryType(physical,req.memoryTypeBits,
-                             VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
-                             ai.memoryTypeIndex);
-        if(!coherent_&&!memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
-                                  ai.memoryTypeIndex))return fail(VK_ERROR_FEATURE_NOT_PRESENT);
+        r=run([&]{
+            coherent_=memoryType(physical,req.memoryTypeBits,
+                                 VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,
+                                 ai.memoryTypeIndex);
+            return VK_SUCCESS;
+        });
+        if(r!=VK_SUCCESS)return fail(r);
+        if(!coherent_){
+            r=run([&]{return memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT,
+                ai.memoryTypeIndex)?VK_SUCCESS:VK_ERROR_FEATURE_NOT_PRESENT;});
+            if(r!=VK_SUCCESS)return fail(r);
+        }
         if(!coherent_){
             VkPhysicalDeviceProperties props{};
-            vkGetPhysicalDeviceProperties(physical,&props);
+            r=run([&]{vkGetPhysicalDeviceProperties(physical,&props);return VK_SUCCESS;});
+            if(r!=VK_SUCCESS)return fail(r);
             atom_=props.limits.nonCoherentAtomSize;
             if(!mappedPrefixSize(bytes,allocationBytes_,atom_))return fail(VK_ERROR_INITIALIZATION_FAILED);
         }
-        r=acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_,&ai,nullptr,out);});
+        r=run([&]{return acquireHandle(memory_,[&](auto* out){return vkAllocateMemory(device_,&ai,nullptr,out);});});
         if(r!=VK_SUCCESS)return fail(r);
-        r=vkBindBufferMemory(device_,buffer_,memory_,0);
+        r=run([&]{return vkBindBufferMemory(device_,buffer_,memory_,0);});
         if(r!=VK_SUCCESS)return fail(r);
-        r=acquireHandle(mapped_,[&](auto* out){return vkMapMemory(device_,memory_,0,VK_WHOLE_SIZE,0,out);});
+        r=run([&]{return acquireHandle(mapped_,[&](auto* out){return vkMapMemory(device_,memory_,0,VK_WHOLE_SIZE,0,out);});});
         if(r!=VK_SUCCESS)return fail(r);
         return VK_SUCCESS;
     }

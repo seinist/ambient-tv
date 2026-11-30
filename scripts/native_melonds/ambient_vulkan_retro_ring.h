@@ -88,7 +88,7 @@ public:
             VkDeviceSize required=0;
             const auto resized=allocateWithIdleReclaim(VK_ERROR_OUT_OF_DEVICE_MEMORY,[&]{
                 return noteResult(health_->run([&]{
-                    return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()),&required);
+                    return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()),&required,health_.get());
                 }));
             },[&]{
                 return reclaimAllocation(index,required,slot.get());
@@ -117,7 +117,7 @@ public:
                 if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
                 const auto result=noteResult(health_->run([&]{
                     return next->initialize(*interface_,extent,budget_,remaining,
-                        hasProvisionalSyncSlots(slots_,index)?&required:nullptr);
+                        hasProvisionalSyncSlots(slots_,index)?&required:nullptr,health_.get());
                 }));
                 if(result==VK_SUCCESS)slot=std::move(next);
                 return result;
@@ -324,14 +324,16 @@ private:
             return r==VK_SUCCESS?completeRequirement(i,extent,upload,required):r;
         }
         VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
-                            VkDeviceSize remaining,VkDeviceSize* budgetRequired=nullptr) noexcept {
+                            VkDeviceSize remaining,VkDeviceSize* budgetRequired=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
             if(budgetRequired)*budgetRequired=0;
+            if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+            auto run=[&](auto&& operation){return health?health->run(operation):operation();};
             VkDeviceSize uploadRequired=0;
-            const auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget,remaining,
-                budgetRequired?&uploadRequired:nullptr);
+            const auto r=run([&]{return frame.initialize(i.gpu,i.device,i.queue_index,budget,remaining,
+                budgetRequired?&uploadRequired:nullptr,health);});
             if(r!=VK_SUCCESS){
                 if(r==VK_ERROR_OUT_OF_DEVICE_MEMORY&&uploadRequired&&budgetRequired){
-                    const auto probed=completeRequirement(i,extent,uploadRequired,*budgetRequired);
+                    const auto probed=run([&]{return completeRequirement(i,extent,uploadRequired,*budgetRequired);});
                     if(probed!=VK_SUCCESS)return probed;
                 }
                 return r;
@@ -339,7 +341,7 @@ private:
             const auto upload=frame.allocationBytes();
             if(upload>remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
             VkDeviceSize outputRequired=0;
-            const auto result=resizeOutput(i,extent,remaining-upload,&outputRequired);
+            const auto result=resizeOutput(i,extent,remaining-upload,&outputRequired,health);
             if(budgetRequired&&outputRequired&&outputRequired<=UINT64_MAX-upload)
                 *budgetRequired=upload+outputRequired;
             return result;
@@ -348,16 +350,18 @@ private:
         // replacing the output. Release old memory first to avoid a peak
         // double allocation on low-memory devices. A failure poisons the ring.
         VkResult resizeOutput(const Interface& i,VkExtent2D extent,VkDeviceSize remaining,
-                              VkDeviceSize* budgetRequired=nullptr) noexcept {
+                              VkDeviceSize* budgetRequired=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
             if(budgetRequired)*budgetRequired=0;
+            if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
+            auto run=[&](auto&& operation){return health?health->run(operation):operation();};
             if(frontendLease)return VK_ERROR_INITIALIZATION_FAILED;
             target.reset();image.reset();metadata={};defined=false;
-            auto r=image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
-                outputUsage,VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining,budgetRequired);
+            auto r=run([&]{return image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
+                outputUsage,VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining,budgetRequired);});
             if(r==VK_SUCCESS){
                 TargetAttachment a{};a.view=image.view();a.format=VK_FORMAT_R8G8B8A8_UNORM;
                 a.load=VK_ATTACHMENT_LOAD_OP_CLEAR;
-                r=target.initialize(i.device,extent,&a,1);
+                r=run([&]{return target.initialize(i.device,extent,&a,1);});
             }
             if(r==VK_SUCCESS){
                 metadata.image_view=image.view();metadata.image_layout=VK_IMAGE_LAYOUT_GENERAL;

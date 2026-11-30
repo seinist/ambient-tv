@@ -3,8 +3,12 @@
 #include <vulkan/vulkan.h>
 #include <array>
 #include <cstdint>
+#include "ambient_queue_retirement.h"
 
 namespace ambient::melonds::vk {
+
+using VulkanQueueHealth=QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
+    VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY>;
 
 // Vulkan output parameters are not generally defined on failure. Publish
 // ownership only after a successful creation, allocation or mapping call.

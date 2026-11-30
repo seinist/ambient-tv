@@ -95,6 +95,8 @@ def main():
             (uploads, "    static VkResult probeAllocation(", "    VkResult initialize(", "frame_requirement_upload.inc"),
             (frames, "    static constexpr VkBufferUsageFlags uploadUsage_", "    enum class State", "frame_requirement_usage.inc"),
             (frames, "    static VkResult probeUpload(", "    VkResult initialize(", "frame_requirement_frame.inc"),
+            (frames, "    VkResult initialize(VkPhysicalDevice", "    VkResult begin(uint64_t", "frame_initialize_hook.inc"),
+            (uploads, "    VkResult initialize(VkPhysicalDevice", "    VkResult begin() noexcept", "frame_upload_initialize_hook.inc"),
             (ring, "        static constexpr VkImageUsageFlags outputUsage", "        VkResult initialize(", "frame_requirement_slot.inc"),
         ):
             start = production.index(prefix)
@@ -104,6 +106,13 @@ def main():
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
                         str(HERE / "ambient_frame_requirement_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+        executable = work / "frame-initialize-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_frame_initialize_test.cpp"), "-o", str(executable)],
                        check=True)
         subprocess.run([str(executable)], check=True)
 

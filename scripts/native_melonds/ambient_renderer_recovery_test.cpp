@@ -35,6 +35,7 @@ struct CaptureTargets {
     bool restoreSubmitted() noexcept{++restores;return restored;}
 };
 struct Queue {
+    std::shared_ptr<MelonDsDs::Health> health;
     unsigned physical=1,device=2,family=3,waits=0;
     bool lost_=false,loseBeforeInit=false,loseAfterInit=false;
     VkResult idleResult=VK_SUCCESS;
@@ -53,7 +54,8 @@ struct Frame {
     unsigned resets=0,inits=0;
     VkResult initResult=VK_SUCCESS;
     void reset(VkResult proof){assert(proof==VK_SUCCESS);++resets;}
-    VkResult initialize(unsigned physical,unsigned device,unsigned family,FrameBudget budget){
+    VkResult initialize(unsigned physical,unsigned device,unsigned family,FrameBudget budget,uint64_t limit=UINT64_MAX,uint64_t* required=nullptr,MelonDsDs::Health* =nullptr){
+        assert(limit==UINT64_MAX&&!required);
         assert(physical==1&&device==2&&family==3&&budget.bytes==1024*1024);
         ++inits;return initResult;
     }
