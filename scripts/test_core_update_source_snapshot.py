@@ -252,5 +252,39 @@ class SourceSnapshotTest(unittest.TestCase):
             self.assertEqual((root / "file").read_bytes(), b"source")
 
 
+    def test_late_destination_mutation_and_unplanned_members_fail(self):
+        for kind in ("rewrite", "replace", "add", "delete"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                root, target = base / "source", base / "copy"
+                root.mkdir()
+                for name in ("a", "b"):
+                    (root / name).write_bytes(b"source")
+                original = preflight.copy_regular_source
+                first = None
+                def mutate(source_fd, target_fd, name, *args):
+                    nonlocal first
+                    result = original(source_fd, target_fd, name, *args)
+                    if first is None:
+                        first = target / name
+                    elif kind == "rewrite":
+                        before = first.stat()
+                        first.write_bytes(b"alter!")
+                        os.utime(first, ns=(before.st_atime_ns, before.st_mtime_ns))
+                    elif kind == "replace":
+                        first.unlink()
+                        first.write_bytes(b"source")
+                    elif kind == "add":
+                        (target / "foreign").write_bytes(b"unexpected")
+                    else:
+                        first.unlink()
+                    return result
+                with patch.object(preflight, "copy_regular_source", side_effect=mutate):
+                    with self.assertRaises((ValueError, OSError)):
+                        preflight.copy_source_tree(root, target)
+                self.assertEqual((root / "a").read_bytes(), b"source")
+                self.assertEqual((root / "b").read_bytes(), b"source")
+
+
 if __name__ == '__main__':
     unittest.main()
