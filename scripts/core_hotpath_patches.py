@@ -330,22 +330,24 @@ def prepare_fixed_states(root, core):
     if core == "mednafen_vb":
         old = old.replace("   st.initial_malloc = 0;\n", "")
     frontend = replace_once(frontend, old, FIXED_RETRO_NEW, core + " zero-copy serialize")
-    state.write_bytes((source + FIXED_SAVE).encode("utf-8"))
-    header.write_bytes(declarations.encode("utf-8"))
-    entry.write_bytes(frontend.encode("utf-8"))
+    # Validate every upstream anchor before writing any file, including the
+    # graphics hotpaths. A failed updater probe must leave the checkout intact.
+    pending = {state: source + FIXED_SAVE, header: declarations, entry: frontend}
     if core == "mednafen_ngp":
         graphics = root / "mednafen/ngp/gfx.c"
         pixels = graphics.read_bytes().decode("utf-8")
         pixels = replace_once(pixels, NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, core + " NEON conversion")
         pixels = replace_once(pixels, NGP_DRAW_OLD, NGP_DRAW_NEW, core + " scanline dispatch")
-        graphics.write_bytes(pixels.encode("utf-8"))
+        pending[graphics] = pixels
     if core == "mednafen_vb":
         graphics = root / "mednafen/vb/vip.c"
         pixels = graphics.read_bytes().decode("utf-8")
         for old, new in ((VB_BRIGHT_OLD, VB_BRIGHT_NEW), (VB_LUT_OLD, VB_LUT_NEW),
                          (VB_SELECT_OLD, VB_SELECT_NEW), (VB_CALL_OLD, VB_CALL_NEW)):
             pixels = replace_once(pixels, old, new, core + " VIP brightness/LUT")
-        graphics.write_bytes(pixels.encode("utf-8"))
+        pending[graphics] = pixels
+    for path, content in pending.items():
+        path.write_bytes(content.encode("utf-8"))
 
 
 from core_vulkan_frame_contract import CORE_SOURCES as VULKAN_FRAME_SOURCES

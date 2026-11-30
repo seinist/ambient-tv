@@ -7,6 +7,10 @@ from pathlib import Path
 from core_hotpath_patches import (BSNES_INPUT, BSNES_ARM_SWAP_OLD, BSNES_ARM_SWAP_NEW,
                                   BSNES_ARM_INIT_OLD, BSNES_ARM_CALL_OLD, BSNES_ARM_CALL_NEW, MESEN_OLD, MESEN_NEW, SAMEBOY_OLD, SAMEBOY_NEW,
                                   PCE_OLD, PCE_NEW, SGX_OLD, SGX_NEW, NGP_OLD, NGP_NEW,
+                                  WSWAN_ROTATE_OLD, WSWAN_ROTATE_NEW,
+                                  NGP_SCANLINE_OLD, NGP_SCANLINE_NEW, NGP_DRAW_OLD, NGP_DRAW_NEW,
+                                  VB_BRIGHT_OLD, VB_BRIGHT_NEW, VB_LUT_OLD, VB_LUT_NEW,
+                                  VB_SELECT_OLD, VB_SELECT_NEW, VB_CALL_OLD, VB_CALL_NEW,
                                   FIXED_STATE_DECL, FIXED_WRITE_OLD, FIXED_WRITE_NEW,
                                   FIXED_GROW_OLD, FIXED_GROW_NEW, FIXED_SAVE,
                                   FIXED_RETRO_OLD, FIXED_RETRO_NEW, prepare_hotpaths,
@@ -114,7 +118,17 @@ void co_switch(cothread_t handle) {
                 writer.write_text("static int32_t smem_write(StateMem *st, void *buffer, uint32_t len)\n{\n"
                                   + FIXED_WRITE_OLD + FIXED_GROW_OLD + "\n   }\n}\n")
                 old = FIXED_RETRO_OLD.replace("   st.initial_malloc = 0;\n", "") if core == "mednafen_vb" else FIXED_RETRO_OLD
-                entry.write_text((NGP_OLD + "\n" if core == "mednafen_ngp" else "") + old)
+                prefix = {"mednafen_ngp": NGP_OLD, "mednafen_wswan": WSWAN_ROTATE_OLD}.get(core, "")
+                entry.write_text(prefix + "\n" + old)
+                graphics = None
+                if core == "mednafen_ngp":
+                    graphics = root / "mednafen/ngp/gfx.c"
+                    graphics.parent.mkdir()
+                    graphics.write_text(NGP_SCANLINE_OLD + "\n" + NGP_DRAW_OLD)
+                elif core == "mednafen_vb":
+                    graphics = root / "mednafen/vb/vip.c"
+                    graphics.parent.mkdir()
+                    graphics.write_text("\n".join((VB_LUT_OLD, VB_BRIGHT_OLD, VB_SELECT_OLD, VB_CALL_OLD)))
                 # A late anchor mismatch must not partially apply the NGP AV fix
                 # or leave a modified state writer/header behind.
                 original_writer = writer.read_text()
@@ -128,6 +142,18 @@ void co_switch(cothread_t handle) {
                 self.assertEqual(header.read_text(), original_header)
                 self.assertEqual(entry.read_text(), original_entry)
                 writer.write_text(original_writer)
+                if graphics is not None:
+                    original_graphics = graphics.read_text()
+                    late_anchor = NGP_DRAW_OLD if core == "mednafen_ngp" else VB_CALL_OLD
+                    graphics.write_text(original_graphics.replace(late_anchor, "/* graphics drift */"))
+                    changed_graphics = graphics.read_text()
+                    with self.assertRaises(ValueError):
+                        prepare_hotpaths(root, core)
+                    self.assertEqual(writer.read_text(), original_writer)
+                    self.assertEqual(header.read_text(), original_header)
+                    self.assertEqual(entry.read_text(), original_entry)
+                    self.assertEqual(graphics.read_text(), changed_graphics)
+                    graphics.write_text(original_graphics)
                 prepare_hotpaths(root, core)
                 self.assertIn(FIXED_RETRO_NEW, entry.read_text())
                 self.assertIn(FIXED_WRITE_NEW, writer.read_text())
@@ -136,6 +162,13 @@ void co_switch(cothread_t handle) {
                 self.assertIn("bool AmbientSaveFixed", header.read_text())
                 if core == "mednafen_ngp":
                     self.assertIn(NGP_NEW, entry.read_text())
+                    self.assertIn(NGP_SCANLINE_NEW, graphics.read_text())
+                    self.assertIn(NGP_DRAW_NEW, graphics.read_text())
+                elif core == "mednafen_wswan":
+                    self.assertIn(WSWAN_ROTATE_NEW, entry.read_text())
+                elif core == "mednafen_vb":
+                    for new in (VB_BRIGHT_NEW, VB_LUT_NEW, VB_SELECT_NEW, VB_CALL_NEW):
+                        self.assertIn(new, graphics.read_text())
                 with self.assertRaises(ValueError):
                     prepare_hotpaths(root, core)
 
