@@ -25,6 +25,7 @@ internal class GameDiscCompanionTraversal {
     }
 
     fun finish(relative: String) {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
         check(active.remove(relative))
         complete.add(relative)
     }
@@ -71,10 +72,14 @@ internal fun collectDiscCompanionFiles(main: File, rootReferences: ((File) -> Li
             throw IOException("Missing or unsafe disc companion: $relative")
         files.add(File(parent, relative))
         val references = if (depth == 0 && rootReferences != null) rootReferences(file) else discCompanionNames(file)
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        if (references.size > GameDiscCompanionTraversal.MAX_FILES)
+            throw IOException("Too many disc companion references: $relative")
         for (reference in references) walk(discCompanionPath(relative, reference), depth + 1)
         traversal.finish(relative)
     }
     walk(main.name, 0)
+    if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
     files
 } catch (error: java.io.InterruptedIOException) {
     throw error
@@ -93,7 +98,9 @@ internal fun discCacheManifestMatches(marker: File, main: File, stamp: String,
     val root = main.absoluteFile.parentFile ?: return false
     val recorded = readGameCacheManifest(marker, root, stamp, GameDiscCompanionTraversal.MAX_FILES) ?: return false
     val current = collectDiscCompanionFiles(main, rootReferences) ?: return false
-    return recorded.size == current.size && recorded.toSet() == current.toSet()
+    val matches = recorded.size == current.size && recorded.toSet() == current.toSet()
+    if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+    return matches
 }
 
 internal fun writeDiscCacheManifest(marker: File, main: File, stamp: String,
