@@ -12,6 +12,7 @@
 #include "ambient_vulkan_2d_inputs.h"
 #include "ambient_vulkan_display_target.h"
 #include "ambient_vulkan_retro_ring.h"
+#include "ambient_vulkan_presentation.h"
 #include <libretro_vulkan.h>
 #include "ambient_vulkan_texture_cache.h"
 #include <cmath>
@@ -935,7 +936,85 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
             frontend.image->create_info.subresourceRange.layerCount==1&&
             !frontend.image->create_info.pNext,"incorrect libretro image metadata");
     };
-    publish();
+    // First publish uses the actual wrapper shader, including two distinct
+    // array layers and a cursor in top-left output coordinates.
+    RasterImage screens;
+    check(screens.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{8,8},2,
+        VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,VK_IMAGE_ASPECT_COLOR_BIT,true),
+        "wrapper screen array");
+    const auto cmd=ring.frame()->command();
+    VkImageMemoryBarrier transition{};
+    transition.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+    transition.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;transition.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    transition.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+    transition.srcQueueFamilyIndex=transition.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    transition.image=screens.image();transition.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,2};
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+        0,0,nullptr,0,nullptr,1,&transition);
+    for(unsigned layer=0;layer<2;++layer){
+        VkClearColorValue c{};c.float32[layer?2:0]=1;c.float32[3]=1;
+        const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT,0,1,layer,1};
+        vkCmdClearColorImage(cmd,screens.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&c,1,&range);
+    }
+    transition.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+    transition.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    transition.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;transition.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        0,0,nullptr,0,nullptr,1,&transition);
+    ScreenPresentation presentation;
+    check(presentation.initialize(physical,device,ring.outputPass()),"wrapper pipeline");
+    const ScreenVertex screenVertices[]{
+        {0,0,0,0,0},{0,8,0,1,0},{16,8,1,1,0},{0,0,0,0,0},{16,0,1,0,0},{16,8,1,1,0},
+        {0,8,0,0,1},{0,16,0,1,1},{16,16,1,1,1},{0,8,0,0,1},{16,8,1,0,1},{16,16,1,1,1}};
+    const ScreenUniform uniform{16,16,1,0,{2,10,5,13},1,{}};
+    check(presentation.record(ring,screens.view(),screenVertices,12,uniform),"wrapper layout/cursor draw");
+    check(ring.publish(),"publish wrapper composition");
+    require(frontend.image&&frontend.image->image_layout==VK_IMAGE_LAYOUT_GENERAL,
+        "wrapper image metadata");
+    // Simulate frontend sampling with an exact GPU readback of its borrowed
+    // image. Queue ordering and transfer barriers protect its lifetime.
+    NativeFrameSlot read;
+    check(read.initialize(physical,device,family,{65536,8,8,16}),"wrapper readback slot");
+    check(read.begin(),"wrapper readback begin");
+    VkBufferCreateInfo bc{};bc.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
+    bc.size=16*16*4;bc.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bc.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer buffer{};check(vkCreateBuffer(device,&bc,nullptr,&buffer),"wrapper readback buffer");
+    VkMemoryRequirements req{};vkGetBufferMemoryRequirements(device,buffer,&req);
+    VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
+    require(memoryType(physical,req.memoryTypeBits,VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|
+        VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex),"wrapper readback memory type");
+    VkDeviceMemory memory{};check(vkAllocateMemory(device,&ai,nullptr,&memory),"wrapper readback memory");
+    check(vkBindBufferMemory(device,buffer,memory,0),"wrapper readback bind");
+    transition.image=frontend.image->create_info.image;
+    transition.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+    transition.oldLayout=transition.newLayout=VK_IMAGE_LAYOUT_GENERAL;
+    transition.srcAccessMask=VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    transition.dstAccessMask=VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(read.command(),VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&transition);
+    VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,1};
+    copy.imageExtent={16,16,1};
+    vkCmdCopyImageToBuffer(read.command(),transition.image,VK_IMAGE_LAYOUT_GENERAL,buffer,1,&copy);
+    VkBufferMemoryBarrier host{};host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
+    host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
+    host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    host.buffer=buffer;host.size=VK_WHOLE_SIZE;
+    vkCmdPipelineBarrier(read.command(),VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
+        0,0,nullptr,1,&host,0,nullptr);
+    check(read.submit(frontend.queue,interface.handle,interface.lock_queue,interface.unlock_queue),"wrapper readback submit");
+    check(read.wait(),"wrapper readback retire");
+    void* mapped{};check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"wrapper readback map");
+    const auto* pixels=static_cast<const uint8_t*>(mapped);
+    for(unsigned y=0;y<16;++y)for(unsigned x=0;x<16;++x){
+        const bool cursor=x>=2&&x<5&&y>=10&&y<13;
+        const bool top=y<8;
+        const auto* pixel=pixels+4*(y*16+x);
+        require(pixel[0]==((top!=cursor)?255:0)&&pixel[1]==(cursor?255:0)&&
+            pixel[2]==((!top!=cursor)?255:0)&&pixel[3]==255,"wrapper layout/cursor orientation mismatch");
+    }
+    vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
+    read.reset();presentation.reset();screens.reset();
+    std::puts("PASS real Vulkan Libretro screen layout and cursor pixel readback");
     const auto* first=frontend.image;
     const auto firstImage=first->create_info.image;
     auto srgb=first->create_info;srgb.format=VK_FORMAT_R8G8B8A8_SRGB;
