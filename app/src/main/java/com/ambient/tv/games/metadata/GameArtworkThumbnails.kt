@@ -28,6 +28,7 @@ import okio.Buffer
 import okio.Path.Companion.toOkioPath
 
 /** A stored game cover drawn at card size; see [GameArtworkThumbInterceptor]. */
+@ConsistentCopyVisibility
 data class GameArtworkThumb internal constructor(val file: File, internal val root: File)
 
 /**
@@ -37,7 +38,8 @@ data class GameArtworkThumb internal constructor(val file: File, internal val ro
  * memory-cache miss (opening the library again, scrolling back, a cache trimmed by a game)
  * decoded each full original again and the grid filled in card by card. The first card-sized
  * load now stores a downscaled copy in the shared image disk cache, like Files thumbnails.
- * Stored covers are written once under a new name, so the path alone identifies the picture.
+ * Stored covers are written once under a new name; the canonical owned path identifies the picture.
+ * Equal identities share a flight and recheck disk after waiting; unrelated images retain two decode slots.
  * Detail pages and other large requests keep the original.
  */
 class GameArtworkThumbInterceptor(private val root: File) : Interceptor {
@@ -52,9 +54,8 @@ class GameArtworkThumbInterceptor(private val root: File) : Interceptor {
 }
 
 /**
- * A cover stored by [GameArtworkFiles] (File, absolute path or file URI), or null. Matched by
- * its app-owned layout rather than one absolute root: Android can name the same app storage
- * through different aliases (/data/user/0, /data/data) across process starts.
+ * Candidate artwork path (File, absolute path or file URI), or null. This is a lexical filter
+ * only; the interceptor validates actual ownership on IO before constructing a thumbnail request.
  */
 internal fun gameArtworkLocalFile(data: Any?): File? {
     val path = when (data) {
@@ -124,7 +125,10 @@ class GameArtworkThumbFetcher(
                     } catch (_: IOException) {
                         // A disk-cache write failure must not discard a valid decoded thumb.
                     } finally {
-                        if (!committed) editor.abort()
+                        if (!committed) {
+                            // Preserve cancellation or the original write failure even if cleanup fails.
+                            try { editor.abort() } catch (_: IOException) {}
+                        }
                     }
                 }
             }
