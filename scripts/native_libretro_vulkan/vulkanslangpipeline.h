@@ -31,6 +31,19 @@ public:
     bool failed() const { return errorForThisPreset; }
     // True only for the most recent ensure() geometry/budget rejection.
     bool retryableGeometryRejection() const noexcept { return geometryRejected; }
+    // The tiny probe has no valid viewport smaller than 1x1. All budget
+    // terms are monotonic in viewport size or independent of it. Reject
+    // producer work only when even that lower bound fails; aspect/scaling
+    // changes can therefore never prevent a newly admissible frame.
+    bool rejectsProbeSource(uint32_t width, uint32_t height, uint32_t transfer) {
+        if (!geometryRejected || errorForThisPreset || !supportsTransfer(transfer) ||
+                !width || !height || !maxImageDimension) return false;
+        const SlangFrameGeometry minimum {width,height,16,16,0,0,1,1};
+        return chain ? !allowsGeometry(minimum) :
+            !rejectedReflection.allows(&minimum, [&](const SlangFrameGeometry& g, uint32_t history, uint32_t feedback) {
+                return allowsGeometry(g,history,feedback);
+            });
+    }
     bool supportsBorrowedSource() const { return renderBorrowed != nullptr; }
     // A mapped software view is sampled-only and can swizzle channels. A
     // compiled history-copy chain cannot consume it directly.
