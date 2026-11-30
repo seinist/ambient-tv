@@ -83,6 +83,44 @@ class GameLaunchHeaderTest {
         } finally { Thread.interrupted() }
     }
 
+    @Test fun changedSizeOrCancellationDuringIoCannotPublishHeader() {
+        for (chunk in 1..32) {
+            for (finalSize in listOf(63L, 65L)) {
+                val media = object : SeekableMedia {
+                    var stats = 0
+                    override val size: Long get() = if (++stats == 1) 64L else finalSize
+                    override fun read(position: Long, buffer: ByteArray, count: Int) = minOf(chunk, count)
+                    override fun close() = Unit
+                }
+                assertThrows(IOException::class.java) { readGameLaunchHeader(media, "game.iso") }
+            }
+            for (fault in listOf(-1, 0, Int.MAX_VALUE)) {
+                val media = object : SeekableMedia {
+                    override val size = 64L
+                    override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                        Thread.currentThread().interrupt()
+                        return fault
+                    }
+                    override fun close() = Unit
+                }
+                try {
+                    assertThrows(java.io.InterruptedIOException::class.java) {
+                        readGameLaunchHeader(media, "game.iso")
+                    }
+                    assertTrue(Thread.currentThread().isInterrupted)
+                } finally { Thread.interrupted() }
+            }
+        }
+        val untouched = object : SeekableMedia {
+            override val size: Long get() = error("Stat must not run after cancellation")
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int = error("Unexpected read")
+            override fun close() = Unit
+        }
+        assertThrows(CancellationException::class.java) {
+            readGameLaunchHeader(untouched, "game.iso") { throw CancellationException() }
+        }
+    }
+
     @Test fun truncatedOrCancelledHeaderNeverBecomesAFolderGuess() {
         assertThrows(IOException::class.java) { readGameLaunchHeader(Source(ByteArray(31), 3), "game.iso") }
         assertThrows(IOException::class.java) { readGameLaunchHeader(Source(ByteArray(10), 3, 64), "game.iso") }
