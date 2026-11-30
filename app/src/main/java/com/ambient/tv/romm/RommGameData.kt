@@ -323,7 +323,8 @@ class RommGameData @Inject constructor(
         val text = readRommCoreRecord(manifestFile, check = ::checkManifest)
         checkManifest()
         val manifest = if (text == null) RommFirmwareManifest()
-            else RommFirmwareManifestReader.decode(text, ::checkManifest)
+            else RommFirmwareManifestReader.decode(text) { context.ensureActive() }
+        checkManifest()
         val platformKey = ref.platformId.toString()
         val previous = manifest.platforms[platformKey].orEmpty()
         val kept = mutableMapOf<String, String>()
@@ -337,6 +338,16 @@ class RommGameData @Inject constructor(
         }
         RommFirmwarePaths.validateTargets(directory, planned.map { it.first })
         val others = manifest.platforms - platformKey
+        // Reject a prospective oversized inventory before mutating any local
+        // firmware. Each newly generated size:mtime:md5 record is at most 62
+        // ASCII characters; the conservative placeholder also bounds JSON bytes.
+        val projectedRecords = planned.associate { it.first to "0".repeat(64) }
+        val projected = RommFirmwareManifest(platforms = others + (platformKey to
+            if (snapshot.complete) projectedRecords else previous + projectedRecords))
+        RommFirmwareManifestReader.validate(projected) { context.ensureActive() }
+        if (client.json.encodeToString(RommFirmwareManifest.serializer(), projected).toByteArray().size >
+            MAX_ROMM_CORE_RECORD_BYTES) throw IOException("Prospective firmware manifest exceeds budget")
+        checkManifest()
         val sharedHashes = RommFirmwareOwnership.constraints(
             planned.map { (name, firmware) -> name to firmware.md5 }, others.values,
         )
