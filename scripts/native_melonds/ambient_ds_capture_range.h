@@ -24,7 +24,7 @@ inline int selectLegacyCaptureRange(const int* info,unsigned mask,unsigned block
 // owner. Otherwise consumers use the already synchronized native VRAM.
 inline int selectCaptureRange(const int* info,unsigned mask,unsigned blockShift,
                               uint32_t address,uint32_t bytes,unsigned width,bool rowAligned=true) noexcept {
-    if(!info||!bytes||(width!=128&&width!=256)||(blockShift!=14&&blockShift!=15)||
+    if(!info||!bytes||bytes%2||(width!=128&&width!=256)||(blockShift!=14&&blockShift!=15)||
        mask>31||(mask&(mask+1))||address%2||(rowAligned&&address%(width*2)))return -1;
     const uint64_t end=uint64_t(address)+bytes;
     const uint64_t first=address>>blockShift,last=(end-1)>>blockShift;

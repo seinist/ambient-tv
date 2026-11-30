@@ -22,6 +22,18 @@ int main(){
             assert(selectCaptureRange(map.data(),mask,shift,address,bytes,width==128?256:128)==-1);
             ++count;
           }
+        // Native capture pixels are RGB5551: reject partial pixels even
+        // when the starting address and the capture owner are valid.
+        for(unsigned address=0;address<131072;address+=stride)
+          for(unsigned bytes:{1u,2u,3u,stride-1,stride,stride+1})
+            for(bool rowAligned:{false,true}){
+                const unsigned relative=(address+131072-start)&131071;
+                const bool valid=!(bytes%2)&&relative<capacity&&bytes<=capacity-relative;
+                assert(selectCaptureRange(map.data(),mask,shift,address,bytes,width,rowAligned)==(valid?int(owner):-1));
+                ++count;
+            }
+        assert(selectCaptureRange(map.data(),mask,shift,start+2,1,width,false)==-1);
+        assert(selectCaptureRange(map.data(),mask,shift,start+2,2,width,false)==int(owner));
         assert(selectCaptureRange(map.data(),mask,shift,start+2,stride,width)==-1);
         auto mixed=map;
         mixed[((start>>shift)+1)&mask]=flags^4;
