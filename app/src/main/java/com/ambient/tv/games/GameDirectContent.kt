@@ -56,15 +56,21 @@ internal class GameReadWindows(
     private val blocks = LinkedHashMap<Long, Block>(maxBlocks + 1, .75f, true)
     private var shortReadScratch: ByteArray? = null
 
-    val size: Long get() = media.size
+    val size: Long = media.size.also { require(it >= 0L) }
 
-    /** Sequential fills with readahead; short network reads are retried until EOF. Single worker. */
+    private fun checkInterrupted() {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+    }
+
+    /** Sequential fills with readahead; publish only complete blocks. Single worker. */
     fun read(offset: Long, into: ByteArray, requested: Int): Int {
         require(offset >= 0 && requested >= 0 && requested <= into.size)
         if (requested == 0 || offset >= size) return 0
+        checkInterrupted()
         var done = 0
         val count = minOf(requested.toLong(), size - offset).toInt()
         while (done < count) {
+            checkInterrupted()
             val at = offset + done
             val start = at - at % blockBytes
             val block = blocks[start] ?: load(start).also { blocks[start] = it }
@@ -92,16 +98,18 @@ internal class GameReadWindows(
         // The common full read goes directly into the cache, with no temporary copy.
         var done = 0
         while (done < expected) {
+            checkInterrupted()
             val remaining = expected - done
             val target = if (done == 0) block.bytes else
                 shortReadScratch ?: ByteArray(blockBytes).also { shortReadScratch = it }
             val n = media.read(start + done, target, remaining)
-            if (n <= 0) break
+            if (n <= 0) throw IOException("Unexpected end or stalled ROM read at byte ${start + done}")
             if (n > remaining) throw IOException("Invalid ROM read length: $n > $remaining")
             if (done != 0) target.copyInto(block.bytes, done, 0, n)
             done += n
         }
-        // A partial tail or premature EOF never exposes bytes from the previous key.
+        // Never publish a partial block after an error; a later request can retry.
+        checkInterrupted()
         block.length = done
         return block
     }
@@ -161,7 +169,7 @@ class GameDirectAccess @Inject constructor(
             val descriptor = storage.openProxyFileDescriptor(
                 ParcelFileDescriptor.MODE_READ_ONLY, callback, Handler(thread.looper),
             )
-            return GameDirectContent(VirtualFile(virtualPath, descriptor), media.size)
+            return GameDirectContent(VirtualFile(virtualPath, descriptor), reader.size)
         } catch (error: Exception) {
             worker?.quitSafely()
             runCatching { media.close() }
