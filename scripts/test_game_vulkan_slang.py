@@ -117,6 +117,21 @@ void main() { FragColor=texture(OriginalHistory1,uv); }
             history_preset.write_text("shaders = 1\nshader0 = software-history.slang\n"
                                       "filter_linear0 = false\nscale_type0 = viewport\n", encoding="utf-8")
             history_args = ["--software-history", str(SHADERS / "software-pixel.slangp"), str(history_preset)]
+            # Two-pass V4 graph, retaining only intermediate pass zero.
+            # The first pass samples the original view; the second reads
+            # the previous frame of pass zero, without OriginalHistory.
+            feedback_dir = scratch / "feedback"
+            feedback_dir.mkdir()
+            template = history_shader.read_text(encoding="utf-8")
+            (feedback_dir / "pass0.slang").write_text(template.replace("OriginalHistory1", "Source"), encoding="utf-8")
+            (feedback_dir / "pass1.slang").write_text(template.replace("OriginalHistory1", "PassFeedback0"), encoding="utf-8")
+            feedback_preset = feedback_dir / "external-graph-sdr.slangp"
+            feedback_preset.write_text("shaders = 2\nshader0 = pass0.slang\nshader1 = pass1.slang\n"
+                "filter_linear0 = false\nfilter_linear1 = false\n"
+                "scale_type_x0 = source\nscale_type_y0 = source\nscale_x0 = 1.0\nscale_y0 = 1.0\n"
+                "scale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n",
+                encoding="utf-8")
+            history_args += ["--software-feedback", str(SHADERS / "software-pixel.slangp"), str(feedback_preset)]
         result = subprocess.run([str(executable), *map(str, presets), *history_args], cwd=root, env=environment,
                                 text=True, capture_output=True, timeout=900 if args.external_dir else 300)
         print(result.stdout, end="")
