@@ -953,8 +953,11 @@ class GameLibraryRepository @Inject constructor(
         if (folderFingerprint(folder) != ticket.folderFingerprint) return false
         val game = game(ticket.fileId) ?: return false
         if (metadataFileFingerprint(game) != ticket.fileFingerprint) return false
-        return db.readableDatabase.rawQuery("SELECT epoch FROM game_metadata_guards WHERE file_id=?",
-            arrayOf(ticket.fileId)).use { it.moveToFirst() && it.getString(0) == ticket.epoch }
+        return db.readableDatabase.rawQuery("""SELECT guard.epoch FROM game_metadata_guards guard
+            WHERE guard.file_id=? AND EXISTS(
+                SELECT 1 FROM game_entries member WHERE member.file_id=guard.file_id AND member.folder_id=?
+                    AND member.source_id=?)""",
+            arrayOf(ticket.fileId, folder.id, folder.sourceId)).use { it.moveToFirst() && it.getString(0) == ticket.epoch }
     }
 
     fun saveMetadata(
