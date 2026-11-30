@@ -253,6 +253,10 @@ object GameRomTitles {
             at += 2
             val match = (length(token and 15) ?: return null) + 4
             if (distance == 0 || distance > written || match > size - written) return null
+            if (match <= 64) {
+                repeat(match) { out[written] = out[written - distance]; written++ }
+                continue
+            }
             // The first span comes from already decoded bytes. Subsequent copies
             // double the available repeating pattern without relying on memmove
             // to synthesize overlapping LZ4 matches.
