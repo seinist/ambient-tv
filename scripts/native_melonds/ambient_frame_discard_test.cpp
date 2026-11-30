@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <cassert>
 #include <cstdlib>
+#include <cstdint>
 #include <cstdio>
 #include <initializer_list>
 #include <array>
@@ -68,6 +69,9 @@ struct Ring {
     std::array<std::unique_ptr<Slot>,3> slots_{};
     unsigned mask_=0;
 #include "ambient_ring_reset_hook.inc"
+    void reconfigure(uint32_t mask){
+#include "ambient_ring_mask_hook.inc"
+    }
     VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent){
 #include "ambient_ring_resize_hook.inc"
         return VK_SUCCESS;
@@ -226,6 +230,31 @@ int main(){
         assert(driver.waits==calls&&driver.locks==unsigned(valid)&&driver.unlocks==unsigned(valid)&&!driver.locked);
         ++engine;
       }
+    // Every combination of sparse indices, live slots and frontend leases.
+    // Reconfiguration is admitted only by the v5 device-idle contract.
+    unsigned masks=0;
+    for(uint32_t previous=0;previous<8;++previous)
+      for(uint32_t next=1;next<8;++next)
+      for(uint32_t leased=0;leased<8;++leased){
+        driver={};Ring ring{nullptr,false,false,false};ring.mask_=previous;
+        std::array<Slot*,3> original{};
+        unsigned removed=0;
+        for(unsigned n=0;n<3;++n)if(previous&(1u<<n)){
+            ring.slots_[n]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS},{},bool(leased&(1u<<n))});
+            original[n]=ring.slots_[n].get();
+            if(!(next&(1u<<n)))++removed;
+        }
+        ring.reconfigure(next);
+        assert(ring.mask_==next&&driver.resets==removed&&!driver.frameWaits);
+        if(removed)assert(driver.proof==VK_SUCCESS);
+        for(unsigned n=0;n<3;++n){
+            const auto* slot=ring.slots_[n].get();
+            assert(slot==((next&(1u<<n))?original[n]:nullptr));
+            if(slot)assert(slot->frontendLease==(previous==next&&bool(leased&(1u<<n))));
+        }
+        ++masks;
+      }
+    std::printf("PASS %u sparse sync-mask resource reuse cases\n",masks);
     unsigned resize=0;
     for(bool present:{false,true})for(bool width:{false,true})for(bool height:{false,true})
       for(bool poisoned:{false,true})
