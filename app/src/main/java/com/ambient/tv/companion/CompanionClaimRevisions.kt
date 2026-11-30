@@ -21,8 +21,10 @@ internal class CompanionClaimRevisions {
     }
 
     fun advance(): Long {
+        check(sequence <= Long.MAX_VALUE - claims.size - 1L) { "Companion context revision exhausted" }
         val revision = next()
-        claims.replaceAll { _, _ -> revision }
+        // Keep tickets distinct even when two phones enter the same interaction together.
+        for (entry in claims.entries) entry.setValue(next())
         return revision
     }
 
