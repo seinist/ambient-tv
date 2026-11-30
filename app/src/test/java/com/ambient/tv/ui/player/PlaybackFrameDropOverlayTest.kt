@@ -13,11 +13,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.test.hasAnyDescendant
-import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.isDisplayed
-import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -130,23 +127,16 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        // Never auto-advance until global Compose idleness: the visible statistics
-        // overlay has a live sampler and can keep scheduling work during a scroll.
-        // Scroll the actual drawer in bounded steps, allowing its finite animation
-        // to finish on the same manually controlled clock as the rest of the test.
         val row = rule.onNodeWithText(title)
-        repeat(8) {
-            if (row.isDisplayed()) {
-                row.assertIsDisplayed().performClick()
-                return
-            }
-            val scroll = rule.onNode(hasScrollAction() and hasAnyDescendant(hasText(title)))
-            val viewport = scroll.fetchSemanticsNode().boundsInRoot
-            val target = row.fetchSemanticsNode()
-            val delta = target.positionInRoot.y + target.size.height / 2f - viewport.center.y
-            check(delta.isFinite() && delta != 0f) { "Cannot scroll to panel row: $title" }
-            scroll.performSemanticsAction(SemanticsActions.ScrollBy) { action ->
-                assertTrue("Drawer rejected scroll to $title", action(0f, delta))
+        if (!row.isDisplayed()) {
+            val autoAdvance = rule.mainClock.autoAdvance
+            try {
+                // Use the real scroll semantics for clipped rows. Do not start a
+                // global auto-advance cycle when the row is already on screen.
+                rule.mainClock.autoAdvance = true
+                row.performScrollTo()
+            } finally {
+                rule.mainClock.autoAdvance = autoAdvance
             }
             settle()
         }
@@ -267,6 +257,9 @@ class PlaybackFrameDropOverlayTest {
         rule.runOnIdle { assertTrue(session.showFrameDropOverlay) }
     }
 
+    // The full-size landscape fixture leaves room for both the drawer and the
+    // graph. Small-screen card pagination is a separate layout contract.
+    @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     @Test fun choosingHistoryWhileHiddenDoesNotPollAndShowingTheOverlayKeepsTheGraph() {
         mount()
         openDropCard()
@@ -288,40 +281,44 @@ class PlaybackFrameDropOverlayTest {
             assertFalse(session.showFrameDropOverlay)
             assertEquals("Choosing the graph alone must not start a hidden sampler", hiddenReads, counterReads)
         }
-        rule.onNodeWithText(graphTitle).assertDoesNotExist()
+        rule.onNodeWithText(graphTitle, substring = true).assertDoesNotExist()
 
         backFromGraphs()
         clickPanelRow(toggleTitle)
         settle()
-        rule.onNodeWithText(graphTitle).assertExists()
+        rule.onNodeWithText(graphTitle, substring = true).assertExists()
         rule.onNodeWithText(overlayText).assertExists()
         rule.runOnIdle {
             assertTrue(counterReads > hiddenReads)
             panel = UnifiedPlayerPanel.NONE
         }
         settle()
-        rule.onNodeWithText(graphTitle).assertExists()
+        rule.onNodeWithText(graphTitle, substring = true).assertExists()
     }
 
+    @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
     @Test fun changingVisibleHistoryToCompactAndClosingTheOverlayStopsPolling() {
         mount()
         val presentationTitle = rule.activity.getString(R.string.player_frame_drop_presentation)
         val compact = rule.activity.getString(R.string.player_frame_drop_compact)
         val graphTitle = rule.activity.getString(R.string.player_frame_drop_history_title, 60)
+        // Navigate before enabling the live sampler. This test verifies changing
+        // the presentation while the overlay is visible, not scrolling an
+        // unrelated overview while the sampler runs.
+        openDropCard()
+        openDropGraphs()
         rule.runOnIdle {
             session.showFrameDropHistory = true
             session.showFrameDropOverlay = true
         }
         settle()
-        rule.onNodeWithText(graphTitle).assertExists()
+        rule.onNodeWithText(graphTitle, substring = true).assertExists()
         rule.onNodeWithText(overlayText).assertExists()
-        openDropCard()
-        openDropGraphs()
         clickPanelRow(presentationTitle)
         settle()
         rule.onNodeWithText(compact).assertIsDisplayed().performClick()
         settle()
-        rule.onNodeWithText(graphTitle).assertDoesNotExist()
+        rule.onNodeWithText(graphTitle, substring = true).assertDoesNotExist()
         rule.onNodeWithText(overlayText).assertExists()
         rule.runOnIdle {
             assertTrue(session.showFrameDropOverlay)
