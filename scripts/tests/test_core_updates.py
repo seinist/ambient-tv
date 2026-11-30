@@ -26,13 +26,14 @@ class CoreUpdateTest(unittest.TestCase):
         self.cores = self.root / "cores/cores.json"
         shutil.copyfile(updater.ROOT / "cores/cores.json", self.cores)
 
-    def run_updater(self, mode, heads, compatible=lambda core, revision: True, selected=""):
+    def run_updater(self, mode, heads, compatible=lambda core, revision: True, selected="", pair_preflight=None):
         def head(repo, ref="HEAD"):
             return heads(repo, ref)
         with contextlib.ExitStack() as stack:
             stack.enter_context(mock.patch.object(updater, "ROOT", self.root))
             stack.enter_context(mock.patch.object(updater, "remote_head", side_effect=head))
             stack.enter_context(mock.patch.object(updater, "core_candidate_compatible", side_effect=compatible))
+            stack.enter_context(mock.patch.object(updater, "preflight_melonds_pair", side_effect=pair_preflight))
             stack.enter_context(mock.patch.object(sys, "argv", ["updater", mode] + ([selected] if selected else [])))
             stack.enter_context(contextlib.redirect_stdout(io.StringIO()))
             return updater.main()
@@ -103,7 +104,11 @@ class CoreUpdateTest(unittest.TestCase):
         self.assertEqual(self.run_updater("--apply", self.new_head), 0)
         updated = json.loads(self.cores.read_text())
         for before, after in zip(original["cores"], updated["cores"]):
-            self.assertEqual({**before, "commit": self.new_head(before["repo"], before.get("update_ref", "HEAD"))}, after)
+            expected = {**before, "commit": self.new_head(before["repo"], before.get("update_ref", "HEAD"))}
+            if "melonds_engine" in before:
+                engine = before["melonds_engine"]
+                expected["melonds_engine"] = {**engine, "commit": self.new_head(engine["repo"], engine["update_ref"])}
+            self.assertEqual(expected, after)
         self.assertEqual(self.cores.read_text(), json.dumps(updated, indent=2, ensure_ascii=False) + "\n")
 
     def test_unchanged_cores_are_not_rewritten(self):
@@ -115,9 +120,42 @@ class CoreUpdateTest(unittest.TestCase):
         self.cores.write_bytes(updater.render_cores(data, {
             c["core"]: pins[c["repo"], c.get("update_ref", "HEAD")] for c in data["cores"]
         }))
+        for core in data["cores"]:
+            if "melonds_engine" in core:
+                engine = core["melonds_engine"]
+                pins[engine["repo"], engine["update_ref"]] = engine["commit"]
         before = self.cores.read_bytes()
         self.assertEqual(self.run_updater("--apply", lambda repo, ref="HEAD": pins[repo, ref]), 0)
         self.assertEqual(before, self.cores.read_bytes())
+
+    def test_melonds_engine_only_update_and_pair_rollback(self):
+        original = json.loads(self.cores.read_text())
+        ds = next(c for c in original["cores"] if c["core"] == "melondsds")
+        engine = ds["melonds_engine"]
+        def engine_only(repo, ref="HEAD"):
+            if repo == engine["repo"]:
+                self.assertEqual(ref, engine["update_ref"])
+                return NEW
+            self.assertEqual(repo, ds["repo"])
+            return ds["commit"]
+        pair = mock.Mock()
+        self.assertEqual(self.run_updater("--check", engine_only, selected="melondsds", pair_preflight=pair), 0)
+        pair.assert_called_once_with(ds, ds["commit"], NEW)
+        self.assertEqual(json.loads(self.cores.read_text()), original)
+        self.assertEqual(self.run_updater("--apply", engine_only, selected="melondsds"), 0)
+        expected = json.loads(json.dumps(original))
+        next(c for c in expected["cores"] if c["core"] == "melondsds")["melonds_engine"]["commit"] = NEW
+        self.assertEqual(json.loads(self.cores.read_text()), expected)
+        self.cores.write_text(json.dumps(original))
+        self.assertEqual(self.run_updater("--apply", self.new_head, selected="melondsds",
+                                         pair_preflight=ValueError("drift")), 0)
+        self.assertEqual(json.loads(self.cores.read_text()), original)
+        def unavailable(repo, ref="HEAD"):
+            if repo == engine["repo"]:
+                raise RuntimeError("unavailable")
+            return NEW
+        self.assertEqual(self.run_updater("--apply", unavailable, selected="melondsds"), 1)
+        self.assertEqual(json.loads(self.cores.read_text()), original)
 
     def test_shared_repository_resolved_once(self):
         cores = [
