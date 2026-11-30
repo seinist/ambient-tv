@@ -7,7 +7,8 @@ from pathlib import Path
 import struct
 
 from check_elf_pages import MIN_ALIGN, stream_load_alignments
-from core_artifact_snapshot import (directory_identity, read_snapshot, remember_path,
+from core_artifact_snapshot import (MAX_CATALOG_BYTES, MAX_RUNNER_RECEIPT_BYTES,
+                                    directory_identity, read_snapshot, remember_path,
                                     recheck_paths, snapshot, unchanged_directory)
 from core_device_qualification import JITS, PUBLIC, bind_catalog_builds, decode_json, expected_matrix, profiles_for
 
@@ -59,7 +60,7 @@ def verify_runner_receipt(runner, receipt, abi, source, run, current_attempt):
     observed = {}
     remember_path(observed, receipt)
     remember_path(observed, runner)
-    actual = decode_json(read_snapshot(receipt))
+    actual = decode_json(read_snapshot(receipt, max_bytes=MAX_RUNNER_RECEIPT_BYTES))
     if not isinstance(actual, dict):
         raise ValueError("Invalid benchmark runner receipt object")
     built_attempt = actual.get("run_attempt")
@@ -181,7 +182,7 @@ def main():
     observed = {}
     for path in (args.catalog, args.evidence, args.runner_receipt):
         remember_path(observed, path)
-    count = verify_downloads(read_snapshot(args.catalog), read_snapshot(args.evidence),
+    count = verify_downloads(read_snapshot(args.catalog, max_bytes=MAX_CATALOG_BYTES), read_snapshot(args.evidence),
                              args.source, args.run_id, args.attempt, args.ndk, args.abi,
                              args.cores, args.include_jit, args.directory, args.runner, observed)
     verify_runner_receipt(args.runner, args.runner_receipt, args.abi, args.source,
