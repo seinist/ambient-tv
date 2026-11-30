@@ -48,11 +48,10 @@ internal class GameArchiveExtractionBudget(private val maximum: Long) {
     }
 
     // A throwing stream may have emitted a partial write. Never reuse its accounting.
-    // Leave the entry poisoned on any write failure or cancellation after output was touched.
+    // A successful write keeps its accounting even if the following interrupt check fails.
     private inline fun commitWrite(write: () -> Unit) {
         failedWrite = true
         write()
-        checkInterrupted()
         failedWrite = false
     }
 
