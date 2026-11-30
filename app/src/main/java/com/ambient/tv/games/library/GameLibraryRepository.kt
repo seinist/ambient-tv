@@ -1635,7 +1635,7 @@ class GameLibraryRepository @Inject constructor(
             fun earlySystem(entry: FileEntry): com.ambient.tv.games.GameSystem? {
                 val ext = GameSystems.extension(entry.name)
                 val target = assigned ?: manualSystems[entry.path]?.let(GameSystems::byId)
-                if (GameSystems.requiresHeaderProbe(entry.name)) return null
+                if (GameSystems.requiresHeaderProbe(entry.name) || GameDiscGrouping.isNumberedEngineCompanion(entry.name)) return null
                 if (ext in GameSystems.archiveExtensions) {
                     val inner = entry.name.substringBeforeLast('.')
                     if (GameSystems.requiresHeaderProbe(inner)) return null
@@ -1812,7 +1812,8 @@ class GameLibraryRepository @Inject constructor(
                                             last?.customTitle, verified, if (deferred) deferredProbeVersion(system.id) else probeVersion(system.id), version,
                                             checksums.crc32, checksums.datCrc32)
                                         indexed += resolved
-                                        if (entry.id !in previous && !GameSystems.acceptsFile(system, "playlist.m3u")) ready += resolved
+                                        if (entry.id !in previous && !GameSystems.acceptsFile(system, "playlist.m3u") &&
+                                            !GameDiscGrouping.isNumberedEngineCompanion(entry.name)) ready += resolved
                                     }
                                 }
                                 if (ready.isNotEmpty() && (ready.size >= 64 ||
@@ -1842,7 +1843,9 @@ class GameLibraryRepository @Inject constructor(
             val references = results.flatMap { it.second.entries }
                 .associate { it.key to it.value }
             val visible = GameDiscGrouping.visiblePaths(
-                selected.mapTo(hashSetOf()) { it.entry.path }, references)
+                selected.mapTo(hashSetOf()) { it.entry.path }, references,
+                selected.asSequence().filter { it.systemId in setOf("quake", "quake2") &&
+                    GameSystems.extension(it.entry.name) == "pak" }.associate { it.entry.path to it.systemId })
             selected.removeAll { it.entry.path !in visible }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             val discardedPaths = mutableListOf<String>()

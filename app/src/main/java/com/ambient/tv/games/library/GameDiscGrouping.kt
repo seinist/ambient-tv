@@ -2,6 +2,7 @@ package com.ambient.tv.games.library
 
 import com.ambient.tv.games.GameRomPreparer
 import com.ambient.tv.games.GameSystems
+import java.util.Locale
 
 /**
  * A .m3u is a playable multi-disc game, not one extra game per listed disc.
@@ -31,8 +32,17 @@ internal object GameDiscGrouping {
             .toSet()
     }
 
-    /** A higher-level playlist hides its referenced disc entries in this Games index. */
-    fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>): Set<String> {
+    private val companionPak = Regex("pak[1-9][0-9]*\\.pak")
+
+    private fun basename(path: String) = path.substringAfterLast('/').substringAfterLast('\\').lowercase(Locale.ROOT)
+    private fun parent(path: String) = path.replace('\\', '/').substringBeforeLast('/', "")
+
+    /** Numbered companions need the complete directory snapshot before publication. */
+    fun isNumberedEngineCompanion(path: String): Boolean = companionPak.matches(basename(path))
+
+    /** A higher-level playlist or engine primary hides only its own companion entries. */
+    fun visiblePaths(paths: Set<String>, references: Map<String, Set<String>>,
+                     engineSystems: Map<String, String> = emptyMap()): Set<String> {
         val hidden = hashSetOf<String>()
         // Suppress only references whose parent descriptor is actually in the scan results.
         // A broken missing playlist never deletes independent games from the library.
@@ -48,6 +58,15 @@ internal object GameDiscGrouping {
                 children.isNotEmpty() && children.all { it in paths }) {
                 hidden += children.filter { it != descriptor }
             }
+        }
+        // Each Quake engine folder is one launch entry; separate mission-pack folders
+        // remain independent. Missing pak0 or a different system must never hide a file.
+        val primaries = engineSystems.asSequence().filter { (path, system) ->
+            path in paths && system in setOf("quake", "quake2") && basename(path) == "pak0.pak"
+        }.map { (path, system) -> parent(path) to system }.toSet()
+        engineSystems.forEach { (path, system) ->
+            if (path in paths && isNumberedEngineCompanion(path) && (parent(path) to system) in primaries)
+                hidden += path
         }
         return paths - hidden
     }
