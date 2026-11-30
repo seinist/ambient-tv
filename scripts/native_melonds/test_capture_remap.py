@@ -69,6 +69,7 @@ def main():
         for source, prefix, suffix, name in (
             (slot, "    VkResult begin(uint64_t", "    VkCommandBuffer command()", "ambient_frame_begin_hook.inc"),
             (slot, "    VkResult wait(uint64_t", "    // Discarding must", "ambient_frame_wait_hook.inc"),
+            (slot, "    void reset(VkResult queueRetirement", "private:", "ambient_frame_reset_hook.inc"),
             (uploads, "    VkResult beginAfterRetirement(", "    VkResult fail(", "ambient_upload_retired_hook.inc"),
         ):
             start = source.index(prefix)
