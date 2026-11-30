@@ -3,10 +3,71 @@
 #include <cassert>
 #include <cstdio>
 #include <array>
+#include <cstring>
+#include <tuple>
 
 namespace {
 using libretrodroid::SlangFrameGeometry;
 using libretrodroid::SlangRejectedReflection;
+using libretrodroid::SlangGeometryPolicy;
+
+// Only the Vulkan property dispatch is simulated; the admission fragment
+// and cache implementation are the actual production code.
+struct VkPhysicalDeviceProperties { struct { uint32_t maxImageDimension2D; } limits; };
+using PFN_vkGetPhysicalDeviceProperties = void(*)(int,VkPhysicalDeviceProperties*);
+using Proc = PFN_vkGetPhysicalDeviceProperties(*)(int,const char*);
+unsigned lookups = 0, queries = 0, driverLimit = 8192;
+bool missing = false;
+void properties(int, VkPhysicalDeviceProperties* p) {
+    ++queries;
+    p->limits.maxImageDimension2D = driverLimit;
+}
+PFN_vkGetPhysicalDeviceProperties dispatch(int,const char* name) {
+    assert(std::strcmp(name,"vkGetPhysicalDeviceProperties") == 0);
+    ++lookups;
+    return missing ? nullptr : properties;
+}
+PFN_vkGetPhysicalDeviceProperties otherDispatch(int instance,const char* name) {
+    return dispatch(instance,name);
+}
+struct DeviceLimitFixture {
+    libretrodroid::SlangDeviceLimitCache<std::tuple<int,int,int,Proc>> deviceLimits;
+    unsigned maxImageDimension = 0;
+    bool errorForThisPreset = false;
+    bool limit(int instance, int physicalDevice, int device, Proc getInstanceProcAddr) {
+#include "slang_device_limit_under_test.h"
+        return true;
+    }
+};
+void deviceLimitContracts() {
+    for (unsigned bits = 0; bits < 64; ++bits) {
+        DeviceLimitFixture f;
+        lookups = queries = 0;
+        missing = false;
+        driverLimit = 16384;
+        assert(f.limit(1,2,3,dispatch));
+        assert(f.maxImageDimension == 8192 && lookups == 1 && queries == 1);
+        const int i = 1+bool(bits&1), p = 2+bool(bits&2), d = 3+bool(bits&4);
+        const auto get = bits&8 ? otherDispatch : dispatch;
+        missing = bits&16;
+        driverLimit = bits&32 ? 0u : 4096u;
+        const bool changed = bits&15;
+        const bool success = !changed || (!missing && driverLimit);
+        for (unsigned n = 0; n < 120; ++n) assert(f.limit(i,p,d,get) == success);
+        const unsigned expected = 1+(changed ? (success ? 1 : 120) : 0);
+        assert(lookups == expected);
+        assert(queries == 1+(missing ? 0 : expected-1));
+        assert(f.maxImageDimension == (changed ? (success ? 4096u : 0u) : 8192u));
+        assert(f.errorForThisPreset == !success);
+        f.deviceLimits.reset();
+        missing = false;
+        driverLimit = 2048;
+        f.errorForThisPreset = false;
+        assert(f.limit(i,p,d,get) && f.maxImageDimension == 2048);
+        assert(lookups == expected+1);
+    }
+    std::puts("PASS 7808 device-limit dispatch attempts across 64 state combinations");
+}
 struct Fixture {
     bool errorForThisPreset = false;
     bool geometryRejected = true;
@@ -84,6 +145,7 @@ struct Fixture {
 };
 }
 int main() {
+    deviceLimitContracts();
     int handle = 1;
     for (unsigned bits = 0; bits < 64; ++bits) {
         Fixture f;
