@@ -546,6 +546,20 @@ class RommGameData @Inject constructor(
         val local = states.list(game)
         var mirror = readMirror(game)
         var changed = false
+        // Lazily obtain one complete remote inventory before deleting an old known asset.
+        // Another client may already have replaced that ID since the last mirror match.
+        var retirementInventory: RommSaveAssetListing.Snapshot? = null
+        suspend fun retire(known: RommMirrorEntry): Boolean {
+            val inventory = retirementInventory ?: client.stateAssets(account, ref.romId).also {
+                retirementInventory = it
+            }
+            if (!inventory.complete) return false
+            val remote = inventory.assets.firstOrNull { it.id == known.serverId } ?: return true
+            if (remote.fileName != known.fileName || remote.updatedAt != known.updatedAt) return false
+            context.ensureActive()
+            client.deleteStates(account, listOf(known.serverId))
+            return true
+        }
         for (listed in local) {
             context.ensureActive()
             val current = states.syncVersion(game, listed.id)
@@ -571,7 +585,8 @@ class RommGameData @Inject constructor(
             mirror = mirror.copy(states = mirror.states + (entry.id to
                 RommMirrorEntry(uploaded.id, uploaded.fileName, uploaded.updatedAt, payload.version.stamp)))
             writeMirror(game, mirror)
-            if (known != null && known.serverId != uploaded.id) client.deleteStates(account, listOf(known.serverId))
+            if (known != null && known.serverId != uploaded.id && !retire(known))
+                com.ambient.tv.diagnostics.DiagnosticLog.warn("romm", "Unconfirmed previous state copy retained")
             if (states.syncVersion(game, entry.id) != payload.version) changed = true
         }
         val present = local.mapTo(hashSetOf()) { it.id }
@@ -583,7 +598,10 @@ class RommGameData @Inject constructor(
                 changed = true
                 continue
             }
-            client.deleteStates(account, listOf(known.serverId))
+            if (!retire(known)) {
+                changed = true
+                continue
+            }
             mirror = mirror.copy(states = mirror.states - id)
             writeMirror(game, mirror)
             if (states.syncVersion(game, id) != null) changed = true
