@@ -92,12 +92,17 @@ internal class GameSaveFileIO(root: File) {
             FileChannel.open(path, READ, NOFOLLOW_LINKS).use { channel ->
                 if (channel.size() != length) return null
                 val buffer = ByteBuffer.wrap(bytes)
-                while (buffer.hasRemaining()) {
+                while (buffer.position() < bytes.size) {
                     checkActive()
-                    if (channel.read(buffer) <= 0) return null
+                    buffer.limit(minOf(bytes.size, buffer.position() + IO_CHUNK))
+                    val count = channel.read(buffer)
+                    checkActive()
+                    if (count <= 0) return null
                 }
                 checkActive()
-                if (channel.read(ByteBuffer.allocate(1)) != -1 || channel.size() != length) return null
+                val eof = channel.read(ByteBuffer.allocate(1))
+                checkActive()
+                if (eof != -1 || channel.size() != length) return null
             }
             val after = attributes(target(file))
             checkActive()
@@ -126,6 +131,15 @@ internal class GameSaveFileIO(root: File) {
         }
     }
 
+    /** Reject known invalid destinations before a caller changes any files in a save slot. */
+    fun preflightWrite(files: Collection<File>) {
+        for (file in files) {
+            checkActive()
+            target(file, createParent = true)
+        }
+        checkActive()
+    }
+
     /** Unique private stage; failed writes or moves cannot replace a complete previous save. */
     fun write(file: File, bytes: ByteArray) {
         checkActive()
@@ -139,10 +153,13 @@ internal class GameSaveFileIO(root: File) {
             if (!original.isRegularFile) throw IOException("Unsafe save stage")
             FileChannel.open(stage, WRITE, NOFOLLOW_LINKS).use { channel ->
                 val buffer = ByteBuffer.wrap(bytes)
-                while (buffer.hasRemaining()) {
+                while (buffer.position() < bytes.size) {
                     checkActive()
+                    buffer.limit(minOf(bytes.size, buffer.position() + IO_CHUNK))
                     // A regular file channel should make progress or fail.
-                    if (channel.write(buffer) <= 0) throw IOException("Incomplete save write")
+                    val count = channel.write(buffer)
+                    checkActive()
+                    if (count <= 0) throw IOException("Incomplete save write")
                 }
                 checkActive()
                 channel.force(true)
@@ -167,5 +184,6 @@ internal class GameSaveFileIO(root: File) {
 
     companion object {
         const val MAX_BYTES = 64L * 1024 * 1024
+        private const val IO_CHUNK = 64 * 1024
     }
 }
