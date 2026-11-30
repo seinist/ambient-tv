@@ -24,6 +24,20 @@ class GameSidecarMediaPathTest {
         }
     }
 
+    @Test fun malformedUnicodeAndOversizedRawPathsCannotAliasMedia() {
+        for (code in 0xD800..0xDFFF) {
+            assertNull(gameSidecarRelativePath("images/a${code.toChar()}b.png"))
+        }
+        for (path in listOf("images/é.png", "images/😀.png", "images/\uFFFD.png")) {
+            assertEquals(path, gameSidecarRelativePath(path))
+        }
+        assertNull(gameSidecarRelativePath("a".repeat(4097)))
+        assertNull(gameSidecarRelativePath(" ".repeat(4096) + "a"))
+        assertEquals("a".repeat(4096), gameSidecarRelativePath("a".repeat(4096)))
+        assertEquals("a/b/c.png", gameSidecarRelativePath(" ./a\\b//c.png "))
+        assertNull(gameSidecarRelativePath("a/../b.png"))
+    }
+
     @Test fun removesOnlyTheFilenameExtensionNotDotsInDirectories() {
         assertEquals("EU.v1/Game", gameSidecarMediaStem("EU.v1/Game.sfc"))
         assertEquals("EU.v1/Game", gameSidecarMediaStem("EU.v1/Game"))
