@@ -137,6 +137,26 @@ class GameVulkanHdrSourceContractTest {
                 GameVulkanCoreSourceFormat(64), GameCoreHdrPixelHandshake(19)).transfer)
     }
 
+    @Test fun allRawAcceptanceAndRequestBitsUseOneExclusiveContract() {
+        for (bits in 0..63) {
+            val mask = bits and 42
+            val expected = when {
+                mask == 2 && bits and 1 != 0 -> GameVulkanTransferMode.PQ_BT2020
+                mask == 8 && bits and 4 != 0 -> GameVulkanTransferMode.SCRGB_LINEAR
+                mask == 32 && bits and 16 != 0 -> GameVulkanTransferMode.HLG_BT2020
+                else -> null
+            }
+            val handshake = GameCoreHdrPixelHandshake(bits)
+            assertEquals(expected, handshake.acceptedTransfer)
+            assertEquals(mask != 0 && expected == null, handshake.invalidAcceptance)
+            assertEquals(expected, GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(handshake).transfer)
+            assertEquals(expected.takeIf { it == GameVulkanTransferMode.SCRGB_LINEAR ||
+                it == GameVulkanTransferMode.PQ_BT2020 },
+                GameVulkanHdrSourceEvidence.observe("mednafen_psx_hw", true, beetleHdr,
+                    GameVulkanCoreSourceFormat(97), handshake).transfer)
+        }
+    }
+
     @Test fun noSpeculativeHlgOrMasteringMetadata() {
         val source = GameVulkanHdrSourceEvidence.observe(
             "mednafen_psx_hw", true, beetleHdr, GameVulkanCoreSourceFormat(58), accepted)

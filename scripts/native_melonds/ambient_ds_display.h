@@ -18,6 +18,17 @@ struct DisplayRegisters {
     uint16_t brightA=0,brightB=0;
 };
 struct DisplayBoundary { bool render=false,capture=false; };
+// Capture destination identity excludes source, blend and enable bits.
+constexpr unsigned captureDestinationKey(uint32_t capture) noexcept { return (capture>>16)&63u; }
+constexpr bool captureDestinationMapped(uint32_t capture,bool enabled,unsigned lcdcMask) noexcept {
+    return enabled&&(lcdcMask&(1u<<((capture>>16)&3u)));
+}
+struct CaptureMappingTransition { bool flush=false,refresh=false; };
+constexpr CaptureMappingTransition captureMappingTransition(unsigned line,bool previousMapped,
+    unsigned allocatedKey,bool nextMapped,uint32_t nextCapture) noexcept {
+    const bool refresh=nextMapped&&(allocatedKey!=captureDestinationKey(nextCapture)||(line&&!previousMapped));
+    return {line!=0&&(previousMapped!=nextMapped||refresh),refresh};
+}
 constexpr DisplayBoundary displayBoundary(DisplayRegisters old,DisplayRegisters next,bool captureEnabled) noexcept {
     // Display mode selects the source-B VRAM offset; display bank
     // changes select its physical bank even with unchanged CaptureCnt.

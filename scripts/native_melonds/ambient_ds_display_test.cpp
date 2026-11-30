@@ -17,6 +17,26 @@ int main(){
     next=old;next.capture=1u<<31;assert(!displayBoundary(old,next,true).render);
     next.capture=1;assert(displayBoundary(old,next,true).capture&&!displayBoundary(old,next,false).render);
     next=old;next.brightA=1;assert(displayBoundary(old,next,false).render);
+    // Frame-start allocation, dynamic destination changes and LCDC bank
+    // mapping changes. Source/blend changes alone do not retire a capture.
+    for(unsigned key=0;key<64;++key)for(unsigned nextKey=0;nextKey<64;++nextKey){
+        const uint32_t capture=(nextKey<<16)|0xa4001f1fu;
+        assert(captureDestinationKey(capture)==nextKey);
+        for(unsigned mask=0;mask<16;++mask){
+            assert(captureDestinationMapped(capture,true,mask)==bool(mask&(1u<<(nextKey&3))));
+            assert(!captureDestinationMapped(capture,false,mask));
+        }
+        auto p=captureMappingTransition(0,false,key,true,capture);
+        assert(!p.flush&&p.refresh==(key!=nextKey));
+        p=captureMappingTransition(17,true,key,true,capture);
+        assert(p.flush==(key!=nextKey)&&p.refresh==(key!=nextKey));
+        p=captureMappingTransition(17,true,key,false,capture);
+        assert(p.flush&&!p.refresh);
+        p=captureMappingTransition(17,false,key,true,capture);
+        assert(p.flush&&p.refresh);
+        p=captureMappingTransition(17,false,key,false,capture);
+        assert(!p.flush&&!p.refresh);
+    }
     DsDisplayConfig config{};config.uScreenSwap[7]=1;
     for(unsigned mode=0;mode<4;++mode)for(int block=-1;block<16;++block){
         configureDisplay(config,{mode<<16,3u<<16,0,0x401f,0x8010},2,block);

@@ -576,7 +576,7 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
     var vulkanCoreSourceFormat by remember(session) { mutableStateOf(GameVulkanCoreSourceFormat()) }
     /** Actual libretro SET_PIXEL_FORMAT acceptance, independent of user settings. */
     var coreHdrHandshake by remember(session) { mutableStateOf(GameCoreHdrPixelHandshake()) }
-    val nativeSourceContract = if (softwareNativeOutput) {
+    val nativeSourceContract = if (!core.hardware) {
         GameVulkanHdrSourceEvidence.observeSoftwareNegotiation(coreHdrHandshake)
     } else GameVulkanHdrSourceEvidence.observe(
         core.id, session.vulkan,
@@ -584,9 +584,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
         vulkanCoreSourceFormat,
         coreHdrHandshake,
     )
-    val hdrInputConfirmed = if (session.vulkan || softwareNativeOutput)
+    val hdrInputConfirmed = nativeTransfer != GameVulkanTransferMode.SDR &&
         nativeSourceContract.supports(nativeTransfer)
-        else !core.hardware && toneMap == GameHdrToneMap.SCRGB && coreHdrHandshake.scrgbAccepted
     /** Native WSI format pairs on a separate real Android Surface, NOT active HDR. */
     var vulkanSurfaceFormats by remember { mutableStateOf(GameVulkanSurfaceFormats()) }
     var nativeSdrDiagnostic by remember { mutableStateOf(false) }
@@ -2818,8 +2817,8 @@ private fun GameContent(session: GameSession, model: GamePlayerViewModel, onBack
                                     else stringResource(R.string.game_transport_copies, bridgeCopies))
                                 if (vulkanFrameStatus.directNativeSource) GamePanelInfo(stringResource(R.string.game_transport_native_source))
                                 GamePanelInfo(stringResource(when {
-                                    coreHdrHandshake.scrgbAccepted -> R.string.game_info_hdr_core_accepts_scrgb
-                                    coreHdrHandshake.hdr10Accepted -> R.string.game_info_hdr_core_accepts_pq
+                                    coreHdrHandshake.acceptedTransfer == GameVulkanTransferMode.SCRGB_LINEAR -> R.string.game_info_hdr_core_accepts_scrgb
+                                    coreHdrHandshake.acceptedTransfer == GameVulkanTransferMode.PQ_BT2020 -> R.string.game_info_hdr_core_accepts_pq
                                     coreHdrHandshake.hdr10Requested -> R.string.game_info_hdr_core_rejects_pq
                                     coreHdrHandshake.scrgbRequested -> R.string.game_info_hdr_core_rejects_scrgb
                                     else -> R.string.game_info_hdr_core_not_negotiated
