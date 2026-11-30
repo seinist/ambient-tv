@@ -463,6 +463,26 @@ def main():
                         str(HERE / "ambient_presentation_health_test.cpp"), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
 
+        # Compile the actual nested initialization and cached pipeline gates.
+        for filename, prefix, suffix, name in (
+            ("ambient_vulkan_color_layers.h", "    VkResult initialize(", "    bool beginDisplay(", "layers.inc"),
+            ("ambient_vulkan_2d.h", "    VkResult initialize(", "    const RasterProgram& program()", "draw.inc"),
+            ("ambient_vulkan_capture_targets.h", "    VkResult initialize(", "    VkDeviceSize allocationBytes()", "capture.inc"),
+            ("ambient_vulkan_display_target.h", "    VkResult initialize(", "    VkImageView view()", "display.inc"),
+            ("ambient_vulkan_2d_inputs.h", "    VkResult initialize(VkPhysicalDevice physical,VkDevice device,unsigned engine", "    VkImageView bgVram()", "inputs.inc"),
+            ("ambient_vulkan_aux_inputs.h", "    VkResult initialize(", "    VkImageView view()", "aux.inc"),
+            ("ambient_vulkan_scene.h", "    VkResult getPipeline(", "    VkDevice device_", "pipeline.inc"),
+        ):
+            source = (HERE / filename).read_text()
+            start = source.index(prefix)
+            end = source.index(suffix, start)
+            (work / name).write_text(source[start:end])
+        executable = work / "resource-tree-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_resource_tree_test.cpp"), "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True)
+
 
 if __name__ == "__main__":
     main()
