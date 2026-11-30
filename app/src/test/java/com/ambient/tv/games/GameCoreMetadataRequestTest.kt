@@ -64,6 +64,36 @@ class GameCoreMetadataRequestTest {
         }
     }
 
+    @Test fun declaredMetadataLengthLimitsActualReads() {
+        for (declared in 0..64) {
+            var consumed = 0
+            val stream = object : java.io.InputStream() {
+                override fun read(): Int = error("Expected bounded bulk read")
+                override fun read(b: ByteArray, off: Int, len: Int): Int {
+                    assertTrue(len in 1..(declared - consumed + 1))
+                    val n = minOf(len, 7)
+                    b.fill(1, off, off + n)
+                    consumed += n
+                    return n
+                }
+            }
+            val error = assertThrows(IOException::class.java) {
+                readCoreMetadataBody(stream, 1024, declared.toLong(), {})
+            }
+            assertFalse(error is CoreMetadataLimitException)
+            assertEquals(declared + 1, consumed)
+        }
+        val untouched = object : java.io.InputStream() {
+            override fun read(): Int = error("Unexpected read")
+        }
+        assertThrows(IOException::class.java) {
+            readCoreMetadataBody(untouched, 1024, -2, {})
+        }
+        assertThrows(CancellationException::class.java) {
+            readCoreMetadataBody(untouched, 1024, 0) { throw CancellationException() }
+        }
+    }
+
     @Test fun cancellationCancelsInFlightHttpCall() = runBlocking {
         ServerSocket(0, 1, java.net.InetAddress.getByName("127.0.0.1")).use { server ->
             val started = CountDownLatch(1)
