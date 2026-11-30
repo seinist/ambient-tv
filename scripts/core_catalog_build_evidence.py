@@ -18,7 +18,8 @@ import sys
 from check_elf_pages import MIN_ALIGN, stream_load_alignments
 from core_artifact_snapshot import (directory_identity, read_snapshot, remember_path,
                                     recheck_paths, snapshot, stat_identity)
-from core_catalog_artifacts import artifact_reference, bind_inventory, proof_ids
+from core_catalog_artifacts import (artifact_reference, bind_inventory, inventory_entries,
+                                    proof_ids, read_proof_zip)
 
 ABIS = {"arm64-v8a": (64, 183), "armeabi-v7a": (32, 40),
         "x86_64": (64, 62), "x86": (32, 3)}
@@ -185,7 +186,7 @@ def make_proof(catalog_bytes, identity, artifact, report_path, binary):
                 report_sha256=digest(report_bytes), report_json=report_text)
 
 
-def reconcile(catalog_bytes, identity, directory, observed=None):
+def reconcile(catalog_bytes, identity, directory, observed=None, archive_refs=None):
     if identity.get("catalog_sha256") != digest(catalog_bytes):
         raise ValueError("Catalog digest differs from run identity")
     jobs = expected_jobs(strict_json(catalog_bytes.decode("utf-8")))
@@ -202,11 +203,20 @@ def reconcile(catalog_bytes, identity, directory, observed=None):
         artifact = folder.name.removeprefix("catalog-proof-")
         if artifact not in jobs or artifact in found:
             raise ValueError(f"Unexpected or duplicate build evidence: {artifact}")
-        proof_path = folder / "proof.json"
-        if proof_path.is_symlink() or not proof_path.is_file() or set(folder.iterdir()) != {proof_path}:
+        entries = list(folder.iterdir())
+        if len(entries) != 1 or entries[0].is_symlink() or not entries[0].is_file():
             raise ValueError(f"Invalid evidence artifact contents: {artifact}")
+        proof_path = entries[0]
         remember_path(observed, proof_path)
-        proof = strict_json(read_snapshot(proof_path).decode("utf-8"))
+        if archive_refs is None:
+            # Direct API for extracted-fixture tests. The production CLI always
+            # supplies the raw ZIP references from the run-scoped REST inventory.
+            if proof_path.name != "proof.json":
+                raise ValueError(f"Invalid evidence artifact contents: {artifact}")
+            raw_proof = read_snapshot(proof_path)
+        else:
+            raw_proof = read_proof_zip(proof_path, archive_refs["catalog-proof-" + artifact])
+        proof = strict_json(raw_proof.decode("utf-8"))
         # Selective job reruns may reuse successful proofs from earlier attempts
         # of this exact run and checkout; never accept another run or revision.
         attempt = proof.get("run_attempt")
@@ -242,7 +252,8 @@ def reconcile(catalog_bytes, identity, directory, observed=None):
     for job in found.values():
         abi_profiles[job["abi"]][job["profile"]] += 1
     totals = {profile: sum(counts[profile] for counts in abi_profiles.values()) for profile in PROFILES}
-    return dict(schema=1, **identity, core_count=len({j["core"] for j in jobs.values()}),
+    return dict(schema=1, **identity, proof_zip_digests_verified=archive_refs is not None,
+                core_count=len({j["core"] for j in jobs.values()}),
                 build_count=len(jobs), profiles=totals, abi_profiles=abi_profiles, builds=found,
                 scope="Android build/link evidence only; no gameplay, performance or device qualification")
 
@@ -344,11 +355,13 @@ def main():
         if args.directory is None or args.inventory is None:
             parser.error("reconcile requires --directory and --inventory")
         remember_path(observed, args.inventory)
-        result = reconcile(catalog, identity, args.directory, observed)
         inventory = read_snapshot(args.inventory)
-        # REST pagination returns an array of pages; reject duplicate keys and
-        # nonfinite numbers within the entire listing.
+        # Bind every raw downloaded ZIP to the exact earlier REST snapshot, not
+        # only to the download action's own independently fetched metadata.
         pages = strict_json(inventory.decode("utf-8"), object_only=False)
+        jobs = expected_jobs(strict_json(catalog.decode("utf-8")))
+        archive_refs = inventory_entries(jobs, identity["run_id"], pages)
+        result = reconcile(catalog, identity, args.directory, observed, archive_refs)
         result = bind_inventory(result, pages)
         result["artifact_inventory_sha256"] = digest(inventory)
     publish_output(args.output, (json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n").encode("utf-8"), observed)

@@ -1,9 +1,17 @@
 """Bind catalog evidence to actual, nonexpired same-run Actions artifacts."""
+import hashlib
 import re
+import stat
+import zipfile
+import zlib
+
+from core_artifact_snapshot import snapshot
 
 HEX = re.compile(r"[0-9a-f]{64}")
 # download-artifact's JavaScript numeric IDs must round-trip exactly.
 MAX_ARTIFACT_ID = (1 << 53) - 1
+# Proofs contain only a build-report JSON, not the native libraries or sources.
+MAX_PROOF_BYTES = 128 * 1024 * 1024
 BUILD_NAME = re.compile(r"(?:core|candidate-[a-z0-9-]+)-[a-z0-9_]+-(?:arm64-v8a|armeabi-v7a|x86_64|x86)")
 
 
@@ -98,3 +106,44 @@ def bind_inventory(evidence, pages):
         bound[name] = dict(row, artifact_ref=actual, proof_artifact_ref=found["catalog-proof-" + name])
     return dict(evidence, builds=bound, artifact_inventory_bound=True,
                 artifact_inventory_count=len(found))
+
+
+def read_proof_zip(path, expected):
+    """Verify the exact downloaded archive against the earlier REST snapshot."""
+    size = expected.get("size_in_bytes")
+    sha256 = expected.get("sha256")
+    require(positive(size) and size <= MAX_PROOF_BYTES and isinstance(sha256, str)
+            and HEX.fullmatch(sha256), "Invalid proof ZIP identity or size")
+    with snapshot(path) as (stream, actual_size):
+        require(actual_size == size, "Downloaded proof ZIP size mismatch")
+        digest = hashlib.sha256()
+        remaining = size
+        while remaining:
+            block = stream.read(min(remaining, 64 * 1024))
+            require(bool(block), "Truncated downloaded proof ZIP")
+            digest.update(block)
+            remaining -= len(block)
+        require(not stream.read(1) and digest.hexdigest() == sha256,
+                "Downloaded proof ZIP digest mismatch")
+        stream.seek(0)
+        try:
+            with zipfile.ZipFile(stream) as archive:
+                members = archive.infolist()
+                require(len(members) == 1, "Proof ZIP must contain exactly one file")
+                entry = members[0]
+                kind = stat.S_IFMT(entry.external_attr >> 16) if entry.create_system == 3 else 0
+                require(entry.filename == entry.orig_filename == "proof.json"
+                        and not entry.is_dir() and not entry.external_attr & 0x10
+                        and kind in (0, stat.S_IFREG) and not entry.flag_bits & 1
+                        and entry.compress_type in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED)
+                        and 0 < entry.file_size <= MAX_PROOF_BYTES,
+                        "Invalid proof ZIP member")
+                # ZipExtFile verifies CRC on EOF. No archive member is ever extracted
+                # onto the filesystem, so no pathname or symlink from a ZIP is used.
+                with archive.open(entry) as content:
+                    data = content.read(entry.file_size + 1)
+                    require(len(data) == entry.file_size and not content.read(1),
+                            "Proof ZIP member size mismatch")
+        except (zipfile.BadZipFile, RuntimeError, NotImplementedError, zlib.error, EOFError) as exc:
+            raise ValueError("Invalid downloaded proof ZIP") from exc
+    return data

@@ -26,7 +26,9 @@ change the expected set automatically.
   contract.
 - Each successful worker verifies the actual binary SHA-256, byte size, ELF
   class/machine/type and every PT_LOAD alignment against the build report and
-  Android's 16 KiB requirement. The existing build policy independently checks
+  Android's 16 KiB requirement, using one regular-file descriptor for the hash,
+  byte count and ELF headers. Reports and binaries are checked again for
+  observable filesystem changes before proof publication. The existing build policy independently checks
   the required Libretro exports, dependencies, linked source evidence and
   effective optimization flags.
 - The small catalog-proof-ARTIFACT artifact contains proof.json: exact
@@ -40,6 +42,14 @@ change the expected set automatically.
   present 510-build inventory), rejects duplicate IDs, missing pages,
   unexpected build/proof names, expired artifacts and invalid server digests.
   The proof download uses those immutable artifact IDs rather than a name glob.
+  The catalog step alone uses download-artifact v8.0.2 with skip-decompress
+  and digest-mismatch:error; it retains raw ZIPs and independently checks the
+  compressed byte size and SHA-256 against the earlier REST snapshot on one
+  open descriptor. Only one regular, unencrypted, stored/deflated proof.json
+  member is accepted, with 128 MiB limits on both archive and expanded JSON.
+  No ZIP pathname is extracted. The final CLI report is staged and replaced
+  only after rechecking the observed input paths; interrupted publication
+  does not overwrite an existing report or remove a replacement stage.
 - The catalog-evidence job requires both the shared policy and every catalog
   build shard to succeed. It rejects missing, additional, malformed, wrongly
   identified, wrong-run or wrong-revision proofs. A successful selective rerun
@@ -54,9 +64,11 @@ change the expected set automatically.
   REST inventory snapshot. The artifact is retained for 14 days. The report
   is not a signed release manifest or an independent download of all binary
   artifacts. The server ZIP digest is metadata compared to the upload output;
-  the aggregate does not independently rehash the raw ZIPs. Download-artifact
-  v7 warns on digest mismatches, so this is not a cryptographic re-verification
-  of every downloaded proof ZIP. Consumers still need to verify actual binary
+  the aggregate independently rehashes every raw proof ZIP and sets
+  proof_zip_digests_verified=true only after all such checks. It does not
+  download or independently hash the raw native-library ZIPs. The filesystem
+  identity checks reject observable changes, not all adversarial races after
+  validation. Consumers still need to verify actual binary
   and build-report hashes before execution or promotion.
 
 ## Validation and release boundary
