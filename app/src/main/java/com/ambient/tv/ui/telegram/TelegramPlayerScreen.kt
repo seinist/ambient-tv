@@ -25,6 +25,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -550,8 +553,10 @@ private fun TelegramPlaybackContent(
     }
     val queue by viewModel.queue.collectAsState()
     val preferences = viewModel.preferences
-    val nextUpMinimal = preferences.nextUpMinimalEnabled
-    val metadata = remember(media, queue, nextUpMinimal) {
+    val nextUpOptions by remember(preferences) {
+        preferences.changes().onStart { emit(Unit) }.map { preferences.monogramNextUp }.distinctUntilChanged()
+    }.collectAsState(initial = preferences.monogramNextUp)
+    val metadata = remember(media, queue, nextUpOptions) {
         val base = media.playerMetadata()
         val next = queue.next
         base.copy(
@@ -570,13 +575,13 @@ private fun TelegramPlaybackContent(
             },
             successorsLoading = queue.successorsLoading,
             nextUpConfig = NextUpConfig(
-                enabled = preferences.nextUpEnabled && viewModel.queueToken != null,
-                leadSeconds = preferences.nextUpLeadSeconds,
-                autoplay = preferences.nextUpAutoplayCollections,
-                stillWatchingEvery = preferences.nextUpStillWatchingEpisodes,
-                confirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
-                showOverlay = preferences.nextUpOverlayEnabled,
-                minimal = nextUpMinimal,
+                enabled = nextUpOptions.presentation.enabled && viewModel.queueToken != null,
+                leadSeconds = nextUpOptions.presentation.leadSeconds,
+                autoplay = nextUpOptions.autoplay,
+                stillWatchingEvery = nextUpOptions.stillWatchingEvery,
+                confirmationTimeoutSeconds = nextUpOptions.presentation.confirmationTimeoutSeconds,
+                showOverlay = nextUpOptions.presentation.overlayEnabled,
+                minimal = nextUpOptions.presentation.minimalEnabled,
             ),
         )
     }
@@ -648,7 +653,7 @@ private fun TelegramPlaybackContent(
     PlaybackSessionContent(metadata = metadata, onStopped = onBack,
         onPlayNext = { candidate -> viewModel.playNext(candidate.mediaId) },
         onPlayPrevious = queue.previous?.let { { viewModel.playPrevious() } },
-        onAutoplayChanged = { enabled -> preferences.nextUpAutoplayCollections = enabled },
+        onAutoplayChanged = { enabled -> preferences.monogramNextUp = preferences.monogramNextUp.copy(autoplay = enabled) },
         acquisitionKey = listOf(media.mediaKey, renderer)) {
         if (media.kind != TelegramMediaKind.PHOTO) {
             when (renderer) {

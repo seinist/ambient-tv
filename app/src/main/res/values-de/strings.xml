@@ -1150,13 +1150,13 @@
     <string name="next_up_play_now">Jetzt abspielen</string>
     <string name="next_up_close">Schließen</string>
     <string name="settings_next_up_title">Als Nächstes</string>
-    <string name="settings_next_up_subtitle">Bietet vor Wiedergabeende die nächste Folge oder das nächste SmartTube-Video an.</string>
+    <string name="settings_next_up_subtitle">Nächste Folge oder nächster Sammlungstitel vor Wiedergabeende.</string>
     <string name="settings_next_up_enabled">„Als Nächstes“ anzeigen</string>
-    <string name="settings_next_up_enabled_hint">Nur für Serien.</string>
+    <string name="settings_next_up_enabled_hint">Gilt für Plex, Jellyfin und Emby.</string>
     <string name="settings_next_up_lead_time">Anzeigen vor dem Ende</string>
     <string name="settings_next_up_seconds">%1$d Sekunden</string>
     <string name="settings_next_up_autoplay">Serienfolgen automatisch abspielen</string>
-    <string name="settings_next_up_autoplay_hint">SmartTube hat eine eigene Einstellung.</string>
+    <string name="settings_next_up_autoplay_hint">Spielt automatisch die nächste Folge ab.</string>
     <string name="settings_next_up_still_watching">„Noch dabei?“ fragen nach</string>
     <string name="settings_next_up_off">Aus</string>
     <string name="settings_next_up_autoplay_collections">Sammlungen automatisch fortsetzen</string>
@@ -2529,4 +2529,6 @@
     <string name="settings_next_up_confirmation_timeout">Bestätigungsfrist</string>
     <string name="settings_next_up_confirmation_unlimited">Unbegrenzt</string>
     <string name="settings_next_up_confirmation_seconds">%1$d s</string>
+    <string name="settings_next_up_library_group">Plex / Jellyfin / Emby</string>
+    <string name="settings_next_up_source_autoplay">Nächstes Element automatisch abspielen</string>
 </resources>

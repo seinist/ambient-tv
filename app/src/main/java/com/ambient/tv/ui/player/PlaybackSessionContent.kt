@@ -74,12 +74,12 @@ fun PlaybackSessionContent(
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val chrome = LocalPlayerChromeState.current
     val preferences = videoImagePreferences(androidx.compose.ui.platform.LocalContext.current)
-    // This is a global presentation choice. Refresh it on settings import/TV sync as well as
+    // Presentation follows the active source's independent settings. Refresh it on settings import/TV sync as well as
     // player entry, without replacing the session or restarting its countdown effects.
-    val minimalNextUp by remember(preferences) {
+    val minimalNextUp by remember(preferences, metadata.source) {
         preferences.changes().onStart { emit(Unit) }
-            .map { preferences.nextUpMinimalEnabled }.distinctUntilChanged()
-    }.collectAsState(initial = preferences.nextUpMinimalEnabled)
+            .map { preferences.nextUpMinimalForSource(metadata.source) }.distinctUntilChanged()
+    }.collectAsState(initial = preferences.nextUpMinimalForSource(metadata.source))
     var introSkipMode by remember(metadata.route) { mutableStateOf(metadata.introSkipMode) }
     var creditsSkipMode by remember(metadata.route) { mutableStateOf(metadata.creditsSkipMode) }
     var autoplay by remember(metadata.route, metadata.nextUpConfig.autoplay) {

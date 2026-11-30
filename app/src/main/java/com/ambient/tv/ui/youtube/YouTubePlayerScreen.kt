@@ -148,6 +148,9 @@ import com.ambient.tv.youtube.youtubeVlcPlaybackUri
 import timber.log.Timber
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.ambient.tv.util.withoutUrlQueries
 import okhttp3.OkHttpClient
 import com.ambient.tv.ui.player.handlePlayerOsdKey
@@ -194,6 +197,11 @@ fun YouTubePlayerScreen(
     }
     val context = LocalContext.current
     val prefs = remember { EntryPointAccessors.fromApplication(context.applicationContext, YouTubePrefsEntryPoint::class.java).prefs() }
+    val nextUpPreferences by remember(prefs) {
+        prefs.changes().onStart { emit(Unit) }.map {
+            Triple(prefs.smartTubeNextUp, prefs.youtubeAutoplayNextEnabled, prefs.youtubeNextUpStillWatching)
+        }.distinctUntilChanged()
+    }.collectAsState(initial = Triple(prefs.smartTubeNextUp, prefs.youtubeAutoplayNextEnabled, prefs.youtubeNextUpStillWatching))
     val persistentVideoHost = LocalPersistentPlaybackVideoHost.current
     val channelOsd = state.channel?.takeIf { !isTrailer && onOpenChannel != null }?.let { channel ->
         YouTubeChannelOsd(
@@ -453,13 +461,13 @@ fun YouTubePlayerScreen(
                     nextUp = nextUp,
                     successorsLoading = state.successorsLoading,
                     nextUpConfig = NextUpConfig(
-                        enabled = prefs.nextUpEnabled && !isTrailer,
-                        leadSeconds = prefs.nextUpLeadSeconds,
-                        autoplay = prefs.youtubeAutoplayNextEnabled && !isTrailer,
-                        stillWatchingEvery = prefs.youtubeNextUpStillWatching,
-                        confirmationTimeoutSeconds = prefs.nextUpConfirmationTimeoutSeconds,
-                        showOverlay = prefs.nextUpOverlayEnabled,
-                        minimal = prefs.nextUpMinimalEnabled,
+                        enabled = nextUpPreferences.first.enabled && !isTrailer,
+                        leadSeconds = nextUpPreferences.first.leadSeconds,
+                        autoplay = nextUpPreferences.second && !isTrailer,
+                        stillWatchingEvery = nextUpPreferences.third,
+                        confirmationTimeoutSeconds = nextUpPreferences.first.confirmationTimeoutSeconds,
+                        showOverlay = nextUpPreferences.first.overlayEnabled,
+                        minimal = nextUpPreferences.first.minimalEnabled,
                     ),
                 ),
                 onStopped = onBack,

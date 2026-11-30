@@ -545,12 +545,15 @@ Je Wiedergabe im Player: Untertitelspur und **Untertitel-Verzögerung** (Schritt
 | --- | --- | --- | --- |
 | Serien-Intros überspringen | Aus · Schaltfläche anzeigen · Automatisch | Schaltfläche anzeigen | Nutzt die Intro-Markierung des Servers. |
 | Abspann überspringen | Aus · Schaltfläche anzeigen · Automatisch | Schaltfläche anzeigen | Nutzt die Abspann-Markierung des Servers. |
-| „Als Nächstes“ anzeigen | An / Aus | An | Folgen und SmartTube-Videos; nicht Filme, Live-TV, Livestreams oder Audio. |
+| „Als Nächstes“ anzeigen | An / Aus | An | Folgen und Sammlungstitel von Plex, Jellyfin und Emby. |
 | Anzeigen vor dem Ende | 10, 20, 30, 60 s | 30 s | Sichtbar bei „Als Nächstes“ an. |
 | Minimalistischer NextUp-Dialog | An / Aus | Aus | Eine kompakte Karte mit dem nächsten Titel, Countdown und Abspielen/Schließen statt der Vorschau mit Bild. Autoplay und „Noch dabei?“ wirken wie bisher; die Karte wartet, solange Bedienleiste, ein Panel oder das Spulen genutzt werden. |
 | Serienfolgen automatisch abspielen | An / Aus | Aus | |
 | Sammlungen automatisch fortsetzen | An / Aus | Aus | Nächster Film in der Reihenfolge der Sammlung. |
 | „Noch dabei?“ fragen nach | Aus, 2, 3, 5 Wechsel | 3 | Sichtbar, wenn ein Autoplay an ist. |
+| Bestätigungsfrist | 10, 30, 60, 120 s oder unbegrenzt | 60 s | Nur bei aktiver „Noch dabei?“-Abfrage. |
+
+**Getrennte NextUp-Einstellungen:** Die Tabelle betrifft Plex, Jellyfin und Emby gemeinsam. SmartTube und Monogram haben jeweils in ihren Systemeinstellungen eine eigene NextUp-Gruppe mit Ein/Aus, Overlay, minimalem Dialog, Vorlaufzeit, Autoplay, „Noch dabei?“ und Bestätigungsfrist. SmartTube fragt standardmäßig nicht nach; Monogram standardmäßig nach drei Wechseln. Bestehende gemeinsame Werte werden beim App-Update einmalig übernommen und danach unabhängig gespeichert. Backups und TV-Sync transportieren die neuen Gruppen separat.
 
 Im „Als Nächstes“-Dialog steht der Schalter für automatische Wiedergabe unten links neben Schließen. Jetzt abspielen / Weiterschauen bleibt rechts und erhält den Startfokus. Lange Beschriftungen und die optionale Aktion Abspann überspringen werden bei Bedarf in eine weitere Zeile umgebrochen; im Header stehen nur Titel und Countdown/Status. **Schließen** blendet den Dialog nur aus: Ist die automatische Wiedergabe an (auch erst im Dialog eingeschaltet), startet das nächste Element am Ende trotzdem; um das zu verhindern, die automatische Wiedergabe ausschalten. Hat der Dialog beim Start eines sehr kurzen Videos keinen Fokus, holt ihn die erste Richtungs- oder OK-Taste in den Dialog.
 

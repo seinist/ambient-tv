@@ -63,6 +63,8 @@ data class NextUpSettingsDraft(
     val minimalEnabled: Boolean = false,
     val stillWatchingEpisodes: Int = 3,
     val youtubeStillWatching: Int = 0,
+    val smartTube: SourceNextUpSettings = SourceNextUpSettings(),
+    val monogram: MonogramNextUpSettings = MonogramNextUpSettings(),
     val confirmationTimeoutSeconds: Int = 60,
 )
 
@@ -481,6 +483,8 @@ internal fun SettingsUiState.editableValues(): List<Any?> = listOf(
     nextUpMinimalEnabled,
     nextUpStillWatchingEpisodes,
     nextUp.youtubeStillWatching,
+    nextUp.smartTube,
+    nextUp.monogram,
     nextUp.confirmationTimeoutSeconds,
     sleepAutoStartKey,
     sleepWarningMinutes,
@@ -686,6 +690,8 @@ internal fun mergeStoredSettings(draft: SettingsUiState, baseline: SettingsUiSta
         minimalEnabled = if (draft.nextUpMinimalEnabled != baseline.nextUpMinimalEnabled) draft.nextUpMinimalEnabled else stored.nextUpMinimalEnabled,
         stillWatchingEpisodes = if (draft.nextUpStillWatchingEpisodes != baseline.nextUpStillWatchingEpisodes) draft.nextUpStillWatchingEpisodes else stored.nextUpStillWatchingEpisodes,
         youtubeStillWatching = if (draft.nextUp.youtubeStillWatching != baseline.nextUp.youtubeStillWatching) draft.nextUp.youtubeStillWatching else stored.nextUp.youtubeStillWatching,
+        smartTube = draft.nextUp.smartTube.mergeEdits(baseline.nextUp.smartTube, stored.nextUp.smartTube),
+        monogram = draft.nextUp.monogram.mergeEdits(baseline.nextUp.monogram, stored.nextUp.monogram),
         confirmationTimeoutSeconds = if (draft.nextUp.confirmationTimeoutSeconds != baseline.nextUp.confirmationTimeoutSeconds) draft.nextUp.confirmationTimeoutSeconds else stored.nextUp.confirmationTimeoutSeconds,
     ),
     sleepAutoStartKey = if (draft.sleepAutoStartKey != baseline.sleepAutoStartKey) draft.sleepAutoStartKey else stored.sleepAutoStartKey,
