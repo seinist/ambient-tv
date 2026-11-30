@@ -514,6 +514,68 @@ class BuildModeTests(unittest.TestCase):
             checkout.assert_not_called()
             catalog.assert_not_called()
 
+    def test_build_environment_requires_only_mode_specific_tools(self):
+        import build_melonds_gles_candidate as candidate
+
+        with tempfile.TemporaryDirectory() as work:
+            ndk = Path(work)
+            for missing in ("nm", "readelf"):
+                with self.subTest(missing=missing), patch.object(
+                        candidate.shutil, "which", side_effect=lambda name: None if name == missing else "/host/" + name):
+                    with self.assertRaisesRegex(RuntimeError, "Host nm and readelf"):
+                        candidate.candidate_build_environment("arm64-v8a", None, True)
+            with patch.object(candidate.shutil, "which", side_effect=lambda name: "/host/" + name):
+                self.assertEqual(candidate.candidate_build_environment("arm64-v8a", None, True),
+                                 (["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"], "/host/nm"))
+            for missing_ndk in (None, ndk):
+                with self.assertRaisesRegex(ValueError, "NDK toolchain"):
+                    candidate.candidate_build_environment("arm64-v8a", missing_ndk, False)
+            toolchain = ndk / "build/cmake/android.toolchain.cmake"
+            toolchain.parent.mkdir(parents=True)
+            toolchain.touch()
+            with self.assertRaisesRegex(ValueError, "llvm-nm"):
+                candidate.candidate_build_environment("arm64-v8a", ndk, False)
+            bin_dir = ndk / "toolchains/llvm/prebuilt/host/bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "llvm-nm").touch()
+            (bin_dir / "llvm-readelf").touch()
+            for abi in ("arm64-v8a", "armeabi-v7a", "x86_64"):
+                args, nm = candidate.candidate_build_environment(abi, ndk, False)
+                self.assertEqual(nm, bin_dir / "llvm-nm")
+                self.assertEqual(args, ["-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
+                                       "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
+                                       "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"])
+
+    def test_build_environment_checked_before_checkout(self):
+        import build_melonds_gles_candidate as candidate
+
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            (root / "cores").mkdir()
+            (root / "cores/cores.json").write_text("{}")
+            core = {"core": "melondsds", "abis": ["arm64-v8a"],
+                    "repo": "wrapper", "commit": "a" * 40,
+                    "melonds_engine": {"repo": "engine", "commit": "b" * 40}}
+            with patch.object(candidate, "ROOT", root), \
+                    patch.object(candidate, "validate_catalog", return_value=(None, [core], None)), \
+                    patch.object(candidate, "checkout") as checkout:
+                with self.assertRaisesRegex(ValueError, "NDK toolchain"):
+                    candidate.build(root, "arm64-v8a", None)
+                checkout.assert_not_called()
+                with patch.object(candidate.shutil, "which", return_value=None):
+                    with self.assertRaisesRegex(RuntimeError, "Host nm and readelf"):
+                        candidate.build(root, "arm64-v8a", None, validate_vulkan=True, host_smoke=True)
+                checkout.assert_not_called()
+                self.assertFalse((root / "deps").exists())
+                # Preparation intentionally does not require the Android NDK
+                # or host ELF tools. Stop when its first checkout is reached.
+                with patch.object(candidate, "candidate_build_environment") as environment:
+                    checkout.side_effect = RuntimeError("checkout reached")
+                    with self.assertRaisesRegex(RuntimeError, "checkout reached"):
+                        candidate.build(root, "arm64-v8a", None, prepare_only=True)
+                    environment.assert_not_called()
+                    checkout.assert_called_once()
+
     def test_conflicting_modes_fail_before_build_or_checkout(self):
         import contextlib
         import io
