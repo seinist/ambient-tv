@@ -81,6 +81,13 @@ class SmartTubeEngine @Inject constructor(
     /** scope (feed/search key) -> row title -> latest SmartTube MediaGroup of that row. */
     private val rowContinuations = java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.ConcurrentHashMap<String, Any>>()
     private val rowContinuationLocks = java.util.concurrent.ConcurrentHashMap<String, Mutex>()
+    private val continuationScopeLock = Any()
+    private var continuationScopeEpoch = 0L
+
+    private fun clearRowContinuations() = synchronized(continuationScopeLock) {
+        continuationScopeEpoch++
+        rowContinuations.clear()
+    }
 
     /** Freeze a row's upstream page handle for one player session, even if Home refreshes. */
     fun forkRowContinuation(sourceScope: String, playerScope: String, rowId: String): Boolean {
@@ -176,7 +183,7 @@ class SmartTubeEngine @Inject constructor(
     /** Keep YouTube/SmartTube metadata language independent from the app UI language. */
     fun applyMetadataLanguage() {
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         val language = LanguagePreferences.baseLanguage(LanguagePreferences.resolve(appPreferences.metadataLanguageKey))
             ?: return
         globalPreferences()?.call("setPreferredLanguage", language)
@@ -215,7 +222,7 @@ class SmartTubeEngine @Inject constructor(
     suspend fun signOut() = io {
         clearAccountAttention()
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         subscriptionOverrides.value = emptyMap()
         likeOverrides.clear()
         runCatching { signInDisposable?.call("dispose") }
@@ -263,7 +270,7 @@ class SmartTubeEngine @Inject constructor(
         check(prefs.invokeCompatible("setMediaServiceAccountData", merged).invoked) { "SmartTube account storage unavailable" }
         if (!initialized) return // The first manager() call restores the new list.
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         val signIn = service("getSignInService")
         check(signIn.invokeCompatible("reloadStoredAccounts").invoked) { "SmartTube account reload unavailable" }
     }
@@ -498,7 +505,7 @@ class SmartTubeEngine @Inject constructor(
 
     suspend fun requestSignInCode(): String? {
         playbackMetadata.clear()
-        rowContinuations.clear()
+        clearRowContinuations()
         val observable = io { service("getSignInService").call("signInObserve") } ?: return null
         val code = CompletableDeferred<String?>()
 
@@ -1083,6 +1090,7 @@ class SmartTubeEngine @Inject constructor(
     ): List<YouTubeRow> = withContext(Dispatchers.IO) {
         requestPlaybackWarmup()
         val rowScope = coroutineContext[RowContinuationScope]?.scope
+        val scopeEpoch = synchronized(continuationScopeLock) { continuationScopeEpoch }
         val content = service("getContentService")
         onlineServices.request("youtube", isFailure = ::smartTubeServiceRequestFailed) { request ->
             var attempted = false
@@ -1163,7 +1171,10 @@ class SmartTubeEngine @Inject constructor(
                 if (accumulated.isNotEmpty()) {
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     if (homeFeed && continuations != null && rowScope != null) {
-                        rowContinuations[rowScope] = continuations
+                        synchronized(continuationScopeLock) {
+                            if (scopeEpoch != continuationScopeEpoch) throw CancellationException("SmartTube account or language changed")
+                            rowContinuations[rowScope] = continuations
+                        }
                     }
                     return@request accumulated.values.toList()
                 }

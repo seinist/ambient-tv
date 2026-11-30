@@ -5,6 +5,7 @@ import java.lang.reflect.Proxy
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.withTimeoutOrNull
@@ -46,7 +47,7 @@ internal fun reactiveContent(value: Any): Flow<Any>? {
             disposable?.javaClass?.methods?.firstOrNull { it.name == "dispose" && it.parameterCount == 0 }
                 ?.invoke(disposable)
         }
-    }
+    }.buffer(129) // accommodate a synchronous finite Home burst plus the overflow sentinel
 }
 
 /**

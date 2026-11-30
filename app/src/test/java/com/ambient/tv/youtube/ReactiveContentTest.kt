@@ -116,6 +116,21 @@ class ReactiveContentTest {
         assertEquals((0 until 40).toList(), received)
     }
 
+    class SynchronousHomeFeed {
+        fun subscribe(next: Consumer, error: Consumer, complete: Action): Disposable {
+            repeat(100) { next.accept(it) }
+            complete.run()
+            return Disposable()
+        }
+    }
+
+    @Test fun synchronousHomeBurstDoesNotOverflowBridge() = runBlocking {
+        val received = mutableListOf<Any>()
+        assertTrue(reactiveContent(SynchronousHomeFeed())!!
+            .collectBoundedSnapshot(1_000L, 128) { received += it })
+        assertEquals((0 until 100).toList(), received)
+    }
+
     @Test fun exactEmissionLimitIsCompleteOnlyWithUpstreamCompletion() = runBlocking {
         val received = mutableListOf<Int>()
         assertTrue(flow { repeat(16) { emit(it) } }

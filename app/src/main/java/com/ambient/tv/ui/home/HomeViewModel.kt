@@ -1890,7 +1890,8 @@ class HomeViewModel @Inject constructor(
                                 }
                             }
                             val failure = result.exceptionOrNull()
-                            if (generation == youtubeRowsGeneration && result.isSuccess) {
+                            if (generation == youtubeRowsGeneration && result.isSuccess &&
+                                youtubeContentCache.revision() == revision) {
                                 val rows = result.getOrThrow()
                                 val hadCachedRows = youtubeContentCache.get(cacheKey).orEmpty()
                                     .any { it.items.isNotEmpty() }
@@ -1920,13 +1921,13 @@ class HomeViewModel @Inject constructor(
                             } else if (generation == youtubeRowsGeneration && failure is IncompleteYouTubeFeedException &&
                                 partialRows.isNotEmpty() && youtubeContentCache.revision() == revision
                             ) {
-                                // SmartTube stopped at its emission/time limit: keep what arrived
-                                // as display state for the next opening, without deleting entries.
-                                timber.log.Timber.tag("youtube-rows").i(failure, "Home %s stopped early; keeping %d partial rows as display state", cacheKey, partialRows.size)
                                 if (definition.contentKey == "home" && !youtubeContentCache.get(cacheKey).isNullOrEmpty()) {
                                     // Never persist a hybrid of stale and truncated recommendations.
+                                    timber.log.Timber.tag("youtube-rows").i(failure, "Home %s refresh incomplete; retaining previous snapshot", cacheKey)
                                     return@withPermit
                                 }
+                                // Other feeds and uncached Home can still display useful partial rows.
+                                timber.log.Timber.tag("youtube-rows").i(failure, "Home %s stopped early; keeping %d partial rows as display state", cacheKey, partialRows.size)
                                 val stored = youtubeContentCache.persistPartial(cacheKey, partialRows, revision)
                                 if (youtubeHomePins.mayApplyFresh(definition.contentKey, definition.contentKey in youtubeSourceRows)) {
                                     homeYouTubeSourceRow(stored, HOME_ROW_LIMIT)?.let { updateHomeYouTubeRow(generation, definition, it) }
