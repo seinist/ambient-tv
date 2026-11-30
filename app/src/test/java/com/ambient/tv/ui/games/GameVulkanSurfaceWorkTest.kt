@@ -32,6 +32,7 @@ class GameVulkanSurfaceWorkTest {
                 evidence.record(old, prior)
                 var applied = 0
                 var retired = 0
+                var proofDuringRetirement = false
                 assertEquals(applySucceeds, evidence.applyFullscreenGate(
                     current = { key },
                     apply = {
@@ -40,14 +41,15 @@ class GameVulkanSurfaceWorkTest {
                     },
                     retire = {
                         retired++
-                        assertFalse(evidence.isAccepted(old))
-                        assertFalse(evidence.isAccepted(active))
+                        proofDuringRetirement = evidence.isAccepted(old) || evidence.isAccepted(active)
                         if (retireOutcome == 2) error("retirement exception")
                         retireOutcome == 1
                     },
                 ))
                 assertEquals(1, applied)
                 assertEquals(if (applySucceeds) 0 else 1, retired)
+                // Assertions outside the caught callback cannot be swallowed.
+                assertFalse(proofDuringRetirement)
                 assertEquals(applySucceeds && prior, evidence.isAccepted(old))
                 assertFalse(evidence.isAccepted(active))
                 if (!applySucceeds && key != null) {
