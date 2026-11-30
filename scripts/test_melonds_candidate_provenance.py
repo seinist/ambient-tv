@@ -372,6 +372,38 @@ class RetainCandidateTests(unittest.TestCase):
                 output.unlink()
 
 
+class BuildModeTests(unittest.TestCase):
+    def test_conflicting_modes_fail_before_build_or_checkout(self):
+        import contextlib
+        import io
+        import build_melonds_gles_candidate as candidate
+
+        for flags in (["--prepare-only", "--output", "unused"],
+                      ["--host-smoke", "--output", "unused"],
+                      ["--host-smoke", "--prepare-only"],
+                      ["--verify-output", "unused", "--prepare-only"],
+                      ["--verify-output", "unused", "--host-smoke"],
+                      ["--verify-output", "unused", "--output", "other"]):
+            with self.subTest(flags=flags), patch("sys.argv", ["candidate", *flags]), \
+                    patch.object(candidate, "build") as build, \
+                    patch.object(candidate, "verify_candidate") as verify, \
+                    contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as exc:
+                    candidate.main()
+                self.assertEqual(exc.exception.code, 2)
+                build.assert_not_called()
+                verify.assert_not_called()
+        for prepare, output, smoke in ((True, Path("unused"), False),
+                                       (True, None, True),
+                                       (False, Path("unused"), True),
+                                       (True, Path("unused"), True)):
+            with self.subTest(prepare=prepare, output=output, smoke=smoke), \
+                    patch.object(candidate, "checkout") as checkout:
+                with self.assertRaises(ValueError):
+                    candidate.build(None, "arm64-v8a", None, prepare, output, False, smoke)
+                checkout.assert_not_called()
+
+
 class CheckoutTests(unittest.TestCase):
     def test_exact_upstream_pin(self):
         with tempfile.TemporaryDirectory() as work:
