@@ -8,6 +8,7 @@
 #include "ambient_vulkan_3d_target.h"
 #include "ambient_vulkan_2d.h"
 #include "ambient_vulkan_capture_targets.h"
+#include "ambient_vulkan_2d_targets.h"
 #include "ambient_vulkan_texture_cache.h"
 #include <cmath>
 #include <cstdio>
@@ -782,6 +783,146 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     std::puts("PASS owned DS capture wrap, blend, cross-bank and same-bank snapshot/downscale readback");
 }
 
+// Real BG, sprite atlas, sprite MRT and compositor shaders in one
+// command buffer. The second scanline chunk must not overwrite the first.
+static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family) {
+    constexpr VkExtent2D extent{256,192};
+    constexpr VkDeviceSize pixels=256ull*192*4;
+    Scene2DTargets scene;
+    check(scene.initialize(physical,device,VK_NULL_HANDLE,1,generated::bg_layer,
+          generated::sprite_pre,generated::sprite,generated::compositor),"owned DS 2D targets");
+    const auto initialBytes=scene.allocationBytes();
+    require(initialBytes>0&&!scene.sampledOutput().imageView,"unprepared 2D output exposed");
+    RasterImage vram,bgPalette,objPalette,mosaic;
+    constexpr auto usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
+    check(vram.initialize(physical,device,VK_FORMAT_R8_UINT,{1024,1},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"2D VRAM");
+    check(bgPalette.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{256,1},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"BG palette");
+    check(objPalette.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{256,1},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"OBJ palette");
+    check(mosaic.initialize(physical,device,VK_FORMAT_R8_SINT,{256,16},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"mosaic table");
+    SampledColorLayers capture;
+    check(capture.initialize(physical,device,{1,1},1),"unused capture array");
+    VkSamplerCreateInfo si{};
+    si.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
+    si.magFilter=si.minFilter=VK_FILTER_NEAREST;si.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
+    si.addressModeU=si.addressModeV=si.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    VkSampler sampler{};
+    check(vkCreateSampler(device,&si,nullptr,&sampler),"2D capture sampler");
+    TextureUploadArena upload;
+    check(upload.initialize(physical,device,256*1024,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
+          VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT),"2D frame slices");
+    check(upload.begin(),"2D upload begin");
+    const float rectangle[]{0,0,1,0,0,1,0,1,1,0,1,1};
+    VkDeviceSize rectOffset{};
+    check(upload.append(rectangle,sizeof(rectangle),rectOffset),"2D rectangle");
+    DescriptorArena arena;
+    check(arena.initialize(device,4,7,15),"2D descriptor arena");
+    VkBufferCreateInfo bc{};
+    bc.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;bc.size=pixels;
+    bc.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bc.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer buffer{};check(vkCreateBuffer(device,&bc,nullptr,&buffer),"2D readback buffer");
+    VkMemoryRequirements requirements{};
+    vkGetBufferMemoryRequirements(device,buffer,&requirements);
+    VkMemoryAllocateInfo ai{};
+    ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=requirements.size;
+    require(memoryType(physical,requirements.memoryTypeBits,
+        VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT|VK_MEMORY_PROPERTY_HOST_COHERENT_BIT,ai.memoryTypeIndex),
+        "2D coherent readback memory");
+    VkDeviceMemory memory{};
+    check(vkAllocateMemory(device,&ai,nullptr,&memory),"2D readback memory");
+    check(vkBindBufferMemory(device,buffer,memory,0),"2D bind");
+    void* mapped=nullptr;check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"2D map");
+    VkCommandPoolCreateInfo pi{};
+    pi.sType=VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;pi.queueFamilyIndex=family;
+    VkCommandPool pool{};check(vkCreateCommandPool(device,&pi,nullptr,&pool),"2D pool");
+    VkCommandBufferAllocateInfo alloc{};
+    alloc.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;alloc.commandPool=pool;
+    alloc.level=VK_COMMAND_BUFFER_LEVEL_PRIMARY;alloc.commandBufferCount=1;
+    VkCommandBuffer cmd{};check(vkAllocateCommandBuffers(device,&alloc,&cmd),"2D commands");
+    VkCommandBufferBeginInfo begin{};
+    begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
+    begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
+    check(vkBeginCommandBuffer(cmd,&begin),"2D begin");
+    const RasterImage* images[]{&vram,&bgPalette,&objPalette,&mosaic};
+    for(unsigned i=0;i<4;++i){
+        VkImageMemoryBarrier barrier{};
+        barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+        barrier.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+        barrier.image=images[i]->image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
+            0,0,nullptr,0,nullptr,1,&barrier);
+        VkClearColorValue fill{};
+        if(i==0)fill.uint32[0]=1;
+        if(i==1)fill.float32[1]=1.f;
+        if(i==2)fill.float32[0]=1.f;
+        vkCmdClearColorImage(cmd,barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&fill,1,&barrier.subresourceRange);
+        barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+        barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
+        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+            0,0,nullptr,0,nullptr,1,&barrier);
+    }
+    require(capture.prepare(cmd),"dummy capture prepare");
+    const VkDescriptorImageInfo cap{sampler,capture.image().view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    ambient::melonds::DsLayerConfig layers{};
+    auto& bg=layers.uBGConfig[2];
+    bg.Size[0]=bg.Size[1]=256;bg.Type=4;
+    check(scene.recordBackground(cmd,layers,2,4,vram.view(),bgPalette.view(),upload,arena,rectOffset),
+        "actual BG prerender");
+    require(scene.allocationBytes()>initialBytes,"background was not allocated lazily");
+    ambient::melonds::DsSpriteConfig sprites{};
+    auto& obj=sprites.uOAM[0];
+    obj.Size[0]=obj.Size[1]=obj.BoundSize[0]=obj.BoundSize[1]=8;
+    obj.Rotscale=0xffffffffu;obj.Type=1;obj.TileStride=64;
+    check(scene.recordSpritePre(cmd,sprites,1,vram.view(),objPalette.view(),upload,arena),"actual sprite atlas");
+    const std::array<int32_t,192> mosaicLines{};
+    check(scene.recordSprites(cmd,sprites,1,mosaicLines,false,false,0,192,cap,cap,upload,arena),
+        "actual sprite flags and depth");
+    ambient::melonds::DsScanlineConfig scanlines{};
+    for(int y=0;y<192;++y){
+        auto& line=scanlines.uScanline[y];
+        line.WinRegs=0xffffffffu;
+        line.BGOffset[2][1]=y*256;
+        line.BGRotscale[0][0]=line.BGRotscale[0][3]=256;
+    }
+    ambient::melonds::DsCompositorConfig composite{};
+    for(auto& prio:composite.uBGPrio)prio=0xffffffffu;
+    composite.uBGPrio[2]=1;composite.uEnableOBJ=1;
+    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,0,96,VK_NULL_HANDLE,
+          mosaic.view(),cap,cap,upload,arena,rectOffset),"actual BG/OBJ compositor");
+    check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,true,96,192,VK_NULL_HANDLE,
+          VK_NULL_HANDLE,cap,cap,upload,arena,rectOffset),"forced blank chunk");
+    require(scene.sampledOutput().imageView&&scene.copyOutput(cmd,buffer,0,{{0,0},extent}),"2D output readback");
+    VkBufferMemoryBarrier host{};
+    host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
+    host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
+    host.buffer=buffer;host.size=pixels;
+    vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,0,0,nullptr,1,&host,0,nullptr);
+    check(upload.flush(),"2D upload flush");
+    check(vkEndCommandBuffer(cmd),"2D end");
+    VkQueue queue{};vkGetDeviceQueue(device,family,0,&queue);
+    VkFenceCreateInfo fi{};fi.sType=VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
+    VkFence fence{};check(vkCreateFence(device,&fi,nullptr,&fence),"2D fence");
+    VkSubmitInfo submit{};submit.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
+    submit.commandBufferCount=1;submit.pCommandBuffers=&cmd;
+    check(vkQueueSubmit(queue,1,&submit,fence),"2D submit");
+    require(upload.submitted(fence),"retain 2D uploads");
+    check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull),"2D retire");
+    const auto* bytes=static_cast<const uint8_t*>(mapped);
+    for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
+        const auto* p=bytes+(y*256+x)*4;
+        const bool blank=y>=96,red=x<8&&y<8;
+        const int expected[]{blank?255:(red?248:0),blank?255:(red?0:248),blank?255:0,255};
+        for(unsigned c=0;c<4;++c)require(std::abs(int(p[c])-expected[c])<=1,"2D BG/OBJ/forced blank mismatch");
+    }
+    check(upload.begin(),"2D retired upload");require(upload.discard(),"2D discard retired upload");
+    check(arena.recycle(fence),"2D descriptor retirement");arena.reset();
+    vkDestroyFence(device,fence,nullptr);vkDestroyCommandPool(device,pool,nullptr);
+    vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
+    scene.reset();capture.reset();vkDestroySampler(device,sampler,nullptr);
+    std::puts("PASS real DS 2D background, sprite, compositor and partial forced blank output");
+}
+
 int main() {
     VkApplicationInfo app{};
     app.sType = VK_STRUCTURE_TYPE_APPLICATION_INFO;
@@ -908,6 +1049,7 @@ int main() {
     executeClear(physical,device,family,2);
     executeDisplay(physical,device,family);
     executeCapture(physical,device,family);
+    execute2D(physical,device,family);
     executeScene(physical,device,family,false);
     executeScene(physical,device,family,true);
     vkDestroyPipelineCache(device, cache, nullptr);
