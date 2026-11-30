@@ -443,8 +443,10 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun systemCore(system: GameSystem): GameCore = system.core(values["syscore.${system.id}"]) ?: system.core
 
     fun withSystemCore(system: GameSystem, core: GameCore): GameSettingsState =
-        set("syscore.${system.id}", core.id.takeIf { core.id != system.core.id && system.core(core.id) != null })
-            .set("syscoreexact.${system.id}", null)
+        withSelectionChanges(mapOf(
+            "syscore.${system.id}" to core.id.takeIf { core.id != system.core.id && system.core(core.id) != null },
+            "syscoreexact.${system.id}" to null,
+        ))
 
     fun withSystemCoreSelection(system: GameSystem, core: GameCore?, source: GameCoreSource?): GameSettingsState {
         if (core != null && system.core(core.id) == null) return this
@@ -469,9 +471,11 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun ownGameCore(system: GameSystem, gameKey: String): GameCore? = system.core(values["gamecore.$gameKey"])
 
     fun withGameCore(system: GameSystem, gameKey: String, core: GameCore?): GameSettingsState =
-        set("gamecore.$gameKey", core?.id?.takeIf { system.core(it) != null })
-            .set("gamecoreexact.$gameKey", null)
-            .set("gamecoreauto.$gameKey", null)
+        withSelectionChanges(mapOf(
+            "gamecore.$gameKey" to core?.id?.takeIf { system.core(it) != null },
+            "gamecoreexact.$gameKey" to null,
+            "gamecoreauto.$gameKey" to null,
+        ))
 
     /** Store emulator and build atomically; null/null restores full inheritance. */
     fun withGameCoreSelection(system: GameSystem, gameKey: String, core: GameCore?, source: GameCoreSource?): GameSettingsState {
@@ -494,7 +498,7 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     val coreStrategy: GameCoreStrategy get() = GameCoreStrategy.fromKey(values["core_strategy"])
 
     fun withCoreStrategy(strategy: GameCoreStrategy): GameSettingsState =
-        set("core_strategy", strategy.key).withCoreSource(GameCoreSource.AUTO)
+        withSelectionChanges(mapOf("core_strategy" to strategy.key, "core_source" to null))
 
     fun automaticCoreCandidates(system: GameSystem, gameKey: String, extension: String): List<GameCore> {
         ownGameCore(system, gameKey)?.let { return listOf(it) }
@@ -517,15 +521,21 @@ data class GameSettingsState(val values: Map<String, String> = emptyMap()) {
     fun ownSystemCoreSource(system: GameSystem): GameCoreSource? = ownCoreSource("syscoresource.${system.id}")
     fun systemCoreSource(system: GameSystem): GameCoreSource = ownSystemCoreSource(system) ?: coreSource
     fun withSystemCoreSource(system: GameSystem, source: GameCoreSource?): GameSettingsState =
-        set("syscoresource.${system.id}", source?.publicReplacement()?.key)
-            .set("syscoreexact.${system.id}", null)
+        withSelectionChanges(mapOf(
+            "syscoresource.${system.id}" to source?.publicReplacement()?.key,
+            "syscoreexact.${system.id}" to null,
+        ))
 
     fun ownGameCoreSource(gameKey: String): GameCoreSource? = ownCoreSource("gamecoresource.$gameKey")
     fun gameCoreSource(system: GameSystem, gameKey: String): GameCoreSource =
         ownGameCoreSource(gameKey) ?: systemCoreSource(system)
     fun withGameCoreSource(gameKey: String, source: GameCoreSource?): GameSettingsState =
-        set("gamecoresource.$gameKey", source?.publicReplacement()?.key)
-            .set("gamecoreexact.$gameKey", null)
+        withSelectionChanges(mapOf(
+            "gamecoresource.$gameKey" to source?.publicReplacement()?.key,
+            "gamecoreexact.$gameKey" to null,
+            // A standalone profile setter must not revive an old AUTO-emulator override.
+            "gamecoreauto.$gameKey" to "1".takeIf { source == GameCoreSource.AUTO && explicitAutomaticCore(gameKey) },
+        ))
 
     internal fun migrateCoreSource(): GameSettingsState {
         // Keep emulator IDs, saves, unrelated settings and inheritance intact.
