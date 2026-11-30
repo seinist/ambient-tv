@@ -20,6 +20,25 @@ int main(){
     assert(planCapture(0,3u<<18,100,192,false,p));
     assert(p.width==128&&p.last==128&&p.destinationLayer==3&&p.vertexCount==6);
     assert(!planCapture(0,0,130,192,false,p));
+    // Every capture height clips its last valid chunk and rejects all
+    // subsequent display-only scanlines, regardless of bank or source.
+    unsigned intervalCases=0;
+    for(unsigned size=0;size<4;++size)
+      for(unsigned dst=0;dst<16;++dst)
+        for(bool highres:{false,true})
+          for(int first=0;first<=192;++first)
+            for(int last=first;last<=192;++last){
+                const int height=size?int(size)*64:128;
+                const uint32_t control=(size<<20)|(dst<<16)|(3u<<29)|(8u<<8);
+                const bool valid=first<last&&first<height;
+                assert(planCapture(0,control,first,last,highres,p)==valid);
+                if(valid){
+                    assert(p.first==first&&p.last==std::min(last,height));
+                    assert(p.vertexCount==6*p.destination.count);
+                }
+                ++intervalCases;
+            }
+    std::printf("PASS %u capture-height interval cases\n",intervalCases);
     // Exhaustively check each valid interval and bank offset against
     // the logical-to-physical row mapping, including exact wrap boundaries.
     for(int height:{128,256})for(int offset=0;offset<height;offset+=64)
