@@ -91,6 +91,6 @@ internal class CompanionDiscreteStickGate(
     }
 
     private fun observed(hint: Int, x: Float, y: Float): Int =
-        (if (x == -1f && hint and 1 != 0) 1 else if (x == 1f && hint and 2 != 0) 2 else 0) or
-            (if (y == -1f && hint and 4 != 0) 4 else if (y == 1f && hint and 8 != 0) 8 else 0)
+        (if (x == -1f && hint and 3 == 1) 1 else if (x == 1f && hint and 3 == 2) 2 else 0) or
+            (if (y == -1f && hint and 12 == 4) 4 else if (y == 1f && hint and 12 == 8) 8 else 0)
 }
