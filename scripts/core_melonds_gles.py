@@ -145,8 +145,8 @@ def prepare_shader_compiler(source):
     return source
 
 
-def prepare_3d(source):
-    source = replace(source, """    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
+def prepare_3d_ubo(source):
+    return replace(source, """    void* unibuf = glMapBuffer(GL_UNIFORM_BUFFER, GL_WRITE_ONLY);
     if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));
     glUnmapBuffer(GL_UNIFORM_BUFFER);""", """#ifdef HAVE_OPENGLES
     // Do not require OES_mapbuffer, or unmap an unsuccessful mapping.
@@ -159,6 +159,10 @@ def prepare_3d(source):
         glUnmapBuffer(GL_UNIFORM_BUFFER);
     }
 #endif""", "3D UBO update")
+
+
+def prepare_3d(source):
+    source = prepare_3d_ubo(source)
     # Reuse the exact backend-independent packed polygon geometry for
     # GLES and Vulkan. Desktop OpenGL remains unchanged.
     source = replace(source, '#include "GPU_OpenGL.h"\n',
