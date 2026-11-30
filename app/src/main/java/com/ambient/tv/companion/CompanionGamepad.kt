@@ -260,9 +260,39 @@ object CompanionGamepadSession {
     private val deadlines = LinkedHashMap<String, Long>()
     private val previousPointer = mutableMapOf<Int, CompanionPointerState>()
     private val previousMotion = mutableMapOf<Int, CompanionMotionState>()
-    private val buttonGates = mutableMapOf<String, CompanionButtonEdgeGate>()
-    private val triggerEdges = mutableMapOf<String, CompanionTriggerEdges>()
-    private val lastState = mutableMapOf<String, CompanionGamepadState>()
+    /** One owner for all retained pad edges and their latest ordinary analog sample. */
+    private class PadEdges {
+        val buttons = CompanionButtonEdgeGate()
+        val sticks = CompanionDiscreteStickGate()
+        val triggers = CompanionTriggerEdges()
+        var latest = CompanionGamepadState()
+
+        fun update(packet: CompanionGamepadState, now: Long): Int {
+            latest = packet
+            val mask = buttons.update(packet.buttons, now)
+            sticks.update(packet.touchDirections, packet.leftX, packet.leftY,
+                packet.rightX, packet.rightY, now)
+            return mask
+        }
+
+        fun nextDelay(now: Long): Long? {
+            val buttonDelay = buttons.nextReleaseDelay(now)
+            val stickDelay = sticks.nextReleaseDelay(now)
+            return if (buttonDelay == null) stickDelay else if (stickDelay == null) buttonDelay
+                else minOf(buttonDelay, stickDelay)
+        }
+
+        fun publish(input: RetroPadInput, port: Int, mask: Int) {
+            val packet = latest
+            input.remoteState(port, mask,
+                sticks.axis(0, packet.leftX), sticks.axis(1, packet.leftY),
+                sticks.axis(2, packet.rightX), sticks.axis(3, packet.rightY),
+                triggers.pressure(0, packet.buttons, mask, packet.leftTrigger),
+                triggers.pressure(1, packet.buttons, mask, packet.rightTrigger))
+        }
+    }
+
+    private val padEdges = mutableMapOf<String, PadEdges>()
     private val delayedRelease = mutableMapOf<String, Runnable>()
     private var rewindDeadline = 0L
     private var rewindDeadman: Runnable? = null
@@ -336,32 +366,28 @@ object CompanionGamepadSession {
 
     private fun clearButtons(port: Int) {
         ports.filterValues { it == port }.keys.forEach { session ->
-            buttonGates.remove(session)?.clear()
-            triggerEdges.remove(session)
-            lastState.remove(session)
+            padEdges.remove(session)?.let {
+                it.buttons.clear()
+                it.sticks.clear()
+            }
             delayedRelease.remove(session)?.let(handler::removeCallbacks)
         }
     }
 
     private fun scheduleButtonRelease(session: String, game: Active, port: Int, revision: Long) {
         if (!ownsInput(game, session, port, revision) || session in delayedRelease) return
-        val gate = buttonGates[session] ?: return
-        val delay = gate.nextReleaseDelay(android.os.SystemClock.uptimeMillis()) ?: return
+        val edges = padEdges[session] ?: return
+        val delay = edges.nextDelay(android.os.SystemClock.uptimeMillis()) ?: return
         lateinit var task: Runnable
         task = Runnable {
             if (delayedRelease[session] !== task) return@Runnable
             delayedRelease.remove(session)
-            if (ownsInput(game, session, port, revision) && buttonGates[session] === gate) {
-                val current = lastState[session]
-                if (current != null) {
-                    val mask = gate.settle(android.os.SystemClock.uptimeMillis())
-                    val triggers = triggerEdges.getOrPut(session) { CompanionTriggerEdges() }
-                    game.input.remoteState(port, mask, current.leftX, current.leftY,
-                        current.rightX, current.rightY,
-                        triggers.pressure(0, current.buttons, mask, current.leftTrigger),
-                        triggers.pressure(1, current.buttons, mask, current.rightTrigger))
-                    scheduleButtonRelease(session, game, port, revision)
-                }
+            if (ownsInput(game, session, port, revision) && padEdges[session] === edges) {
+                val now = android.os.SystemClock.uptimeMillis()
+                val mask = edges.buttons.settle(now)
+                edges.sticks.settle(now)
+                edges.publish(game.input, port, mask)
+                scheduleButtonRelease(session, game, port, revision)
             }
         }
         delayedRelease[session] = task
@@ -574,20 +600,16 @@ object CompanionGamepadSession {
             releaseInputs(game, port, suppressHeld = true, releaseMenu = false)
             return false
         }
-        val gate = buttonGates.getOrPut(session) { CompanionButtonEdgeGate() }
-        lastState[session] = packet
+        val edges = padEdges.getOrPut(session) { PadEdges() }
         val visibleButtons = runCatching {
-            gate.update(packet.buttons, android.os.SystemClock.uptimeMillis())
+            edges.update(packet, android.os.SystemClock.uptimeMillis())
         }.getOrElse {
             // If a core fails to consume even a bounded run of tap edges, hard release the
             // entire virtual controller instead of leaving a button latched indefinitely.
             releaseInputs(game, port)
             return false
         }
-        val triggers = triggerEdges.getOrPut(session) { CompanionTriggerEdges() }
-        game.input.remoteState(port, visibleButtons, packet.leftX, packet.leftY, packet.rightX, packet.rightY,
-            triggers.pressure(0, packet.buttons, visibleButtons, packet.leftTrigger),
-            triggers.pressure(1, packet.buttons, visibleButtons, packet.rightTrigger))
+        edges.publish(game.input, port, visibleButtons)
         // A mapped menu button can synchronously change interaction inside remoteState.
         // Never re-arm timers or publish the pointer/sensor tail of that obsolete packet.
         if (!ownsInput(game, session, port, revision)) return true
