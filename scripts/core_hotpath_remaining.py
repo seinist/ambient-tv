@@ -1408,3 +1408,27 @@ def prepare_remaining(root, core, replace_once, compatibility_only=False):
         pending[path] = replace_once(source, old, new, f"{core}: {relative}")
     for path, source in pending.items():
         path.write_bytes(source.encode("utf-8"))
+
+# 3DO fixed CLUT: vectorize the common packed scanline path on little-endian ARM.
+PATCHES["opera"] += [
+    [
+        "libopera/opera_vdlp.c",
+        "#include <string.h>\n",
+        "#include <string.h>\n#if (defined(__ARM_NEON) || defined(__ARM_NEON__)) && defined(__BYTE_ORDER__) && __BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__\n#include <arm_neon.h>\n#define AMBIENT_VDLP_NEON 1\n#endif\n"
+    ],
+    [
+        "libopera/opera_vdlp.c",
+        "  for(x = 0; x < width; x++)\n    dst[x] = fixed_clut_to_0RGB1555(*(uint16_t*)&src[x]);",
+        "  x = 0;\n#ifdef AMBIENT_VDLP_NEON\n  /* Interleaved VRAM halfwords: take the same low halfword as the scalar path.\n   * Keep the final pixel scalar so a vector load never reaches past the last\n   * halfword that the original renderer would have read. */\n  for(; x + 8 < width; x += 8)\n    {\n      uint16x8_t p = vld2q_u16((const uint16_t*)(src + x)).val[0];\n      vst1q_u16(dst + x, vandq_u16(p, vdupq_n_u16(0x7fff)));\n    }\n#endif\n  for(; x < width; x++)\n    dst[x] = fixed_clut_to_0RGB1555(*(uint16_t*)&src[x]);"
+    ],
+    [
+        "libopera/opera_vdlp.c",
+        "  for(x = 0; x < width; x++)\n    dst[x] = fixed_clut_to_RGB565(*(uint16_t*)&src[x]);",
+        "  x = 0;\n#ifdef AMBIENT_VDLP_NEON\n  /* Interleaved VRAM halfwords: take the same low halfword as the scalar path.\n   * Keep the final pixel scalar so a vector load never reaches past the last\n   * halfword that the original renderer would have read. */\n  for(; x + 8 < width; x += 8)\n    {\n      uint16x8_t p = vld2q_u16((const uint16_t*)(src + x)).val[0];\n      uint16x8_t rg = vshlq_n_u16(vandq_u16(p, vdupq_n_u16(0x7fe0)), 1);\n      vst1q_u16(dst + x, vorrq_u16(rg, vandq_u16(p, vdupq_n_u16(31))));\n    }\n#endif\n  for(; x < width; x++)\n    dst[x] = fixed_clut_to_RGB565(*(uint16_t*)&src[x]);"
+    ],
+    [
+        "libopera/opera_vdlp.c",
+        "  for(x = 0; x < width; x++)\n    dst[x] = fixed_clut_to_XRGB8888(*(uint16_t*)&src[x]);",
+        "  x = 0;\n#ifdef AMBIENT_VDLP_NEON\n  /* Interleaved VRAM halfwords: take the same low halfword as the scalar path.\n   * Keep the final pixel scalar so a vector load never reaches past the last\n   * halfword that the original renderer would have read. */\n  for(; x + 8 < width; x += 8)\n    {\n      uint16x8_t p = vld2q_u16((const uint16_t*)(src + x)).val[0];\n      uint32x4_t lo = vmovl_u16(vget_low_u16(p));\n      uint32x4_t hi = vmovl_u16(vget_high_u16(p));\n      uint32x4_t rmask = vdupq_n_u32(0x7c00), gmask = vdupq_n_u32(0x03e0), bmask = vdupq_n_u32(31);\n      vst1q_u32(dst + x, vorrq_u32(vorrq_u32(vshlq_n_u32(vandq_u32(lo, rmask), 9),\n                   vshlq_n_u32(vandq_u32(lo, gmask), 6)), vshlq_n_u32(vandq_u32(lo, bmask), 3)));\n      vst1q_u32(dst + x + 4, vorrq_u32(vorrq_u32(vshlq_n_u32(vandq_u32(hi, rmask), 9),\n                   vshlq_n_u32(vandq_u32(hi, gmask), 6)), vshlq_n_u32(vandq_u32(hi, bmask), 3)));\n    }\n#endif\n  for(; x < width; x++)\n    dst[x] = fixed_clut_to_XRGB8888(*(uint16_t*)&src[x]);"
+    ]
+]

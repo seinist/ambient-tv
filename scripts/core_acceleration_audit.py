@@ -180,8 +180,11 @@ def requirements(core, abi, profile):
     arm64 = abi == "arm64-v8a"
     # These are build-path contracts, not claims that a given runtime option
     # is enabled or a particular function has become faster.
-    if core in {"virtualjaguar", "opera"}:
-        return {"input_hotpath": ("libretro.c" if core == "virtualjaguar" else "lr_input.c", ())}
+    if core == "virtualjaguar":
+        return {"input_hotpath": ("libretro.c", ())}
+    if core == "opera":
+        return {"input_hotpath": ("lr_input.c", ()),
+                "vdlp_scanline": ("libopera/opera_vdlp.c", ())}
     if core in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}:
         source = {"tyrquake": "common/libretro.c", "freeintv": "src/libretro.c"}.get(core, "libretro/libretro.c")
         return {"engine_frontend_hotpath": (source, ())}
