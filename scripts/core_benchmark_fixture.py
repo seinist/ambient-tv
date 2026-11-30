@@ -50,6 +50,7 @@ def snapshot_tree(root, *, max_entries=MAX_ENTRIES, max_depth=MAX_DEPTH,
     if not stat.S_ISDIR(root_before.st_mode):
         raise ValueError('Fixture root must be a real directory')
     files, directories = {}, []
+    observed = {}
     count, total, path_bytes = 0, 0, 0
 
     def visit(path, prefix, depth, before, parent_fd=None):
@@ -76,6 +77,7 @@ def snapshot_tree(root, *, max_entries=MAX_ENTRIES, max_depth=MAX_DEPTH,
                         raise ValueError('Fixture tree exceeds path budget')
                     path_bytes += size
                     st = entry.stat(follow_symlinks=False)
+                    observed[name] = identity(st)
                     if stat.S_ISDIR(st.st_mode):
                         directories.append(name)
                         visit(entry.name, name + '/', depth + 1, st, fd)
@@ -92,7 +94,36 @@ def snapshot_tree(root, *, max_entries=MAX_ENTRIES, max_depth=MAX_DEPTH,
         finally:
             os.close(fd)
 
+    def recheck(path, prefix, before, parent_fd=None):
+        # A file changed in place after its hash does not update its parent
+        # directory mtime. Re-observe the entire inventory without hashing
+        # payloads again. Keep directory traversal descriptor-relative.
+        fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW |
+                     os.O_NONBLOCK, dir_fd=parent_fd)
+        try:
+            if identity(os.fstat(fd)) != before:
+                raise ValueError('Fixture directory changed before final recheck')
+            with os.scandir(fd) as entries:
+                for entry in entries:
+                    name = prefix + entry.name
+                    expected = observed.pop(name, None)
+                    if expected is None:
+                        raise ValueError('Fixture inventory changed during final recheck')
+                    actual = entry.stat(follow_symlinks=False)
+                    if identity(actual) != expected:
+                        raise ValueError('Fixture entry changed after hashing')
+                    if stat.S_ISDIR(actual.st_mode):
+                        recheck(entry.name, name + '/', expected, fd)
+            if (identity(os.fstat(fd)) != before or
+                    identity(os.stat(path, dir_fd=parent_fd, follow_symlinks=False)) != before):
+                raise ValueError('Fixture directory changed during final recheck')
+        finally:
+            os.close(fd)
+
     visit(root, '', 0, root_before)
+    recheck(root, '', identity(root_before))
+    if observed:
+        raise ValueError('Fixture entries disappeared before final recheck')
     return dict(sorted(files.items())), sorted(directories)
 
 
