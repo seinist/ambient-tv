@@ -325,6 +325,22 @@ int main() {
                 assert(graph.validForAdmission() == (suffix == "0"));
             }
         }
+        // A zero first scale is still a present key; duplicates must never
+        // change the budget parser's interpretation of the runtime preset.
+        for (const std::string axis : {"scale_x0", "scale_y0"}) {
+            const auto key = axis + " = ";
+            for (const std::string first : {"0", "0.0", "1.0", "2.0"}) {
+                for (const std::string second : {"0", "0.0", "1.0", "2.0"}) {
+                    auto duplicate = canonical;
+                    const auto pos = duplicate.find(key);
+                    assert(pos != std::string::npos);
+                    duplicate.replace(pos + key.size(), 3, first);
+                    { std::ofstream out(file); out << duplicate << key << second << "\n"; }
+                    graph.parse(file.string());
+                    assert(!graph.validForAdmission() && !graph.allows(g,8192));
+                }
+            }
+        }
         for (const std::string key : {"float_framebuffer0", "srgb_framebuffer0"}) {
             for (const std::string first : {"true", "false"}) {
                 for (const std::string second : {"true", "false"}) {
