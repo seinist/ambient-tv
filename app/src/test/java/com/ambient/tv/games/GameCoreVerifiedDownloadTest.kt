@@ -38,6 +38,32 @@ class GameCoreVerifiedDownloadTest {
         }.exceptionOrNull() is CancellationException)
         assertEquals(256 * 1024, out.size())
     }
+    @Test fun cancellationDuringWriteSuppressesProgress() {
+        var cancelled = false
+        var progress = 0
+        val out = object : ByteArrayOutputStream() {
+            override fun write(b: ByteArray, off: Int, len: Int) {
+                super.write(b, off, len)
+                cancelled = true
+            }
+        }
+        assertThrows(CancellationException::class.java) {
+            copyVerifiedCoreArchive(data.inputStream(), out, hash, data.size.toLong(), { progress++ }, {
+                if (cancelled) throw CancellationException()
+            })
+        }
+        assertEquals(256 * 1024, out.size())
+        assertEquals(0, progress)
+        val untouched = ByteArrayOutputStream()
+        assertThrows(CancellationException::class.java) {
+            copyVerifiedCoreArchive(data.inputStream(), untouched, hash, data.size.toLong(), { progress++ }, {
+                throw CancellationException()
+            })
+        }
+        assertEquals(0, untouched.size())
+        assertEquals(0, progress)
+    }
+
     @Test fun invalidReadsFailWithoutWritingOrSpinning() {
         for (invalid in listOf(0, -2, Int.MAX_VALUE)) {
             var reads = 0
