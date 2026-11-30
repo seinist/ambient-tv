@@ -105,9 +105,13 @@ public:
         }
         if(state_!=State::Recording||abandoned_||!queue||bool(lock)!=bool(unlock))
             return VK_ERROR_INITIALIZATION_FAILED;
-        auto r=uploads_.flush();
-        if(r==VK_SUCCESS)r=vkEndCommandBuffer(cmd_);
-        if(r==VK_SUCCESS)r=vkResetFences(device_,1,&fence_);
+        // Each preparatory operation can race a different owner reporting
+        // device loss. Stop before the next driver operation, while retaining
+        // the raw queue-submit result below for accepted-work accounting.
+        auto run=[&](auto&& operation){return health?health->run(operation):operation();};
+        auto r=run([&]{return uploads_.flush();});
+        if(r==VK_SUCCESS)r=run([&]{return vkEndCommandBuffer(cmd_);});
+        if(r==VK_SUCCESS)r=run([&]{return vkResetFences(device_,1,&fence_);});
         if(r!=VK_SUCCESS){
             if(health)r=health->observe(r);
             if(r==VK_ERROR_DEVICE_LOST)deviceLost_=true;

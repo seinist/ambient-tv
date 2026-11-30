@@ -19,6 +19,9 @@ struct EmulatorQueue {
     bool valid() const noexcept{return physical&&device&&queue&&lock&&unlock;}
     bool lost() const noexcept{return health&&health->lost();}
     VkResult observe(VkResult r) const noexcept{return health?health->observe(r):r;}
+    template<class Operation> VkResult run(Operation&& operation) const noexcept {
+        return health?health->run(operation):operation();
+    }
     VkResult idle() const noexcept {
         if(!valid())return VK_ERROR_INITIALIZATION_FAILED;
         VulkanQueueHealth local;
@@ -553,7 +556,7 @@ private:
         releaseProof_=VK_NOT_READY;used_=true;
         auto* slot=frame_?frame_:&syncFrame_;
         const bool standalone=!frame_;
-        auto r=standalone?slot->begin():slot->recordingStatus();
+        auto r=queue_.run([&]{return standalone?slot->begin():slot->recordingStatus();});
         constexpr float rectangle[]{0,1,1,0,1,1,0,1,0,0,1,0};
         VkDeviceSize offset{};
         const bool rawNative=scale_==1;
@@ -568,12 +571,12 @@ private:
             r=queue_.submit(*slot);
             if(slot->submissionAccepted())captureSubmissionAccepted();
         }
-        if(r==VK_SUCCESS)r=queue_.observe(slot->wait());
+        if(r==VK_SUCCESS)r=queue_.run([&]{return slot->wait();});
         if(r==VK_SUCCESS&&!readbackCoherent_){
             VkMappedMemoryRange range{};
             range.sType=VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE;range.memory=readbackMemory_;
             range.size=mappedPrefixSize(batch.bytes,readbackAllocationBytes_,readbackAtom_);
-            r=range.size?vkInvalidateMappedMemoryRanges(queue_.device,1,&range):VK_ERROR_INITIALIZATION_FAILED;
+            r=range.size?queue_.run([&]{return vkInvalidateMappedMemoryRanges(queue_.device,1,&range);}):VK_ERROR_INITIALIZATION_FAILED;
         }
         // Observe shared loss before exposing mapped readback to emulated VRAM.
         r=queue_.observe(r);
@@ -589,7 +592,7 @@ private:
                 submittedCoverage_.synchronized(q.bank,q.start,q.size);
             }
         }
-        if(r==VK_SUCCESS&&!standalone)r=slot->begin();
+        if(r==VK_SUCCESS&&!standalone)r=queue_.run([&]{return slot->begin();});
         r=queue_.observe(r);
         if(r!=VK_SUCCESS){
             // A capture command may fail before the slot itself learns of
@@ -710,8 +713,8 @@ private:
         const auto command=frame_->command();
         auto r=queue_.submit(*frame_);
         if(frame_->submissionAccepted())captureSubmissionAccepted();
-        if(r==VK_SUCCESS)r=frame_->wait();
-        if(r==VK_SUCCESS)r=frame_->begin();
+        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->wait();});
+        if(r==VK_SUCCESS)r=queue_.run([&]{return frame_->begin();});
         if(r==VK_SUCCESS&&frame_->command()!=command)r=VK_ERROR_INITIALIZATION_FAILED;
         if(r!=VK_SUCCESS)fail(r);
         return r;

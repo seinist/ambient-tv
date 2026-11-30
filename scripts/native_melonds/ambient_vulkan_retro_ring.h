@@ -79,12 +79,12 @@ public:
             // submission may nevertheless not have been consumed by the
             // frontend. Keep the old slot if its own fence wait fails;
             // the wrapper will abort and perform terminal context cleanup.
-            const auto retirement=noteResult(slot->frame.wait());
+            const auto retirement=noteResult(health_->run([&]{return slot->frame.wait();}));
             if(retirement!=VK_SUCCESS){poisoned_=true;return retirement;}
             // The staging buffer, descriptor arena, fence and command pool
             // do not depend on extent. Keep them instead of allocating a
             // fresh (normally 32 MiB) upload arena for each layout change.
-            const auto resized=noteResult(slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get())));
+            const auto resized=noteResult(health_->run([&]{return slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get()));}));
             if(resized!=VK_SUCCESS){poisoned_=true;return resized;}
         }
         if(!slot){
@@ -94,11 +94,11 @@ public:
             if(budget_.uploadBytes>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
             auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
             if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
-            auto r=noteResult(next->initialize(*interface_,extent,budget_,remaining));
+            auto r=noteResult(health_->run([&]{return next->initialize(*interface_,extent,budget_,remaining);}));
             if(r!=VK_SUCCESS)return r;
             slot=std::move(next);
         }
-        const auto r=noteResult(slot->frame.begin());
+        const auto r=noteResult(health_->run([&]{return slot->frame.begin();}));
         if(r!=VK_SUCCESS){poisoned_=true;return r;}
         active_=slot.get();inside_=finished_=false;
         return VK_SUCCESS;
@@ -155,8 +155,8 @@ public:
         if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!active_||inside_||finished_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
-        if(r==VK_SUCCESS)r=noteResult(active_->frame.wait());
-        if(r==VK_SUCCESS)r=noteResult(active_->frame.begin());
+        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait();}));
+        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.begin();}));
         if(r!=VK_SUCCESS)poisoned_=true;
         return r;
     }
@@ -167,6 +167,7 @@ public:
         if(deviceLost())return VK_ERROR_DEVICE_LOST;
         if(!active_||inside_||!finished_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
+        r=noteResult(r);
         if(r!=VK_SUCCESS){poisoned_=true;return r;}
         active_->defined=true;
         active_->frontendLease=true;
@@ -183,7 +184,7 @@ public:
         if(admission!=VK_SUCCESS)return admission;
         if(inside_)return VK_ERROR_INITIALIZATION_FAILED;
         auto r=submit();
-        if(r==VK_SUCCESS)r=noteResult(active_->frame.wait());
+        if(r==VK_SUCCESS)r=noteResult(health_->run([&]{return active_->frame.wait();}));
         poisoned_=true;
         if(r==VK_SUCCESS){active_=nullptr;inside_=finished_=false;}
         return r;
