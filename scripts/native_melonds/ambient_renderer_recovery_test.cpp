@@ -137,6 +137,21 @@ int main(){
         assert(r.status_==(recording&&readback==VK_ERROR_DEVICE_LOST?readback:status));
         ++cases;
       }
+    // Device loss after queue retirement must not restart capture work.
+    for(bool before:{false,true})for(bool after:{false,true})
+      for(auto init:{VK_SUCCESS,VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_DEVICE_LOST}){
+        Recovery r;r.queue_.loseBeforeInit=before;r.queue_.loseAfterInit=after;
+        r.syncFrame_.initResult=init;auto* interrupted=r.frame_;
+        r.recoverSubmittedCaptures();
+        const bool lost=before||after||init==VK_ERROR_DEVICE_LOST;
+        const bool reads=!lost&&init==VK_SUCCESS;
+        assert(r.queue_.waits==1&&r.syncFrame_.resets==1&&r.recoveryAttempted_);
+        assert(r.syncFrame_.inits==unsigned(!before)&&r.reads==(reads?4u:0u));
+        assert(r.status_==(lost?VK_ERROR_DEVICE_LOST:VK_ERROR_INITIALIZATION_FAILED));
+        assert(r.frame_==interrupted);
+        if(lost){r.recoverSubmittedCaptures();assert(r.queue_.waits==1&&!r.reads);}
+        ++cases;
+      }
     Recovery shared;shared.queue_.lost_=true;
     shared.recoverSubmittedCaptures();
     assert(shared.status_==VK_ERROR_DEVICE_LOST&&!shared.queue_.waits&&!shared.reads);
