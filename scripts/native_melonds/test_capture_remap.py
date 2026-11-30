@@ -75,7 +75,8 @@ def main():
         # Extract actual emulator lifecycle methods for terminal-device tests.
         for prefix, suffix, name in (
             ("    ~EmulatorRenderer() override", "    bool Init() override", "ambient_renderer_destructor_hook.inc"),
-            ("    void Reset() override", "    void PreSavestate()", "ambient_renderer_reset_hook.inc"),
+            ("    void Reset() override", "    // Called after the engine has synchronized", "ambient_renderer_reset_hook.inc"),
+            ("    bool PrepareRendererRelease(", "    void PreSavestate()", "ambient_renderer_prepare_release_hook.inc"),
             ("    void SetRenderSettings(", "    bool beginFrame(", "ambient_renderer_settings_hook.inc"),
         ):
             start = engine.index(prefix)
