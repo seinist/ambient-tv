@@ -7,7 +7,7 @@ import re
 import time
 from types import SimpleNamespace
 from run_core_benchmark import run, sha
-from core_benchmark_capture import MAX_REPORT_BYTES, snapshot, frame_window
+from core_benchmark_capture import MAX_FRAMES, MAX_REPORT_BYTES, snapshot, frame_window
 from core_benchmark_fixture import validate_output_location
 from compare_core_profiles import compare, PUBLIC, unique_object
 
@@ -42,49 +42,64 @@ def read_matrix_capture(target, warmup, measured):
 
 def validate_workload(results, warmup=None, measured=None, diagnostic=False):
     """Reject apparent speedups caused by less rendering or missing audio."""
-    def counts(row):
-        if warmup is not None and (row.get("warmup_frames"), row.get("measured_frames"), row.get("frames")) != (warmup, measured, warmup+measured):
-            raise ValueError("Missing or incorrect measured workload window")
-        values = [row[k] for k in ("video_frames", "fresh_frames", "duplicate_frames", "audio_frames")]
+    if not isinstance(results, (list, tuple)) or not results:
+        raise ValueError("Missing paired workload")
+    counts_by_pair = {}
+    geometry = None
+    timing = None
+    for row in results:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid workload row")
+        round_id, profile = row.get("round"), row.get("profile")
+        if (type(round_id) is not int or round_id < 0 or not isinstance(profile, str)
+                or not re.fullmatch(r"[a-z0-9-]+", profile)):
+            raise ValueError("Invalid workload round/profile identity")
+        pair = (round_id, profile)
+        if pair in counts_by_pair:
+            raise ValueError("Duplicate paired workload")
+        if warmup is not None:
+            for key, expected in (("warmup_frames", warmup), ("measured_frames", measured),
+                                  ("frames", warmup + measured)):
+                if type(row.get(key)) is not int or row[key] != expected:
+                    raise ValueError("Missing or incorrect measured workload window")
+        values = [row.get(k) for k in ("video_frames", "fresh_frames", "duplicate_frames", "audio_frames")]
         if any(type(n) is not int or n < 0 for n in values):
             raise ValueError("Invalid workload counters")
         video, fresh, duplicate, audio = values
-        if not fresh or fresh + duplicate != video or any(type(row[k]) is not int or row[k] <= 0 for k in ("width", "height")) or type(row["hardware"]) is not bool:
+        if not fresh or fresh + duplicate != video or any(type(row.get(k)) is not int or row[k] <= 0 for k in ("width", "height")) or type(row.get("hardware")) is not bool:
             raise ValueError("Incomplete rendered workload")
         if diagnostic:
-            if not isinstance(row.get('av_hash'), str) or not re.fullmatch(r'[0-9a-f]{16}', row['av_hash']) or any(type(row.get(k)) not in (int, float) or not math.isfinite(row[k]) or not 0 < row[k] <= limit for k, limit in (('fps', 240), ('sample_rate', 384000))):
-                raise ValueError('Missing or invalid diagnostic A/V configuration')
-            if type(row.get('state_valid')) is not bool or not isinstance(row.get('state_hash'), str) or not re.fullmatch(r'[0-9a-f]{16}', row['state_hash']):
-                raise ValueError('Invalid diagnostic state evidence')
-        return video, fresh, audio
+            if not isinstance(row.get("av_hash"), str) or not re.fullmatch(r"[0-9a-f]{16}", row["av_hash"]) or any(type(row.get(k)) not in (int, float) or not 0 < row[k] <= limit or not math.isfinite(row[k]) for k, limit in (("fps", 240), ("sample_rate", 384000))):
+                raise ValueError("Missing or invalid diagnostic A/V configuration")
+            if type(row.get("state_valid")) is not bool or not isinstance(row.get("state_hash"), str) or not re.fullmatch(r"[0-9a-f]{16}", row["state_hash"]):
+                raise ValueError("Invalid diagnostic state evidence")
+        row_geometry = (row["width"], row["height"], row["hardware"])
+        row_timing = (row.get("av_hash"), row.get("sample_rate"), row.get("fps") if diagnostic else None)
+        if geometry is None:
+            geometry, timing = row_geometry, row_timing
+        elif row_geometry != geometry or row_timing != timing:
+            raise ValueError("Incomparable render geometry, hardware or A/V configuration across workload rounds")
+        counts_by_pair[pair] = (video, fresh, audio)
 
-    pairs = {(r["round"], r["profile"]) for r in results}
-    if not results or len(pairs) != len(results):
-        raise ValueError("Missing or duplicate paired workload")
-    rounds = {n for n, _ in pairs}
-    profiles = {p for _, p in pairs}
-    if pairs != {(n, p) for n in rounds for p in profiles}:
-        raise ValueError("Incomplete paired workload")
-    baselines = {r["round"]: r for r in results if r["profile"] == "baseline"}
-    for row in results:
-        baseline = baselines.get(row["round"])
-        if baseline is None:
-            raise ValueError("Missing paired workload baseline")
-        if (row["width"], row["height"], row["hardware"]) != (
-                baseline["width"], baseline["height"], baseline["hardware"]):
-            raise ValueError("Incomparable render geometry or hardware mode")
-        if (row.get("av_hash"), row.get("sample_rate")) != (baseline.get("av_hash"), baseline.get("sample_rate")):
-            raise ValueError("Incomparable dynamic A/V configuration")
-        if diagnostic and row["fps"] != baseline["fps"]:
-            raise ValueError("Incomparable diagnostic FPS")
-        for actual, expected, tolerance in zip(counts(row), counts(baseline), (0.01, 0.01, 0.02)):
-            # Allow modest asynchronous boot/scheduling variation, not
-            # skipped frames, half-rate rendering or silent audio.
+    rounds = {n for n, _ in counts_by_pair}
+    profiles = {p for _, p in counts_by_pair}
+    if "baseline" not in profiles or len(counts_by_pair) != len(rounds) * len(profiles):
+        raise ValueError("Incomplete paired workload or missing baseline")
+    def compare_counts(actual_counts, expected_counts):
+        for actual, expected, percent in zip(actual_counts, expected_counts, (1, 1, 2)):
+            # Same 1%/1%/2% tolerances and one-count floor, using integer
+            # arithmetic instead of rounding or overflowing float products.
             if expected == 0:
                 if actual != 0:
                     raise ValueError("Incomparable workload: unexpected output")
-            elif actual == 0 or abs(actual - expected) > max(1, expected * tolerance):
+            elif actual == 0 or abs(actual - expected) * 100 > max(100, expected * percent):
                 raise ValueError("Incomparable workload: output count differs")
+
+    reference = counts_by_pair[min(rounds), "baseline"]
+    for round_id in rounds:
+        compare_counts(counts_by_pair[round_id, "baseline"], reference)
+    for (round_id, _), actual_counts in counts_by_pair.items():
+        compare_counts(actual_counts, counts_by_pair[round_id, "baseline"])
 
 
 def validate_output_proofs(proofs, require_video=False, state_loaded=False):
@@ -105,7 +120,10 @@ def validate_output_proofs(proofs, require_video=False, state_loaded=False):
 
 
 def correctness_requested(config):
-    return bool(config.get("verify_output", True) or config.get("verify_states") or config.get("verify_rewind"))
+    for key in ("verify_output", "verify_states", "verify_rewind", "require_video_hash"):
+        if key in config and type(config[key]) is not bool:
+            raise ValueError(f"Invalid correctness flag: {key}")
+    return config.get("verify_output", True) or config.get("verify_states", False) or config.get("verify_rewind", False)
 
 
 def validate_performance(report):
@@ -168,22 +186,33 @@ def matrix(args):
 
 
 def matrix_once(args):
-    config=json.loads(args.fixture.read_text())
-    root=args.fixture.resolve().parent
+    fixture=args.fixture.resolve()
+    root=fixture.parent
+    data,_=snapshot(root, fixture.name, MAX_REPORT_BYTES)
+    config=json.loads(data.decode("utf-8"), object_pairs_hook=unique_object)
+    if not isinstance(config, dict):
+        raise ValueError("Invalid benchmark fixture")
     def resolve(value):
         return (root/value).resolve()
-    profiles=config["profiles"]
+    profiles=config.get("profiles")
     expected=config.get("required_profiles",list(PUBLIC))
-    if set(expected)!=set(profiles) or "baseline" not in profiles:
-        raise ValueError("Missing or unexpected requested profile")
-    if len(profiles)!=len(expected) or any(not re.fullmatch(r"[a-z0-9-]+",p) for p in profiles):
-        raise ValueError("Invalid profile list")
-    if args.rounds<3 or args.cooldown<0:
-        raise ValueError("At least three paired rounds required")
-    warmup=int(config.get("warmup_frames",300))
-    measured=int(config.get("frames",1800))
-    if warmup<0 or measured<60:
+    if (not isinstance(profiles, dict) or not isinstance(expected, list)
+            or any(not isinstance(p, str) or not re.fullmatch(r"[a-z0-9-]+",p) for p in expected)
+            or any(not isinstance(p, str) or not re.fullmatch(r"[a-z0-9-]+",p) for p in profiles)
+            or len(profiles)!=len(expected) or set(expected)!=set(profiles) or "baseline" not in profiles):
+        raise ValueError("Invalid, missing or unexpected requested profile")
+    try:
+        valid_cooldown = (type(args.cooldown) in (int,float) and 0<=args.cooldown
+                          and math.isfinite(args.cooldown))
+    except OverflowError:
+        valid_cooldown = False
+    if type(args.rounds) is not int or args.rounds<3 or not valid_cooldown:
+        raise ValueError("At least three paired rounds and a finite nonnegative cooldown required")
+    warmup=config.get("warmup_frames",300)
+    measured=config.get("frames",1800)
+    if type(warmup) is not int or type(measured) is not int or warmup<0 or measured<60 or warmup+measured>MAX_FRAMES:
         raise ValueError("Invalid measurement window")
+    verify_correctness=correctness_requested(config)
     out=validate_output_location(args.output, resolve(config["content"]), resolve(config["system"]))
     out.mkdir(parents=True,exist_ok=False)
     identity=None
@@ -247,7 +276,7 @@ def matrix_once(args):
                                      "distinct_hashes":len(hashes)}
     # Optional strict deterministic correctness replay, outside the timed rounds.
     result["correctness_verified"]=False
-    if correctness_requested(config):
+    if verify_correctness:
         def correctness(profile, target, state_input=None, export_state=False, verify_rewind=False, expected_state=None):
             record=profiles[profile]
             if state_input is not None and (expected_state is None or sha(state_input) != expected_state):
