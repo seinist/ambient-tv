@@ -623,8 +623,9 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     std::fill_n(vram.data()+142*256,256,0xfc00);
     std::fill_n(fifo.data()+150*256,256,0x83e0);
     const auto usedBefore=upload.used();
-    check(aux.updateRows(cmd,upload,0,130,131,vram.data()+130*256),"partial VRAM row");
-    check(aux.updateRows(cmd,upload,0,142,143,vram.data()+142*256),"disjoint VRAM row");
+    std::bitset<256> rawDirty;
+    rawDirty.set(130);rawDirty.set(142);
+    check(aux.updateDirtyRows(cmd,upload,0,rawDirty,vram.data()),"batched disjoint VRAM rows");
     check(aux.updateRows(cmd,upload,1,150,151,fifo.data()+150*256),"partial FIFO row");
     require(upload.used()-usedBefore<=3*256*8+32,"partial rows staged a whole layer");
     require(target.record(cmd,config,true,1,96,main,sub,auxiliary,upload,arena,vertexOffset)==
@@ -1099,6 +1100,14 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     dirty[1]=1;
     check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"dirty BG row upload");
     require(upload.used()-beforeDirty==32*1024,"dirty VRAM upload not bounded to row group");
+    // Disjoint dirty groups cover two distinct source bitmaps. Keep
+    // intervening rows unchanged and verify the actual compositor output.
+    std::fill_n(vram.data()+16*256,256,uint8_t(2));
+    std::fill_n(vram.data()+65536+60*256,256,uint8_t(1));
+    dirty[1]=0;dirty[0]=dirty[2]=1;
+    const auto beforeSparse=upload.used();
+    check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"disjoint BG VRAM row groups");
+    require(upload.used()-beforeSparse==64*1024,"disjoint BG VRAM upload included clean groups");
     require(capture.prepare(cmd),"dummy capture prepare");
     const VkDescriptorImageInfo cap{sampler,capture.image().view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     ambient::melonds::DsLayerConfig layers{};layers.uVRAMMask=inputs.bgMask();
@@ -1168,8 +1177,9 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
         const auto* p=bytes+(y*256+x)*4;
         const bool blank=y>=96,sprite=x<8&&y<8;
         const bool second=y>=48&&!blank;
-        const int expected[]{blank?255:(second?248:0),blank?255:(sprite?248:0),
-            blank?255:(sprite||second?0:248),255};
+        const bool red=second?y!=60:y==16;
+        const int expected[]{blank?255:(red?248:0),blank?255:(sprite?248:0),
+            blank?255:(sprite||red?0:248),255};
         for(unsigned c=0;c<4;++c)require(std::abs(int(p[c])-expected[c])<=1,"2D BG/OBJ/forced blank mismatch");
     }
     check(upload.begin(),"2D retired upload");require(upload.discard(),"2D discard retired upload");
