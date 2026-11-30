@@ -654,6 +654,11 @@ private:
     VkResult recordDisplay(int first,int last,bool enabled) {
         if(status_!=VK_SUCCESS)return status_;
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        // A disabled screen chunk is an attachment clear, not a sampled
+        // draw. Keep dirty auxiliary rows pending for the next actual
+        // consumer (recordCapture also calls updateAux independently).
+        if(!enabled)return display_.record(frame_->command(),{},false,first,last,
+            {},{},{},frame_->uploads(),frame_->descriptors(),0);
         auto r=updateAux();
         if(r!=VK_SUCCESS)return r;
         configureDisplay(displayConfig_,registers_,scale_,auxCapture_);
