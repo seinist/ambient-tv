@@ -15,7 +15,7 @@ ENGINE_SOURCES = ("src/OpenGLSupport.cpp", "src/GPU3D_OpenGL.cpp", "src/GPU2D_Op
                   "src/GPU_OpenGL.cpp", "src/CMakeLists.txt")
 WRAPPER_SOURCES = ("CMakeLists.txt", "cmake/ConfigureFeatures.cmake",
                    "src/libretro/CMakeLists.txt", "src/libretro/PlatformOGLPrivate.h",
-                   "src/libretro/render/opengl.cpp", "cmake/FetchDependencies.cmake")
+                   "src/libretro/render/opengl.cpp", "src/libretro/format.cpp", "cmake/FetchDependencies.cmake")
 
 
 def catalog_entry():
@@ -312,6 +312,16 @@ def prepare_core_wrapper_sources(root):
     header = root / "src/libretro/PlatformOGLPrivate.h"
     renderer = root / "src/libretro/render/opengl.cpp"
     libretro_build = root / "src/libretro/CMakeLists.txt"
+    formatter = root / "src/libretro/format.cpp"
+    fmt = formatter.read_text()
+    desktop_fbo = """        case GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER:
+            name = "GL_FRAMEBUFFER_INCOMPLETE_DRAW_BUFFER";
+            break;
+        case GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER:
+            name = "GL_FRAMEBUFFER_INCOMPLETE_READ_BUFFER";
+            break;"""
+    fmt = replace(fmt, desktop_fbo, "#ifndef AMBIENT_GLES_RASTER_ONLY\n" + desktop_fbo + "\n#endif",
+                  "desktop framebuffer diagnostics")
     b, f, h, r, link = (p.read_text() for p in (build,features,header,renderer,libretro_build))
     dependencies = (root / "cmake/FetchDependencies.cmake").read_text()
     if not all(token in dependencies for token in ("string(TOUPPER", "GIT_REPOSITORY", "GIT_TAG", "fetch_dependency(melonDS", "FetchContent_MakeAvailable(melonDS")):
@@ -408,7 +418,7 @@ endif()""", "GLES candidate opt-in")
     if (!shaderCompiled)"""
     if r.count(explicit_output) != 1:
         r = replace(r, implicit_output, explicit_output, "wrapper screen fragment output")
-    for p,s in ((build,b),(features,f),(header,h),(renderer,r),(libretro_build,link)):
+    for p,s in ((build,b),(features,f),(header,h),(renderer,r),(libretro_build,link),(formatter,fmt)):
         p.write_text(s)
 
 
