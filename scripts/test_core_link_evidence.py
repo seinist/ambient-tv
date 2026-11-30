@@ -148,6 +148,89 @@ class CoreLinkEvidenceTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "old.c"):
                 target_commands(log, root, root, root / "core.so", ("old.c",))
 
+    def test_output_lifecycle_rejects_replaced_compiler_objects_and_elfs(self):
+        compiler = shutil.which("clang")
+        if compiler is None:
+            self.skipTest("clang unavailable")
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "src").mkdir()
+            for name in ("old", "new", "live"):
+                (root / "src" / (name + ".c")).write_text(
+                    f"int {name}(void) {{ return 1; }}\n")
+            log = []
+            def run(*args):
+                command = [compiler, *args]
+                subprocess.run(command, cwd=root, check=True, capture_output=True)
+                log.append(shlex.join(command))
+
+            run("-fPIC", "-c", "src/old.c", "-o", "old.o")
+            run("-fPIC", "-c", "src/new.c", "-o", "new.o")
+            run("-fPIC", "-c", "src/live.c", "-o", "live.o")
+            initial = log[:]
+            run("-shared", "old.o", "live.o", "-o", "core.so")
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("old.c", "live.c"))
+            self.assertIn("src/old.c", graph["linked_source_files"])
+
+            # A relocatable link overwrites old.o, without compiling old.c.
+            log[:] = initial
+            run("-r", "new.o", "-o", "old.o")
+            run("-shared", "old.o", "live.o", "-o", "core.so")
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("live.c",))
+            self.assertEqual(graph["unresolved_local_inputs"], ["old.o"])
+            self.assertNotIn("src/old.c", graph["linked_source_files"])
+            with self.assertRaisesRegex(ValueError, "old.c"):
+                target_commands("\n".join(log), root, root, root / "core.so", ("old.c",))
+
+            # A same-name fallback exists, but an explicitly written final
+            # ELF path must not inherit stale provenance after replacement.
+            (root / "obj").mkdir()
+            run("-shared", "live.o", "-o", "obj/core.so")
+            run("-r", "new.o", "-o", "core.so")
+            with self.assertRaisesRegex(ValueError, "Expected one link invocation"):
+                target_commands("\n".join(log), root, root, root / "core.so")
+            run("-shared", "live.o", "-o", "core.so")
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so", ("live.c",))
+            self.assertEqual(graph["linked_source_files"], ["src/live.c"])
+            run("-###", "-shared", "old.o", "-o", "core.so")
+            _, graph = target_commands("\n".join(log), root, root, root / "core.so")
+            self.assertEqual(graph["linked_source_files"], ["src/live.c"])
+
+    def test_explicit_deletions_invalidate_object_link_and_dependency_evidence(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log = ("clang -c src/old.c -o old.o\n"
+                   "clang -MMD -MF custom.dep -c src/live.c -o live.o\n")
+            link = "clang -shared old.o live.o -o core.so\n"
+            (root / "custom.dep").write_text("live.o: src/live.c src/header.h\n")
+            for removal in ("rm -f old.o\n",
+                            "cmake -E rm -f old.o\n",
+                            ": && cmake -E rm -f old.o && "):
+                with self.subTest(removal=removal):
+                    _, graph = target_commands(log + removal + link, root, root, root / "core.so",
+                                                ("live.c", "header.h"))
+                    self.assertEqual(graph["unresolved_local_inputs"], ["old.o"])
+                    self.assertNotIn("src/old.c", graph["linked_source_files"])
+            # The path now contains a different producer's bytes (e.g. a
+            # copy not covered by the command-log grammar).
+            for replacement in ("rm -f custom.dep\n",
+                                "clang -E src/other.c -o custom.dep\n",
+                                "clang -MMD -MF custom.dep -c src/other.c -o other.o\n"):
+                with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, "dependency file was overwritten"):
+                    target_commands(log + link + replacement, root, root, root / "core.so", ("header.h",))
+            with self.assertRaisesRegex(ValueError, "Expected one link invocation"):
+                target_commands(log + link + "rm -f core.so\n", root, root, root / "core.so")
+
+            # Real driver flags, not forwarded arguments, determine the
+            # command kind. An unsupported assembler output is also a write.
+            for replacement in ("clang -Xlinker -shared old.o -o core.so\n",
+                                "clang -E -shared src/old.c -o core.so\n"):
+                with self.subTest(replacement=replacement), self.assertRaisesRegex(ValueError, "Expected one link invocation"):
+                    target_commands(log + link + replacement, root, root, root / "core.so")
+            assembler = "nasm -f elf64 -o old.o src/replacement.S\n"
+            _, graph = target_commands(log + assembler + link, root, root, root / "core.so")
+            self.assertEqual(graph["unresolved_local_inputs"], ["old.o"])
+
     def test_symbol_only_linker_input_is_not_compiled_code(self):
         compiler, nm = shutil.which("clang"), shutil.which("nm")
         if compiler is None or nm is None:
