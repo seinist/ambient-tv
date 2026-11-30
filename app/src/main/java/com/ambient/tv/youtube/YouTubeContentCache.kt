@@ -55,7 +55,7 @@ internal fun sourceOrderedYouTubeRows(
     // At capacity, a partial insertion must not evict a still-pending cached row or video.
     // Additional new IDs wait for completion, which is allowed to replace membership.
     val newRowIds = freshRows.filter { it.id !in previousById }
-        .take((YouTubeContentCache.MAX_ROWS - previousById.size).coerceAtLeast(0))
+        .take((YouTubeContentCache.MAX_MEMORY_ROWS - previousById.size).coerceAtLeast(0))
         .mapTo(HashSet()) { it.id }
     val availableRows = freshRows.filter { it.id in previousById || it.id in newRowIds }
     val freshIds = availableRows.mapTo(HashSet()) { it.id }
@@ -151,6 +151,17 @@ class YouTubeContentCache() {
         return if (appended === current) current else storeRows(key, appended)
     }
 
+    /**
+     * Appends Home sections loaded on scroll. Process-local like row continuation pages: disk
+     * keeps the rows of the last completed first page. A deferred order is extended as well.
+     */
+    @Synchronized fun appendSections(key: String, incoming: List<YouTubeRow>, expected: Long = generation): List<YouTubeRow>? {
+        if (expected != generation) return null
+        val current = get(key) ?: return null
+        freshOrder[key]?.let { freshOrder[key] = appendYouTubeSections(it, incoming) }
+        return storeRows(key, appendYouTubeSections(current, incoming))
+    }
+
     @Synchronized fun replace(
         key: String,
         incoming: List<YouTubeRow>,
@@ -227,7 +238,7 @@ class YouTubeContentCache() {
     }
 
     private fun storeRows(key: String, rows: List<YouTubeRow>): List<YouTubeRow> {
-        val bounded = rows.take(MAX_ROWS).map { it.copy(items = it.items.distinctBy { item -> item.videoId }.take(MAX_ITEMS_PER_ROW)) }
+        val bounded = rows.take(MAX_MEMORY_ROWS).map { it.copy(items = it.items.distinctBy { item -> item.videoId }.take(MAX_ITEMS_PER_ROW)) }
         entries[key] = bounded
         while (entries.size > MAX_ENTRIES) entries.remove(entries.entries.first().key)
         return bounded
@@ -278,6 +289,8 @@ class YouTubeContentCache() {
     internal companion object {
         const val MAX_ENTRIES = 24
         const val MAX_ROWS = 24
+        /** Sections loaded on scroll stay for the session; disk keeps the first [MAX_ROWS]. */
+        const val MAX_MEMORY_ROWS = 96
         const val MAX_ITEMS_PER_ROW = 120
     }
 }

@@ -418,7 +418,7 @@ Einstellungen › Systeme & Konten › **IPTV**: beliebig viele M3U-Wiedergabeli
 | Monogram-Konto: Telefoncode | Telefonnummer mit Ländervorwahl; Code anfordern/bestätigen/erneut senden | — | TV, Handy | Anmeldung auch auf dem Handy ohne eigenen QR-Scan; bei Bedarf Passwort für Zwei-Schritt-Verifizierung. |
 | Kontostatus / Abmelden | Verbundenes Konto · Abmelden | Abgemeldet | Alle | Katalog, Menüs und Home-Reihen nach Autorisierung; Abmelden sperrt private Daten und leert Caches. |
 | Untermenü-/TV-Chips und Home-Reihen | Neue Medien · Kanäle · Videos · YouTube-Links · Musik und Audio · Fotos | Alle sechs wählbar | Alle | Kategorien getrennt im Home-Editor und Systemmenü konfigurierbar. |
-| Ansichten und Cards | Reihen · Raster · Liste · Info-Liste | Reihen | Alle | 16:9-Cards wie SmartTube, Kanal-Avatar/-Name, Datum und Laufzeit; Lazy Paging und Fokuswiederherstellung. |
+| Ansichten und Cards | Reihen · Raster · Liste · Info-Liste | Reihen | Alle | 16:9-Cards wie SmartTube, Kanal-Avatar/-Name, Datum und Laufzeit; Lazy Paging (Reihen seitwärts; auf Start werden weitere Abschnitte beim Scrollen nachgeladen) und Fokuswiederherstellung. |
 | Beitragsdetails / YouTube | Vollständiger Beitragstext und YouTube-Vorschaubilder | — | Alle | Auch gemischte Foto-/Videobeiträge mit YouTube-Links; Übergabe an SmartTubes Wiedergabeauswahl. |
 | Player und Kanal-OSD | Media3 · VLC · MPV; Kanalbild, Beitreten/Verlassen | Globale Playerwahl | Alle | MTProto-Bytebereiche und gemeinsames Player-OSD; Gerätetest steht noch aus. |
 
