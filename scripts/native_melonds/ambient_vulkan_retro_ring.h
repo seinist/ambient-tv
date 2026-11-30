@@ -50,6 +50,16 @@ public:
             // changes. Other extent changes retire only the acquired slot.
             // Retain resources for indices which survive the mask change.
             // Device idle also retires their previous frontend image leases.
+            // If the acquired index is new, transplant one obsolete slot
+            // rather than destroying and reallocating its extent-independent
+            // arenas. Never steal an index that is still in the new mask.
+            if(!slots_[index]){
+                for(unsigned n=0;n<slots_.size();++n){
+                    if(slots_[n]&&!(mask&(uint32_t(1)<<n))){
+                        slots_[index]=std::move(slots_[n]);break;
+                    }
+                }
+            }
             for(unsigned n=0;n<slots_.size();++n){
                 auto& slot=slots_[n];
                 if(!slot)continue;
