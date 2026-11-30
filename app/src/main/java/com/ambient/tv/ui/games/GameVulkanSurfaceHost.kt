@@ -54,6 +54,7 @@ internal class GameVulkanSurfaceHost(
     @Volatile private var nativeIntegerScaling = false
     @Volatile private var nativeIntegerScalingAuto = false
     @Volatile private var nativeShaderPreset = ""
+    @Volatile private var softwareNormalizerPreset = ""
     // A previous preset's presenting status is not evidence for the next one.
     @Volatile private var presetRevision = 0L
     private val presentationEvidence = GameVulkanPresentationEvidence()
@@ -180,12 +181,14 @@ internal class GameVulkanSurfaceHost(
     }
 
     /** A known bundled Slang preset, or empty for the fast raw-Pixel output. */
-    fun updateShaderPreset(path: String?) {
+    fun updateShaderPreset(path: String?, normalizer: String? = null) {
         val selected = path.orEmpty()
-        if (disposed || nativeShaderPreset == selected) return
+        val normalization = normalizer.orEmpty()
+        if (disposed || (nativeShaderPreset == selected && softwareNormalizerPreset == normalization)) return
         presetRevision++
         generation++
         nativeShaderPreset = selected
+        softwareNormalizerPreset = normalization
         // Revoke both a visible surface and a previously armed promotion.
         // A new preset requires fresh proof and an explicit fullscreen choice.
         val wasRequested = fullscreenRequested || fullscreenVisible
@@ -391,6 +394,7 @@ internal class GameVulkanSurfaceHost(
         val caps = displayHdr
         val shaderRevision = presetRevision
         val shaderPath = nativeShaderPreset
+        val normalizerPath = softwareNormalizerPreset
         val key = GameVulkanPresentationEvidence.Key(token, revision, shaderRevision)
         fun current() = !disposed && serial == probeSerial && token == generation &&
             revision == surfaceRevision && activeSurface === surface && surface.isValid
@@ -425,7 +429,8 @@ internal class GameVulkanSurfaceHost(
                         LibretroDroid.setNativeVulkanIntegerScalingAuto(nativeIntegerScalingAuto)
                         LibretroDroid.setNativeVulkanIntegerScaling(nativeIntegerScaling)
                         LibretroDroid.setNativeVulkanOutputTransfer(outputTransfer.nativeCode)
-                        if (!LibretroDroid.setNativeVulkanShaderPreset(shaderPath) || !current()) {
+                        if (!LibretroDroid.setSoftwareVulkanNormalizerPreset(normalizerPath) ||
+                            !LibretroDroid.setNativeVulkanShaderPreset(shaderPath) || !current()) {
                             false
                         } else if (attach) {
                             // A failed replacement can retain the old window.
