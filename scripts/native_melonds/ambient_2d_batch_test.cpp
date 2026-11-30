@@ -69,6 +69,33 @@ struct Owner {
 #include "ambient_background_batch_hook.inc"
 #include "ambient_background_extent_hook.inc"
 };
+// Independent pre-batch geometry oracle: original traversal and quad packing.
+template<class Config>
+bool referenceSprites(const Config& cfg,int count,bool window,bool enabled,int first,int last,
+                      uint16_t* out,size_t capacity,unsigned& vertices){
+    vertices=0;
+    if(count<0||count>128||!out||first<0||last>192||first>last)return false;
+    if(first==last||(window&&!enabled))return true;
+    for(int i=0;i<count;++i){
+        const auto& s=cfg.uOAM[i];
+        if((s.OBJMode==2)!=window)continue;
+        const int x=s.Position[0],y=s.Position[1],w=s.BoundSize[0],h=s.BoundSize[1];
+        if(x< -256||x>255||y< -128||y>127||w<=0||w>128||h<=0||h>128)return false;
+        const int positions[]{y,y&255};
+        for(unsigned j=0;j<2;++j){
+            const int pos=positions[j];
+            if((j&&pos==positions[0])||pos+h<=first||pos>=last)continue;
+            if(capacity<30)return false;
+            const uint16_t x0=uint16_t(x),x1=uint16_t(x+w),y0=uint16_t(pos),
+                           y1=uint16_t(pos+h),n=uint16_t(i);
+            const uint16_t quad[]{x0,y1,0,1,n,x1,y0,1,0,n,x1,y1,1,1,n,
+                                  x0,y1,0,1,n,x0,y0,0,0,n,x1,y0,1,0,n};
+            for(auto v:quad)*out++=v;
+            capacity-=30;vertices+=6;
+        }
+    }
+    return true;
+}
 int main(){
     unsigned batches=0;
     for(unsigned mask=0;mask<16;++mask)
@@ -108,6 +135,30 @@ int main(){
         assert(owner.failed_==(!bad&&draws&&fault==3));
         ++batches;
     }
+    // Duplicate targets and malformed admission must be rejected before
+    // allocations, descriptor writes, selection changes or command emission.
+    unsigned admissionCases=0;
+    for(unsigned fault=0;fault<7;++fault){
+        Owner owner;DsLayerConfig config;TextureUploadArena upload;DescriptorArena descriptors;
+        std::array<int,4> selection{{2,3,4,5}};
+        unsigned mask=15,vram=1,palette=1;
+        switch(fault){
+        case 0:selection[3]=selection[0];break;
+        case 1:config.uBGConfig[3].Size[0]=128;break;
+        case 2:selection[3]=22;break;
+        case 3:mask|=16;break;
+        case 4:vram=0;break;
+        case 5:palette=0;break;
+        case 6:upload.active=false;break;
+        }
+        assert(owner.recordBackgrounds(1,config,mask,selection,vram,palette,upload,descriptors,0)
+               ==VK_ERROR_INITIALIZATION_FAILED);
+        assert(!owner.allocationBytes()&&!descriptors.allocations&&!owner.uniforms&&
+               !owner.images&&!owner.prepares&&owner.raster_.order.empty());
+        for(int selected:owner.selected_)assert(selected==-1);
+        ++admissionCases;
+    }
+    std::printf("PASS %u background admission controls\n",admissionCases);
     struct Sprite {int Position[2],BoundSize[2];unsigned OBJMode;};
     struct Config {Sprite uOAM[128];} cfg{};
     std::array<uint16_t,maxSpriteVertices*5> normal{},windows{},refN{},refW{};
@@ -124,8 +175,12 @@ int main(){
         for(unsigned end: {first,first+1,std::min(first+31,192u),192u})
         for(bool window:{false,true}){
             unsigned n=0,w=0,rn=0,rw=0;
-            assert(packSprites(cfg,128,false,window,int(first),int(end),refN.data(),refN.size(),rn));
-            assert(packSprites(cfg,128,true,window,int(first),int(end),refW.data(),refW.size(),rw));
+            assert(referenceSprites(cfg,128,false,window,int(first),int(end),refN.data(),refN.size(),rn));
+            assert(referenceSprites(cfg,128,true,window,int(first),int(end),refW.data(),refW.size(),rw));
+            assert(packSprites(cfg,128,false,window,int(first),int(end),normal.data(),normal.size(),n));
+            assert(n==rn&&std::equal(normal.begin(),normal.begin()+n*5,refN.begin()));
+            assert(packSprites(cfg,128,true,window,int(first),int(end),windows.data(),windows.size(),w));
+            assert(w==rw&&std::equal(windows.begin(),windows.begin()+w*5,refW.begin()));
             assert(packSpriteLists(cfg,128,window,int(first),int(end),normal.data(),normal.size(),n,
                 windows.data(),windows.size(),w));
             assert(n==rn&&w==rw);
