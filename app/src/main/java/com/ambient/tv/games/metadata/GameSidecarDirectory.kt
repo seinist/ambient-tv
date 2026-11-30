@@ -63,3 +63,21 @@ private fun validSidecarText(value: String, maxChars: Int): Boolean {
     }
     return true
 }
+
+/** SAF can return an ancestor document under a different name. Never revisit it or walk
+ * an arbitrarily deep reference; direct network paths also use this bounded traversal. */
+internal suspend fun resolveGameSidecarEntry(
+    root: String, parts: List<String>, directory: suspend (String) -> Map<String, FileEntry>,
+): FileEntry? {
+    if (parts.size !in 1..64) return null
+    val visited = hashSetOf(root)
+    var parent = root
+    for ((index, name) in parts.withIndex()) {
+        val child = directory(parent)[name] ?: return null
+        if (!visited.add(child.path)) return null
+        if (index == parts.lastIndex) return child
+        if (!child.directory) return null
+        parent = child.path
+    }
+    return null
+}
