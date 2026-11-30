@@ -1196,6 +1196,10 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     require(context.count==1&&frame.uploads().used()==256&&
             frame.uploads().canAppend(256),"rollover did not preserve final reserve");
     require(!pool.view(handle),"post-rollover upload was prematurely exposed");
+    pixels.fill(0x1f001234u);
+    pool.upload(handle,8,8,3,pixels.data());
+    check(pool.status(),"repeat full upload before flush");
+    require(context.count==1&&frame.uploads().used()==512,"repeat upload unexpectedly rolled over");
     const auto dummy=pool.generate(8,8,1);
     require(dummy&&!pool.view(dummy),"new cleared dummy prematurely shader-ready");
     pool.endFrame();
@@ -1204,7 +1208,7 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
     // Read every layer after the partial submission, including the first
     // three which were uploaded before the command pool was recycled.
     VkBufferCreateInfo bi{};bi.sType=VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO;
-    bi.size=1280;bi.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
+    bi.size=1536;bi.usage=VK_BUFFER_USAGE_TRANSFER_DST_BIT;bi.sharingMode=VK_SHARING_MODE_EXCLUSIVE;
     VkBuffer buffer{};check(vkCreateBuffer(device,&bi,nullptr,&buffer),"rollover readback buffer");
     VkMemoryRequirements req{};vkGetBufferMemoryRequirements(device,buffer,&req);
     VkMemoryAllocateInfo ai{};ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
@@ -1222,16 +1226,22 @@ static void executeUploadRollover(VkPhysicalDevice physical,VkDevice device,uint
         VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
     VkBufferImageCopy copy{};copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,0,5};copy.imageExtent={8,8,1};
     vkCmdCopyImageToBuffer(frame.command(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
+    barrier.image=pool.image(dummy);barrier.subresourceRange.layerCount=1;
+    vkCmdPipelineBarrier(frame.command(),VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+    copy.bufferOffset=1280;copy.imageSubresource.layerCount=1;
+    vkCmdCopyImageToBuffer(frame.command(),barrier.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,buffer,1,&copy);
     VkBufferMemoryBarrier host{};host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;
     host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
-    host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;host.buffer=buffer;host.size=1280;
+    host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;host.buffer=buffer;host.size=1536;
     vkCmdPipelineBarrier(frame.command(),VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
         0,0,nullptr,1,&host,0,nullptr);
     check(frame.submit(queue),"submit rollover remainder");check(frame.wait(),"retire rollover remainder");
     void* mapped=nullptr;check(vkMapMemory(device,memory,0,VK_WHOLE_SIZE,0,&mapped),"map rollover readback");
     const auto* words=static_cast<const uint32_t*>(mapped);
-    for(unsigned i=0;i<256;++i)require(words[i]==(0x1f000000u|(i/64+1u)),"rollover texture pixel");
-    for(unsigned i=256;i<320;++i)require(words[i]==0,"unused texture layer lost its zero initialization");
+    for(unsigned i=0;i<192;++i)require(words[i]==(0x1f000000u|(i/64+1u)),"rollover texture pixel");
+    for(unsigned i=192;i<256;++i)require(words[i]==0x1f001234u,"repeat upload did not preserve the last write");
+    for(unsigned i=256;i<384;++i)require(words[i]==0,"unused texture layer or dummy lost its zero initialization");
     vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
     // Retire one array after queue completion; its hole can be reused
     // without disturbing a different live array or the allocation ledger.
