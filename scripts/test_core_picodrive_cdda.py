@@ -69,7 +69,7 @@ class PicoDriveCddaTest(unittest.TestCase):
             self.skipTest("Clang unavailable")
         for flags, patterns in [
             (["--target=aarch64-none-elf"],("ld4","smull","ld2")),
-            (["--target=armv7a-none-eabi","-mfpu=neon"],("vld4.16","vmull.s16","vld2.16"))]:
+            (["--target=armv7a-none-eabi","-mfpu=neon", "-mfloat-abi=softfp"],("vld4.16","vmull.s16","vld2.16"))]:
             with self.subTest(target=flags[0]), tempfile.TemporaryDirectory() as temp:
                 path=Path(temp)/"cdda.c"
                 path.write_text(kernel())
