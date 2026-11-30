@@ -121,7 +121,7 @@ public:
         if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command())return false;
         frame_=&frame;used_=true;
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
-        cpuBackedCaptures_.reset();
+        cpuBackedCaptures_.reset();captureMapped_=false;allocatedCaptureKey_=64;
         if(!display_.beginFrame()||!captures_.prepare(frame.command())||
            !scene().bindFrame(frame,captures_.sampled128(),captures_.sampled256())||
            !main().bindFrame(frame,captures_,scene())||!sub().bindFrame(frame,captures_,scene())){
@@ -174,6 +174,19 @@ public:
         if(!active()||line>=192)return;
         const DisplayRegisters next{GPU.GPU2D_A.DispCnt,GPU.GPU2D_B.DispCnt,GPU.CaptureCnt,
                                     GPU.MasterBrightnessA,GPU.MasterBrightnessB};
+        const bool nextMapped=captureDestinationMapped(next.capture,GPU.CaptureEnable,GPU.VRAMMap_LCDC);
+        const auto mapping=captureMappingTransition(line,captureMapped_,allocatedCaptureKey_,nextMapped,next.capture);
+        // Flush the old destination and its consumers before the engine
+        // synchronizes/retires overlaps and publishes the new block flags.
+        if(mapping.flush){
+            auto r=flushDisplayThrough(int(line));
+            if(r==VK_SUCCESS)r=flushCaptureThrough(int(line));
+            if(r!=VK_SUCCESS){fail(r);return;}
+        }
+        if(mapping.refresh){
+            GPU.RefreshAmbientCaptureMapping();
+            if(status_!=VK_SUCCESS)return;
+        }
         const auto inputs=displayLineInputs(next,line,GPU.CaptureEnable,GPU.GPU3D.GetRenderXPos());
         const int nextAux=resolveAuxCapture(inputs);
         auto boundary=displayBoundary(registers_,next,GPU.CaptureEnable);
@@ -193,7 +206,7 @@ public:
             auto r=flushCaptureThrough(int(line));
             if(r!=VK_SUCCESS){fail(r);return;}
         }
-        registers_=next;auxCapture_=nextAux;displayConfig_.uScreenSwap[line]=GPU.ScreenSwap;
+        registers_=next;captureMapped_=nextMapped;auxCapture_=nextAux;displayConfig_.uScreenSwap[line]=GPU.ScreenSwap;
         if(inputs.captureA)captureConfig_.uSrcAOffset[line]=inputs.captureX;
         if(inputs.vram&&auxCapture_<0){
             auto* dst=auxWords_[0].data()+inputs.wordOffset;
@@ -253,6 +266,15 @@ public:
     void AllocCapture(uint32_t bank,uint32_t start,uint32_t size,bool preserve) override {
         if(!coverage_.allocate(bank,start,size,preserve)){fail(VK_ERROR_INITIALIZATION_FAILED);return;}
         cpuBackedCaptures_.clear(bank,start,size);
+        allocatedCaptureKey_=bank|(start<<2)|(size<<4);
+        if(Rend2D_A)main().captureChanged();
+        if(Rend2D_B)sub().captureChanged();
+        if(Rend3D)scene().captureChanged();
+    }
+    // Replacement by another capture is not a CPU write. The engine
+    // has already synchronized the old rows and is retiring its flags.
+    void RetireCapture(uint32_t bank,uint32_t start,uint32_t len) noexcept override {
+        coverage_.invalidate(bank,start,len);
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
         if(Rend3D)scene().captureChanged();
@@ -330,8 +352,8 @@ public:
 
 private:
     bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
-        if(!frame_||!frame_->command()||!GPU.CaptureEnable||
-           !coverage_.rows(bank,start,size)||!(GPU.VRAMMap_LCDC&(1u<<bank)))return false;
+        if(!frame_||!frame_->command()||!captureMapped_||
+           !coverage_.rows(bank,start,size))return false;
         const auto c=registers_.capture;
         return ((c>>16)&3u)==bank&&((c>>18)&3u)==start&&((c>>20)&3u)==size&&
             lastCapture_<std::min(lastDrawn_,int(CaptureCoverage::height(size)));
@@ -352,6 +374,7 @@ private:
     void fail(VkResult r) noexcept{if(status_==VK_SUCCESS)status_=r;outputView_=VK_NULL_HANDLE;}
     void clearRegisters() noexcept {
         registers_={};displayConfig_={};captureConfig_={};coverage_.reset();cpuBackedCaptures_.reset();
+        captureMapped_=false;allocatedCaptureKey_=64;
         for(auto& words:auxWords_)words.fill(0);
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         outputView_=VK_NULL_HANDLE;restart3D_=true;
@@ -433,12 +456,12 @@ private:
     }
     VkResult recordCapture(int first,int last) {
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        if(!captureMapped_)return VK_SUCCESS;
         auto r=updateAux();
         if(r!=VK_SUCCESS)return r;
         const auto a=(registers_.capture&(1u<<24))?scene().view():main().sampledOutput().imageView;
         DsCapturePlan plan;
         if(!planCapture(registers_.a,registers_.capture,first,last,auxCapture_!=-1,plan))return VK_SUCCESS;
-        if(!(GPU.VRAMMap_LCDC&(1u<<plan.dstBank)))return VK_SUCCESS;
         if(cpuBackedCaptures_.contains(registers_.capture)&&!coverage_.rows(plan.dstBank,plan.dstOffset,plan.size))
             if(!coverage_.allocate(plan.dstBank,plan.dstOffset,plan.size,false))return VK_ERROR_INITIALIZATION_FAILED;
         r=captures_.record(frame_->command(),registers_.a,registers_.capture,first,last,
@@ -493,6 +516,8 @@ private:
     DsCaptureConfig captureConfig_{};
     CaptureCoverage coverage_;
     CpuBackedCaptures cpuBackedCaptures_;
+    bool captureMapped_=false;
+    unsigned allocatedCaptureKey_=64;
     std::array<std::array<uint16_t,256*256>,2> auxWords_{};
     int lastLine_=0,lastCapture_=0,lastDrawn_=0,auxCapture_=-1;
     std::array<std::bitset<256>,2> auxDirtyRows_{};
