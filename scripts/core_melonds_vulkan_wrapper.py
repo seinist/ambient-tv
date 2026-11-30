@@ -183,8 +183,8 @@ NATIVE_ENGINE_PATCHES = [
     ],
     [
         "src/GPU.cpp",
-        "        if (flags & CBFlag_Synced)\n            continue;\n\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;",
-        "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n        if ((flags & CBFlag_Synced) && !Rend->CaptureSyncPending(bank, start, len))\n            continue;"
+        "        if (flags & CBFlag_Synced)\n            continue;\n\n        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n\n        Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n        VRAMCBFlagsClear(bank, start);",
+        "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n        if (!(flags & CBFlag_Synced) || Rend->CaptureSyncPending(bank, start, len))\n            Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n\n        // SyncAll is used before replacing the renderer and saving state.\n        // Even a previously synced capture must lose its GPU mapping.\n        VRAMCBFlagsClear(bank, start);"
     ]
 ]
 NATIVE_ENGINE_SOURCES = tuple(p[0] for p in NATIVE_ENGINE_PATCHES)

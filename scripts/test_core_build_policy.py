@@ -51,7 +51,8 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 "struct Legacy : Renderer {\n"
                 "    int calls=0; void PostSavestate() override { ++calls; }\n"
                 "    void AllocCapture(u32,u32,u32) override { ++calls; }\n"
-                "    void SyncVRAMCapture(u32,u32,u32,bool) override {}\n};\n")
+                "    int syncs=0;\n"
+                "    void SyncVRAMCapture(u32,u32,u32,bool) override { ++syncs; }\n};\n")
             (root / "src/GPU.cpp").write_text(
                 '#include "GPU.h"\n#include <cassert>\n'
                 "struct Save { bool Saving; };\n"
@@ -61,17 +62,23 @@ class CoreBuildPolicyTest(unittest.TestCase):
                 "    using u16=unsigned short;\n"
                 "    // mark involved VRAM blocks as being a new capture\n"
                 "    Rend->AllocCapture(dstbank, dstoff, size);\n}\n"
-                "constexpr unsigned CBFlag_Synced=1;\n"
+                "constexpr unsigned CBFlag_Synced=1u<<8,CBFlag_Complete=1u<<9,CBFlag_IsCapture=1u<<15;\n"
+                "unsigned cleared=0;\n"
+                "void VRAMCBFlagsClear(unsigned, unsigned start) { cleared |= 1u<<start; }\n"
                 "void read(Renderer* Rend, unsigned flags, unsigned bank, unsigned start, unsigned len, bool write) {\n"
                 "    if (flags & CBFlag_Synced)\n    {\n        if (write) return;\n    }\n"
                 "    Rend->SyncVRAMCapture(bank,start,len,true);\n}\n"
-                "void all(Renderer* Rend) {\n    for (unsigned b=0;b<16;++b) {\n"
-                "        unsigned flags=0;\n        if (flags & CBFlag_Synced)\n            continue;\n\n"
-                "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n"
-                "        Rend->SyncVRAMCapture(bank,start,len,true);\n    }\n}\n"
+                "void all(Renderer* Rend) {\n    for (unsigned b=0;b<2;++b) {\n"
+                "        unsigned flags=CBFlag_IsCapture | (b ? 1u : CBFlag_Synced);\n"
+                "        if (!(flags & CBFlag_IsCapture)) continue;\n"
+                "        if (flags & CBFlag_Synced)\n            continue;\n\n"
+                "        u32 bank = b >> 2;\n        u32 start = flags & 0x3;\n        u32 len = (flags >> 6) & 0x3;\n\n"
+                "        Rend->SyncVRAMCapture(bank, start, len, (flags & CBFlag_Complete));\n"
+                "        VRAMCBFlagsClear(bank, start);\n    }\n}\n"
                 "int main() { Legacy old; Save save{true},load{false}; "
                 "run(&old,&save);run(&old,&load);alloc(&old);assert(old.calls==3); "
-                "assert(!static_cast<Renderer*>(&old)->CaptureSyncPending(0,0,0)); }\n")
+                "assert(!static_cast<Renderer*>(&old)->CaptureSyncPending(0,0,0)); "
+                "all(&old);assert(old.syncs==1&&cleared==3); }\n")
             self.assertEqual(set(NATIVE_ENGINE_SOURCES), {"src/GPU.h", "src/GPU.cpp"})
             prepare_native_engine(root)
             output = root / "savestate"
