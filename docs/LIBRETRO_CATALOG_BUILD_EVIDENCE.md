@@ -31,17 +31,33 @@ change the expected set automatically.
   effective optimization flags.
 - The small catalog-proof-ARTIFACT artifact contains proof.json: exact
   UTF-8 build report, its digest, binary identity, segment alignments, catalog
-  digest, checked-out commit, NDK, workflow run ID and attempt. The aggregate
-  job downloads these proofs, not hundreds of native libraries.
+  digest, checked-out commit, NDK, workflow run ID and attempt, plus the
+  actual binary upload's artifact ID and ZIP SHA-256 from upload-artifact.
+  The aggregate job downloads these proofs, not hundreds of native libraries.
+- Before download the aggregate validates the complete paginated same-run
+  Actions REST inventory. It requires exactly one live binary artifact and
+  one live proof artifact per planned build (1,020 required artifacts at the
+  present 510-build inventory), rejects duplicate IDs, missing pages,
+  unexpected build/proof names, expired artifacts and invalid server digests.
+  The proof download uses those immutable artifact IDs rather than a name glob.
 - The catalog-evidence job requires both the shared policy and every catalog
   build shard to succeed. It rejects missing, additional, malformed, wrongly
   identified, wrong-run or wrong-revision proofs. A successful selective rerun
   can reuse successful proofs from an earlier attempt of the same run and
-  checkout, but never another commit or run.
+  checkout, but never another commit or run. Catalog-only binary, proof and
+  diagnostic uploads can replace their previous names on a rerun; an earlier
+  proof cannot authorize a replacement binary upload, even if its name or
+  uncompressed binary hash stays unchanged.
 - catalog-build-evidence.json records all build identities, binary/report
-  hashes, segment alignments, profile counts and per-ABI profile counts.
-  The artifact is retained for 14 days. The report is not a signed release
-  manifest or an independent download of all binary artifacts.
+  hashes, segment alignments, profile counts and per-ABI profile counts,
+  binary/proof artifact IDs, server ZIP digests/sizes and the SHA-256 of the
+  REST inventory snapshot. The artifact is retained for 14 days. The report
+  is not a signed release manifest or an independent download of all binary
+  artifacts. The server ZIP digest is metadata compared to the upload output;
+  the aggregate does not independently rehash the raw ZIPs. Download-artifact
+  v7 warns on digest mismatches, so this is not a cryptographic re-verification
+  of every downloaded proof ZIP. Consumers still need to verify actual binary
+  and build-report hashes before execution or promotion.
 
 ## Validation and release boundary
 
