@@ -271,6 +271,31 @@ class GameMetadataPolicyTest {
         assertTrue("summary" in merged.lockedFields)
     }
 
+    @Test fun localSidecarDoesNotImportForeignIdentityOrLockInvalidFields() {
+        val existing = GameMetadata(title = "Provider", language = "ja", provider = "screenscraper",
+            providerGameId = "42", canonicalTitle = "", matchLocked = true,
+            coverUrl = "https://example.com/cover.png", artworkProviders = mapOf("cover" to "libretro"))
+        val incoming = GameMetadata(title = "Curated", year = 9999, genres = listOf(" "),
+            language = "de", provider = "local", providerGameId = "foreign", canonicalTitle = "Wrong",
+            coverUrl = "https://example.com/wrong.png", lockedFields = setOf("backdrop"))
+        val merged = mergeLocalFields(existing, incoming)
+        assertEquals("Curated", merged.title)
+        assertEquals("ja", merged.language)
+        assertEquals("screenscraper", merged.provider)
+        assertEquals("42", merged.providerGameId)
+        assertEquals("", merged.canonicalTitle)
+        assertTrue(merged.matchLocked)
+        assertEquals(existing.coverUrl, merged.coverUrl)
+        assertEquals(existing.artworkProviders, merged.artworkProviders)
+        assertEquals(setOf("title"), merged.lockedFields)
+        val new = mergeLocalFields(null, incoming)
+        assertEquals("local", new.provider)
+        assertEquals("", new.providerGameId)
+        assertEquals("Wrong", new.canonicalTitle)
+        assertNull(new.coverUrl)
+        assertEquals(setOf("title"), new.lockedFields)
+    }
+
     @Test fun curatedLocalSidecarReplacesUnlockedOnlineFieldsButNotLockedBlanks() {
         val existing = GameMetadata(title = "Online name", summary = "Online summary", year = 1990,
             developer = "", publisher = "Online publisher", lockedFields = setOf("developer"),
