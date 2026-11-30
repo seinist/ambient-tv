@@ -285,11 +285,10 @@ endif()""", "GLES candidate opt-in")
         raise ValueError("base GL resolver anchors changed")
     i,j = r.index(start),r.index(end)
     r = r[:i]+"#ifndef AMBIENT_GLES_RASTER_ONLY\n"+r[i:j]+"#endif\n\n"+r[j:]
-    r = replace(r, """    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
-
-    {
-        ZoneScopedN("gl_check_capability");""", """    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);
-#ifdef AMBIENT_GLES_RASTER_ONLY
+    # Insert immediately after the version query, independently of the
+    # ordering of the upstream debug/capability checks.
+    version_query = "    glGetIntegerv(GL_MINOR_VERSION, &_contextVersion.second);\n"
+    r = replace(r, version_query, version_query + """#ifdef AMBIENT_GLES_RASTER_ONLY
     const auto* glVersion = reinterpret_cast<const char*>(glGetString(GL_VERSION));
     GLint drawBuffers=0, attachments=0, uboBindings=0;
     glGetIntegerv(GL_MAX_DRAW_BUFFERS, &drawBuffers);
@@ -300,21 +299,24 @@ endif()""", "GLES candidate opt-in")
             drawBuffers < 2 || attachments < 2 || uboBindings < 32)
         throw opengl_not_initialized_exception();
 #endif
-
-    {
-        ZoneScopedN("gl_check_capability");""", "GLES capability admission")
-    # The wrapper previously relied on the default single fragment output.
-    # Supply its real name so the same GLES translator can bind location zero.
-    r = replace(r, """            {"vTexcoord", 1},
+""", "GLES capability admission")
+    # Older wrappers rely on an implicit single fragment output; newer
+    # versions already declare oColor explicitly. Admit both exact forms.
+    implicit_output = """            {"vTexcoord", 1},
         }
     );
 
-    if (!shaderCompiled)""", """            {"vTexcoord", 1},
+    if (!shaderCompiled)"""
+    explicit_output = """            {"vTexcoord", 1},
         },
-        {{"oColor", 0}}
+        {
+            {"oColor", 0},
+        }
     );
 
-    if (!shaderCompiled)""", "wrapper screen fragment output")
+    if (!shaderCompiled)"""
+    if r.count(explicit_output) != 1:
+        r = replace(r, implicit_output, explicit_output, "wrapper screen fragment output")
     for p,s in ((build,b),(features,f),(header,h),(renderer,r),(libretro_build,link)):
         p.write_text(s)
 
