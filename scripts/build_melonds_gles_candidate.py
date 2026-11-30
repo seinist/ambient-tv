@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import tempfile
 
-from core_build_policy import validate_catalog
+from core_build_policy import validate_catalog, verify_elf_abi
 from core_melonds_gles import prepare_engine, prepare_core_wrapper
 from core_melonds_vulkan import compile_raster, compile_wrapper_screen
 from core_melonds_vulkan_wrapper import prepare_native_wrapper, prepare_native_engine
@@ -131,6 +131,8 @@ def verify_candidate(output, abi, validate_vulkan, core, root=ROOT):
     library = output / manifest["library"]
     if not library.is_file() or library.is_symlink() or digest(library) != manifest.get("sha256"):
         raise ValueError("Candidate library integrity mismatch")
+    if manifest.get("elf") != verify_elf_abi(library, abi):
+        raise ValueError("Candidate ELF identity mismatch")
     return manifest
 
 
@@ -248,6 +250,7 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
                     "wrapper": {"repo": core["repo"], "commit": core["commit"]},
                     "engine": engine, "library": library.name, "sha256": digest(library),
                     **candidate_recipe(ROOT, core, abi)}
+        manifest["elf"] = verify_elf_abi(library, abi)
         (output / "candidate.json").write_text(json.dumps(manifest, indent=2) + "\n")
 
 
