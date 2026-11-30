@@ -69,7 +69,7 @@ public:
                         VkRenderPass spriteTarget,VkRenderPass compositorTarget,
                         const RasterSpec& bg,const RasterSpec& spritePre,
                         const RasterSpec& sprite,const RasterSpec& compositor) noexcept {
-        if(bg.push.size!=4||bg.colorCount!=1||bg.stride!=8||
+        if(bg_.program().spec()||bg.push.size!=4||bg.colorCount!=1||bg.stride!=8||
            spritePre.push.size||spritePre.colorCount!=1||spritePre.stride!=6||
            sprite.push.size!=4||sprite.colorCount!=2||sprite.stride!=10||
            compositor.push.size!=4||compositor.colorCount!=1||compositor.stride!=8)
@@ -125,7 +125,7 @@ public:
                        VkDescriptorSet set,VkBuffer vertices,VkDeviceSize normalOffset,
                        uint32_t normalCount,VkDeviceSize windowOffset,uint32_t windowCount) const noexcept {
         VkExtent2D extent{};VkRect2D rect{};
-        if(!cmd||!dsScanlineRegion(scale,first,last,extent,rect)||
+        if(!sprite_.program().spec()||!cmd||!dsScanlineRegion(scale,first,last,extent,rect)||
            normalCount>maxSpriteVertices||windowCount>maxSpriteVertices||
            normalCount%6||windowCount%6||((normalCount||windowCount)&&(!vertices||!set)))
             return false;
@@ -146,7 +146,7 @@ public:
                           bool enabled,bool forcedBlank,VkDescriptorSet set,VkBuffer vertices,
                           VkDeviceSize offset) const noexcept {
         VkExtent2D extent{};VkRect2D rect{};
-        if(!cmd||engine>1||!dsScanlineRegion(scale,first,last,extent,rect))return false;
+        if(!compositor_.program().spec()||!cmd||engine>1||!dsScanlineRegion(scale,first,last,extent,rect))return false;
         if(forcedBlank||!enabled){
             VkClearAttachment clear{};
             clear.aspectMask=VK_IMAGE_ASPECT_COLOR_BIT;
@@ -170,7 +170,7 @@ public:
     VkResult initialize(VkDevice device,VkPipelineCache cache,VkRenderPass captureTarget,
                         VkRenderPass downscaleTarget,const RasterSpec& capture,
                         const RasterSpec& downscale) noexcept {
-        if(capture.push.size||capture.stride!=8||capture.colorCount!=1||
+        if(capture_.program().spec()||capture.push.size||capture.stride!=8||capture.colorCount!=1||
            downscale.push.size!=4||downscale.stride!=8||downscale.colorCount!=1)
             return VK_ERROR_INITIALIZATION_FAILED;
         const RasterState state;
