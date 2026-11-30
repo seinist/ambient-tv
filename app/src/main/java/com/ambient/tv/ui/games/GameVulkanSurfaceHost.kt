@@ -432,11 +432,23 @@ internal class GameVulkanSurfaceHost(
             if (!fullscreenRequests.begin(ticket)) return@queueEvent
             // The native backend additionally checks success of the exact frame
             // being rendered. A delayed UI status never suppresses a failed frame.
-            LibretroDroid.setNativeVulkanFullscreenActive(
-                ticket.enable && !disposed && ticket.generation == generation && nativeSdrDiagnostic &&
-                    fullscreenRequested && fullscreenVisible && fullscreenSurfaceReady &&
-                    confirmed(readNativeStatus()),
+            val applied = presentationEvidence.applyFullscreenGate(
+                current = ::evidenceKey,
+                apply = {
+                    LibretroDroid.setNativeVulkanFullscreenActive(
+                        ticket.enable && !disposed && ticket.generation == generation && nativeSdrDiagnostic &&
+                            fullscreenRequested && fullscreenVisible && fullscreenSurfaceReady &&
+                            confirmed(readNativeStatus()),
+                    )
+                },
+                retire = ::retireNativeAttachment,
             )
+            if (!applied) {
+                Timber.w("Native Vulkan fullscreen gate failed; presentation proof revoked")
+                main.post {
+                    if (!disposed) onNativeStatus(readNativeStatus())
+                }
+            }
         } }.onFailure { fullscreenRequests.enqueueFailed(ticket) }
     }
 
