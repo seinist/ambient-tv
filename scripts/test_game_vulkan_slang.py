@@ -132,6 +132,21 @@ void main() { FragColor=texture(OriginalHistory1,uv); }
                 "scale_type_x1 = viewport\nscale_type_y1 = viewport\nscale_x1 = 1.0\nscale_y1 = 1.0\n",
                 encoding="utf-8")
             history_args += ["--software-feedback", str(SHADERS / "software-pixel.slangp"), str(feedback_preset)]
+            # Final-pass self-feedback: mix current borrowed source and
+            # the previous final output. The harness tests initial zero
+            # and subsequent colors with a letterboxed viewport.
+            final_dir = scratch / "final-feedback"
+            final_dir.mkdir()
+            final_source = template.replace(
+                "uniform sampler2D OriginalHistory1;",
+                "uniform sampler2D PassFeedback0;\nlayout(set=0, binding=3) uniform sampler2D Source;"
+            ).replace("texture(OriginalHistory1,uv)", "0.5*texture(Source,uv)+0.5*texture(PassFeedback0,uv)")
+            (final_dir / "pass0.slang").write_text(final_source, encoding="utf-8")
+            final_preset = final_dir / "external-graph-sdr.slangp"
+            final_preset.write_text("shaders = 1\nshader0 = pass0.slang\nfilter_linear0 = false\n"
+                "scale_type_x0 = viewport\nscale_type_y0 = viewport\nscale_x0 = 1.0\nscale_y0 = 1.0\n",
+                encoding="utf-8")
+            history_args += ["--software-final-feedback", str(SHADERS / "software-pixel.slangp"), str(final_preset)]
         result = subprocess.run([str(executable), *map(str, presets), *history_args], cwd=root, env=environment,
                                 text=True, capture_output=True, timeout=900 if args.external_dir else 300)
         print(result.stdout, end="")

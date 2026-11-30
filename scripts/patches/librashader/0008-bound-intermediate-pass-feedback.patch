@@ -140,3 +140,26 @@ diff --git a/librashader-runtime-vk/src/filter_chain.rs b/librashader-runtime-vk
                          cmd,
                          target.image.format,
                          index,
+diff --git a/librashader-runtime-vk/src/texture.rs b/librashader-runtime-vk/src/texture.rs
+--- a/librashader-runtime-vk/src/texture.rs
++++ b/librashader-runtime-vk/src/texture.rs
+@@ -439,17 +439,17 @@
+     pub fn clear(&self, cmd: vk::CommandBuffer) {
+         unsafe {
+             util::vulkan_image_layout_transition_levels(
+                 &self.device,
+                 cmd,
+                 self.image.image,
+                 vk::REMAINING_MIP_LEVELS,
+                 vk::ImageLayout::UNDEFINED,
+                 vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+-                vk::AccessFlags::empty(),
++                vk::AccessFlags::MEMORY_READ | vk::AccessFlags::MEMORY_WRITE,
+                 vk::AccessFlags::TRANSFER_WRITE,
+-                vk::PipelineStageFlags::TOP_OF_PIPE,
++                vk::PipelineStageFlags::ALL_COMMANDS,
+                 vk::PipelineStageFlags::TRANSFER,
+                 vk::QUEUE_FAMILY_IGNORED,
+                 vk::QUEUE_FAMILY_IGNORED,
+             );
+             self.device.cmd_clear_color_image(

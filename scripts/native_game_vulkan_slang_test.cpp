@@ -451,13 +451,16 @@ static void renderFrame(Device& d, VulkanSlangPipeline& pipeline, unsigned frame
     // while the production Android swapchain requires opaque composition.
 }
 
-static void softwareOriginalHistory(Device& d, const char* stock, const char* temporal, bool feedback = false) {
+static void softwareOriginalHistory(Device& d, const char* stock, const char* temporal,
+                                    bool feedback = false, bool finalFeedback = false) {
     constexpr uint32_t width=16, height=12;
+    const uint32_t outputWidth = finalFeedback ? width+4 : width;
+    const uint32_t left = finalFeedback ? 2 : 0;
     const auto format=VK_FORMAT_R8G8B8A8_UNORM;
-    const libretrodroid::SlangFrameGeometry geometry{width,height,width,height,0,0,width,height};
+    const libretrodroid::SlangFrameGeometry geometry{width,height,outputWidth,height,float(left),0,width,height};
     // The source has no TRANSFER_SRC usage and uses a nonidentity XRGB view.
     Image source(d,width,height,format,true);
-    Image canonical(d,width,height,format), output(d,width,height,format);
+    Image canonical(d,width,height,format), output(d,outputWidth,height,format);
     struct View {
         VkDevice device;
         VkImageView imageView{};
@@ -482,6 +485,7 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
             history.passFeedbackMask() == (feedback ? 1u : 0u),
             "compiled temporal capability classification");
     const uint8_t colors[][4]={{16,32,224,255},{48,208,64,255},{192,64,32,255}};
+    float previousFinal[4]{};
     for (unsigned frame=0;frame<3;++frame) {
         auto* input=static_cast<uint8_t*>(d.mapped);
         for (size_t i=0;i<size_t(width)*height;++i) {
@@ -508,27 +512,35 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
         }
         d.barrier(output.image,VK_IMAGE_LAYOUT_UNDEFINED,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,0,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-        // Pass feedback only retains intermediate textures, so it may
+        // Pass feedback retains owned output textures, so it may
         // sample the borrowed nonidentity source directly. Original history
         // must read/copy the normalized transfer-capable image.
         require(history.record(d.commands,frame,feedback ? source.image : canonical.image,format,width,height,
-            output.image,format,width,height,0,0,width,height,4.0f/3.0f,60.0,
+            output.image,format,outputWidth,height,float(left),0,width,height,4.0f/3.0f,60.0,
             feedback ? view.imageView : VK_NULL_HANDLE),"record temporal shader");
         d.barrier(output.image,VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT,VK_ACCESS_TRANSFER_READ_BIT,
             VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT);
         copy.bufferOffset=Device::READBACK_OFFSET;
+        copy.imageExtent={outputWidth,height,1};
         vkCmdCopyImageToBuffer(d.commands,output.image,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,d.staging,1,&copy);
         VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
         host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT; host.dstAccessMask=VK_ACCESS_HOST_READ_BIT;
         host.srcQueueFamilyIndex=host.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
-        host.buffer=d.staging; host.offset=Device::READBACK_OFFSET; host.size=width*height*4;
+        host.buffer=d.staging; host.offset=Device::READBACK_OFFSET; host.size=outputWidth*height*4;
         vkCmdPipelineBarrier(d.commands,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_HOST_BIT,
             0,0,nullptr,1,&host,0,nullptr);
         d.submit();
         // Ignore the initial history fill, then verify the exact previous
         // canonical RGB value and alpha, not the current source or raw BGR.
-        if (frame) {
+        if (finalFeedback) {
+            const auto* readback=static_cast<const uint8_t*>(d.mapped)+Device::READBACK_OFFSET;
+            for (unsigned ch=0;ch<4;++ch) previousFinal[ch]=0.5f*(previousFinal[ch]+colors[frame][ch]);
+            for (unsigned y=0;y<height;++y) for (unsigned x=0;x<width;++x)
+                for (unsigned ch=0;ch<4;++ch)
+                    require(std::abs(float(readback[4*(y*outputWidth+x+left)+ch])-previousFinal[ch])<=2.0f,
+                            "final feedback initialization/letterbox recurrence mismatch");
+        } else if (frame) {
             const auto* readback=static_cast<const uint8_t*>(d.mapped)+Device::READBACK_OFFSET;
             for (size_t i=0;i<size_t(width)*height;++i)
                 for (unsigned ch=0;ch<4;++ch)
@@ -538,7 +550,8 @@ static void softwareOriginalHistory(Device& d, const char* stock, const char* te
     }
     history.releaseGpu();
     normalizer.releaseGpu();
-    std::cout << (feedback ? "PASS sampled-only software pass feedback previous-frame color reference\n"
+    std::cout << (finalFeedback ? "PASS sampled-only final-pass feedback letterbox recurrence\n" :
+                  feedback ? "PASS sampled-only software pass feedback previous-frame color reference\n"
                            : "PASS software original-history normalization and previous-frame color reference\n");
 }
 
@@ -575,10 +588,11 @@ int main(int argc, char** argv) {
         Device device;
         int standardPresets = 0;
         for (int i = 1; i < argc; ++i) {
-            const bool feedback = std::string(argv[i]) == "--software-feedback";
+            const bool finalFeedback = std::string(argv[i]) == "--software-final-feedback";
+            const bool feedback = finalFeedback || std::string(argv[i]) == "--software-feedback";
             if (feedback || std::string(argv[i]) == "--software-history") {
                 require(i+2 < argc, "temporal fixture needs stock and temporal presets");
-                softwareOriginalHistory(device, argv[i+1], argv[i+2], feedback);
+                softwareOriginalHistory(device, argv[i+1], argv[i+2], feedback, finalFeedback);
                 i += 2;
                 continue;
             }
