@@ -29,48 +29,17 @@ private fun doomPlaylistSize(size: Long): Int {
 
 /** Scan the same raw UTF-8 bytes that the native core will receive, not decoded config text. */
 internal fun readDoomPlaylistReferences(media: SeekableMedia): List<String> {
-    checkDoomPlaylistInterrupt()
-    val observed = media.size
-    checkDoomPlaylistInterrupt()
-    val size = doomPlaylistSize(observed)
-    val bytes = ByteArray(size)
-    val scratch = ByteArray(minOf(size, 8192))
-    var position = 0
-    while (position < size) {
-        checkDoomPlaylistInterrupt()
-        val wanted = minOf(scratch.size, size - position)
-        val count = media.read(position.toLong(), scratch, wanted)
-        checkDoomPlaylistInterrupt()
-        if (count !in 1..wanted) throw IOException("Incomplete Doom playlist read")
-        scratch.copyInto(bytes, position, 0, count)
-        position += count
-    }
-    val observedSize = media.size
-    checkDoomPlaylistInterrupt()
-    if (observedSize != size.toLong()) throw IOException("Doom playlist changed while reading")
+    val size = doomPlaylistSize(observeDiscDescriptorSize(media))
+    val bytes = readSeekableDiscSnapshot(media, size)
+    if (observeDiscDescriptorSize(media) != size.toLong()) throw IOException("Doom playlist changed while reading")
     val names = doomPlaylistReferences(bytes)
     checkDoomPlaylistInterrupt()
     return names
 }
 
 /** The pinned PrBoom parser consumes a flat list of at most 32 entries. */
-internal fun doomPlaylistReferences(file: File): List<String> {
-    checkDoomPlaylistInterrupt()
-    val observed = file.length()
-    checkDoomPlaylistInterrupt()
-    val size = doomPlaylistSize(observed)
-    val bytes = ByteArray(size)
-    java.io.DataInputStream(file.inputStream().buffered()).use { input ->
-        checkDoomPlaylistInterrupt()
-        input.readFully(bytes)
-        checkDoomPlaylistInterrupt()
-        val extra = input.read()
-        checkDoomPlaylistInterrupt()
-        if (extra != -1) throw IOException("Doom playlist changed while reading")
-    }
-    checkDoomPlaylistInterrupt()
-    return doomPlaylistReferences(bytes)
-}
+internal fun doomPlaylistReferences(file: File): List<String> =
+    readLocalDiscSnapshot(file, ::doomPlaylistSize, ::doomPlaylistReferences)
 
 internal fun doomPlaylistReferences(bytes: ByteArray): List<String> {
     // Match rfgets/strlen in the pinned core: LF delimits records, CR is only
