@@ -241,14 +241,19 @@ class YouTubePlayerViewModel @Inject constructor(@dagger.hilt.android.qualifiers
             // Never substitute Home or account recommendations at the end of the source.
             if (fromBrowse && nextInSource == null) {
                 launch {
-                    val next = try {
-                        browseContext.next(requireNotNull(browseSession), videoId)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        // Retain the continuation handle: an error is not an exhausted playlist.
-                        Timber.w(error, "SmartTube next page failed for the originating browse row")
-                        null
+                    var next: YouTubeItem? = null
+                    // Retry transient failures without changing the originating feed or row.
+                    for (attempt in 0..2) {
+                        if (_uiState.value.playback?.videoId != videoId) break
+                        try {
+                            next = browseContext.next(requireNotNull(browseSession), videoId)
+                            break
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            Timber.w(error, "SmartTube next page failed for the originating browse row (attempt %d)", attempt + 1)
+                            if (attempt < 2) kotlinx.coroutines.delay(750L * (attempt + 1))
+                        }
                     }
                     _uiState.update { state ->
                         if (state.playback?.videoId == videoId) state.copy(

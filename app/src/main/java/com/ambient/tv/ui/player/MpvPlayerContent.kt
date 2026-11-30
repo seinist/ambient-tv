@@ -401,7 +401,7 @@ internal fun MpvPlayerContent(
                         hasVideo = snapshot.videoSize != null,
                     )
                     formatNerdFps(snapshot.containerFps)?.let { MetaBadge(it) }
-                    com.ambient.tv.ui.player.backend.svpBadgeLabel(snapshot.svpState)?.let { MetaBadge(it, emphasized = true) }
+                    SvpBadge(snapshot.svpState)
                     snapshot.videoCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     snapshot.audioCodec?.let { MetaBadge(playerCodecLabel(it)) }
                     audioOutputBadge(controller.audioSession, state.serverAudioConversionCodec)?.let { MetaBadge(it) }

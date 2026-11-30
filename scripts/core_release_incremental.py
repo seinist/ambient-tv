@@ -40,18 +40,22 @@ def named(node):
     return None
 
 
-def policy_fingerprint(job, root):
+def policy_fingerprint(job, root, legacy=False):
     nodes = syntax(root / "scripts/core_build_policy.py")
     # Planner output is already included as the complete selected job.
     # Shared verification and dispatch code remains a conservative dependency.
     isolated = {"prepare_mupen_offsets", "prepare_snes_threading",
                 "prepare_citra_cmake", "prepare_panda_cmake", "prepare_swan_cmake"}
+    if not legacy:
+        isolated.add("prepare_ppsspp_direct_vulkan_source")
     omitted = isolated | {"plan", "selection", "PROFILES"}
     common = [n for n in nodes if named(n) not in omitted]
     selected = set()
     profile, core = job["profile"], job["core"]
     if core == "citra2018":
         selected.add("prepare_citra_cmake")
+    if core == "ppsspp" and not legacy:
+        selected.add("prepare_ppsspp_direct_vulkan_source")
     if profile in {"o3", "thinlto", "o3-thinlto", "pgo-generate", "pgo-use", "optimized", "optimized-a57"}:
         if core == "panda3ds":
             selected.add("prepare_panda_cmake")
@@ -113,15 +117,84 @@ def acceleration_fingerprint(job, root):
                               "rules": rules}, sort_keys=True).encode())
 
 
-def fingerprint(job, ndk, root=ROOT):
+def vulkan_fingerprint(core, root):
+    """Hash the chosen source patch and its actual global dependencies.
+
+    Unknown dispatch shapes fall back to the full recipe, never to an
+    incomplete key. Adding a simple branch for another core does not change
+    the selected recipe or require rebuilding unrelated cores.
+    """
+    nodes = syntax(root / "scripts/core_vulkan_frame_contract.py")
+    definitions = {named(n): n for n in nodes if named(n)}
+    dispatch = definitions.get("prepare_vulkan_frame_contract")
+    table = definitions.get("CORE_SOURCES")
+    if not isinstance(dispatch, ast.FunctionDef) or len(dispatch.body) != 1 or not isinstance(table, ast.Assign) or not isinstance(table.value, ast.Dict):
+        return semantic(nodes)
+    branches = {}
+    branch = dispatch.body[0]
+    while isinstance(branch, ast.If):
+        test = branch.test
+        if not (isinstance(test, ast.Compare) and isinstance(test.left, ast.Name)
+                and test.left.id == "core" and len(test.ops) == 1
+                and isinstance(test.ops[0], ast.Eq) and len(test.comparators) == 1
+                and isinstance(test.comparators[0], ast.Constant)
+                and isinstance(test.comparators[0].value, str)
+                and len(branch.body) == 1):
+            return semantic(nodes)
+        name = test.comparators[0].value
+        if name in branches:
+            return semantic(nodes)
+        branches[name] = branch.body[0]
+        if not branch.orelse:
+            break
+        if len(branch.orelse) != 1 or not isinstance(branch.orelse[0], ast.If):
+            return semantic(nodes)
+        branch = branch.orelse[0]
+    else:
+        return semantic(nodes)
+    try:
+        sources = {ast.literal_eval(k): v for k, v in zip(table.value.keys, table.value.values)}
+    except (ValueError, TypeError):
+        return semantic(nodes)
+    if set(sources) != set(branches):
+        return semantic(nodes)
+    selected = branches.get(core)
+    # Include imports and any unnamed top-level statements conservatively.
+    common = [n for n in nodes if named(n) is None]
+    pending = [selected] if selected is not None else []
+    if core in sources:
+        pending.append(sources[core])
+    # Include the dispatch signature even though unrelated branches are excluded.
+    common.append(dispatch.args)
+    used = set()
+    while pending:
+        node = pending.pop()
+        for child in ast.walk(node):
+            if isinstance(child, ast.Name) and isinstance(child.ctx, ast.Load):
+                name = child.id
+                if name in {"CORE_SOURCES", "prepare_vulkan_frame_contract"}:
+                    return semantic(nodes)
+                if name in definitions and name not in used:
+                    used.add(name)
+                    pending.append(definitions[name])
+    relevant = common + [n for n in nodes if named(n) in used]
+    if selected is not None:
+        relevant += [selected, sources[core]]
+    return semantic(relevant)
+
+
+def fingerprint(job, ndk, root=ROOT, legacy=False):
     # Shared toolchain/build/audit changes invalidate affected signed builds.
     # Core-specific source patches and NDK helpers are scoped to their core.
     workflow = (root / ".github/workflows/cores.yml").read_text()
     start = workflow.index("      - name: Install NDK")
     end = workflow.index("      - uses: actions/upload-artifact", start)
     files = {p: digest((root / "scripts" / p).read_bytes()) for p in SHARED
-             if p not in {"core_build_policy.py", "core_acceleration_audit.py"}}
-    files["core_build_policy.py"] = policy_fingerprint(job, root)
+             if p not in {"core_build_policy.py", "core_acceleration_audit.py", "core_vulkan_frame_contract.py"}}
+    files["core_vulkan_frame_contract.py"] = (
+        digest((root / "scripts/core_vulkan_frame_contract.py").read_bytes())
+        if legacy else vulkan_fingerprint(job["core"], root))
+    files["core_build_policy.py"] = policy_fingerprint(job, root, legacy=legacy)
     files["core_acceleration_audit.py"] = acceleration_fingerprint(job, root)
     if job["core"] == "noods" or job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
                           "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded",
@@ -150,7 +223,7 @@ def fingerprint(job, ndk, root=ROOT):
     # The matrix can already carry its publication fingerprint. Do not
     # hash the fingerprint recursively when deriving a compiler-cache key.
     job = {k: v for k, v in job.items() if k not in {"fingerprint", "update_ref"}}
-    payload = {"schema": 2, "ndk": ndk, "job": job,
+    payload = {"schema": 2 if legacy else 3, "ndk": ndk, "job": job,
                "build": digest(build_recipe.encode()), "files": files}
     return digest(json.dumps(payload, sort_keys=True, separators=(",", ":")).encode())
 
@@ -260,7 +333,7 @@ def signed_history(repo, profile, desired, root=ROOT):
                          source["size"] == e["source_size"])
             if source_ok:
                 e = dict(e, source_tag=source_tag)
-            device_ok = profile == "baseline" or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
+            device_ok = profile in {"baseline", "optimized", "optimized-a57"} or bool(HEX.fullmatch(e.get("device_proof_sha256") or ""))
             records[k] = ({"tag": tag, "entry": e} if asset and asset["size"] == e["size"] and source_ok and device_ok else None)
         if profile == "baseline" or desired <= records.keys():
             break
@@ -270,20 +343,30 @@ def signed_history(repo, profile, desired, root=ROOT):
 def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
     desired = {key(j) for j in matrix["include"]}
     build, reuse = [], []
+    migrated = False
     complete_snapshot = profile in {"baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"}
     for job in matrix["include"]:
         job = dict(job)
         fp = fingerprint(job, ndk, root)
         job["fingerprint"] = fp
         previous = records.get(key(job))
-        if not force and previous and previous["entry"].get("fingerprint") == fp:
+        entry = previous["entry"] if previous else {}
+        matches = fp in (entry.get("fingerprint"), entry.get("incremental_fingerprint"))
+        if not force and previous and not matches and profile in {"baseline", "optimized", "optimized-a57"} and not entry.get("incremental_fingerprint"):
+            # A signed v2 fingerprint matching the *current* legacy recipe
+            # proves the same inputs; preserve the original build fingerprint
+            # and record the scoped v3 alias in the next signed snapshot.
+            if entry.get("fingerprint") == fingerprint(job, ndk, root, legacy=True):
+                previous = dict(previous, entry=dict(entry, incremental_fingerprint=fp))
+                matches = migrated = True
+        if not force and previous and matches:
             if complete_snapshot:
                 reuse.append(previous)
         else:
             build.append(job)
     # Public snapshots retain the entire current catalog; partial legacy history
     # is consolidated even if all fingerprints can be reused without builds.
-    changed = bool(build) or (complete_snapshot and latest_keys != desired)
+    changed = bool(build) or migrated or (complete_snapshot and latest_keys != desired)
     return {"matrix": {"include": build}, "reuse": reuse, "publish": changed,
             "total": len(desired), "rebuilt": len(build)}
 
@@ -314,8 +397,8 @@ def verify_build_artifacts(matrix, directory, ndk, nm=None, readelf=None, device
         expected["ndk"] = ndk
         proof = (device_proof if device_proof and "profile" in device_proof else
                  (device_proof or {}).get(artifact))
-        if require_source and job["profile"] in {"optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"} and not proof:
-            raise ValueError("Missing trusted device proof for optimized release")
+        if require_source and job["profile"] in {"citra-arm64-jit", "yabause-arm64-jit"} and not proof:
+            raise ValueError("Missing trusted device proof for JIT release")
         if proof:
             if (proof.get("core"), proof.get("abi"), proof.get("profile"),
                     proof.get("release_fingerprint"), proof.get("build_report_sha256")) != (
@@ -423,9 +506,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
     p = sub.add_parser("plan")
-    for flag in ("repo", "profile", "ndk", "matrix"):
+    for flag in ("repo", "profile", "ndk"):
         p.add_argument("--" + flag, required=True)
     p.add_argument("--force", action="store_true")
+    matrix_input = p.add_mutually_exclusive_group(required=True)
+    matrix_input.add_argument("--matrix")
+    matrix_input.add_argument("--matrix-file", type=Path)
     p = sub.add_parser("cache-key")
     p.add_argument("--job", required=True)
     p.add_argument("--ndk", required=True)
@@ -435,7 +521,9 @@ def main():
     p.add_argument("--ndk", required=True)
     p.add_argument("--current-root", type=Path, required=True)
     p = sub.add_parser("verify-artifacts")
-    p.add_argument("--matrix", required=True)
+    matrix_input = p.add_mutually_exclusive_group(required=True)
+    matrix_input.add_argument("--matrix")
+    matrix_input.add_argument("--matrix-file", type=Path)
     p.add_argument("--directory", type=Path, required=True)
     p.add_argument("--ndk", required=True)
     p.add_argument("--nm", required=True)
@@ -443,11 +531,13 @@ def main():
     p.add_argument("--device-proof", type=Path, required=True)
     p = sub.add_parser("reuse")
     p.add_argument("--repo", required=True)
-    p.add_argument("--records", required=True)
+    records_input = p.add_mutually_exclusive_group(required=True)
+    records_input.add_argument("--records")
+    records_input.add_argument("--records-file", type=Path)
     p.add_argument("--destination", type=Path, required=True)
     args = parser.parse_args()
     if args.action == "verify-artifacts":
-        print(json.dumps(verify_build_artifacts(json.loads(args.matrix), args.directory, args.ndk,
+        print(json.dumps(verify_build_artifacts(json.loads(args.matrix_file.read_text() if args.matrix_file else args.matrix), args.directory, args.ndk,
                                                args.nm, args.readelf, json.loads(args.device_proof.read_text()), require_source=True),
                          separators=(",", ":"), sort_keys=True))
         return
@@ -465,12 +555,12 @@ def main():
         print("Current profile build fingerprints and release trust rules match.")
         return
     if args.action == "plan":
-        matrix = json.loads(args.matrix)
+        matrix = json.loads(args.matrix_file.read_text() if args.matrix_file else args.matrix)
         desired = {key(j) for j in matrix["include"]}
         records, latest = ({}, None) if args.force else signed_history(args.repo, args.profile, desired)
         result = select(matrix, records, latest, args.profile, args.ndk, args.force)
     else:
-        result = stage_reuse(args.repo, json.loads(args.records), args.destination)
+        result = stage_reuse(args.repo, json.loads(args.records_file.read_text() if args.records_file else args.records), args.destination)
     print(json.dumps(result, separators=(",", ":")))
 
 

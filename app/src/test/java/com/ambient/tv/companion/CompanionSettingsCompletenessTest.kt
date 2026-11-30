@@ -142,6 +142,28 @@ class CompanionSettingsCompletenessTest {
         assertFalse(target.nextUpMinimalEnabled)
     }
 
+    @Test fun sourceNextUpSettingsArePortableAndIndependent() {
+        val target = preferences()
+        val smart = com.ambient.tv.data.local.SourceNextUpSettings(minimalEnabled = true, leadSeconds = 10)
+        val monogram = com.ambient.tv.data.local.MonogramNextUpSettings(autoplay = true, stillWatchingEvery = 5)
+        val incoming = source().copy(extras = SettingsBackupExtras(
+            portable = PortableSettingsExtras(smartTubeNextUp = smart, monogramNextUp = monogram),
+        ))
+        for (mode in listOf("preferences", "settings")) {
+            send(incoming, target, mode)
+            assertEquals(smart, target.smartTubeNextUp)
+            assertEquals(monogram, target.monogramNextUp)
+            assertFalse(target.nextUpMinimalEnabled)
+            receive("""{"schemaVersion":79,"exportedAtEpochMs":0}""", target, mode)
+            assertEquals(smart, target.smartTubeNextUp)
+            assertEquals(monogram, target.monogramNextUp)
+        }
+        val accounts = preferences()
+        send(incoming, accounts, "accounts", device = true)
+        assertFalse(accounts.smartTubeNextUp.minimalEnabled)
+        assertFalse(accounts.monogramNextUp.autoplay)
+    }
+
     @Test fun wakeOnOpenTransfersOnlyWhenExplicitlyProvidedByANewCompanionSender() {
         val target = preferences().apply { wakeOnOpenSystems = setOf("plex") }
         receive("""{"schemaVersion":81,"exportedAtEpochMs":0}""", target)

@@ -535,7 +535,7 @@ internal fun GamesSettingsScreen(
                         )
                     }
                 }
-                GamesSettingsPage.SHADERS -> item(key = "games-packs") { GamesShaderPacks() }
+                GamesSettingsPage.SHADERS -> item(key = "games-packs") { GamesShaderPacks(onOpenFiles) }
                 GamesSettingsPage.SYSTEM_FILES -> item(key = "games-sys-files") { GamesSystemFiles() }
                 GamesSettingsPage.CACHE -> item(key = "games-rom-cache") { GamesCache() }
                 GamesSettingsPage.BIOS -> item(key = "games-bios-files") { GamesBios(onOpenFiles) }

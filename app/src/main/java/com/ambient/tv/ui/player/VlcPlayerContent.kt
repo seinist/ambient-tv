@@ -374,7 +374,7 @@ internal fun VlcPlayerContent(
                         hasVideo = snapshot.hasVideo,
                     )
                     formatNerdFps(snapshot.runtimeStats?.videoFps)?.let { MetaBadge(it) }
-                    com.ambient.tv.ui.player.backend.svpBadgeLabel(snapshot.svpState)?.let { MetaBadge(it, emphasized = true) }
+                    SvpBadge(snapshot.svpState)
                     (snapshot.runtimeStats?.videoCodec ?: state.videoCodec)?.let { MetaBadge(playerCodecLabel(it)) }
                     (snapshot.runtimeStats?.audioCodec ?: state.audioCodec)?.let { MetaBadge(playerCodecLabel(it)) }
                     audioOutputBadge(controller.audioSession, state.serverAudioConversionCodec)?.let { MetaBadge(it) }

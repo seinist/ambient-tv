@@ -74,12 +74,12 @@ fun PlaybackSessionContent(
     val handheld = com.ambient.tv.ui.mobile.LocalHandheldUi.current
     val chrome = LocalPlayerChromeState.current
     val preferences = videoImagePreferences(androidx.compose.ui.platform.LocalContext.current)
-    // This is a global presentation choice. Refresh it on settings import/TV sync as well as
+    // Presentation follows the active source's independent settings. Refresh it on settings import/TV sync as well as
     // player entry, without replacing the session or restarting its countdown effects.
-    val minimalNextUp by remember(preferences) {
+    val minimalNextUp by remember(preferences, metadata.source) {
         preferences.changes().onStart { emit(Unit) }
-            .map { preferences.nextUpMinimalEnabled }.distinctUntilChanged()
-    }.collectAsState(initial = preferences.nextUpMinimalEnabled)
+            .map { preferences.nextUpMinimalForSource(metadata.source) }.distinctUntilChanged()
+    }.collectAsState(initial = preferences.nextUpMinimalForSource(metadata.source))
     var introSkipMode by remember(metadata.route) { mutableStateOf(metadata.introSkipMode) }
     var creditsSkipMode by remember(metadata.route) { mutableStateOf(metadata.creditsSkipMode) }
     var autoplay by remember(metadata.route, metadata.nextUpConfig.autoplay) {
@@ -343,10 +343,10 @@ fun PlaybackSessionContent(
     // This effect is keyed by the title/session and terminal eligibility, not position ticks
     // or the sometimes-flapping native ended flag. A real seek back, dismissal or source
     // handoff cancels or invalidates the deadline.
-    LaunchedEffect(metadata.route, snapshot.generation, candidateKey, confirmationNeedsTimeout, seekVersion) {
-        if (!confirmationNeedsTimeout) return@LaunchedEffect
+    LaunchedEffect(metadata.route, snapshot.generation, candidateKey, confirmationNeedsTimeout, seekVersion, config.confirmationTimeoutSeconds) {
+        if (!confirmationNeedsTimeout || config.confirmationTimeoutSeconds == 0) return@LaunchedEffect
         if (!atEnd) kotlinx.coroutines.delay(NEXT_UP_EOF_GRACE_MS)
-        kotlinx.coroutines.delay(NEXT_UP_CONFIRMATION_TIMEOUT_MS)
+        kotlinx.coroutines.delay(config.confirmationTimeoutSeconds.coerceAtLeast(1) * 1_000L)
         val current = BackgroundPlaybackSession.snapshot.value
         if (current.metadata?.route != metadata.route ||
             current.generation != snapshot.generation || current.replacingSource ||
@@ -495,6 +495,9 @@ fun PlaybackSessionContent(
                             claimFocus = nextUpOwnsRemote && nextUpPresented,
                             candidate = candidate,
                             secondsRemaining = secondsRemaining,
+                            remainingMs = if (atEnd) 0L else creditsRemainingMs ?: timing.remainingMs,
+                            countdownPlaying = snapshot.status.playing && !atEnd,
+                            countdownSeekVersion = seekVersion.toLong(),
                             creditsCountdown = creditsRemainingMs != null,
                             leadSeconds = if (creditsRemainingMs != null) config.creditsDelaySeconds else timing.progressWindowSeconds,
                             autoplay = config.autoplay,
@@ -543,8 +546,8 @@ private val NextUpRescueKeys = setOf(
 /** How long Next Up waits at a countdown of 0 for the engine's own end before handing over. */
 internal const val NEXT_UP_EOF_GRACE_MS = 2_000L
 
-/** Never retain an unanswered Still Watching prompt indefinitely over an ended player. */
-internal const val NEXT_UP_CONFIRMATION_TIMEOUT_MS = 10_000L
+/** Default confirmation deadline; a zero setting explicitly allows unlimited waiting. */
+internal const val NEXT_UP_CONFIRMATION_TIMEOUT_MS = 60_000L
 
 /**
  * Only confirmation prompts may hold a finished item; the deadline starts at actual EOF

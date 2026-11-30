@@ -42,6 +42,7 @@ data class NextUpConfig(
     val creditsDelaySeconds: Int = 0,
     /** Presentation only; both layouts use the same countdown and transition rules. */
     val minimal: Boolean = false,
+    val confirmationTimeoutSeconds: Int = (NEXT_UP_CONFIRMATION_TIMEOUT_MS / 1_000L).toInt(),
 )
 
 data class PlaybackMetadata(

@@ -15,7 +15,11 @@ internal class Media3FrameTimeline(private val capacity: Int = 120) {
     private var lastPresented = -1L
     private var pending = -1L
     private var generation = 0L
-    private val outputGeneration = ThreadLocal<Long>()
+    // Output scope of the playback thread, without ThreadLocal/boxing on every output buffer.
+    // The metadata listener only trusts a callback from the thread that opened the scope;
+    // effect-pipeline callbacks from other threads are ignored as before.
+    @Volatile private var outputThread: Thread? = null
+    @Volatile private var outputToken = -1L
     // UI seek invalidation precedes the playback-thread reset. Reject old
     // outputs in that interval instead of assigning them a new generation.
     private var waitingForReset = false
@@ -34,11 +38,26 @@ internal class Media3FrameTimeline(private val capacity: Int = 120) {
     /** A real, non-decode-only output timestamp is useful even if rendering
      * dropped it. It is not proof that the picture was displayed. */
     @Synchronized fun generation(): Long = generation
-    @Synchronized fun beginOutput(): Long = (if (waitingForReset) -1L else generation).also { outputGeneration.set(it) }
-    fun endOutput() { outputGeneration.remove() }
-    fun presentedFromOutput(ptsUs: Long) { outputGeneration.get()?.let { presented(ptsUs, it) } }
+    fun beginOutput(): Long {
+        val token = synchronized(this) { if (waitingForReset) -1L else generation }
+        outputToken = token
+        outputThread = Thread.currentThread()
+        return token
+    }
+    fun endOutput() { if (outputThread === Thread.currentThread()) outputThread = null }
+    fun presentedFromOutput(ptsUs: Long) {
+        if (outputThread !== Thread.currentThread()) return
+        presented(ptsUs, outputToken)
+    }
     @Synchronized fun decoded(ptsUs: Long, token: Long = generation) {
         if (token == generation) remember(ptsUs)
+    }
+
+    /** One lock for the result of a processed output buffer (decoded picture and/or pending one). */
+    @Synchronized fun outputResult(decodedUs: Long, pendingUs: Long, token: Long) {
+        if (token != generation) return
+        if (decodedUs >= 0L) remember(decodedUs)
+        pending = pendingUs.coerceAtLeast(-1L)
     }
 
     @Synchronized fun presented(ptsUs: Long, token: Long = generation) {

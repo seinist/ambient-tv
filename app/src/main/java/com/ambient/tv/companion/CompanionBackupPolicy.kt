@@ -81,7 +81,7 @@ internal object CompanionBackupPolicy {
             "performanceOsdPosition", "statisticsCardPositions", "statisticsCardLevels", "statisticsCardMetrics", "statisticsCardActivation", "statisticsCardOptions", "statisticsProfiles", "performanceOsdOpacity", "performanceGraphWindowSeconds",
             "performanceGraphSmooth", "performanceGraphAutoScale", "performanceGraphCpu",
             "performanceGraphMetric", "performanceOsdInterval",
-            "nextUpMinimalEnabled",
+            "nextUpMinimalEnabled", "youtubeNextUpStillWatching", "nextUpConfirmationTimeoutSeconds", "smartTubeNextUp", "monogramNextUp",
             "liveTvReminderAutoSwitch", "autoUpdateCheck", "projectmFavorites", "keyBindings", "gamepadSettings", "retroInputSettings", "gameSettings", "gameLibraryOptions", "gameLibraryOverrides", "gameLibraryFolders",
             "viewTransitionStyleKey", "mousePointerHideSeconds",
             "gameMetadataOptions",

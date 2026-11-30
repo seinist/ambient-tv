@@ -336,6 +336,7 @@ class PlayerViewModel @Inject constructor(
                 autoplay = if (state.mediaType.equals("episode", ignoreCase = true)) appPreferences.nextUpAutoplayEpisodes
                 else appPreferences.nextUpAutoplayCollections,
                 stillWatchingEvery = appPreferences.nextUpStillWatchingEpisodes,
+                confirmationTimeoutSeconds = appPreferences.nextUpConfirmationTimeoutSeconds,
                 showOverlay = appPreferences.nextUpOverlayEnabled,
                 minimal = appPreferences.nextUpMinimalEnabled,
             ),
