@@ -38,11 +38,12 @@ class CoreBuildPolicyTest(unittest.TestCase):
         self.assertIsNotNone(compiler, "C++ compiler required for melonDS GLES contract tests")
         base = Path(__file__).resolve().parent / "native_melonds"
         with tempfile.TemporaryDirectory() as directory:
-            binary = Path(directory) / "melonds-gles-contract"
-            subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
-                            "-I", str(base), str(base / "ambient_gles_contract_test.cpp"),
-                            "-o", str(binary)], check=True)
-            subprocess.run([str(binary)], check=True, timeout=10)
+            for name in ("ambient_gles_contract_test", "ambient_gles_pixels_test"):
+                binary = Path(directory) / name
+                subprocess.run([compiler, "-std=c++17", "-Wall", "-Wextra", "-Werror",
+                                "-I", str(base), str(base / (name + ".cpp")),
+                                "-o", str(binary)], check=True)
+                subprocess.run([str(binary)], check=True, timeout=10)
         fixture = ('#include "GPU_OpenGL.h"\n'
                    'glFramebufferTexture(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, Tex, 0);\n'
                    'glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB5_A1, 256, 256, 0, GL_RGBA, GL_UNSIGNED_SHORT_1_5_5_5_REV, nullptr);\n'
