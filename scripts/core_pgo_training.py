@@ -22,8 +22,11 @@ def remote_names(shell, root):
     if not raw or raw.count("\0") > MAX_PROFILES:
         raise ValueError("Missing or excessive training profile inventory")
     paths = remote_paths(raw)
-    names = sorted(p.removeprefix(root + "/") for p in paths)
-    if any(not NAME.fullmatch(name) or root + "/" + name not in paths for name in names):
+    prefix = root + "/"
+    if any(not p.startswith(prefix) for p in paths):
+        raise ValueError("Invalid training profile path")
+    names = sorted(p[len(prefix):] for p in paths)
+    if any(not NAME.fullmatch(name) for name in names):
         raise ValueError("Invalid training profile path")
     return names
 
@@ -34,7 +37,7 @@ def remote_inventory(shell, root, names):
     for start in range(0, len(names), BATCH):
         batch = names[start:start+BATCH]
         for name, (size, digest) in remote_capture_snapshot(
-                shell, root, dict.fromkeys(batch, MAX_PROFILE_BYTES)).items():
+                shell, root, dict.fromkeys(batch, MAX_PROFILE_BYTES), name_pattern=NAME).items():
             total += size
             if total > MAX_TOTAL_BYTES:
                 raise ValueError("Training profiles exceed total byte budget")
