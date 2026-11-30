@@ -531,7 +531,9 @@ internal fun JsonObject.obj(key: String): JsonObject = this[key] as? JsonObject 
 internal fun JsonObject.text(key: String): String = this[key].scalarText()
 internal fun JsonElement?.scalarText(): String = when (this) {
     is JsonPrimitive -> contentOrNull.orEmpty()
-    is JsonObject -> listOf("text", "name", "nom", "value").firstNotNullOfOrNull { (this[it] as? JsonPrimitive)?.contentOrNull }.orEmpty()
+    is JsonObject -> listOf("text", "name", "nom", "value").firstNotNullOfOrNull {
+        (this[it] as? JsonPrimitive)?.contentOrNull?.takeIf(String::isNotBlank)
+    }.orEmpty()
     else -> ""
 }
 internal fun JsonObject.objects(key: String): List<JsonObject> = when (val value = this[key]) {
