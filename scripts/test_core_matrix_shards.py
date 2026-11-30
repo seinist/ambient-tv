@@ -7,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 from core_build_policy import plan
-from core_matrix_shards import MAX_JOBS, MAX_OUTPUT_BYTES, encode, partition, write_shards
+from core_matrix_shards import MAX_JOBS, MAX_OUTPUT_BYTES, MAX_SHARDS, encode, partition, write_shards
 from core_release_incremental import key, select
 
 
@@ -99,3 +99,36 @@ class CoreMatrixSizeAccountingTest(unittest.TestCase):
         self.assertEqual(dumps.call_count, len(jobs) + 1)
         self.assertEqual([len(s) for s in shards], [MAX_JOBS, MAX_JOBS, 1])
         self.assertEqual([j for shard in shards for j in shard], jobs)
+
+
+class CoreMatrixOutputTest(unittest.TestCase):
+    def test_reused_output_contains_only_current_shards(self):
+        jobs = [{"artifact": f"core-{i}"} for i in range(MAX_JOBS * 2 + 1)]
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp)
+            keep = {"matrix.json": "plan", "reuse.json": "reuse", "repair-index.json": "repair", "shard-notes.json": "notes"}
+            for name, value in keep.items():
+                (output / name).write_text(value)
+            for subset in (jobs, jobs[:MAX_JOBS + 1], jobs[:1], []):
+                descriptor = write_shards({"include": subset}, output)
+                names = [f"shard-{item['shard']}.json" for item in descriptor["include"]]
+                self.assertEqual(set(p.name for p in output.iterdir()), set(names) | set(keep))
+                self.assertEqual([j for name in names for j in json.loads((output / name).read_text())["include"]], subset)
+                self.assertEqual({name: (output / name).read_text() for name in keep}, keep)
+
+    def test_shard_limit_and_invalid_plan_leave_output_unchanged(self):
+        jobs = [{"artifact": f"core-{i}"} for i in range(MAX_JOBS * MAX_SHARDS + 1)]
+        shards = partition({"include": jobs[:-1]})
+        self.assertEqual(len(shards), MAX_SHARDS)
+        self.assertEqual([j for shard in shards for j in shard], jobs[:-1])
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "plan"
+            with self.assertRaisesRegex(ValueError, "Too many"):
+                write_shards({"include": jobs}, output)
+            self.assertFalse(output.exists())
+            write_shards({"include": jobs[:1]}, output)
+            before = {p.name: p.read_bytes() for p in output.iterdir()}
+            for invalid, message in ((jobs, "Too many"), (jobs[:1] * 2, "Duplicate")):
+                with self.assertRaisesRegex(ValueError, message):
+                    write_shards({"include": invalid}, output)
+                self.assertEqual({p.name: p.read_bytes() for p in output.iterdir()}, before)
