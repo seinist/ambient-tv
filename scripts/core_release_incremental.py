@@ -696,6 +696,8 @@ def prepare_index_repair(repo, profile, identity, reuse, destination, root=ROOT)
 
 def select(matrix, records, latest_keys, profile, ndk, force=False, root=ROOT):
     desired = {key(j) for j in matrix["include"]}
+    if len(desired) != len(matrix["include"]):
+        raise ValueError("Duplicate planned core/ABI identity")
     build, reuse = [], []
     migrated = False
     complete_snapshot = profile in {"baseline", "optimized", "optimized-a57", "citra-arm64-jit", "yabause-arm64-jit"}
