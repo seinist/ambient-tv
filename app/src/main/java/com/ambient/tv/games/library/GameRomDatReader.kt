@@ -1,7 +1,6 @@
 package com.ambient.tv.games.library
 
 import java.io.BufferedInputStream
-import java.io.FilterInputStream
 import java.io.IOException
 import java.io.InputStream
 import java.io.InputStreamReader
@@ -26,27 +25,7 @@ object GameRomDatReader {
      * remote entities, massive in-memory DOM or ROM bytes are accepted.
      */
     fun parse(input: InputStream, receive: (Entry) -> Unit): Int {
-        val limited = object : FilterInputStream(input) {
-            var total = 0L
-            override fun read(): Int {
-                checkDatInterrupted()
-                val value = super.read()
-                checkDatInterrupted()
-                if (value !in -1..255) throw IOException("DAT input returned an invalid byte")
-                if (value >= 0 && ++total > MAX_XML_BYTES) throw IOException("DAT exceeds size limit")
-                return value
-            }
-            override fun read(b: ByteArray, off: Int, len: Int): Int {
-                checkDatInterrupted()
-                val count = super.read(b, off, len)
-                checkDatInterrupted()
-                if (count < -1 || count > len || (len > 0 && count == 0))
-                    throw IOException("DAT input returned an invalid read length")
-                if (count > 0 && (total + count).also { total = it } > MAX_XML_BYTES)
-                    throw IOException("DAT exceeds size limit")
-                return count
-            }
-        }
+        val limited = GameDatInput(input, MAX_XML_BYTES)
         val buffered = BufferedInputStream(limited)
         return if (isXml(buffered)) parseXml(buffered, receive)
             else parseClrMamePro(InputStreamReader(buffered, Charsets.UTF_8), receive)
@@ -255,6 +234,56 @@ private class ClrMameProTokens(private val reader: Reader) {
         val CLOSE = Token(")")
         private const val MAX_TOKEN = 4096
     }
+}
+
+/** Bound actual upstream reads, not merely the bytes subsequently accepted by the parser. */
+internal class GameDatInput(private val source: InputStream, private val limit: Long) : InputStream() {
+    private var total = 0L
+    private var failed = false
+
+    init { require(limit >= 0) }
+
+    private fun checkReadable() {
+        checkDatInterrupted()
+        if (failed) throw IOException("DAT input budget exceeded or invalid")
+    }
+
+    private fun reject(message: String): Nothing {
+        failed = true
+        throw IOException(message)
+    }
+
+    override fun read(): Int {
+        checkReadable()
+        val value = source.read()
+        checkDatInterrupted()
+        if (value !in -1..255) reject("DAT input returned an invalid byte")
+        if (value >= 0) {
+            if (total == limit) reject("DAT exceeds size limit")
+            total++
+        }
+        return value
+    }
+
+    override fun read(b: ByteArray, off: Int, len: Int): Int {
+        if (off < 0 || len < 0 || off > b.size - len) throw IndexOutOfBoundsException()
+        checkReadable()
+        if (len == 0) return 0
+        val remaining = limit - total
+        // Avoid overflow even when a caller supplies Long.MAX_VALUE as the budget.
+        val requested = if (remaining >= len.toLong()) len else remaining.toInt() + 1
+        val count = source.read(b, off, requested)
+        checkDatInterrupted()
+        if (count < -1 || count > requested || count == 0)
+            reject("DAT input returned an invalid read length")
+        if (count > 0) {
+            if (count.toLong() > remaining) reject("DAT exceeds size limit")
+            total += count
+        }
+        return count
+    }
+
+    override fun close() = source.close()
 }
 
 private fun checkDatInterrupted() {
