@@ -84,11 +84,12 @@ def translate(name, source, wbuffer=False):
     actual = [(m[1], m[2]) for m in PUSH_DECL.finditer(source)]
     if actual != [(kind, identifier) for kind, identifier, _ in push]:
         raise ValueError(f"{name}: unreviewed standalone uniforms {actual}")
+    layout = PUSH["3DClearVS"] + PUSH["3DClearFS"] if name in ("3DClearVS", "3DClearFS") else push
     if push:
         source = PUSH_DECL.sub("", source)
         block = "layout(push_constant, std430) uniform DsPush {\n" + "\n".join(
             f"    layout(offset={offset}) {kind} {identifier};"
-            for kind, identifier, offset in push) + "\n};\n"
+            for kind, identifier, offset in layout) + "\n};\n"
         line = source.index("\n")+1
         source = source[:line] + block + source[line:]
 
@@ -125,7 +126,7 @@ def translate(name, source, wbuffer=False):
             raise ValueError("Edge shader tap contract changed")
     if re.search(r"(?m)^\s*(?:smooth\s+|flat\s+)?(?:in|out)\s+\w+\s+\w+\s*;", source):
         raise ValueError(f"{name}: implicit shader location survived")
-    return source, {"bindings": bindings, "push": push}
+    return source, {"bindings": bindings, "push": push, "push_layout": layout}
 
 
 def compile_raster(engine, output):
