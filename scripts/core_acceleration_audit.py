@@ -82,17 +82,20 @@ def build_commands(log, cwd=None, root=None, strict=False, archive_events=False)
             tokens = tokens[3:]
         while tokens[:2] == [":", "&&"]:
             tokens = tokens[2:]
-        # Ninja's CMake archive rule removes the old archive before llvm-ar.
-        # Only recognize this known prefix, never search arbitrary diagnostics.
-        reset = []
+        # CMake/Ninja can remove an archive in a standalone command or
+        # as a prefix to another command. Forget the old membership in both
+        # cases, even when the next command is not llvm-ar.
         if tokens and ((Path(tokens[0]).name == "cmake" and tokens[1:4] == ["-E", "rm", "-f"])
                        or (Path(tokens[0]).name == "rm" and tokens[1:2] == ["-f"])):
-            if "&&" not in tokens:
-                continue
-            boundary = tokens.index("&&")
+            boundary = next((i for i, part in enumerate(tokens)
+                             if part in {"&&", ";", "||"}), len(tokens))
             first = 4 if Path(tokens[0]).name == "cmake" else 2
             reset = [part for part in tokens[first:boundary]
                      if not part.startswith("-") and Path(part).suffix == ".a"]
+            if archive_events and reset:
+                yield "archive-reset", reset, command_cwd
+            if boundary == len(tokens) or tokens[boundary] != "&&":
+                continue
             tokens = tokens[boundary + 1:]
         # Upstream and CMake may both install the same launcher.
         while tokens and Path(tokens[0]).name == "ccache":
@@ -109,8 +112,6 @@ def build_commands(log, cwd=None, root=None, strict=False, archive_events=False)
             if strict:
                 raise
             continue
-        if archive_events and reset and re.fullmatch(r"(?:[\w.-]+-)?llvm-ar(?:-\d+)?", driver):
-            yield "archive-reset", reset, command_cwd
         yield driver, args, command_cwd
 
 
