@@ -139,7 +139,25 @@ def verify_linkage(library, nm, readelf=None):
         if "@" in name and "@@" not in name:
             continue
         callable_exports.add(name.split("@", 1)[0])
-    missing = REQUIRED_EXPORTS - callable_exports
+    # nm's T/W class describes section/binding, not the ELF symbol type.
+    # Require STT_FUNC as well, including on the Linux ROM smoke path.
+    symbol_reader = readelf if readelf is not None else shutil.which("readelf")
+    if symbol_reader is None:
+        raise ValueError("Host readelf is required for libretro ABI verification")
+    symbols = subprocess.check_output([str(symbol_reader), "--dyn-syms", "--wide",
+                                       str(library)], text=True).splitlines()
+    function_exports = set()
+    for line in symbols:
+        fields = line.split()
+        if (len(fields) < 8 or not fields[0].endswith(":") or fields[3] != "FUNC"
+                or fields[4] not in ("GLOBAL", "WEAK")
+                or fields[5] not in ("DEFAULT", "PROTECTED") or not fields[6].isdigit()):
+            continue
+        name = fields[7]
+        if "@" in name and "@@" not in name:
+            continue
+        function_exports.add(name.split("@", 1)[0])
+    missing = REQUIRED_EXPORTS - (callable_exports & function_exports)
     if missing:
         raise ValueError(f"Missing libretro ABI exports: {sorted(missing)}")
     if readelf is not None:
