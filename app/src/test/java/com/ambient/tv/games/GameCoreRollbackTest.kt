@@ -51,7 +51,7 @@ class GameCoreRollbackTest {
 
     @Test fun aCoreUpgradeKeepsOnePreviousBuildForRollback() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val manager = GameCoreManager(context, GameCoreChannel())
+        val manager = GameCoreManager(context, GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("rollback_test", "Rollback fixture", "MIT")
         manager.remove(core)
         val old = elf(4, manager.abi)
@@ -71,7 +71,7 @@ class GameCoreRollbackTest {
         }
     }
     @Test fun experimentalCoresKeepSeparateRollbackAndStableFiles() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("profile_fixture", "Profile fixture", "MIT")
         val profile = GameCoreSource.HOTPATHS
         try {
@@ -95,7 +95,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun originalAndSignedSourcesHaveIndependentBinariesAndRollback() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("source_fixture", "Source fixture", "MIT")
         val signed = GameCoreSource.AMBIENT
         val buildbot = GameCoreSource.BUILDBOT
@@ -123,7 +123,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun existingSharedBuildbotInstallIsMigratedBeforeSignedReplacement() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("legacy_source_fixture", "Legacy source", "MIT")
         val original = elf(1, manager.abi)
         try {
@@ -143,7 +143,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun legacyBuildbotRollbackCannotReplaceSignedActiveCore() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("legacy_rollback_source", "Legacy rollback", "MIT")
         val original = elf(1, manager.abi)
         val signed = elf(2, manager.abi)
@@ -165,7 +165,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun migratedPreviousBuildIsVisibleWhileActiveBuildStillUsesLegacySlot() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("split_buildbot_rollback_fixture", "Split Buildbot rollback", "MIT")
         val source = GameCoreSource.BUILDBOT
         val previous = elf(1, manager.abi)
@@ -193,7 +193,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun autoRollbackRejectsObstructedMetadataButSupportsMissingLegacyMetadata() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("rollback_metadata_slot_fixture", "Rollback metadata slot", "MIT")
         val previous = elf(1, manager.abi)
         val active = elf(2, manager.abi)
@@ -240,7 +240,7 @@ class GameCoreRollbackTest {
 
     @Test fun failedAtomicRollbackPreservesThePreviousCore() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val manager = GameCoreManager(context, GameCoreChannel())
+        val manager = GameCoreManager(context, GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("rollback_failure_test", "Rollback error fixture", "MIT")
         manager.remove(core)
         val old = elf(7, manager.abi)
@@ -264,7 +264,7 @@ class GameCoreRollbackTest {
 
     @Test fun mismatchedAbiOrWrongZipCoreCannotBeInstalled() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val manager = GameCoreManager(context, GameCoreChannel())
+        val manager = GameCoreManager(context, GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("core_import_test", "test", "MIT")
         try {
             val binary = java.io.File.createTempFile("wrong-abi-", ".so")
@@ -289,7 +289,7 @@ class GameCoreRollbackTest {
     }
 
 @Test fun allCatalogCoresHaveIndependentInstallSlotsAndPublicProfiles() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val initialIds = setOf("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv", "virtualjaguar", "opera",
             "vecx", "o2em", "gearcoleco")
         val registered = GameSystems.cores
@@ -339,7 +339,7 @@ class GameCoreRollbackTest {
 
 
     @Test fun damagedInstalledCoreIsNotReusableButCanBeRemoved() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("invalid_installed_fixture", "Invalid fixture", "MIT")
         val source = GameCoreSource.OPTIMIZED
         val origin = GameCoreManager.SOURCE_EXPERIMENT_PREFIX + "core-experiments-optimized--test"
@@ -358,7 +358,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun incompatibleLegacyBuildbotSlotDoesNotBlockNewSignedInstall() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("invalid_legacy_fixture", "Invalid legacy fixture", "MIT")
         try {
             manager.install(core, elf(1, manager.abi).inputStream(), false, "local")
@@ -382,7 +382,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun corruptedRollbackIsNotOffered() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("invalid_previous_fixture", "Invalid previous fixture", "MIT")
         try {
             manager.install(core, elf(1, manager.abi).inputStream(), false, "old")
@@ -401,7 +401,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun usableLegacyCoreWinsOverDamagedMigratedSlot() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("recover_legacy_fixture", "Recover legacy fixture", "MIT")
         val source = GameCoreSource.BUILDBOT
         val good = elf(7, manager.abi)
@@ -427,7 +427,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun replacingCorruptActiveCorePreservesLastCompatibleRollback() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("recover_previous_fixture", "Recover previous fixture", "MIT")
         val source = GameCoreSource.OPTIMIZED
         val origin = GameCoreManager.SOURCE_EXPERIMENT_PREFIX + "core-experiments-optimized--"
@@ -453,7 +453,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun invalidReplacementLeavesCompatibleRollbackIntact() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("invalid_replacement_fixture", "Invalid replacement fixture", "MIT")
         val good = elf(4, manager.abi)
         try {
@@ -472,7 +472,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun obstructedPreviousMetadataDoesNotConsumeActiveOrRollbackBinary() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         val core = GameCore("metadata_obstruction_fixture", "Metadata obstruction", "MIT")
         val old = elf(1, manager.abi)
         val current = elf(2, manager.abi)
@@ -503,7 +503,7 @@ class GameCoreRollbackTest {
     }
 
     @Test fun localReleaseZipImportNeverClaimsSignedOriginAndRejectsAmbiguousUpdate() = runBlocking {
-        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel())
+        val manager = GameCoreManager(ApplicationProvider.getApplicationContext<Context>(), GameCoreChannel(ApplicationProvider.getApplicationContext<Context>()))
         fun archive(vararg entries: Pair<String, ByteArray>): ByteArray =
             java.io.ByteArrayOutputStream().apply {
                 java.util.zip.ZipOutputStream(this).use { zip ->
