@@ -22,8 +22,6 @@ class SettingsPreferenceCoverageTest {
         "showContinueWatchingRow" to "showContinueWatchingHub",
         "showRecentHomeRows" to "showRecentHomeHubs",
         "showCollectionHomeRows" to "showCollectionHomeHubs",
-        // Joined statistics cards are the hardware:joined entry of the card options.
-        "statisticsCardsCombined" to "statisticsCardOptions",
         // These properties edit the selected account; backing up the profile list includes them.
         "host" to "servers", "port" to "servers", "plexUseHttps" to "servers",
         "macAddress" to "servers", "autoWakeEnabled" to "servers",
@@ -38,6 +36,7 @@ class SettingsPreferenceCoverageTest {
     )
 
     private val localOnly = mapOf(
+        "statisticsCardsCombined" to "View of statisticsCardOptions (hardware:joined), backed up with the portable extras",
         "youtubeTvLinkEnabled" to "This device's receiver permission and paired phones",
         "dlnaRendererEnabled" to "This device's receiver permission",
         "dlnaRendererAsk" to "This device's permission prompt policy",

@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -132,12 +133,12 @@ class PlaybackFrameDropOverlayTest {
 
     @Test fun informationToggleKeepsOneOverlayAfterClosingPanelsAndRetainsAutomaticMode() {
         mount()
-        rule.onNodeWithText(rule.activity.getString(R.string.player_frame_drop_overlay_auto)).assertExists()
+        rule.onNode(hasText(toggleTitle) and hasText(rule.activity.getString(R.string.player_frame_drop_overlay_auto))).assertExists()
         rule.onNodeWithText(overlayText).assertDoesNotExist()
         clickPanelRow(toggleTitle)
         settle()
         rule.runOnIdle { assertTrue(session.showFrameDropOverlay) }
-        rule.onNodeWithText(rule.activity.getString(R.string.player_frame_drop_overlay_always)).assertExists()
+        rule.onNode(hasText(toggleTitle) and hasText(rule.activity.getString(R.string.player_frame_drop_overlay_always))).assertExists()
         rule.onNodeWithText(overlayText).assertExists()
 
         rule.runOnIdle { panel = UnifiedPlayerPanel.NONE }
@@ -237,18 +238,18 @@ class PlaybackFrameDropOverlayTest {
             assertFalse(session.showFrameDropOverlay)
             assertEquals("Choosing the graph alone must not start a hidden sampler", hiddenReads, counterReads)
         }
-        rule.onNodeWithText(graphTitle).assertDoesNotExist()
+        rule.onNodeWithText(graphTitle, substring = true).assertDoesNotExist()
 
         clickPanelRow(toggleTitle)
         settle()
-        rule.onNodeWithText(graphTitle).assertExists()
+        rule.onNodeWithText(graphTitle, substring = true).assertExists()
         rule.onNodeWithText(overlayText).assertExists()
         rule.runOnIdle {
             assertTrue(counterReads > hiddenReads)
             panel = UnifiedPlayerPanel.NONE
         }
         settle()
-        rule.onNodeWithText(graphTitle).assertExists()
+        rule.onNodeWithText(graphTitle, substring = true).assertExists()
 
         rule.runOnIdle { panel = UnifiedPlayerPanel.OSD_INFO }
         settle()
@@ -256,7 +257,7 @@ class PlaybackFrameDropOverlayTest {
         settle()
         rule.onNodeWithText(compact).assertIsDisplayed().performClick()
         settle()
-        rule.onNodeWithText(graphTitle).assertDoesNotExist()
+        rule.onNodeWithText(graphTitle, substring = true).assertDoesNotExist()
         rule.onNodeWithText(overlayText).assertExists()
         rule.runOnIdle {
             assertTrue(session.showFrameDropOverlay)
