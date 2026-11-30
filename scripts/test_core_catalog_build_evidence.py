@@ -1,0 +1,135 @@
+"""Exercise full catalog reconciliation, selective reruns and failure gates."""
+import copy
+import hashlib
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from core_catalog_build_evidence import (ABIS, PROFILES, context, digest,
+                                        expected_jobs, make_proof, reconcile)
+
+
+class CoreCatalogBuildEvidenceTest(unittest.TestCase):
+    def setUp(self):
+        self.catalog = {"abis": list(ABIS), "cores": [
+            {"core": f"core_{i}", "commit": f"{i:040x}",
+             **({"abis": ["arm64-v8a"]} if i < 5 else {})}
+            for i in range(60)
+        ]}
+        self.raw = json.dumps(self.catalog).encode()
+        self.identity = context(self.raw, "a"*40, "1234", 2, "30.0.16248370")
+        self.jobs = expected_jobs(self.catalog)
+
+    def report(self, job):
+        abi, profile = job["abi"], job["profile"]
+        elf_class, elf_machine = ABIS[abi]
+        cflags, ldflags = PROFILES[profile]
+        return dict(job, ndk=self.identity["ndk"], elf_class=elf_class, elf_machine=elf_machine,
+                    binary_sha256=digest(b"binary"), binary_bytes=6, export_count=25,
+                    linked_compile_commands=2, unresolved_local_inputs=[],
+                    patched_source_evidence={"source.c": True}, needed_libraries=["libc.so"],
+                    requested_cflags=cflags, requested_ldflags=ldflags,
+                    compile_commands=2, shared_link_commands=1, native_offset_helpers=0,
+                    native_simd_sources=[], optimization_levels={"-O3": 2},
+                    thinlto_compiles=2, thinlto_links=1, cortex_a57_compiles=2)
+
+    def populate(self, root):
+        for i, (artifact, job) in enumerate(self.jobs.items()):
+            directory = root / ("catalog-proof-" + artifact)
+            directory.mkdir()
+            report = json.dumps(self.report(job))
+            proof = dict(schema=1, **self.identity, artifact=artifact,
+                         report_sha256=digest(report.encode()), report_json=report)
+            proof["run_attempt"] = 1 if i % 2 else 2
+            (directory / "proof.json").write_text(json.dumps(proof))
+        return root
+
+    def test_entire_510_build_catalog_and_selective_rerun(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.populate(Path(temp))
+            report = reconcile(self.raw, self.identity, root)
+            self.assertEqual(report["core_count"], 60)
+            self.assertEqual(report["profiles"], {"baseline": 225, "optimized": 225, "optimized-a57": 60})
+            self.assertEqual(report["build_count"], 510)
+            self.assertEqual(set(report["builds"]), set(self.jobs))
+            self.assertEqual({row["run_attempt"] for row in report["builds"].values()}, {1, 2})
+
+    def test_missing_extra_and_unexpected_proof_contents(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.populate(Path(temp))
+            artifact = next(iter(self.jobs))
+            path = root / ("catalog-proof-" + artifact)
+            hidden = root / "hidden"
+            path.rename(hidden)
+            with self.assertRaisesRegex(ValueError, "Unexpected evidence"):
+                reconcile(self.raw, self.identity, root)
+            outside = Path(temp).parent / (Path(temp).name + "-saved")
+            hidden.rename(outside)
+            try:
+                with self.assertRaisesRegex(ValueError, "Missing 1"):
+                    reconcile(self.raw, self.identity, root)
+            finally:
+                outside.rename(path)
+            extra = path / "extra"
+            extra.write_text("unexpected")
+            with self.assertRaisesRegex(ValueError, "contents"):
+                reconcile(self.raw, self.identity, root)
+
+    def test_cross_run_and_report_mutations_fail_closed(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.populate(Path(temp))
+            artifact = next(name for name, job in self.jobs.items() if job["profile"] == "optimized-a57")
+            path = root / ("catalog-proof-" + artifact) / "proof.json"
+            original = json.loads(path.read_text())
+            for key, value in (("head_sha", "b"*40), ("run_id", "5678"), ("run_attempt", 3),
+                               ("run_attempt", True), ("catalog_sha256", "0"*64),
+                               ("artifact", "other"), ("report_sha256", "0"*64)):
+                with self.subTest(key=key, value=value):
+                    path.write_text(json.dumps(dict(original, **{key: value})))
+                    with self.assertRaises(ValueError):
+                        reconcile(self.raw, self.identity, root)
+            for key, value in (("commit", "b"*40), ("ndk", "1.2.3"), ("profile", "baseline"),
+                               ("elf_machine", 3), ("export_count", 24), ("binary_bytes", True),
+                               ("unresolved_local_inputs", ["missing.o"]), ("thinlto_compiles", 1),
+                               ("cortex_a57_compiles", 1), ("patched_source_evidence", {"src.c": False})):
+                with self.subTest(key=key, value=value):
+                    report = json.loads(original["report_json"])
+                    report[key] = value
+                    raw = json.dumps(report)
+                    path.write_text(json.dumps(dict(original, report_json=raw,
+                                                    report_sha256=digest(raw.encode()))))
+                    with self.assertRaises(ValueError):
+                        reconcile(self.raw, self.identity, root)
+            path.write_text(json.dumps(original))
+            self.assertEqual(reconcile(self.raw, self.identity, root)["build_count"], 510)
+
+    def test_worker_checks_actual_binary_bytes_and_report(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            artifact, job = next(iter(self.jobs.items()))
+            report = root / "build.json"
+            binary = root / "core.so"
+            report.write_text(json.dumps(self.report(job)))
+            binary.write_bytes(b"binary")
+            proof = make_proof(self.raw, self.identity, artifact, report, binary)
+            self.assertEqual(proof["report_sha256"], hashlib.sha256(report.read_bytes()).hexdigest())
+            for payload in (b"tamper", b"binary!", b""):
+                binary.write_bytes(payload)
+                with self.assertRaisesRegex(ValueError, "Actual build binary"):
+                    make_proof(self.raw, self.identity, artifact, report, binary)
+
+    def test_catalog_duplicates_and_abi_restrictions(self):
+        for invalid in (["arm64-v8a", "arm64-v8a"], ["other"], []):
+            bad = copy.deepcopy(self.catalog)
+            bad["cores"][0]["abis"] = invalid
+            with self.assertRaises(ValueError):
+                expected_jobs(bad)
+        bad = copy.deepcopy(self.catalog)
+        bad["cores"].append(bad["cores"][0])
+        with self.assertRaises(ValueError):
+            expected_jobs(bad)
+
+
+if __name__ == "__main__":
+    unittest.main()
