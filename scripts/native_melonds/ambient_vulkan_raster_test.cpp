@@ -9,6 +9,7 @@
 #include "ambient_vulkan_2d.h"
 #include "ambient_vulkan_capture_targets.h"
 #include "ambient_vulkan_2d_targets.h"
+#include "ambient_vulkan_2d_inputs.h"
 #include "ambient_vulkan_texture_cache.h"
 #include <cmath>
 #include <cstdio>
@@ -793,12 +794,9 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
           generated::sprite_pre,generated::sprite,generated::compositor),"owned DS 2D targets");
     const auto initialBytes=scene.allocationBytes();
     require(initialBytes>0&&!scene.sampledOutput().imageView,"unprepared 2D output exposed");
-    RasterImage vram,bgPalette,objPalette,mosaic;
-    constexpr auto usage=VK_IMAGE_USAGE_TRANSFER_DST_BIT|VK_IMAGE_USAGE_SAMPLED_BIT;
-    check(vram.initialize(physical,device,VK_FORMAT_R8_UINT,{1024,1},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"2D VRAM");
-    check(bgPalette.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{256,1},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"BG palette");
-    check(objPalette.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,{256,1},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"OBJ palette");
-    check(mosaic.initialize(physical,device,VK_FORMAT_R8_SINT,{256,16},1,usage,VK_IMAGE_ASPECT_COLOR_BIT),"mosaic table");
+    Ds2DInputs inputs;
+    check(inputs.initialize(physical,device,1),"DS coherent inputs");
+    require(inputs.bgMask()==127&&inputs.objMask()==127&&!inputs.bgVram(),"uninitialized raw VRAM exposed");
     SampledColorLayers capture;
     check(capture.initialize(physical,device,{1,1},1),"unused capture array");
     VkSamplerCreateInfo si{};
@@ -808,7 +806,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     VkSampler sampler{};
     check(vkCreateSampler(device,&si,nullptr,&sampler),"2D capture sampler");
     TextureUploadArena upload;
-    check(upload.initialize(physical,device,256*1024,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
+    check(upload.initialize(physical,device,1024*1024,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
           VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT),"2D frame slices");
     check(upload.begin(),"2D upload begin");
     const float rectangle[]{0,0,1,0,0,1,0,1,1,0,1,1};
@@ -842,39 +840,33 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     begin.sType=VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags=VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(cmd,&begin),"2D begin");
-    const RasterImage* images[]{&vram,&bgPalette,&objPalette,&mosaic};
-    for(unsigned i=0;i<4;++i){
-        VkImageMemoryBarrier barrier{};
-        barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
-        barrier.oldLayout=VK_IMAGE_LAYOUT_UNDEFINED;barrier.newLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
-        barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
-        barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
-        barrier.image=images[i]->image();barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,1};
-        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
-            0,0,nullptr,0,nullptr,1,&barrier);
-        VkClearColorValue fill{};
-        if(i==0)fill.uint32[0]=1;
-        if(i==1)fill.float32[1]=1.f;
-        if(i==2)fill.float32[0]=1.f;
-        vkCmdClearColorImage(cmd,barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&fill,1,&barrier.subresourceRange);
-        barrier.oldLayout=VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;barrier.newLayout=VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-        barrier.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;barrier.dstAccessMask=VK_ACCESS_SHADER_READ_BIT;
-        vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
-            0,0,nullptr,0,nullptr,1,&barrier);
-    }
+    std::vector<uint8_t> vram(128*1024,1);
+    std::vector<uint16_t> bgPalette(256*65,0x03e0),objPalette(256*17,0x001f);
+    uint64_t dirty[4]{};
+    check(inputs.prepareMosaic(cmd,upload),"real mosaic table");
+    check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"initial BG VRAM");
+    check(inputs.updateVram(cmd,upload,true,vram.data(),vram.size(),dirty),"initial OBJ VRAM");
+    check(inputs.updatePalette(cmd,upload,false,bgPalette.data(),bgPalette.size()),"actual BG palette");
+    check(inputs.updatePalette(cmd,upload,true,objPalette.data(),objPalette.size()),"actual OBJ palette");
+    const auto beforeDirty=upload.used();
+    check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"clean BG VRAM");
+    require(upload.used()==beforeDirty,"clean VRAM was redundantly uploaded");
+    dirty[1]=1;
+    check(inputs.updateVram(cmd,upload,false,vram.data(),vram.size(),dirty),"dirty BG row upload");
+    require(upload.used()-beforeDirty==32*1024,"dirty VRAM upload not bounded to row group");
     require(capture.prepare(cmd),"dummy capture prepare");
     const VkDescriptorImageInfo cap{sampler,capture.image().view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
-    ambient::melonds::DsLayerConfig layers{};
+    ambient::melonds::DsLayerConfig layers{};layers.uVRAMMask=inputs.bgMask();
     auto& bg=layers.uBGConfig[2];
     bg.Size[0]=bg.Size[1]=256;bg.Type=4;
-    check(scene.recordBackground(cmd,layers,2,4,vram.view(),bgPalette.view(),upload,arena,rectOffset),
+    check(scene.recordBackground(cmd,layers,2,4,inputs.bgVram(),inputs.bgPalette(),upload,arena,rectOffset),
         "actual BG prerender");
     require(scene.allocationBytes()>initialBytes,"background was not allocated lazily");
-    ambient::melonds::DsSpriteConfig sprites{};
+    ambient::melonds::DsSpriteConfig sprites{};sprites.uVRAMMask=inputs.objMask();
     auto& obj=sprites.uOAM[0];
     obj.Size[0]=obj.Size[1]=obj.BoundSize[0]=obj.BoundSize[1]=8;
     obj.Rotscale=0xffffffffu;obj.Type=1;obj.TileStride=64;
-    check(scene.recordSpritePre(cmd,sprites,1,vram.view(),objPalette.view(),upload,arena),"actual sprite atlas");
+    check(scene.recordSpritePre(cmd,sprites,1,inputs.objVram(),inputs.objPalette(),upload,arena),"actual sprite atlas");
     const std::array<int32_t,192> mosaicLines{};
     check(scene.recordSprites(cmd,sprites,1,mosaicLines,false,false,0,192,cap,cap,upload,arena),
         "actual sprite flags and depth");
@@ -889,7 +881,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     for(auto& prio:composite.uBGPrio)prio=0xffffffffu;
     composite.uBGPrio[2]=1;composite.uEnableOBJ=1;
     check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,false,0,96,VK_NULL_HANDLE,
-          mosaic.view(),cap,cap,upload,arena,rectOffset),"actual BG/OBJ compositor");
+          inputs.mosaic(),cap,cap,upload,arena,rectOffset),"actual BG/OBJ compositor");
     check(scene.recordCompositor(cmd,layers,scanlines,composite,0,true,true,96,192,VK_NULL_HANDLE,
           VK_NULL_HANDLE,cap,cap,upload,arena,rectOffset),"forced blank chunk");
     require(scene.sampledOutput().imageView&&scene.copyOutput(cmd,buffer,0,{{0,0},extent}),"2D output readback");
@@ -919,7 +911,7 @@ static void execute2D(VkPhysicalDevice physical,VkDevice device,uint32_t family)
     check(arena.recycle(fence),"2D descriptor retirement");arena.reset();
     vkDestroyFence(device,fence,nullptr);vkDestroyCommandPool(device,pool,nullptr);
     vkUnmapMemory(device,memory);vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
-    scene.reset();capture.reset();vkDestroySampler(device,sampler,nullptr);
+    scene.reset();inputs.reset();capture.reset();vkDestroySampler(device,sampler,nullptr);
     std::puts("PASS real DS 2D background, sprite, compositor and partial forced blank output");
 }
 
