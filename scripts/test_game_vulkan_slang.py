@@ -95,7 +95,29 @@ def main() -> None:
         if environment.get("LD_LIBRARY_PATH"):
             library_paths.append(environment["LD_LIBRARY_PATH"])
         environment["LD_LIBRARY_PATH"] = os.pathsep.join(library_paths)
-        result = subprocess.run([str(executable), *map(str, presets)], cwd=root, env=environment,
+        history_args = []
+        if not args.external_dir:
+            # Test-only temporal preset, never installed or allowlisted by the app.
+            # OriginalHistory1 is the preceding frame (OriginalHistory0 aliases Source).
+            history_shader = scratch / "software-history.slang"
+            history_shader.write_text("""#version 450
+layout(std140, set=0, binding=0) uniform UBO { mat4 MVP; } global;
+#pragma stage vertex
+layout(location=0) in vec4 Position;
+layout(location=1) in vec2 TexCoord;
+layout(location=0) out vec2 uv;
+void main() { gl_Position=global.MVP*Position; uv=TexCoord; }
+#pragma stage fragment
+layout(location=0) in vec2 uv;
+layout(location=0) out vec4 FragColor;
+layout(set=0, binding=2) uniform sampler2D OriginalHistory1;
+void main() { FragColor=texture(OriginalHistory1,uv); }
+""", encoding="utf-8")
+            history_preset = scratch / "software-history.slangp"
+            history_preset.write_text("shaders = 1\nshader0 = software-history.slang\n"
+                                      "filter_linear0 = false\nscale_type0 = viewport\n", encoding="utf-8")
+            history_args = ["--software-history", str(SHADERS / "software-pixel.slangp"), str(history_preset)]
+        result = subprocess.run([str(executable), *map(str, presets), *history_args], cwd=root, env=environment,
                                 text=True, capture_output=True, timeout=900 if args.external_dir else 300)
         print(result.stdout, end="")
         print(result.stderr, end="", file=sys.stderr)
