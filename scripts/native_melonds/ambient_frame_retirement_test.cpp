@@ -129,6 +129,24 @@ int main(){
         assert(driver.resets==unsigned(stage!=0)&&driver.begins==unsigned(stage==3));
         ++count;
     }
+    // Device loss from descriptor recycling, command-pool reset or command
+    // recording is terminal even when the previous submission retired.
+    for(unsigned stage=0;stage<3;++stage){
+        driver={};Slot slot;
+        if(stage==0)slot.descriptors_.result=VK_ERROR_DEVICE_LOST;
+        if(stage==1)driver.resetResult=VK_ERROR_DEVICE_LOST;
+        if(stage==2)driver.beginResult=VK_ERROR_DEVICE_LOST;
+        assert(slot.begin()==VK_ERROR_DEVICE_LOST&&slot.deviceLost_);
+        const auto waits=driver.waits,resets=driver.resets,begins=driver.begins;
+        for(unsigned retry=0;retry<8;++retry){
+            assert(slot.begin()==VK_ERROR_DEVICE_LOST);
+            assert(slot.wait()==VK_ERROR_DEVICE_LOST);
+        }
+        assert(driver.waits==waits&&driver.resets==resets&&driver.begins==begins);
+        slot.reset(VK_ERROR_DEVICE_LOST);
+        assert(!slot.deviceLost_&&driver.poolsDestroyed==1&&driver.fencesDestroyed==1);
+        ++count;
+    }
     driver={};Slot idle;idle.state_=Slot::State::Idle;idle.uploads_.fence_=0;
     assert(idle.begin()==VK_SUCCESS&&driver.waits==0&&idle.uploads_.initialBegins==1);
     assert(idle.begin()==VK_ERROR_INITIALIZATION_FAILED&&idle.wait()==VK_ERROR_INITIALIZATION_FAILED);
