@@ -65,7 +65,7 @@ class OptimizedProofTests(unittest.TestCase):
             root = Path(folder)
             catalog = root / "catalog.json"
             catalog.write_bytes(catalog_bytes)
-            def run_case(case, record, runner_data=runner, proof=evidence, other=device16):
+            def run_case(case, record, runner_data=runner, proof=evidence, other=device16, expected_state=None):
                 calls = []
                 def download(*args):
                     self.assertEqual(args[:2], ("run", "download"))
@@ -88,12 +88,33 @@ class OptimizedProofTests(unittest.TestCase):
                     else:
                         self.fail("Unexpected artifact " + name)
                 with patch("core_verified_candidates.trusted_runs", side_effect=lambda r,s,w:workflows[w]), patch("core_verified_candidates.gh", side_effect=download):
-                    if case == "valid":
+                    if expected_state is not None:
                         result = collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
                         self.assertEqual(result[artifact]["runner_sha256"], sha(runner))
                         self.assertEqual(result[artifact]["device_run_attempt"], 2)
                         self.assertEqual(result[artifact]["qualified_page_sizes"], [4096, 16384])
                         self.assertEqual([p["device_run_id"] for p in result[artifact]["device_page_evidence"]], ["1", "2"])
+                        combined = result[artifact]
+                        self.assertEqual(combined["state_validation"], expected_state)
+                        self.assertNotIn("qualification_evidence", combined)
+                        pages = combined["device_page_evidence"]
+                        reasons = []
+                        for page, source in zip(pages, (record, other), strict=True):
+                            original = source["results"]["all"]
+                            workload = page["qualification_evidence"]
+                            self.assertEqual(page["state_validation"], original["state_validation"])
+                            self.assertEqual(workload["identity"]["device_fingerprint"], original["comparison"]["identity"]["device_fingerprint"])
+                            self.assertEqual(workload["fixture_sha256"], original["comparison"]["fixture_sha256"])
+                            self.assertEqual(workload["page_size"], page["page_size"])
+                            self.assertEqual(workload["device_run_id"], page["device_run_id"])
+                            self.assertEqual(set(workload["profiles"]), {"baseline", "optimized"})
+                            self.assertEqual(workload["profiles"]["optimized"]["binary_sha256"], page["binary_sha256"])
+                            if original["state_validation"] == "limited":
+                                reasons.append(f'{page["page_size"]} bytes: {original["state_validation_limitation"]}')
+                                self.assertNotIn("state_interchange_hashes", workload["profiles"]["optimized"])
+                            else:
+                                self.assertIn("state_interchange_hashes", workload["profiles"]["optimized"])
+                        self.assertEqual(combined["state_validation_limitation"], "; ".join(reasons) if reasons else None)
                         self.assertEqual(calls.count(("10",artifact)), 1)
                         self.assertEqual(calls.count(("20","core-benchmark-runner-" + abi)), 1)
                         self.assertEqual(calls.count(("10","catalog-build-evidence")), 1)
@@ -101,7 +122,16 @@ class OptimizedProofTests(unittest.TestCase):
                         with self.assertRaisesRegex(ValueError, "Missing successful"):
                             collect("owner/repo", SHA, {"include":[job]}, root/case, catalog)
                         self.assertNotIn(("10",artifact), calls)
-            run_case("valid", device)
+            run_case("valid", device, expected_state="verified")
+            limited4 = deepcopy(device)
+            limited4["results"]["all"].update(state_validation="limited", state_validation_limitation="4K fixture lacks states")
+            limited16 = deepcopy(device16)
+            limited16["results"]["all"].update(state_validation="limited", state_validation_limitation="16K fixture lacks states")
+            limited16["results"]["all"]["comparison"]["identity"]["device_fingerprint"] = "different-device"
+            limited16["results"]["all"]["comparison"]["fixture_sha256"] = "f"*64
+            run_case("limited-4k", limited4, expected_state="limited")
+            run_case("limited-16k", device, other=limited16, expected_state="limited")
+            run_case("limited-both", limited4, other=limited16, expected_state="limited")
             run_case("missing-16k", device, other=None)
             run_case("missing-4k", None)
             duplicate_page = deepcopy(device)
