@@ -552,6 +552,88 @@ class SourcePackageTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Source hardlink changed"):
                     archive.add(alias, arcname="LICENSE", filter=materialize)
 
+    def package_fixture(self, temp):
+        root = Path(temp)
+        for directory in ("src", "cores", ".github/workflows", "scripts/native_core_candidates"):
+            (root/directory).mkdir(parents=True)
+        for name in ("cores/cores.json", ".github/workflows/cores.yml",
+                     ".github/workflows/cores-build-shard.yml", "scripts/check_elf_pages.py",
+                     "src/LICENSE", "src/core.c"):
+            (root/name).write_text("fixture")
+        (root/"report.json").write_text('{"linked_source_files":["src/core.c"]}')
+        return root
+
+    def test_late_source_or_recipe_change_aborts_package(self):
+        for changed in ("src/core.c", "src/LICENSE", "cores/cores.json", "src"):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
+                root = self.package_fixture(temp)
+                report, output = root/"report.json", root/"source.tar.gz"
+                original = report.read_bytes()
+                addfile = SourceSnapshotTar.addfile
+
+                def mutate(archive, info, fileobj=None):
+                    result = addfile(archive, info, fileobj)
+                    if info.name == "recipe/source-inventory.json":
+                        path = root/changed
+                        if path.is_dir():
+                            (path/"late.c").write_text("late")
+                        else:
+                            path.write_text("changed")
+                    return result
+
+                with patch.object(SourceSnapshotTar, "addfile", mutate):
+                    with self.assertRaisesRegex(ValueError, "Source archive member changed"):
+                        package(root, output, report)
+                self.assertEqual(report.read_bytes(), original)
+                self.assertFalse(output.exists())
+                self.assertEqual(list(root.glob(".core-source-*")), [])
+
+    def test_late_report_and_destination_replacements_preserve_foreign_data(self):
+        for changed in ("report.json", "source.tar.gz"):
+            with self.subTest(changed=changed), tempfile.TemporaryDirectory() as temp:
+                root = self.package_fixture(temp)
+                report, output = root/"report.json", root/"source.tar.gz"
+                output.write_bytes(b"old")
+                original = report.read_bytes()
+                verify = SourceSnapshotTar.verify_members
+
+                def mutate(archive):
+                    verify(archive)
+                    path = root/changed
+                    path.unlink()
+                    path.write_bytes(b"foreign")
+
+                with patch.object(SourceSnapshotTar, "verify_members", mutate):
+                    with self.assertRaisesRegex(ValueError, "changed"):
+                        package(root, output, report)
+                self.assertEqual((root/changed).read_bytes(), b"foreign")
+                if changed == "report.json":
+                    self.assertFalse(output.exists())
+                else:
+                    self.assertEqual(report.read_bytes(), original)
+                self.assertEqual(list(root.glob(".core-source-*")), [])
+
+    def test_replaced_archive_stage_is_not_published_or_deleted(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = self.package_fixture(temp)
+            report, output = root/"report.json", root/"source.tar.gz"
+            original = report.read_bytes()
+            verify = SourceSnapshotTar.verify_members
+
+            def mutate(archive):
+                verify(archive)
+                stage, = root.glob(".core-source-*")
+                stage.rename(root/"original-stage")
+                stage.write_bytes(b"foreign")
+
+            with patch.object(SourceSnapshotTar, "verify_members", mutate):
+                with self.assertRaisesRegex(ValueError, "stage changed"):
+                    package(root, output, report)
+            stage, = root.glob(".core-source-*")
+            self.assertEqual(stage.read_bytes(), b"foreign")
+            self.assertFalse(output.exists())
+            self.assertEqual(report.read_bytes(), original)
+
     def test_dependency_scan_prunes_binary_suffix_directories(self):
         from core_source_package import scan_dependency_tree, checkout_inventory
         with tempfile.TemporaryDirectory() as temp:

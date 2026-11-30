@@ -244,8 +244,56 @@ def member_identity(st):
             st.st_mtime_ns, st.st_ctime_ns)
 
 
+def path_identity(path):
+    try:
+        return member_identity(path.lstat())
+    except FileNotFoundError:
+        return None
+
+
+def require_identity(path, expected, message):
+    if path_identity(path) != expected:
+        raise ValueError(message + ": " + str(path))
+
+
+def read_report(path, expected):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, "rb") as stream:
+        if member_identity(os.fstat(stream.fileno())) != expected:
+            raise ValueError("Build provenance report changed before read")
+        raw = stream.read(expected[4] + 1)
+        if len(raw) != expected[4] or member_identity(os.fstat(stream.fileno())) != expected:
+            raise ValueError("Build provenance report changed during read")
+    require_identity(path, expected, "Build provenance report changed")
+    return json.loads(raw.decode("utf-8"))
+
+
+def directory_key(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode):
+        raise ValueError("Invalid source package output directory: " + str(path))
+    return (info.st_dev, info.st_ino, info.st_mode)
+
+
+def owned_unlink(path, expected, parent, *, inode_only=False):
+    """Do not remove an observed replacement path during failure cleanup."""
+    try:
+        if directory_key(path.parent) != parent:
+            return
+        actual = path_identity(path)
+        if actual is not None and expected is not None and (
+                actual[:3] == expected[:3] if inode_only else actual == expected):
+            path.unlink()
+    except FileNotFoundError:
+        pass
+
+
 class SourceSnapshotTar(tarfile.TarFile):
     """Stream members without following replaced leaves or accepting changed bytes."""
+    def verify_members(self):
+        for path, observed in getattr(self, "observed_members", {}).items():
+            require_identity(Path(path), observed, "Source archive member changed")
+
     def add(self, name, arcname=None, recursive=True, *, filter=None):
         name = os.fspath(name)
         arcname = os.fspath(arcname if arcname is not None else name)
@@ -263,6 +311,10 @@ class SourceSnapshotTar(tarfile.TarFile):
                 raise ValueError("Source archive member changed: " + arcname)
 
         require_same(os.lstat(name))
+        if not hasattr(self, "observed_members"):
+            self.observed_members = {}
+        if self.observed_members.setdefault(name, observed) != observed:
+            raise ValueError("Source archive member changed: " + arcname)
         if info.isreg() or info.islnk():
             if not hasattr(self, "source_identities"):
                 self.source_identities = {}
@@ -291,20 +343,30 @@ class SourceSnapshotTar(tarfile.TarFile):
         require_same(os.lstat(name))
 
 
-def publish_report(report, data):
+def publish_report(report, data, expected, parent):
     """Replace provenance only after a complete report has been written."""
     temporary = None
+    owned = None
     try:
+        if directory_key(report.parent) != parent:
+            raise ValueError("Build provenance report directory changed")
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8",
                                          dir=report.parent, prefix=".core-report-",
                                          delete=False) as stream:
             temporary = Path(stream.name)
+            owned = member_identity(os.fstat(stream.fileno()))
             stream.write(json.dumps(data, indent=2)+"\n")
+            stream.flush()
+            complete = member_identity(os.fstat(stream.fileno()))
+        if directory_key(report.parent) != parent:
+            raise ValueError("Build provenance report directory changed")
+        require_identity(temporary, complete, "Build provenance report stage changed")
+        require_identity(report, expected, "Build provenance report changed")
         os.replace(temporary, report)
         temporary = None
     finally:
         if temporary is not None:
-            temporary.unlink(missing_ok=True)
+            owned_unlink(temporary, owned, parent, inode_only=True)
 
 
 def package(root, destination, report):
@@ -319,10 +381,14 @@ def package(root, destination, report):
     if (destination == report or
             any(destination.is_relative_to(p) or report.is_relative_to(p) for p in archived_roots)):
         raise ValueError("Source archive and report must be distinct and outside packaged trees")
-    for path in (destination, report):
-        if path.exists() and (not path.is_file() or path.stat().st_nlink != 1):
+    output_parent, report_parent = directory_key(destination.parent), directory_key(report.parent)
+    initial_output, initial_report = path_identity(destination), path_identity(report)
+    for observed in (initial_output, initial_report):
+        if observed is not None and (not stat.S_ISREG(observed[2]) or observed[3] != 1):
             raise ValueError("Source archive and report must be regular, unshared files")
-    data = json.loads(report.read_text())
+    if initial_report is None:
+        raise ValueError("Missing build provenance report")
+    data = read_report(report, initial_report)
     source = root / "src"
     build = root / "build"
     if not has_plain_path(root, source) or not source.is_dir():
@@ -367,12 +433,15 @@ def package(root, destination, report):
         info.mtime = 0
         return info
     staged_archive = None
+    stage_owner = None
+    output_owner = initial_output
     try:
         # Keep partially compressed archives private until all package
         # completeness checks succeed. Use the same filesystem for rename.
         with tempfile.NamedTemporaryFile(mode="wb", dir=destination.parent,
                                          prefix=".core-source-", delete=False) as stream:
             staged_archive = Path(stream.name)
+            stage_owner = member_identity(os.fstat(stream.fileno()))
             writer = BoundedAssetWriter(stream, SOURCE_ASSET_LIMIT)
             with gzip.GzipFile(filename="", mode="wb", fileobj=writer, compresslevel=3, mtime=0) as compressed, SourceSnapshotTar.open(fileobj=compressed, mode="w|", dereference=False) as archive:
                 archive.add(source, arcname="src", filter=include)
@@ -386,34 +455,48 @@ def package(root, destination, report):
                 entry = tarfile.TarInfo("recipe/source-inventory.json")
                 entry.size = len(payload)
                 archive.addfile(entry,io.BytesIO(payload))
+            stream.flush()
+            stage_complete = member_identity(os.fstat(stream.fileno()))
         if not required_recipes <= regular_members:
             raise ValueError("Incomplete core build recipe package")
         missing = set(data.get("linked_source_files",[])) - regular_members
         if missing:
             raise ValueError("Linked source files absent from archive: "+", ".join(sorted(missing)[:20]))
-        for archive, dependency in inventory.items():
+        for archive_name, dependency in inventory.items():
             if (not any(p.startswith(dependency["source_root"]+"/") and PurePosixPath(p).suffix.lower() in SOURCE_SUFFIX
                         for p in regular_members) or not set(dependency["licenses"]) <= regular_members):
-                raise ValueError("Incomplete external dependency package: "+archive)
+                raise ValueError("Incomplete external dependency package: "+archive_name)
         if not any(path.startswith("src/") for path in licenses):
             raise ValueError("No license/notice file found in core sources; review required")
-        size = staged_archive.stat().st_size
+        size = stage_complete[4]
         if not 0 < size < SOURCE_ASSET_LIMIT or size != writer.size:
             raise ValueError("Invalid core source package size")
         data.update(source_sha256=writer.sha256.hexdigest(), source_size=size,
                     source_license_files=sorted(set(licenses)), source_inventory=inventory,
                     source_checkouts=checkouts, linked_source_count=len(data.get("linked_source_files",[])))
+        archive.verify_members()
+        if (directory_key(destination.parent) != output_parent or
+                directory_key(report.parent) != report_parent):
+            raise ValueError("Source package output directory changed")
+        require_identity(report, initial_report, "Build provenance report changed")
+        require_identity(destination, initial_output, "Source package destination changed")
+        require_identity(staged_archive, stage_complete, "Source package stage changed")
         os.replace(staged_archive, destination)
         staged_archive = None
-        publish_report(report, data)
+        # rename can change ctime, but must preserve the stage inode and bytes.
+        output_owner = path_identity(destination)
+        if output_owner is None or output_owner[:-1] != stage_complete[:-1]:
+            output_owner = None
+            raise ValueError("Source package destination changed during publication")
+        publish_report(report, data, initial_report, report_parent)
     except BaseException:
         # Keep the existing fail-closed contract: no archive with stale or
         # missing provenance survives an unsuccessful packaging attempt.
-        destination.unlink(missing_ok=True)
+        owned_unlink(destination, output_owner, output_parent)
         raise
     finally:
         if staged_archive is not None:
-            staged_archive.unlink(missing_ok=True)
+            owned_unlink(staged_archive, stage_owner, output_parent, inode_only=True)
 
 
 if __name__ == "__main__":
