@@ -91,4 +91,82 @@ class GameLibraryCompanionSyncTest {
         assertTrue(prepared.extras?.portable?.gameLibraryFolders.orEmpty().isEmpty())
         assertTrue(prepared.extras?.portable?.gameLibraryOverrides.orEmpty().isEmpty())
     }
+
+    @Test fun duplicateSenderSourceIdsCannotRouteFoldersGamesOrCredentials() {
+        val ambiguous = gameSource.copy(host = "other-nas.home")
+        val source = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource, ambiguous),
+            smbPasswords = mapOf(gameSource.id to "ambiguous-password"),
+            extras = extras(listOf(GameLibraryFolder(id = "folder", sourceId = gameSource.id, path = "SNES", systemId = "snes")),
+                listOf(GamePortableState(gameSource.id, "SNES/game.sfc", favorite = true))))
+        val prepared = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.prepare(source, credentials = true, mode = "settings"))
+        assertTrue(prepared.fileSources.isEmpty())
+        assertTrue(prepared.smbPasswords.isEmpty())
+        assertTrue(prepared.extras?.portable?.gameLibraryFolders.orEmpty().isEmpty())
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1)
+        val direct = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.merge(source, target, "settings", true, true))
+        assertTrue(direct.fileSources.isEmpty())
+        assertTrue(direct.smbPasswords.isEmpty())
+        assertTrue(direct.extras?.portable?.gameLibraryOverrides.orEmpty().isEmpty())
+    }
+
+    @Test fun reusedSenderIdCannotAttachAnOrphanedReceiverRowToNewNas() {
+        val source = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource))
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+            extras = extras(listOf(GameLibraryFolder(id = "orphan-folder", sourceId = gameSource.id,
+                path = "SNES", systemId = "snes")),
+                listOf(GamePortableState(gameSource.id, "SNES/game.sfc", favorite = true))))
+        for (mode in listOf("settings", "accounts")) {
+            val merged = json.decodeFromString<SettingsBackup>(
+                CompanionBackupPolicy.merge(source, target, mode, true, true))
+            assertEquals(gameSource.id, merged.fileSources.single().id)
+            assertTrue(merged.extras?.portable?.gameLibraryFolders.orEmpty().isEmpty())
+            assertTrue(merged.extras?.portable?.gameLibraryOverrides.orEmpty().isEmpty())
+        }
+    }
+
+    @Test fun preferencesModeCannotApplyUnmappedGameGraphEvenForDirectMerge() {
+        val local = GamePortableState(videoSource.id, "local.sfc", favorite = true)
+        val sender = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource),
+            extras = extras(games = listOf(GamePortableState(gameSource.id, "remote.sfc", favorite = true))))
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+            fileSources = listOf(videoSource), extras = extras(games = listOf(local)))
+        val result = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.merge(sender, target, "preferences", true, true))
+        assertEquals(listOf(local), result.extras?.portable?.gameLibraryOverrides)
+    }
+
+    @Test fun generatedFolderIdCollisionAfterReceiverEditGetsFreshSuffix() {
+        val folder = GameLibraryFolder(id = "same-id", sourceId = gameSource.id, path = "SNES", systemId = "snes")
+        val sender = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource), extras = extras(listOf(folder)))
+        val target = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 1,
+            fileSources = listOf(videoSource), extras = extras(listOf(
+                GameLibraryFolder(id = "same-id", sourceId = videoSource.id, path = "Other", systemId = "snes"))))
+        val first = transfer(sender, target)
+        val folders = requireNotNull(first.extras?.portable?.gameLibraryFolders)
+        val generated = folders.single { it.path == "SNES" }
+        val edited = first.copy(extras = extras(folders.map {
+            if (it.id == generated.id) it.copy(path = "Edited") else it
+        }))
+        val second = transfer(sender, edited)
+        val finalFolders = requireNotNull(second.extras?.portable?.gameLibraryFolders)
+        assertEquals(3, finalFolders.size)
+        assertEquals(3, finalFolders.map { it.id }.toSet().size)
+        assertEquals(generated.id + "-1", finalFolders.single { it.path == "SNES" }.id)
+    }
+
+    @Test fun omittedGameGraphDoesNotBecomeExplicitEmptyGraphOnWire() {
+        val source = SettingsBackup(schemaVersion = 83, exportedAtEpochMs = 2,
+            fileSources = listOf(gameSource),
+            extras = SettingsBackupExtras(portable = PortableSettingsExtras()))
+        val prepared = json.decodeFromString<SettingsBackup>(
+            CompanionBackupPolicy.prepare(source, credentials = false, mode = "settings"))
+        assertEquals(null, prepared.extras?.portable?.gameLibraryFolders)
+        assertEquals(null, prepared.extras?.portable?.gameLibraryOverrides)
+    }
 }
