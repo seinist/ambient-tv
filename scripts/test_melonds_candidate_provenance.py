@@ -49,6 +49,39 @@ class CandidateTests(unittest.TestCase):
                     compile_core(REQUIRED_EXPORTS - {name})
                     with self.assertRaisesRegex(ValueError, name):
                         verify_linkage(library, nm, readelf)
+            # A matching data symbol cannot satisfy a callable libretro entry point.
+            for name in sorted(REQUIRED_EXPORTS):
+                with self.subTest(data_export=name):
+                    source.write_text("".join(f"void {symbol}(void) {{}}\n"
+                                              for symbol in sorted(REQUIRED_EXPORTS - {name}))
+                                      + f"int {name} = 1;\n")
+                    subprocess.run([cc, "-shared", "-fPIC", "-nostdlib", str(source),
+                                    "-o", str(library)], check=True)
+                    with self.assertRaisesRegex(ValueError, name):
+                        verify_linkage(library, nm, readelf)
+            # A versioned symbol with no default version is not found by
+            # ordinary dlsym. Default version and weak function are valid.
+            name = sorted(REQUIRED_EXPORTS)[0]
+            version_script = root / "versions.map"
+            version_script.write_text("VERSION_1 {};\n")
+            for marker, valid in (("@", False), ("@@", True)):
+                source.write_text("".join(f"void {symbol}(void) {{}}\n"
+                                          for symbol in sorted(REQUIRED_EXPORTS - {name}))
+                                  + 'void candidate_entry(void) {}\n'
+                                  + f'__asm__(".symver candidate_entry,{name}{marker}VERSION_1");\n')
+                subprocess.run([cc, "-shared", "-fPIC", "-nostdlib", str(source),
+                                "-Wl,--version-script=" + str(version_script),
+                                "-o", str(library)], check=True)
+                if valid:
+                    verify_linkage(library, nm, readelf)
+                else:
+                    with self.assertRaisesRegex(ValueError, name):
+                        verify_linkage(library, nm, readelf)
+            source.write_text("".join(f"__attribute__((weak)) void {symbol}(void) {{}}\n"
+                                      for symbol in sorted(REQUIRED_EXPORTS)))
+            subprocess.run([cc, "-shared", "-fPIC", "-nostdlib", str(source),
+                            "-o", str(library)], check=True)
+            verify_linkage(library, nm, readelf)
             for flags in (("-Wl,-rpath,/tmp",), ("-Wl,--disable-new-dtags,-rpath,/tmp",)):
                 with self.subTest(flags=flags):
                     compile_core(REQUIRED_EXPORTS, *flags)
