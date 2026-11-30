@@ -222,9 +222,9 @@ public:
         const auto bytes=entry->image.allocationBytes();
         if(allocated_>budget_||bytes>budget_-allocated_)return failed(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         entry->width=width;entry->height=height;entry->layers=layers;
-        // Clear all layers, including the dummy texture and unused slots.
-        // Keep the new array in TRANSFER_DST until the decode batch ends:
-        // its first uploads need no intermediate shader-layout transition.
+        // Transition all layers now but defer zero initialization until
+        // flushWrites. Full uploads replace their pending clear, while
+        // the dummy and unused layers still become deterministic zero.
         VkImageMemoryBarrier barrier{};
         barrier.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         barrier.dstAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -235,8 +235,7 @@ public:
         barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,0,layers};
         vkCmdPipelineBarrier(cmd_,VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,VK_PIPELINE_STAGE_TRANSFER_BIT,
             0,0,nullptr,0,nullptr,1,&barrier);
-        VkClearColorValue zero{};
-        vkCmdClearColorImage(cmd_,barrier.image,VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,&zero,1,&barrier.subresourceRange);
+        (void)entry->pendingClear.markAll(layers);
         (void)entry->writes.markAll(layers);
         dirtyArrays_[dirtyCount_++]=uint32_t(slot);
         allocated_+=bytes;
@@ -280,9 +279,14 @@ public:
         barrier.srcQueueFamilyIndex=barrier.dstQueueFamilyIndex=VK_QUEUE_FAMILY_IGNORED;
         barrier.image=entry->image.image();
         barrier.subresourceRange={VK_IMAGE_ASPECT_COLOR_BIT,0,1,layer,1};
-        vkCmdPipelineBarrier(cmd_,rewriting?VK_PIPELINE_STAGE_TRANSFER_BIT:
-            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
-            VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
+        // A first full upload needs no extra barrier: the initial
+        // UNDEFINED -> TRANSFER_DST transition already admitted this write.
+        // Repeated uploads and previously visible layers retain their WAW
+        // or shader-read -> transfer-write dependencies.
+        if(!entry->pendingClear.remove(layer))
+            vkCmdPipelineBarrier(cmd_,rewriting?VK_PIPELINE_STAGE_TRANSFER_BIT:
+                VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT|VK_PIPELINE_STAGE_TRANSFER_BIT,
+                VK_PIPELINE_STAGE_TRANSFER_BIT,0,0,nullptr,0,nullptr,1,&barrier);
         VkBufferImageCopy copy{};
         copy.bufferOffset=offset;copy.imageSubresource={VK_IMAGE_ASPECT_COLOR_BIT,0,layer,1};
         copy.imageExtent={width,height,1};
@@ -332,7 +336,7 @@ private:
         RasterImage image;
         uint32_t width=0,height=0,layers=0;
         bool retired=false;
-        TextureLayerWrites writes;
+        TextureLayerWrites writes,pendingClear;
     };
     void flushWrites() noexcept {
         // Use the owning array entries, not find(): a retired entry may
@@ -347,6 +351,18 @@ private:
         };
         for(size_t i=0;i<dirtyCount_;++i){
             auto& entry=*arrays_[dirtyArrays_[i]];
+            if(!entry.pendingClear.empty()){
+                // Only layers not overwritten by an upload require a clear.
+                // Disjoint ranges are cleared in one command per array.
+                std::array<VkImageSubresourceRange,64> ranges{};
+                uint32_t rangeCount=0;
+                entry.pendingClear.drain([&](unsigned first,unsigned layers){
+                    ranges[rangeCount++]={VK_IMAGE_ASPECT_COLOR_BIT,0,1,first,layers};
+                });
+                VkClearColorValue zero{};
+                vkCmdClearColorImage(cmd_,entry.image.image(),VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+                    &zero,rangeCount,ranges.data());
+            }
             entry.writes.drain([&](unsigned first,unsigned layers){
                 auto& b=barriers[count++];
                 b={};b.sType=VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
