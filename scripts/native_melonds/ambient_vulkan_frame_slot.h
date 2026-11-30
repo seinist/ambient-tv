@@ -66,6 +66,7 @@ public:
         state_=State::Recording;return VK_SUCCESS;
     }
     VkCommandBuffer command() const noexcept{return state_==State::Recording?cmd_:VK_NULL_HANDLE;}
+    bool submissionAccepted() const noexcept{return state_==State::Submitted;}
     TextureUploadArena& uploads() noexcept{return uploads_;}
     DescriptorArena& descriptors() noexcept{return descriptors_;}
     VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,

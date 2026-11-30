@@ -132,15 +132,22 @@ public:
             // if presentation failed, retire its valid capture writes
             // before software fallback synchronizes the VRAM mappings.
             if(ring_.submitWithoutPresentation()!=VK_SUCCESS)Abort(nds);
+            else renderer->captureSubmissionAccepted();
             fail();return;
         }
         if(ring_.publish()!=VK_SUCCESS){Abort(nds);fail();return;}
+        renderer->captureSubmissionAccepted();
         retro::video_refresh(RETRO_HW_FRAME_BUFFER_VALID,layout.BufferWidth(),layout.BufferHeight(),0);
     }
     void Abort(melonDS::NDS& nds) noexcept {
-        const bool discarded=ring_.frame()!=nullptr;
+        auto* frame=ring_.frame();
+        auto* r=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
+        const bool discarded=frame!=nullptr;
+        // A queue submission may have succeeded before bookkeeping or
+        // the subsequent wait reported an error. Preserve that distinction.
+        if(r&&frame&&frame->submissionAccepted())r->captureSubmissionAccepted();
         if(discarded)(void)ring_.discard();
-        if(auto* r=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer())){
+        if(r){
             if(discarded)r->abortFrame();
             else r->unbindFrame();
         }

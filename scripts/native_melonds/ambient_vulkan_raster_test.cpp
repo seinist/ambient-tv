@@ -656,6 +656,7 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     check(targets.initialize(physical,device,VK_NULL_HANDLE,1,generated::capture,
           generated::capture_downscale),"capture targets");
     require(targets.allocationBytes()>0&&!targets.sampled256().imageView,"unprepared capture bank exposed");
+    require(!targets.restoreSubmitted(),"unsubmitted capture checkpoint exposed");
     TextureUploadArena uploads;
     check(uploads.initialize(physical,device,16384,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
           VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT),"capture immutable uploads");
@@ -762,6 +763,7 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     VkSubmitInfo submit{};submit.sType=VK_STRUCTURE_TYPE_SUBMIT_INFO;
     submit.commandBufferCount=1;submit.pCommandBuffers=&cmd;
     check(vkQueueSubmit(queue,1,&submit,fence),"capture submit");
+    require(targets.checkpointSubmitted(),"checkpoint accepted capture layouts");
     require(uploads.submitted(fence),"retain capture uploads");
     check(vkWaitForFences(device,1,&fence,VK_TRUE,10000000000ull),"capture retire");
     for(unsigned frame=0;frame<2;++frame)for(unsigned y=0;y<256;++y)for(unsigned x=0;x<256;++x){
@@ -781,6 +783,32 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
         }else require(pixel[0]==0x55&&pixel[1]==0x55&&pixel[2]==0x55&&pixel[3]==0x55,
                      "unselected capture row was transferred");
     }
+    // Abandon an overwrite of the same captured rows. Restore only the
+    // accepted layout, then perform a real GPU readback of the old pixels.
+    NativeFrameSlot recovery;
+    check(recovery.initialize(physical,device,family,{65536,8,8,16}),"capture recovery slot");
+    check(recovery.begin(),"begin speculative capture");
+    check(targets.record(recovery.command(),0,firstCap&~(3u<<29),32,100,false,config,
+          inputA.view(),inputB.view(),recovery.uploads(),recovery.descriptors()),"record speculative overwrite");
+    check(recovery.discard(),"discard speculative capture");
+    targets.invalidateRecording();
+    require(targets.restoreSubmitted(),"restore accepted capture layout");
+    check(recovery.begin(),"begin capture recovery");
+    VkDeviceSize recoveryRect{};
+    check(recovery.uploads().append(rectangle,sizeof(rectangle),recoveryRect),"recovery rectangle");
+    std::memset(bytes+2*pixels,0x55,size_t(pixels));
+    check(targets.recordVramSync(recovery.command(),0,3,3,recovery.uploads().buffer(),recoveryRect,
+          recovery.descriptors(),buffer,2*pixels,bc.size,&selected),"recover accepted capture pixels");
+    check(recovery.submit(queue),"submit recovery");
+    check(recovery.wait(),"retire recovery");
+    for(unsigned y=0;y<192;++y)for(unsigned x=0;x<256;++x){
+        const auto* pixel=bytes+2*pixels+(y*256+x)*4;
+        if(selected.test(y))require(std::abs(int(pixel[0])-132)<=1&&pixel[1]==0&&
+            std::abs(int(pixel[2])-132)<=1&&pixel[3]==255,"recovered capture pixel");
+        else require(pixel[0]==0x55&&pixel[1]==0x55&&pixel[2]==0x55&&pixel[3]==0x55,
+                     "recovery overwrote an unrelated row");
+    }
+    recovery.reset();
     check(uploads.begin(),"retire capture uploads");require(uploads.discard(),"discard retired arena");
     arena.reset();vkDestroyFence(device,fence,nullptr);vkDestroyCommandPool(device,pool,nullptr);
     vkUnmapMemory(device,memory);

@@ -171,6 +171,17 @@ public:
         transition(cmd,layer,1,VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         return true;
     }
+    // Capture-only checkpoint: color images return to shader-read layout
+    // after each complete operation. No depth or open pass may be saved.
+    bool checkpointColorState(bool& prepared) const noexcept {
+        if(!device_||depth_.image()||failed_||active_>=0)return false;
+        prepared=prepared_;return true;
+    }
+    // Only after discarding the speculative recording and retiring the
+    // queue. The submitted state, not the abandoned recording, owns layout.
+    void restoreSubmittedColorState(bool prepared) noexcept {
+        prepared_=prepared;failed_=false;active_=-1;command_=VK_NULL_HANDLE;
+    }
     void invalidateRecording() noexcept{failed_=true;}
     // Only after queue retirement; reset an aborted command buffer first.
     void reset() noexcept {
