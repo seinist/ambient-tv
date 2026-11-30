@@ -9,7 +9,7 @@ import struct
 from check_elf_pages import MIN_ALIGN, stream_load_alignments
 from core_artifact_snapshot import (MAX_CATALOG_BYTES, MAX_RUNNER_RECEIPT_BYTES,
                                     directory_identity, read_snapshot, remember_path,
-                                    recheck_paths, snapshot, unchanged_directory)
+                                    recheck_paths, sha256_snapshot, snapshot, unchanged_directory)
 from core_device_qualification import JITS, PUBLIC, bind_catalog_builds, decode_json, expected_matrix, profiles_for
 
 MACHINES = {"arm64-v8a": (2, 183), "armeabi-v7a": (1, 40),
@@ -41,7 +41,7 @@ def binary_snapshot(path, abi, executable=False):
     with snapshot(path) as (stream, size):
         alignments = elf_stream(stream, path, abi, executable)
         stream.seek(0)
-        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        digest = sha256_snapshot(stream, size)
         return digest, size, alignments
 
 
