@@ -278,6 +278,22 @@ def vulkan_fingerprint(core, root):
     return semantic(relevant)
 
 
+def compatibility_hotpath_cores(root):
+    # Inspect the candidate tree rather than importing/executing it: the
+    # publisher also fingerprints a freshly fetched main checkout.
+    nodes = syntax(root / "scripts/core_build_policy.py")
+    registry = [node for node in nodes if named(node) == "COMPATIBILITY_HOTPATH_CORES"]
+    if len(registry) != 1:
+        return None  # Unknown registry: hash all patch source inputs.
+    try:
+        values = ast.literal_eval(registry[0].value)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(values, set) or any(not isinstance(value, str) for value in values):
+        return None
+    return values
+
+
 def fingerprint(job, ndk, root=ROOT, legacy=False):
     # Shared toolchain/build/audit changes invalidate affected signed builds.
     # Core-specific source patches and NDK helpers are scoped to their core.
@@ -291,7 +307,11 @@ def fingerprint(job, ndk, root=ROOT, legacy=False):
         if legacy else vulkan_fingerprint(job["core"], root))
     files["core_build_policy.py"] = policy_fingerprint(job, root, legacy=legacy)
     files["core_acceleration_audit.py"] = acceleration_fingerprint(job, root)
-    if job["core"] == "noods" or job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
+    compatibility = compatibility_hotpath_cores(root)
+    if compatibility is None:
+        files["hotpath"] = digest(b"".join((root / "scripts" / name).read_bytes() for name in
+                                         ("core_hotpath_patches.py", "core_hotpath_remaining.py")))
+    elif job["core"] in compatibility or job["profile"] in {"core-hotpaths", "optimized", "optimized-a57", "citra-arm64-jit",
                           "yabause-arm64-jit", "picodrive-sh2", "snes9x2010-threaded",
                           "pgo-generate", "pgo-use"}:
         files["hotpath"] = hotpath_fingerprint(job["core"], root)

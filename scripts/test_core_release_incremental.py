@@ -52,6 +52,43 @@ class IncrementalCoreReleaseTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Invalid appended core patch recipe"):
                 hotpath_fingerprint("opera", root)
 
+    def test_default_profile_tracks_mandatory_compatibility_patches(self):
+        from core_release_incremental import SHARED, compatibility_hotpath_cores
+        source = Path(__file__).resolve().parents[1]
+        jobs = {j["core"]: j for j in plan(self.catalog, "workflow_dispatch", "refs/heads/main", False,
+                cores="o2em,noods,mgba", abis="arm64-v8a", profile="baseline")["include"]}
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".github/workflows").mkdir(parents=True)
+            (root / "scripts").mkdir()
+            shutil.copyfile(source / ".github/workflows/cores-build-shard.yml",
+                            root / ".github/workflows/cores-build-shard.yml")
+            for name in (*SHARED, "core_hotpath_patches.py", "core_hotpath_remaining.py"):
+                shutil.copyfile(source / "scripts" / name, root / "scripts" / name)
+            self.assertTrue({"noods", "o2em"} <= compatibility_hotpath_cores(root))
+            before = {core: fingerprint(job, self.ndk, root) for core, job in jobs.items()}
+            patches = root / "scripts/core_hotpath_remaining.py"
+            original = patches.read_text()
+            marker = "static void update_input_virtual_keyboard("
+            self.assertIn(marker, original)
+            # Change only a literal source patch, not the compatibility
+            # predicate that is shared across the patch executor.
+            changed = original.replace(marker, marker + "/*changed*/", 1)
+            patches.write_text(changed)
+            self.assertEqual({core for core, job in jobs.items() if fingerprint(job, self.ndk, root) != before[core]},
+                             {"o2em"})
+            patches.write_text(original)
+            policy = root / "scripts/core_build_policy.py"
+            policy.write_text(policy.read_text().replace('COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em"}',
+                                                         'COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "mgba"}'))
+            self.assertIn("mgba", compatibility_hotpath_cores(root))
+            policy.write_text(policy.read_text().replace('COMPATIBILITY_HOTPATH_CORES = {"noods", "o2em", "mgba"}',
+                                                         'COMPATIBILITY_HOTPATH_CORES = dynamic_registry()'))
+            self.assertIsNone(compatibility_hotpath_cores(root))
+            before = {core: fingerprint(job, self.ndk, root) for core, job in jobs.items()}
+            patches.write_text(changed)
+            self.assertTrue(all(fingerprint(job, self.ndk, root) != before[core] for core, job in jobs.items()))
+
     def test_build_recovery_fingerprints_are_core_specific(self):
         source = Path(__file__).resolve().parents[1]
         from core_release_incremental import SHARED
