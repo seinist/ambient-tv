@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 import tempfile
 import struct
+import subprocess
 import unittest
+from unittest.mock import patch
 
-from build_melonds_gles_candidate import candidate_recipe, digest, require_empty_output, verify_candidate
+from build_melonds_gles_candidate import candidate_recipe, checkout, digest, require_empty_output, verify_candidate
 
 
 class CandidateTests(unittest.TestCase):
@@ -116,6 +118,30 @@ class CandidateTests(unittest.TestCase):
             for output in (path, root):
                 with self.assertRaises(ValueError):
                     require_empty_output(output)
+
+
+class CheckoutTests(unittest.TestCase):
+    def test_exact_upstream_pin(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            upstream = root / "upstream"
+            subprocess.run(["git", "init", "-q", "--object-format=sha1", str(upstream)], check=True)
+            subprocess.run(["git", "-C", str(upstream), "-c", "user.name=Test",
+                            "-c", "user.email=test@example.invalid", "commit", "-q",
+                            "--allow-empty", "-m", "pinned"], check=True)
+            pin = subprocess.check_output(["git", "-C", str(upstream), "rev-parse", "HEAD"], text=True).strip()
+            checkout(root / "valid", str(upstream), pin)
+            self.assertEqual(subprocess.check_output(["git", "-C", str(root / "valid"),
+                             "rev-parse", "HEAD"], text=True).strip(), pin)
+            for invalid in ("HEAD", "main", pin[:12], "g" * 40, ""):
+                with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                    checkout(root / "invalid", str(upstream), invalid)
+                self.assertFalse((root / "invalid").exists())
+            with patch("subprocess.check_output", return_value="0" * 40 + "\n"):
+                with self.assertRaisesRegex(ValueError, "does not match"):
+                    checkout(root / "mismatch", str(upstream), pin)
+            self.assertNotEqual(subprocess.run(["git", "-C", str(root / "mismatch"),
+                                "rev-parse", "--verify", "HEAD"], capture_output=True).returncode, 0)
 
 
 if __name__ == "__main__":
