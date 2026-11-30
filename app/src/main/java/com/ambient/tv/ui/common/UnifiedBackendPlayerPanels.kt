@@ -545,6 +545,15 @@ fun UnifiedBackendPlayerPanel(
                             selectedKey = zoomChoices.selectedKey,
                             onSelected = { onZoomChanged(it.toFloatOrNull() ?: 1f) },
                         )
+                        if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+                            PlayerDropUpSelector(
+                                label = stringResource(R.string.handheld_video_reset_crop),
+                                value = stringResource(R.string.handheld_video_reset_crop),
+                                options = listOf("reset" to stringResource(R.string.handheld_video_reset_crop)),
+                                selectedKey = "",
+                                onSelected = { onScalingChanged?.invoke("fit"); onZoomChanged(1f) },
+                            )
+                        }
                     }
                 },
                 playbackControls = {

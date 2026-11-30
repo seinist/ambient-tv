@@ -90,6 +90,7 @@ private fun StatisticsSettingsEntry(prefs: com.ambient.tv.data.local.AppPreferen
 @Composable
 internal fun PlayerBackSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()) {
     var minimize by remember { mutableStateOf(viewModel.preferences.playerBackMinimizes) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
     TvSettingRow(
         title = stringResource(R.string.player_back_title),
         body = stringResource(R.string.player_back_hint),
@@ -99,6 +100,22 @@ internal fun PlayerBackSettingsGroup(viewModel: LiveTvExtrasSettingsViewModel = 
             viewModel.preferences.playerBackMinimizes = value
         },
     )
+    if (com.ambient.tv.ui.mobile.LocalHandheldUi.current) {
+        SettingsSectionHeader(stringResource(R.string.handheld_video_zoom_title))
+        var handheldVideoZoomGestures by remember { mutableStateOf(viewModel.preferences.handheldVideoZoomGestures) }
+        TvSettingRow(title = stringResource(R.string.handheld_video_zoom_gestures), body = stringResource(R.string.handheld_video_zoom_gestures_hint),
+            checked = handheldVideoZoomGestures, onCheckedChange = { value -> handheldVideoZoomGestures = value; viewModel.preferences.handheldVideoZoomGestures = value })
+        var handheldVideoZoomSnap by remember { mutableStateOf(viewModel.preferences.handheldVideoZoomSnap) }
+        TvSettingRow(title = stringResource(R.string.handheld_video_zoom_snap), body = stringResource(R.string.handheld_video_zoom_snap_hint),
+            checked = handheldVideoZoomSnap, onCheckedChange = { value -> handheldVideoZoomSnap = value; viewModel.preferences.handheldVideoZoomSnap = value })
+        var handheldVideoAutoFill by remember { mutableStateOf(viewModel.preferences.handheldVideoAutoFill) }
+        TvSettingRow(title = stringResource(R.string.handheld_video_auto_fill), body = stringResource(R.string.handheld_video_auto_fill_hint),
+            checked = handheldVideoAutoFill, onCheckedChange = { value -> handheldVideoAutoFill = value; viewModel.preferences.handheldVideoAutoFill = value })
+        var handheldVideoKeepZoom by remember { mutableStateOf(viewModel.preferences.handheldVideoKeepZoom) }
+        TvSettingRow(title = stringResource(R.string.handheld_video_keep_zoom), body = stringResource(R.string.handheld_video_keep_zoom_hint),
+            checked = handheldVideoKeepZoom, onCheckedChange = { value -> handheldVideoKeepZoom = value; viewModel.preferences.handheldVideoKeepZoom = value })
+    }
+    }
 }
 
 /** Settings › Playback: network buffer for Media3, MPV and VLC; applies to the next playback. */

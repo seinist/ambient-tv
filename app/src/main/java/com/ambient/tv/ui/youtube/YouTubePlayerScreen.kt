@@ -118,6 +118,8 @@ import com.ambient.tv.ui.common.PlayerTouchLayer
 import com.ambient.tv.ui.common.PlayerPinchZoom
 import com.ambient.tv.ui.common.pinchVideoAspectRatio
 import com.ambient.tv.ui.player.VideoPresentation
+import com.ambient.tv.ui.player.resizeKey
+import com.ambient.tv.ui.player.aspectKey
 import com.ambient.tv.ui.player.videoAspectRatio
 import com.ambient.tv.ui.player.videoResizeMode
 import com.ambient.tv.ui.common.TvActionButton
@@ -780,9 +782,6 @@ private fun YouTubeMedia3Playback(
     var position by remember(playback.videoId) { mutableLongStateOf(startPositionMs) }
     var duration by remember(playback.videoId) { mutableLongStateOf(playback.durationMs) }
     var speed by remember { mutableFloatStateOf(1f) }
-    var resizeMode by remember { mutableIntStateOf(AspectRatioFrameLayout.RESIZE_MODE_FIT) }
-    var aspectKey by remember { mutableStateOf("auto") }
-    var zoomFactor by remember { mutableFloatStateOf(1f) }
     var tracks by remember { mutableStateOf<Tracks?>(null) }
     var completionPending by remember { mutableStateOf(false) }
     val resume = rememberYouTubePlaybackResume(playback.videoId, startPositionMs,
@@ -834,6 +833,12 @@ private fun YouTubeMedia3Playback(
             } }
         }.player
     }
+    // Acquire the session first: it initializes the presentation for the new item or renderer.
+    var resizeMode by remember(player, playback.videoId) { mutableIntStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeMode) }
+    var aspectKey by remember(player, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoomFactor by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(player, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     // Errors and track overrides belong to this decoder, including a same-video reload.
     var error by remember(player) { mutableStateOf<String?>(null) }
     var defaultAudioTrackApplied by remember(player) { mutableStateOf(false) }
@@ -858,10 +863,10 @@ private fun YouTubeMedia3Playback(
         "21:9" -> 21f / 9f
         else -> null
     }
-    LaunchedEffect(player, resizeMode, forcedAspectRatio, zoomFactor) {
+    LaunchedEffect(player, resizeMode, forcedAspectRatio, zoomFactor, panX, panY) {
         (BackgroundPlaybackSession.activeHandle() as? Media3PlaybackHandle)
             ?.takeIf { it.player === player }
-            ?.setVideoPresentation(resizeMode, forcedAspectRatio, zoomFactor)
+            ?.setVideoPresentation(resizeMode, forcedAspectRatio, zoomFactor, panX, panY)
     }
     val currentRenderer by rememberUpdatedState(rendererKey)
     val switchRenderer by rememberUpdatedState(onRenderer)
@@ -1210,6 +1215,7 @@ private fun YouTubeMedia3Playback(
             resizeMode = resizeMode,
             aspectRatio = forcedAspectRatio,
             zoom = zoomFactor,
+            panX = panX, panY = panY,
             modifier = Modifier.fillMaxSize(),
         )
         PlayerBufferingSpinner(
@@ -1224,12 +1230,13 @@ private fun YouTubeMedia3Playback(
             pinchZoom = PlayerPinchZoom(
                 key = player,
                 enabled = !panelOpen && ytAudio?.audioOnly != true,
-                presentation = VideoPresentation(resizeMode, forcedAspectRatio, zoomFactor),
+                presentation = VideoPresentation(resizeMode, forcedAspectRatio, zoomFactor, panX, panY),
                 sourceAspectRatio = { player.pinchVideoAspectRatio(metadata.sourceAspectRatioHint) },
                 onChanged = {
                     resizeMode = it.resizeMode
                     aspectKey = "auto"
                     zoomFactor = it.zoom
+                    panX = it.panX; panY = it.panY
                 },
             ),
         )
@@ -1289,9 +1296,9 @@ private fun YouTubeMedia3Playback(
                     aspectKey = aspectKey,
                     zoomFactor = zoomFactor,
                     speed = speed,
-                    onScalingChanged = { key -> resizeMode = when (key) { "zoom" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT } },
-                    onAspectChanged = { aspectKey = it },
-                    onZoomChanged = { zoomFactor = it },
+                    onScalingChanged = { key -> panX = 0f; panY = 0f; resizeMode = when (key) { "zoom" -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM; "stretch" -> AspectRatioFrameLayout.RESIZE_MODE_FILL; else -> AspectRatioFrameLayout.RESIZE_MODE_FIT } },
+                    onAspectChanged = { panX = 0f; panY = 0f; aspectKey = it },
+                    onZoomChanged = { panX = 0f; panY = 0f; zoomFactor = it },
                     onSpeedChanged = if (playback.isLive || com.ambient.tv.ui.player.Media3AudioProcessing.session(player)?.bitstreamPermitted == true) null else ({ value -> speed = value; player.setPlaybackSpeed(value) }),
                     qualityOptions = if (videoChoices.isEmpty()) emptyList() else
                         listOf("auto" to stringResource(R.string.player_quality_auto, player.videoFormat?.let { f -> listOfNotNull(f.height.takeIf { it > 0 }?.let { "${com.ambient.tv.youtube.youtubeQualityHeight(f.width, it)}p" }, com.ambient.tv.youtube.youtubeFpsLabel(f.frameRate.toDouble())).joinToString(" · ") } ?: "–")) +
@@ -1463,9 +1470,11 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
         BackgroundPlaybackSession.externalSeekVersion)
     var seekCommitVersion by remember(controller) { mutableIntStateOf(0) }
     var displayedPosition by remember(controller) { mutableLongStateOf(startPositionMs.coerceAtLeast(0L)) }
-    var resize by remember { mutableStateOf("fit") }
-    var aspect by remember { mutableStateOf("auto") }
-    var zoom by remember { mutableFloatStateOf(1f) }
+    var resize by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
+    var aspect by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoom by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(controller.bitstreamPermitted) { if (controller.bitstreamPermitted) speed = 1f }
     var sleepTimer by rememberPlaybackSleepTimer(controller)
@@ -1630,13 +1639,14 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
             pinchZoom = if (controller.audioSession.audioOnly) null else PlayerPinchZoom(
                 key = controller,
                 enabled = !panelOpen,
-                presentation = VideoPresentation(videoResizeMode(resize), videoAspectRatio(aspect), zoom),
+                presentation = VideoPresentation(videoResizeMode(resize), videoAspectRatio(aspect), zoom, panX, panY),
                 sourceAspectRatio = { controller.videoAspectRatio() },
                 onChanged = {
                     resize = "fit"
                     aspect = "auto"
                     zoom = it.zoom
-                    controller.setVideoPresentation(resize, null, zoom)
+                    panX = it.panX; panY = it.panY
+                    BackgroundPlaybackSession.setVideoPresentation(it)
                 },
             ),
         )
@@ -1689,9 +1699,9 @@ private fun YouTubeVlcPlayback(playback: YouTubePlayback, audioUri: String?, str
                     aspectKey = aspect,
                     zoomFactor = zoom,
                     speed = speed,
-                    onScalingChanged = { resize = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
-                    onAspectChanged = { aspect = it; controller.setVideoPresentation(resize, it.takeUnless { value -> value == "auto" }, zoom) },
-                    onZoomChanged = { zoom = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
+                    onScalingChanged = { panX = 0f; panY = 0f; resize = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
+                    onAspectChanged = { panX = 0f; panY = 0f; aspect = it; controller.setVideoPresentation(resize, it.takeUnless { value -> value == "auto" }, zoom) },
+                    onZoomChanged = { panX = 0f; panY = 0f; zoom = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
                     onSpeedChanged = if (playback.isLive || controller.bitstreamPermitted) null else ({ value -> speed = value; controller.setSpeed(value) }),
                     audioOptions = streams?.audioOptions?.takeIf { it.size > 1 }
                         ?: audioTracks.map { it.first.toString() to youtubeTrackLabel(it.second, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
@@ -1823,9 +1833,11 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
         BackgroundPlaybackSession.externalSeekVersion)
     var seekCommitVersion by remember(controller) { mutableIntStateOf(0) }
     var displayedPosition by remember(controller) { mutableLongStateOf(startPositionMs.coerceAtLeast(0L)) }
-    var resize by remember { mutableStateOf("fit") }
-    var aspect by remember { mutableStateOf("auto") }
-    var zoom by remember { mutableFloatStateOf(1f) }
+    var resize by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.resizeKey()) }
+    var aspect by remember(controller, playback.videoId) { mutableStateOf(BackgroundPlaybackSession.videoPresentation.value.aspectKey()) }
+    var zoom by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.zoom) }
+    var panX by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panX) }
+    var panY by remember(controller, playback.videoId) { mutableFloatStateOf(BackgroundPlaybackSession.videoPresentation.value.panY) }
     var speed by remember { mutableFloatStateOf(1f) }
     LaunchedEffect(controller.bitstreamPermitted) { if (controller.bitstreamPermitted) speed = 1f }
     var sleepTimer by rememberPlaybackSleepTimer(controller)
@@ -1990,13 +2002,14 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
             pinchZoom = if (controller.audioOnly) null else PlayerPinchZoom(
                 key = controller,
                 enabled = !panelOpen,
-                presentation = VideoPresentation(videoResizeMode(resize), videoAspectRatio(aspect), zoom),
+                presentation = VideoPresentation(videoResizeMode(resize), videoAspectRatio(aspect), zoom, panX, panY),
                 sourceAspectRatio = { controller.videoAspectRatio() },
                 onChanged = {
                     resize = "fit"
                     aspect = "auto"
                     zoom = it.zoom
-                    controller.setVideoPresentation(resize, null, zoom)
+                    panX = it.panX; panY = it.panY
+                    BackgroundPlaybackSession.setVideoPresentation(it)
                 },
             ),
         )
@@ -2036,9 +2049,9 @@ private fun YouTubeMpvPlayback(playback: YouTubePlayback, streams: YouTubeStream
                     aspectKey = aspect,
                     zoomFactor = zoom,
                     speed = speed,
-                    onScalingChanged = { resize = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
-                    onAspectChanged = { aspect = it; controller.setVideoPresentation(resize, it.takeUnless { value -> value == "auto" }, zoom) },
-                    onZoomChanged = { zoom = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
+                    onScalingChanged = { panX = 0f; panY = 0f; resize = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
+                    onAspectChanged = { panX = 0f; panY = 0f; aspect = it; controller.setVideoPresentation(resize, it.takeUnless { value -> value == "auto" }, zoom) },
+                    onZoomChanged = { panX = 0f; panY = 0f; zoom = it; controller.setVideoPresentation(resize, aspect.takeUnless { value -> value == "auto" }, zoom) },
                     onSpeedChanged = if (playback.isLive || controller.bitstreamPermitted) null else ({ value -> speed = value; controller.setSpeed(value) }),
                     audioOptions = streams?.audioOptions?.takeIf { it.size > 1 }
                         ?: audioTracks.map { it.id.toString() to youtubeTrackLabel(it.label, displayLocale) }.ifEmpty { listOf("auto" to stringResource(R.string.player_default_track)) },
