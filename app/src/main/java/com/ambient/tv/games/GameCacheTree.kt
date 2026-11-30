@@ -24,7 +24,7 @@ internal fun checkedGameCacheDirectory(parent: File, name: String): File {
 internal fun gameCacheTreeBytes(root: File, checkActive: () -> Unit = {}): Long {
     checkActive()
     val path = root.toPath()
-    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) return 0L
+    if (Files.notExists(path, LinkOption.NOFOLLOW_LINKS)) { checkActive(); return 0L }
     var total = 0L
     Files.walkFileTree(path, object : SimpleFileVisitor<Path>() {
         override fun preVisitDirectory(dir: Path, attrs: BasicFileAttributes): FileVisitResult {
@@ -68,16 +68,40 @@ internal fun deleteGameCacheTree(root: File, checkActive: () -> Unit = {}): Bool
     true
 } catch (interrupted: java.io.InterruptedIOException) {
     throw interrupted
+} catch (interrupted: java.nio.channels.ClosedByInterruptException) {
+    throw interrupted
 } catch (_: IOException) {
+    checkActive()
     false
 } catch (_: SecurityException) {
+    checkActive()
     false
 }
 
-/** Snapshot immediate children without following links; the parent is app-owned. */
-private fun cacheChildren(cache: File): List<File> {
-    if (!Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) return emptyList()
-    return cache.listFiles()?.toList() ?: throw IOException("Cannot list game cache")
+/** Bind maintenance to an observed root; these checks are not a filesystem CAS. */
+private class CacheRoot(private val cache: File, private val identity: BasicFileAttributes) {
+    fun check() {
+        val current = Files.readAttributes(cache.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        val same = if (identity.fileKey() != null || current.fileKey() != null)
+            identity.fileKey() == current.fileKey() else identity.creationTime() == current.creationTime()
+        if (!current.isDirectory || !same) throw IOException("Game cache root changed")
+    }
+
+    fun children(): List<File> {
+        check()
+        val children = cache.listFiles()?.toList() ?: throw IOException("Cannot list game cache")
+        check()
+        return children
+    }
+
+    companion object {
+        fun observe(cache: File): CacheRoot? {
+            val attrs = try {
+                Files.readAttributes(cache.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            } catch (_: java.nio.file.NoSuchFileException) { return null }
+            return if (attrs.isDirectory) CacheRoot(cache, attrs) else null
+        }
+    }
 }
 
 private fun evictionCandidates(children: List<File>, keep: File, protectedKeys: Set<String>,
@@ -98,16 +122,20 @@ internal fun trimGameCacheTree(cache: File, keep: File, limit: Long, protectedKe
                                checkActive: () -> Unit = {}) {
     require(limit >= 0L)
     checkActive()
-    val children = cacheChildren(cache)
-    val sizes = children.associateWith { gameCacheTreeBytes(it, checkActive) }
+    val root = CacheRoot.observe(cache)
+    if (root == null) { checkActive(); return }
+    val guard = { checkActive(); root.check() }
+    val children = root.children()
+    val sizes = children.associateWith { guard(); gameCacheTreeBytes(it, guard) }
     var total = sizes.values.fold(0L, Math::addExact)
+    guard()
     if (total <= limit) return
-    for (entry in evictionCandidates(children, keep, protectedKeys, checkActive)) {
-        checkActive()
+    for (entry in evictionCandidates(children, keep, protectedKeys, guard)) {
+        guard()
         if (total <= limit) break
-        if (deleteGameCacheTree(entry, checkActive)) total -= sizes.getValue(entry)
+        if (deleteGameCacheTree(entry, guard)) total -= sizes.getValue(entry)
     }
-    checkActive()
+    guard()
 }
 
 /**
@@ -120,13 +148,17 @@ internal fun reclaimGameCacheSpace(cache: File, keep: File, required: Long, prot
                                    freeBytes: () -> Long, checkActive: () -> Unit = {}): Long {
     require(required >= 0L)
     checkActive()
+    val root = CacheRoot.observe(cache)
     var available = freeBytes().coerceAtLeast(0L)
-    if (available < required) {
-        for (entry in evictionCandidates(cacheChildren(cache), keep, protectedKeys, checkActive)) {
-            checkActive()
-            deleteGameCacheTree(entry, checkActive)
-            checkActive()
+    if (available < required && root != null) {
+        val guard = { checkActive(); root.check() }
+        guard()
+        for (entry in evictionCandidates(root.children(), keep, protectedKeys, guard)) {
+            guard()
+            deleteGameCacheTree(entry, guard)
+            guard()
             available = freeBytes().coerceAtLeast(0L)
+            guard()
             if (available >= required) break
         }
     }
@@ -156,19 +188,31 @@ internal fun gameCacheWriteBudget(cache: File, keep: File, maximum: Long, requir
 /** Clear only unreserved cache entries; callers serialize this with all cache mutations. */
 internal fun clearGameCacheTree(cache: File, protectedKeys: Set<String>, checkActive: () -> Unit = {}) {
     checkActive()
-    if (protectedKeys.isEmpty() && !Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-        // Preserve cleanup of a non-directory root itself (including a link), never its target.
-        deleteGameCacheTree(cache, checkActive)
+    val root = CacheRoot.observe(cache)
+    if (root == null) {
+        checkActive()
+        // Never recurse into a replacement directory when cleaning up a non-directory root.
+        if (protectedKeys.isEmpty() && !Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+            try { Files.deleteIfExists(cache.toPath()) }
+            catch (error: java.io.InterruptedIOException) { throw error }
+            catch (error: java.nio.channels.ClosedByInterruptException) { throw error }
+            catch (_: IOException) { } catch (_: SecurityException) { }
+        }
+        checkActive()
         return
     }
-    for (child in cacheChildren(cache)) {
-        checkActive()
-        if (child.name !in protectedKeys) deleteGameCacheTree(child, checkActive)
+    val guard = { checkActive(); root.check() }
+    for (child in root.children()) {
+        guard()
+        if (child.name !in protectedKeys) deleteGameCacheTree(child, guard)
     }
-    if (protectedKeys.isEmpty() && Files.isDirectory(cache.toPath(), LinkOption.NOFOLLOW_LINKS)) {
-        checkActive()
-        // Never recursively delete a second time: a new entry or failed deletion must not be hidden.
-        try { Files.deleteIfExists(cache.toPath()) } catch (_: IOException) { } catch (_: SecurityException) { }
+    guard()
+    if (protectedKeys.isEmpty()) {
+        // Never recursively delete a second time.
+        try { Files.deleteIfExists(cache.toPath()) }
+        catch (error: java.io.InterruptedIOException) { throw error }
+        catch (error: java.nio.channels.ClosedByInterruptException) { throw error }
+        catch (_: IOException) { } catch (_: SecurityException) { }
     }
     checkActive()
 }
