@@ -92,6 +92,7 @@ int main(){
       for(unsigned size=0;size<4;++size){
         CaptureCoverage coverage;
         assert(coverage.allocate(bank,start,size,false));
+        assert(!coverage.anyPending());
         assert(coverage.rows(bank,start,size)->none());
         const unsigned height=CaptureCoverage::height(size);
         assert(coverage.record(bank,start,size,1,3));
@@ -105,8 +106,13 @@ int main(){
             assert(coverage.hasLargeRow(bank,start,row*256)==valid);
         }
         assert(!coverage.hasLargeRow(bank,start,65536)&&!coverage.hasLargeRow(bank,start,1));
-        assert(coverage.pending(bank,start,size));
+        assert(coverage.pending(bank,start,size)&&coverage.anyPending());
+        auto checkpoint=coverage;
+        assert(checkpoint.anyPending());
         coverage.synchronized(bank,start,size);
+        assert(!coverage.anyPending()&&checkpoint.anyPending());
+        checkpoint.invalidate(bank,start,size);
+        assert(!checkpoint.anyPending());
         assert(!coverage.pending(bank,start,size));
         assert(coverage.dirtyRows(bank,start,size)->none());
         assert(coverage.rows(bank,start,size)->count()==3);

@@ -174,6 +174,11 @@ public:
         const auto* dirty=dirtyRows(bank,start,size);
         return dirty&&dirty->any();
     }
+    bool anyPending() const noexcept {
+        for(const auto& bank:entries_)for(const auto& entry:bank)
+            if(entry.dirty.any())return true;
+        return false;
+    }
     void synchronized(unsigned bank,unsigned start,unsigned size) noexcept {
         if(rows(bank,start,size))entries_[bank][start].dirty.reset();
     }

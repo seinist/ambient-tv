@@ -291,6 +291,7 @@ public:
     // Replacement by another capture is not a CPU write. The engine
     // has already synchronized the old rows and is retiring its flags.
     void RetireCapture(uint32_t bank,uint32_t start,uint32_t len) noexcept override {
+        if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
         coverage_.invalidate(bank,start,len);submittedCoverage_.invalidate(bank,start,len);
         if(Rend2D_A)main().captureChanged();
         if(Rend2D_B)sub().captureChanged();
@@ -310,6 +311,9 @@ public:
             if(r==VK_SUCCESS&&GPU.CaptureEnable)r=flushCaptureThrough(lastDrawn_);
             if(r!=VK_SUCCESS)fail(r);
         }
+        // A failed synchronization must attempt recovery before the CPU
+        // changes VRAM and invalidates the last accepted capture mapping.
+        if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
         coverage_.invalidate(bank,start,len);submittedCoverage_.invalidate(bank,start,len);
         // Also covers writes before DrawScanline(0) has latched CaptureCnt.
         if(GPU.CaptureEnable)cpuBackedCaptures_.mark(bank,start,len);
@@ -318,11 +322,14 @@ public:
         if(Rend3D)scene().captureChanged();
     }
     bool CaptureSyncPending(uint32_t bank,uint32_t start,uint32_t len) const noexcept override {
-        return initialized_&&status_==VK_SUCCESS&&
-            (coverage_.pending(bank,start,len)||pendingCaptureLines(bank,start,len));
+        if(!initialized_)return false;
+        if(status_!=VK_SUCCESS)
+            return !recoveryAttempted_&&submittedCoverage_.pending(bank,start,len);
+        return coverage_.pending(bank,start,len)||pendingCaptureLines(bank,start,len);
     }
     void SyncVRAMCapture(uint32_t bank,uint32_t start,uint32_t len,bool complete) override {
-        if(!initialized_||status_!=VK_SUCCESS)return;
+        if(!initialized_)return;
+        if(status_!=VK_SUCCESS){recoverSubmittedCaptures();return;}
         // The upstream callback can also occur during save-state or
         // renderer switching, outside retro_run. Use a separate slot then.
         // Do not overwrite VRAM with rows that the capture has not produced.
@@ -334,7 +341,7 @@ public:
             const int end=std::min(lastDrawn_,int(CaptureCoverage::height(len)));
             auto result=flushDisplayThrough(end);
             if(result==VK_SUCCESS)result=flushCaptureThrough(end);
-            if(result!=VK_SUCCESS){fail(result);return;}
+            if(result!=VK_SUCCESS){fail(result);recoverSubmittedCaptures();return;}
         }
         const auto* rows=coverage_.dirtyRows(bank,start,len);
         if(!rows||rows->none())return;
@@ -369,6 +376,7 @@ public:
         if(r!=VK_SUCCESS){
             if(standalone&&slot->command())(void)slot->discard();
             fail(r);
+            recoverSubmittedCaptures();
         }
     }
 
@@ -377,14 +385,25 @@ private:
     // accepted writes still owned by the engine before it clears flags.
     // CPU writes/retired mappings have already invalidated both ledgers.
     void recoverSubmittedCaptures() noexcept {
-        if(!captures_.hasSubmittedCheckpoint()||queue_.idle()!=VK_SUCCESS||
-           !captures_.restoreSubmitted())return;
+        if(recoveryAttempted_||status_==VK_SUCCESS)return;
+        recoveryAttempted_=true;
+        if(status_==VK_ERROR_DEVICE_LOST||!submittedCoverage_.anyPending()||
+           !captures_.hasSubmittedCheckpoint())return;
+        // A CPU read/write may trigger this before the wrapper's Abort.
+        // Discard the speculative command buffer, but keep child bindings
+        // until their callbacks unwind and the wrapper detaches them.
+        auto* interrupted=frame_;
+        if(interrupted&&interrupted->command()&&interrupted->discard()!=VK_SUCCESS)return;
+        if(queue_.idle()!=VK_SUCCESS||!captures_.restoreSubmitted())return;
         coverage_=submittedCoverage_;
         const auto failure=status_;
         // The usual readback slot may itself have failed. Queue idle is
         // established before recycling any command/fence resources.
         syncFrame_.reset();
         if(syncFrame_.initialize(queue_.physical,queue_.device,queue_.family,{1024*1024,16,16,64})!=VK_SUCCESS)return;
+        // Recovery uses the independent sync slot, never the aborted
+        // frontend slot. The one-shot guard prevents recursive recovery.
+        frame_=nullptr;
         status_=VK_SUCCESS;
         for(unsigned bank=0;bank<4&&status_==VK_SUCCESS;++bank)
             for(unsigned start=0;start<4&&status_==VK_SUCCESS;++start)
@@ -395,6 +414,7 @@ private:
                     SyncVRAMCapture(bank,start,size,false);
                 }
         status_=failure;
+        frame_=interrupted;
     }
     bool pendingCaptureLines(unsigned bank,unsigned start,unsigned size) const noexcept {
         if(!frame_||!frame_->command()||!captureMapped_||
@@ -419,7 +439,7 @@ private:
     void fail(VkResult r) noexcept{if(status_==VK_SUCCESS)status_=r;outputView_=VK_NULL_HANDLE;}
     void clearRegisters() noexcept {
         registers_={};displayConfig_={};captureConfig_={};coverage_.reset();submittedCoverage_.reset();cpuBackedCaptures_.reset();
-        captureMapped_=false;allocatedCaptureKey_=64;
+        captureMapped_=false;allocatedCaptureKey_=64;recoveryAttempted_=false;
         for(auto& words:auxWords_)words.fill(0);
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
         outputView_=VK_NULL_HANDLE;restart3D_=true;
@@ -562,7 +582,7 @@ private:
     DsCaptureConfig captureConfig_{};
     CaptureCoverage coverage_,submittedCoverage_;
     CpuBackedCaptures cpuBackedCaptures_;
-    bool captureMapped_=false;
+    bool captureMapped_=false,recoveryAttempted_=false;
     unsigned allocatedCaptureKey_=64;
     std::array<std::array<uint16_t,256*256>,2> auxWords_{};
     int lastLine_=0,lastCapture_=0,lastDrawn_=0,auxCapture_=-1;
