@@ -60,8 +60,8 @@ def kernel():
         "template<typename Unpacker>\nstruct AmbientVqRgb32", 1)[1].split(
         "template<typename Packer>\nstruct AmbientVqYuv32", 1)[0]
     planar = next(new for _, old, new in PATCHES["flycast"]
-                  if old == "//Twiddle\nconst TexConvFP tex565_TW =")
-    return decoder + planar.split("//Twiddle\nconst TexConvFP tex565_TW =", 1)[0]
+                  if old == "//VQ\nconst TexConvFP tex565_VQ = texture_VQ<ConvertTwiddle<UnpackerNop<u16>>>;")
+    return decoder + planar.split("//VQ\nconst TexConvFP tex565_VQ = texture_VQ<ConvertTwiddle<UnpackerNop<u16>>>;", 1)[0]
 
 
 class FlycastPlvqTest(unittest.TestCase):
