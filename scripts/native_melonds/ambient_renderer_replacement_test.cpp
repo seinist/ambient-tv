@@ -11,7 +11,7 @@ enum VkResult {
 };
 struct Evidence {
     unsigned syncs=0,prepares=0,installs=0,nativeDestroyed=0,softDestroyed=0;
-    unsigned ringResets=0,presentationResets=0;
+    unsigned ringResets=0,presentationResets=0,captureTransfers=0;
     bool queueRetired=false,allowLost=false;
 } evidence;
 namespace melonDS {
@@ -21,6 +21,7 @@ struct NDS;
 struct Renderer {
     virtual ~Renderer()=default;
     virtual bool PrepareRendererRelease(bool) noexcept{return true;}
+    virtual bool PrepareCaptureTransfer(bool) noexcept{return true;}
 };
 struct SoftRenderer final:Renderer {
     explicit SoftRenderer(NDS&){}
@@ -46,10 +47,15 @@ struct NDS {
 }
 namespace avk {
 struct EmulatorRenderer final:melonDS::Renderer {
-    bool admit=true,admitAfterSync=true,requireProof=true;
+    bool admit=true,admitAfterSync=true,requireProof=true,capturesReady=true;
     ~EmulatorRenderer() override{
         assert(!requireProof||evidence.queueRetired);
         ++evidence.nativeDestroyed;
+    }
+    bool PrepareCaptureTransfer(bool allowLost) noexcept override{
+        assert(evidence.queueRetired&&!evidence.installs);
+        ++evidence.captureTransfers;evidence.allowLost=allowLost;
+        return capturesReady;
     }
     bool PrepareRendererRelease(bool allowLost) noexcept override{
         ++evidence.prepares;evidence.allowLost=allowLost;
@@ -112,6 +118,25 @@ int main(){
         }
         ++count;
       }
+    // Capture transfer failure must not clear metadata or replace either owner.
+    for(bool allowLost:{false,true}){
+        evidence={};melonDS::NDS nds;
+        auto native=std::make_unique<avk::EmulatorRenderer>();
+        native->capturesReady=false;auto* old=native.get();
+        nds.GPU.Rend=std::move(native);
+        for(unsigned b=0;b<16;++b)nds.GPU.VRAMCaptureBlockFlags[b]=static_cast<melonDS::u16>(0x8000u+b);
+        VulkanRenderState wrapper;
+        assert(!wrapper.TryReleaseEngine(&nds,allowLost));
+        assert(nds.GPU.Rend.get()==old&&evidence.captureTransfers==1&&evidence.prepares==1);
+        assert(!evidence.syncs&&!evidence.installs&&!evidence.nativeDestroyed&&!evidence.ringResets);
+        for(unsigned b=0;b<16;++b)assert(nds.GPU.VRAMCaptureBlockFlags[b]==0x8000u+b);
+        old->capturesReady=true;
+        assert(wrapper.TryReleaseEngine(&nds,allowLost));
+        assert(evidence.captureTransfers==2&&evidence.prepares==3&&evidence.syncs==1&&evidence.installs==1);
+        assert(evidence.nativeDestroyed==1&&!evidence.ringResets&&wrapper.interface_);
+        for(auto flags:nds.GPU.VRAMCaptureBlockFlags)assert(!flags);
+        ++count;
+    }
     // New capture work invalidates the first proof. Retain the renderer
     // when the second wait fails; the next attempt can complete safely.
     {
