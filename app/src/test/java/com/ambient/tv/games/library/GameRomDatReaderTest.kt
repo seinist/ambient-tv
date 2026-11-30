@@ -332,6 +332,10 @@ class GameRomDatReaderTest {
             """game ( name First rom ( crc 12345678 ) rom ( crc 11111111 crc 22222222 ) )""",
             """game ( rom ( name first.bin name second.bin crc 12345678 ) )""",
             """game ( name First rom ( crc 12345678 )""",
+            """game ( name First rom ( crc 12345678 ) name )""",
+            """game ( name First rom ( crc ) )""",
+            """game ( name First rom ( crc ( unexpected ) ) )""",
+            """game ( name First rom ( name ) )""",
         )) {
             val seen = mutableListOf<GameRomDatReader.Entry>()
             assertThrows(java.io.IOException::class.java) {
