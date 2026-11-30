@@ -475,7 +475,7 @@ internal class GameVulkanSurfaceHost(
                     return@queueEvent
                 }
                 if (!current()) return@queueEvent
-                val bits = surfaceWork.cachedFormats(revision, caps, window) ?: runCatching {
+                var bits = surfaceWork.cachedFormats(revision, caps, window) ?: runCatching {
                     val eotfs = if (caps.hdr10 || caps.hlg || caps.hdr10Plus || caps.dolbyVision) {
                         1 or (if (caps.hdr10) 2 else 0) or (if (caps.hlg) 4 else 0)
                     } else 0
@@ -519,7 +519,9 @@ internal class GameVulkanSurfaceHost(
                         // JNI may have changed native ownership even when a newer
                         // Surface or probe superseded this operation during the call.
                         // Retire before the next queued GL operation can attach.
-                        retireNativeAttachment()
+                        // A rejected retirement must not publish capabilities
+                        // from the window that may still be owned natively.
+                        if (!retireNativeAttachment()) bits = 0
                     }
                 }
                 main.post {
