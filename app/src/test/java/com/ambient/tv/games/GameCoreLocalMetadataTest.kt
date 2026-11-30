@@ -84,6 +84,27 @@ class GameCoreLocalMetadataTest {
         assertEquals(listOf(file), root.listFiles()!!.toList())
     }
 
+    @Test fun interruptedOperationsPreservePreviousSnapshot() = withDirectory { root ->
+        val file = File(root, "options.json")
+        val original = "é".repeat(8193)
+        writeCoreLocalMetadata(file, original, 20000)
+        fun interrupted(action: () -> Unit) {
+            Thread.currentThread().interrupt()
+            try {
+                assertThrows(java.io.InterruptedIOException::class.java) { action() }
+                assertTrue(Thread.currentThread().isInterrupted)
+            } finally { Thread.interrupted() }
+        }
+        interrupted { readCoreLocalMetadata(file, 20000) }
+        interrupted { encodeCoreLocalMetadata(original, 20000) }
+        interrupted { writeCoreLocalMetadata(file, "changed", 20000) }
+        assertEquals(original, readCoreLocalMetadata(file, 20000))
+        assertEquals(listOf(file), root.listFiles()!!.toList())
+        val missing = File(root, "absent/new.json")
+        interrupted { writeCoreLocalMetadata(missing, "new", 64) }
+        assertFalse(missing.parentFile!!.exists())
+    }
+
     @Test fun symbolicLinkIsNotReadAsLocalMetadata() = withDirectory { root ->
         val target = File(root, "target").apply { writeText("data") }
         val link = File(root, "link")
