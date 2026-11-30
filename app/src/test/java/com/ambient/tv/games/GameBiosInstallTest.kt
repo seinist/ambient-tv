@@ -153,4 +153,45 @@ class GameBiosInstallTest {
         assertEquals(1, root.listFiles()!!.size)
     }
 
+
+    @Test fun cancellationWinsOverSizeAndChecksumRejection() = inDirectory { root, target ->
+        val old = byteArrayOf(9, 8, 7)
+        val data = byteArrayOf(1, 2, 3)
+        target.writeBytes(old)
+        try {
+            Thread.currentThread().interrupt()
+            assertThrows(java.io.InterruptedIOException::class.java) {
+                GameBiosInstall.install(target, 32L * 1024 * 1024 + 1, listOf(md5(data))) { _, _, _ ->
+                    throw AssertionError("Cancelled input must not be read")
+                }
+            }
+        } finally { Thread.interrupted() }
+        for (candidate in listOf(md5(data), md5(old))) for (interruptAtEnd in listOf(false, true)) {
+            val allowlist = object : AbstractCollection<String>() {
+                override val size = 1
+                override fun iterator() = object : Iterator<String> {
+                    private var consumed = false
+                    override fun hasNext(): Boolean {
+                        if (consumed && interruptAtEnd) Thread.currentThread().interrupt()
+                        return !consumed
+                    }
+                    override fun next(): String {
+                        check(!consumed)
+                        consumed = true
+                        if (!interruptAtEnd) Thread.currentThread().interrupt()
+                        return candidate
+                    }
+                }
+            }
+            // A successful match short-circuits iteration without calling hasNext again.
+            if (interruptAtEnd && candidate == md5(data)) continue
+            try {
+                assertThrows(java.io.InterruptedIOException::class.java) {
+                    GameBiosInstall.install(target, data.size.toLong(), allowlist, reader(data, 2))
+                }
+            } finally { Thread.interrupted() }
+            assertArrayEquals(old, target.readBytes())
+            assertEquals(1, root.listFiles()!!.size)
+        }
+    }
 }
