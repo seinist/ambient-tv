@@ -319,8 +319,10 @@ jobs:
           if [ -n "${CORE_CCACHE:-}" ]; then ccache --show-stats || true; fi
 
       - uses: actions/upload-artifact@v7
+        id: core-upload
         with:
           name: ${{ matrix.artifact }}
+          overwrite: ${{ inputs.catalog_validation }}
           path: |
             out/*.so
             out/build.json
@@ -333,6 +335,8 @@ jobs:
         env:
           ARTIFACT: ${{ matrix.artifact }}
           CORE: ${{ matrix.core }}
+          ARTIFACT_ID: ${{ steps.core-upload.outputs.artifact-id }}
+          ARTIFACT_DIGEST: ${{ steps.core-upload.outputs.artifact-digest }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -340,6 +344,7 @@ jobs:
           python3 scripts/core_catalog_build_evidence.py proof \
             --head "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" --attempt "$GITHUB_RUN_ATTEMPT" \
             --ndk "$NDK_VERSION" --artifact "$ARTIFACT" --report out/build.json \
+            --artifact-id "$ARTIFACT_ID" --artifact-digest "$ARTIFACT_DIGEST" \
             --binary "out/${CORE}_libretro_android.so" --output catalog-proof/proof.json
       - uses: actions/upload-artifact@v7
         if: inputs.catalog_validation
@@ -367,6 +372,7 @@ jobs:
         if: always()
         with:
           name: report-${{ matrix.artifact }}
+          overwrite: ${{ inputs.catalog_validation }}
           path: reports/
           if-no-files-found: ignore
           retention-days: 14
