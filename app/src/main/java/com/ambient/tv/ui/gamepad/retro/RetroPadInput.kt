@@ -100,6 +100,7 @@ class RetroPadInput(
     /** Buttons held while an OSD opens must be physically released before playing again. */
     private val remoteSuppressed = IntArray(RetroPorts.COUNT)
     private val remoteRewindHeld = BooleanArray(RetroPorts.COUNT)
+    private var rewindPublished = false
     private val remotePulseButtons = IntArray(RetroPorts.COUNT)
     private val remoteHoldTimers = RetroPadTimers<Pair<Int, RetroPadButton>>(schedule)
     private val remotePulseTimers = RetroPadTimers<Pair<Int, RetroPadButton>>(schedule)
@@ -198,11 +199,10 @@ class RetroPadInput(
         remoteHoldOpened.removeAll { it.first == port }
         remoteRawButtons[port] = 0
         remotePulseButtons[port] = 0
-        val wasRewinding = remoteRewindHeld[port]
         remoteRewindHeld[port] = false
         remoteButtons[port] = 0
         for (axis in 0 until 4) remoteAnalog[port * 4 + axis] = 0
-        if (wasRewinding && rewinding() == 0 && remoteRewindHeld.none { it }) onRewind(false)
+        publishRewind()
         recompute(port)
     }
 
@@ -292,7 +292,7 @@ class RetroPadInput(
         val rewind = projection.rewind
         if (rewind != remoteRewindHeld[port]) {
             remoteRewindHeld[port] = rewind
-            onRewind(rewinding() > 0 || remoteRewindHeld.any { it })
+            publishRewind()
         }
         val nextButtons = projection.buttons
         // A full chord must come from this one paired controller, not a heartbeat,
@@ -411,7 +411,7 @@ class RetroPadInput(
 
     private fun keyDown(state: DeviceState, profile: RetroInputProfile, code: Int) {
         if (profile.rewinds(code)) {
-            if (state.rewindKeys.add(code) && rewinding() == 1) onRewind(true)
+            if (state.rewindKeys.add(code)) publishRewind()
             return
         }
         if (profile.fastForwards(code)) {
@@ -455,7 +455,7 @@ class RetroPadInput(
     private fun keyUp(state: DeviceState, profile: RetroInputProfile, code: Int, canceled: Boolean) {
         if (state.menuKeys.remove(code)) return
         if (state.rewindKeys.remove(code)) {
-            if (rewinding() == 0) onRewind(false)
+            publishRewind()
             return
         }
         if (state.holds.cancel(code)) {
@@ -515,7 +515,14 @@ class RetroPadInput(
         return true
     }
 
-    private fun rewinding(): Int = devices.values.sumOf { it.rewindKeys.size }
+    // Local controllers and paired phones share a single rewind hold.
+    // Only the aggregate transition may start or stop the native action.
+    private fun publishRewind() {
+        val held = devices.values.any { it.rewindKeys.isNotEmpty() } || remoteRewindHeld.any { it }
+        if (held == rewindPublished) return
+        rewindPublished = held
+        onRewind(held)
+    }
 
     /** Physical gamepads assigned to [port], even after pause releases their held input. */
     fun rumbleDeviceIds(port: Int): List<Int> {
@@ -532,7 +539,6 @@ class RetroPadInput(
 
     /** Lets go of everything (game paused, menu opened, focus lost). */
     fun releaseAll() {
-        if (rewinding() > 0) onRewind(false)
         devices.values.forEach { state -> state.holds.clear(); state.pulses.clear() }
         devices.clear()
         touchButtons = 0
@@ -541,6 +547,7 @@ class RetroPadInput(
         remoteButtons.fill(0)
         remoteAnalog.fill(0)
         remoteTriggers.fill(0)
+        publishRewind()
         for (port in 0 until RetroPorts.COUNT) recompute(port)
     }
 
@@ -551,12 +558,11 @@ class RetroPadInput(
         invalidatePorts()
         state?.holds?.clear()
         state?.pulses?.clear()
-        if (state?.rewindKeys?.isNotEmpty() == true && rewinding() == 0) onRewind(false)
+        publishRewind()
         recomputeAll()
     }
 
     private fun openMenu() {
-        if (rewinding() > 0) onRewind(false)
         // The game must not keep running with buttons held while its menu is open.
         devices.values.forEach { state ->
             state.rewindKeys.clear()
@@ -580,6 +586,7 @@ class RetroPadInput(
         remoteButtons.fill(0)
         remoteAnalog.fill(0)
         remoteTriggers.fill(0)
+        publishRewind()
         recomputeAll()
         onMenu()
     }
