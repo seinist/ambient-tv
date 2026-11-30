@@ -169,7 +169,7 @@ PATCHES = [
     [
         "core/core.cpp",
         "    if (_deferredInitializationPending && !RunDeferredInitialization()) [[unlikely]] {",
-        "    if (_ambientResetPending) {\n        Reset();\n        if (_ambientResetPending || _renderState.SoftwareFallbackRequested()) return;\n    }\n\n    if (_deferredInitializationPending && !RunDeferredInitialization()) [[unlikely]] {"
+        "    if (_ambientResetPending) {\n        try { Reset(); }\n        catch (const std::exception& e) { retro::set_error_message(e.what()); retro::shutdown(); return; }\n        catch (...) { retro::set_error_message(\"Deferred console reset failed.\"); retro::shutdown(); return; }\n        if (_ambientResetPending || _renderState.SoftwareFallbackRequested()) return;\n    }\n\n    if (_deferredInitializationPending && !RunDeferredInitialization()) [[unlikely]] {"
     ],
     [
         "core/core.cpp",
@@ -220,6 +220,11 @@ PATCHES = [
         "core/core.cpp",
         "    _renderState.Apply(Config, Console.get());\n    _screenLayout.Apply(Config, _renderState);\n    _screenLayout.Update();",
         "    _renderState.Apply(Config, Console.get());\n    if (_renderState.SoftwareFallbackRequested()) return true;\n    _screenLayout.Apply(Config, _renderState);\n    _screenLayout.Update();"
+    ],
+    [
+        "core/core.cpp",
+        "void MelonDsDs::CoreState::UnloadGame() noexcept {",
+        "void MelonDsDs::CoreState::UnloadGame() noexcept {\n    _ambientResetPending = false;"
     ]
 ]
 
