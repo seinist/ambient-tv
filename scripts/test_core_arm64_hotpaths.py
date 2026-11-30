@@ -125,6 +125,14 @@ NATIVE_ARM64_CASES = (
     "test_core_o2em_keyboard.O2emKeyboardTest.test_return_release_and_baseline_dispatch",
     "test_core_o2em_media.O2emMediaTest.test_rom_geometry_and_ghost_history",
     "test_core_o2em_options.O2emOptionsTest.test_percent_options",
+    "test_core_vecx_state.VecxStateTest.test_native",
+    "test_core_vecx_vbo.VecxVboTest.test_native",
+    "test_core_vecx_gles_mesh.VecxGlesMeshTest.test_native",
+    "test_core_race_sprite_clip.RaceSpriteClipTest.test_exact_double_sided_clip",
+    "test_core_nestopia_chunk.NestopiaChunkTest.test_native",
+    "test_core_nestopia_input.NestopiaInputTest.test_native",
+    "test_core_nestopia_palette.NestopiaPaletteTest.test_native",
+    "test_core_nestopia_wav.NestopiaWavTest.test_native",
 )
 
 
