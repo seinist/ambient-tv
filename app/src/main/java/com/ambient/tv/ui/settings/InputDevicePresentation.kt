@@ -389,7 +389,10 @@ private fun originalConsoleArtwork(systemId: String, variant: String = ""): Inpu
                 key("b", "Action", .73f, .52f, RetroPadButton.B, true),
                 key("x", "0", .70f, .31f, RetroPadButton.X),
                 key("y", "Move KB", .57f, .30f, RetroPadButton.Y),
-                key("select", "Keyboard", .48f, .79f, RetroPadButton.SELECT),
+                key("select", "Keyboard", .43f, .79f, RetroPadButton.SELECT),
+                // O2EM's keyboard handler consumes START as Return, even though its
+                // input-descriptor table omits that slot. Keep it reachable on both phones.
+                key("start", "Enter", .57f, .91f, RetroPadButton.START),
                 key("l", "1", .22f, .18f, RetroPadButton.L),
                 key("r", "2", .78f, .18f, RetroPadButton.R),
                 key("l2", "3", .16f, .10f, RetroPadButton.L2),
