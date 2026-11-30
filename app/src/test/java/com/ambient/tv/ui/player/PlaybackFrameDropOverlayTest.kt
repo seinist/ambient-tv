@@ -13,7 +13,6 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.performScrollTo
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
@@ -127,20 +126,16 @@ class PlaybackFrameDropOverlayTest {
     }
 
     private fun clickPanelRow(title: String) {
-        val row = rule.onNodeWithText(title)
-        if (!row.isDisplayed()) {
-            val autoAdvance = rule.mainClock.autoAdvance
-            try {
-                // Use the real scroll semantics for clipped rows. Do not start a
-                // global auto-advance cycle when the row is already on screen.
-                rule.mainClock.autoAdvance = true
-                row.performScrollTo()
-            } finally {
-                rule.mainClock.autoAdvance = autoAdvance
-            }
-            settle()
+        val autoAdvance = rule.mainClock.autoAdvance
+        try {
+            // performScrollTo repeats until layout acknowledges each ScrollBy action.
+            rule.mainClock.autoAdvance = true
+            rule.onNodeWithText(title).performScrollTo()
+        } finally {
+            rule.mainClock.autoAdvance = autoAdvance
         }
-        row.assertIsDisplayed().performClick()
+        settle()
+        rule.onNodeWithText(title).assertIsDisplayed().performClick()
     }
 
     private fun openDropCard() {
@@ -257,13 +252,11 @@ class PlaybackFrameDropOverlayTest {
         rule.runOnIdle { assertTrue(session.showFrameDropOverlay) }
     }
 
-    // The full-size landscape fixture leaves room for both the drawer and the
-    // graph. Small-screen card pagination is a separate layout contract.
-    @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    @Test fun choosingHistoryWhileHiddenDoesNotPollAndShowingTheOverlayKeepsTheGraph() {
+    @Test fun displayChoiceIsIndependentOfVisibilityAndUsesNoReaderAfterTheOverlayCloses() {
         mount()
         openDropCard()
         val presentationTitle = rule.activity.getString(R.string.player_frame_drop_presentation)
+        val compact = rule.activity.getString(R.string.player_frame_drop_compact)
         val withHistory = rule.activity.getString(R.string.player_frame_drop_with_history)
         val graphTitle = rule.activity.getString(R.string.player_frame_drop_history_title, 60)
         rule.runOnIdle {
@@ -281,44 +274,29 @@ class PlaybackFrameDropOverlayTest {
             assertFalse(session.showFrameDropOverlay)
             assertEquals("Choosing the graph alone must not start a hidden sampler", hiddenReads, counterReads)
         }
-        rule.onNodeWithText(graphTitle, substring = true).assertDoesNotExist()
+        rule.onNodeWithText(graphTitle).assertDoesNotExist()
 
         backFromGraphs()
         clickPanelRow(toggleTitle)
         settle()
-        rule.onNodeWithText(graphTitle, substring = true).assertExists()
+        rule.onNodeWithText(graphTitle).assertExists()
         rule.onNodeWithText(overlayText).assertExists()
         rule.runOnIdle {
             assertTrue(counterReads > hiddenReads)
             panel = UnifiedPlayerPanel.NONE
         }
         settle()
-        rule.onNodeWithText(graphTitle, substring = true).assertExists()
-    }
+        rule.onNodeWithText(graphTitle).assertExists()
 
-    @Config(qualifiers = "w1280dp-h720dp-land-mdpi")
-    @Test fun changingVisibleHistoryToCompactAndClosingTheOverlayStopsPolling() {
-        mount()
-        val presentationTitle = rule.activity.getString(R.string.player_frame_drop_presentation)
-        val compact = rule.activity.getString(R.string.player_frame_drop_compact)
-        val graphTitle = rule.activity.getString(R.string.player_frame_drop_history_title, 60)
-        // Navigate before enabling the live sampler. This test verifies changing
-        // the presentation while the overlay is visible, not scrolling an
-        // unrelated overview while the sampler runs.
+        rule.runOnIdle { panel = UnifiedPlayerPanel.OSD_INFO }
+        settle()
         openDropCard()
         openDropGraphs()
-        rule.runOnIdle {
-            session.showFrameDropHistory = true
-            session.showFrameDropOverlay = true
-        }
-        settle()
-        rule.onNodeWithText(graphTitle, substring = true).assertExists()
-        rule.onNodeWithText(overlayText).assertExists()
         clickPanelRow(presentationTitle)
         settle()
         rule.onNodeWithText(compact).assertIsDisplayed().performClick()
         settle()
-        rule.onNodeWithText(graphTitle, substring = true).assertDoesNotExist()
+        rule.onNodeWithText(graphTitle).assertDoesNotExist()
         rule.onNodeWithText(overlayText).assertExists()
         rule.runOnIdle {
             assertTrue(session.showFrameDropOverlay)

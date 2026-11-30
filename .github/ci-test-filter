@@ -1,3 +1,0 @@
-# TEMPORARY: PR #592 focused diagnostic run; remove before merging.
-# 89/90 tests passed in 46391499493; only the affected class has a modified test helper.
-com.ambient.tv.ui.player.PlaybackFrameDropOverlayTest
