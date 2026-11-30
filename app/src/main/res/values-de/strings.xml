@@ -2526,4 +2526,7 @@
     <string name="youtube_quality_priority_fps">Höhere Bildrate</string>
     <string name="youtube_current_playback">Aktuelle Wiedergabe</string>
     <string name="youtube_quality_reset">Zurücksetzen</string>
+    <string name="settings_next_up_confirmation_timeout">Bestätigungsfrist</string>
+    <string name="settings_next_up_confirmation_unlimited">Unbegrenzt</string>
+    <string name="settings_next_up_confirmation_seconds">%1$d s</string>
 </resources>

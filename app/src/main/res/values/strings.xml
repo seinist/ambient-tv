@@ -2527,4 +2527,7 @@
     <string name="youtube_quality_priority_fps">Higher frame rate</string>
     <string name="youtube_current_playback">Current playback</string>
     <string name="youtube_quality_reset">Reset</string>
+    <string name="settings_next_up_confirmation_timeout">Confirmation timeout</string>
+    <string name="settings_next_up_confirmation_unlimited">Unlimited</string>
+    <string name="settings_next_up_confirmation_seconds">%1$d s</string>
 </resources>

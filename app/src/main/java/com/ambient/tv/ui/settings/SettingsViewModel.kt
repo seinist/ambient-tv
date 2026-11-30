@@ -572,6 +572,8 @@ class SettingsViewModel @Inject constructor(
             overlayEnabled = appPreferences.nextUpOverlayEnabled,
             minimalEnabled = appPreferences.nextUpMinimalEnabled,
             stillWatchingEpisodes = appPreferences.nextUpStillWatchingEpisodes,
+            youtubeStillWatching = appPreferences.youtubeNextUpStillWatching,
+            confirmationTimeoutSeconds = appPreferences.nextUpConfirmationTimeoutSeconds,
         ),
         sleepAutoStartKey = appPreferences.sleepAutoStartKey,
         sleepWarningMinutes = appPreferences.sleepWarningMinutes,
@@ -2690,6 +2692,12 @@ class SettingsViewModel @Inject constructor(
     fun onNextUpStillWatchingEpisodesChanged(value: Int) = _uiState.update {
         it.copy(nextUp = it.nextUp.copy(stillWatchingEpisodes = value.takeIf(AppPreferences.NEXT_UP_STILL_WATCHING_VALUES::contains) ?: 3))
     }
+    fun onYoutubeNextUpStillWatchingChanged(value: Int) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(youtubeStillWatching = value.takeIf(AppPreferences.NEXT_UP_STILL_WATCHING_VALUES::contains) ?: 0))
+    }
+    fun onNextUpConfirmationTimeoutChanged(value: Int) = _uiState.update {
+        it.copy(nextUp = it.nextUp.copy(confirmationTimeoutSeconds = value.takeIf(AppPreferences.NEXT_UP_CONFIRMATION_TIMEOUT_VALUES::contains) ?: 60))
+    }
     fun onSleepAutoStartChanged(value: String) = _uiState.update {
         it.copy(sleepAutoStartKey = value.takeIf(AppPreferences.SLEEP_AUTO_START_KEYS::contains) ?: AppPreferences.SLEEP_AUTO_START_OFF)
     }
@@ -3158,6 +3166,8 @@ class SettingsViewModel @Inject constructor(
         appPreferences.nextUpOverlayEnabled = state.nextUpOverlayEnabled
         appPreferences.nextUpMinimalEnabled = state.nextUpMinimalEnabled
         appPreferences.nextUpStillWatchingEpisodes = state.nextUpStillWatchingEpisodes
+        appPreferences.youtubeNextUpStillWatching = state.nextUp.youtubeStillWatching
+        appPreferences.nextUpConfirmationTimeoutSeconds = state.nextUp.confirmationTimeoutSeconds
         appPreferences.sleepAutoStartKey = state.sleepAutoStartKey
         appPreferences.sleepWarningMinutes = state.sleepWarningMinutes
         appPreferences.sleepDailyStopMinute = state.sleepDailyStopMinute

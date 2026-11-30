@@ -574,6 +574,7 @@ private fun TelegramPlaybackContent(
                 leadSeconds = preferences.nextUpLeadSeconds,
                 autoplay = preferences.nextUpAutoplayCollections,
                 stillWatchingEvery = preferences.nextUpStillWatchingEpisodes,
+                confirmationTimeoutSeconds = preferences.nextUpConfirmationTimeoutSeconds,
                 showOverlay = preferences.nextUpOverlayEnabled,
                 minimal = nextUpMinimal,
             ),
