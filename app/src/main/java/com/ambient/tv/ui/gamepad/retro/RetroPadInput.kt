@@ -138,6 +138,23 @@ class RetroPadInput(
         recompute(0)
     }
 
+    /** Publish one complete virtual-pad sample without intermediate releases or axis updates. */
+    internal fun touchState(frame: RetroTouchFrame) {
+        val buttons = frame.buttons and 0xffff
+        val lx = virtualStick(frame.leftX)
+        val ly = virtualStick(frame.leftY)
+        val rx = virtualStick(frame.rightX)
+        val ry = virtualStick(frame.rightY)
+        if (touchButtons == buttons && touchAnalog[0] == lx && touchAnalog[1] == ly &&
+            touchAnalog[2] == rx && touchAnalog[3] == ry) return
+        touchButtons = buttons
+        touchAnalog[0] = lx
+        touchAnalog[1] = ly
+        touchAnalog[2] = rx
+        touchAnalog[3] = ry
+        recompute(0)
+    }
+
     /** Player ports in use by local physical devices; remote claims avoid these where possible. */
     fun localUsedPorts(): Set<Int> = devices.values.mapNotNull { port(it.info) }.toSet()
 
