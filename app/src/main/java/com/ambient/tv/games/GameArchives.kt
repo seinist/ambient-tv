@@ -55,6 +55,41 @@ object GameArchives {
     internal const val MAX_PROBE_HEADER = 72 * 1024
     internal const val MAX_PROBE_ENTRIES = 5_000
     private const val SEVEN_ZIP_PROBE_MEMORY_LIMIT_KIB = 48 * 1024
+    private const val MAX_SEVEN_ZIP_PROBE_HASH_BYTES = 128L * 1024 * 1024
+
+    // Metadata probing is best-effort, but cancellation must never be treated as missing metadata.
+    private inline fun <T> probeOrNull(block: () -> T): T? = try {
+        block()
+    } catch (cancelled: java.util.concurrent.CancellationException) {
+        throw cancelled
+    } catch (interrupted: java.io.InterruptedIOException) {
+        if (interrupted is java.net.SocketTimeoutException && !Thread.currentThread().isInterrupted) null
+        else throw interrupted
+    } catch (interrupted: InterruptedException) {
+        Thread.currentThread().interrupt()
+        throw interrupted
+    } catch (_: Exception) {
+        if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+        null
+    }
+
+    /** Read a small fixed-width field from media that may return fewer bytes per request. */
+    internal fun readExactField(media: SeekableMedia, position: Long, length: Int): ByteArray? {
+        require(position >= 0L && length in 1..64)
+        if (position > media.size || length.toLong() > media.size - position) return null
+        val result = ByteArray(length)
+        val scratch = ByteArray(length)
+        var filled = 0
+        while (filled < length) {
+            if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+            val remaining = length - filled
+            val count = media.read(position + filled, scratch, remaining)
+            if (count !in 1..remaining) return null
+            scratch.copyInto(result, filled, 0, count)
+            filled += count
+        }
+        return result
+    }
 
     // Count directory records as well as files before filtering either archive format.
     internal fun <T> boundedProbeEntries(entries: Sequence<T>): List<T>? {
@@ -93,7 +128,7 @@ object GameArchives {
             if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
             val got = input.read(buffer, total, buffer.size - total)
             if (got < 0) break
-            if (got == 0) continue
+            if (got == 0) throw GameArchiveException("Archive prefix read made no progress")
             total += got
         }
         return buffer.copyOf(total)
@@ -128,9 +163,9 @@ object GameArchives {
             val byName = GameSystems.forAssignedFile(entry.name, systemId,
                 GameSystems.forSourceFile(entry.name, archiveEntryPath(originalPath, entry.name)))
             val length = prefixLength(byName, entry.name)
-            val prefix = if (length > 0 && entry.size >= 0) runCatching {
+            val prefix = if (length > 0 && entry.size >= 0) probeOrNull {
                 zip.getInputStream(entry).use { readPrefix(it, length) }
-            }.getOrNull() else null
+            } else null
             val system = GameSystems.forDiscHeader(entry.name, prefix) ?: byName
             val title = prefix?.let { titleFromPrefix(system, entry.name, it) }
             val crc = entry.crc.takeIf { it in 0..0xffffffffL }
@@ -147,22 +182,26 @@ object GameArchives {
                 GameSystems.forSourceFile(entry.name, archiveEntryPath(originalPath, entry.name)))
             // Advancing to later entries of a solid 7z could decompress gigabytes.
             var first = seven.nextEntry
-            while (first != null && !first.hasStream()) first = seven.nextEntry
+            while (first != null && !first.hasStream()) {
+                if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
+                first = seven.nextEntry
+            }
             val prefixLimit = prefixLength(byName, entry.name).takeIf { it > 0 }
                 ?: if (byName?.id in checksumSystems && GameRomChecksums.canHash(entry.name, entry.size)) 512 else 0
             val prefix = if (first?.name == entry.name && !first.isDirectory &&
                 first.hasStream() && prefixLimit > 0) {
                 val buffer = ByteArray(prefixLimit)
                 var count = 0
-                runCatching {
+                probeOrNull {
                     while (count < buffer.size) {
                         if (Thread.currentThread().isInterrupted) throw java.io.InterruptedIOException()
                         val n = seven.read(buffer, count, buffer.size - count)
-                        if (n <= 0) break
+                        if (n < 0) break
+                        if (n == 0) throw GameArchiveException("Archive prefix read made no progress")
                         count += n
                     }
                     buffer.copyOf(count)
-                }.getOrNull()
+                }
             } else null
             val system = GameSystems.forDiscHeader(entry.name, prefix) ?: byName
             val title = prefix?.let { titleFromPrefix(system, entry.name, it) }
@@ -171,6 +210,7 @@ object GameArchives {
             // Some 7z archives expose only a folder CRC, not an entry CRC. A complete
             // prefix is free; a larger first ROM is hashed only for an explicit DAT scan.
             if (crc == null && prefix != null && first?.name == entry.name &&
+                entry.size <= MAX_SEVEN_ZIP_PROBE_HASH_BYTES &&
                 GameRomChecksums.canHash(entry.name, entry.size) &&
                 (prefix.size.toLong() == entry.size || system?.id in checksumSystems)) {
                 val checksum = CRC32().apply { update(prefix) }
@@ -193,25 +233,30 @@ object GameArchives {
             val name = fileName.substringBeforeLast('.')
             val byName = GameSystems.forAssignedFile(name, systemId, GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name)))
             val length = prefixLength(byName, name)
-            val prefix = if (length > 0) runCatching {
+            val header = if (media.size >= 18) probeOrNull { readExactField(media, 0L, 10) } else null
+            // A suffix alone is not proof of a gzip member; do not treat arbitrary trailing
+            // bytes of a renamed file as a ROM checksum.
+            val validHeader = header != null && header[0] == 0x1f.toByte() &&
+                header[1] == 0x8b.toByte() && header[2] == 8.toByte() &&
+                (header[3].toInt() and 0xe0) == 0
+            val prefix = if (length > 0 && validHeader) probeOrNull {
                 GZIPInputStream(BoundedMediaInput(media, 2L * 1024 * 1024)).use {
                     readPrefix(it, length)
                 }
-            }.getOrNull() else null
+            } else null
             val system = GameSystems.forDiscHeader(name, prefix) ?: byName
             val title = prefix?.let { titleFromPrefix(system, name, it) }
             // RFC 1952 footer stores the CRC32 of the *uncompressed* ROM,
             // so a DAT match does not require reading or decompressing the whole file.
-            val footer = ByteArray(8)
-            val hasFooter = media.size >= 8 && media.read(media.size - 8, footer, 8) == 8
-            val crc = if (hasFooter)
+            val footer = if (validHeader) probeOrNull { readExactField(media, media.size - 8, 8) } else null
+            val crc = if (footer != null)
                 java.lang.Long.toHexString(
                     (footer[0].toLong() and 255) or
                         ((footer[1].toLong() and 255) shl 8) or
                         ((footer[2].toLong() and 255) shl 16) or
                         ((footer[3].toLong() and 255) shl 24)
                 ).uppercase(Locale.ROOT).padStart(8, '0') else null
-            val size = if (hasFooter) ByteBuffer.wrap(footer, 4, 4)
+            val size = if (footer != null) ByteBuffer.wrap(footer, 4, 4)
                 .order(java.nio.ByteOrder.LITTLE_ENDIAN).int.toLong() and 0xffffffffL else 0L
             Metadata(name, system, title, crc,
                 systemFromHeader = GameSystems.forDiscHeader(name, prefix) != null,
@@ -600,7 +645,7 @@ object GameArchives {
     }
 
     fun system(fileName: String, media: SeekableMedia): GameSystem? =
-        runCatching { probe(fileName, media)?.system }.getOrNull()
+        probeOrNull { probe(fileName, media)?.system }
 
     /** A read-only channel over any source's file (device, USB, NAS). */
     internal class MediaChannel(private val media: SeekableMedia) : SeekableByteChannel {

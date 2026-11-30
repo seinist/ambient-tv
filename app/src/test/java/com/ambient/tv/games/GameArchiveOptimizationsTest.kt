@@ -471,6 +471,47 @@ class GameArchiveOptimizationsTest {
         }
     }
 
+    @Test fun gzipProbeHandlesShortFooterReadsAndRejectsRenamedNonGzipCrc() {
+        val rom = gba("METROIDFUS", 2048)
+        val packed = ByteArrayOutputStream().also { out ->
+            GZIPOutputStream(out).use { it.write(rom) }
+        }.toByteArray()
+        val source = object : SeekableMedia {
+            override val size = packed.size.toLong()
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                if (position >= size) return -1
+                val n = minOf(count, 3, (size - position).toInt())
+                packed.copyInto(buffer, 0, position.toInt(), position.toInt() + n)
+                return n
+            }
+            override fun close() = Unit
+        }
+        val metadata = GameArchives.probe("game.gba.gz", source)
+        assertEquals("METROIDFUS", metadata?.internalTitle)
+        assertEquals(CRC32().apply { update(rom) }.value.toString(16).uppercase().padStart(8, '0'),
+            metadata?.crc32)
+        assertArrayEquals(packed.takeLast(8).toByteArray(),
+            GameArchives.readExactField(source, packed.size.toLong() - 8, 8))
+        assertNull(GameArchives.readExactField(source, packed.size.toLong() - 7, 8))
+        assertNull(GameArchives.probe("game.gba.gz", Bytes(ByteArray(32)))?.crc32)
+    }
+
+    @Test fun gzipProbeDoesNotSwallowInterruptedRead() {
+        val source = object : SeekableMedia {
+            override val size = 100L
+            override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                throw java.io.InterruptedIOException("cancelled")
+            }
+            override fun close() = Unit
+        }
+        assertThrows(java.io.InterruptedIOException::class.java) {
+            GameArchives.probe("game.gba.gz", source)
+        }
+        assertThrows(java.io.InterruptedIOException::class.java) {
+            GameArchives.system("game.gba.gz", source)
+        }
+    }
+
     @Test fun gzipTitleAndDirectStreamRequireNoArchiveCopy() {
         val rom = gba("METROIDFUS", 90_000)
         val output = ByteArrayOutputStream()
