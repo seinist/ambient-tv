@@ -315,7 +315,7 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
             var ticks = 0
             while (true) {
                 val next = padFrame.value.copy(motion = if (motionEnabled) motion.snapshot() else null)
-                if (next != last || ticks >= 30) {
+                if (companionNeedsInputSample(next, last, ticks >= 30)) {
                     if (padFrame.send(::offerPad, next)) {
                         last = next
                         ticks = 0
@@ -358,8 +358,12 @@ internal fun CompanionGamepadScreen(manager: CompanionManager, modifier: Modifie
             if (pressed && touchStyle.buttonHaptics && button !in COMPANION_DPAD_BUTTONS) pulse()
         }
     }
+    // A delayed gun-reload release must not revive the old pointer mode after a mode switch.
+    val pointerOwner = remember(padFrame, inputKind) { Any() }
+    val currentPointerOwner by rememberUpdatedState(pointerOwner)
     val setPointer: (CompanionPointerState?) -> Unit = { pointer ->
-        if (currentPadFrame === padFrame && transmitting) padFrame.pointer(pointer, ::offerPad)
+        if (currentPadFrame === padFrame && currentPointerOwner === pointerOwner && transmitting)
+            padFrame.pointer(pointer, ::offerPad)
     }
 
     val configuration = LocalConfiguration.current
