@@ -311,5 +311,50 @@ int main(){
         assert(batch.append(q.bank,q.start,q.size,coverage)&&batch.count==count);
     }
     std::printf("PASS %u capture readback batch admission cases\n",batchCases);
+    // Exercise contiguous runs across wrap boundaries, including pairs
+    // of 128px rows sharing one physical dirty bit. Vary pixel colors
+    // by logical position so incorrect source offsets cannot pass.
+    unsigned runCases=0;
+    for(unsigned bank=0;bank<4;++bank)for(unsigned start=0;start<4;++start)
+      for(unsigned size=0;size<4;++size){
+        const unsigned width=size?256:128,height=CaptureCoverage::height(size);
+        std::vector<uint8_t> source(size_t(width)*height*4);
+        for(size_t p=0;p<source.size()/4;++p){
+            source[p*4]=uint8_t(p*13+p/width);
+            source[p*4+1]=uint8_t(p*7+p/256);
+            source[p*4+2]=uint8_t(p/width*11);
+            source[p*4+3]=uint8_t(p*3);
+        }
+        for(unsigned pattern=0;pattern<8;++pattern)for(bool raw:{false,true}){
+            CaptureCoverage::Rows rows;
+            for(unsigned row=0;row<height;++row)
+                rows.set(row,pattern==0?false:pattern==1?true:(row+pattern)%7<pattern);
+            std::vector<uint8_t> actual(131072,0x55),expected=actual;
+            std::bitset<256> dirty,expectedDirty;
+            for(unsigned row=0;row<height;++row)if(rows.test(row))
+              for(unsigned x=0;x<width;++x){
+                const unsigned logical=row*width+x;
+                const unsigned physical=(start*16384+logical)&65535u;
+                const auto* rgba=source.data()+logical*4;
+                const auto word=raw?dsRawCaptureTo5551(rgba[0],rgba[1],rgba[2],rgba[3]):
+                                    dsRgba8To5551(rgba[0],rgba[1],rgba[2],rgba[3]);
+                expected[physical*2]=uint8_t(word);
+                expected[physical*2+1]=uint8_t(word>>8);
+                expectedDirty.set(physical/256);
+              }
+            unsigned previous=0;
+            assert(applyVramSyncSelected(bank,start,size,rows,source.data(),source.size(),
+                actual.data(),actual.size(),[&](unsigned first,unsigned n){
+                    assert(n&&first>=previous&&first+n<=256);
+                    previous=first+n;
+                    for(unsigned bit=first;bit<previous;++bit){
+                        assert(!dirty.test(bit));dirty.set(bit);
+                    }
+                },raw));
+            assert(actual==expected&&dirty==expectedDirty);
+            ++runCases;
+        }
+      }
+    std::printf("PASS %u contiguous capture conversion cases\n",runCases);
     std::puts("PASS DS VRAM dirty ranges, palette packing, mosaic and wrapped capture synchronization");
 }
