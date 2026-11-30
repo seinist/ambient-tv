@@ -41,7 +41,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
     def test_melonds_gles_candidate_contracts(self):
         import shutil
         import subprocess
-        from core_melonds_gles import prepare_pixel_calls, prepare_3d
+        from core_melonds_gles import prepare_pixel_calls, prepare_3d_ubo
         core = next(c for c in self.catalog["cores"] if c["core"] == "melondsds")
         engine = core["melonds_engine"]
         job = plan(self.catalog, "workflow_dispatch", "refs/heads/main", False,
@@ -85,7 +85,7 @@ class CoreBuildPolicyTest(unittest.TestCase):
                "    if (unibuf) memcpy(unibuf, &ShaderConfig, sizeof(ShaderConfig));\n"
                "    glUnmapBuffer(GL_UNIFORM_BUFFER);")
         self.assertIn("glBufferSubData(GL_UNIFORM_BUFFER, 0, sizeof(ShaderConfig), &ShaderConfig);",
-                      prepare_3d(ubo))
+                      prepare_3d_ubo(ubo))
 
     def test_citra_ci_version_template_accepts_empty_repository(self):
         import tempfile

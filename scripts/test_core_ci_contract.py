@@ -166,4 +166,7 @@ exit 17
         self.assertIn("group: trusted-core-device-validation", device)
         self.assertIn('rm -rf -- "$CORE_PGO_WORK"', pgo)
         self.assertIn("test_game_rewind.py --native-dir third_party/libretrodroid/src/main/cpp", native)
-        self.assertIn('.profile != "baseline" and .profile != "optimized" and .profile != "optimized-a57"', single)
+        self.assertIn('--pr-diagnostics-only', single)
+        policy = (ROOT / 'scripts/core_build_policy.py').read_text()
+        self.assertIn('if pr_diagnostics_only:', policy)
+        self.assertIn('job["profile"] not in {"baseline", "optimized", "optimized-a57"}', policy)

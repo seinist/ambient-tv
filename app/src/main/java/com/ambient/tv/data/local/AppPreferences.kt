@@ -112,11 +112,7 @@ class AppPreferences @Inject constructor(
         }
 
     init {
-        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
-        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
-        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
-            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
-        )
+        migrateSourceNextUp()
         if (!prefs.getBoolean(KEY_SYSTEM_NAMES_LABEL_CLEANUP, false)) {
             val stored = systemNames
             val cleaned = SystemNameOverrides.withoutLegacyLabelCopies(stored)
@@ -1896,6 +1892,14 @@ class AppPreferences @Inject constructor(
     var nextUpConfirmationTimeoutSeconds: Int
         get() = prefs.getInt("next_up_confirmation_timeout_seconds", 60).takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60
         set(value) = prefs.edit { putInt("next_up_confirmation_timeout_seconds", value.takeIf { it in NEXT_UP_CONFIRMATION_TIMEOUT_VALUES } ?: 60) }
+
+    private fun migrateSourceNextUp() {
+        // Snapshot legacy shared values once. Subsequent library edits must never alter either source.
+        if (!prefs.contains("smarttube_next_up")) smartTubeNextUp = legacySourceNextUp()
+        if (!prefs.contains("monogram_next_up")) monogramNextUp = MonogramNextUpSettings(
+            legacySourceNextUp(), nextUpAutoplayCollections, nextUpStillWatchingEpisodes,
+        )
+    }
 
     private fun legacySourceNextUp() = SourceNextUpSettings(
         enabled = nextUpEnabled, overlayEnabled = nextUpOverlayEnabled,
