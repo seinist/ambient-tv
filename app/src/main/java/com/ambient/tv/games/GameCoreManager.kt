@@ -98,7 +98,8 @@ class GameCoreManager @Inject constructor(
             val newBinary = File(target, binaryName)
             val newInfo = File(target, infoName)
             val legacyUsable = compatibleBinary(binary)
-            if (!newBinary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, newInfo) ||
+            if (!Files.isRegularFile(newBinary.toPath(), NOFOLLOW_LINKS) ||
+                !sourceMatches(GameCoreSource.BUILDBOT, newInfo) ||
                 (legacyUsable && !compatibleBinary(newBinary))) {
                 val stagedBinary = File.createTempFile("legacy-core-", ".so", target)
                 val stagedInfo = File.createTempFile("legacy-core-", ".json", target)
@@ -117,7 +118,9 @@ class GameCoreManager @Inject constructor(
                 }
             }
             // Only remove a legacy slot once the independent copy is complete.
-            if (!newBinary.isFile || !sourceMatches(GameCoreSource.BUILDBOT, newInfo) ||
+            if (!Files.isRegularFile(newBinary.toPath(), NOFOLLOW_LINKS) ||
+                !Files.isRegularFile(newInfo.toPath(), NOFOLLOW_LINKS) ||
+                !sourceMatches(GameCoreSource.BUILDBOT, newInfo) ||
                 (legacyUsable && !compatibleBinary(newBinary))) {
                 throw IOException("Migrated core pair could not be verified")
             }
