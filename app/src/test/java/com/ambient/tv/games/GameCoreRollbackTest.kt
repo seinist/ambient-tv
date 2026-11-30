@@ -607,4 +607,65 @@ class GameCoreRollbackTest {
         }
     }
 
+
+    @Test fun removingActiveCoreCanPreserveRollbackWithoutTouchingOtherOrigin() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = GameCoreManager(context, GameCoreChannel(context))
+        val core = GameCore("remove_keep_previous", "Removal fixture", "MIT")
+        val signed = GameCoreSource.AMBIENT
+        val buildbot = GameCoreSource.BUILDBOT
+        val old = elf(11, manager.abi)
+        val current = elf(12, manager.abi)
+        val other = elf(13, manager.abi)
+        try {
+            manager.install(core, old.inputStream(), false, "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-1", signed)
+            manager.install(core, current.inputStream(), false, "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-2", signed)
+            manager.install(core, other.inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, buildbot)
+            manager.remove(core, signed, keepPrevious = true)
+            assertTrue(manager.installed(core, signed) == null)
+            assertTrue(manager.info(core, signed) == null)
+            assertTrue(manager.canRollback(core, signed))
+            assertArrayEquals(other, manager.installed(core, buildbot)!!.readBytes())
+            assertTrue(manager.rollback(core, signed))
+            assertArrayEquals(old, manager.installed(core, signed)!!.readBytes())
+            manager.remove(core, signed)
+            assertFalse(manager.canRollback(core, signed))
+            assertTrue(manager.installed(core, signed) == null)
+            assertArrayEquals(other, manager.installed(core, buildbot)!!.readBytes())
+        } finally {
+            manager.remove(core, signed)
+            manager.remove(core, buildbot)
+        }
+    }
+
+    @Test fun removingSplitLegacyBuildbotKeepsDedicatedPreviousWhenRequested() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = GameCoreManager(context, GameCoreChannel(context))
+        val core = GameCore("remove_split_buildbot", "Split removal fixture", "MIT")
+        val buildbot = GameCoreSource.BUILDBOT
+        val old = elf(21, manager.abi)
+        val current = elf(22, manager.abi)
+        try {
+            manager.install(core, old.inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, buildbot)
+            manager.install(core, current.inputStream(), false, GameCoreManager.SOURCE_BUILDBOT, buildbot)
+            val dedicated = manager.file(core, buildbot)
+            val legacy = manager.file(core)
+            java.nio.file.Files.move(dedicated.toPath(), legacy.toPath())
+            val dedicatedInfo = java.io.File(dedicated.parentFile, "${core.id}.json")
+            val legacyInfo = java.io.File(legacy.parentFile, "${core.id}.json")
+            java.nio.file.Files.move(dedicatedInfo.toPath(), legacyInfo.toPath())
+            assertArrayEquals(current, manager.installed(core, buildbot)!!.readBytes())
+            manager.remove(core, buildbot, keepPrevious = true)
+            assertFalse(legacy.exists())
+            assertFalse(legacyInfo.exists())
+            assertFalse(dedicated.exists())
+            assertFalse(dedicatedInfo.exists())
+            assertTrue(manager.canRollback(core, buildbot))
+            assertTrue(manager.rollback(core, buildbot))
+            assertArrayEquals(old, manager.installed(core, buildbot)!!.readBytes())
+        } finally {
+            manager.remove(core, buildbot)
+            manager.remove(core)
+        }
+    }
 }
