@@ -23,6 +23,44 @@ class GameVulkanSurfaceWorkTest {
             }
     }
 
+    @Test fun gateExceptionRevokesProofBeforeRetirementEvenForAnOldNegativeTicket() {
+        val old = GameVulkanPresentationEvidence.Key(1, 1, 1)
+        val active = GameVulkanPresentationEvidence.Key(2, 2, 2)
+        for (prior in listOf(false, true)) for (key in listOf(null, old, active))
+            for (applySucceeds in listOf(false, true)) for (retireOutcome in 0..2) {
+                val evidence = GameVulkanPresentationEvidence()
+                evidence.record(old, prior)
+                var applied = 0
+                var retired = 0
+                assertEquals(applySucceeds, evidence.applyFullscreenGate(
+                    current = { key },
+                    apply = {
+                        applied++
+                        if (!applySucceeds) error("JNI gate exception")
+                    },
+                    retire = {
+                        retired++
+                        assertFalse(evidence.isAccepted(old))
+                        assertFalse(evidence.isAccepted(active))
+                        if (retireOutcome == 2) error("retirement exception")
+                        retireOutcome == 1
+                    },
+                ))
+                assertEquals(1, applied)
+                assertEquals(if (applySucceeds) 0 else 1, retired)
+                assertEquals(applySucceeds && prior, evidence.isAccepted(old))
+                assertFalse(evidence.isAccepted(active))
+                if (!applySucceeds && key != null) {
+                    var nativeReads = 0
+                    assertEquals(GameVulkanSdrStatus.Phase.GLES_FALLBACK,
+                        evidence.read({ key }) { nativeReads++; 71 }.phase)
+                    assertEquals(0, nativeReads)
+                }
+                evidence.record(active, true)
+                assertTrue(evidence.isAccepted(active))
+            }
+    }
+
     @Test fun gateQueueInterleavingsKeepExplicitBarriersAndLatestIntent() {
         for (bits in 0 until 4096) {
             val requests = GameVulkanFullscreenRequests()
