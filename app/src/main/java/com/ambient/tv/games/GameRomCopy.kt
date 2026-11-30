@@ -11,7 +11,13 @@ internal fun copyGameMedia(
     output: OutputStream, checkActive: () -> Unit, onProgress: (Float?) -> Unit,
 ): Long {
     require(maxBytes >= 0L)
+    fun ensureActive() {
+        checkActive()
+        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    }
+    ensureActive()
     val sourceSize = media.size
+    ensureActive()
     if (exactSize && (expectedSize < 0 || (sourceSize >= 0 && sourceSize != expectedSize)))
         throw IOException("Engine content changed while copying; rescan the source")
     if (!exactSize && expectedSize > 0 && sourceSize > 0 && expectedSize != sourceSize)
@@ -21,12 +27,12 @@ internal fun copyGameMedia(
     val buffer = ByteArray(minOf(1024L * 1024, maxOf(1L, minOf(maxBytes, total ?: maxBytes))).toInt())
     var position = 0L
     while (total == null || position < total) {
-        checkActive()
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+        ensureActive()
         val remaining = minOf(maxBytes - position, total?.minus(position) ?: Long.MAX_VALUE)
         // For an unknown size, distinguish an exact-budget EOF from an oversized file.
         val requested = minOf(buffer.size.toLong(), maxOf(1L, remaining)).toInt()
         val count = media.read(position, buffer, requested)
+        ensureActive()
         if (count == -1) {
             if (total != null) throw IOException("Incomplete ROM copy")
             break
@@ -35,17 +41,17 @@ internal fun copyGameMedia(
         if (count.toLong() > remaining) throw IOException("ROM copy exceeds available storage or cache budget")
         output.write(buffer, 0, count)
         position += count
+        ensureActive()
         onProgress(total?.takeIf { it > 0 }?.let { (position.toDouble() / it).toFloat().coerceIn(0f, 1f) })
     }
-    checkActive()
-    if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
+    ensureActive()
     // Exact engine copies also probe EOF when the opened handle reports a known size:
     // the length may be a snapshot and the underlying file may have grown.
     if (total != null && (exactSize || sourceSize <= 0L)) {
-        if (media.read(position, buffer, 1) != -1)
+        val eof = media.read(position, buffer, 1)
+        ensureActive()
+        if (eof != -1)
             throw IOException("ROM size changed while copying; rescan the source")
-        checkActive()
-        if (Thread.currentThread().isInterrupted) throw InterruptedIOException()
     }
     if (!exactSize && position == 0L) throw IOException("Empty ROM copy")
     return position
