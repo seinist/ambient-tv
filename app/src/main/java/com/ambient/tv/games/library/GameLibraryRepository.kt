@@ -1972,7 +1972,7 @@ class GameLibraryRepository @Inject constructor(
     }
 
     private fun classify(entry: FileEntry, session: () -> GameScanFileSession, systemId: String): com.ambient.tv.games.GameSystem? {
-        val head = if (GameSystems.extension(entry.name) == "iso") {
+        val head = if (GameSystems.extension(entry.name) in setOf("iso", "wad")) {
             runCatching { session().open(entry.path).use { media ->
                 ByteArray(0x20).also { if (media.read(0, it, it.size) != it.size) return@use null }
             } }.getOrElse { error ->
