@@ -701,4 +701,66 @@ class GameCoreRollbackTest {
             manager.remove(core)
         }
     }
+
+    @Test fun signedArchiveMismatchCannotRotateInstalledCoreOrRollback() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val manager = GameCoreManager(context, GameCoreChannel(context))
+        val core = GameCore("signed_archive_slot_fixture", "Signed archive fixture", "MIT")
+        val source = GameCoreSource.AMBIENT
+        fun origin(n: Int) = "${GameCoreManager.SOURCE_AMBIENT_PREFIX}cores-$n"
+        fun archive(binary: ByteArray) = java.io.ByteArrayOutputStream().apply {
+            java.util.zip.ZipOutputStream(this).use { zip ->
+                zip.setComment("signed release archive")
+                zip.putNextEntry(java.util.zip.ZipEntry("${core.id}_libretro_android.so"))
+                zip.write(binary)
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        fun integrity(bytes: ByteArray) = CoreArchiveIntegrity(
+            java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+                .joinToString("") { "%02x".format(it.toInt() and 255) }, bytes.size.toLong(),
+        )
+        val old = elf(41, manager.abi)
+        val current = elf(42, manager.abi)
+        val candidate = elf(43, manager.abi)
+        try {
+            for ((revision, bytes) in listOf(old, current).withIndex()) {
+                val zip = archive(bytes)
+                manager.installVerifiedArchive(core, zip.inputStream(), origin(revision + 1), source, integrity(zip))
+            }
+            val valid = archive(candidate)
+            val proof = integrity(valid)
+            val root = manager.file(core, source).parentFile!!
+            val names = root.list()!!.toSet()
+            for ((bytes, expected) in listOf(
+                valid.copyOf().also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() } to proof,
+                (valid + byteArrayOf(1)) to proof,
+                valid.copyOf(valid.size - 1) to proof,
+                valid to proof.copy(sha256 = "0".repeat(64)),
+            )) {
+                var closed = 0
+                val stream = object : java.io.ByteArrayInputStream(bytes) {
+                    override fun close() { closed++; super.close() }
+                }
+                check(runCatching {
+                    manager.installVerifiedArchive(core, stream, origin(3), source, expected)
+                }.exceptionOrNull() is GameCoreSignatureException)
+                assertEquals(1, closed)
+                assertArrayEquals(current, manager.installed(core, source)!!.readBytes())
+                assertEquals(origin(2), manager.info(core, source)!!.origin)
+                assertTrue(manager.canRollback(core, source))
+                assertEquals(names, root.list()!!.toSet())
+            }
+            assertTrue(manager.rollback(core, source))
+            assertArrayEquals(old, manager.installed(core, source)!!.readBytes())
+            assertEquals(origin(1), manager.info(core, source)!!.origin)
+            manager.installVerifiedArchive(core, valid.inputStream(), origin(3), source, proof)
+            assertArrayEquals(candidate, manager.installed(core, source)!!.readBytes())
+            assertEquals(origin(3), manager.info(core, source)!!.origin)
+            assertTrue(manager.rollback(core, source))
+            assertArrayEquals(old, manager.installed(core, source)!!.readBytes())
+        } finally {
+            manager.remove(core, source)
+        }
+    }
 }
