@@ -237,4 +237,30 @@ class GameCoreIndexRevisionPersistenceTest {
             check(anchor(root, profile).readBytes().contentEquals(File(root, "$profile.bin").readBytes()))
         } finally { pool.shutdownNow() }
     }
+
+    @Test fun independentlyConstructedStoresShareNestedLockAndRejectReplacedLockPath() = fixture { root ->
+        val profile = "baseline"
+        val firstStore = FileCoreIndexRevisionStore(root)
+        val secondStore = FileCoreIndexRevisionStore(root)
+        val first = CoreIndexRevisionSnapshot("cores-1", time(1), hash, setOf("cores-1"))
+        val second = CoreIndexRevisionSnapshot("cores-2", time(2), hash, setOf("cores-1", "cores-2"))
+        firstStore.withLock(profile) {
+            secondStore.save(profile, first)
+            check(secondStore.load(profile) == first)
+        }
+        val lock = File(root.parentFile, "${root.name}.$profile.lock")
+        val detached = File(root.parentFile, "detached.lock")
+        val failure = runCatching {
+            firstStore.withLock(profile) {
+                Files.move(lock.toPath(), detached.toPath())
+                check(lock.createNewFile())
+                secondStore.save(profile, second)
+            }
+        }.exceptionOrNull()
+        check(failure is IOException)
+        check(firstStore.load(profile) == first)
+        check(anchor(root, profile).readBytes().contentEquals(File(root, "$profile.bin").readBytes()))
+        secondStore.save(profile, second)
+        check(firstStore.load(profile) == second)
+    }
 }
