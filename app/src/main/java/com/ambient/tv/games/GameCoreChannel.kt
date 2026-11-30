@@ -293,6 +293,7 @@ class GameCoreChannel @Inject constructor() {
             val batch = json.decodeFromString(ListSerializer(Release.serializer()),
                 decodeCoreChannelUtf8(get("https://api.github.com/repos/${BuildConfig.CORES_REPO}/releases?per_page=$pageSize&page=$page")))
             context.ensureActive()
+            requireCoreHistoryPageSize(pageSize, batch.size)
             for (release in batch) {
                 context.ensureActive()
                 if (release.draft || indexedProfiles.none { matchesChannel(release.tag, release.prerelease, it) }) continue
