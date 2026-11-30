@@ -123,4 +123,38 @@ class GameNativeSessionOwnerTest {
         assertEquals(setOf("active"), registry.protectedKeys())
         assertTrue(runCatching { gate.awaitClosed() }.isFailure)
     }
+    @Test fun explicitExitCannotRecoverFromPostedAttachOrInstallAnotherCleanup() {
+        val gate = GameNativeSessionGate(timeoutMs = 20)
+        val owner = GameNativeSessionOwner(gate)
+        var cleanups = 0
+        var recoveries = 0
+        owner.onRemembered()
+        owner.onRetainedAttach = { recoveries++ }
+        owner.cleanup = { cleanups++; owner.complete() }
+        owner.releaseForExit()
+        owner.cleanup = { cleanups++ }
+        owner.viewAttached()
+        owner.onForgotten()
+        assertEquals(1, cleanups)
+        assertEquals(0, recoveries)
+        assertEquals(null, owner.cleanup)
+        gate.awaitClosed()
+        assertNotNull(gate.tryOpen())
+    }
+
+    @Test fun cleanupExceptionIsTerminalAndRetainsNativeCache() {
+        val registry = GameCacheReservations()
+        val lease = registry.reserve("active")
+        val gate = GameNativeSessionGate(timeoutMs = 20)
+        val owner = GameNativeSessionOwner(gate, lease)
+        val failure = IllegalStateException("cleanup failed")
+        owner.cleanup = { throw failure }
+        lease.close()
+        assertTrue(runCatching { owner.release() }.exceptionOrNull() === failure)
+        owner.complete()
+        owner.onForgotten()
+        assertEquals(setOf("active"), registry.protectedKeys())
+        assertTrue(runCatching { gate.awaitClosed() }.exceptionOrNull()?.cause === failure)
+        assertEquals(null, gate.tryOpen())
+    }
 }
