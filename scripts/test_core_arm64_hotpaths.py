@@ -96,6 +96,7 @@ int main(void) {
             "test_core_picodrive_cdda.PicoDriveCddaTest.test_native",
             "test_core_sgx_vdc.SuperGrafxVdcTest.test_exact_vdc_cache",
             "test_core_mgba_audio.MgbaAudioTest.test_downsample_chunk_boundaries",
+            "test_core_mgba_audio.MgbaAudioTest.test_upsample_chunk_boundaries",
         )
         for name in cases:
             with self.subTest(case=name):
