@@ -75,6 +75,7 @@ class GameMetadataLocalImporter @Inject constructor(
                         throw IOException("Game metadata XML exceeds budget or changed size")
                     GameGamelistReader.parse(sidecarInput(media)) { entry ->
                         currentCoroutineContext().ensureActive()
+                        if (!resolver.sourceCurrent()) throw IOException("Metadata source or folder changed")
                         val relative = gameSidecarRelativePath(entry.path) ?: return@parse
                         val path = if (folder.path.isEmpty()) relative else folder.path.trimEnd('/') + "/" + relative
                         val game = library.folderGameByPath(folderId, path)
@@ -218,34 +219,34 @@ class GameMetadataLocalImporter @Inject constructor(
 /** Curated local values replace automatic fields while preserving explicit user locks. */
 internal fun mergeLocalFields(previous: GameMetadata?, imported: GameMetadata): GameMetadata {
     val current = previous ?: GameMetadata(provider = "local")
+    val incoming = imported.bounded()
     val fields = buildSet {
-        if (imported.title.isNotBlank()) add("title")
-        if (imported.summary.isNotBlank()) add("summary")
-        if (imported.year != null) add("year")
-        if (imported.genres.isNotEmpty()) add("genres")
-        if (imported.developer.isNotBlank()) add("developer")
-        if (imported.publisher.isNotBlank()) add("publisher")
-        if (imported.players.isNotBlank()) add("players")
-        if (imported.region.isNotBlank()) add("region")
+        if (incoming.title.isNotBlank()) add("title")
+        if (incoming.summary.isNotBlank()) add("summary")
+        if (incoming.year != null) add("year")
+        if (incoming.genres.isNotEmpty()) add("genres")
+        if (incoming.developer.isNotBlank()) add("developer")
+        if (incoming.publisher.isNotBlank()) add("publisher")
+        if (incoming.players.isNotBlank()) add("players")
+        if (incoming.region.isNotBlank()) add("region")
     }
     fun takes(field: String): Boolean = field in fields && field !in current.lockedFields
-    val merged = imported.copy(
-        title = if (takes("title")) imported.title else current.title,
-        summary = if (takes("summary")) imported.summary else current.summary,
-        year = if (takes("year")) imported.year else current.year,
-        genres = if (takes("genres")) imported.genres else current.genres,
-        developer = if (takes("developer")) imported.developer else current.developer,
-        publisher = if (takes("publisher")) imported.publisher else current.publisher,
-        players = if (takes("players")) imported.players else current.players,
-        region = if (takes("region")) imported.region else current.region,
-        language = current.language,
-        provider = current.provider.ifBlank { "local" }, providerGameId = current.providerGameId,
+    // Copy the current row, not the incoming sidecar. Unrelated identity/artwork/language
+    // fields (including any future additions) must not be reset by a partial local import.
+    return current.copy(
+        title = if (takes("title")) incoming.title else current.title,
+        summary = if (takes("summary")) incoming.summary else current.summary,
+        year = if (takes("year")) incoming.year else current.year,
+        genres = if (takes("genres")) incoming.genres else current.genres,
+        developer = if (takes("developer")) incoming.developer else current.developer,
+        publisher = if (takes("publisher")) incoming.publisher else current.publisher,
+        players = if (takes("players")) incoming.players else current.players,
+        region = if (takes("region")) incoming.region else current.region,
+        provider = if (current.matchLocked) current.provider else current.provider.ifBlank { "local" },
         canonicalTitle = if (current.matchLocked || current.providerGameId.isNotBlank()) current.canonicalTitle
-            else current.canonicalTitle.ifBlank { imported.canonicalTitle }, matchLocked = current.matchLocked,
-        coverUrl = current.coverUrl, backdropUrl = current.backdropUrl, titleScreenUrl = current.titleScreenUrl,
-        sourceUrl = current.sourceUrl, artworkProviders = current.artworkProviders, artworkSources = current.artworkSources,
-        lockedFields = current.lockedFields + fields, updatedAt = System.currentTimeMillis())
-    return merged.bounded()
+            else current.canonicalTitle.ifBlank { incoming.canonicalTitle },
+        lockedFields = current.lockedFields + fields, updatedAt = System.currentTimeMillis(),
+    ).bounded()
 }
 
 private suspend fun sidecarInput(media: SeekableMedia): InputStream {
