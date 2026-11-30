@@ -420,9 +420,9 @@ public:
                 (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
             reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
             frame.pitch % sizeof(uint32_t) == 0 &&
-            size.x <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
-            frame.pitch >= size_t(size.x) * sizeof(uint32_t) &&
-            frame.pitch <= std::numeric_limits<size_t>::max() / size.y) {
+            frame.pitch / sizeof(uint32_t) >= size_t(size.x) &&
+            frame.pitch <= std::numeric_limits<size_t>::max() / size.y &&
+            frame.pitch <= size_t(PTRDIFF_MAX) / size.y) {
             data = static_cast<uint32_t*>(frame.data);
             pitch = frame.pitch;
         }
@@ -474,7 +474,7 @@ def prepare_melonds_software_frame(root):
     h = replace(h, "        void CombineScreens(\n",
         "        void CombineScreens(\n            OutputFrame& buffer,\n", "melonDS composition target")
     c = replace(c, '#include "software.hpp"\n',
-        '#include "software.hpp"\n#include "../environment.hpp"\n#include <cstring>\n#include <limits>\n', "melonDS framebuffer headers")
+        '#include "software.hpp"\n#include "../environment.hpp"\n#include <cstring>\n#include <cstdint>\n#include <limits>\n', "melonDS framebuffer headers")
     c = replace(c, "// TODO: Consider using RETRO_ENVIRONMENT_GET_CURRENT_SOFTWARE_FRAMEBUFFER\n",
         MELONDS_OUTPUT_FRAME + "\n", "melonDS frame-local target")
     anchor = "    PrepareBuffers(config, screenLayout);\n"
@@ -502,7 +502,7 @@ def prepare_noods_software_frame(root):
     path = root / "libretro.cpp"
     source = path.read_text()
     source = replace(source, '#include <cstring>\n',
-        '#include <cstring>\n#include <limits>\n', "NooDS software frame headers")
+        '#include <cstring>\n#include <cstdint>\n#include <limits>\n', "NooDS software frame headers")
     start = "static void renderVideo()\n{"
     end = "static void renderAudio()\n{"
     require(source, (start, end), "NooDS video composition")
@@ -527,9 +527,9 @@ def prepare_noods_software_frame(root):
           (RETRO_MEMORY_ACCESS_READ | RETRO_MEMORY_ACCESS_WRITE) &&
       reinterpret_cast<uintptr_t>(frame.data) % alignof(uint32_t) == 0 &&
       frame.pitch % sizeof(uint32_t) == 0 &&
-      size_t(width) <= std::numeric_limits<size_t>::max() / sizeof(uint32_t) &&
-      frame.pitch >= size_t(width) * sizeof(uint32_t) &&
-      frame.pitch / sizeof(uint32_t) <= size_t(std::numeric_limits<int>::max()) / size_t(height))
+      frame.pitch / sizeof(uint32_t) >= size_t(width) &&
+      frame.pitch / sizeof(uint32_t) <= size_t(std::numeric_limits<int>::max()) / size_t(height) &&
+      frame.pitch <= size_t(PTRDIFF_MAX) / size_t(height))
   {
     output = static_cast<uint32_t*>(frame.data);
     stride = int(frame.pitch / sizeof(uint32_t));
