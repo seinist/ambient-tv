@@ -478,7 +478,7 @@ class GameCoreManager @Inject constructor(
         /** [GameCoreInfo.origin] prefix of cores from the app's own signed build, followed by the release tag. */
         const val SOURCE_AMBIENT_PREFIX = "ambient:"
         const val SOURCE_EXPERIMENT_PREFIX = "experiment:"
-        private const val MAX_CORE_ZIP = 128L * 1024 * 1024
+        private const val MAX_CORE_ZIP = MAX_SIGNED_CORE_ARCHIVE_BYTES
         private const val MAX_CORE_BINARY = 128L * 1024 * 1024
         private const val MAX_CORE_INFO_BYTES = 64 * 1024
         private const val MAX_CORE_OPTIONS_BYTES = 2 * 1024 * 1024
