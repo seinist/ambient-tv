@@ -11,16 +11,21 @@ internal class GameGamelistInput(
     private val checkActive: () -> Unit,
 ) : InputStream() {
     private var bytes = 0L
+    private var exceeded = false
 
     init { require(maxBytes > 0) }
 
     fun ensureActive() {
         checkActive()
         if (Thread.currentThread().isInterrupted) throw InterruptedIOException("Game metadata XML import interrupted")
+        if (exceeded) throw IOException("Game metadata XML exceeds 8 MiB")
     }
 
     private fun account(count: Int) {
-        if (count.toLong() > maxBytes - bytes) throw IOException("Game metadata XML exceeds 8 MiB")
+        if (count.toLong() > maxBytes - bytes) {
+            exceeded = true
+            throw IOException("Game metadata XML exceeds 8 MiB")
+        }
         bytes += count
     }
 
@@ -37,10 +42,14 @@ internal class GameGamelistInput(
         require(offset >= 0 && length >= 0 && offset <= buffer.size - length)
         ensureActive()
         if (length == 0) return 0
-        val count = source.read(buffer, offset, length)
+        // Read at most one byte past the budget to distinguish exact EOF from overflow.
+        // Compare first, so even a Long.MAX_VALUE budget cannot overflow on +1.
+        val remaining = maxBytes - bytes
+        val requested = if (remaining < length.toLong()) (remaining + 1).toInt() else length
+        val count = source.read(buffer, offset, requested)
         ensureActive()
         if (count == -1) return -1
-        if (count !in 1..length) throw IOException("Invalid game metadata XML input read length")
+        if (count !in 1..requested) throw IOException("Invalid game metadata XML input read length")
         account(count)
         return count
     }
