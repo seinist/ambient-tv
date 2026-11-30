@@ -249,30 +249,28 @@ object GameArchives {
             }
         }
         "gz" -> withArchiveMediaSnapshot(media) { source ->
-            {
-                val name = fileName.substringBeforeLast('.')
-                val byName = GameSystems.forAssignedFile(name, systemId, GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name)))
-                val length = prefixLength(byName, name)
-                // The final RFC 1952 footer belongs only to the last member, not the
-                // entire ROM. Ordinary browsing verifies small streams only. Local DAT
-                // scans may request a larger bounded pass, without staging a cache copy.
-                val hashable = GameRomChecksums.canHash(name, 1)
-                val requestedHash = hashable && byName?.id in checksumSystems
-                val hashLimit = if (!hashable) 0L else if (requestedHash) 128L * 1024 * 1024 else 256L * 1024
-                val compressedLimit = if (requestedHash) 128L * 1024 * 1024 else 2L * 1024 * 1024
-                val decoded = if (source.checkedSize() >= 18 && (length > 0 || hashLimit > 0L)) probeOrNull {
-                    gzipStream(BoundedMediaInput(source, compressedLimit).buffered(64 * 1024)).use {
-                            readGzipMetadata(it, length, hashLimit)
-                        }
-                } else null
-                val prefix = decoded?.prefix
-                val system = GameSystems.forDiscHeader(name, prefix) ?: byName
-                val title = prefix?.let { titleFromPrefix(system, name, it) }
-                val crc = decoded?.crc?.takeIf { GameRomChecksums.canHash(name, decoded.size) }?.let(GameRomChecksums::hex)
-                Metadata(name, system, title, crc,
-                    systemFromHeader = GameSystems.forDiscHeader(name, prefix) != null,
-                    datCrc32 = GameRomChecksums.forRom(system?.id.orEmpty(), decoded?.size ?: 0L, prefix, crc).datCrc32)
-            }
+            val name = fileName.substringBeforeLast('.')
+            val byName = GameSystems.forAssignedFile(name, systemId, GameSystems.forSourceFile(name, archiveEntryPath(originalPath, name)))
+            val length = prefixLength(byName, name)
+            // The final RFC 1952 footer belongs only to the last member, not the
+            // entire ROM. Ordinary browsing verifies small streams only. Local DAT
+            // scans may request a larger bounded pass, without staging a cache copy.
+            val hashable = GameRomChecksums.canHash(name, 1)
+            val requestedHash = hashable && byName?.id in checksumSystems
+            val hashLimit = if (!hashable) 0L else if (requestedHash) 128L * 1024 * 1024 else 256L * 1024
+            val compressedLimit = if (requestedHash) 128L * 1024 * 1024 else 2L * 1024 * 1024
+            val decoded = if (source.checkedSize() >= 18 && (length > 0 || hashLimit > 0L)) probeOrNull {
+                gzipStream(BoundedMediaInput(source, compressedLimit).buffered(64 * 1024)).use {
+                        readGzipMetadata(it, length, hashLimit)
+                    }
+            } else null
+            val prefix = decoded?.prefix
+            val system = GameSystems.forDiscHeader(name, prefix) ?: byName
+            val title = prefix?.let { titleFromPrefix(system, name, it) }
+            val crc = decoded?.crc?.takeIf { GameRomChecksums.canHash(name, decoded.size) }?.let(GameRomChecksums::hex)
+            Metadata(name, system, title, crc,
+                systemFromHeader = GameSystems.forDiscHeader(name, prefix) != null,
+                datCrc32 = GameRomChecksums.forRom(system?.id.orEmpty(), decoded?.size ?: 0L, prefix, crc).datCrc32)
         }
         "rar" -> {
             // A RAR archive's original filename may already include a known ROM extension.
