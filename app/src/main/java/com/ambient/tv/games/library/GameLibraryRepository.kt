@@ -511,9 +511,15 @@ class GameLibraryRepository @Inject constructor(
     suspend fun importDat(systemId: String, input: InputStream): Int =
         replaceDat(systemId) { insert -> input.use { GameRomDatReader.parse(it, insert) } }
 
-    /** Downloaded name databases: all [files] of a system together replace its names. */
+    /** Downloaded name databases: all supplied [files] must contribute before replacing names. */
     suspend fun importDats(systemId: String, files: List<java.io.File>): Int =
-        replaceDat(systemId) { insert -> files.sumOf { file -> file.inputStream().use { GameRomDatReader.parse(it, insert) } } }
+        replaceDat(systemId) { insert ->
+            files.fold(0) { total, file ->
+                val count = file.inputStream().use { GameRomDatReader.parse(it, insert) }
+                require(count > 0) { "A DAT catalog part contains no ROM CRC32 entries" }
+                Math.addExact(total, count)
+            }
+        }
 
     /** Names in each system's catalog (imported or loaded); systems without one are absent. */
     suspend fun datCatalogSizes(): Map<String, Int> = withContext(Dispatchers.IO) {
