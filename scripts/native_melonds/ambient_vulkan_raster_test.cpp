@@ -10,6 +10,7 @@
 #include "ambient_vulkan_capture_targets.h"
 #include "ambient_vulkan_2d_targets.h"
 #include "ambient_vulkan_2d_inputs.h"
+#include "ambient_vulkan_aux_inputs.h"
 #include "ambient_vulkan_display_target.h"
 #include "ambient_vulkan_retro_ring.h"
 #include "ambient_vulkan_retro_negotiation.h"
@@ -463,19 +464,19 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     constexpr VkExtent2D extent{256,192};
     constexpr VkDeviceSize pixels = extent.width*extent.height*4;
     constexpr VkDeviceSize readOffset=0;
-    RasterImage mainImage, subImage, aux;
+    RasterImage mainImage, subImage;
+    DsAuxInputs aux;
     const auto inputUsage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     check(mainImage.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,inputUsage,
                                VK_IMAGE_ASPECT_COLOR_BIT), "main display image");
     check(subImage.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,inputUsage,
                               VK_IMAGE_ASPECT_COLOR_BIT), "sub display image");
-    check(aux.initialize(physical,device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,inputUsage,
-                         VK_IMAGE_ASPECT_COLOR_BIT,true), "single-layer array auxiliary image");
+    check(aux.initialize(physical,device),"two-layer raw auxiliary image");
     DisplayTarget target;
     check(target.initialize(physical,device,VK_NULL_HANDLE,1,generated::display),"owned display target");
     require(!target.view()&&target.beginFrame()&&!target.beginFrame(),"display frame state");
     TextureUploadArena upload;
-    check(upload.initialize(physical,device,16384,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
+    check(upload.initialize(physical,device,2*1024*1024,VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|
           VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT),"display uploads");
     check(upload.begin(),"display upload begin");
     const float vertices[]{-1,-1,1,-1,-1,1,-1,1,1,-1,1,1};
@@ -512,10 +513,9 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     VkSampler sampler{};
     check(vkCreateSampler(device,&si,nullptr,&sampler), "display sampler");
     DescriptorArena arena;
-    check(arena.initialize(device,2,2,6), "display descriptor arena");
+    check(arena.initialize(device,4,4,12), "display descriptor arena");
     const VkDescriptorImageInfo main{sampler,mainImage.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-        sub{sampler,subImage.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL},
-        auxiliary{sampler,aux.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+        sub{sampler,subImage.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
     VkCommandPoolCreateInfo poolInfo{};
     poolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
     poolInfo.queueFamilyIndex = family;
@@ -532,8 +532,8 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     begin.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     begin.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
     check(vkBeginCommandBuffer(cmd,&begin), "display begin");
-    const VkImage inputs[]{mainImage.image(),subImage.image(),aux.image()};
-    for (unsigned i=0;i<3;++i) {
+    const VkImage inputs[]{mainImage.image(),subImage.image()};
+    for (unsigned i=0;i<2;++i) {
         VkImageMemoryBarrier b{};
         b.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
         b.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -556,11 +556,31 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
         vkCmdPipelineBarrier(cmd,VK_PIPELINE_STAGE_TRANSFER_BIT,VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
                              0,0,nullptr,0,nullptr,1,&b);
     }
+    std::vector<uint16_t> vram(256*256,0x83e0),fifo(256*192,0x801f);
+    require(aux.updateRows(cmd,upload,0,0,1,vram.data())==VK_ERROR_INITIALIZATION_FAILED,
+            "partial auxiliary upload before initialization");
+    check(aux.update(cmd,upload,0,vram.data(),256),"initialize VRAM rows");
+    require(!aux.view(),"incomplete two-layer auxiliary image exposed");
+    check(aux.update(cmd,upload,1,fifo.data(),192),"initialize FIFO rows");
+    const VkDescriptorImageInfo auxiliary{sampler,aux.view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    require(auxiliary.imageView,"auxiliary image not ready");
+    std::fill_n(vram.data()+130*256,256,0x801f);
+    std::fill_n(vram.data()+142*256,256,0xfc00);
+    std::fill_n(fifo.data()+150*256,256,0x83e0);
+    const auto usedBefore=upload.used();
+    check(aux.updateRows(cmd,upload,0,130,131,vram.data()+130*256),"partial VRAM row");
+    check(aux.updateRows(cmd,upload,0,142,143,vram.data()+142*256),"disjoint VRAM row");
+    check(aux.updateRows(cmd,upload,1,150,151,fifo.data()+150*256),"partial FIFO row");
+    require(upload.used()-usedBefore<=3*256*8+32,"partial rows staged a whole layer");
     require(target.record(cmd,config,true,1,96,main,sub,auxiliary,upload,arena,vertexOffset)==
         VK_ERROR_INITIALIZATION_FAILED,"display accepted noncontiguous chunk");
     check(target.record(cmd,config,true,0,96,main,sub,auxiliary,upload,arena,vertexOffset),"first display chunk");
     require(!target.view(),"partial display exposed");
-    check(target.record(cmd,config,true,96,160,main,sub,auxiliary,upload,arena,vertexOffset),"second display chunk");
+    check(target.record(cmd,config,true,96,128,main,sub,auxiliary,upload,arena,vertexOffset),"second display chunk");
+    ambient::melonds::configureDisplay(config,{2u<<16,1u<<16,0,0,0},1,-1);
+    check(target.record(cmd,config,true,128,144,main,sub,auxiliary,upload,arena,vertexOffset),"VRAM display chunk");
+    ambient::melonds::configureDisplay(config,{3u<<16,1u<<16,0,0,0},1,-1);
+    check(target.record(cmd,config,true,144,160,main,sub,auxiliary,upload,arena,vertexOffset),"FIFO display chunk");
     check(target.record(cmd,config,false,160,192,{}, {}, {},upload,arena,vertexOffset),"disabled display chunk");
     require(target.view(),"complete display unavailable");
     require(target.copyScreen(cmd,0,buffer,readOffset)&&target.copyScreen(cmd,1,buffer,readOffset+pixels),
@@ -594,9 +614,15 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
             const bool red = (layer==0) == (y>=extent.height/2);
             const bool blank=y>=160;
             const auto* pixel=bytes+layer*pixels+4*(y*extent.width+x);
-            require(std::abs(int(pixel[0])-(!blank&&red?124:0))<=1 &&
-                    pixel[1]==0 && std::abs(int(pixel[2])-(!blank&&!red?252:0))<=1 && pixel[3]==255,
-                    "DS display brightness / screen swap mismatch");
+            int rr=!blank&&red?124:0,gg=0,bb=!blank&&!red?252:0;
+            if(layer==0&&y>=128&&y<160){
+                rr=gg=bb=0;
+                if(y<144){if(y==130)rr=248;else if(y==142)bb=248;else gg=248;}
+                else if(y==150)gg=248;else rr=248;
+            }
+            require(std::abs(int(pixel[0])-rr)<=1&&std::abs(int(pixel[1])-gg)<=1&&
+                    std::abs(int(pixel[2])-bb)<=1&&pixel[3]==255,
+                    "DS display brightness / screen swap / partial VRAM or FIFO mismatch");
         }
     check(upload.begin(),"retired display upload");require(upload.discard(),"discard display upload");
     check(arena.recycle(fence),"retired descriptor arena recycle");
@@ -607,8 +633,8 @@ static void executeDisplay(VkPhysicalDevice physical, VkDevice device, uint32_t 
     vkUnmapMemory(device,memory);
     vkDestroyBuffer(device,buffer,nullptr);
     vkFreeMemory(device,memory,nullptr);
-    target.reset();
-    std::puts("PASS actual DS dual-screen shader brightness, scanline swap, disabled screen chunks and descriptor retirement");
+    target.reset();aux.reset();
+    std::puts("PASS actual DS dual-screen shader brightness, scanline swap, sparse VRAM/FIFO rows, disabled chunks and descriptor retirement");
 }
 
 // Exercise the real 256-pixel capture ring and the downscale shader.
