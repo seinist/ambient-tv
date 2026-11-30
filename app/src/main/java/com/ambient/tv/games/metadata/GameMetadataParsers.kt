@@ -3,6 +3,8 @@ package com.ambient.tv.games.metadata
 import kotlinx.serialization.json.*
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 
+private val providerGameIdPattern = Regex("[0-9]{1,12}")
+
 /** ScreenScraper returns regional text records and media URLs; never retain its credential query. */
 internal fun parseScreenScraper(
     payload: JsonObject,
@@ -17,7 +19,7 @@ internal fun parseScreenScraper(
         throw GameMetadataProviderException(GameMetadataFailure.INVALID_RESPONSE)
     }
     return records.take(GameMetadataProviders.MAX_MATCHES).flatMap gameLoop@{ game ->
-        val id = game.text("id").takeIf { it.matches(Regex("[0-9]{1,12}")) } ?: return@gameLoop emptyList()
+        val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@gameLoop emptyList()
         val platform = game.obj("systeme").text("id").toIntOrNull()
         if (platform == null || platform !in platforms) return@gameLoop emptyList()
         if (game.text("notgame") in setOf("true", "1")) return@gameLoop emptyList()
@@ -40,9 +42,7 @@ internal fun parseScreenScraper(
         fun imageChoices(vararg kinds: String): List<String> = buildList {
             for (kind in kinds) {
                 val candidates = media.filter { it.text("type") == kind }
-                val ordered = listOf(query.region, "wor", "us", "jp", "")
-                    .flatMap { region -> candidates.filter { it.text("region") == region } } + candidates
-                for (entry in ordered.distinct()) {
+                for (entry in orderedGameArtworkEntries(candidates, query.region) { it.text("region") }) {
                     if (size >= GameMetadataProviders.MAX_ARTWORK_CHOICES) return@buildList
                     sanitizedGameArtworkUrl(GameMetadataProviderIds.SCREENSCRAPER, entry.text("url"))?.let { if (it !in this) add(it) }
                 }
@@ -102,8 +102,10 @@ internal fun parseTheGamesDb(
     fun imageBase(container: JsonObject): String? = container.obj("base_url").let { base ->
         listOf("large", "medium", "original").firstNotNullOfOrNull { base.text(it).takeIf(String::isNotBlank) }
     }
+    val remoteBase = imageData?.let(::imageBase)?.toHttpUrlOrNull()
+    val includedBase = imageBase(included)?.toHttpUrlOrNull()
     return data.objects("games").take(GameMetadataProviders.MAX_MATCHES).flatMap gameLoop@{ game ->
-        val id = game.text("id").takeIf { it.matches(Regex("[0-9]{1,12}")) } ?: return@gameLoop emptyList()
+        val id = game.text("id").takeIf { it.matches(providerGameIdPattern) } ?: return@gameLoop emptyList()
         if (game.text("platform") !in platforms) return@gameLoop emptyList()
         val title = game.text("game_title").takeIf(String::isNotBlank) ?: return@gameLoop emptyList()
         fun names(key: String, lookup: Map<String, String>): List<String> =
@@ -113,15 +115,17 @@ internal fun parseTheGamesDb(
             }.distinct()
         val allImages = imageData?.obj("images")?.objects(id).orEmpty().take(512)
         val includedImages = included.obj("data").objects(id).take(512)
+        val sources = listOf(allImages to remoteBase, includedImages to includedBase)
         fun imageChoices(kinds: List<String>, front: Boolean = false): List<String> = buildList {
             for (kind in kinds) {
-                for ((entries, base) in listOf(allImages to imageData?.let(::imageBase), includedImages to imageBase(included))) {
-                    val choices = entries.filter { it.text("type") == kind && (!front || it.text("side").ifBlank { "front" } == "front") }
-                    for (entry in choices) {
+                for ((entries, base) in sources) {
+                    if (base == null) continue
+                    for (entry in entries) {
+                        if (entry.text("type") != kind || (front && entry.text("side").ifBlank { "front" } != "front")) continue
                         if (size >= GameMetadataProviders.MAX_ARTWORK_CHOICES) return@buildList
                         val file = entry.text("filename")
                         if (file.isBlank() || file.startsWith('/') || file.split('/').any { it == ".." }) continue
-                        val url = base?.toHttpUrlOrNull()?.resolve(file)?.toString()
+                        val url = base.resolve(file)?.toString()
                         sanitizedGameArtworkUrl(GameMetadataProviderIds.THEGAMESDB, url)?.let { if (it !in this) add(it) }
                     }
                 }
