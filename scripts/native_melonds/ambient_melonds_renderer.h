@@ -302,6 +302,7 @@ public:
         if(status_!=VK_SUCCESS)recoverSubmittedCaptures();
         return true;
     }
+    bool AmbientCaptureMetadata() const noexcept override{return true;}
     bool CaptureFullyCovered(uint32_t bank,uint32_t start,uint32_t size) const noexcept override {
         return status_==VK_SUCCESS&&coverage_.fullyCovered(bank,start,size);
     }

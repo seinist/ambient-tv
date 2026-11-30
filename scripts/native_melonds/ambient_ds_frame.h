@@ -4,6 +4,7 @@
 #pragma once
 #include "ambient_ds_geometry.h"
 #include "ambient_ds_scene.h"
+#include "ambient_ds_capture_range.h"
 #include <cstddef>
 
 namespace ambient::melonds {
@@ -31,12 +32,7 @@ public:
             const auto width=textureWidth(key),height=textureHeight(key),address=key&0xffffu;
             int captured=-1;
             if(format==7&&(width==128||width==256)){
-                const auto start=(address<<3)>>15;
-                const auto end=((address<<3)+width*height*2+0x7fffu)>>15;
-                for(uint32_t b=start;b<end;++b){
-                    const int block=capture[b&15u];
-                    if(block>=0&&block<16)captured=block;
-                }
+                captured=selectCaptureRange(capture,15,15,address<<3,width*height*2,width);
             }
             if(captured>=0){
                 if(width==128){

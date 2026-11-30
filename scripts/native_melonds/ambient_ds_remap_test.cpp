@@ -14,6 +14,7 @@ struct Renderer {
     unsigned prepared=0,sync=0,retired=0;
     bool PrepareCaptureBankRemap(u32 bank) noexcept {assert(bank<4);++prepared;return opt;}
     bool CaptureFullyCovered(u32 b,u32 s,u32 z) const noexcept{return coverage.fullyCovered(b,s,z);}
+    bool CaptureSyncPending(u32 b,u32 s,u32 z) const noexcept{return coverage.pending(b,s,z);}
     void SyncVRAMCapture(u32 b,u32 s,u32 z,bool) noexcept {
         assert(!order&&prepared);++sync;order=true;coverage.synchronized(b,s,z);
     }
@@ -24,6 +25,11 @@ struct Renderer {
 struct GPU {
     Renderer* Rend=nullptr;
     u16 VRAMCaptureBlockFlags[16]{};
+    void VRAMCBFlagsOr(u32 bank,u32 start,u16 value){
+        const auto flags=VRAMCaptureBlockFlags[bank*4+start];
+        for(u32 i=0;i<((flags>>4)&3);++i)VRAMCaptureBlockFlags[bank*4+((start+i)&3)]|=value;
+        Rend->order=false;
+    }
     void VRAMCBFlagsClear(u32 bank,u32 start){
         const auto flags=VRAMCaptureBlockFlags[bank*4+start];
         const u32 len=(flags>>4)&3;
@@ -50,13 +56,14 @@ int main(){
         if(synced)r.coverage.synchronized(b,s,z);
         g.PrepareAmbientCaptureBankRemap(b,cpuOnly);
         const bool retire=opt&&(cpuOnly||!full);
-        assert(r.prepared==1&&r.sync==unsigned(retire)&&r.retired==unsigned(retire));
+        const unsigned sync=unsigned(retire||(opt&&full&&!synced));
+        assert(r.prepared==1&&r.sync==sync&&r.retired==unsigned(retire));
         for(u32 i=0;i<(z?z:1);++i){
             assert(bool(g.VRAMCaptureBlockFlags[b*4+((s+i)&3)])==!retire);
             assert(g.VRAMCaptureBlockFlags[((b+1)%4)*4+((s+i)&3)]);
         }
         g.PrepareAmbientCaptureBankRemap(b,cpuOnly);
-        assert(r.sync==unsigned(retire));++tests;
+        assert(r.sync==sync);++tests;
     }
     // Multiple non-overlapping owners in a bank: preserve the complete
     // capture while retiring a partial one, then retire it on CPU remap.
@@ -64,10 +71,10 @@ int main(){
     assert(r.coverage.allocate(2,3,2,false)&&r.coverage.record(2,3,2,0,128));
     assert(r.coverage.allocate(2,1,1,false)&&r.coverage.record(2,1,1,0,17));
     g.PrepareAmbientCaptureBankRemap(2,false);
-    assert(r.sync==1&&r.retired==1&&g.VRAMCaptureBlockFlags[11]&&g.VRAMCaptureBlockFlags[8]);
+    assert(r.sync==2&&r.retired==1&&g.VRAMCaptureBlockFlags[11]&&g.VRAMCaptureBlockFlags[8]);
     assert(!g.VRAMCaptureBlockFlags[9]);
     g.PrepareAmbientCaptureBankRemap(2,true);
-    assert(r.sync==2&&r.retired==2&&!g.VRAMCaptureBlockFlags[11]&&!g.VRAMCaptureBlockFlags[8]);
+    assert(r.sync==3&&r.retired==2&&!g.VRAMCaptureBlockFlags[11]&&!g.VRAMCaptureBlockFlags[8]);
     GPU null;null.PrepareAmbientCaptureBankRemap(0,true);
     std::printf("PASS %u remap callback/ownership/order configurations plus mixed owners and null renderer\n",tests);
 }

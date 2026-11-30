@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+#include <cstdint>
+namespace ambient::melonds {
+// The native engine exposes the original capture flags, not only the owner.
+// A direct GPU sample is legal only for one contiguous, width-compatible
+// owner. Otherwise consumers use the already synchronized native VRAM.
+inline int selectCaptureRange(const int* info,unsigned mask,unsigned blockShift,
+                              uint32_t address,uint32_t bytes,unsigned width) noexcept {
+    if(!info||!bytes||(width!=128&&width!=256)||(blockShift!=14&&blockShift!=15)||
+       mask>31||(mask&(mask+1))||address% (width*2))return -1;
+    const uint64_t end=uint64_t(address)+bytes;
+    const uint64_t first=address>>blockShift,last=(end-1)>>blockShift;
+    if(last-first>mask)return -1;
+    const int flags=info[first&mask];
+    if(flags<0||!(flags&0x8000))return -1;
+    const unsigned size=(unsigned(flags)>>6)&3u,owner=unsigned(flags)&15u;
+    if((size==0)!=(width==128))return -1;
+    // Physical block offsets are derived from the logical mapping's low
+    // bits (the DS maps entire 128KiB capture banks at aligned addresses).
+    const unsigned start=(owner&3u)*32768u;
+    const unsigned logical=(address+131072u-start)&131071u;
+    const unsigned capacity=(size?size:1u)*32768u;
+    if(logical>=capacity||bytes>capacity-logical)return -1;
+    for(uint64_t b=first;b<=last;++b){
+        const int other=info[b&mask];
+        if(other<0||!(other&0x8000)||(unsigned(other)&0xcfu)!=(unsigned(flags)&0xcfu))return -1;
+    }
+    return int(owner);
+}
+} // namespace ambient::melonds
