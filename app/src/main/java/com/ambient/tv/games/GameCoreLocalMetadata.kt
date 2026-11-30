@@ -56,7 +56,7 @@ internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
     val path = file.toPath().toAbsolutePath().normalize()
     val parent = path.parent ?: throw IOException("Missing core metadata directory")
     val directory = metadataDirectory(parent)
-    val before = metadataRegular(path) ?: throw IOException("Missing core metadata file")
+    metadataRegular(path) ?: throw IOException("Missing core metadata file")
     val result = Files.newByteChannel(path, READ, NOFOLLOW_LINKS).use { channel ->
         // Size and bytes must refer to the same opened inode, not a concurrently replaced path.
         val size = channel.size()
@@ -71,11 +71,9 @@ internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
     }
     ensureCoreMetadataActive()
     requireMetadataDirectory(parent, directory)
-    val after = metadataRegular(path) ?: throw IOException("Missing core metadata file after read")
-    // An atomic replacement is normal for the options cache: the opened inode remains
-    // readable. Detect observed in-place mutations only when both stats identify the same inode.
-    if (before.fileKey() != null && before.fileKey() == after.fileKey() && !sameMetadataStamp(before, after))
-        throw IOException("Core metadata changed while reading")
+    // Do not compare pathname inode stamps across the read: a legitimate atomic
+    // replacement can change them (and an inode number can be reused after close).
+    metadataRegular(path) ?: throw IOException("Missing core metadata file after read")
     ensureCoreMetadataActive()
     return result
 }
@@ -99,6 +97,27 @@ internal fun readCoreLocalMetadataBytes(input: InputStream, size: Int): ByteArra
     ensureCoreMetadataActive()
     if (extra != -1) throw IOException("Invalid or changed core metadata")
     return bytes
+}
+
+/** Compare a staged payload with its source without allocating another full metadata buffer. */
+internal fun verifyCoreLocalMetadataBytes(input: InputStream, expected: ByteArray) {
+    ensureCoreMetadataActive()
+    val scratch = ByteArray(minOf(8192, maxOf(1, expected.size)))
+    var offset = 0
+    while (offset < expected.size) {
+        val requested = minOf(scratch.size, expected.size - offset)
+        ensureCoreMetadataActive()
+        val n = input.read(scratch, 0, requested)
+        ensureCoreMetadataActive()
+        if (n !in 1..requested) throw IOException("Invalid core metadata stage")
+        for (i in 0 until n) if (scratch[i] != expected[offset + i])
+            throw IOException("Core metadata stage verification failed")
+        offset += n
+    }
+    ensureCoreMetadataActive()
+    val extra = input.read(scratch, 0, 1)
+    ensureCoreMetadataActive()
+    if (extra != -1) throw IOException("Invalid core metadata stage")
 }
 
 /** The staged origin and the options cache use the same byte-budget contract as readers. */
@@ -131,6 +150,8 @@ internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
     ensureCoreMetadataActive()
     val temporary = Files.createTempFile(parent, "core-metadata-", ".tmp")
     val identity = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
+    var failure: Throwable? = null
+    var published = false
     try {
         FileChannel.open(temporary, WRITE, NOFOLLOW_LINKS).use { channel ->
             val buffer = ByteBuffer.wrap(bytes)
@@ -146,10 +167,9 @@ internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
         if (!sameMetadataIdentity(identity, written) || written.size() != bytes.size.toLong())
             throw IOException("Core metadata stage changed")
         Files.newByteChannel(temporary, READ, NOFOLLOW_LINKS).use { channel ->
-            if (channel.size() != bytes.size.toLong() ||
-                !readCoreLocalMetadataBytes(Channels.newInputStream(channel), bytes.size).contentEquals(bytes) ||
-                channel.size() != bytes.size.toLong())
-                throw IOException("Core metadata stage verification failed")
+            if (channel.size() != bytes.size.toLong()) throw IOException("Core metadata stage verification failed")
+            verifyCoreLocalMetadataBytes(Channels.newInputStream(channel), bytes)
+            if (channel.size() != bytes.size.toLong()) throw IOException("Core metadata stage verification failed")
         }
         requireMetadataDirectory(parent, directory)
         val verified = metadataRegular(temporary) ?: throw IOException("Missing core metadata stage")
@@ -158,10 +178,22 @@ internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
         metadataRegular(target)
         ensureCoreMetadataActive()
         Files.move(temporary, target, ATOMIC_MOVE, REPLACE_EXISTING)
+        published = true
+    } catch (error: Throwable) {
+        failure = error
+        throw error
     } finally {
-        val remaining = metadataAttributes(temporary)
-        if (remaining != null && remaining.isRegularFile && sameMetadataIdentity(identity, remaining) &&
-            metadataAttributes(parent)?.let { it.isDirectory && sameMetadataIdentity(directory, it) } == true)
-            Files.deleteIfExists(temporary)
+        if (!published) try {
+            val remaining = metadataAttributes(temporary)
+            // If file keys are unavailable, leave a questionable stage rather than unlink
+            // an unrelated replacement. Ordinary filesystems expose stable file keys.
+            if (remaining != null && remaining.isRegularFile && identity.fileKey() != null &&
+                sameMetadataIdentity(identity, remaining) &&
+                metadataAttributes(parent)?.let { it.isDirectory && directory.fileKey() != null &&
+                    sameMetadataIdentity(directory, it) } == true)
+                Files.deleteIfExists(temporary)
+        } catch (cleanup: Exception) {
+            if (failure != null) failure.addSuppressed(cleanup) else throw cleanup
+        }
     }
 }
