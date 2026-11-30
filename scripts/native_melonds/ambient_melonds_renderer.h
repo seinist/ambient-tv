@@ -88,7 +88,7 @@ public:
         if(status_==VK_SUCCESS)status_=queue_.run([&]{return initializeReadback();});
         if(status_==VK_SUCCESS){
             try{
-                Rend3D=std::make_unique<EmulatorRenderer3D>(GPU.GPU3D,physical,device,pipelineCache_,scale_,better_);
+                Rend3D=std::make_unique<EmulatorRenderer3D>(GPU.GPU3D,physical,device,pipelineCache_,scale_,better_,queue_.health);
                 Rend2D_A=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_A,physical,device,pipelineCache_,scale_,queue_.health);
                 Rend2D_B=std::make_unique<EmulatorRenderer2D>(GPU.GPU2D_B,physical,device,pipelineCache_,scale_,queue_.health);
             }catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}

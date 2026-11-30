@@ -16,37 +16,40 @@ namespace ambient::melonds::vk {
 class EmulatorRenderer3D final : public ::melonDS::Renderer3D {
 public:
     EmulatorRenderer3D(::melonDS::GPU3D& gpu,VkPhysicalDevice physical,VkDevice device,
-                       VkPipelineCache pipelineCache,unsigned scale,bool better)
+                       VkPipelineCache pipelineCache,unsigned scale,bool better,std::shared_ptr<VulkanQueueHealth> health={})
         : Renderer3D(gpu),physical_(physical),device_(device),cacheHandle_(pipelineCache),
-          scale_(scale),better_(better),texcache_(GPU,VulkanTexcacheLoader{&textures_}) {}
+          scale_(scale),better_(better),health_(std::move(health)),texcache_(GPU,VulkanTexcacheLoader{&textures_}) {}
     ~EmulatorRenderer3D() override { release(); }
 
     bool Init() override {
-        if(status_==VK_ERROR_DEVICE_LOST)return false;
+        if(status()==VK_ERROR_DEVICE_LOST)return false;
+        auto run=[&](auto&& operation){return health_?health_->run(operation):operation();};
         if(initialized_||!physical_||!device_||!scale_||scale_>16){
             if(status_==VK_SUCCESS)status_=VK_ERROR_INITIALIZATION_FAILED;
             return false;
         }
         VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(physical_,&props);
+        auto r=run([&]{vkGetPhysicalDeviceProperties(physical_,&props);return VK_SUCCESS;});
+        if(r!=VK_SUCCESS){status_=r;return false;}
         uniformAlignment_=props.limits.minUniformBufferOffsetAlignment;
         if(!uniformAlignment_)uniformAlignment_=1;
-        if(!textures_.initialize(physical_,device_)){
-            status_=textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
-            return false;
-        }
-        auto r=target_.initialize(physical_,device_,cacheHandle_,{256u*scale_,192u*scale_},
+        r=run([&]{
+            if(textures_.initialize(physical_,device_))return VK_SUCCESS;
+            return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
+        });
+        if(r!=VK_SUCCESS){status_=r;release();return false;}
+        r=target_.initialize(physical_,device_,cacheHandle_,{256u*scale_,192u*scale_},
             generated::clear,generated::clear_bitmap,generated::zbuffer,generated::wbuffer,
-            generated::edge,generated::fog);
-        if(r==VK_SUCCESS)r=bitmapColor_.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{256,256},4);
-        if(r==VK_SUCCESS)r=bitmapDepth_.initialize(physical_,device_,VK_FORMAT_R32_UINT,{256,256},4);
+            generated::edge,generated::fog,health_.get());
+        if(r==VK_SUCCESS)r=bitmapColor_.initialize(physical_,device_,VK_FORMAT_R8G8B8A8_UINT,{256,256},4,1,health_.get());
+        if(r==VK_SUCCESS)r=bitmapDepth_.initialize(physical_,device_,VK_FORMAT_R32_UINT,{256,256},4,1,health_.get());
         for(unsigned i=0;i<samplers_.size()&&r==VK_SUCCESS;++i){
             VkSamplerCreateInfo ci{};
             ci.sType=VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO;
             ci.magFilter=ci.minFilter=VK_FILTER_NEAREST;ci.mipmapMode=VK_SAMPLER_MIPMAP_MODE_NEAREST;
             ci.addressModeU=wrap(i,0);ci.addressModeV=wrap(i,1);
             ci.addressModeW=VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-            r=acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});
+            r=run([&]{return acquireHandle(samplers_[i],[&](auto* out){return vkCreateSampler(device_,&ci,nullptr,out);});});
         }
         if(r!=VK_SUCCESS){status_=r;release();return false;}
         initialized_=true;status_=VK_SUCCESS;return true;
@@ -63,7 +66,7 @@ public:
     bool bindFrame(NativeFrameSlot& frame,const VkDescriptorImageInfo& capture128,
                    const VkDescriptorImageInfo& capture256,TextureArrayPool::Rollover rollover,
                    void* context) noexcept {
-        if(!initialized_||status_!=VK_SUCCESS||frame_||!frame.command()||
+        if(!initialized_||status()!=VK_SUCCESS||frame_||!frame.command()||
            !capture128.imageView||!capture256.imageView||!rollover||!context)return false;
         frame_=&frame;capture128_=capture128;capture256_=capture256;
         rollover_=rollover;rolloverContext_=context;return true;
@@ -71,16 +74,16 @@ public:
     void unbindFrame() noexcept {
         frame_=nullptr;capture128_={};capture256_={};rollover_=nullptr;rolloverContext_=nullptr;
     }
-    VkResult status() const noexcept{return status_;}
+    VkResult status() const noexcept{return health_&&health_->lost()?VK_ERROR_DEVICE_LOST:status_;}
     void captureChanged() noexcept{force_=true;}
     VkImageView view() const noexcept {
-        return status_==VK_SUCCESS&&target_.ready()?target_.color().view():VK_NULL_HANDLE;
+        return status()==VK_SUCCESS&&target_.ready()?target_.color().view():VK_NULL_HANDLE;
     }
     // The hardware parent never asks for CPU scanlines (same contract as
     // melonDS GLRenderer3D). CPU capture is handled by the parent's sync.
     uint32_t* GetLine(int) override {return nullptr;}
     void RenderFrame() override {
-        if(status_!=VK_SUCCESS)return;
+        if(status()!=VK_SUCCESS)return;
         if(!initialized_||!frame_){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
         status_=frame_->recordingStatus();
         if(status_!=VK_SUCCESS)return;
@@ -237,6 +240,7 @@ private:
     VkPipelineCache cacheHandle_;
     unsigned scale_;
     bool better_;
+    std::shared_ptr<VulkanQueueHealth> health_;
     VkDeviceSize uniformAlignment_=1;
     VkResult status_=VK_SUCCESS;
     bool initialized_=false,used_=false,force_=true;

@@ -19,19 +19,20 @@ public:
 
     VkResult initialize(VkDevice device,VkPipelineCache cache,VkExtent2D extent,
                         VkImageView color,VkFormat format,
-                        const RasterSpec& edge,const RasterSpec& fog) noexcept {
+                        const RasterSpec& edge,const RasterSpec& fog,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!device||edge.colorCount!=1||fog.colorCount!=1||
            edge.push.size||fog.push.size||edge.stride!=8||fog.stride!=8)
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;
         TargetAttachment attachment{};
         attachment.view=color;attachment.format=format;
-        auto r=target_.initialize(device,extent,&attachment,1);
-        if(r==VK_SUCCESS)r=edge_.initialize(device,edge);
-        if(r==VK_SUCCESS)r=fog_.initialize(device,fog);
-        if(r==VK_SUCCESS)r=edge_.createPipeline(target_.pass(),0,edgeState(),cache,pipelines_[0]);
-        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(false),cache,pipelines_[1]);
-        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(true),cache,pipelines_[2]);
+        auto r=target_.initialize(device,extent,&attachment,1,nullptr,health);
+        if(r==VK_SUCCESS)r=edge_.initialize(device,edge,health);
+        if(r==VK_SUCCESS)r=fog_.initialize(device,fog,health);
+        if(r==VK_SUCCESS)r=edge_.createPipeline(target_.pass(),0,edgeState(),cache,pipelines_[0],health);
+        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(false),cache,pipelines_[1],health);
+        if(r==VK_SUCCESS)r=fog_.createPipeline(target_.pass(),0,fogState(true),cache,pipelines_[2],health);
         if(r!=VK_SUCCESS){reset();return r;}
         extent_=extent;colorView_=color;
         return VK_SUCCESS;

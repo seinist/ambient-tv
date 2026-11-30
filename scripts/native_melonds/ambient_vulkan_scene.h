@@ -70,19 +70,20 @@ public:
     ~SceneRaster(){reset();}
     VkResult initialize(VkDevice device,VkRenderPass pass,VkPipelineCache cache,
                         const RasterSpec& clear,const RasterSpec& z,const RasterSpec& w,
-                        const RasterSpec* bitmap=nullptr) noexcept {
+                        const RasterSpec* bitmap=nullptr,VulkanQueueHealth* health=nullptr) noexcept {
+        if(health&&health->lost())return VK_ERROR_DEVICE_LOST;
         if(device_||!device||!pass||clear.colorCount!=2||z.colorCount!=2||w.colorCount!=2||
            clear.push.size!=40||z.push.size!=4||w.push.size!=4||
            z.stride!=28||w.stride!=28||clear.stride!=8)
             return VK_ERROR_INITIALIZATION_FAILED;
-        device_=device;pass_=pass;cache_=cache;
-        auto r=clear_.initialize(device,clear);
-        if(r==VK_SUCCESS)r=z_.initialize(device,z);
-        if(r==VK_SUCCESS)r=w_.initialize(device,w);
+        device_=device;pass_=pass;cache_=cache;health_=health;
+        auto r=clear_.initialize(device,clear,health);
+        if(r==VK_SUCCESS)r=z_.initialize(device,z,health);
+        if(r==VK_SUCCESS)r=w_.initialize(device,w,health);
         if(r==VK_SUCCESS&&bitmap){
             if(bitmap->colorCount!=2||bitmap->stride!=8||bitmap->push.size!=12)
                 r=VK_ERROR_INITIALIZATION_FAILED;
-            else r=bitmap_.initialize(device,*bitmap);
+            else r=bitmap_.initialize(device,*bitmap,health);
         }
         if(r!=VK_SUCCESS)reset();
         return r;
@@ -96,6 +97,7 @@ public:
     VkResult recordClear(VkCommandBuffer cmd,uint32_t display,uint32_t attr1,uint32_t attr2,
                          VkBuffer rectangle,VkDeviceSize offset,const VkViewport& viewport,
                          const VkRect2D& scissor,VkDescriptorSet bitmapSet=VK_NULL_HANDLE) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!device_)return VK_ERROR_INITIALIZATION_FAILED;
         const bool bitmap=(display&(1u<<14))!=0;
         auto& program=bitmap?bitmap_:clear_;
@@ -110,9 +112,10 @@ public:
             stencil.compareOp=VK_COMPARE_OP_ALWAYS;
             stencil.failOp=stencil.depthFailOp=stencil.passOp=VK_STENCIL_OP_REPLACE;
             state.depth.back=stencil;
-            const auto r=program.createPipeline(pass_,0,state,cache_,pipeline);
+            const auto r=program.createPipeline(pass_,0,state,cache_,pipeline,health_);
             if(r!=VK_SUCCESS)return r;
         }
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         const auto plain=clearPlane(attr1,attr2);
         const auto image=clearBitmap(attr1,attr2);
         const void* push=bitmap?static_cast<const void*>(&image):static_cast<const void*>(plain.data());
@@ -132,6 +135,7 @@ public:
                     VkBuffer vertices,VkDeviceSize vertexOffset,VkBuffer indices,VkDeviceSize indexOffset,
                     VkBuffer rectangle,VkDeviceSize rectOffset,const VkViewport& viewport,
                     const VkRect2D& scissor,Resolve&& resolve) {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         if(!device_||!cmd||!vertices||!indices||!rectangle||indexOffset%2)
             return VK_ERROR_INITIALIZATION_FAILED;
         VkResult status=VK_SUCCESS;
@@ -142,6 +146,7 @@ public:
             VkPipeline pipeline{};
             status=getPipeline(program,d,resetMask?2u:(wbuffer?1u:0u),pipeline);
             if(status!=VK_SUCCESS)return false;
+            if(health_&&health_->lost()){status=VK_ERROR_DEVICE_LOST;return false;}
             bool recorded=false;
             if(resetMask) {
                 alignas(16) const uint32_t push[10]{};
@@ -151,12 +156,14 @@ public:
             } else {
                 const int32_t mode=d.shaderMode();
                 const auto set=resolve(d,program);
+                if(health_&&health_->lost()){status=VK_ERROR_DEVICE_LOST;return false;}
                 recorded=program.record(cmd,pipeline,set,vertices,vertexOffset,indices,
                     indexOffset,d.indexCount,viewport,scissor,
                     &mode,sizeof(mode),d.stencilCompare,d.stencilWrite,d.stencilReference,&bindings,d.firstIndex);
             }
             if(!recorded)status=VK_ERROR_INITIALIZATION_FAILED;
-            return recorded;
+            if(health_)status=health_->observe(status);
+            return recorded&&status==VK_SUCCESS;
         });
         return ok?VK_SUCCESS:(status==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:status);
     }
@@ -179,14 +186,15 @@ public:
         if(device_)for(auto& pipeline:clearPipelines_)if(pipeline)vkDestroyPipeline(device_,pipeline,nullptr);
         clearPipelines_={};
         bitmap_.reset();clear_.reset();z_.reset();w_.reset();
-        device_=VK_NULL_HANDLE;pass_=VK_NULL_HANDLE;cache_=VK_NULL_HANDLE;
+        device_=VK_NULL_HANDLE;pass_=VK_NULL_HANDLE;cache_=VK_NULL_HANDLE;health_=nullptr;
     }
 private:
     VkResult getPipeline(const RasterProgram& program,const DsDrawPacket& d,unsigned shader,
                          VkPipeline& result) noexcept {
+        if(health_&&health_->lost())return VK_ERROR_DEVICE_LOST;
         VkResult status=VK_ERROR_INITIALIZATION_FAILED;
         const bool ok=pipelines_.get(d,shader,result,[&](VkPipeline& next){
-            status=program.createPipeline(pass_,0,sceneState(d),cache_,next);
+            status=program.createPipeline(pass_,0,sceneState(d),cache_,next,health_);
             return status==VK_SUCCESS;
         });
         return ok?VK_SUCCESS:(status==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:status);
@@ -194,6 +202,7 @@ private:
     VkDevice device_=VK_NULL_HANDLE;
     VkRenderPass pass_=VK_NULL_HANDLE;
     VkPipelineCache cache_=VK_NULL_HANDLE;
+    VulkanQueueHealth* health_=nullptr; // parent-owned, same lifetime as this scene
     RasterProgram clear_,z_,w_,bitmap_;
     std::array<VkPipeline,2> clearPipelines_{};
     DsPipelineCache<VkPipeline> pipelines_;
