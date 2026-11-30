@@ -374,6 +374,15 @@ internal object CompanionBackupPolicy {
                 if (index < 0 && values.size >= limit) continue
                 val id = oldProfile?.text("id") ?: run {
                     val used = values.mapNotNull { profileOf(it, nested)?.text("id") }.toMutableSet()
+                    // A dangling active selection belongs to no imported account. Reserving it
+                    // prevents a new endpoint from appearing to be the receiver's old selection.
+                    val activeField = when (field) {
+                        "servers" -> "activeServerId"
+                        "jellyfinServers" -> "activeJellyfinServerId"
+                        "embyServers" -> "activeEmbyServerId"
+                        else -> null
+                    }
+                    activeField?.let { used.add(current.text(it)) }
                     // Stale credentials must not become attached to a newly imported endpoint.
                     if (field == "fileSources") {
                         used.addAll(smb.keys)
