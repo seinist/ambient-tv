@@ -442,6 +442,8 @@ class CoreUpdateTest(unittest.TestCase):
                                ("mednafen_vb", "mednafen/vb/vip.c"),
                                ("mednafen_wswan", "mednafen/wswan/tcache.c"),
                                ("mednafen_wswan", "mednafen/wswan/gfx.c"),
+                               ("mednafen_lynx", "mednafen/lynx/mikie.cpp"),
+                               ("mednafen_lynx", "mednafen/lynx/susie.cpp"),
                                ("mednafen_supergrafx", "mednafen/pce_fast/vdc.cpp"),
                                ("mednafen_supergrafx", "mednafen/pce_fast/vpc_mix_inner.inc"),
                                ("mednafen_pce_fast", "mednafen/pce_fast/vdc.c"),
