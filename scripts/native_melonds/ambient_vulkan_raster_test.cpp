@@ -749,6 +749,12 @@ static void executeCapture(VkPhysicalDevice physical,VkDevice device,uint32_t fa
     selected.set(32);selected.set(65);
     check(targets.recordVramSync(cmd,0,3,3,uploads.buffer(),rectOffset,arena,
           buffer,readOffset+2*pixels,bc.size,&selected),"selected wrapped capture readback");
+    // Logical rows 32 and 65 map to physical 224 and 1. The gap
+    // must not be exposed as downscaled output of this operation.
+    require(!targets.copySync(cmd,buffer,readOffset+2*pixels,1,225),
+        "sparse downscale exposed stale gap rows");
+    require(!targets.copySync(cmd,buffer,readOffset+2*pixels,2,3),
+        "sparse downscale exposed an unselected row");
     check(uploads.flush(),"flush capture immutable slices");
     VkBufferMemoryBarrier host{};
     host.sType=VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER;host.srcAccessMask=VK_ACCESS_TRANSFER_WRITE_BIT;

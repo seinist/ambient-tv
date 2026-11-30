@@ -110,8 +110,19 @@ public:
                        VkDeviceSize offset,DescriptorArena& descriptors,
                        unsigned first=0,unsigned last=0) noexcept {
         if(!last)last=width;
+        if((width!=128&&width!=256)||first>=last||last>width)return VK_ERROR_INITIALIZATION_FAILED;
+        std::bitset<256> rows;
+        for(unsigned row=first;row<last;++row)rows.set(row);
+        return downscaleRows(cmd,width,layer,rectangle,offset,descriptors,rows);
+    }
+    // One descriptor and render pass for all contiguous dirty spans.
+    // Avoid fragment work in the gaps, especially across the bank wrap.
+    VkResult downscaleRows(VkCommandBuffer cmd,unsigned width,unsigned layer,VkBuffer rectangle,
+                          VkDeviceSize offset,DescriptorArena& descriptors,
+                          const std::bitset<256>& rows) noexcept {
         if(!device_||failed_||!cmd||!rectangle||(width!=128&&width!=256)||
-           layer>=(width==128?16u:4u)||first>=last||last>width)return VK_ERROR_INITIALIZATION_FAILED;
+           layer>=(width==128?16u:4u)||rows.none()||(width==128&&(rows>>128).any()))
+            return VK_ERROR_INITIALIZATION_FAILED;
         if(!prepare(cmd))return fail(VK_ERROR_INITIALIZATION_FAILED);
         VkDescriptorSet set{};
         const auto& program=raster_.downscaleProgram();
@@ -121,14 +132,18 @@ public:
         const VkDescriptorImageInfo image{edge_,src.image().view(),VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
         if(!descriptors.writeImages(program,set,21,&image,1)||!sync_.begin(cmd,0))
             return fail(VK_ERROR_INITIALIZATION_FAILED);
-        const bool ok=raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset,first,last);
+        const bool ok=visitDirtyRows(rows,[&](unsigned first,unsigned last){
+            return raster_.recordDownscale(cmd,width,width,layer,set,rectangle,offset,first,last);
+        });
         const bool ended=sync_.end(cmd);
         syncWidth_=ok&&ended?width:0;
+        syncRows_=syncWidth_?rows:std::bitset<256>{};
         return syncWidth_?VK_SUCCESS:fail(VK_ERROR_INITIALIZATION_FAILED);
     }
     bool copySync(VkCommandBuffer cmd,VkBuffer buffer,VkDeviceSize offset,
                   unsigned first,unsigned last) noexcept {
         if(failed_||!syncWidth_||first>=last||last>syncWidth_)return false;
+        for(unsigned row=first;row<last;++row)if(!syncRows_.test(row))return false;
         return sync_.copyToBuffer(cmd,0,buffer,offset,
             {{0,int32_t(first)},{syncWidth_,last-first}});
     }
@@ -142,16 +157,16 @@ public:
         if(!planVramSync(bank,start,len,plan)||!readback||offset%4||
            offset>capacity||vramSyncBytes(plan)>capacity-offset)
             return VK_ERROR_INITIALIZATION_FAILED;
-        unsigned first=plan.width,last=0;
+        std::bitset<256> physicalRows;
         size_t firstByte=vramSyncBytes(plan),lastByte=0;
         if(!visitVramSyncRuns(bank,start,len,selected,[&](unsigned a,unsigned b,size_t bytes){
-            first=std::min(first,a);last=std::max(last,b);
+            for(unsigned row=a;row<b;++row)physicalRows.set(row);
             firstByte=std::min(firstByte,bytes);
             lastByte=std::max(lastByte,bytes+size_t(b-a)*plan.width*4);
             return true;
         }))return VK_ERROR_INITIALIZATION_FAILED;
-        if(first>=last)return VK_SUCCESS;
-        auto r=downscale(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors,first,last);
+        if(physicalRows.none())return VK_SUCCESS;
+        auto r=downscaleRows(cmd,plan.width,plan.layer,rectangle,rectOffset,descriptors,physicalRows);
         if(r!=VK_SUCCESS)return r;
         if(!visitVramSyncRuns(bank,start,len,selected,[&](unsigned a,unsigned b,size_t bytes){
             return copySync(cmd,readback,offset+bytes,a,b);
@@ -184,10 +199,10 @@ public:
         large_.restoreSubmittedColorState(submittedPrepared_[1]);
         scratch_.restoreSubmittedColorState(submittedPrepared_[2]);
         sync_.restoreSubmittedColorState(submittedPrepared_[3]);
-        failed_=false;syncWidth_=0;return true;
+        failed_=false;syncWidth_=0;syncRows_.reset();return true;
     }
     void invalidateRecording() noexcept {
-        failed_=true;syncWidth_=0;
+        failed_=true;syncWidth_=0;syncRows_.reset();
         small_.invalidateRecording();large_.invalidateRecording();
         scratch_.invalidateRecording();sync_.invalidateRecording();
     }
@@ -198,7 +213,7 @@ public:
         border_=repeat_=edge_=VK_NULL_HANDLE;
         sync_.reset();scratch_.reset();large_.reset();small_.reset();
         device_=VK_NULL_HANDLE;uniformAlignment_=1;scale_=syncWidth_=0;failed_=false;
-        submittedPrepared_={};haveSubmitted_=false;
+        submittedPrepared_={};haveSubmitted_=false;syncRows_.reset();
     }
 private:
     VkResult fail(VkResult r) noexcept{invalidateRecording();return r;}
@@ -213,6 +228,7 @@ private:
     }
     VkDevice device_=VK_NULL_HANDLE;
     unsigned scale_=0,syncWidth_=0;
+    std::bitset<256> syncRows_{};
     VkDeviceSize uniformAlignment_=1;
     VkSampler border_=VK_NULL_HANDLE,repeat_=VK_NULL_HANDLE,edge_=VK_NULL_HANDLE;
     SampledColorLayers small_,large_,scratch_,sync_;
