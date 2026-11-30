@@ -49,6 +49,7 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     from core_hotpath_patches import prepare_hotpaths, SUPPORTED
     from core_hotpath_remaining import PATCHES
     from core_build_policy import prepare_cmake, prepare_ndk
+    from core_vulkan_frame_contract import CORE_SOURCES
 
     name = core["core"]
     if not re.fullmatch(r"[0-9a-f]{40}", revision):
@@ -63,8 +64,12 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     # Build-system recipes have their own coverage, independent of the
     # source hotpath registry. Snes9x2010 still has a threaded NDK recipe
     # even after its source-level hotpath patch was removed.
-    build_recipe = name in {"mupen64plus_next_gles3", "snes9x2010", "swanstation", "melondsds", "noods"}
-    if name not in SUPPORTED and not build_recipe:
+    ndk_recipes = {"mupen64plus_next_gles3", "snes9x2010", "noods", "parallel_n64", "mednafen_psx_hw"}
+    cmake_recipes = {"swanstation", "melondsds", "flycast", "ppsspp", "dolphin", "panda3ds"}
+    build_recipe = name in ndk_recipes | cmake_recipes
+    # The catalog's build entrypoint is part of every real core's contract.
+    # An upstream branch may move or remove it even if the source patch still applies.
+    if name not in SUPPORTED and not build_recipe and not core.get("build"):
         return True
     if name not in SUPPORTED:
         files = set()
@@ -81,6 +86,12 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
     else:
         files = {"mednafen/state.h", "mednafen/state.cpp" if name == "mednafen_lynx" else "mednafen/state.c",
                  "libretro.cpp" if name in {"mednafen_vb", "mednafen_lynx"} else "libretro.c"}
+    files.update(CORE_SOURCES.get(name, ()))
+    if core.get("build") == "ndk":
+        prefix = Path(core["jni"]) / "jni"
+        files.add((prefix / "Android.mk").as_posix())
+    elif core.get("build") == "cmake":
+        files.add("CMakeLists.txt")
     # Match the actual optimized profile's additional build-system recipes.
     if name == "mupen64plus_next_gles3":
         files.update({"libretro/jni/Android.mk", "libretro-common/libco/amd64.c",
@@ -91,6 +102,15 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
         files.add("CMakeLists.txt")
     elif name == "melondsds":
         files.add("src/libretro/render/software.hpp")
+    elif name == "ppsspp":
+        files.update({"libretro/LibretroVulkanPresentation.cpp", "libretro/LibretroVulkanPresentation.h",
+                      "Common/Input/InputState.cpp", "GPU/Common/TextureDecoder.cpp", "CMakeLists.txt"})
+    elif name == "dolphin":
+        files.add("Externals/mbedtls/CMakeLists.txt")
+    elif name == "panda3ds":
+        files.add("CMakeLists.txt")
+    elif name in {"prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"}:
+        files.add("jni/Application.mk")
     upstream = github_repo(core["repo"])
     try:
         with tempfile.TemporaryDirectory(prefix="ambient-core-update-") as directory:
@@ -102,9 +122,9 @@ def core_candidate_compatible(core: dict, revision: str) -> bool:
                 path.write_bytes(get_bytes(url))
             if name in SUPPORTED:
                 prepare_hotpaths(root, name)
-            if name in {"mupen64plus_next_gles3", "snes9x2010", "noods"}:
-                prepare_ndk(root / core["jni"], name, "optimized")
-            elif name in {"swanstation", "melondsds"}:
+            if name in ndk_recipes:
+                prepare_ndk(root / core.get("jni", "."), name, "optimized")
+            elif name in cmake_recipes:
                 prepare_cmake(root, name, "optimized")
     except (OSError, ValueError) as error:
         print(f"  MANUAL: {name} remains at {core['commit']}: candidate {revision} source preflight failed ({error}).")

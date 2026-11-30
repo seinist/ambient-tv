@@ -297,6 +297,39 @@ class CoreUpdateTest(unittest.TestCase):
                 self.assertTrue(updater.core_candidate_compatible(core, NEW))
                 fetch.assert_not_called()
 
+    def test_new_core_updates_validate_real_patch_and_android_recipe(self):
+        from core_hotpath_remaining import PATCHES
+        catalog = json.loads(self.cores.read_text())
+        for name in ("prboom", "tyrquake", "vitaquake2", "pokemini", "freeintv"):
+            core = next(c for c in catalog["cores"] if c["core"] == name)
+            sources = {"jni/Android.mk": b"include $(BUILD_SHARED_LIBRARY)",
+                       "jni/Application.mk": b"APP_ABI := all"}
+            for path, old, _ in PATCHES[name]:
+                sources[path] = sources.get(path, b"") + old.encode() + b"\n"
+            def fetch(url):
+                return sources[url.split(NEW + "/", 1)[1]]
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", side_effect=fetch) as get:
+                self.assertTrue(updater.core_candidate_compatible(core, NEW))
+                self.assertEqual({call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list},
+                                 set(sources))
+                sources["jni/Android.mk"] = b""
+                del sources["jni/Android.mk"]
+                with mock.patch.object(updater, "get_bytes", side_effect=OSError("missing Android recipe")):
+                    self.assertFalse(updater.core_candidate_compatible(core, NEW))
+
+    def test_vulkan_update_preflight_uses_production_contract_files(self):
+        from core_vulkan_frame_contract import CORE_SOURCES
+        catalog = json.loads(self.cores.read_text())
+        for name, paths in CORE_SOURCES.items():
+            core = next(c for c in catalog["cores"] if c["core"] == name)
+            helper = "prepare_ndk" if core["build"] == "ndk" else "prepare_cmake"
+            with self.subTest(core=name), mock.patch.object(updater, "get_bytes", return_value=b"source") as get, \
+                    mock.patch("core_hotpath_patches.prepare_hotpaths"), \
+                    mock.patch("core_build_policy." + helper, side_effect=ValueError("Vulkan anchor drift")) as prepare:
+                self.assertFalse(updater.core_candidate_compatible(core, NEW))
+                self.assertTrue(paths <= {call.args[0].split(NEW + "/", 1)[1] for call in get.call_args_list})
+                prepare.assert_called_once()
+
     def test_candidate_anchor_preflight(self):
         from core_hotpath_remaining import PATCHES
         # Use a currently shipped, single-anchor source recipe.
