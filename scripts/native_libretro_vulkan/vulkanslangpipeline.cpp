@@ -75,6 +75,7 @@ bool VulkanSlangPipeline::loadLibrary() {
     renderBorrowed = reinterpret_cast<RenderBorrowed>(dlsym(dynamicLibrary, "libra_vk_filter_chain_frame_borrowed_view"));
     querySampledOnly = reinterpret_cast<QuerySampledOnly>(dlsym(dynamicLibrary, "libra_vk_filter_chain_accepts_sampled_only_input"));
     queryHistoryCount = reinterpret_cast<QueryHistoryCount>(dlsym(dynamicLibrary, "libra_vk_filter_chain_original_history_count"));
+    queryFeedbackMask = reinterpret_cast<QueryHistoryCount>(dlsym(dynamicLibrary, "libra_vk_filter_chain_pass_feedback_mask"));
     LOAD_MEMBER(freeChain, vk_filter_chain_free);
     LOAD_MEMBER(freeError, error_free);
     LOAD_MEMBER(writeError, error_write);
@@ -95,7 +96,7 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     if (!supportsTransfer(transfer) || (graphBudget.requested() && !geometry)) return false;
     if (chain != nullptr) return activeTransfer == transfer && (!geometry ||
         (SlangGeometryPolicy::allows(geometryBudget, *geometry, maxImageDimension) &&
-         graphBudget.allows(*geometry, maxImageDimension, historyCount)));
+         graphBudget.allows(*geometry, maxImageDimension, historyCount, feedbackMask)));
     if (!requested() || errorForThisPreset) return false;
     if (instance == VK_NULL_HANDLE || physicalDevice == VK_NULL_HANDLE || device == VK_NULL_HANDLE ||
         graphicsQueue == VK_NULL_HANDLE || getInstanceProcAddr == nullptr) {
@@ -182,7 +183,21 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
         errorForThisPreset = true;
         return false;
     }
-    if (historyCount && (!geometry || !graphBudget.allows(*geometry, maxImageDimension, historyCount))) {
+    feedbackMask = 0;
+    if (queryFeedbackMask) {
+        error = queryFeedbackMask(&chain, &feedbackMask);
+        if (error) {
+            logError("Vulkan pass feedback mask", error);
+            releaseGpu();
+            errorForThisPreset = true;
+            return false;
+        }
+    } else if (graphBudget.requested()) {
+        releaseGpu();
+        errorForThisPreset = true;
+        return false;
+    }
+    if ((historyCount || feedbackMask) && (!geometry || !graphBudget.allows(*geometry, maxImageDimension, historyCount, feedbackMask))) {
         releaseGpu();
         return false;
     }
@@ -214,7 +229,7 @@ bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
     if (chain == nullptr || errorForThisPreset || commands == VK_NULL_HANDLE ||
         input == VK_NULL_HANDLE || target == VK_NULL_HANDLE ||
         (!SlangGeometryPolicy::allows(geometryBudget, geometry, maxImageDimension) ||
-         !graphBudget.allows(geometry, maxImageDimension, historyCount))) return false;
+         !graphBudget.allows(geometry, maxImageDimension, historyCount, feedbackMask))) return false;
 
     if ((activeTransfer == 1 || activeTransfer == 2) &&
         ((inputFormat != VK_FORMAT_A2B10G10R10_UNORM_PACK32 &&
@@ -269,6 +284,7 @@ void VulkanSlangPipeline::releaseGpu() {
     chain = nullptr;
     activeTransfer = 0;
     historyCount = 0;
+    feedbackMask = 0;
     hasPreviousFrameTime = false;
 }
 
@@ -286,6 +302,7 @@ void VulkanSlangPipeline::releaseLibrary() {
     renderBorrowed = nullptr;
     querySampledOnly = nullptr;
     queryHistoryCount = nullptr;
+    queryFeedbackMask = nullptr;
     freeChain = nullptr;
     freeError = nullptr;
     writeError = nullptr;
