@@ -68,9 +68,11 @@ internal fun PlayerVideoBadges(
 
 /** Shared presentation for Live TV and YouTube, including their combined Media3 labels. */
 @Composable
-internal fun PlayerStreamBadges(values: List<String>) {
+internal fun PlayerStreamBadges(values: List<String>, svp: com.ambient.tv.ui.player.backend.SvpState? = null) {
     val parts = playerStreamBadgeParts(values)
     PlayerVideoBadges(dimensions = parts.dimensions, hdrLabel = parts.hdr)
+    // Own slot after size/HDR, before codecs, outside the extra-badge limit.
+    SvpBadge(svp)
     parts.extras.forEach { MetaBadge(compactStreamBadge(it).uppercase()) }
 }
 

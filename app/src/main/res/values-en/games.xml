@@ -325,6 +325,9 @@
     <string name="games_shader_packs_title">Shader packs</string>
     <string name="games_shader_packs_hint">Download additional picture filters</string>
     <string name="games_shader_packs_download">Download shader pack</string>
+    <string name="games_shader_packs_import">Install shader pack from file</string>
+    <string name="games_shader_pack_file">Shader pack · ZIP</string>
+    <string name="games_shader_packs_import_failed">Could not install ZIP as a shader pack: %1$s</string>
     <string name="games_shader_packs_check">Check for updates</string>
     <string name="games_shader_packs_update">Update shader pack</string>
     <string name="games_shader_packs_current">Shader pack is up to date</string>

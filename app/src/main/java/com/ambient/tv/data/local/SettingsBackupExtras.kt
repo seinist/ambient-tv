@@ -50,6 +50,10 @@ data class PortableSettingsExtras(
     val performanceOsdInterval: Long? = null,
     /** Opt-in Next Up layout. Omitted by old backups; keeps the receiving device's choice. */
     val nextUpMinimalEnabled: Boolean? = null,
+    val youtubeNextUpStillWatching: Int? = null,
+    val nextUpConfirmationTimeoutSeconds: Int? = null,
+    val smartTubeNextUp: SourceNextUpSettings? = null,
+    val monogramNextUp: MonogramNextUpSettings? = null,
     /** Opt-in UI navigation transition. Null from old/partial backups preserves the receiver. */
     val viewTransitionStyleKey: String? = null,
     /** Null from old/partial backups keeps the receiver's mouse pointer timeout. */
