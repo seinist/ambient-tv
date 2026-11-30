@@ -194,4 +194,39 @@ class GameArchiveStageCopyTest {
             }
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun decoderCloseCannotPublishSameLengthReplacementOrSymlink() {
+        val root = java.nio.file.Files.createTempDirectory("stage-identity").toFile()
+        val target = java.io.File(root, "rom.bin")
+        val previous = byteArrayOf(9, 8)
+        val bytes = byteArrayOf(1, 2, 3)
+        val replacement = java.io.File(root, "replacement.bin")
+        try {
+            for (symlink in listOf(false, true)) {
+                target.writeBytes(previous)
+                replacement.writeBytes(byteArrayOf(4, 5, 6))
+                val input = object : ByteArrayInputStream(bytes) {
+                    override fun close() {
+                        val stage = root.listFiles()!!.single { it.name.endsWith(".partial") }
+                        if (symlink) {
+                            java.nio.file.Files.delete(stage.toPath())
+                            java.nio.file.Files.createSymbolicLink(stage.toPath(), replacement.toPath())
+                        } else {
+                            val key = java.nio.file.Files.readAttributes(stage.toPath(),
+                                java.nio.file.attribute.BasicFileAttributes::class.java).fileKey()
+                            org.junit.Assume.assumeNotNull(key)
+                            java.nio.file.Files.move(replacement.toPath(), stage.toPath(),
+                                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                        }
+                    }
+                }
+                assertThrows(GameArchiveException::class.java) {
+                    publishStagedGameRom(input, { target }, 3, 3, null) {}
+                }
+                assertArrayEquals(previous, target.readBytes())
+                assertFalse(root.listFiles()!!.any { it.name.endsWith(".partial") })
+                if (symlink) assertArrayEquals(byteArrayOf(4, 5, 6), replacement.readBytes())
+            }
+        } finally { root.deleteRecursively() }
+    }
 }
