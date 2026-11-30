@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdarg>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -35,8 +36,8 @@ struct Frontend {
     retro_vulkan_context context{};
     VkInstance instance{};
     const retro_vulkan_image* image{};
-    unsigned index{},images{},frames{},width{},height{};
-    bool changed{},locked{},live{},shutdown{},fallback{},nonuniform{};
+    unsigned index{},images{},frames{},width{},height{},softwareFrames{};
+    bool changed{},locked{},live{},shutdown{},fallback{},nonuniform{},injectBadIndex{},expectSoftware{};
 } f;
 void defaults(const retro_core_option_v2_definition* d){
     if(d)for(;d->key;++d)if(d->default_value)f.options.emplace(d->key,d->default_value);
@@ -155,6 +156,22 @@ void inspectPixels(const retro_vulkan_image& image,unsigned width,unsigned heigh
     vkDestroyBuffer(device,buffer,nullptr);vkFreeMemory(device,memory,nullptr);
 }
 void video(const void* data,unsigned width,unsigned height,size_t pitch){
+    if(f.expectSoftware&&f.fallback){
+        require(data&&data!=RETRO_HW_FRAME_BUFFER_VALID&&width&&height&&pitch>=size_t(width)*4,
+            "valid XRGB8888 software frame required after fallback");
+        require(!f.image&&!f.locked,"stale Vulkan image after software fallback");
+        // Observe actual pixels rather than only the callback pointer.
+        const auto* row=static_cast<const uint8_t*>(data)+pitch*(height/2);
+        uint32_t first{};std::memcpy(&first,row,sizeof(first));
+        for(unsigned y=height/2;y<height&&!f.nonuniform;++y){
+            row=static_cast<const uint8_t*>(data)+pitch*y;
+            for(unsigned x=0;x<width;++x){
+                uint32_t pixel{};std::memcpy(&pixel,row+size_t(x)*4,sizeof(pixel));
+                if((pixel&0xffffffu)!=(first&0xffffffu)){f.nonuniform=true;break;}
+            }
+        }
+        ++f.softwareFrames;return;
+    }
     require(data==RETRO_HW_FRAME_BUFFER_VALID&&width&&height&&!pitch,"native hardware frame required");
     require(f.image&&f.image->image_view&&f.image->create_info.image,"published image required");
     require(f.images==f.frames+1&&!f.locked,"one image per video callback");
@@ -180,7 +197,7 @@ void createContext(){
     i.instance=f.instance;i.gpu=f.context.gpu;i.device=f.context.device;i.queue=f.context.queue;
     i.queue_index=f.context.queue_family_index;i.get_device_proc_addr=vkGetDeviceProcAddr;
     i.get_instance_proc_addr=vkGetInstanceProcAddr;
-    i.get_sync_index=[](void*){return uint32_t(f.index);};
+    i.get_sync_index=[](void*){return uint32_t(f.injectBadIndex?2u:f.index);};
     i.get_sync_index_mask=[](void*){return uint32_t(3);};
     i.wait_sync_index=[](void*){check(vkQueueWaitIdle(f.context.queue),"frontend slot retirement");};
     i.lock_queue=[](void*){require(!f.locked,"double lock");f.locked=true;};
@@ -236,6 +253,20 @@ int main(int argc,char** argv){
     f.options["melonds_opengl_resolution"]="2";f.changed=true;runUntilContent();
     require(f.width==oldWidth*2&&f.height==oldHeight*2,"actual 2x output geometry");
     destroyContext();createContext();runUntilContent();retro_reset();runUntilContent();
+    // Reject a deliberately invalid frontend sync index before NDS::RunFrame.
+    // The following retro_run must install a software renderer, not publish
+    // an unowned image or repeatedly renegotiate Vulkan.
+    const unsigned nativeFrames=f.frames,nativeImages=f.images;
+    f.expectSoftware=true;f.injectBadIndex=true;f.nonuniform=false;
+    for(unsigned i=0;i<120&&(!f.fallback||!f.nonuniform||f.softwareFrames<8);++i){
+        retro_run();
+        require(!f.shutdown&&f.frames==nativeFrames&&f.images==nativeImages,
+            "invalid sync index published a native frame or shut down the ROM");
+    }
+    require(f.fallback&&f.softwareFrames>=8&&f.nonuniform,
+        "software renderer did not resume real ROM content after invalid sync index");
+    f.injectBadIndex=false;
     destroyContext();retro_unload_game();retro_deinit();dlclose(lib);
-    std::printf("PASS real ROM lifecycle, %u native frames, state, resize, context recreation and reset\n",f.frames);
+    std::printf("PASS real ROM lifecycle, %u native frames, %u software fallback frames, state, resize, context recreation and reset\n",
+        f.frames,f.softwareFrames);
 }
