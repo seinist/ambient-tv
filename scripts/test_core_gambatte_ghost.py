@@ -59,7 +59,40 @@ static bool same(float a,float b){
    // ARMv7 NEON may flush subnormals to zero; they are far below a visible LSB.
    return a==b || (a>=0.0f&&b>=0.0f&&a<1.1754943508222875e-38f&&b<1.1754943508222875e-38f);
 }
+#include <vector>
+struct FullState {
+   std::vector<gambatte::video_pixel_t> pixels;
+   std::vector<float> r,g,b;
+   explicit FullState(size_t n):pixels(n),r(n),g(n),b(n){}
+   void run(void (*fn)()) {
+      video_buf=pixels.data();video_buf_acc_r=r.data();
+      video_buf_acc_g=g.data();video_buf_acc_b=b.data();fn();
+   }
+};
+static void full_frames(){
+   for(size_t machines=1;machines<=2;machines++){
+      VIDEO_WIDTH=160*machines;VIDEO_HEIGHT=144;VIDEO_PITCH=256*machines;
+      size_t n=VIDEO_PITCH*VIDEO_HEIGHT;
+      FullState a(n),b(n);
+      for(size_t i=0;i<n;i++){
+         a.pixels[i]=static_cast<gambatte::video_pixel_t>(rnd());
+         a.r[i]=a.g[i]=a.b[i]=float(rnd()%8192)*31.0f/8192.0f;
+      }b=a;
+      for(unsigned frame=0;frame<192;frame++){
+         for(size_t y=0;y<VIDEO_HEIGHT;y++)for(size_t x=0;x<VIDEO_WIDTH;x++){
+            size_t i=y*VIDEO_PITCH+x;
+            a.pixels[i]=b.pixels[i]=frame<32?static_cast<gambatte::video_pixel_t>(rnd()):0;
+         }
+         a.run(old_ghost);b.run(new_ghost);
+         assert(a.pixels==b.pixels);
+         for(size_t i=0;i<n;i++)
+            assert(same(a.r[i],b.r[i])&&same(a.g[i],b.g[i])&&same(a.b[i],b.b[i]));
+      }
+   }
+   puts("384 full-resolution frame comparisons passed");
+}
 int main(){
+   full_frames();
    unsigned cases=0;uint64_t pixels=0;
    for(size_t width=0;width<=160;width++)for(size_t pad=0;pad<=3;pad++){
       State a={},b={};VIDEO_WIDTH=width;VIDEO_HEIGHT=3;VIDEO_PITCH=width+pad;
