@@ -505,10 +505,17 @@ output already matches the requested extent, avoiding an unnecessary image
 replacement; surviving indices always keep their identity. Never-acquired
 migrated slots remain provisional and unleased until used. A resize excludes only its old retired
 image from allocation accounting; successful resize or new-slot allocation
-does not evict other provisional arenas. Explicit device-memory exhaustion
-may release these idle reservations and retry once, with exact driver
-requirements checked again. Host-memory errors, device loss and other failures
-do not trigger a retry. Admission failure follows the existing software
+does not evict other provisional arenas. When actual driver requirements
+prove a budget shortfall, reclaim only the minimum number of eligible idle
+arenas needed to cover it (prefer the smallest sufficient single donor,
+otherwise the largest remaining donor). This is not a globally minimal
+byte-subset optimization. Early upload-budget rejection can query exact
+buffer and image requirements without allocating, binding or mapping their
+device memory, only when there are reclaimable reservations. Unknown
+driver device-memory exhaustion can release all eligible reservations.
+There is at most one allocation retry, with actual driver requirements
+checked again. Host-memory errors, device loss and other failures do not
+trigger a retry. Admission failure follows the existing software
 fallback contract.
 Qualify memory pressure, fallback and performance on real devices before
 changing the ceiling or making a production performance claim.

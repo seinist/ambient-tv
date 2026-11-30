@@ -90,7 +90,7 @@ int main(){
         assert(driver.images==unsigned(uploadStatus==VK_SUCCESS));
         ++cases;
       }
-    for(uint64_t bytes:{uint64_t(0),64ull*1024*1024+1,UINT64_MAX}){
+    for(uint64_t bytes:{uint64_t(0),uint64_t(64ull*1024*1024+1),UINT64_MAX}){
         driver={};VkDeviceSize required=17;
         assert(NativeFrameSlot::probeUpload(1,2,FrameBudget{bytes},required)==VK_ERROR_INITIALIZATION_FAILED);
         assert(!required&&!driver.creates&&!driver.images);++cases;

@@ -1636,6 +1636,15 @@ static void executeRetroRing(VkPhysicalDevice physical,VkDevice device,uint32_t 
     check(probe.initialize(physical,device,family,budget),"budget upload probe");
     const auto upload=probe.allocationBytes();
     probe.reset();
+    VkDeviceSize probedUpload=0,requiredUpload=0;
+    check(NativeFrameSlot::probeUpload(physical,device,budget,probedUpload),
+        "requirements-only native upload probe");
+    require(probedUpload==upload,"requirements-only upload probe differs from actual allocation");
+    require(probe.initialize(physical,device,family,budget,upload-1,&requiredUpload)==VK_ERROR_OUT_OF_DEVICE_MEMORY&&
+        requiredUpload==upload&&!probe.allocationBytes(),"exact upload budget deficit not reported");
+    check(probe.initialize(physical,device,family,budget,upload,&requiredUpload),"exact-fit native upload allocation");
+    require(!requiredUpload,"successful upload allocation reported a deficit");
+    probe.reset();
     constexpr auto outputUsage=VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|
         VK_IMAGE_USAGE_SAMPLED_BIT;
     VkDeviceSize small{},large{};
