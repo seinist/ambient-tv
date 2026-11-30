@@ -230,6 +230,17 @@ class ReleaseFileSnapshotTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Invalid release ZIP contents"):
                     snapshot.installable_binary_digest(path, "fixture", len(corrupt), digest(corrupt))
                 parse.assert_not_called()
+        # A ZIP64 locator placed inside a central-entry comment must not
+        # override the bounded EOCD directory length during ZipFile parsing.
+        info = zipfile.ZipInfo("fixture_libretro_android.so")
+        info.comment = b"PK\x06\x07" + bytes(16)
+        with zipfile.ZipFile(path, "w") as archive:
+            archive.writestr(info, payload)
+        forged = path.read_bytes()
+        with patch.object(snapshot.zipfile, "ZipFile") as parse:
+            with self.assertRaisesRegex(ValueError, "Invalid release ZIP contents"):
+                snapshot.installable_binary_digest(path, "fixture", len(forged), digest(forged))
+            parse.assert_not_called()
         for method in (zipfile.ZIP_STORED, zipfile.ZIP_DEFLATED):
             with zipfile.ZipFile(path, "w", compression=method) as archive:
                 archive.writestr("fixture_libretro_android.so", payload)
