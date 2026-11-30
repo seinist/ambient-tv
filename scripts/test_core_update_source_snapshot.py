@@ -172,5 +172,85 @@ class SourceSnapshotTest(unittest.TestCase):
             self.assertEqual(list(root.iterdir()), [root / 'file'])
 
 
+    def test_stream_copy_preserves_bytes_modes_and_avoids_whole_file_read(self):
+        import hashlib
+        import stat
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root, target = base / "source", base / "copy"
+            (root / "nested").mkdir(parents=True)
+            data = bytes(range(256)) * 3000
+            path = root / "nested/file"
+            path.write_bytes(data)
+            path.chmod(0o751)
+            (root / "empty").touch()
+            os.link(path, root / "alias")
+            with patch.object(preflight, "SOURCE_COPY_CHUNK", 4096), \
+                    patch.object(preflight, "read_source_snapshot") as whole:
+                observed = preflight.copy_source_tree(root, target)
+                whole.assert_not_called()
+            self.assertEqual(len(observed), 5)
+            for relative in ("nested/file", "alias"):
+                self.assertEqual(hashlib.sha256((target / relative).read_bytes()).digest(),
+                                 hashlib.sha256(data).digest())
+                self.assertEqual(stat.S_IMODE((target / relative).stat().st_mode), 0o751)
+            self.assertNotEqual((target / "nested/file").stat().st_ino,
+                                (target / "alias").stat().st_ino)
+            self.assertEqual((target / "empty").stat().st_size, 0)
+
+    def test_directory_swap_before_open_cannot_redirect_copy(self):
+        for kind in ("root", "nested", "leaf"):
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as temp:
+                base = Path(temp)
+                root, target = base / "source", base / "copy"
+                (root / "nested").mkdir(parents=True)
+                (root / "nested/file").write_bytes(b"good")
+                outside = base / "outside"
+                outside.mkdir()
+                (outside / "file").write_bytes(b"outside")
+                original = os.open
+                swapped = False
+                def swap(name, flags, *args, **kwargs):
+                    nonlocal swapped
+                    selected = {"root": root, "nested": "nested", "leaf": "file"}[kind]
+                    if name == selected and not swapped:
+                        swapped = True
+                        path = {"root": root, "nested": root / "nested",
+                                "leaf": root / "nested/file"}[kind]
+                        path.rename(path.with_name(path.name + "-retired"))
+                        path.symlink_to(outside / "file" if kind == "leaf" else outside)
+                    return original(name, flags, *args, **kwargs)
+                with patch.object(preflight.os, "open", side_effect=swap):
+                    with self.assertRaises((ValueError, OSError)):
+                        preflight.copy_source_tree(root, target)
+                self.assertTrue(swapped)
+                self.assertEqual((outside / "file").read_bytes(), b"outside")
+                self.assertFalse((target / "nested/file").exists())
+
+    def test_target_collision_and_inside_copy_never_overwrite(self):
+        with tempfile.TemporaryDirectory() as temp:
+            base = Path(temp)
+            root, target = base / "source", base / "copy"
+            root.mkdir()
+            (root / "file").write_bytes(b"source")
+            with self.assertRaisesRegex(ValueError, "outside pristine"):
+                preflight.copy_source_tree(root, root / "inside")
+            self.assertFalse((root / "inside").exists())
+            original = os.open
+            injected = False
+            def collide(name, flags, *args, **kwargs):
+                nonlocal injected
+                if name == "file" and flags & os.O_CREAT and not injected:
+                    injected = True
+                    (target / "file").write_bytes(b"foreign")
+                return original(name, flags, *args, **kwargs)
+            with patch.object(preflight.os, "open", side_effect=collide):
+                with self.assertRaises(FileExistsError):
+                    preflight.copy_source_tree(root, target)
+            self.assertTrue(injected)
+            self.assertEqual((target / "file").read_bytes(), b"foreign")
+            self.assertEqual((root / "file").read_bytes(), b"source")
+
+
 if __name__ == '__main__':
     unittest.main()
