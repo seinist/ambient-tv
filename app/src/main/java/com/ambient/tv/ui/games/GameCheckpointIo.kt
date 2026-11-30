@@ -19,8 +19,9 @@ internal object GameCheckpointIo {
     fun <T> reserve(
         targets: Set<GameCheckpointTarget>,
         select: (T) -> Set<GameCheckpointTarget>,
+        captureFailure: (T) -> Throwable?,
         write: (T, Set<GameCheckpointTarget>) -> Unit,
-    ): GameCheckpointTicket<T> = queue.reserve(targets, select, write)
+    ): GameCheckpointTicket<T> = queue.reserve(targets, select, captureFailure, write)
 
     fun execute(target: GameCheckpointTarget, write: () -> Unit) = queue.execute(target, write)
 
