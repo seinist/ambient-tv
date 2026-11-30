@@ -30,12 +30,18 @@ internal fun readCoreLocalMetadata(file: File, maxBytes: Int): String {
     }
 }
 
-/** A failed options-cache update must not truncate the last readable snapshot. */
-internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
+/** The staged origin and the options cache use the same byte-budget contract as readers. */
+internal fun encodeCoreLocalMetadata(text: String, maxBytes: Int): ByteArray {
     require(maxBytes > 0)
     if (text.length > maxBytes) throw IOException("Core metadata exceeds size limit")
     val bytes = text.toByteArray(Charsets.UTF_8)
     if (bytes.size > maxBytes) throw IOException("Core metadata exceeds size limit")
+    return bytes
+}
+
+/** A failed options-cache update must not truncate the last readable snapshot. */
+internal fun writeCoreLocalMetadata(file: File, text: String, maxBytes: Int) {
+    val bytes = encodeCoreLocalMetadata(text, maxBytes)
     val parent = file.absoluteFile.parentFile ?: throw IOException("Missing core metadata directory")
     Files.createDirectories(parent.toPath())
     val temporary = Files.createTempFile(parent.toPath(), "core-metadata-", ".tmp")
