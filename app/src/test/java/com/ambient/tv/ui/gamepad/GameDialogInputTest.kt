@@ -141,6 +141,22 @@ class GameDialogInputTest {
         assertFalse(GameInputRouting.transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 100)))
     }
 
+    @Test fun lateReleaseAndRepeatCannotRetireANewerPressAcrossInputRoots() {
+        GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
+        val input = input()
+        input.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 10)) { false }
+        GameInputRouting.update(owner, GameInputMode.RUNNING)
+        val transitions = GameInputRouting.transitions
+        assertFalse(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 100)))
+        val staleRepeat = KeyEvent(10, 110, KeyEvent.ACTION_DOWN,
+            KeyEvent.KEYCODE_BUTTON_A, 1, 0, 7, 0, 0, InputDevice.SOURCE_GAMEPAD)
+        assertTrue(transitions.key(staleRepeat))
+        assertTrue(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, 10)))
+        GameInputRouting.update(owner, GameInputMode.MENU)
+        assertTrue(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, KeyEvent.ACTION_UP, 100)))
+        assertFalse(transitions.key(event(KeyEvent.KEYCODE_BUTTON_A, time = 200)))
+    }
+
     @Test fun gameLayoutKeyCaptureStillTakesTheUntranslatedControllerButton() {
         GameInputRouting.attach(owner, GameInputMode.DIALOG, {})
         val seen = mutableListOf<Int>()
