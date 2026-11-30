@@ -54,7 +54,9 @@ class GameMetadataProvidersTest {
     @Test fun extendedSystemsUseVerifiedProviderNamespaces() {
         val expected = mapOf("doom" to ("DOOM" to 290), "quake" to ("Quake" to null),
             "quake2" to ("Quake II" to null), "pokemini" to ("Nintendo - Pokemon Mini" to 211),
-            "intellivision" to ("Mattel - Intellivision" to 115), "3do" to ("The 3DO Company - 3DO" to 29))
+            "intellivision" to ("Mattel - Intellivision" to 115), "3do" to ("The 3DO Company - 3DO" to 29),
+            "vectrex" to ("GCE - Vectrex" to 102), "odyssey2" to ("Magnavox - Odyssey2" to 104),
+            "colecovision" to ("Coleco - ColecoVision" to 48))
         for ((system, identity) in expected) {
             val platform = GameMetadataPlatforms.forQuery(query(system)).single()
             assertEquals(system, identity.first, platform.libretro)

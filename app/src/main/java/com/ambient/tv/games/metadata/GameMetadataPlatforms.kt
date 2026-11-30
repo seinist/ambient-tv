@@ -60,6 +60,11 @@ internal object GameMetadataPlatforms {
         "jaguar" to platform("Atari - Jaguar", 27, "Atari Jaguar"),
         "3do" to platform("The 3DO Company - 3DO", 29, "3DO", "3DO Interactive Multiplayer"),
         "intellivision" to platform("Mattel - Intellivision", 115, "Intellivision", "Mattel Intellivision"),
+        "vectrex" to platform("GCE - Vectrex", 102, "Vectrex", "GCE Vectrex"),
+        // Both models share the ScreenScraper platform; only Odyssey2 has a verified thumbnail mirror.
+        "odyssey2" to platform("Magnavox - Odyssey2", 104, "Magnavox Odyssey2", "Magnavox Odyssey 2",
+            "Philips Videopac", "Philips Videopac+", "Videopac G7000", "Videopac G7400"),
+        "colecovision" to platform("Coleco - ColecoVision", 48, "ColecoVision", "Coleco ColecoVision"),
         "sega32x" to platform("Sega - 32X", 19, "Sega 32X"),
     )
 

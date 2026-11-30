@@ -32,6 +32,17 @@ class RommPlatformsTest {
         assertNull(RommPlatforms.preparedSystem(cart, "cart.prg", doom))
     }
 
+    @Test fun expandedConsoleSlugsDoNotClaimUnsupportedAdamOrOriginalOdyssey() {
+        assertEquals("vectrex", RommPlatforms.systemId("vectrex"))
+        assertEquals("odyssey2", RommPlatforms.systemId("odyssey-2"))
+        assertEquals("odyssey2", RommPlatforms.systemId("odyssey2"))
+        assertEquals("odyssey2", RommPlatforms.systemId("videopac-g7400"))
+        assertEquals("colecovision", RommPlatforms.systemId("colecovision"))
+        assertNull(RommPlatforms.systemId("colecoadam"))
+        assertNull(RommPlatforms.systemId("adam"))
+        assertNull(RommPlatforms.systemId("odyssey"))
+    }
+
     @Test fun currentAndOlderSlugsMapToThePlayingConsole() {
         assertEquals("snes", RommPlatforms.systemId("snes"))
         assertEquals("snes", RommPlatforms.systemId("sfam"))

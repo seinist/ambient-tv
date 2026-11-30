@@ -50,6 +50,9 @@ object RommPlatforms {
         map("intellivision", "intellivision")
         map("jaguar", "atari-jaguar", "jaguar", "jaguar-cd", "atari-jaguar-cd")
         map("3do", "3do")
+        map("vectrex", "vectrex", "gce-vectrex")
+        map("odyssey2", "odyssey-2", "odyssey2", "videopac", "videopacplus", "videopac-g7400", "videopac-g7000")
+        map("colecovision", "colecovision", "coleco-vision", "coleco")
     }
 
     /** The Ambient TV system id for a RomM platform, or null when no core plays it. */
