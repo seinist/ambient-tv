@@ -14,6 +14,7 @@ internal object RommFirmwareOwnership {
         // ownership claim once. Shared firmware across many platforms must
         // not create a retained list of all claims or repeat the same checks.
         val requested = planned.associateBy { it.first.lowercase(Locale.ROOT) }
+        if (requested.size != planned.size) throw IOException("Ambiguous planned firmware names")
         val result = HashMap<String, String>()
         for (platform in others) for ((otherName, record) in platform) {
             val (name, expected) = requested[otherName.lowercase(Locale.ROOT)] ?: continue
