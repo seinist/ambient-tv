@@ -105,7 +105,8 @@ class CorePlanBundleTest(unittest.TestCase):
                              "bad-entry", "mixed-repair", "wrong-repair-tag"):
                 with self.subTest(profile=profile, mutation=mutation), tempfile.TemporaryDirectory() as temp:
                     directory = Path(temp)
-                    job = {"artifact": "build-mgba", "core": "mgba",
+                    prefix = "core" if profile == "baseline" else "candidate-" + profile
+                    job = {"artifact": f"{prefix}-mgba-arm64-v8a", "core": "mgba",
                            "abi": "arm64-v8a", "profile": profile}
                     record = {"tag": "old", "entry": {"core": "snes9x", "abi": "arm64-v8a"}}
                     jobs, reuse, repair = [job], [record], None
@@ -338,3 +339,51 @@ class CorePlanBundleTest(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         plan_artifact_name(directory, "baseline", "1")
                     read.assert_not_called()
+
+
+    def test_closed_matrix_and_unicode_scalar_contract(self):
+        from core_matrix_shards import partition, strict_plan_json
+        good = {"include": [{"artifact": "core", "args": "é😀", "nested": {"😀": [True, None]}}]}
+        self.assertEqual(partition(good), [good["include"]])
+        self.assertEqual(strict_plan_json(json.dumps(good).encode()), good)
+        for raw in (b'{"x":"\ud800"}', b'{"\udfff":0}', b'[{"nested":["\udc00"]}]'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                strict_plan_json(raw)
+        for job in ({"artifact": "bad", "nested": ["\ud800"]},
+                    {"artifact": "bad", "\udfff": 0},
+                    {"artifact": "bad", "nested": {1: "x", "1": "y"}},
+                    {"artifact": "bad", "nested": (1, 2)}):
+            with self.subTest(job=repr(job)), self.assertRaises(ValueError):
+                partition({"include": [job]})
+        with tempfile.TemporaryDirectory() as temp:
+            directory = Path(temp)
+            write_shards(good, directory)
+            before = (directory / "shard-0.json").read_bytes()
+            with self.assertRaises(ValueError):
+                write_shards({**good, "exclude": [{}]}, directory)
+            self.assertEqual((directory / "shard-0.json").read_bytes(), before)
+
+    def test_publication_artifact_and_reuse_identity_before_download(self):
+        from core_matrix_shards import validate_publication_plan
+        for profile in ("baseline", "optimized", "optimized-a57"):
+            prefix = "core" if profile == "baseline" else "candidate-" + profile
+            job = {"core": "mgba", "abi": "arm64-v8a", "profile": profile,
+                   "artifact": f"{prefix}-mgba-arm64-v8a"}
+            record = {"tag": "old-release", "entry": {"core": "snes9x", "abi": "arm64-v8a"}}
+            matrix, reuse = {"include": [job]}, [record]
+            validate_publication_plan(matrix, reuse, None, profile, 1, 2)
+            for artifact in ("foreign", f"{prefix}-snes9x-arm64-v8a", f"{prefix}-mgba-x86", None):
+                invalid = {"include": [dict(job, artifact=artifact)]}
+                with self.subTest(profile=profile, artifact=artifact), self.assertRaises(ValueError):
+                    validate_publication_plan(invalid, reuse, None, profile, 1, 2)
+            for tag in (None, "", " ", "-option", "bad\nname", "bad\0name", 123):
+                invalid = [dict(record, tag=tag)]
+                with self.subTest(tag=tag), self.assertRaises(ValueError):
+                    validate_publication_plan(matrix, invalid, None, profile, 1, 2)
+            for count, total in ((True, 2), (1, 2.0), (-1, 2), (1, True)):
+                with self.subTest(count=count, total=total), self.assertRaises(ValueError):
+                    validate_publication_plan(matrix, reuse, None, profile, count, total)
+            for repair in ([], {"tag": "other"}, {"tag": "-option"}):
+                with self.subTest(repair=repair), self.assertRaises(ValueError):
+                    validate_publication_plan({"include": []}, reuse, repair, profile, 0, 1)
+            validate_publication_plan({"include": []}, reuse, {"tag": "old-release"}, profile, 0, 1)

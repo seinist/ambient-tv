@@ -22,16 +22,45 @@ def encode(jobs):
     return json.dumps({"include": jobs}, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
 
 
+def validate_json_tree(value):
+    """Reject values that would change meaning across JSON/UTF-8 consumers."""
+    def visit(item):
+        if isinstance(item, str):
+            if re.search(r"[\ud800-\udfff]", item):
+                raise ValueError("Unpaired surrogate in core plan JSON string")
+        elif isinstance(item, dict):
+            for key, child in item.items():
+                if not isinstance(key, str):
+                    raise ValueError("Core plan JSON keys must be strings")
+                visit(key)
+                visit(child)
+        elif isinstance(item, list):
+            for child in item:
+                visit(child)
+        elif item is not None and type(item) not in (bool, int, float):
+            raise ValueError("Invalid core plan JSON value type")
+    try:
+        visit(value)
+    except RecursionError as error:
+        raise ValueError("Core plan JSON nesting exceeds parser limit") from error
+
+
+def matrix_jobs(matrix):
+    if (not isinstance(matrix, dict) or set(matrix) != {"include"}
+            or not isinstance(matrix["include"], list)):
+        raise ValueError("Core matrix must contain only an include list")
+    return matrix["include"]
+
+
 def partition(matrix):
-    if not isinstance(matrix, dict) or not isinstance(matrix.get("include"), list):
-        raise ValueError("Core matrix include must be a list")
-    jobs = matrix["include"]
+    jobs = matrix_jobs(matrix)
     if len(jobs) > MAX_JOBS * MAX_SHARDS:
         raise ValueError("Too many core matrix shards")
     artifacts = []
     for job in jobs:
         if not isinstance(job, dict):
             raise ValueError("Core matrix job must be an object")
+        validate_json_tree(job)
         artifact = job.get("artifact")
         if not isinstance(artifact, str) or not artifact.strip():
             raise ValueError("Core build artifact must be a nonempty string")
@@ -148,8 +177,10 @@ def strict_plan_json(raw):
         raise ValueError("Non-finite core plan JSON number: " + value)
 
     try:
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
-                          parse_float=finite, parse_constant=reject_constant)
+        value = json.loads(raw.decode("utf-8"), object_pairs_hook=pairs,
+                           parse_float=finite, parse_constant=reject_constant)
+        validate_json_tree(value)
+        return value
     except RecursionError as error:
         raise ValueError("Core plan JSON nesting exceeds parser limit") from error
 
@@ -233,8 +264,10 @@ def validate_publication_plan(matrix, reuse, repair, profile, count, total):
     """Fail before artifact downloads if the public snapshot is inconsistent."""
     if profile not in {"baseline", "optimized", "optimized-a57"}:
         raise ValueError("Invalid public core plan profile")
-    jobs = matrix["include"]
-    if count != len(jobs) or total != count + len(reuse) or total <= 0:
+    jobs = matrix_jobs(matrix)
+    if (not isinstance(reuse, list) or type(count) is not int or type(total) is not int
+            or count < 0 or count != len(jobs) or total != count + len(reuse)
+            or total <= 0 or total > MAX_JOBS * MAX_SHARDS):
         raise ValueError("Core publication plan count mismatch")
     identities = set()
 
@@ -250,18 +283,32 @@ def validate_publication_plan(matrix, reuse, repair, profile, count, total):
         if identity in identities:
             raise ValueError("Duplicate core/ABI in publication plan")
         identities.add(identity)
+        return identity
+
+    def valid_tag(tag):
+        # Release tags are opaque Git ref names, not shell options or blank
+        # values. Leave signed history and asset validation to the publisher.
+        return (isinstance(tag, str) and bool(tag) and not tag.startswith("-")
+                and not any(ord(ch) < 33 or ord(ch) == 127 or ch.isspace()
+                            for ch in tag))
 
     for job in jobs:
+        core, abi = add_identity(job)
         if job.get("profile") != profile:
             raise ValueError("Core build belongs to another profile")
-        add_identity(job)
+        prefix = "core" if profile == "baseline" else "candidate-" + profile
+        expected_artifact = f"{prefix}-{core}-{abi}"
+        if len(expected_artifact) > 255 or job.get("artifact") != expected_artifact:
+            raise ValueError("Core build artifact identity mismatch")
     for record in reuse:
-        if not isinstance(record, dict):
+        if not isinstance(record, dict) or not valid_tag(record.get("tag")):
             raise ValueError("Invalid core reuse record")
         add_identity(record.get("entry"))
     if repair is not None:
+        if not isinstance(repair, dict):
+            raise ValueError("Invalid core index repair plan")
         tag = repair.get("tag")
-        if jobs or not isinstance(tag, str) or not tag or any(record.get("tag") != tag for record in reuse):
+        if jobs or not valid_tag(tag) or any(record.get("tag") != tag for record in reuse):
             raise ValueError("Invalid core index repair plan")
 
 
