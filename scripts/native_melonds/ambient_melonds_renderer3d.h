@@ -81,7 +81,9 @@ public:
     uint32_t* GetLine(int) override {return nullptr;}
     void RenderFrame() override {
         if(status_!=VK_SUCCESS)return;
-        if(!initialized_||!frame_||!frame_->command()){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
+        if(!initialized_||!frame_){status_=VK_ERROR_INITIALIZATION_FAILED;return;}
+        status_=frame_->recordingStatus();
+        if(status_!=VK_SUCCESS)return;
         used_=true;
         try {status_=render();}
         catch(const std::bad_alloc&){status_=VK_ERROR_OUT_OF_HOST_MEMORY;}
@@ -107,6 +109,9 @@ private:
         const auto cmd=frame_->command();
         uint8_t dirty=0;
         const bool changed=texcache_.Update(dirty);
+        // Upstream VRAM coherence can synchronously enter capture recovery.
+        // The command handle may survive for unwinding, but no new work is legal.
+        if(const auto admission=frame_->recordingStatus();admission!=VK_SUCCESS)return admission;
         bitmapDirty_|=dirty;
         if(!force_&&!changed&&GPU3D.RenderFrameIdentical)return VK_SUCCESS;
         // Invalidated arrays can otherwise occupy the bounded Vulkan
@@ -156,6 +161,7 @@ private:
         if(!geometry_.prepare(GPU3D,texcache_,capture,scale_,better_))
             return textures_.status()==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:textures_.status();
         if(textures_.status()!=VK_SUCCESS)return textures_.status();
+        if(const auto admission=frame_->recordingStatus();admission!=VK_SUCCESS)return admission;
         textures_.endFrame();
         VkDeviceSize uniformOffset{},vertexOffset{},indexOffset{},rectOffset{};
         auto r=upload.appendAligned(&geometry_.config,sizeof(geometry_.config),uniformAlignment_,uniformOffset);

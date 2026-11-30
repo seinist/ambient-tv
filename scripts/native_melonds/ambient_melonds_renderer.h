@@ -146,7 +146,8 @@ public:
         release();if(!Init())fail(VK_ERROR_INITIALIZATION_FAILED);
     }
     bool beginFrame(NativeFrameSlot& frame) {
-        if(!initialized_||!checkChildren()||frame_||!frame.command())return false;
+        if(!initialized_||!checkChildren()||frame_)return false;
+        if(const auto admission=frame.recordingStatus();admission!=VK_SUCCESS){fail(admission);return false;}
         releaseProof_=VK_NOT_READY;
         frame_=&frame;used_=true;
         lastLine_=lastCapture_=lastDrawn_=0;auxDirtyRows_={};auxCapture_=-1;
@@ -588,7 +589,8 @@ private:
     EmulatorRenderer3D& scene() noexcept{return static_cast<EmulatorRenderer3D&>(*Rend3D);}
     bool active() noexcept {
         if(status_!=VK_SUCCESS)return false;
-        if(!frame_||!frame_->command()){fail(VK_ERROR_INITIALIZATION_FAILED);return false;}
+        const auto admission=frame_?frame_->recordingStatus():VK_ERROR_INITIALIZATION_FAILED;
+        if(admission!=VK_SUCCESS){fail(admission);return false;}
         return true;
     }
     bool checkChildren() noexcept {
@@ -618,7 +620,7 @@ private:
     void boundUploadPressure(bool before3D=false) noexcept {
         // Normal frames remain asynchronous; bound pathological scanline
         // churn in staging bytes AND the independent descriptor limits.
-        if(status_!=VK_SUCCESS||!frame_||!frame_->command())return;
+        if(!active())return;
         constexpr DescriptorCounts sceneReserve{DsFrameGeometry::maxPolygons+4,
             DsFrameGeometry::maxPolygons+4,DsFrameGeometry::maxPolygons*3+12};
         const bool descriptorPressure=frame_->descriptors().pressured()||
@@ -633,7 +635,8 @@ private:
     // The slot and its command-buffer handle remain the same.
     VkResult retireRecording() noexcept {
         if(status_!=VK_SUCCESS)return status_;
-        if(!frame_||!frame_->command())return VK_ERROR_INITIALIZATION_FAILED;
+        const auto admission=frame_?frame_->recordingStatus():VK_ERROR_INITIALIZATION_FAILED;
+        if(admission!=VK_SUCCESS){fail(admission);return admission;}
         const auto command=frame_->command();
         auto r=queue_.submit(*frame_);
         if(frame_->submissionAccepted())captureSubmissionAccepted();
@@ -660,6 +663,7 @@ private:
         return r;
     }
     VkResult updateAux() {
+        if(!active())return status_;
         // Source selection belongs to the latched scanline chunk, not
         // the bank mapping at the later time when it is rendered.
         auto r=VK_SUCCESS;
@@ -677,6 +681,7 @@ private:
     VkResult recordDisplay(int first,int last,bool enabled) {
         if(status_!=VK_SUCCESS)return status_;
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
+        if(!active())return status_;
         // A disabled screen chunk is an attachment clear, not a sampled
         // draw. Keep dirty auxiliary rows pending for the next actual
         // consumer (recordCapture also calls updateAux independently).
@@ -721,6 +726,7 @@ private:
     VkResult recordCapture(int first,int last) {
         if(first>=last)return first==last?VK_SUCCESS:VK_ERROR_INITIALIZATION_FAILED;
         if(!captureMapped_)return VK_SUCCESS;
+        if(!active())return status_;
         // A 64/128-line capture can finish before the display frame does.
         // Validate its actual interval before staging any auxiliary input.
         DsCapturePlan plan;

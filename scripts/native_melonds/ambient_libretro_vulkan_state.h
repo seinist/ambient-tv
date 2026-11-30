@@ -70,6 +70,7 @@ public:
         const unsigned scale=config.ScaleFactor();
         const bool better=config.BetterPolygonSplitting();
         auto* renderer=dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer());
+        if(renderer&&renderer->status()!=VK_SUCCESS)return fail();
         if(renderer&&scale_==scale&&better_==better)return true;
         if(ring_.frame())return fail();
         // NDS::SetRenderer synchronizes the previous renderer's captures
@@ -77,7 +78,8 @@ public:
         try{
             const auto& i=*interface_;
             avk::EmulatorQueue queue{i.gpu,i.device,i.queue,i.queue_index,i.handle,i.lock_queue,i.unlock_queue};
-            nds.SetRenderer(std::make_unique<avk::EmulatorRenderer>(nds,queue,scale,better));
+            if(!nds.GPU.TrySetRenderer(std::make_unique<avk::EmulatorRenderer>(nds,queue,scale,better),false))
+                return fail();
         }catch(...){return fail();}
         if(!dynamic_cast<avk::EmulatorRenderer*>(&nds.GetRenderer()))return fail();
         scale_=scale;better_=better;
@@ -166,6 +168,20 @@ public:
                 r->abortFrame(cause==VK_SUCCESS?VK_ERROR_INITIALIZATION_FAILED:cause);
             else r->unbindFrame();
         }
+    }
+    // Ordinary settings changes and software fallback can be retried on
+    // the next retro_run. Retain the old context on failed retirement.
+    bool TryRelease(melonDS::NDS* nds) noexcept {
+        if(ring_.frame())return fail();
+        try {
+            if(nds&&dynamic_cast<avk::EmulatorRenderer*>(&nds->GetRenderer())&&
+               !nds->GPU.TrySetRenderer(std::make_unique<melonDS::SoftRenderer>(*nds),true))
+                return fail();
+        }catch(...){return fail();}
+        if(ring_.tryReset()!=VK_SUCCESS)return fail();
+        presentation_.reset();interface_=nullptr;presentationReady_=false;
+        failed_=false;scale_=0;
+        return true;
     }
     // Called after the engine renderer has been replaced, while its
     // frontend VkDevice and queue are still alive.

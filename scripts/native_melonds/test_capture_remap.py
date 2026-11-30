@@ -75,7 +75,8 @@ def main():
         # Extract actual emulator lifecycle methods for terminal-device tests.
         for prefix, suffix, name in (
             ("    ~EmulatorRenderer() override", "    bool Init() override", "ambient_renderer_destructor_hook.inc"),
-            ("    void Reset() override", "    void PreSavestate()", "ambient_renderer_reset_hook.inc"),
+            ("    void Reset() override", "    // Called after the engine has synchronized", "ambient_renderer_reset_hook.inc"),
+            ("    bool PrepareRendererRelease(", "    void PreSavestate()", "ambient_renderer_prepare_release_hook.inc"),
             ("    void SetRenderSettings(", "    bool beginFrame(", "ambient_renderer_settings_hook.inc"),
         ):
             start = engine.index(prefix)
@@ -88,6 +89,52 @@ def main():
         subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
                         "-Wall", "-Wextra", "-Werror", "-I", str(work),
                         str(HERE / "ambient_renderer_lifecycle_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+        # Extract child lifecycle and abort paths from the actual production
+        # headers so the failure-injection test cannot drift from the renderer.
+        child2d = (HERE / "ambient_melonds_renderer2d.h").read_text()
+        child3d = (HERE / "ambient_melonds_renderer3d.h").read_text()
+        child_slot = (HERE / "ambient_vulkan_frame_slot.h").read_text()
+        for source, prefix, suffix, name in (
+            (child2d, "    void Reset() override", "    bool bindFrame", "child_2d_reset.inc"),
+            (child2d, "    void VBlank() override", "private:", "child_2d_flush.inc"),
+            (child2d, "    VkResult recordingStatus() const noexcept", "    bool admit(", "child_2d_admission.inc"),
+            (child_slot, "    VkResult recordingStatus() const noexcept", "    bool submissionAccepted()", "slot_recording_admission.inc"),
+            (engine, "    bool active() noexcept", "    bool checkChildren()", "parent_recording_admission.inc"),
+            (child3d, "    void Reset() override", "    bool bindFrame", "child_3d_reset.inc"),
+            (engine, "    bool checkChildren() noexcept", "    void fail(", "child_check_children.inc"),
+            (engine, "    void abortFrame(", "    void unbindFrame()", "child_abort.inc"),
+        ):
+            start = source.index(prefix)
+            end = source.index(suffix, start)
+            (work / name).write_text(source[start:end])
+        executable = work / "child-failure-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_child_failure_test.cpp"), "-o", str(executable)],
+                       check=True)
+        subprocess.run([str(executable)], check=True)
+
+        # Compile the actual engine ownership transfer and wrapper release
+        # together so failed retirement cannot silently drop either owner.
+        replace_hooks = [new for path, _, new in assignments[0]
+                         if path == "src/GPU.cpp" and "bool GPU::TrySetRenderer(" in new]
+        if len(replace_hooks) != 1:
+            raise RuntimeError("Missing or ambiguous checked renderer replacement")
+        replace_source = replace_hooks[0]
+        start = replace_source.index("bool GPU::TrySetRenderer(")
+        end = replace_source.index("void GPU::InstallAmbientRenderer(", start)
+        (work / "ambient_engine_try_replace_hook.inc").write_text(replace_source[start:end])
+        wrapper = (HERE / "ambient_libretro_vulkan_state.h").read_text()
+        start = wrapper.index("    bool TryRelease(")
+        end = wrapper.index("    // Called after the engine renderer has been replaced", start)
+        (work / "ambient_wrapper_try_release_hook.inc").write_text(wrapper[start:end])
+        executable = work / "renderer-replacement-test"
+        subprocess.run([os.environ.get("CXX", "c++"), "-std=c++17",
+                        "-Wall", "-Wextra", "-Werror", "-I", str(work),
+                        str(HERE / "ambient_renderer_replacement_test.cpp"), "-o", str(executable)],
                        check=True)
         subprocess.run([str(executable)], check=True)
 
