@@ -177,6 +177,7 @@ def matrix_once(args):
             if common["page_size"] not in (4096, 16384, 65536):
                 raise ValueError("Invalid runtime page size")
             fixture={"files":meta["fixture_files"],"bios":meta["bios_files"],
+                     "directories":meta["fixture_directories"],"bios_directories":meta["bios_directories"],
                      "runner":meta["runner_sha256"],"runtime":meta["runtime_sha256"],
                      "device_serial":meta["device_serial"]}
             if identity is None:
@@ -231,6 +232,8 @@ def matrix_once(args):
                 meta.get("verify_output") is not True or
                 meta["device_fingerprint"]!=identity["device_fingerprint"] or
                 meta["fixture_files"]!=initial_fixture["files"] or meta["bios_files"]!=initial_fixture["bios"] or
+                meta["fixture_directories"]!=initial_fixture["directories"] or
+                meta["bios_directories"]!=initial_fixture["bios_directories"] or
                 meta["runner_sha256"]!=initial_fixture["runner"] or meta["runtime_sha256"]!=initial_fixture["runtime"] or
                 meta["input_sha256"]!=identity["input_sha256"] or meta["settings_sha256"]!=identity["settings_sha256"] or
                 summary["renderer"]!=identity["renderer"] or summary["page_size"]!=identity["page_size"]):
