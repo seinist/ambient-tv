@@ -70,6 +70,105 @@ def verify_proofs(proofs, profiles, state_loaded):
         require(proof.get("state_loaded") is state_loaded and all(digest(proof.get(k), 16) and proof[k] == baseline[k] for k in ("audio_hash", "video_hash")), "Mismatching replay proof")
 
 
+CAPTURE_BASE = {"metadata.json", "build.json", "capture-summary.json",
+                "capture.csv", "capture-thermal.csv"}
+
+
+def validate_capture_receipts(comparison, selected, seen_traces=None):
+    """Bind the current runner's complete receipt inventory to paired and replay proofs.
+
+    Receipts are digests emitted by the trusted runner, not independent signatures
+    or a substitute for inspecting the original capture bytes.
+    """
+    receipts = comparison.get("capture_evidence_sha256")
+    timing = comparison.get("measured_timing_sha256")
+    require(isinstance(receipts, dict) and digest(timing), "Missing current capture receipt evidence")
+    expected = set()
+    traces = set()
+    reports = {}
+
+    def take(name, files):
+        require(name not in expected, "Duplicate capture identity")
+        expected.add(name)
+        receipt = receipts.get(name)
+        require(isinstance(receipt, dict) and set(receipt) == files
+                and all(digest(value) for value in receipt.values()), "Invalid capture receipt: " + name)
+        trace = receipt["capture.csv"]
+        require(trace not in traces, "Repeated trace artifact within capture receipts")
+        traces.add(trace)
+        return receipt
+
+    def bind(receipt, row, fields):
+        require(isinstance(row, dict) and all(row.get(key) == receipt[file] for key, file in fields),
+                "Capture proof differs from receipt")
+
+    common_fields = (("trace_sha256", "capture.csv"), ("thermal_sha256", "capture-thermal.csv"),
+                     ("build_report_sha256", "build.json"))
+    for profile in selected:
+        runs = comparison["profiles"][profile]["runs"]
+        for index, row in zip(comparison["rounds"], runs, strict=True):
+            receipt = take(f"round-{index:02d}-{profile}", CAPTURE_BASE)
+            bind(receipt, row, common_fields)
+            report = receipt["build.json"]
+            require(reports.setdefault(profile, report) == report, "Inconsistent measured receipt build")
+
+    def replay(name, profile, proof, state_input=None, export=False):
+        files = CAPTURE_BASE | {"capture-output.json"}
+        if export:
+            files.add("capture-state.bin")
+        if profile in JITS.values():
+            files.add("jit-counters.txt")
+        receipt = take(name, files)
+        bind(receipt, proof, common_fields + (("output_proof_sha256", "capture-output.json"),))
+        require(receipt["build.json"] == reports[profile] and digest(proof.get("timing_sha256")),
+                "Replay build or timing evidence mismatch")
+        require("state_input_sha256" in proof and proof["state_input_sha256"] == state_input
+                and proof.get("state_loaded") is (state_input is not None),
+                "Replay state input provenance mismatch")
+        if export:
+            require(proof.get("state_output_sha256") == receipt["capture-state.bin"],
+                    "Exported state differs from receipt")
+        else:
+            require("state_output_sha256" not in proof, "Unexpected exported state proof")
+        if profile in JITS.values():
+            require(isinstance(proof.get("jit_counters"), dict), "Missing JIT counter proof")
+        else:
+            require("jit_counters" not in proof, "Unexpected JIT counter proof")
+        return proof["timing_sha256"]
+
+    cold = comparison.get("output_correctness")
+    require(isinstance(cold, dict) and set(cold) == set(selected), "Incomplete cold replay receipt set")
+    interchange = "state_interchange" in comparison
+    require(interchange == ("reverse_state_interchange" in comparison), "Incomplete state interchange receipts")
+    for profile in selected:
+        require(replay("verify-" + profile, profile, cold[profile], export=interchange) == timing,
+                "Cold replay timing differs from measured timing")
+    if interchange:
+        forward = comparison["state_interchange"]
+        reverse = comparison["reverse_state_interchange"]
+        require(isinstance(forward, dict) and set(forward) == set(selected)
+                and isinstance(reverse, dict) and set(reverse) == set(selected) - {"baseline"},
+                "Incomplete bidirectional state receipt set")
+        baseline_state = cold["baseline"]["state_output_sha256"]
+        schedules = {replay("restore-" + profile, profile, forward[profile], baseline_state)
+                     for profile in selected}
+        require(len(schedules) == 1, "Forward state replay timing mismatch")
+        for profile in selected:
+            if profile == "baseline":
+                continue
+            pair = reverse[profile]
+            require(isinstance(pair, dict) and set(pair) == {"baseline", profile}, "Invalid reverse state receipt pair")
+            candidate_state = cold[profile]["state_output_sha256"]
+            own = replay("restore-own-" + profile, profile, pair[profile], candidate_state)
+            base = replay("restore-base-from-" + profile, "baseline", pair["baseline"], candidate_state)
+            require(own == base, "Reverse state replay timing mismatch")
+    require(set(receipts) == expected, "Unexpected capture receipt inventory")
+    if seen_traces is not None:
+        require(not traces.intersection(seen_traces), "Repeated trace artifact across device summaries")
+        seen_traces.update(traces)
+    return {name: dict(receipts[name]) for name in sorted(expected)}
+
+
 def verify_performance(comparison, profiles):
     """Recalculate the paired regression policy from raw timing evidence."""
     measured_frames = comparison["measured_frames"]
@@ -156,11 +255,12 @@ def device_run_evidence(run, attempt, comparison, selected, state, limitation):
     return evidence
 
 
-def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
+def qualify(catalog, summaries, source_sha, catalog_run, runner_run, *, require_receipts=False):
     require(digest(source_sha, 40) and run_id(catalog_run) and run_id(runner_run), "Invalid source or artifact run identity")
     pins, expected = expected_matrix(catalog)
     seen_runs, cells, binaries, runners = {}, {}, {}, {}
     seen_traces = set()
+    seen_capture_traces = set()
     for summary in summaries:
         run = summary["device_run_id"]
         require(run_id(run) and run not in seen_runs and summary.get("source_sha") == source_sha and summary.get("catalog_run_id") == catalog_run and summary.get("runner_run_id") == runner_run and summary.get("complete") is True, "Untrusted, duplicate or incomplete summary identity")
@@ -227,11 +327,19 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
                 require(all(type(comparison["output_correctness"][p].get("rewind_checked")) is int and comparison["output_correctness"][p]["rewind_checked"] >= 4 and type(comparison["output_correctness"][p].get("rewind_history_frames")) is int and comparison["output_correctness"][p]["rewind_history_frames"] >= 4 for p in selected), "Missing rewind evidence")
             else:
                 require(isinstance(limitation, str) and limitation.strip(), "Missing explicit state limitation")
+            receipt_evidence = None
+            if (require_receipts or "capture_evidence_sha256" in comparison
+                    or "measured_timing_sha256" in comparison):
+                receipt_evidence = validate_capture_receipts(comparison, selected, seen_capture_traces)
             # Multiple successful device runs for the same cell are permitted;
             # a verified state run may supersede a limited one, never the reverse.
             cell = cells.setdefault(key, {"runs": [], "state_verified": False, "limitations": [], "run_evidence": []})
             cell["runs"].append(run)
-            cell["run_evidence"].append(device_run_evidence(run, attempt, comparison, selected, state, limitation))
+            retained = device_run_evidence(run, attempt, comparison, selected, state, limitation)
+            if receipt_evidence is not None:
+                retained["capture_evidence_sha256"] = receipt_evidence
+                retained["measured_timing_sha256"] = comparison["measured_timing_sha256"]
+            cell["run_evidence"].append(retained)
             cell["state_verified"] |= state == "verified"
             if state == "limited" and limitation not in cell["limitations"]:
                 cell["limitations"].append(limitation)
@@ -249,6 +357,8 @@ def qualify(catalog, summaries, source_sha, catalog_run, runner_run):
             "required_profile_cells": sum(len(profiles_for(abi)) for _, abi, _ in expected),
             "covered_profile_cells": sum(len(profiles_for(abi)) for _, abi, _ in cells),
             "shell_matrix_complete": not missing,
+            "current_capture_receipts_complete": bool(cells) and not missing and all(
+                "capture_evidence_sha256" in run for cell in cells.values() for run in cell["run_evidence"]),
             "full_state_coverage": not missing and all(c["state_verified"] for c in cells.values()),
             "device_run_ids": sorted(seen_runs, key=int),
             "device_run_attempts": {run: seen_runs[run] for run in sorted(seen_runs, key=int)},
@@ -319,7 +429,7 @@ def main():
     catalog_bytes = args.catalog.read_bytes()
     evidence_bytes = args.build_evidence.read_bytes()
     catalog = decode_json(catalog_bytes)
-    report = qualify(catalog, (read_json(p) for p in args.summaries), args.source_sha, args.catalog_run_id, args.runner_run_id)
+    report = qualify(catalog, (read_json(p) for p in args.summaries), args.source_sha, args.catalog_run_id, args.runner_run_id, require_receipts=True)
     bind_catalog_builds(report, catalog, decode_json(evidence_bytes), hashlib.sha256(catalog_bytes).hexdigest(), hashlib.sha256(evidence_bytes).hexdigest(), args.catalog_run_attempt)
     bind_runner_artifacts(report, args.runner_artifacts, args.runner_run_attempt)
     with args.output.open("x", encoding="utf-8") as stream:
