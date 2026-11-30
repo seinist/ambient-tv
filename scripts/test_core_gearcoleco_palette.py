@@ -8,6 +8,8 @@ import unittest
 
 from core_hotpath_remaining import PATCHES
 
+OVERSCAN_WRAPPER = "static void NAME(const u16* srcFrameBuffer, u16* dst16, const u16* pal, int size,\n    int overscan_total_width, int overscan_total_height, int overscan_h_l,\n    int overscan_v, int overscan_content_h, int overscan_content_v, int overscan_color) {\n    u8* dstFrameBuffer = reinterpret_cast<u8*>(dst16);\n    int x = 0, y = 0;\n    const bool overscan_enabled = true;\n    const int buffer_size = size * 2;\n    (void)overscan_enabled;\nBLOCK\n}\n"
+
 HARNESS = r"""
 static uint32_t seed = 0x4ab1c293u;
 static uint32_t rnd() { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
@@ -34,8 +36,39 @@ static void compare(convert_t convert, prefix_t prefix, int count, int width, in
     assert(processed == 0);
 #endif
 }
+
+static void compare_overscan(int total_w, int total_h, int left, int top,
+                             int content_w, int content_h, int pixels)
+{
+    std::vector<u16> src(pixels + 1), a(pixels + 2, 0x1234), b(a);
+    u16 pal[16];
+    for (int i = 0; i < 16; ++i) pal[i] = (u16)rnd();
+    for (int i = 0; i <= pixels; ++i) src[i] = (u16)(rnd() % 16);
+    const int border = rnd() % 16;
+    old_overscan(src.data(), a.data()+1, pal, pixels, total_w, total_h, left, top, content_w, content_h, border);
+    new_overscan(src.data(), b.data()+1, pal, pixels, total_w, total_h, left, top, content_w, content_h, border);
+    assert(a == b);
+}
+static void overscan_cases()
+{
+    for (int w = 1; w <= 9; ++w)
+        for (int h = 1; h <= 5; ++h)
+            for (int l = 0; l < w; ++l)
+                for (int t = 0; t <= (h-1)/2; ++t)
+                    for (int cw = 1; cw <= w-l; ++cw)
+                        for (int n = 0; n <= 2*w*h+1; ++n)
+                            compare_overscan(w,h,l,t,cw,h-2*t,n);
+    for (int w : {256,284,320})
+        for (int top : {0, 8, 24, 48})
+            for (int n : {0, 1, w-1, w, w+1, w*(192+2*top)-1,
+                          w*(192+2*top), w*(192+2*top)+1})
+                compare_overscan(w,192+2*top,(w-256)/2,top,256,192,n);
+    puts("overscan span comparisons passed");
+}
+
 int main()
 {
+    overscan_cases();
     for (int n = 0; n <= 1024; ++n)
         for (int a = 0; a < 4; ++a) {
             compare(tms, ambient_tms_palette16, 16, n, a);
@@ -50,17 +83,20 @@ class GearcolecoPaletteTest(unittest.TestCase):
         compiler = shutil.which("c++")
         if not compiler:
             self.skipTest("C++ compiler unavailable")
-        source = "#include <stdint.h>\n#include <assert.h>\n#include <string.h>\n#include <stdio.h>\ntypedef uint16_t u16;\n"
+        source = "#include <stdint.h>\n#include <assert.h>\n#include <string.h>\n#include <stdio.h>\ntypedef uint16_t u16;\ntypedef uint8_t u8;\n#include <vector>\n"
         source += "#if defined(AMBIENT_REQUIRE_NATIVE_NEON) && !defined(__ARM_NEON) && !defined(__ARM_NEON__)\n#error NEON required\n#endif\n"
         for path, name in (("src/TMS9918A.cpp", "tms"), ("src/F18A.cpp", "f18a")):
             pairs = [(old, new) for file, old, new in PATCHES["gearcoleco"] if file == path]
-            self.assertEqual(len(pairs), 2)
+            self.assertEqual(len(pairs), 3 if name == "tms" else 2)
             old, new = pairs[0]
             self.assertTrue(new.startswith(old))
             source += new[len(old):]
             block = pairs[1][1].split("    // The usual no-overscan path", 1)[1]
             block = block[block.index("        int i = "):block.index("        return;")]
             source += "static void " + name + "(const u16* srcFrameBuffer, u16* dst, const u16* pal, int size) {\n" + block + "}\n"
+            if name == "tms":
+                for label, block in zip(("old_overscan", "new_overscan"), pairs[2]):
+                    source += OVERSCAN_WRAPPER.replace("NAME", label).replace("BLOCK", block)
         source += HARNESS
         with tempfile.TemporaryDirectory() as temp:
             path = Path(temp) / "palette.cpp"
