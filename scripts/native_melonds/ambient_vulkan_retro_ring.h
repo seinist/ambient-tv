@@ -20,7 +20,7 @@ public:
         if(interface_||unsigned(interface.interface_type)!=0||interface.interface_version!=5||
            !interface.gpu||!interface.device||!interface.queue||
            !interface.get_sync_index||!interface.get_sync_index_mask||!interface.wait_sync_index||
-           !interface.set_image||!interface.lock_queue||!interface.unlock_queue)
+           !interface.set_image||!interface.lock_queue||!interface.unlock_queue||!budget.ringBytes)
             return VK_ERROR_INITIALIZATION_FAILED;
         try{if(!health)health=std::make_shared<VulkanQueueHealth>();}
         catch(...){return VK_ERROR_OUT_OF_HOST_MEMORY;}
@@ -84,13 +84,17 @@ public:
             // The staging buffer, descriptor arena, fence and command pool
             // do not depend on extent. Keep them instead of allocating a
             // fresh (normally 32 MiB) upload arena for each layout change.
-            const auto resized=noteResult(slot->resizeOutput(*interface_,extent));
+            const auto resized=noteResult(slot->resizeOutput(*interface_,extent,remainingAllocation(slot.get())));
             if(resized!=VK_SUCCESS){poisoned_=true;return resized;}
         }
         if(!slot){
+            const auto remaining=remainingAllocation();
+            // Avoid even constructing a slot when its nominal upload
+            // allocation cannot fit. The driver size is checked separately.
+            if(budget_.uploadBytes>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
             auto next=std::unique_ptr<Slot>(new(std::nothrow) Slot);
             if(!next)return VK_ERROR_OUT_OF_HOST_MEMORY;
-            auto r=noteResult(next->initialize(*interface_,extent,budget_));
+            auto r=noteResult(next->initialize(*interface_,extent,budget_,remaining));
             if(r!=VK_SUCCESS)return r;
             slot=std::move(next);
         }
@@ -243,19 +247,23 @@ private:
         Image metadata{};
         bool defined=false,frontendLease=false;
         ~Slot(){frame.reset();target.reset();image.reset();}
-        VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget) noexcept {
-            const auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget);
-            return r==VK_SUCCESS?resizeOutput(i,extent):r;
+        VkResult initialize(const Interface& i,VkExtent2D extent,const FrameBudget& budget,
+                            VkDeviceSize remaining) noexcept {
+            const auto r=frame.initialize(i.gpu,i.device,i.queue_index,budget,remaining);
+            if(r!=VK_SUCCESS)return r;
+            const auto upload=frame.allocationBytes();
+            if(upload>=remaining)return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+            return resizeOutput(i,extent,remaining-upload);
         }
         // Both frontend lease and core submission must be retired before
         // replacing the output. Release old memory first to avoid a peak
         // double allocation on low-memory devices. A failure poisons the ring.
-        VkResult resizeOutput(const Interface& i,VkExtent2D extent) noexcept {
+        VkResult resizeOutput(const Interface& i,VkExtent2D extent,VkDeviceSize remaining) noexcept {
             if(frontendLease)return VK_ERROR_INITIALIZATION_FAILED;
             target.reset();image.reset();metadata={};defined=false;
             auto r=image.initialize(i.gpu,i.device,VK_FORMAT_R8G8B8A8_UNORM,extent,1,
                 VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT|VK_IMAGE_USAGE_TRANSFER_SRC_BIT|VK_IMAGE_USAGE_SAMPLED_BIT,
-                VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT);
+                VK_IMAGE_ASPECT_COLOR_BIT,false,VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT,remaining);
             if(r==VK_SUCCESS){
                 TargetAttachment a{};a.view=image.view();a.format=VK_FORMAT_R8G8B8A8_UNORM;
                 a.load=VK_ATTACHMENT_LOAD_OP_CLEAR;
@@ -268,6 +276,22 @@ private:
             return r;
         }
     };
+    // Count exact allocations across every retained sparse slot. On resize
+    // only the retired old output image is excluded, never its upload arena.
+    VkDeviceSize remainingAllocation(const Slot* replacing=nullptr) const noexcept {
+        auto remaining=budget_.ringBytes;
+        for(const auto& slot:slots_){
+            if(!slot)continue;
+            const auto upload=slot->frame.allocationBytes();
+            if(upload>remaining)return 0;
+            remaining-=upload;
+            if(slot.get()==replacing)continue;
+            const auto output=slot->image.allocationBytes();
+            if(output>remaining)return 0;
+            remaining-=output;
+        }
+        return remaining;
+    }
     VkResult submit() noexcept {
         return active_->frame.submit(interface_->queue,interface_->handle,
             interface_->lock_queue,interface_->unlock_queue,health_.get());

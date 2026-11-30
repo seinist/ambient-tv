@@ -22,7 +22,7 @@ public:
     TextureUploadArena& operator=(const TextureUploadArena&)=delete;
     ~TextureUploadArena(){reset();}
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,VkDeviceSize bytes,
-                        VkBufferUsageFlags extraUsage=0) noexcept {
+                        VkBufferUsageFlags extraUsage=0,VkDeviceSize allocationLimit=UINT64_MAX) noexcept {
         if(device_||!physical||!device||!bytes||bytes>64ull*1024*1024)
             return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;capacity_=bytes;
@@ -34,6 +34,7 @@ public:
         if(r!=VK_SUCCESS)return fail(r);
         VkMemoryRequirements req{};
         vkGetBufferMemoryRequirements(device_,buffer_,&req);
+        if(!req.size||req.size>allocationLimit)return fail(VK_ERROR_OUT_OF_DEVICE_MEMORY);
         VkMemoryAllocateInfo ai{};
         ai.sType=VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO;ai.allocationSize=req.size;
         allocationBytes_=req.size;
@@ -107,6 +108,7 @@ public:
     bool recording() const noexcept{return recording_;}
     VkBuffer buffer() const noexcept{return buffer_;}
     VkDeviceSize used() const noexcept{return used_;}
+    VkDeviceSize allocationBytes() const noexcept{return allocationBytes_;}
     bool canAppend(VkDeviceSize bytes,VkDeviceSize alignment=4,VkDeviceSize reserve=0) const noexcept {
         uint64_t offset=0;
         return recording_&&uploadPlacement(used_,capacity_,bytes,alignment,reserve,offset);

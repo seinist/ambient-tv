@@ -13,6 +13,9 @@ using VulkanQueueHealth=QueueRetirementState<VkResult,VK_ERROR_DEVICE_LOST,
 struct FrameBudget {
     VkDeviceSize uploadBytes=32ull*1024*1024;
     uint32_t descriptorSets=4096,uniforms=8192,images=16384;
+    // Candidate ring-wide explicit VkDeviceMemory limit (upload + output).
+    // Descriptor/command pools and engine targets have separate ownership.
+    VkDeviceSize ringBytes=256ull*1024*1024;
 };
 
 // One asynchronously retired command buffer, fence and all immutable
@@ -25,7 +28,7 @@ public:
     NativeFrameSlot& operator=(const NativeFrameSlot&)=delete;
     ~NativeFrameSlot(){reset();}
     VkResult initialize(VkPhysicalDevice physical,VkDevice device,uint32_t family,
-                        const FrameBudget& budget={}) noexcept {
+                        const FrameBudget& budget={},VkDeviceSize allocationLimit=UINT64_MAX) noexcept {
         if(device_||!physical||!device)return VK_ERROR_INITIALIZATION_FAILED;
         device_=device;
         VkCommandPoolCreateInfo pool{};
@@ -45,7 +48,8 @@ public:
             r=acquireHandle(fence_,[&](auto* out){return vkCreateFence(device_,&ci,nullptr,out);});
         }
         if(r==VK_SUCCESS)r=uploads_.initialize(physical,device,budget.uploadBytes,
-            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT);
+            VK_BUFFER_USAGE_VERTEX_BUFFER_BIT|VK_BUFFER_USAGE_INDEX_BUFFER_BIT|VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT,
+            allocationLimit);
         if(r==VK_SUCCESS)r=descriptors_.initialize(device,budget.descriptorSets,budget.uniforms,budget.images);
         if(r!=VK_SUCCESS)reset();
         return r;
@@ -92,6 +96,7 @@ public:
     // submission immediately, but retain recording resources until discard.
     void abandonRecording() noexcept{if(state_==State::Recording)abandoned_=true;}
     TextureUploadArena& uploads() noexcept{return uploads_;}
+    VkDeviceSize allocationBytes() const noexcept{return uploads_.allocationBytes();}
     DescriptorArena& descriptors() noexcept{return descriptors_;}
     VkResult submit(VkQueue queue,void* handle=nullptr,QueueLock lock=nullptr,
                     QueueLock unlock=nullptr,VulkanQueueHealth* health=nullptr) noexcept {

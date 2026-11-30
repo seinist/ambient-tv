@@ -34,21 +34,29 @@ struct EmulatorQueue {
     bool valid() const noexcept{return available;}
 #include "ambient_emulator_queue_idle_hook.inc"
 };
+using VkDeviceSize=uint64_t;
+struct FrameBudget {VkDeviceSize ringBytes=256ull*1024*1024;};
 struct Frame {
     bool accepted;
     VkResult result;
     unsigned waits=0,discards=0;
+    VkDeviceSize bytes=0;
+    VkDeviceSize allocationBytes() const{return bytes;}
     bool submissionAccepted() const{return accepted;}
     VkResult wait(){++waits;++driver.frameWaits;return result;}
     VkResult discard(){++discards;return result;}
     void reset(VkResult proof){assert(!driver.locked);++driver.resets;driver.proof=proof;}
 };
 struct VkExtent2D {unsigned width,height;};
-struct Image {VkExtent2D size{256,384};VkExtent2D extent() const{return size;}};
+struct Image {VkExtent2D size{256,384};VkDeviceSize bytes=0;
+    VkExtent2D extent() const{return size;}
+    VkDeviceSize allocationBytes() const{return bytes;}};
 struct Slot {
     Frame frame;Image image{};bool frontendLease=true;
     unsigned resizes=0;VkResult resizeResult=VK_SUCCESS;
-    VkResult resizeOutput(const Interface&,VkExtent2D extent){
+    VkDeviceSize resizeLimit=0;
+    VkResult resizeOutput(const Interface&,VkExtent2D extent,VkDeviceSize limit){
+        resizeLimit=limit;
         assert(!frontendLease);++resizes;
         if(resizeResult==VK_SUCCESS)image.size=extent;
         return resizeResult;
@@ -68,6 +76,8 @@ struct Ring {
     Interface* interface_=nullptr;
     std::array<std::unique_ptr<Slot>,32> slots_{};
     unsigned mask_=0;
+    FrameBudget budget_{};
+#include "ambient_ring_allocation_hook.inc"
 #include "ambient_ring_reset_hook.inc"
     void reconfigure(uint32_t mask,unsigned index){
 #include "ambient_ring_mask_hook.inc"
@@ -273,6 +283,34 @@ int main(){
         ++masks;
     }
     std::printf("PASS %u sparse sync-mask resource reuse cases\n",masks);
+    // Independent arithmetic oracle over live sparse slots, including the
+    // old image exclusion for a resize and adversarial overflow values.
+    unsigned allocations=0;
+    for(unsigned occupied=0;occupied<8;++occupied)
+      for(unsigned upload=0;upload<8;++upload)
+      for(unsigned output=0;output<8;++output)
+      for(unsigned limit=0;limit<40;++limit)
+      for(unsigned replacement=0;replacement<4;++replacement){
+        Ring ring{nullptr,false,false,false};ring.budget_.ringBytes=limit;
+        uint64_t used=0;
+        for(unsigned n=0;n<3;++n)if(occupied&(1u<<n)){
+            auto slot=std::make_unique<Slot>(Slot{{false,VK_SUCCESS}});
+            slot->frame.bytes=upload+n;slot->image.bytes=output+n;
+            used+=slot->frame.bytes+(n==replacement?0:slot->image.bytes);
+            ring.slots_[n]=std::move(slot);
+        }
+        const auto* replacing=replacement<3?ring.slots_[replacement].get():nullptr;
+        assert(ring.remainingAllocation(replacing)==(used<=limit?limit-used:0));
+        ++allocations;
+      }
+    {
+        Ring ring{nullptr,false,false,false};ring.budget_.ringBytes=UINT64_MAX;
+        ring.slots_[31]=std::make_unique<Slot>(Slot{{false,VK_SUCCESS}});
+        ring.slots_[31]->frame.bytes=UINT64_MAX-1;ring.slots_[31]->image.bytes=2;
+        assert(!ring.remainingAllocation());
+        assert(ring.remainingAllocation(ring.slots_[31].get())==1);
+    }
+    std::printf("PASS %u ring allocation admission cases plus overflow controls\n",allocations);
     unsigned resize=0;
     for(bool present:{false,true})for(bool width:{false,true})for(bool height:{false,true})
       for(bool poisoned:{false,true})
