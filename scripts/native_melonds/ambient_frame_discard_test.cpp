@@ -159,6 +159,51 @@ int main(){
         ++independent;
       }
     std::printf("PASS %u independent unleased-slot retirement cases\n",independent);
+    // Mixed slot rings: all leases must be absent before consulting any
+    // individual fence. No owner may be released until every proof holds.
+    unsigned mixed=0;
+    for(unsigned present=0;present<8;++present)
+      for(unsigned leased=0;leased<8;++leased)
+      for(unsigned submitted=0;submitted<8;++submitted)
+      for(auto idle:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT})
+      for(auto f0:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT})
+      for(auto f1:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT})
+      for(auto f2:{VK_SUCCESS,VK_ERROR_DEVICE_LOST,VK_ERROR_OUT_OF_HOST_MEMORY,VK_TIMEOUT}){
+        driver={};driver.final=idle;Interface interface;
+        Ring ring{nullptr,false,false,false};ring.interface_=&interface;ring.mask_=present;
+        const VkResult fences[]{f0,f1,f2};unsigned occupied=0;
+        for(unsigned i=0;i<3;++i)if(present&(1u<<i)){
+            ring.slots_[i]=std::make_unique<Slot>(Slot{{bool(submitted&(1u<<i)),fences[i]},
+                                                       {},bool(leased&(1u<<i))});
+            ++occupied;
+        }
+        VkResult expected=VK_SUCCESS,proof=idle;unsigned waits=0;
+        if(idle!=VK_SUCCESS&&idle!=VK_ERROR_DEVICE_LOST){
+            if(present&leased)expected=idle;
+            else{
+                proof=VK_SUCCESS;
+                for(unsigned i=0;i<3;++i)if(present&submitted&(1u<<i)){
+                    ++waits;
+                    if(fences[i]==VK_ERROR_DEVICE_LOST){proof=fences[i];break;}
+                    if(fences[i]!=VK_SUCCESS){expected=fences[i];break;}
+                }
+            }
+        }
+        assert(ring.tryReset()==expected&&driver.frameWaits==waits);
+        assert(driver.locks==1&&driver.unlocks==1&&!driver.locked);
+        if(expected==VK_SUCCESS){
+            assert(!ring.interface_&&!ring.health_&&driver.resets==occupied);
+            if(occupied)assert(driver.proof==proof);
+        }else{
+            assert(ring.interface_==&interface&&ring.health_&&ring.poisoned_&&!driver.resets);
+            for(unsigned i=0;i<3;++i)assert(bool(ring.slots_[i])==bool(present&(1u<<i)));
+            driver.final=VK_SUCCESS;
+            assert(ring.tryReset()==VK_SUCCESS&&driver.resets==occupied);
+        }
+        ++mixed;
+      }
+    std::printf("PASS %u mixed-slot retirement cases\n",mixed);
+
     unsigned engine=0;
     for(bool valid:{false,true})
       for(auto failure:{VK_ERROR_OUT_OF_HOST_MEMORY,VK_ERROR_OUT_OF_DEVICE_MEMORY,VK_ERROR_DEVICE_LOST,VK_TIMEOUT})
