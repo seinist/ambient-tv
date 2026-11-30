@@ -73,6 +73,7 @@ bool VulkanSlangPipeline::loadLibrary() {
     LOAD_MEMBER(createChain, vk_filter_chain_create);
     LOAD_MEMBER(render, vk_filter_chain_frame);
     renderBorrowed = reinterpret_cast<RenderBorrowed>(dlsym(dynamicLibrary, "libra_vk_filter_chain_frame_borrowed_view"));
+    querySampledOnly = reinterpret_cast<QuerySampledOnly>(dlsym(dynamicLibrary, "libra_vk_filter_chain_accepts_sampled_only_input"));
     LOAD_MEMBER(freeChain, vk_filter_chain_free);
     LOAD_MEMBER(freeError, error_free);
     LOAD_MEMBER(writeError, error_write);
@@ -167,6 +168,17 @@ bool VulkanSlangPipeline::ensure(VkInstance instance, VkPhysicalDevice physicalD
     return true;
 }
 
+bool VulkanSlangPipeline::supportsSampledOnlySource() {
+    if (!chain || !renderBorrowed || !querySampledOnly || errorForThisPreset) return false;
+    bool supported = false;
+    const auto error = querySampledOnly(&chain, &supported);
+    if (error) {
+        logError("Vulkan sampled-only source query", error);
+        return false;
+    }
+    return supported;
+}
+
 bool VulkanSlangPipeline::record(VkCommandBuffer commands, uint64_t frameCount,
                                   VkImage input, VkFormat inputFormat,
                                   uint32_t sourceWidth, uint32_t sourceHeight,
@@ -249,6 +261,7 @@ void VulkanSlangPipeline::releaseLibrary() {
     createChain = nullptr;
     render = nullptr;
     renderBorrowed = nullptr;
+    querySampledOnly = nullptr;
     freeChain = nullptr;
     freeError = nullptr;
     writeError = nullptr;
