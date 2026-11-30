@@ -20,6 +20,7 @@ class GameArtworkFile internal constructor(
     /** Bounds-only decode performed once while staging, never while drawing a cover. */
     val width: Int,
     val height: Int,
+    internal val stamp: ArtworkStageStamp,
 )
 
 internal enum class GameArtworkFailure { FORMAT, BYTES, DIMENSIONS }
@@ -48,6 +49,8 @@ class GameArtworkFiles(context: Context) {
             val count = Files.newOutputStream(file.toPath(), StandardOpenOption.WRITE, NOFOLLOW_LINKS)
                 .buffered().use { copyGameArtwork(input, it) }
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            val stamp = artworkStageStamp(staging, file)
+            if (stamp.bytes != count) throw IOException("Artwork stage changed during copy")
             val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, options)
             val extension = when (options.outMimeType) {
@@ -61,9 +64,11 @@ class GameArtworkFiles(context: Context) {
             }
             val (width, height) = displayedDimensions(file, options)
             if (Thread.currentThread().isInterrupted) throw InterruptedException()
-            return GameArtworkFile(file, count, extension, width, height)
+            if (artworkStageStamp(staging, file) != stamp) throw IOException("Artwork stage changed during decode")
+            if (Thread.currentThread().isInterrupted) throw InterruptedException()
+            return GameArtworkFile(file, count, extension, width, height, stamp)
         } catch (failure: Throwable) {
-            discardStage(file)
+            try { discardStage(file) } catch (cleanup: IOException) { failure.addSuppressed(cleanup) }
             throw failure
         }
     }
@@ -91,7 +96,7 @@ class GameArtworkFiles(context: Context) {
         val directory = File(root, directoryKey(fileId))
         ensureArtworkDirectory(directory)
         if (!ownedRomDirectory(directory) || !artworkOwnedFile(staging, staged.file) ||
-            staged.bytes !in 1..MAX_IMAGE_BYTES || staged.file.length() != staged.bytes)
+            staged.bytes !in 1..MAX_IMAGE_BYTES || artworkStageStamp(staging, staged.file) != staged.stamp)
             throw IOException("Unsafe or changed artwork stage")
         val target = File(directory, "${kind.key}-${UUID.randomUUID()}.${staged.extension}")
         if (Thread.currentThread().isInterrupted) throw InterruptedException()
