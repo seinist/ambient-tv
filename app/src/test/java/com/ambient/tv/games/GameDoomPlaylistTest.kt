@@ -273,4 +273,32 @@ class GameDoomPlaylistTest {
             }
         } finally { file.delete(); Thread.interrupted() }
     }
+
+    @Test fun remoteDoomRechecksSizeAfterParsingBeforeReturningNames() {
+        val raw = "base.wad\nmod.pk3".toByteArray()
+        for (cancel in listOf(false, true)) {
+            val media = object : SeekableMedia {
+                var observations = 0
+                override val size: Long
+                    get() {
+                        if (++observations == 3) {
+                            if (cancel) Thread.currentThread().interrupt()
+                            return raw.size.toLong() + 1
+                        }
+                        return raw.size.toLong()
+                    }
+                override fun read(position: Long, buffer: ByteArray, count: Int): Int {
+                    raw.copyInto(buffer, 0, position.toInt(), position.toInt() + count)
+                    return count
+                }
+                override fun close() = Unit
+            }
+            try {
+                val error = assertThrows(IOException::class.java) { readDoomPlaylistReferences(media) }
+                assertFalse(error is DoomPlaylistFormatException)
+                assertEquals(cancel, error is java.io.InterruptedIOException)
+                assertEquals(cancel, Thread.interrupted())
+            } finally { Thread.interrupted() }
+        }
+    }
 }
