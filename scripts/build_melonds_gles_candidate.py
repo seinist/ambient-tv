@@ -329,6 +329,23 @@ def verify_compile_evidence(commands, source, wrapper, validate_vulkan):
         raise RuntimeError("Unexpected desktop compute renderer in GLES candidate")
 
 
+def candidate_build_environment(abi, ndk, host_smoke):
+    """Resolve local build tools without fetching either upstream repository."""
+    if host_smoke:
+        nm = shutil.which("nm")
+        if nm is None or shutil.which("readelf") is None:
+            raise RuntimeError("Host nm and readelf are required")
+        return ["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"], nm
+    if ndk is None:
+        raise ValueError("Android NDK toolchain is missing")
+    toolchain = ndk / "build/cmake/android.toolchain.cmake"
+    if not toolchain.is_file():
+        raise ValueError("Android NDK toolchain is missing")
+    return ["-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
+            "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
+            "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"], candidate_nm(ndk)
+
+
 def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False, host_smoke=False):
     if prepare_only and output is not None:
         raise ValueError("Preparation does not produce a candidate artifact")
@@ -344,6 +361,10 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     engine = core["melonds_engine"]
     if abi not in core["abis"]:
         raise ValueError(f"Unsupported melonDS ABI: {abi}")
+    # Validate local build tools before fetching and patching upstream sources.
+    # Preparation only needs shader tooling, and host smoke needs no Android NDK.
+    if not prepare_only:
+        platform_args, nm = candidate_build_environment(abi, ndk, host_smoke)
     wrapper = work / "wrapper"
     # Upstream adds FETCHCONTENT_BASE_DIR/melonds-src/cmake to its module
     # search path. Keep the locally patched checkout at that exact location.
@@ -388,13 +409,6 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     if prepare_only:
         print("PASS both catalog source revisions accepted the complete GLES candidate patcher")
         return
-    toolchain = ndk / "build/cmake/android.toolchain.cmake"
-    if not host_smoke and not toolchain.is_file():
-        raise ValueError("Android NDK toolchain is missing")
-    platform_args = ["-DENABLE_JIT=OFF", "-DENABLE_NETWORKING=OFF"] if host_smoke else [
-        "-DCMAKE_TOOLCHAIN_FILE=" + str(toolchain),
-        "-DANDROID_ABI=" + abi, "-DANDROID_PLATFORM=android-29",
-        "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON"]
     build_dir = work / "build"
     run("cmake", "-S", wrapper, "-B", build_dir, "-G", "Ninja",
         *platform_args, "-DCMAKE_BUILD_TYPE=Release",
@@ -414,13 +428,9 @@ def build(work, abi, ndk, prepare_only=False, output=None, validate_vulkan=False
     if len(outputs) != 1:
         raise RuntimeError(f"Expected one built candidate library, got {outputs}")
     if host_smoke:
-        nm = shutil.which("nm")
-        if nm is None:
-            raise RuntimeError("Host nm is missing")
         verify_linkage(outputs[0], nm)
     else:
         candidate_elf_evidence(outputs[0], abi)
-        nm = candidate_nm(ndk)
         verify_linkage(outputs[0], nm, nm.with_name("llvm-readelf"))
     print("PASS experimental GPU candidate compiled and linked:", outputs[0])
     if host_smoke:
