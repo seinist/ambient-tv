@@ -2,6 +2,8 @@
 import re
 
 HEX = re.compile(r"[0-9a-f]{64}")
+# download-artifact's JavaScript numeric IDs must round-trip exactly.
+MAX_ARTIFACT_ID = (1 << 53) - 1
 BUILD_NAME = re.compile(r"(?:core|candidate-[a-z0-9-]+)-[a-z0-9_]+-(?:arm64-v8a|armeabi-v7a|x86_64|x86)")
 
 
@@ -20,26 +22,19 @@ def artifact_reference(artifact_id, digest):
         artifact_id = int(artifact_id)
     if isinstance(digest, str):
         digest = digest.removeprefix("sha256:")
-    require(positive(artifact_id) and isinstance(digest, str) and HEX.fullmatch(digest),
+    require(positive(artifact_id) and artifact_id <= MAX_ARTIFACT_ID
+            and isinstance(digest, str) and HEX.fullmatch(digest),
             "Invalid Actions artifact identity")
     return {"id": artifact_id, "sha256": digest}
 
 
-def bind_inventory(evidence, pages):
-    """Reconcile the complete REST listing for the evidence's workflow run.
-
-    The caller retrieves the run-scoped endpoint using the current run ID.
-    No binary archive is downloaded again; the upload digest identifies its ZIP,
-    independently of the uncompressed binary and build-report hashes.
-    """
-    builds = evidence.get("builds")
-    require(isinstance(builds, dict) and builds and positive(evidence.get("build_count"))
-            and evidence["build_count"] == len(builds), "Invalid catalog build inventory")
-    run = evidence.get("run_id")
+def inventory_entries(build_names, run, pages):
+    """Validate the complete run-scoped REST listing before any proof download."""
+    require(bool(build_names) and all(isinstance(name, str) and BUILD_NAME.fullmatch(name)
+                                     for name in build_names), "Invalid catalog artifact name")
     require(isinstance(run, str) and re.fullmatch(r"[1-9][0-9]*", run), "Invalid catalog run")
     require(isinstance(pages, list) and pages, "Missing Actions artifact inventory")
-    expected = set(builds) | {"catalog-proof-" + name for name in builds}
-    require(all(BUILD_NAME.fullmatch(name) for name in builds), "Invalid catalog artifact name")
+    expected = set(build_names) | {"catalog-proof-" + name for name in build_names}
     found, ids = {}, set()
     count = None
     observed = 0
@@ -76,6 +71,21 @@ def bind_inventory(evidence, pages):
     require(observed == count, "Incomplete paginated Actions inventory")
     missing = expected - found.keys()
     require(not missing, f"Missing {len(missing)} catalog artifacts: {', '.join(sorted(missing))}")
+    return found
+
+
+def proof_ids(build_names, run, pages):
+    """Select immutable proof artifact IDs rather than mutable names."""
+    found = inventory_entries(build_names, run, pages)
+    return [found["catalog-proof-" + name]["id"] for name in sorted(build_names)]
+
+
+def bind_inventory(evidence, pages):
+    """Bind the uncompressed binary/report evidence to the uploaded ZIP identity."""
+    builds = evidence.get("builds")
+    require(isinstance(builds, dict) and builds and positive(evidence.get("build_count"))
+            and evidence["build_count"] == len(builds), "Invalid catalog build inventory")
+    found = inventory_entries(builds, evidence.get("run_id"), pages)
     bound = {}
     for name, row in builds.items():
         require(isinstance(row, dict) and isinstance(row.get("artifact_ref"), dict),
