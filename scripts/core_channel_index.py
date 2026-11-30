@@ -49,6 +49,8 @@ def bounded_index_file(path):
 def validate_index_structure(value):
     """Match the Android grammar resource limits, including unknown fields."""
     def string_units(text):
+        if text.isascii():
+            return len(text)
         try:
             return len(text.encode("utf-16-le")) // 2
         except UnicodeEncodeError as error:
@@ -75,6 +77,7 @@ def validate_index_structure(value):
 
 def validate_publishable_manifest(manifest, profile):
     """Do not advance the public ref to a signed snapshot the app cannot read."""
+    validate_manifest_identity(manifest, profile)
     validate_index_structure(manifest)
     entries = manifest.get("cores")
     if not isinstance(entries, list) or len(entries) > MAX_MANIFEST_ENTRIES:
@@ -98,11 +101,21 @@ def validate_publishable_manifest(manifest, profile):
         seen.add((core, abi))
 
 
+def validate_index_payload_size(manifest, signature):
+    # Base64 uses exactly four ASCII characters per three bytes (rounded up).
+    # Check before allocating either base64 string or the final JSON envelope.
+    encoded_size = (len(b'{"manifest":"","signature":""}\n')
+                    + 4 * ((len(manifest) + 2) // 3 + (len(signature) + 2) // 3))
+    if not manifest or not signature or encoded_size > MAX_INDEX_BYTES:
+        raise ValueError("Channel index exceeds Android size limit or is empty")
+
+
 def encode(release, profile):
     if profile not in PROFILES:
         raise ValueError("Internal core profile is not publishable")
     manifest = bounded_index_file(release/"manifest.json")
     signature = bounded_index_file(release/"manifest.json.sig")
+    validate_index_payload_size(manifest, signature)
     data = strict_json(manifest)
     tag = data.get("tag")
     prefix = "cores-" if profile=="baseline" else "core-experiments-"+profile+"--"
@@ -111,8 +124,6 @@ def encode(release, profile):
         raise ValueError("Invalid channel index manifest")
     payload = (json.dumps({"manifest":base64.b64encode(manifest).decode(),
                            "signature":base64.b64encode(signature).decode()},separators=(",",":"))+"\n").encode()
-    if len(payload) > MAX_INDEX_BYTES:
-        raise ValueError("Channel index exceeds Android size limit")
     return payload
 
 def git(*args, input=None):
@@ -136,6 +147,13 @@ def verified_payload(payload, profile, public_key=Path("cores/signing-public.pem
                         "-signature", str(root / "manifest.json.sig"), str(root / "manifest.json")],
                        check=True, stdout=subprocess.DEVNULL)
     parsed = strict_json(manifest)
+    created = validate_manifest_identity(parsed, profile)
+    return parsed, created, manifest
+
+
+def validate_manifest_identity(parsed, profile):
+    if profile not in PROFILES:
+        raise ValueError("Internal core profile is not publishable")
     tag = parsed.get("tag")
     prefix = "cores-" if profile == "baseline" else "core-experiments-" + profile + "--"
     if (type(parsed.get("version")) is not int or parsed["version"] != 1
@@ -148,8 +166,7 @@ def verified_payload(payload, profile, public_key=Path("cores/signing-public.pem
     stamp = parsed.get("created")
     if not isinstance(stamp, str) or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z", stamp):
         raise ValueError("Invalid signed channel index timestamp")
-    created = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
-    return parsed, created, manifest
+    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")
 
 
 def publish(release, profile):
