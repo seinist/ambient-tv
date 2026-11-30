@@ -66,10 +66,10 @@ struct Ring {
     }
 #include "ambient_frame_discard_hook.inc"
     Interface* interface_=nullptr;
-    std::array<std::unique_ptr<Slot>,3> slots_{};
+    std::array<std::unique_ptr<Slot>,32> slots_{};
     unsigned mask_=0;
 #include "ambient_ring_reset_hook.inc"
-    void reconfigure(uint32_t mask){
+    void reconfigure(uint32_t mask,unsigned index){
 #include "ambient_ring_mask_hook.inc"
     }
     VkResult resize(std::unique_ptr<Slot>& slot,VkExtent2D extent){
@@ -235,7 +235,9 @@ int main(){
     unsigned masks=0;
     for(uint32_t previous=0;previous<8;++previous)
       for(uint32_t next=1;next<8;++next)
-      for(uint32_t leased=0;leased<8;++leased){
+      for(uint32_t leased=0;leased<8;++leased)
+      for(unsigned index=0;index<3;++index){
+        if(!(next&(1u<<index)))continue;
         driver={};Ring ring{nullptr,false,false,false};ring.mask_=previous;
         std::array<Slot*,3> original{};
         unsigned removed=0;
@@ -244,16 +246,32 @@ int main(){
             original[n]=ring.slots_[n].get();
             if(!(next&(1u<<n)))++removed;
         }
-        ring.reconfigure(next);
+        auto* expected=original[index];
+        if(!expected&&previous!=next){
+            for(unsigned n=0;n<3;++n)if(original[n]&&!(next&(1u<<n))){
+                expected=original[n];--removed;break;
+            }
+        }
+        ring.reconfigure(next,index);
         assert(ring.mask_==next&&driver.resets==removed&&!driver.frameWaits);
         if(removed)assert(driver.proof==VK_SUCCESS);
         for(unsigned n=0;n<3;++n){
             const auto* slot=ring.slots_[n].get();
-            assert(slot==((next&(1u<<n))?original[n]:nullptr));
+            assert(slot==(n==index?expected:((next&(1u<<n))?original[n]:nullptr)));
             if(slot)assert(slot->frontendLease==(previous==next&&bool(leased&(1u<<n))));
         }
         ++masks;
       }
+    // Exercise the unsigned high bit as a real destination, not a sentinel.
+    {
+        driver={};Ring ring{nullptr,false,false,false};ring.mask_=1;
+        ring.slots_[0]=std::make_unique<Slot>(Slot{{true,VK_SUCCESS}});
+        const auto* before=ring.slots_[0].get();
+        ring.reconfigure(0x80000000u,31);
+        assert(ring.slots_[31].get()==before&&!ring.slots_[0]&&!driver.resets);
+        assert(!ring.slots_[31]->frontendLease);
+        ++masks;
+    }
     std::printf("PASS %u sparse sync-mask resource reuse cases\n",masks);
     unsigned resize=0;
     for(bool present:{false,true})for(bool width:{false,true})for(bool height:{false,true})
