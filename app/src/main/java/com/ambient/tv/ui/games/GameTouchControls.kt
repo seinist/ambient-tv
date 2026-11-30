@@ -103,9 +103,10 @@ internal fun GameTouchControls(
             val currentOnStick by rememberUpdatedState(onStick)
             val currentOnDpad by rememberUpdatedState(onDpadDirections)
             val currentOnButtons by rememberUpdatedState(onButtonsChanged)
-            val publish: () -> Unit = {
+            val publish: () -> Unit = publish@{
                 val previousRaw = state
                 val nextRaw = input.state
+                if (previousRaw == nextRaw) return@publish
                 state = nextRaw
                 val previous = gameTouchOutputState(previousRaw, presentation, independentN64)
                 val next = gameTouchOutputState(nextRaw, presentation, independentN64)
@@ -228,13 +229,12 @@ private fun Modifier.gameTouchInput(
         awaitPointerEventScope {
             while (true) {
                 val event = awaitPointerEvent()
-                var changed = false
+                val before = input.state
                 event.changes.forEach { change ->
                     val position = origin + change.position / density
                     if (!change.previousPressed && change.pressed && !change.isConsumed && acceptingInput() &&
                         input.press(change.id.value, position)) {
                         contacts.add(change.id)
-                        changed = true
                     }
                     if (change.id in contacts) {
                         if (change.pressed) input.move(change.id.value, position)
@@ -243,15 +243,15 @@ private fun Modifier.gameTouchInput(
                             contacts.remove(change.id)
                         }
                         change.consume()
-                        changed = true
                     }
                 }
-                if (changed) onStateChanged()
+                if (input.state !== before) onStateChanged()
             }
         }
     } finally {
+        val before = input.state
         contacts.forEach { input.release(it.value) }
-        if (contacts.isNotEmpty()) onStateChanged()
+        if (input.state !== before) onStateChanged()
     }
 }
 
