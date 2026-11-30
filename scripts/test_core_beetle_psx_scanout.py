@@ -56,7 +56,82 @@ def helpers():
     h15 = patch.split("/* Native and upscaled VRAM rows",1)[1].split("#endif\n\nstatic INLINE void ReorderRGB_Var(",1)[0]
     return "/* Native and upscaled VRAM rows" + h15, h24
 
+ROW_HEADER = r"""#include <stdbool.h>
+#include <string.h>
+#define RED_SHIFT 16
+#define GREEN_SHIFT 8
+#define BLUE_SHIFT 0
+#define MAKECOLOR(r,g,b,a) ((uint32_t)(r)<<16 | (uint32_t)(g)<<8 | (uint32_t)(b))
+#define MAX(a,b) ((a)>(b)?(a):(b))
+#define MIN(a,b) ((a)<(b)?(a):(b))
+typedef struct {int32_t x0,w;} MDFN_Surface;
+"""
+ROW_CASES = r"""#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+static uint32_t state=42;
+static uint32_t rng(void){return state=state*1664525u+1013904223u;}
+int main(void){
+ size_t checks=0;
+ const int widths[]={0,1,3,7,8,9,15,16,17,63,255,320,640};
+ const unsigned origins[]={0,1,2,3,1023,1024,2035,2036,2037,2045,2046,2047};
+ for(unsigned s=0;s<=3;s++){
+  const unsigned up=1u<<s,words=1024u*up,mask=words*2-1;
+  uint16_t *src=malloc(words*sizeof(*src));assert(src);
+  for(unsigned i=0;i<words;i++)src[i]=(uint16_t)(rng()>>16);
+  for(unsigned fmt=0;fmt<2;fmt++)for(unsigned oi=0;oi<sizeof origins/sizeof *origins;oi++)
+  for(int x0=-3;x0<=20;x0++)for(unsigned wi=0;wi<sizeof widths/sizeof *widths;wi++)
+  for(unsigned skip_margin=0;skip_margin<2;skip_margin++){
+    const int start=3*up,end=83*up,dmw=90*up,w=widths[wi];
+    const unsigned origin=origins[oi]*up;
+    MDFN_Surface surface={x0,w};
+    uint32_t out[642];for(unsigned j=0;j<642;j++)out[j]=0x12345678;
+    ScanoutRow(&surface,out+1,fmt!=0,src,start,end,dmw,(int32_t)origin,s,up,skip_margin!=0);
+    for(int j=0;j<w;j++){
+      const int x=x0+j;uint32_t expected=0x12345678;
+      if(x>=start&&x<end){
+        const unsigned skip=(unsigned)(x-start);
+        if(fmt){
+          const unsigned cursor=(origin+3u*(skip/up)*up)&mask;
+          const unsigned word=cursor/2,next=(word+up)%words;
+          const uint8_t bytes[]={src[word]&255,src[word]>>8,src[next]&255,src[next]>>8};
+          const unsigned off=(cursor/up)&1;
+          expected=((uint32_t)bytes[off]<<16)|((uint32_t)bytes[off+1]<<8)|bytes[off+2];
+        }else{
+          unsigned p=src[((origin/2)+skip)%words];
+          expected=((p&31)<<19)|((p&0x3e0)<<6)|((p&0x7c00)>>7);
+        }
+      }else if(!skip_margin&&x>=0&&x<dmw)expected=0;
+      assert(out[j+1]==expected);checks++;
+    }
+    assert(out[0]==0x12345678);for(int j=w+1;j<642;j++)assert(out[j]==0x12345678);
+  }
+  free(src);
+ }
+ printf("%zu clipped scanout pixels passed\n",checks);return 0;
+}
+"""
+
 class BeetlePsxScanoutTest(unittest.TestCase):
+    def test_scanout_integration(self):
+        compiler = shutil.which("cc")
+        if not compiler:
+            self.skipTest("C compiler unavailable")
+        patches = PATCHES["mednafen_psx_hw"]
+        reorder = next(p[2] for p in patches if p[1].startswith("static INLINE void ReorderRGB_Var("))
+        row = next(p[2] for p in patches if p[1].startswith("static INLINE void ScanoutRow("))
+        for flags in ([], ["-U__SSE2__", "-U__ARM_NEON", "-U__ARM_NEON__"]):
+            with self.subTest(flags=flags), tempfile.TemporaryDirectory() as temp:
+                path = Path(temp) / "row.c"
+                path.write_text(HEADER + ROW_HEADER + reorder + row + ROW_CASES)
+                binary = path.with_suffix("")
+                subprocess.run([compiler,*flags,"-DAMBIENT_BEETLE_SCANOUT15=1","-std=c99","-O2",
+                                "-Wall","-Wextra","-Werror","-Wno-unused-parameter",
+                                "-fsanitize=address,undefined","-fno-sanitize-recover=all","-no-pie",
+                                str(path),"-o",str(binary)],check=True)
+                subprocess.run([str(binary)],check=True,timeout=120)
+
+
     def test_native(self):
         compiler = shutil.which("cc")
         if not compiler:
