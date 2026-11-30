@@ -7,9 +7,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.ResolverStyle
 
 /** Session-local defense against stale or disappearing previously authenticated channel indices. */
-internal class CoreIndexRevisionGuard {
+internal class CoreIndexRevisionGuard(private val maxTagsPerProfile: Int = 4096) {
     private data class Revision(val tag: String, val created: Instant, val digest: String)
     private val observed = HashMap<String, Revision>()
+    private val observedTags = HashMap<String, MutableSet<String>>()
+
+    init { require(maxTagsPerProfile > 0) }
     private val utcFormat = Regex("[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z")
 
     private val utcParser = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm:ss'Z'").withResolverStyle(ResolverStyle.STRICT)
@@ -33,6 +36,11 @@ internal class CoreIndexRevisionGuard {
             }
             if (instant <= previous.created) throw GameCoreSignatureException("Stale signed core index")
         }
+        val tags = observedTags.getOrPut(profile) { HashSet() }
+        if (tag in tags) throw GameCoreSignatureException("Previously observed core release tag reused")
+        if (tags.size >= maxTagsPerProfile)
+            throw GameCoreSignatureException("Core index revision history exceeds session limit")
+        tags.add(tag)
         observed[profile] = Revision(tag, instant, digest)
     }
 }
