@@ -13,6 +13,7 @@ import struct
 import sys
 
 from check_elf_pages import MIN_ALIGN, load_alignments
+from core_catalog_artifacts import artifact_reference, bind_inventory
 
 ABIS = {"arm64-v8a": (64, 183), "armeabi-v7a": (32, 40),
         "x86_64": (64, 62), "x86": (32, 3)}
@@ -199,6 +200,14 @@ def reconcile(catalog_bytes, identity, directory):
         found[artifact] = dict(jobs[artifact], run_attempt=attempt, pt_load_alignments=alignments,
                                report_sha256=proof["report_sha256"],
                                binary_sha256=report["binary_sha256"], binary_bytes=report["binary_bytes"])
+        if "artifact_ref" in proof:
+            reference = proof["artifact_ref"]
+            if not isinstance(reference, dict) or set(reference) != {"id", "sha256"}:
+                raise ValueError(f"Malformed artifact reference: {artifact}")
+            normalized = artifact_reference(reference["id"], reference["sha256"])
+            if type(reference["id"]) is not int or normalized != reference:
+                raise ValueError(f"Noncanonical artifact reference: {artifact}")
+            found[artifact]["artifact_ref"] = normalized
     missing = sorted(jobs.keys() - found.keys())
     if missing:
         raise ValueError(f"Missing {len(missing)} public build proofs: {', '.join(missing)}")
@@ -222,19 +231,30 @@ def main():
     parser.add_argument("--artifact")
     parser.add_argument("--report", type=Path)
     parser.add_argument("--binary", type=Path)
+    parser.add_argument("--artifact-id")
+    parser.add_argument("--artifact-digest")
+    parser.add_argument("--inventory", type=Path)
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     catalog = args.catalog.read_bytes()
     identity = context(catalog, args.head, args.run_id, args.attempt, args.ndk)
     if args.action == "proof":
-        if not args.artifact or args.report is None or args.binary is None:
-            parser.error("proof requires --artifact, --report and --binary")
+        if (not args.artifact or args.report is None or args.binary is None
+                or not args.artifact_id or not args.artifact_digest):
+            parser.error("proof requires --artifact, --report, --binary, --artifact-id and --artifact-digest")
         result = make_proof(catalog, identity, args.artifact, args.report, args.binary)
+        result["artifact_ref"] = artifact_reference(args.artifact_id, args.artifact_digest)
     else:
-        if args.directory is None:
-            parser.error("reconcile requires --directory")
+        if args.directory is None or args.inventory is None:
+            parser.error("reconcile requires --directory and --inventory")
         result = reconcile(catalog, identity, args.directory)
+        inventory = args.inventory.read_bytes()
+        # REST pagination returns an array of pages; reuse the strict decoder
+        # for duplicate keys and nonfinite numbers within the entire listing.
+        pages = strict_json('{"pages":' + inventory.decode("utf-8") + '}')["pages"]
+        result = bind_inventory(result, pages)
+        result["artifact_inventory_sha256"] = digest(inventory)
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True, allow_nan=False) + "\n", encoding="utf-8")
 
 
