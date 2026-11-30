@@ -157,7 +157,7 @@ class GameCoreElfTest {
 
     private fun table(is64: Boolean, stride: Int, count: Int, order: ByteOrder): ByteArray {
         val header = if (is64) 64 else 52
-        val buffer = ByteBuffer.allocate(header + stride * count).order(order)
+        val buffer = ByteBuffer.allocate(maxOf(128, header + stride * count)).order(order)
         buffer.put(fixture(is64).copyOf(header))
         buffer.put(5, if (order == ByteOrder.LITTLE_ENDIAN) 1 else 2)
         buffer.putShort(16, 3)
